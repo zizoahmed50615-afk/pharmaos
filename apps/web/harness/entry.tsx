@@ -472,10 +472,14 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
             created_at: '2026-11-02T09:00:00Z',
             // The union, with its source: one live extra, and one grant the role already covers -
             // the case where the screen says «ممنوحة بالفعل عبر الدور» and keeps the reason.
+            // HER ROLE IS THE SAME ROLE THE TABLE BELOW DRAWS. She is a cashier, and the cashier row
+            // in this fixture grants sales.create and inventory.count; the first version of this
+            // object gave her inventory.add and inventory.adjust as role grants, so section 2 said
+            // «من الدور» about a permission section 4 said the role does not have. One screen, two
+            // answers to one question, and the frame showed both halves at once.
             permissions: [
               { code: 'sales.create', source: 'role' },
-              { code: 'inventory.add', source: 'role' },
-              { code: 'inventory.adjust', source: 'role' },
+              { code: 'inventory.count', source: 'role' },
               { code: 'sales.discount', source: 'grant' },
             ],
           },

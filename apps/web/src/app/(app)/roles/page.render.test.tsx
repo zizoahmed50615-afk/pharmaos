@@ -238,7 +238,7 @@ describe('roles screen, person first, rendered headless', () => {
     expect(markup).toContain(t('roles.sourceRole'));
     expect(
       markup.replace(/<!-- -->/g, ''),
-    ).toContain('ممنوحة 3 من 6');
+    ).toContain('ممنوحة 3');
   });
 
   it('keeps the reason on a grant the role already covers, and says it is already covered', () => {

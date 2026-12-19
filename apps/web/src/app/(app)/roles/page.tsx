@@ -401,10 +401,12 @@ export default function RolesPage() {
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold">{t('roles.stepEffective')}</h2>
               <span className="text-sm text-ink-muted">{selected.full_name}</span>
+              {/* THE COUNT, NOT A FRACTION. The bottom of «ممنوحة 4 من 8» was the fixture's code
+                  list, which is neither the role's set nor the catalogue: a person holding everything
+                  their role grants plus one extra read «9 من 8». A fraction whose denominator is
+                  invented is worse than no fraction. */}
               <Badge tone="neutral">
-                {t('roles.grantedCount')
-                  .replace('{granted}', String(effective.length))
-                  .replace('{total}', String(permissionCodes.length))}
+                {t('roles.grantedCount').replace('{count}', String(effective.length))}
               </Badge>
               {canManage ? (
                 <div className="ms-auto flex items-center gap-2">
@@ -578,7 +580,7 @@ export default function RolesPage() {
                           </span>
                           {row.expires_at ? (
                             <span className="text-xs text-ink-muted">
-                              {t('roles.extraUntil').replace('{date}', row.expires_at.slice(0, 10))}
+                              {t('roles.extraUntil').replace('{date}', `${row.expires_at.slice(8, 10)}/${row.expires_at.slice(5, 7)}/${row.expires_at.slice(0, 4)}`)}
                             </span>
                           ) : null}
                           <Button
@@ -677,7 +679,15 @@ export default function RolesPage() {
                         data-perm-group={prefix}
                         className="space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
                       >
-                        <h3 className="text-xs font-medium text-ink-muted">{prefix}</h3>
+                        <h3 className="text-xs font-medium text-ink-muted">
+                          {prefix === 'inventory'
+                            ? t('perm.group.inventory')
+                            : prefix === 'sales'
+                              ? t('perm.group.sales')
+                              : prefix === 'settings'
+                                ? t('perm.group.settings')
+                                : prefix}
+                        </h3>
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
                           {codes.map((code) => (
                             <Checkbox
@@ -813,7 +823,15 @@ export default function RolesPage() {
                     data-perm-group={prefix}
                     className="space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
                   >
-                    <h3 className="text-xs font-medium text-ink-muted">{prefix}</h3>
+                    <h3 className="text-xs font-medium text-ink-muted">
+                          {prefix === 'inventory'
+                            ? t('perm.group.inventory')
+                            : prefix === 'sales'
+                              ? t('perm.group.sales')
+                              : prefix === 'settings'
+                                ? t('perm.group.settings')
+                                : prefix}
+                        </h3>
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                       {codes.map((code) => (
                         <Checkbox

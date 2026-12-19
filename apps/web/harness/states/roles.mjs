@@ -197,7 +197,7 @@ export const rolesStates = {
       const grant = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'أضف الصلاحية');
       const extras = document.querySelectorAll('[data-extra]').length;
       return {
-        ok: Boolean(code) && Boolean(reason) && Boolean(expiry) && Boolean(grant) && grant.disabled === true && extras === 2,
+        ok: Boolean(code) && Boolean(reason) && Boolean(expiry) && Boolean(grant) && grant.disabled === true && extras === 3,
         code: Boolean(code),
         reason: Boolean(reason),
         expiry: Boolean(expiry),
@@ -230,7 +230,7 @@ export const rolesStates = {
     page: 'roles',
     query: 'grant-fails',
     clicks:
-      'css=label[for="roles-extras-toggle"];select=#extra-code::inventory.count;type=#extra-reason::نسيت أكتب السبب;text=أضف الصلاحية',
+      'css=label[for="roles-extras-toggle"];select=#extra-code::inventory.add;type=#extra-reason::نسيت أكتب السبب;text=أضف الصلاحية',
     scroll: 'to:[role="alert"]',
     assert: `(() => {
       const alert = document.querySelector('[role="alert"]');
@@ -257,7 +257,7 @@ export const rolesStates = {
       const rows = document.querySelectorAll('[data-permission]').length;
       const grants = document.querySelectorAll('[data-permission][data-source="grant"]').length;
       const text = document.body.textContent || '';
-      return { ok: rows >= 50 && grants >= 2 && text.includes('من 57'), rows, grants, unionCount: text.includes('من 57') };
+      return { ok: rows >= 50 && grants >= 2 && text.includes('ممنوحة 57'), rows, grants, unionCount: text.includes('ممنوحة 57') };
     })()`,
   },
 

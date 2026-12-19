@@ -1,6 +1,13 @@
 // THE RETURNS SCREEN (المرتجعات), ONE STATE PER THING A PHARMACIST DOES WITH A CUSTOMER
 // IN FRONT OF THEM. Extracted from states.mjs into its own file on 2026-12-19 when the
 // registry was split per page; the states are unchanged.
+// The money reader the exchange states share: the currency symbol carries a full stop, so a
+// strip-everything-but-digits reader turns «98.50 ج.م» into «98.50..». The leading numeric run is
+// what is read, and Arabic-Indic digits and separators are normalised first.
+const EX_MONEY = `
+    const digits = (t) => (t || '').replace(/[\\u0660-\\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[\\u066b\\u060c]/g, '.');
+    const num = (el) => { if (!el) return NaN; const m = digits(el.textContent).match(/[0-9]+(?:[.,][0-9]+)*/); return m ? Number(m[0].replace(/,/g, '')) : NaN; };`;
+
 export const returnsStates = {
 // ============================ /returns (المرتجعات) ============================
 // The screen pays money back and puts packs on a shelf, so every state below is one a
@@ -183,6 +190,69 @@ RT11: {
     const createDisabled = !!(create && create.disabled);
     const value = box ? (box.value || '') : null;
     return { ok: !!panel && !!box && /مدير|manager/i.test(text) && createDisabled && value === '', panel: !!panel, box: !!box, createDisabled, value, text: text.replace(/\\s+/g, ' ').trim().slice(0, 140) };
+  })()`,
+},
+
+// ============================ the exchange tab (الاستبدال) ============================
+// Five states, because the flow has five things a person does and each one changes what the
+// screen says: look the invoice up, take a line back, sell a replacement, read the three figures,
+// complete it. Until now the tab had no frames at all.
+EX1: {
+  page: 'returns',
+  settle_ms: '5000',
+  returns: 'exchange-lookup',
+  assert: `(() => {
+    const box = document.querySelector('[data-exchange-invoice]');
+    const lines = document.querySelectorAll('[data-exchange-return-qty]');
+    const intro = document.body.innerText;
+    return { ok: !!box && box.value === 'INV-20261219-0042' && lines.length === 3, box: !!box, value: box ? box.value : null, lines: lines.length, blocked: /E-EXC-001|account/.test(intro), missing: document.body.getAttribute('data-open-missing') };
+  })()`,
+},
+EX2: {
+  page: 'returns',
+  settle_ms: '5000',
+  returns: 'exchange-picked',
+  assert: `(() => {
+    const qty = document.querySelector('[data-exchange-return-qty]');
+    return { ok: !!qty && qty.value === '1', value: qty ? qty.value : null };
+  })()`,
+},
+EX3: {
+  page: 'returns',
+  settle_ms: '5000',
+  returns: 'exchange-replacement',
+  assert: `(() => {
+    const credit = document.querySelector('[data-exchange-credit]');
+    const next = document.querySelector('[data-exchange-new-total]');
+    const diff = document.querySelector('[data-exchange-difference]');
+    return { ok: !!credit && !!next && !!diff, credit: !!credit, newTotal: !!next, difference: !!diff, text: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 200) };
+  })()`,
+},
+EX4: {
+  page: 'returns',
+  settle_ms: '5000',
+  returns: 'exchange-settled',
+  // THE THREE FIGURES HAVE TO AGREE. credit and the difference the customer pays are the price of
+  // the replacement: 98.50 + 3.50 = 102.00. An estimate that does not add up is the same defect
+  // the credit note had, one tab over.
+  assert: `(() => {${EX_MONEY}
+    const credit = num(document.querySelector('[data-exchange-credit]'));
+    const next = num(document.querySelector('[data-exchange-new-total]'));
+    const diff = num(document.querySelector('[data-exchange-difference]'));
+    const arithmetic = Number.isFinite(credit) && Number.isFinite(next) && Number.isFinite(diff) && Math.abs(credit + diff - next) < 0.005;
+    return { ok: arithmetic, credit, next, diff, arithmetic };
+  })()`,
+},
+EX5: {
+  page: 'returns',
+  settle_ms: '5000',
+  returns: 'exchange-done',
+  assert: `(() => {
+    const text = document.body.innerText;
+    const done = /تم الاستبدال/.test(text);
+    const creditNote = /RET-20261219-0009/.test(text);
+    const newInvoice = /INV-20261219-0043/.test(text);
+    return { ok: done && creditNote && newInvoice, done, creditNote, newInvoice };
   })()`,
 },
 };

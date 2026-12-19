@@ -3554,6 +3554,74 @@ fixtures['/api/v1/inventory/opening'] = {
     ],
   },
 };
+// ============================ the exchange tab (الاستبدال) ============================
+//
+// THE TAB THAT HAD NO FRAME. Every other state on this page was photographed and this one was
+// not, and it is the flow where a returned unit either goes back on the shelf or does not, and
+// where the customer either pays a difference or is owed one. `?exchange=` walks it: look the
+// invoice up, take one line back, sell one replacement, read the three figures, complete it.
+// The selector travels on `returns=`, the key the registry already carries, so a new state
+// selector does not need another entry in the shared allowlist: `?returns=exchange-lookup`.
+const EXCHANGE_STEP = params.get('exchange')
+  ?? (params.get('returns')?.startsWith('exchange-') ? params.get('returns')!.slice('exchange-'.length) : null);
+if (EXCHANGE_STEP) {
+  const step = EXCHANGE_STEP;
+  const typeInto = (el: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const byText = (sel: string, text: string) =>
+    Array.from(document.querySelectorAll(sel)).find(
+      (b) => (b.textContent || '').replace(/\s+/g, ' ').trim() === text,
+    ) as HTMLElement | undefined;
+  void (async () => {
+    await wait(900);
+    byText('[role="tab"]', 'استبدال')?.click();
+    await wait(600);
+    const box = document.querySelector('[data-exchange-invoice]') as HTMLInputElement | null;
+    if (!box) {
+      document.body.setAttribute('data-open-missing', 'exchange-invoice');
+      return;
+    }
+    typeInto(box, 'INV-20261219-0042');
+    await wait(120);
+    box.closest('form')?.requestSubmit();
+    for (let i = 0; i < 40 && !document.querySelector('[data-exchange-return-qty]'); i += 1) await wait(100);
+    if (step === 'lookup') return;
+    const qty = document.querySelector('[data-exchange-return-qty]') as HTMLInputElement | null;
+    if (qty) typeInto(qty, '1');
+    await wait(200);
+    if (step === 'picked') return;
+    const search = document.querySelector('[data-exchange-search]') as HTMLInputElement | null;
+    if (!search) {
+      document.body.setAttribute('data-open-missing', 'exchange-search');
+      return;
+    }
+    typeInto(search, 'أوجمنتين');
+    // The box searches as you type, on a 250ms debounce: wait for the list, not for a sleep.
+    for (let i = 0; i < 40 && !document.querySelector('[data-exchange-results] button'); i += 1) await wait(100);
+    const first = document.querySelector('[data-exchange-results] button') as HTMLButtonElement | null;
+    if (!first) {
+      document.body.setAttribute('data-open-missing', 'exchange-results');
+      return;
+    }
+    first.click();
+    for (let i = 0; i < 40 && !document.querySelector('[data-exchange-credit]'); i += 1) await wait(100);
+    await wait(300);
+    if (step === 'replacement') return;
+    if (step === 'settled') return;
+    const go = byText('button', 'تنفيذ الاستبدال');
+    if (!go) {
+      document.body.setAttribute('data-open-missing', 'exchange-submit');
+      return;
+    }
+    go.click();
+    for (let i = 0; i < 40 && !/تم الاستبدال/.test(document.body.innerText); i += 1) await wait(100);
+  })();
+}
+
 const REQUESTED_PAGE = params.get('page') ?? 'home';
 // THE PAGE A GATE ASKED FOR AND THE PAGE IT GOT ARE TWO DIFFERENT FACTS, AND THE FALLBACK HID THE SECOND ONE.
 // `PAGES[requested] ?? PAGES.home` meant ?page=prescriptions rendered the HOME page and said nothing, so

@@ -594,11 +594,13 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
                       label={t('exchange.credit')}
                       value={formatMoneyHalfEven(creditEst)}
                       currency={currency}
+                      hook="data-exchange-credit"
                     />
                     <Summary
                       label={t('exchange.new_total')}
                       value={formatMoneyHalfEven(replacementEst)}
                       currency={currency}
+                      hook="data-exchange-new-total"
                     />
                     <Summary
                       label={
@@ -614,6 +616,7 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
                           : formatMoneyHalfEven(0)
                       }
                       currency={currency}
+                      hook="data-exchange-difference"
                       highlight
                     />
                   </div>
@@ -716,14 +719,18 @@ function Summary({
   value,
   currency,
   highlight = false,
+  hook,
 }: {
   label: string;
   value: string;
   currency: string;
   highlight?: boolean;
+  /** The data hook that lets a capture read this figure. */
+  hook?: string;
 }) {
   return (
     <div
+      {...(hook ? { [hook]: '' } : {})}
       className={`rounded-[var(--radius-md)] border p-3 ${
         highlight ? 'border-primary-500 bg-primary-50/60' : 'border-border'
       }`}

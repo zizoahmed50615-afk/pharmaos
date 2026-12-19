@@ -430,4 +430,82 @@ export function installReturnsFixtures(
   // has to open: a modal that only works for three hard-coded ids is a modal no state
   // can drive. It answers with the first real detail under the requested id.
   fixtures['__returns_detail_any'] = { success: true, data: v.details.rt1 ?? v.created };
+  // ---- the exchange tab (الاستبدال) ----
+  // The panel is on this page and had no frames at all: it asks four endpoints of its own, and a
+  // screen nobody can reach with a fixture is a screen nobody photographs. These are the shapes
+  // the panel reads, not the shapes the API happens to return: a receipt with its tender lines,
+  // a search that answers two medicines, the medication detail that prices a replacement, and
+  // the exchange the submit answers with.
+  fixtures[`/api/v1/pos/invoices/${'inv-0042'}/receipt`] = {
+    success: true,
+    data: {
+      invoice_id: 'inv-0042',
+      invoice_number: 'INV-20261219-0042',
+      // A sale paid in cash: an exchange on it is allowed (a credit sale is refused, E-EXC-001).
+      payments: [{ method: 'cash', amount: '196.75' }],
+      lines: [],
+    },
+  };
+  fixtures['/api/v1/pos/search'] = {
+    success: true,
+    data: [
+      {
+        medication_id: 'm-augmentin',
+        trade_name: 'Augmentin 1g',
+        trade_name_ar: 'أوجمنتين ١ جم',
+        packaging_id: 'pk-aug',
+        packaging_name_ar: 'علبة ١٤ قرص',
+        selling_price: '102.00',
+        levels: [],
+      },
+      {
+        medication_id: 'm-para',
+        trade_name: 'Paracetamol 500mg',
+        trade_name_ar: 'باراسيتامول ٥٠٠ مجم',
+        packaging_id: 'pk-para',
+        packaging_name_ar: 'شريط ١٠ أقراص',
+        selling_price: '14.00',
+        levels: [],
+      },
+    ],
+  };
+  fixtures['/api/v1/medications/m-augmentin'] = {
+    success: true,
+    data: {
+      id: 'm-augmentin',
+      trade_name: 'Augmentin 1g',
+      trade_name_ar: 'أوجمنتين ١ جم',
+      packaging: [
+        {
+          id: 'pk-aug',
+          level: 1,
+          name_ar: 'علبة ١٤ قرص',
+          selling_price: '102.00',
+          is_sellable: true,
+          is_default_sale: true,
+        },
+      ],
+    },
+  };
+  // 98.50 returned, 102.00 sold back: the customer owes 3.50 and the screen has to say which
+  // direction the difference runs.
+  fixtures['/api/v1/exchanges'] = {
+    success: true,
+    data: {
+      exchange_id: 'exc-1',
+      original_invoice_id: 'inv-0042',
+      original_invoice_number: 'INV-20261219-0042',
+      return_id: 'rt-exc',
+      return_number: 'RET-20261219-0009',
+      return_total: '98.50',
+      new_invoice_id: 'inv-0043',
+      new_invoice_number: 'INV-20261219-0043',
+      new_total: '102.00',
+      exchange_credit: '98.50',
+      difference: '3.50',
+      settlement_method: 'cash',
+      currency_code: CURRENCY,
+      customer_id: null,
+    },
+  };
 }

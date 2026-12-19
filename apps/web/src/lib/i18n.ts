@@ -1056,6 +1056,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'roles.systemRole': 'دور أساسي',
 
     'roles.changeOnUsers': 'غيّر الدور من شاشة المستخدمين',
+    'roles.open_users': 'افتح شاشة المستخدمين',
     'common.loading': 'جارٍ التحميل…',
     'nav.users': 'المستخدمون',
     'nav.settings': 'الإعدادات',
@@ -5036,6 +5037,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'roles.roleDeleted': 'The role «{name}» was deleted',
     'roles.deleteBlocked': '{count} people hold this role. Move them to another role first.',
     'roles.changeOnUsers': 'Change the role on the users screen',
+    'roles.open_users': 'Open the users screen',
     'roles.createRole': 'Create role',
     'roles.extraChoose': 'Choose a permission',
     'roles.extraCode': 'Permission',

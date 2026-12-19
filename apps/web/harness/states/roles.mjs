@@ -13,6 +13,40 @@
  */
 
 export const rolesStates = {
+  // A SEARCH THAT MATCHED NOBODY, WHICH IS NOT AN EMPTY PHARMACY. The screen said «مفيش مستخدمين في
+  // الصيدلية دي» for both, and an owner reads that as his staff having lost their permissions. This
+  // state types a name nobody has and requires the box that names the term and offers the way back.
+  R12filtered: {
+    duplicates: {
+      text: [
+        {
+          pattern: 'الرئيسية',
+          unit: 'page',
+          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+        },
+      ],
+    },
+    page: 'roles',
+    clicks: 'type=input[type="search"]::زياد',
+    assert: `(() => {
+      const box = document.querySelector('[data-empty-filtered]');
+      const text = box ? box.innerText : '';
+      const clear = box
+        ? Array.from(box.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'امسح البحث')
+        : false;
+      const people = document.querySelectorAll('[data-person]').length;
+      const missing = document.body.getAttribute('data-open-missing');
+      return {
+        ok: Boolean(box) && text.includes('زياد') && clear && people === 0 && !missing,
+        box: Boolean(box),
+        named: text.includes('زياد'),
+        clear,
+        people,
+        driveMissing: missing,
+      };
+    })()`,
+  },
+
   // THE SCREEN REBUILT PERSON-FIRST, so its states are the parts. The old block shot a role list: a
   // wall of checkboxes per role, a create form, a delete confirmation. None of that exists now - the
   // owner's model is pick a person, see what they can do, then add an exception behind a tick - and a

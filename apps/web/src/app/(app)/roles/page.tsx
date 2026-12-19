@@ -344,7 +344,25 @@ export default function RolesPage() {
             label={t('roles.personSearch')}
           />
           {shownUsers.length === 0 ? (
-            <p className="text-sm text-ink-muted">{t('roles.noPerson')}</p>
+            // TWO EMPTIES, AND THEY ARE NOT THE SAME SENTENCE. A search that matched nobody used to
+            // read «مفيش مستخدمين في الصيدلية دي» - the true empty - which an owner reads as "my staff
+            // permissions are gone" rather than "nothing matched what you typed". The filtered one
+            // names the term and offers the way back.
+            needle ? (
+              <div
+                data-empty-filtered
+                className="space-y-2 rounded-[var(--radius-lg)] border border-[var(--border)] p-3"
+              >
+                <p className="text-sm text-[var(--text)]">
+                  {t('roles.empty_filtered').replace('{term}', needle)}
+                </p>
+                <Button variant="outline" onClick={() => setPersonQuery('')}>
+                  {t('roles.clearSearch')}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-sm text-ink-muted">{t('roles.noPerson')}</p>
+            )
           ) : (
             <ul className="flex flex-wrap gap-2" data-people>
               {shownUsers.map((user) => {
@@ -660,7 +678,7 @@ export default function RolesPage() {
                         className="space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
                       >
                         <h3 className="text-xs font-medium text-ink-muted">{prefix}</h3>
-                        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                        <div className="flex flex-wrap gap-x-4 gap-y-1">
                           {codes.map((code) => (
                             <Checkbox
                               key={code}
@@ -796,7 +814,7 @@ export default function RolesPage() {
                     className="space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
                   >
                     <h3 className="text-xs font-medium text-ink-muted">{prefix}</h3>
-                    <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
                       {codes.map((code) => (
                         <Checkbox
                           key={code}

@@ -124,10 +124,40 @@ implied.
 - The failure state keeps its title and its retry, and the «تأكد أن برنامج الصيدلية يعمل» sentence is
   gone from it.
 
+## 9. The blind pair, and what it found
+
+Two pairs went to a reader who made neither change, with no key and no commit history.
+
+**Pair 2 - the deletion note. The change stands.** The judge picked the after image, and its reason
+is the change seen from outside: both sides print «الدور ده مستخدم من 1 مستخدم، انقلهم على دور تاني
+الأول» once under the disabled «حذف الدور», and the before image printed it a second time inside the
+`data_entry` card, where there is no delete control within 500px. It checked the wording at 3x on
+both sides and confirmed the two strings are identical, so it charged placement and not copy. That is
+the fix - the note appears only where deletion is possible - confirmed by someone who did not write it.
+
+**Pair 1 - the group cards. The change loses, and the loss is narrower than the pick.** The judge
+picked the before image: at 1440 the after image puts each checkbox about 300px from its own label,
+and it prefers the tighter unit. It also said a visible group boundary is worth keeping where a group
+is merely spaced apart.
+
+Both were true, and that is the finding. The change was two things at once - a bordered block around
+each permission group, and a switch of the checkboxes inside from a flex row to a three-column grid -
+and the grid is the spacing the judge rejected. So the round is settled by keeping the half it
+endorsed: the boundary stays, the grid goes, and the groups read as groups without the drift.
+
+**The first cut of pair 1 was not framed identically**, and that is recorded because it is what the
+method produced about itself: both frames scrolled to the same element, but the content above it had
+grown by 160 lines between the two commits, so one frame held the section's heading and the other had
+it cropped above the viewport. The judge compared a boundary that was present in one frame and out of
+the other, and its pick was for a boundary both screens have. The re-cut is one state, one viewport,
+no scroll, and a pixel diff that is identical above the change.
+
 ## What is not closed
 
-- **The blind A/B judge**, unrun and accepted as unrun.
+- **The pointer floor in frames** is proven by the gate, not by a picture, and is said here rather
+  than left to be inferred.
 - **The stale-write refusal**, which is schema work with a decision attached (refuse, do not merge)
   and belongs with the grant table.
-- **The pointer floor in frames**: proven by the gate, not by a picture, and said so above rather
-  than left to be inferred.
+- **A search that matches nobody** now has its own message, its own words and a way back, and a state
+  that types a name nobody has. The true empty and the filtered empty are two sentences because they
+  are two situations: «the pharmacy has no users yet» and «nothing matched what you typed».

@@ -180,6 +180,14 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
   }, [tenderBlocked]);
   const [refundMethod, setRefundMethod] = useState<RefundMethod>('cash');
   const [created, setCreated] = useState<ReturnDetail | null>(null);
+
+  // A TOAST IS AN OVERLAY ON TOP OF A CARD THAT HAS ITS OWN ACTION BAND. While one is on screen
+  // the create column reserves the band's height, so the page can still scroll its button clear
+  // of the message instead of the message sitting on the button. Declared with the other hooks:
+  // it used to sit after the created-state early return, which made it a conditional hook and
+  // unmounted the whole tab the moment a return was created - the frame showed an empty page
+  // and the assertion caught it as 0 rows.
+  const toastUp = useToasts((s) => s.toasts.length) > 0;
   // THE MONEY AND THE TOAST ARE THE SAME MOMENT. The confirmation toast lands at the bottom of
   // the viewport and the total is the last row of the note, so at 390 the two sat on top of each
   // other and neither label was readable while the money was being confirmed. The total is
@@ -300,10 +308,6 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
     );
   }
 
-  // A TOAST IS AN OVERLAY ON TOP OF A CARD THAT HAS ITS OWN ACTION BAND. While one is on
-  // screen the create column reserves the band's height, so the page can still scroll its
-  // button clear of the message instead of the message sitting on the button.
-  const toastUp = useToasts((s) => s.toasts.length) > 0;
   return (
     // THE WIDTH BESIDE THE FORM IS FOR THE QUESTION THE FORM CANNOT ANSWER. At 1440 the create
     // state used 510 of 1384 pixels: a pharmacist looking at a returnable invoice needs to know

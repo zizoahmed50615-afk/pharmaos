@@ -76,7 +76,7 @@ RT4: {
     const texts = nodes.map((n) => (n.textContent || '').trim()).slice(0, 4);
     const rows = note ? note.querySelectorAll('tbody tr').length : 0;
     const arithmetic = lines.length > 0 && lines.every((n) => Number.isFinite(n)) && Math.abs(sum - sub) < 0.005 && Math.abs(sum - tot) < 0.005;
-    return { ok: !!note && rows === lines.length && arithmetic, rows, lines: lines.length, sum, sub, tot, arithmetic, texts, subText: (document.querySelector('[data-returns-note-subtotal]') || {}).textContent, totText: (document.querySelector('[data-returns-note-total]') || {}).textContent };
+    return { ok: !!note && rows === lines.length && arithmetic, rows, lines: lines.length, sum, sub, tot, arithmetic, texts, reqs: (window.__requests || []).map((r) => r.path + ' ' + r.status), subText: (document.querySelector('[data-returns-note-subtotal]') || {}).textContent, totText: (document.querySelector('[data-returns-note-total]') || {}).textContent };
   })()`,
 },
 RT5: {

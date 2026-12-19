@@ -81,14 +81,19 @@ export const usersStates = {
     page: 'users',
     // The row's «حذف» opens a confirm dialog and the dialog's own «حذف» is the press that sends the
     // request; two steps, in that order, or the second click lands on the list.
-    clicks: 'text=حذف|text=حذف',
+    // STEPS ARE SEPARATED BY `;`, not by `|` - a `|` is part of the needle and the run reports the whole
+    // string as a control it never found. AND THE SECOND STEP NAMES THE DIALOG, not the word: the row's
+    // «حذف» stays in the DOM behind the modal, so `text=حذف` twice clicks the row twice, no request is
+    // sent, and the run reports an interception that never fired - which is exactly the trap the render
+    // harness now refuses on. `[role="dialog"] button:last-of-type` is the dialog's own confirm.
+    clicks: 'text=حذف; css=[role="dialog"] button:last-of-type',
     error: '/api/v1/users/u2',
     assert: TOAST_ASSERT,
   },
 
   usersResetRefused: {
     page: 'users',
-    clicks: 'text=إعادة تعيين كلمة المرور|text=إعادة تعيين كلمة المرور',
+    clicks: 'text=إعادة تعيين كلمة المرور; css=[role="dialog"] button:last-of-type',
     error: '/api/v1/users/u2/reset-password',
     assert: TOAST_ASSERT,
   },

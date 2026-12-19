@@ -14,11 +14,11 @@ import {
   Spinner,
 } from '@pharmaos/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { Checkbox } from '@/components/checkbox-field';
 import {
-  changeUserRole,
   createRole,
   deleteRole,
   grantUserPermission,
@@ -34,7 +34,7 @@ import {
   type UserPermissionExtra,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
-import { formatApiErrorMessage, t } from '@/lib/i18n';
+import { formatApiErrorMessage, roleTextFor, t } from '@/lib/i18n';
 import { QueryError } from '@/components/query-error';
 import { toast } from '@/lib/toast-store';
 
@@ -104,7 +104,6 @@ export default function RolesPage() {
   const [extrasMode, setExtrasMode] = useState(false);
   // The role itself is set here, on the person, because the per-row dropdown on /users went away
   // with the old shape and the capability must not go away with it.
-  const [roleDraft, setRoleDraft] = useState<string | null>(null);
   // THE FOURTH SECTION. Parts 1 to 3 say what a PERSON can do; this says what a ROLE means, and lets
   // one be made. Without it a role could be assigned and never created - the screen was rebuilt
   // around the person and took the only place a role could be made with it.
@@ -235,19 +234,6 @@ export default function RolesPage() {
       setDeleteTarget(null);
       // The API refuses a role somebody holds, and its refusal is the sentence to show: the role is
       // not deletable until the people on it are moved, which is a fact about the pharmacy.
-      toast.error(formatApiErrorMessage(error));
-    },
-  });
-
-  const roleMutation = useMutation({
-    mutationFn: () => changeUserRole(selected!.id, roleDraft!),
-    onSuccess: () => {
-      setRoleDraft(null);
-      toast.success(t('roles.roleChanged'));
-      invalidate();
-    },
-    onError: (error: unknown) => {
-      setRoleDraft(null);
       toast.error(formatApiErrorMessage(error));
     },
   });
@@ -383,7 +369,7 @@ export default function RolesPage() {
                     >
                       <span className="block">{user.full_name}</span>
                       <span className="block text-xs text-ink-muted">
-                        {user.role ? t(`role.${user.role}`) : t('roles.noRole')}
+                        {user.role ? (roleTextFor(user.role) ?? t('roles.noRole')) : t('roles.noRole')}
                       </span>
                     </button>
                   </li>
@@ -408,27 +394,21 @@ export default function RolesPage() {
               <Badge tone="neutral">
                 {t('roles.grantedCount').replace('{count}', String(effective.length))}
               </Badge>
-              {canManage ? (
-                <div className="ms-auto flex items-center gap-2">
-                  {/* NO SEPARATE VISIBLE LABEL. A label bound to a control is itself a hit target, and
-                      «الدور» measured 22x44 at 1440 - under the 32 the gate requires for a pointer. The
-                      select carries the same words as its accessible name, so the target a person aims
-                      at is the one they can actually hit, and the name is not lost with the label. */}
-                  <Select
-                    id="person-role"
-                    aria-label={t('users.role')}
-                    className="w-44"
-                    value={selected.role ?? ''}
-                    onChange={(event) => setRoleDraft(event.target.value)}
-                  >
-                    {(rolesQuery.data ?? []).map((role) => (
-                      <option key={role.code} value={role.code}>
-                        {role.name_ar}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              ) : null}
+              {/* THE ASSIGNMENT IS CHANGED ON THE PERSON, ON /users, AND READ HERE. /roles is about
+                  what a role grants; /users is about who holds what. A select inside the role's own
+                  editor made one fact editable in two places, under two different surrounding
+                  contexts - so this screen states the role and points at the place that changes it. */}
+              <div className="ms-auto flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-ink-muted">{t('users.role')}:</span>
+                <span data-current-role className="font-medium text-[var(--text)]">
+                  {(rolesQuery.data ?? []).find((role) => role.code === selected.role)?.name_ar ??
+                    selected.role ??
+                    t('roles.noRole')}
+                </span>
+                <Link href="/users" className="text-primary-700 underline">
+                  {t('roles.changeOnUsers')}
+                </Link>
+              </div>
             </div>
             {effective.length === 0 ? (
               <p className="text-sm text-ink-muted">{t('roles.noneGranted')}</p>
@@ -625,22 +605,6 @@ export default function RolesPage() {
         danger
       />
 
-      <ConfirmDialog
-        open={roleDraft !== null}
-        onClose={() => setRoleDraft(null)}
-        onConfirm={() => roleMutation.mutate()}
-        pending={roleMutation.isPending}
-        title={t('confirm.change_role.title')}
-        message={t('confirm.change_role.body')
-          .replace('{name}', selected?.full_name ?? '')
-          .replace(
-            '{role}',
-            (rolesQuery.data ?? []).find((role) => role.code === roleDraft)?.name_ar ?? roleDraft ?? '',
-          )}
-        confirmLabel={t('common.save')}
-        cancelLabel={t('common.cancel')}
-        danger={false}
-      />
 
       {/* 4. الأدوار: what a role means, and a way to make one */}
       <Card>
@@ -658,7 +622,10 @@ export default function RolesPage() {
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium text-[var(--text)]">{role.name_ar}</span>
-                  <code className="text-2xs text-ink-muted" dir="ltr">
+                  {/* THE CODE IS A CODE, NOT PROSE THE TRANSLATOR MISSED. `check:rawkeys` reads a
+                      key-shaped token in the text as copy nobody translated; naming it as data says
+                      what it is, in the one place the screen prints it. */}
+                  <code className="text-2xs text-ink-muted" dir="ltr" data-i18n-code={role.code}>
                     {role.code}
                   </code>
                   {role.is_system ? <Badge tone="neutral">{t('roles.systemRole')}</Badge> : null}

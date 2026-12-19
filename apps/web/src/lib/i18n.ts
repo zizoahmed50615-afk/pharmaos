@@ -413,8 +413,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'confirm.delete_barcode.body': 'حذف الباركود {barcode} من هذا الدواء؟',
     'confirm.cancel_po.body': 'إلغاء أمر الشراء {po}؟ لا يمكن إرجاعه لحالته السابقة.',
     'confirm.cancel_prescription.body': 'إلغاء الوصفة؟ لن يمكن صرف أي كميات منها بعدها.',
-    'confirm.change_role.title': 'تغيير دور المستخدم',
-    'confirm.change_role.body': 'تغيير دور «{name}» إلى «{role}»؟ الإجراء يُسجَّل في سجل التدقيق.',
     'confirm.cancel_stocktake.body':
       'إلغاء جلسة الجرد؟ ستُهمل الكميات المعدودة في هذه الجلسة ولا يمكن استرجاعها.',
     'confirm.shortage_bulk.body':
@@ -1057,7 +1055,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'roles.stepPerson': '١. اختيار المستخدم',
     'roles.systemRole': 'دور أساسي',
 
-    'roles.roleChanged': 'تم تغيير الدور، وصلاحياته اتحدّثت.',
+    'roles.changeOnUsers': 'غيّر الدور من شاشة المستخدمين',
     'common.loading': 'جارٍ التحميل…',
     'nav.users': 'المستخدمون',
     'nav.settings': 'الإعدادات',
@@ -4443,8 +4441,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'confirm.cancel_po.body': 'Cancel purchase order {po}? It cannot go back to a previous state.',
     'confirm.cancel_prescription.body':
       'Cancel the prescription? No quantities can be dispensed after this.',
-    'confirm.change_role.title': 'Change user role',
-    'confirm.change_role.body': 'Change "{name}" role to "{role}"? The action is audit-logged.',
     'confirm.cancel_stocktake.body':
       'Cancel this stocktake session? The counted quantities in it will be discarded and cannot be recovered.',
     'confirm.shortage_bulk.body':
@@ -5039,7 +5035,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'roles.deleteBody': 'The role «{name}» will be removed. Past decisions stay in the audit log.',
     'roles.roleDeleted': 'The role «{name}» was deleted',
     'roles.deleteBlocked': '{count} people hold this role. Move them to another role first.',
-    'roles.roleChanged': 'Role changed, and the permissions are up to date.',
+    'roles.changeOnUsers': 'Change the role on the users screen',
     'roles.createRole': 'Create role',
     'roles.extraChoose': 'Choose a permission',
     'roles.extraCode': 'Permission',
@@ -8077,13 +8073,13 @@ export function tOr(key: string, fallback: string): string {
 }
 
 /**
- * A key built from a value the API sent -> the sentence, or null when the dictionary has nothing.
- *
- * This exists because `t()` is the wrong probe for an interpolated key: it returns the key itself, so
- * the key ships and nobody sees it fail. A caller gets null here and decides what to say instead -
- * the same contract errorTextForCode gives the error path.
+ * A ROLE CODE IS A KEY ONLY IF THE DICTIONARY HAS IT. `t(`role.${code}`)` answered with the raw
+ * template for a code this build does not know - a code the API can send and this build cannot name -
+ * and the call site was opaque to the gate in both directions. This answers null instead, so the
+ * caller chooses the words for a role it cannot name.
  */
-export function textForKey(key: string): string | null {
+export function roleTextFor(code: string): string | null {
+  const key = `role.${code}`;
   const text = dictionaries[getLocale()][key] ?? dictionaries[i18nConfig.defaultLocale][key];
   return text === undefined ? null : text;
 }

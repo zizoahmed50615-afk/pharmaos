@@ -8,6 +8,12 @@ order, and each one names the frame that carries it.
 unrun for this lane tonight, and it is recorded here as unrun rather than as passed. Every change
 below is the lane's own judgement against a frame, not a reviewer's comparison of two.
 
+**The pair is prepared and waiting for a judge.** `/downloads/roles-hillclimb/` holds two blind pairs
+- the permission-grid fix and the deletion-note fix - each with the before and after as `A.png` and
+`B.png`, no key in the folder, and the protocol. What is missing is the judge: a lane cannot create an
+agent that did not make the change, and a judge this lane prompts is not independent. The pair needs a
+fresh reader - a seat, or another lane's agent - and the answer comes back here with the pair number.
+
 ## 1. Visual review
 
 **Checked:** does the screen read as one thing - person, then their permissions, then the exception,

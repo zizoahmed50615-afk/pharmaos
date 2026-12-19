@@ -278,4 +278,53 @@ export const rolesStates = {
       return { ok: Boolean(status) && people === 0, status: Boolean(status), people, loadingText: text.includes('جارٍ التحميل') };
     })()`,
   },
+
+  // EDITING A ROLE'S PERMISSIONS. The editor opens on the role's current grants, grouped the same way
+  // the create form groups them, so the two forms teach one vocabulary.
+  R10edit: {
+    duplicates: {
+      text: [
+        {
+          pattern: 'الرئيسية',
+          unit: 'page',
+          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+        },
+      ],
+    },
+    page: 'roles',
+    scroll: 'to:[data-role-edit]',
+    clicks: 'text=تعديل الصلاحيات',
+    assert: `(() => {
+      const editor = document.querySelector('[data-role-edit]');
+      const boxes = editor ? editor.querySelectorAll('input[type="checkbox"]') : [];
+      const checked = editor ? editor.querySelectorAll('input[type="checkbox"]:checked').length : 0;
+      const save = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'حفظ الصلاحيات');
+      const groups = editor ? editor.querySelectorAll('[data-perm-group]').length : 0;
+      return { ok: Boolean(editor) && boxes.length > 0 && checked > 0 && Boolean(save) && save.disabled === false && groups >= 2, editor: Boolean(editor), boxes: boxes.length, checked, save: Boolean(save), groups };
+    })()`,
+  },
+
+  // DELETING A ROLE, WITH ITS CONFIRMATION OPEN. The role has to be one nobody holds - the button is
+  // disabled otherwise, and a disabled button is the state that says why.
+  R11delete: {
+    duplicates: {
+      text: [
+        {
+          pattern: 'الرئيسية',
+          unit: 'page',
+          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+        },
+      ],
+    },
+    page: 'roles',
+    query: 'deletable',
+    clicks: 'text=حذف الدور',
+    assert: `(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      const text = dialog ? (dialog.textContent || '') : '';
+      const named = text.includes('كاتب مخزن');
+      const buttons = dialog ? Array.from(dialog.querySelectorAll('button')).map((b) => (b.textContent || '').trim()) : [];
+      return { ok: Boolean(dialog) && named && buttons.length >= 2, dialog: Boolean(dialog), named, buttons: buttons.join('|') };
+    })()`,
+  },
 };

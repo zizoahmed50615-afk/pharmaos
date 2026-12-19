@@ -86,7 +86,7 @@ export const rolesStates = {
           Boolean(tick) &&
           tick.checked === false &&
           !grant &&
-          text.includes('ممنوحة بالفعل عبر الدور') &&
+          text.includes('ممنوحة كإضافة سابقة، والدور يمنحها الآن') &&
           text.includes('تسوية جرد أول الشهر') &&
           roleSelect,
         heads: heads.join('|'),
@@ -94,7 +94,7 @@ export const rolesStates = {
         rows: rows.join(','),
         tick: tick ? tick.checked : null,
         grantButton: grant,
-        redundantLabel: text.includes('ممنوحة بالفعل عبر الدور'),
+        redundantLabel: text.includes('ممنوحة كإضافة سابقة، والدور يمنحها الآن'),
         reasonShown: text.includes('تسوية جرد أول الشهر'),
         roleSelect,
       };

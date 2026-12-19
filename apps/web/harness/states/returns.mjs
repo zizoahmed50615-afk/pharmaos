@@ -16,10 +16,10 @@ RT1: {
     const tabs = Array.from(document.querySelectorAll('[role="tab"]')).map((t) => (t.textContent || '').trim());
     const branch = document.querySelector('select');
     // A HORIZONTAL SCROLLER IN RTL PARKS AT ITS LOGICAL START, so the controls at the logical
-    // end are the ones cut off - and `inViewport` says nothing about that, because a rect can be
-    // in the viewport and clipped out of its own scroller. The resting state measures every
+    // end are the ones cut off - and the in-viewport flag says nothing about that, because a rect can
+    // be inside the viewport and clipped out of its own scroller. The resting state measures every
     // element whose content is wider than its box, so the pack can say "none" with a method
-    // rather than by eye. On this screen the only hits are `sr-only` spans, which are 1px wide on
+    // rather than by eye. On this screen the only hits are sr-only spans, which are 1px wide on
     // purpose and are excluded from the clipped-text rule for the same reason.
     const xs = Array.from(document.querySelectorAll('*')).filter((el) => el.scrollWidth > el.clientWidth + 1 && ['auto', 'scroll', 'hidden'].includes(getComputedStyle(el).overflowX)).map((el) => ({ tag: el.tagName, cls: String(el.className).slice(0, 40), cw: el.clientWidth, sw: el.scrollWidth, sl: el.scrollLeft, dir: getComputedStyle(el).direction }));
     return { ok: !!hint && !!box && tabs.length === 3 && !!branch, hint: !!hint, box: !!box, tabs: tabs.join('|'), branch: !!branch, xscroll: xs };

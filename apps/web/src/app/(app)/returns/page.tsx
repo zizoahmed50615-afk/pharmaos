@@ -43,7 +43,7 @@ import { printPageBox } from '@/lib/print-page';
 import { useAuth } from '@/lib/auth-store';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
-import { toast } from '@/lib/toast-store';
+import { toast, useToasts } from '@/lib/toast-store';
 
 const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
 
@@ -180,6 +180,14 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
   }, [tenderBlocked]);
   const [refundMethod, setRefundMethod] = useState<RefundMethod>('cash');
   const [created, setCreated] = useState<ReturnDetail | null>(null);
+  // THE MONEY AND THE TOAST ARE THE SAME MOMENT. The confirmation toast lands at the bottom of
+  // the viewport and the total is the last row of the note, so at 390 the two sat on top of each
+  // other and neither label was readable while the money was being confirmed. The total is
+  // centred when the note appears.
+  useEffect(() => {
+    if (!created) return;
+    document.querySelector('[data-returns-note-total]')?.scrollIntoView({ block: 'center' });
+  }, [created]);
   // Sound is preselected because a sound return is the common case, and a default
   // that held every return would be switched off wholesale. It is never silent:
   // the state is written on the line and the effect on stock sits beside it.
@@ -292,13 +300,21 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
     );
   }
 
+  // A TOAST IS AN OVERLAY ON TOP OF A CARD THAT HAS ITS OWN ACTION BAND. While one is on
+  // screen the create column reserves the band's height, so the page can still scroll its
+  // button clear of the message instead of the message sitting on the button.
+  const toastUp = useToasts((s) => s.toasts.length) > 0;
   return (
     // THE WIDTH BESIDE THE FORM IS FOR THE QUESTION THE FORM CANNOT ANSWER. At 1440 the create
     // state used 510 of 1384 pixels: a pharmacist looking at a returnable invoice needs to know
     // whether that invoice has already been returned, and the last five returns say so faster
     // than a tab does. The column exists at lg and above and does not render below it, so the
     // 390 composition is exactly what it was.
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,35rem)_minmax(0,1fr)] lg:items-start">
+    <div
+      className={`grid gap-6 lg:grid-cols-[minmax(0,35rem)_minmax(0,1fr)] lg:items-start ${
+        toastUp ? "pb-28 [--toast-inset:0.5rem]" : ""
+      }`}
+    >
       <div className="min-w-0 space-y-6">
       <form
         className="flex flex-wrap items-end gap-3"

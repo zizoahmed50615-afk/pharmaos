@@ -24,7 +24,15 @@ export function Toaster() {
   const dismiss = useToasts((s) => s.dismiss);
 
   return (
-    <div className="pointer-events-none fixed bottom-4 start-4 z-50 flex flex-col gap-2">
+    // THE BOTTOM OFFSET IS THE SHELL'S, UNLESS A SCREEN HAS A BAND THERE. A toast pinned to
+    // the viewport bottom sat on top of the action it was describing: on the returns screen at
+    // 390 it covered 30 of the create button's 44 pixels while its own text said «اكتب السبب هنا
+    // وأعد الإنشاء». The default is the value this had before (1rem), so every other screen is
+    // pixel-identical; a screen with a bottom band raises it through --toast-inset.
+    <div
+      className="pointer-events-none fixed start-4 z-50 flex flex-col gap-2"
+      style={{ bottom: 'var(--toast-inset, 1rem)' }}
+    >
       <div role="status" aria-live="polite" className="contents">
         {toasts.map((row) => {
           const toneIcon = TONE_ICONS[row.tone];

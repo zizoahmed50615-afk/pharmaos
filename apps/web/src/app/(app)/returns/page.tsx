@@ -42,7 +42,7 @@ import {
 import { printPageBox } from '@/lib/print-page';
 import { useAuth } from '@/lib/auth-store';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
-import { formatApiErrorMessage, t } from '@/lib/i18n';
+import { formatApiErrorMessage, formatLoadErrorMessage, t } from '@/lib/i18n';
 import { toast, useToasts } from '@/lib/toast-store';
 
 /**
@@ -928,8 +928,16 @@ function HistoryTab({ branchId, onCreate }: { branchId: string; onCreate: () => 
             // «إعادة المحاولة»; this one told the reader the truth and then left them to find
             // the reload themselves, which on a screen that pays money back is a dead end.
             <div className="flex flex-col items-center gap-2 py-6">
+              {/* A FAILED READ NAMES WHAT FAILED. «تعذر إتمام العملية» is the same words whatever
+                  broke, so the reader is told something went wrong and nothing about what. The
+                  screen owns the subject («سجل المرتجعات») and the escalation key, which is the
+                  composer the notifications lane built for exactly this. */}
               <p role="alert" className="text-center text-sm text-danger">
-                {formatApiErrorMessage(listQuery.error)}
+                {formatLoadErrorMessage(
+                  listQuery.error,
+                  t('returns.tab_history'),
+                  t('common.load_failed'),
+                )}
               </p>
               <Button
                 variant="outline"

@@ -413,9 +413,14 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
               <Card>
                 <CardContent className="space-y-3 pt-6">
                   <h2 className="text-sm text-ink">{t('exchange.returns_title')}</h2>
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[34rem] text-sm">
-                      <thead>
+                  {/* A TABLE IS THE WRONG SHAPE FOR THREE INPUTS ON A PHONE. At 390 this was a
+                      544px table inside a 390 scroller: the quantity field - the one field the
+                      exchange exists to set - sat at x = -94, and nothing said the table could be
+                      swiped. One card per line below sm, the same composition the returns lines
+                      use, with «القابل للإرجاع» as a line rather than a column. */}
+                  <div className="overflow-x-auto max-sm:overflow-visible">
+                    <table className="w-full min-w-[34rem] text-sm max-sm:block max-sm:min-w-0">
+                      <thead className="max-sm:hidden">
                         <tr className="border-b border-border text-xs text-ink-muted">
                           <th className="p-2 text-start">{t('returns.medication')}</th>
                           <th className="p-2 text-start">{t('returns.sold')}</th>
@@ -424,25 +429,44 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
                           <th className="p-2 text-start">{t('pos.unit_price')}</th>
                         </tr>
                       </thead>
-                      <tbody>
+                      <tbody className="max-sm:block">
                         {invoice.lines.map((line) => {
                           const max = Number(line.returnable_qty);
+                          const lineName = line.trade_name_ar ?? line.trade_name;
                           return (
-                            <tr key={line.invoice_item_id} className="border-b border-border/60">
-                              <td className="p-2 font-medium text-ink">
-                                {line.trade_name_ar ?? line.trade_name}
+                            <tr
+                              key={line.invoice_item_id}
+                              className="border-b border-border/60 max-sm:mb-3 max-sm:block max-sm:rounded-[var(--radius-md)] max-sm:border max-sm:p-2"
+                            >
+                              <td className="p-2 font-medium text-ink max-sm:block max-sm:p-0">
+                                {lineName}
                                 <span className="ms-1 text-xs text-ink-faint">
                                   ({line.packaging_name_ar})
                                 </span>
                               </td>
-                              <td className="p-2 tabular-nums text-ink-muted">{line.sold_qty}</td>
-                              <td className="p-2 tabular-nums text-ink-muted">
-                                {line.returnable_qty}
+                              <td className="p-2 tabular-nums text-ink-muted max-sm:flex max-sm:justify-between max-sm:p-0">
+                                <span className="text-xs text-ink-muted sm:hidden">
+                                  {t('returns.sold')}
+                                </span>
+                                <span>{line.sold_qty}</span>
                               </td>
-                              <td className="p-2">
+                              <td className="p-2 tabular-nums text-ink-muted max-sm:flex max-sm:justify-between max-sm:p-0">
+                                <span className="text-xs text-ink-muted sm:hidden">
+                                  {t('returns.returnable')}
+                                </span>
+                                <span>{line.returnable_qty}</span>
+                              </td>
+                              <td className="p-2 max-sm:block max-sm:p-0 max-sm:pt-2">
+                                <span className="mb-1 block text-xs text-ink-muted sm:hidden">
+                                  {t('exchange.return_qty')}
+                                </span>
+                                {/* A FIELD ANNOUNCED BY ITS OWN VALUE IS NOT A FIELD. The input had
+                                    no name, so a screen reader read «0» - a quantity with no
+                                    thing it is the quantity of. */}
                                 <Input
                                   data-exchange-return-qty=""
-                                  className="w-24"
+                                  aria-label={`${lineName} — ${t('exchange.return_qty')}`}
+                                  className="w-24 max-sm:w-full"
                                   inputMode="decimal"
                                   disabled={max <= 0}
                                   value={returnQty[line.invoice_item_id] ?? ''}
@@ -455,8 +479,11 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
                                   placeholder="0"
                                 />
                               </td>
-                              <td className="p-2 tabular-nums text-ink-muted">
-                                {formatMoney(line.unit_price, currency)}
+                              <td className="p-2 tabular-nums text-ink-muted max-sm:flex max-sm:justify-between max-sm:p-0">
+                                <span className="text-xs text-ink-muted sm:hidden">
+                                  {t('pos.unit_price')}
+                                </span>
+                                <span>{formatMoney(line.unit_price, currency)}</span>
                               </td>
                             </tr>
                           );
@@ -540,8 +567,11 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
                             <tr key={line.key} className="border-b border-border/60">
                               <td className="p-2 font-medium text-ink">{line.name}</td>
                               <td className="p-2">
+                                {/* 32px tall was the smallest select in any pack here. The floor
+                                    is 44 and it applies to a unit picker as much as to a button. */}
                                 <Select
-                                  className="h-8"
+                                  className="h-11"
+                                  aria-label={`${line.name} — ${t('pos.unit')}`}
                                   value={line.packagingId}
                                   onChange={(e) => switchUnit(line.key, e.target.value)}
                                 >
@@ -554,7 +584,8 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
                               </td>
                               <td className="p-2">
                                 <Input
-                                  className="w-20"
+                                  className="w-20 max-sm:w-full"
+                                  aria-label={`${line.name} — ${t('pos.qty')}`}
                                   inputMode="decimal"
                                   value={line.qty}
                                   onChange={(e) => setQty(line.key, e.target.value)}
@@ -567,10 +598,13 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
                                 {formatMoneyHalfEven(lineTotal(line))}
                               </td>
                               <td className="p-2">
+                                {/* 12x22 WAS THE SMALLEST CONTROL IN ANY PACK HERE, and it is the
+                                    row's destructive one. A 44px target is not a style preference:
+                                    a thumb that misses it removes the wrong line. */}
                                 <button
                                   type="button"
-                                  className="text-danger hover:underline"
-                                  aria-label={t('pos.remove')}
+                                  className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-sm)] text-danger hover:bg-danger/10"
+                                  aria-label={`${t('pos.remove')} — ${line.name}`}
                                   onClick={() => removeLine(line.key)}
                                 >
                                   ✕

@@ -221,9 +221,17 @@ EX1: {
   returns: 'exchange-lookup',
   assert: `(() => {
     const box = document.querySelector('[data-exchange-invoice]');
-    const lines = document.querySelectorAll('[data-exchange-return-qty]');
+    const nodes = Array.from(document.querySelectorAll('[data-exchange-return-qty]'));
     const intro = document.body.innerText;
-    return { ok: !!box && box.value === 'INV-20261219-0042' && lines.length === 3, box: !!box, value: box ? box.value : null, lines: lines.length, blocked: /E-EXC-001|account/.test(intro), missing: document.body.getAttribute('data-open-missing') };
+    // THE FIELD THE EXCHANGE EXISTS TO SET HAS TO BE ON THE SCREEN. At 390 the quantity inputs
+    // sat at x = -94 inside a 544px table in a 390 scroller with no affordance: a field a person
+    // could not see, in a row that said the returnable quantity was 1. Every input's box is
+    // measured against the viewport here, so the state fails if one is off the screen again.
+    const offscreen = nodes.filter((el) => {
+      const b = el.getBoundingClientRect();
+      return b.width === 0 || b.left < -1 || b.right > window.innerWidth + 1;
+    }).length;
+    return { ok: !!box && box.value === 'INV-20261219-0042' && nodes.length === 3 && offscreen === 0, box: !!box, value: box ? box.value : null, lines: nodes.length, offscreen, blocked: /E-EXC-001|account/.test(intro), missing: document.body.getAttribute('data-open-missing') };
   })()`,
 },
 EX2: {

@@ -51,14 +51,25 @@ RT4: {
   // line total, the subtotal and the total are added up here, and the state fails on a difference.
   assert: `(() => {
     const note = document.querySelector('[data-returns-credit-note]');
-    const num = (el) => (el ? Number((el.textContent || '').replace(/[^0-9.]/g, '')) : NaN);
-    const lines = Array.from(document.querySelectorAll('[data-returns-note-line-total]')).map(num);
+    // THE CURRENCY SYMBOL CONTAINS A FULL STOP. Stripping everything that is not a digit or a
+    // dot turned '98.50 ج.م' into '98.50..' and the sum into NaN - an assertion that could not
+    // fail is one that fails for the wrong reason. The leading numeric run is what is read, and
+    // Arabic-Indic digits and separators are normalised first.
+    const digits = (t) => (t || '').replace(/[\u0660-\u0669]/g, (d) => String('0123456789'.indexOf(String.fromCharCode(d.charCodeAt(0) - 0x0660 + 48)))).replace(/[\u066b\u060c]/g, '.');
+    const num = (el) => {
+      if (!el) return NaN;
+      const m = digits(el.textContent).match(/[0-9]+(?:[.,][0-9]+)*/);
+      return m ? Number(m[0].replace(/,/g, '')) : NaN;
+    };
+    const nodes = Array.from(document.querySelectorAll('[data-returns-note-line-total]'));
+    const lines = nodes.map(num);
     const sum = lines.reduce((a, b) => a + b, 0);
     const sub = num(document.querySelector('[data-returns-note-subtotal]'));
     const tot = num(document.querySelector('[data-returns-note-total]'));
+    const texts = nodes.map((n) => (n.textContent || '').trim()).slice(0, 4);
     const rows = note ? note.querySelectorAll('tbody tr').length : 0;
     const arithmetic = lines.length > 0 && lines.every((n) => Number.isFinite(n)) && Math.abs(sum - sub) < 0.005 && Math.abs(sum - tot) < 0.005;
-    return { ok: !!note && rows === lines.length && arithmetic, rows, lines: lines.length, sum, sub, tot, arithmetic };
+    return { ok: !!note && rows === lines.length && arithmetic, rows, lines: lines.length, sum, sub, tot, arithmetic, texts, subText: (document.querySelector('[data-returns-note-subtotal]') || {}).textContent, totText: (document.querySelector('[data-returns-note-total]') || {}).textContent };
   })()`,
 },
 RT5: {
@@ -80,7 +91,16 @@ RT6: {
   assert: `(() => {
     const dialog = document.querySelector('[role="dialog"]');
     const scope = dialog || document;
-    const num = (el) => (el ? Number((el.textContent || '').replace(/[^0-9.]/g, '')) : NaN);
+    // THE CURRENCY SYMBOL CONTAINS A FULL STOP. Stripping everything that is not a digit or a
+    // dot turned '98.50 ج.م' into '98.50..' and the sum into NaN - an assertion that could not
+    // fail is one that fails for the wrong reason. The leading numeric run is what is read, and
+    // Arabic-Indic digits and separators are normalised first.
+    const digits = (t) => (t || '').replace(/[\u0660-\u0669]/g, (d) => String('0123456789'.indexOf(String.fromCharCode(d.charCodeAt(0) - 0x0660 + 48)))).replace(/[\u066b\u060c]/g, '.');
+    const num = (el) => {
+      if (!el) return NaN;
+      const m = digits(el.textContent).match(/[0-9]+(?:[.,][0-9]+)*/);
+      return m ? Number(m[0].replace(/,/g, '')) : NaN;
+    };
     const lines = Array.from(scope.querySelectorAll('[data-returns-note-line-total]')).map(num);
     const sum = lines.reduce((a, b) => a + b, 0);
     const tot = num(scope.querySelector('[data-returns-note-total]'));

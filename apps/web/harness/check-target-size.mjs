@@ -169,15 +169,19 @@ if (unknownPages.length) {
   );
   process.exit(2);
 }
-const PAGES = requestedPages
-  ? SWEEP_PAGES.filter((p) =>
+// PAGES IS THE POPULATION, MEASURED_PAGES IS THIS PASS. They were one variable, so a narrowed
+// run wrote a baseline whose own `pages` field claimed a population it had never rendered - and
+// the comparison against that baseline then concluded something about pages nobody had measured.
+const PAGES = ALL_PAGES;
+const MEASURED_PAGES = requestedPages
+  ? ALL_PAGES.filter((p) =>
       requestedPages
         .split(',')
         .map((x) => x.trim())
         .includes(p),
     )
-  : SWEEP_PAGES;
-if (PAGES.length === 0) {
+  : ALL_PAGES;
+if (MEASURED_PAGES.length === 0) {
   console.error(
     'REFUSING: --pages selected no page at all - an empty subject set is not a clean tree',
   );
@@ -730,7 +734,7 @@ for (const pointer of POINTER_MODES) {
     console.log(
       `\n${width}px VIEWPORT (not a device), ${pointer === 'coarse' ? 'pointer:coarse EMULATED and verified' : 'no touch emulation'}, pointer rule in effect: ${ruleState.coarse ? 'coarse (a finger)' : ruleState.fine ? 'fine (a mouse)' : 'NONE - this browser has no pointer, so no pointer:coarse rule matched and this row is not a mouse measurement either'}, floor ${floor}x${floor}${floor === 44 ? ' (a finger)' : ' (the floor for a pointer that is not coarse)'}`,
     );
-    for (const page of PAGES) {
+    for (const page of MEASURED_PAGES) {
       const data = await openPage(page, width, pointer);
       if (!data) {
         unmeasured += 1;

@@ -450,3 +450,18 @@ count, it is a finding: it means the frame and the query are describing differen
 the PNG's own `tEXt` chunks beside the font, the viewport and the tree. A row the product cannot produce - the
 negative outstanding in `OVnegative`, refused by `return_service.py` with a 409 - has to say so inside the
 picture, because the pack is forwarded and the message that explained it is not.
+
+## A wiring test is proved by removing the wiring
+
+If deleting the thing a test guards leaves it green, the test was testing its fixture. Break the
+wiring on purpose, run the test, and read WHICH assertion failed: a timeout or a missing element is
+the test failing for a different reason than the one it claims to guard, and that is the failure
+nobody checks for. The red has to name the property - `expected 'grant' to be 'role'`, the stale
+source - and then the wiring goes back and the test goes green.
+
+This is the general form of the instrument defects this product has actually shipped: a text gate
+that always fired, an `under44` column that counted the wrong thing, a scroll probe on the wrong
+element, a `body-attr-check` whose root walked nothing. Every one of them would have been caught by
+asking "does this fail when I break the thing it is for". Written down on 2026-12-19 by the roles
+lane, whose role-change test was verified this way: with the refetch removed it failed on the stale
+source, not on a timeout.

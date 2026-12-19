@@ -318,6 +318,29 @@ export function activateLicense(file: Blob) {
 
 // ---- User & role management (P1-M3; super_admin only) ----
 
+export interface PermissionWithSource {
+  code: string;
+  /** `role` when the person's role grants it, `grant` when it was granted to them personally.
+   *  Computed per read, not stored: if the role changes tomorrow the same grant may become
+   *  load-bearing, and a stored source would then be a claim about the past wearing the present
+   *  tense. A code both halves grant is reported as `role`. */
+  source: 'role' | 'grant';
+}
+
+export interface UserPermissionExtra {
+  code: string;
+  reason: string;
+  expires_at: string | null;
+  granted_at: string;
+  granted_by: string | null;
+}
+
+export interface UserEffectivePermissions {
+  user_id: string;
+  permissions: PermissionWithSource[];
+  extras: UserPermissionExtra[];
+}
+
 export interface ManagedUser {
   id: string;
   username: string;
@@ -333,7 +356,7 @@ export interface ManagedUser {
    * grants, each a record of strings; a person whose access is their role alone carries an empty
    * list, which is the declared default rather than a placeholder.
    */
-  permissions: Array<Record<string, string>>;
+  permissions: PermissionWithSource[];
 }
 
 export interface CreateUserInput {
@@ -342,6 +365,27 @@ export interface CreateUserInput {
   password: string;
   role_code: string;
   phone?: string | null;
+}
+
+export function getUserPermissions(id: string) {
+  return apiFetch<UserEffectivePermissions>(`/api/v1/users/${id}/permissions`);
+}
+
+export function grantUserPermission(
+  id: string,
+  input: { code: string; reason: string; expires_at?: string | null },
+) {
+  return apiFetch<UserEffectivePermissions>(`/api/v1/users/${id}/permissions`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function revokeUserPermission(id: string, code: string) {
+  return apiFetch<UserEffectivePermissions>(
+    `/api/v1/users/${id}/permissions/${encodeURIComponent(code)}`,
+    { method: 'DELETE' },
+  );
 }
 
 export function listUsers() {

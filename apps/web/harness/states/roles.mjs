@@ -1,41 +1,80 @@
-import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
+/**
+ * The roles screen's states: person first, in four parts.
+ *
+ * A manager's question is never "what does branch_manager grant". It is "what can Sara do, and can
+ * she also do this one thing". The nine states are the parts: the resting screen, a viewer, an empty
+ * pharmacy, a failed read, the tick on with the form, a grant the server refuses, one person at 57
+ * codes, a read that never answers, and the fourth section that defines a role and creates one.
+ *
+ * THE FRAMES FOUND WHAT THE ASSERTIONS COULD NOT. «حذف من المخزون» wrapped to a row that sat above
+ * the «sales» heading and read as a sales permission - the DOM was correct and the layout was not.
+ * That is why each group is now its own bordered block, and why the grouping assertion reads blocks
+ * rather than trusting order.
+ */
 
 export const rolesStates = {
-  R1populated: {
+  // THE SCREEN REBUILT PERSON-FIRST, so its states are the parts. The old block shot a role list: a
+  // wall of checkboxes per role, a create form, a delete confirmation. None of that exists now - the
+  // owner's model is pick a person, see what they can do, then add an exception behind a tick - and a
+  // state that asserts a control the screen no longer draws is a state that fails for the right
+  // reason, which is how this block got rewritten rather than edited.
+
+  // THE RESTING STATE, WHICH IS THE ONE A MANAGER ACTUALLY SEES. Three parts, three people, one
+  // picked, four permissions with their sources, the tick off, and the form nowhere on the page.
+  R1manager: {
     duplicates: {
       text: [
         {
           pattern: 'الرئيسية',
+          unit: 'page',
           reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
     page: 'roles',
     assert: `(() => {
-      const boxes = Array.from(document.querySelectorAll('input[type="checkbox"]'));
-      const disabled = boxes.filter((b) => b.disabled).length;
-      const save = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'حفظ الصلاحيات');
-      const granted = Array.from(document.querySelectorAll('p')).filter((p) => (p.textContent || '').trim() === 'الصلاحيات الممنوحة').length;
-      const chips = Array.from(document.querySelectorAll('li code')).length;
+      const heads = Array.from(document.querySelectorAll('h2')).map((h) => (h.textContent || '').trim());
+      const people = document.querySelectorAll('[data-person]').length;
+      const rows = Array.from(document.querySelectorAll('[data-permission]')).map((e) => e.getAttribute('data-source'));
+      const tick = document.querySelector('#roles-extras-toggle');
+      const grant = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'أضف الصلاحية');
+      const text = document.body.textContent || '';
+      const roleSelect = Boolean(document.querySelector('#person-role'));
       return {
-        ok: boxes.length === 8 && disabled === 0 && !!save && save.disabled === true && granted === 1 && chips === 3,
-        boxes: boxes.length,
-        disabled,
-        saveDisabled: save ? save.disabled : null,
-        grantedHeadings: granted,
-        grantedChips: chips,
+        ok:
+          heads.includes('١. اختيار المستخدم') &&
+          heads.includes('٢. صلاحيته الفعلية') &&
+          heads.includes('٣. إضافة صلاحيات') &&
+          people === 3 &&
+          rows.length === 4 &&
+          rows.includes('grant') &&
+          rows.includes('role') &&
+          Boolean(tick) &&
+          tick.checked === false &&
+          !grant &&
+          text.includes('ممنوحة بالفعل عبر الدور') &&
+          text.includes('تسوية جرد أول الشهر') &&
+          roleSelect,
+        heads: heads.join('|'),
+        people,
+        rows: rows.join(','),
+        tick: tick ? tick.checked : null,
+        grantButton: grant,
+        redundantLabel: text.includes('ممنوحة بالفعل عبر الدور'),
+        reasonShown: text.includes('تسوية جرد أول الشهر'),
+        roleSelect,
       };
     })()`,
   },
 
-  // THE SAME SCREEN FOR A PERSON WHO MAY NOT EDIT ROLES. It used to draw the same wall of checkboxes
-  // disabled - a permission wall a viewer could not use and could not change. Now it is a reading
-  // view: no boxes at all, both roles as grants, and no create form.
+  // A PERSON WHO MAY READ AND NOT EDIT. Part 2 still answers - that is the question the screen exists
+  // for - and neither the tick nor the role control is drawn.
   R2viewer: {
     duplicates: {
       text: [
         {
           pattern: 'الرئيسية',
+          unit: 'page',
           reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
@@ -43,251 +82,200 @@ export const rolesStates = {
     page: 'roles',
     role: 'viewer',
     assert: `(() => {
-      const boxes = document.querySelectorAll('input[type="checkbox"]').length;
-      const granted = Array.from(document.querySelectorAll('p')).filter((p) => (p.textContent || '').trim() === 'الصلاحيات الممنوحة').length;
-      const create = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'إنشاء الدور');
-      const fields = document.querySelectorAll('input[dir="ltr"]').length;
-      return { ok: boxes === 0 && granted === 2 && create === false && fields === 0, boxes, grantedHeadings: granted, createButton: create, codeFields: fields };
+      const tick = document.querySelector('#roles-extras-toggle');
+      const roleSelect = document.querySelector('#person-role');
+      const rows = document.querySelectorAll('[data-permission]').length;
+      return { ok: !tick && !roleSelect && rows > 0, tick: Boolean(tick), roleSelect: Boolean(roleSelect), rows };
     })()`,
   },
 
+  // THE PHARMACY WITH NOBODY IN IT YET. The empty state names the next action instead of the absence:
+  // "add the first person on the users screen" rather than a blank card.
   R3empty: {
     duplicates: {
       text: [
         {
           pattern: 'الرئيسية',
+          unit: 'page',
           reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
     page: 'roles',
-    plant: '/api/v1/roles',
+    plant: '/api/v1/users',
     assert: `(() => {
       const text = document.body.textContent || '';
-      const boxes = document.querySelectorAll('input[type="checkbox"]').length;
-      const create = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'إنشاء الدور');
-      return { ok: text.includes('لا توجد أدوار بعد') && boxes === 0 && create === true, boxes, createButton: create };
+      const people = document.querySelectorAll('[data-person]').length;
+      return { ok: text.includes('مفيش مستخدمين في الصيدلية دي') && people === 0, people, empty: text.includes('مفيش مستخدمين في الصيدلية دي') };
     })()`,
   },
 
+  // A FAILED READ. It says the read failed and offers the retry, keeps its title, and does not
+  // diagnose the device - the sentence that used to tell a pharmacist to check whether the pharmacy
+  // program was running because one API call returned 500.
   R4error: {
     duplicates: {
       text: [
         {
           pattern: 'الرئيسية',
+          unit: 'page',
           reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
     page: 'roles',
-    error: '/api/v1/roles',
+    error: '/api/v1/users',
     assert: `(() => {
       const retry = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'إعادة المحاولة');
-      const boxes = document.querySelectorAll('input[type="checkbox"]').length;
-      const text = document.body.textContent || '';
       const title = Array.from(document.querySelectorAll('h1')).some((h) => (h.textContent || '').includes('الأدوار والصلاحيات'));
+      const text = document.body.textContent || '';
       const diagnosis = text.includes('تأكد أن برنامج الصيدلية يعمل');
-      return { ok: !!retry && boxes === 0 && title && !diagnosis && !text.includes('لا توجد أدوار بعد'), retry: !!retry, boxes, title, diagnosis };
+      const people = document.querySelectorAll('[data-person]').length;
+      return { ok: Boolean(retry) && title && !diagnosis && people === 0, retry: Boolean(retry), title, diagnosis, people };
     })()`,
   },
 
-  // A ROLE NOBODY HOLDS, WITH ITS REMOVAL CONFIRMATION OPEN. The delete control only exists when the
-  // role has no holders, so this state needs a fixture variant and a click - the dialog had never been
-  // photographed.
-  R5confirm: {
+  // THE TICK ON, WHICH IS THE ONLY WAY THE FORM EXISTS. The state proves the gate opens a form that
+  // was not there: code, reason, expiry, and a grant button that is disabled until the first two carry
+  // something, because an empty code or a missing reason is a request the API refuses.
+  R5extras: {
     duplicates: {
       text: [
         {
           pattern: 'الرئيسية',
+          unit: 'page',
           reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
     page: 'roles',
-    query: 'deletable',
-    clicks: 'text=حذف الدور',
+    clicks: 'css=label[for="roles-extras-toggle"]',
+    scroll: 'to:#extra-reason',
     assert: `(() => {
-      const dialog = document.querySelector('[role="dialog"]');
-      const text = dialog ? dialog.textContent || '' : '';
-      const named = text.includes('كاتب مخزن');
-      const buttons = dialog ? Array.from(dialog.querySelectorAll('button')).map((b) => (b.textContent || '').trim()) : [];
-      return { ok: !!dialog && named && buttons.length >= 2, dialog: !!dialog, named, buttons: buttons.join('|') };
+      const code = document.querySelector('#extra-code');
+      const reason = document.querySelector('#extra-reason');
+      const expiry = document.querySelector('#extra-expiry');
+      const grant = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'أضف الصلاحية');
+      const extras = document.querySelectorAll('[data-extra]').length;
+      return {
+        ok: Boolean(code) && Boolean(reason) && Boolean(expiry) && Boolean(grant) && grant.disabled === true && extras === 2,
+        code: Boolean(code),
+        reason: Boolean(reason),
+        expiry: Boolean(expiry),
+        grantDisabled: grant ? grant.disabled : null,
+        extras,
+      };
     })()`,
   },
 
-  // THE CREATE THAT THE SERVER REFUSES. Two fields filled, the button pressed, and the answer is a
-  // 409 - the form's error branch, which no capture could reach before this run could type.
-  R6createfail: {
+  // THE GRANT THE SERVER REFUSES, reached by filling the form the way a person fills it: tick, choose,
+  // type, press. The frame is the form's error branch, which no capture could reach before the
+  // harness could drive a select.
+  //
+  // THE CODE IS `inventory.count`, AND IT HAS TO BE ONE THE PERSON DOES NOT HOLD - AND ONE THE FIXTURE
+  // LISTS. The form offers only
+  // what they lack - granting something they already have is the request the screen exists to prevent
+  // - so the first version of this state selected `sales.discount`, which Sara holds as an extra. The
+  // selection did not take, the select read back empty, and the harness refused the frame instead of
+  // shooting the resting form under the state's name. The read-back is the reason that was visible.
+  R6grantfail: {
     duplicates: {
       text: [
         {
           pattern: 'الرئيسية',
+          unit: 'page',
           reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
     page: 'roles',
-    query: 'create-fails',
+    query: 'grant-fails',
+    clicks:
+      'css=label[for="roles-extras-toggle"];select=#extra-code::inventory.count;type=#extra-reason::نسيت أكتب السبب;text=أضف الصلاحية',
     scroll: 'to:[role="alert"]',
-    clicks: 'type=input[dir="ltr"]::stock_helper;type=input[aria-label="اسم الدور"]::مساعد مخزن;text=إنشاء الدور',
     assert: `(() => {
       const alert = document.querySelector('[role="alert"]');
       const text = alert ? (alert.textContent || '').trim() : '';
-      return { ok: !!alert && text.length > 0, alert: !!alert, text };
+      return { ok: Boolean(alert) && text.length > 0, alert: Boolean(alert), text };
     })()`,
   },
 
-  // THE FORM BEFORE ANYTHING IS TYPED. Create must be disabled: an empty code is a request the API
-  // will refuse, and a button that invites it is a button that teaches the wrong thing.
-  R7emptyform: {
+  // THE PERSON AT FULL DENSITY. The product ships 57 codes; a frame of four rows is a frame of a
+  // sample reported as the population. This is the density question now that the list is a person's.
+  R7dense: {
     duplicates: {
       text: [
         {
           pattern: 'الرئيسية',
+          unit: 'page',
           reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
     page: 'roles',
-    scroll: 'to:input[aria-label="اسم الدور"]',
+    query: 'all-permissions',
     assert: `(() => {
-      const create = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'إنشاء الدور');
-      const alert = document.querySelector('[role="alert"]');
-      const hint = (document.body.textContent || '').includes('branch_manager');
-      return { ok: !!create && create.disabled === true && !alert && hint, createDisabled: create ? create.disabled : null, alert: !!alert, codeListShown: hint };
+      const rows = document.querySelectorAll('[data-permission]').length;
+      const grants = document.querySelectorAll('[data-permission][data-source="grant"]').length;
+      const text = document.body.textContent || '';
+      return { ok: rows >= 50 && grants >= 2 && text.includes('من 57'), rows, grants, unionCount: text.includes('من 57') };
     })()`,
   },
 
-  // A READ THAT NEVER ANSWERS. Not an error - a silence, which is what a pharmacist meets on a bad
-  // link. The screen has to say it is still working rather than draw an empty list.
+  // THE FOURTH SECTION: what a role means, and the form that makes one. It sits below the person's
+  // permissions because parts 1 to 3 are the person and this is the vocabulary they are described in.
+  // The frame is the argument for the section existing: a role could be assigned and never made.
+  R9roles: {
+    duplicates: {
+      text: [
+        {
+          pattern: 'الرئيسية',
+          unit: 'page',
+          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+        },
+      ],
+    },
+    page: 'roles',
+    scroll: 'to:#new-role-name',
+    assert: `(() => {
+      const roles = document.querySelectorAll('[data-role]').length;
+      const chips = document.querySelectorAll('[data-role] span[dir="ltr"]').length;
+      const create = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'إنشاء الدور');
+      const warning = document.querySelector('[data-empty-role-warning]');
+      const boxes = document.querySelectorAll('[data-new-role] input[type="checkbox"]').length;
+      const groups = document.querySelectorAll('[data-perm-group]').length;
+      return {
+        ok: roles >= 2 && chips > 0 && Boolean(create) && create.disabled === true && Boolean(warning) && boxes > 0 && groups >= 2,
+        roles,
+        chips,
+        create: Boolean(create),
+        createDisabled: create ? create.disabled : null,
+        warning: Boolean(warning),
+        boxes,
+        groups,
+      };
+    })()`,
+  },
+
+  // A READ THAT NEVER ANSWERS. Not an error - a silence. The screen says it is still working rather
+  // than drawing an empty pharmacy, which is the difference between "loading" and "you have no staff".
   R8loading: {
     duplicates: {
       text: [
         {
           pattern: 'الرئيسية',
+          unit: 'page',
           reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
     page: 'roles',
-    hang: '/api/v1/roles',
+    hang: '/api/v1/users',
     assert: `(() => {
       const status = document.querySelector('[role="status"]');
+      const people = document.querySelectorAll('[data-person]').length;
       const text = document.body.textContent || '';
-      const boxes = document.querySelectorAll('input[type="checkbox"]').length;
-      return { ok: !!status && boxes === 0, status: !!status, boxes, loadingText: text.includes('جارٍ التحميل') };
+      return { ok: Boolean(status) && people === 0, status: Boolean(status), people, loadingText: text.includes('جارٍ التحميل') };
     })()`,
   },
-
-  // THE SCREEN AT ITS REAL SIZE. The fixture carries eight permission codes; the product ships 54, so a
-  // frame of the eight is a frame of a sample. This is the density question - 54 rows at 44px, three
-  // columns at 1440 and one at 390 - and it is the state a pharmacist's role list actually has.
-  R9dense: {
-    duplicates: {
-      text: [
-        {
-          pattern: 'الرئيسية',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
-        },
-      ],
-    },
-    duplicates: {
-      text: [
-        {
-          pattern: 'الرئيسية',
-          unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
-        },
-        {
-          pattern: 'الأدوار والصلاحيات',
-          unit: 'page',
-          reason: 'the page title and the label of the settings.roles permission are the same words: the permission is named after the thing it governs. Two different facts that share a vocabulary - the title says which screen you are on, the row says which grant you are ticking. Recorded rather than renamed because the label is the API vocabulary read on the users screen too',
-        },
-      ],
-    },
-    page: 'roles',
-    query: 'all-permissions',
-    assert: `(() => {
-      const boxes = Array.from(document.querySelectorAll('input[type="checkbox"]'));
-      const groups = document.querySelectorAll('[data-perm-group] h3').length;
-      return { ok: boxes.length >= 40 && groups >= 6, boxes: boxes.length, groups };
-    })()`,
-  },
-
-  // THE ONE QUESTION THE SCREEN EXISTS TO ANSWER. At 54 codes the screen was a manual scan of about
-  // 3,200 pixels on a phone; three letters in the field narrow it to the group that holds the answer.
-  // The assertion reads the codes that are actually drawn, not the field's value: a filter that ran and
-  // changed nothing would pass a check on the box and fail this one.
-  R10search: {
-    duplicates: {
-      text: [
-        {
-          pattern: 'الرئيسية',
-          unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
-        },
-        {
-          pattern: 'الأدوار والصلاحيات',
-          unit: 'page',
-          reason: 'the page title and the label of the settings.roles permission are the same words: the permission is named after the thing it governs. Declared on the ruling',
-        },
-      ],
-    },
-    page: 'roles',
-    query: 'all-permissions',
-    clicks: 'type=main input[type="search"]::inventory.',
-    assert: `(() => {
-      const rows = Array.from(document.querySelectorAll('[data-perm-group] label'));
-      const codes = rows.map((l) => { const c = l.querySelector('code'); return c ? (c.textContent || '').trim() : ''; }).filter(Boolean);
-      const legends = Array.from(document.querySelectorAll('[data-perm-group] h3')).map((l) => (l.textContent || '').trim());
-      const status = Array.from(document.querySelectorAll('[role="status"]')).map((x) => (x.textContent || '').trim());
-      return {
-        ok: codes.length > 0 && codes.every((c) => c.startsWith('inventory.')) && legends.length === 1 && status.some((x) => x.includes('\u0645\u0646 57')),
-        codes: codes.join(','),
-        legends: legends.join('|'),
-        status: status.join('|'),
-      };
-    })()`,
-  },
-
-  // THE STATE WHERE THE COMMIT IS IN REACH. Ticking one box near the top of a 54-code card used to change
-  // nothing visible and offer nothing to press: at 1440 the card had no closing border in the frame and at
-  // 390 the save row sat about three and a half phone screens down. The assertion requires the bar to be
-  // ON SCREEN - a non-zero box below the fold passes a check that only asks whether it exists.
-  R11dirty: {
-    duplicates: {
-      text: [
-        {
-          pattern: 'الرئيسية',
-          unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
-        },
-      ],
-    },
-    page: 'roles',
-    clicks: 'css=[data-perm-group="sales"] label',
-    assert: `(() => {
-      const bar = document.querySelector('[data-save-bar="sticky"]');
-      const save = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'حفظ الصلاحيات');
-      const status = Array.from(document.querySelectorAll('[role="status"]')).map((x) => (x.textContent || '').trim());
-      const b = bar ? bar.getBoundingClientRect() : null;
-      const onScreen = Boolean(b && b.top >= 0 && b.bottom <= window.innerHeight && b.width > 0);
-      return {
-        ok: Boolean(bar) && onScreen && !!save && save.disabled === false && status.some((x) => x.includes('تغييرات غير محفوظة')),
-        bar: Boolean(bar),
-        onScreen,
-        saveDisabled: save ? save.disabled : null,
-        status: status.join('|'),
-      };
-    })()`,
-  },
-  // ============================ /shortages (النواقص) ============================
-  // The screen a pharmacist opens when a customer has asked for something the branch did not have.
-  // Each state below asserts the thing its frame is supposed to show, so a variant that stopped
-  // applying fails the run instead of writing a second photograph of the resting screen.
-  //
-  // A note on what these assertions deliberately do NOT assert: whether the customer's name and phone
-  // are on screen. That is the finding this sweep is about, and an assertion that required it would
-  // make the baseline unshootable - the instrument would refuse to photograph the defect. The frame
-  // shows it; the fact table records it.
 };

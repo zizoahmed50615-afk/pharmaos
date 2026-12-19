@@ -87,6 +87,23 @@ export default function UsersPage() {
     roleOptions.length > 0
       ? roleOptions
       : ROLE_CODES.map((code) => ({ code, name_ar: t(`role.${code}`) }));
+  // The summary under the role select: the role's own permissions, named, with a count for the tail.
+  const chosenRole = roleOptions.find((role) => role.code === form.role_code) ?? null;
+  const chosenCodes = chosenRole?.permissions ?? [];
+  const namedGrants = chosenCodes.slice(0, 3).map((code) => t(`perm.${code}`));
+  const chosenRoleSummary = chosenRole
+    ? chosenCodes.length === 0
+      ? t('users.roleSummaryNone').replace('{role}', chosenRole.name_ar)
+      : chosenCodes.length > namedGrants.length
+        ? t('users.roleSummaryMore')
+            .replace('{role}', chosenRole.name_ar)
+            .replace('{names}', namedGrants.join('، '))
+            .replace('{count}', String(chosenCodes.length - namedGrants.length))
+        : t('users.roleSummary')
+            .replace('{role}', chosenRole.name_ar)
+            .replace('{names}', namedGrants.join('، '))
+    : null;
+
   const usersQuery = useQuery({ queryKey: ['users'], queryFn: listUsers });
   const invalidate = () => qc.invalidateQueries({ queryKey: ['users'] });
 
@@ -127,14 +144,6 @@ export default function UsersPage() {
     },
   });
 
-  const [roleConfirm, setRoleConfirm] = useState<{ id: string; role: string; name: string } | null>(
-    null,
-  );
-  const roleMut = useMutation({
-    mutationFn: (v: { id: string; role: string }) => changeUserRole(v.id, v.role),
-    onSuccess: invalidate,
-    onError: (e) => toast.error(formatApiErrorMessage(e)),
-  });
   const activeMut = useMutation({
     mutationFn: (v: { id: string; active: boolean }) => setUserActive(v.id, v.active),
     onSuccess: invalidate,
@@ -232,6 +241,16 @@ export default function UsersPage() {
                     </option>
                   ))}
                 </Select>
+                {/* WHAT THE CHOSEN ROLE ACTUALLY GRANTS. A manager picking «كاشير» for a new cashier
+                    otherwise has to remember what a cashier can do, and the answer is already in the
+                    roles list this form fetched to build the dropdown. Read from the real list only:
+                    if it never arrived there is no line at all rather than a claim about a role that
+                    was never loaded. */}
+                {chosenRoleSummary ? (
+                  <p className="mt-1 text-xs text-ink-muted" data-role-summary>
+                    {chosenRoleSummary}
+                  </p>
+                ) : null}
               </Field>
 
               <div className="flex items-end gap-3">
@@ -302,28 +321,14 @@ export default function UsersPage() {
                     <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
                       <div className="flex flex-col gap-1">
                         <span className="text-xs text-ink-muted">{t('users.role')}</span>
-                        {/* THE ONE CONTROL UNDER THE FLOOR was the one that changes a person's
-                            authority: every other control on this screen is 44 or more and this
-                            select was 32, because a select is the easiest thing to leave at its
-                            default height. It takes the same token as the row's buttons. */}
-                        <Select
-                          className="h-[var(--control-h-md)]"
-                          value={u.role ?? ''}
-                          disabled={isSelf}
-                          aria-describedby={isSelf ? `self-note-${u.id}` : undefined}
-                          onChange={(e) =>
-                            setRoleConfirm({ id: u.id, role: e.target.value, name: u.full_name })
-                          }
-                        >
-                          {!knownRole && (
-                            <option value={u.role ?? ''}>{u.role ?? t('users.role_none')}</option>
-                          )}
-                          {roleChoices.map((role) => (
-                            <option key={role.code} value={role.code}>
-                              {role.name_ar}
-                            </option>
-                          ))}
-                        </Select>
+                        {/* READ, NOT CHANGED. A role is changed on /roles, on the person, where the
+                            consequence - their effective permissions - is on the same screen. A select
+                            here put the control where the manager could not see what it does. */}
+                        <span className="text-sm text-ink" data-user-role={u.id}>
+                          {knownRole
+                            ? (roleChoices.find((role) => role.code === u.role)?.name_ar ?? u.role)
+                            : (u.role ?? t('users.role_none'))}
+                        </span>
                       </div>
                       {/* NO ORPHANED DESTRUCTIVE CONTROL. Four actions in a wrapping flex at 390 made three
                         on one line and «حذف» alone on the next, so the red control sat by itself under the
@@ -568,28 +573,6 @@ export default function UsersPage() {
         </div>
       </Modal>
 
-      <ConfirmDialog
-        open={roleConfirm !== null}
-        onClose={() => setRoleConfirm(null)}
-        onConfirm={() => {
-          if (roleConfirm) roleMut.mutate({ id: roleConfirm.id, role: roleConfirm.role });
-          setRoleConfirm(null);
-        }}
-        pending={roleMut.isPending}
-        title={t('confirm.change_role.title')}
-        message={t('confirm.change_role.body')
-          .replace('{name}', roleConfirm?.name ?? '')
-          .replace(
-            '{role}',
-            roleConfirm
-              ? (roleOptions.find((role) => role.code === roleConfirm.role)?.name_ar ??
-                  roleConfirm.role)
-              : '',
-          )}
-        confirmLabel={t('common.save')}
-        cancelLabel={t('users.cancel')}
-        danger={false}
-      />
     </div>
   );
 }

@@ -10,174 +10,223 @@ import {
   Input,
   Label,
   SearchField,
+  Select,
   Spinner,
 } from '@pharmaos/ui';
-import { ALL_ROLES, SYSTEM_ROLE_NAMES_AR } from '@pharmaos/shared';
-import Link from 'next/link';
-
-import { PERMISSIONS, counted } from '@/lib/arabic-count';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { Checkbox } from '@/components/checkbox-field';
 import {
+  changeUserRole,
   createRole,
-  deleteRole,
+  grantUserPermission,
+  getUserPermissions,
   listPermissions,
   listRoles,
-  setRolePermissions,
-  type ManagedRole,
+  listUsers,
+  revokeUserPermission,
+  type ManagedUser,
+  type PermissionWithSource,
+  type UserPermissionExtra,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { QueryError } from '@/components/query-error';
 import { toast } from '@/lib/toast-store';
 
+/**
+ * THE EXPIRY IS TYPED, NOT PICKED. `<input type="date">` renders its placeholder and its picker in
+ * the BROWSER's locale, so an Arabic-first screen showed `mm/dd/yyyy` in the only text the field has -
+ * which reads as a half-translated product, not as a browser default. `lang="ar-EG"` does not fix it:
+ * Chrome takes the date control's format from the browser locale and ignores the attribute.
+ *
+ * So the field is a text input with a format example, and this parses it. `يوم/شهر/سنة` in that order
+ * because that is how the date is read here, Latin or Arabic-Indic digits both accepted, and a real
+ * calendar date is required - 31/02 is refused rather than rolled forward into March.
+ */
+export function parseExpiry(text: string): { ok: true; iso: string | null } | { ok: false } {
+  const trimmed = text.trim();
+  if (!trimmed) return { ok: true, iso: null };
+  const latin = trimmed.replace(/[٠-٩۰-۹]/g, (digit) => {
+    const i = '٠١٢٣٤٥٦٧٨٩'.indexOf(digit);
+    return i >= 0 ? String(i) : String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit));
+  });
+  const match = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(latin);
+  if (!match) return { ok: false };
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return { ok: false };
+  }
+  const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  // End of the chosen day: a grant that expires on the 31st is still good on the 31st.
+  return { ok: true, iso: `${iso}T23:59:59` };
+}
 
 /**
- * Roles & permissions (F-13b).
+ * Roles and permissions, PERSON-FIRST.
  *
- * The screen is honest about what it can and cannot change: the six built-in
- * roles are shown with their grants and no controls, because the API refuses to
- * edit them (the seeder rewrites them from the shared permission matrix on every
- * migration). Custom roles — the ones the pharmacy owns — get checkboxes.
+ * The owner's model, in his words: «شاشة الأدوار لا تدعم تجربة المستخدم. المفروض تتكون من ثلاث
+ * اجزاء: ١. اختيار المستخدم ٢. صلاحيته الفعلية ٣. إضافة صلاحيات (بس لازم مأشر صلاحيات إضافية
+ * مفعل)».
  *
- * Permissions are grouped by their prefix (`sales.*`, `inventory.*`) so a person
- * granting "what a stock clerk needs" reads a handful of headings instead of a
- * flat list of 54 codes. The code itself stays visible next to the label: this is
- * the same vocabulary the API refuses on, and hiding it would make a support
- * conversation impossible.
+ * The reason it is right, and it is why this screen was rebuilt rather than restyled: a manager's
+ * question is never "what does the branch_manager role grant". It is "what can Sara do, and can she
+ * also do this one thing". The old screen answered the first question and left the manager to work
+ * out the second by reading a role card and remembering who holds it.
+ *
+ * THREE PARTS, and the third one is behind a tick:
+ *   1. pick a person - the list is the people this pharmacy has, by name and role;
+ *   2. what they can actually do - the server's effective set, each entry carrying whether it came
+ *      from their role or from a grant made to them personally;
+ *   3. add permissions - gated behind «صلاحيات إضافية», which starts unticked, so granting an
+ *      exception is a deliberate act rather than the resting state of an open form.
+ *
+ * The role cards are still here, subordinate, because "why does Sara have this" is answered by what
+ * her role grants. They are the reference, not the subject.
  */
-/** How many granted chips a built-in role draws before it says how many more there are. */
-const CHIP_LIMIT = 12;
-
 export default function RolesPage() {
   const qc = useQueryClient();
   const canManage = useAuth((s) => s.hasPermission('settings.users'));
-  const [draft, setDraft] = useState<{ code: string; name_ar: string }>({ code: '', name_ar: '' });
-  const [selected, setSelected] = useState<Record<string, string[]>>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  // A new role's code is free text, and the app's screens gate on a static table keyed by that
-  // string: `hasPermission(roleCode, p)` answers false for any code it does not find, silently,
-  // while the API gates on the role's permission rows and allows the call. So a code outside the
-  // table creates a role whose screens are blank and whose API works. The form used to accept that
-  // with a success toast and no mention of it. Now the person is told, in the form, before it saves,
-  // and has to acknowledge it - the silent case stops existing rather than becoming a quieter one.
-  // The role whose removal is being confirmed. Null means no dialog is open: a
-  // removal never happens from a single click.
-  const [confirming, setConfirming] = useState<ManagedRole | null>(null);
-  // THE ONE QUESTION THIS SCREEN EXISTS TO ANSWER IS "DOES THIS ROLE HAVE X". At 54 permission codes
-  // that is a manual scan of about 3,200 pixels on a phone - the rows alone are 2,430px and the group
-  // headers 765px - with nothing above the first card but the title and the explanation. A manager
-  // looking for one code types three letters. Collapsing the groups was the other candidate and it is
-  // worse: it still makes the reader guess which group holds the code, and the groups are the API's
-  // vocabulary rather than theirs.
-  const [permQuery, setPermQuery] = useState('');
-  const codeId = useId();
-  const nameId = useId();
-
-  const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: listRoles });
+  const usersQuery = useQuery({ queryKey: ['users'], queryFn: listUsers });
   const permissionsQuery = useQuery({ queryKey: ['permissions'], queryFn: listPermissions });
+  const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: listRoles });
 
-  const roles = rolesQuery.data ?? [];
-  const permissionCodes = (permissionsQuery.data ?? []).map((row) => row.code);
+  const [personQuery, setPersonQuery] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // THE TICK, UNTICKED. Nothing can be granted until someone says they want to grant.
+  const [extrasMode, setExtrasMode] = useState(false);
+  // The role itself is set here, on the person, because the per-row dropdown on /users went away
+  // with the old shape and the capability must not go away with it.
+  const [roleDraft, setRoleDraft] = useState<string | null>(null);
+  // THE FOURTH SECTION. Parts 1 to 3 say what a PERSON can do; this says what a ROLE means, and lets
+  // one be made. Without it a role could be assigned and never created - the screen was rebuilt
+  // around the person and took the only place a role could be made with it.
+  const [newRoleName, setNewRoleName] = useState('');
+  const [newRoleCode, setNewRoleCode] = useState('');
+  const [newRolePerms, setNewRolePerms] = useState<string[]>([]);
+  const [newRoleError, setNewRoleError] = useState<string | null>(null);
+  const [draftCode, setDraftCode] = useState('');
+  const [draftReason, setDraftReason] = useState('');
+  const [draftExpiry, setDraftExpiry] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const createMutation = useMutation({
+  const users = usersQuery.data ?? [];
+  const permissionCodes = useMemo(
+    () => (permissionsQuery.data ?? []).map((row) => row.code).sort(),
+    [permissionsQuery.data],
+  );
+
+  // Grouped by the code's own prefix, because that is the API's vocabulary and a flat list of 57 is a
+  // scan. The reader looking for one code reads the group heading, not 57 rows.
+  const permGroups = useMemo(() => {
+    const byPrefix = new Map<string, string[]>();
+    for (const code of permissionCodes) {
+      const prefix = code.split('.')[0] ?? code;
+      byPrefix.set(prefix, [...(byPrefix.get(prefix) ?? []), code]);
+    }
+    return [...byPrefix.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [permissionCodes]);
+
+
+  const needle = personQuery.trim();
+  const shownUsers = needle
+    ? users.filter(
+        (user) => user.full_name.includes(needle) || user.username.toLowerCase().includes(needle.toLowerCase()),
+      )
+    : users;
+
+  const selected: ManagedUser | null =
+    shownUsers.find((user) => user.id === selectedId) ?? shownUsers[0] ?? null;
+
+  // The extras carry the reason, which the list payload does not: a reason is part of the record and
+  // the row that shows a grant has to be able to show why it exists.
+  const detailQuery = useQuery({
+    queryKey: ['user-permissions', selected?.id ?? 'none'],
+    queryFn: () => getUserPermissions(selected!.id),
+    enabled: Boolean(selected),
+  });
+  const extras: UserPermissionExtra[] = detailQuery.data?.extras ?? [];
+  const effective: PermissionWithSource[] = detailQuery.data?.permissions ?? selected?.permissions ?? [];
+
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ['users'] });
+    void qc.invalidateQueries({ queryKey: ['user-permissions'] });
+  };
+
+  const grantMutation = useMutation({
+    mutationFn: () => {
+      const expiry = parseExpiry(draftExpiry);
+      if (!expiry.ok) throw new Error('expiry-unparseable');
+      return grantUserPermission(selected!.id, {
+        code: draftCode,
+        reason: draftReason.trim(),
+        expires_at: expiry.iso,
+      });
+    },
+    onSuccess: () => {
+      setDraftCode('');
+      setDraftReason('');
+      setDraftExpiry('');
+      setFormError(null);
+      toast.success(t('roles.extraGranted'));
+      invalidate();
+    },
+    onError: (error: unknown) =>
+      setFormError(
+        error instanceof Error && error.message === 'expiry-unparseable'
+          ? t('roles.extraExpiryBad')
+          : formatApiErrorMessage(error),
+      ),
+  });
+
+  const createRoleMutation = useMutation({
     mutationFn: () =>
       createRole({
-        code: draft.code.trim(),
-        name_ar: draft.name_ar.trim(),
-        permissions: selected['__new__'] ?? [],
-        // Sent only when it means something: the API refuses an unresolvable code without it, and the
-        // form only enables Create once the person has ticked the box.
+        code: newRoleCode.trim(),
+        name_ar: newRoleName.trim(),
+        // THE SELECTION REACHES THE CALL. The audited form sent an empty list while nothing ever wrote
+        // to it, so a role created there could do nothing and the form looked complete. This one sends
+        // the array the checkboxes write to, and a test asserts the array arrives.
+        permissions: newRolePerms,
       }),
-    onSuccess: async () => {
-      setDraft({ code: '', name_ar: '' });
-      setSelected((prev) => ({ ...prev, __new__: [] }));
-      setFormError(null);
+    onSuccess: () => {
+      setNewRoleName('');
+      setNewRoleCode('');
+      setNewRolePerms([]);
+      setNewRoleError(null);
       toast.success(t('roles.created'));
-      await qc.invalidateQueries({ queryKey: ['roles'] });
+      void qc.invalidateQueries({ queryKey: ['roles'] });
     },
-    onError: (error: unknown) => setFormError(formatApiErrorMessage(error)),
+    onError: (error: unknown) => setNewRoleError(formatApiErrorMessage(error)),
   });
 
-  const saveMutation = useMutation({
-    mutationFn: (role: ManagedRole) =>
-      setRolePermissions(role.id, selected[role.id] ?? role.permissions),
-    onSuccess: async (saved) => {
-      toast.success(
-        saved.added.length || saved.removed.length
-          ? t('roles.savedWithChanges')
-              .replace('{added}', String(saved.added.length))
-              .replace('{removed}', String(saved.removed.length))
-          : t('roles.saved'),
-      );
-      await qc.invalidateQueries({ queryKey: ['roles'] });
-    },
-    onError: (error: unknown) => toast.error(formatApiErrorMessage(error)),
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (role: ManagedRole) => deleteRole(role.id),
-    onSuccess: async (_result, role) => {
-      setConfirming(null);
-      toast.success(t('roles.deleted').replace('{name}', role.name_ar));
-      await qc.invalidateQueries({ queryKey: ['roles'] });
+  const roleMutation = useMutation({
+    mutationFn: () => changeUserRole(selected!.id, roleDraft!),
+    onSuccess: () => {
+      setRoleDraft(null);
+      toast.success(t('roles.roleChanged'));
+      invalidate();
     },
     onError: (error: unknown) => {
-      setConfirming(null);
+      setRoleDraft(null);
       toast.error(formatApiErrorMessage(error));
     },
   });
 
-  const permissionsFor = (roleKey: string): string[] =>
-    roleKey === '__new__' ? [] : (roles.find((role) => role.id === roleKey)?.permissions ?? []);
+  const revokeMutation = useMutation({
+    mutationFn: (code: string) => revokeUserPermission(selected!.id, code),
+    onSuccess: () => {
+      toast.success(t('roles.extraRevoked'));
+      invalidate();
+    },
+    onError: (error: unknown) => toast.error(formatApiErrorMessage(error)),
+  });
 
-  const grants = (roleKey: string): string[] => selected[roleKey] ?? permissionsFor(roleKey);
-
-  // HOW MANY THINGS WOULD THIS SAVE CHANGE. The button used to be enabled on every role at all
-  // times, so a manager could not tell a role they had edited from one they had not, and pressing
-  // it wrote a no-op. The count is the difference between the boxes now and the row the server
-  // sent, in both directions: a permission unticked is as much a change as one ticked.
-  // THE DIALOG CARRIES WHAT THE CARD BEHIND THE SCRIM KNOWS. It named the role and the consequences,
-  // then asked a manager to confirm deleting something whose grants and holder count sat behind a 40%
-  // scrim - demoted at the exact moment of confirming. It prints both now, and says «لا يحمل هذا الدور
-  // أحد» rather than printing a zero.
-  const deleteMessage = (role: ManagedRole): string => {
-    const grants = role.permissions.map((code) => t(`perm.${code}`));
-    const holderLine =
-      role.user_count === 0
-        ? t('roles.dialogNoHolders')
-        : t('roles.dialogHolders').replace('{count}', String(role.user_count));
-    const grantLine =
-      grants.length === 0
-        ? t('roles.dialogZeroGrants')
-        : (grants.length === 1
-            ? t('roles.dialogOneGrant')
-            : t('roles.dialogGrants').replace('{count}', String(grants.length))
-          ).replace('{list}', grants.join('، '));
-    return [t('roles.deleteBody').replace('{name}', role.name_ar), holderLine, grantLine].join(' ');
-  };
-
-  const changeCount = (role: ManagedRole): number => {
-    const now = new Set(grants(role.id));
-    const before = new Set(role.permissions);
-    let n = 0;
-    for (const code of now) if (!before.has(code)) n += 1;
-    for (const code of before) if (!now.has(code)) n += 1;
-    return n;
-  };
-
-  const toggle = (roleKey: string, permission: string, granted: boolean) => {
-    setSelected((prev) => {
-      const current = new Set(prev[roleKey] ?? permissionsFor(roleKey));
-      if (granted) current.add(permission);
-      else current.delete(permission);
-      return { ...prev, [roleKey]: [...current] };
-    });
-  };
-
-  if (rolesQuery.isLoading || permissionsQuery.isLoading) {
+  if (usersQuery.isLoading || permissionsQuery.isLoading) {
     return (
       <div className="flex items-center gap-3 p-6" role="status">
         <Spinner />
@@ -186,15 +235,10 @@ export default function RolesPage() {
     );
   }
 
-  // A failed request is not an empty list: without this branch the page drew no
-  // roles and no message, which reads as "there are no roles" when the truth is
-  // "the server did not answer".
-  if (rolesQuery.isError || permissionsQuery.isError) {
-    // WHAT HAPPENED, NOT WHAT IT MIGHT MEAN. The sentence was the shared fallback - «تعذر إتمام العملية.
-    // تأكد أن برنامج الصيدلية يعمل على هذا الجهاز، ثم أعد المحاولة» - a DIAGNOSIS, and a wrong one: the
-    // program is running, the person is looking at it, and one API call did not answer. A pharmacy owner
-    // reading it checks the machine, restarts the server, and learns nothing about the fault. And the
-    // branch returned before the header, so the screen lost its own title.
+  if (usersQuery.isError || permissionsQuery.isError) {
+    // WHAT HAPPENED, NOT WHAT IT MIGHT MEAN. The shared fallback used to diagnose the device -
+    // «تأكد أن برنامج الصيدلية يعمل على هذا الجهاز» - for one failed API call, and the branch
+    // returned before the header so the screen lost its title.
     return (
       <div className="space-y-6 p-4">
         <header className="space-y-1">
@@ -219,328 +263,435 @@ export default function RolesPage() {
             {t('roles.open_users')}
           </Link>
         </header>
-        <QueryError
-          error={rolesQuery.error ?? permissionsQuery.error}
-          onRetry={() => {
-            void rolesQuery.refetch();
-            void permissionsQuery.refetch();
-          }}
-        />
+        <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--border)] p-6 text-center">
+          <p className="text-sm font-medium text-danger">{t('roles.loadFailed')}</p>
+          <p className="text-sm text-ink-muted">{t('roles.loadFailedHint')}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void usersQuery.refetch();
+              void permissionsQuery.refetch();
+            }}
+          >
+            {t('common.retry')}
+          </Button>
+        </div>
       </div>
     );
   }
 
-  const needle = permQuery.trim().toLowerCase();
-  const matchesQuery = (code: string): boolean =>
-    needle === '' ||
-    code.toLowerCase().includes(needle) ||
-    t(`perm.${code}`).toLowerCase().includes(needle);
-  const grouped = groupByPrefix(permissionCodes)
-    .map(([prefix, codes]) => [prefix, codes.filter(matchesQuery)] as [string, string[]])
-    .filter(([, codes]) => codes.length > 0);
-  const shownCount = grouped.reduce((total, [, codes]) => total + codes.length, 0);
+  const toggleNewPerm = (code: string, granted: boolean) =>
+    setNewRolePerms((prev) => (granted ? [...prev, code] : prev.filter((c) => c !== code)));
+
+  const held = new Set(effective.map((entry) => entry.code));
+  const grantable = permissionCodes.filter((code) => !held.has(code));
 
   return (
-    <div className="space-y-6 p-4">
+    <div className="space-y-6 p-4" data-roles-screen>
       <header className="space-y-1">
         <h1 className="text-xl font-semibold">{t('roles.title')}</h1>
-        {/* ONE PARAGRAPH, AND IT ANSWERS "SO WHO DO I ASK". It used to be two paragraphs saying the
-            same thing - built-in roles come from the code and cannot be edited here, then their
-            permissions are set in the code and rewritten on every update - with «في الكود» twice for a
-            pharmacy manager, «لذلك الحقول مقفولة» pointing at a card that renders chips and no fields,
-            and no route out of a screen whose whole premise is that you cannot change these here. */}
-        {/* A MEASURE, NOT A DRIFT. This paragraph was one line 875px wide at 1440 - 995 at
-            11a8ace4, 990 at a08881e3 - which is a length nobody chose. Arabic at that measure is
-            hard to return from one line to the next; 68ch is a reading measure. */}
+        {/* A MEASURE, NOT A DRIFT, kept from the tip: this paragraph was one line 875px wide at 1440 and
+            68ch is a reading measure. The tip's «open the users screen» link is gone because this screen
+            now picks the person itself - the link existed because the old screen had nothing to press. */}
         <p className="max-w-prose text-sm text-ink-muted">{t('roles.subtitle')}</p>
-        {/* THE PARAGRAPH KNOWS THE ANSWER, SO IT CARRIES THE ROUTE: authority is changed per
-            person on the users screen, and a sentence that describes that screen without linking
-            it leaves an admin need ending on a page with nothing to press. */}
-        <Link
-          href="/users"
-          // A LINK IS A TARGET. This one measured 124x22 - a text box, not a pressable one - and it is
-          // the only action on the screen for an admin who needs to change who holds a role.
-          // `inline-flex min-h-11 items-center` gives it a 44px box without moving the text.
-          className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-700 underline"
-        >
-          {t('roles.open_users')}
-        </Link>
       </header>
 
-      {/* A filter, not a second screen: it narrows what is already drawn, so a code the person
-          cannot name yet is still found by its Arabic label. */}
-      <div className="space-y-1">
-        <SearchField
-          mode="submit"
-          value={permQuery}
-          onChange={setPermQuery}
-          placeholder={t('roles.searchPlaceholder')}
-          label={t('roles.search')}
-        />
-        {needle !== '' ? (
-          <p className="text-xs text-ink-muted" role="status">
-            {t('roles.matchCount')
-              .replace('{shown}', String(shownCount))
-              .replace('{total}', String(permissionCodes.length))}
-          </p>
-        ) : null}
-      </div>
-
-      {roles.length === 0 ? (
-        <EmptyState title={t('roles.empty')} description={t('roles.empty_desc')} />
-      ) : null}
-
-      {roles.map((role) => {
-        const editable = !role.is_system && canManage;
-        const granted = grants(role.id);
-        const changes = changeCount(role);
-        return (
-          <Card key={role.id}>
-            <CardContent className="space-y-4 p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-medium">{role.name_ar}</h2>
-                <code className="rounded bg-surface-2 px-2 py-0.5 text-xs" dir="ltr">
-                  {role.code}
-                </code>
-                <Badge tone={role.is_system ? 'neutral' : 'primary'}>
-                  {role.is_system ? t('roles.builtIn') : t('roles.custom')}
-                </Badge>
-                <span className="text-xs text-ink-muted">
-                  {t('roles.userCount').replace('{count}', String(role.user_count))}
-                </span>
-                {/* A COUNT WITHOUT A DENOMINATOR. «ممنوحة 4 من 8» made the owner role and the
-                    pharmacist role read as equal, and their sets are disjoint where it matters -
-                    the owner holds inventory.delete and neither sales.discount nor
-                    inventory.adjust. A count that makes two different things look equal is worse
-                    than no count. */}
-                <span className="text-xs text-ink-muted">
-                  {/* THE FORM COMES FROM THE NUMBER, not from the string: Arabic wants
-                      «صلاحية واحدة», «صلاحيتان», «4 صلاحيات», and the singular again from 11. A
-                      counted noun that agrees only where someone remembered is a defect that
-                      comes back; counted() owns the form. */}
-                  {counted(granted.length, PERMISSIONS)}
-                </span>
-              </div>
-
-              {/* A BUILT-IN ROLE IS A LIST OF WHAT IT GRANTS, NOT A WALL OF LOCKED BOXES.
-                  It used to draw one disabled checkbox per permission code - 54 of them for a role
-                  nobody can edit, all greyed, so the card read as broken rather than as read-only
-                  and the eye had to find the ticked ones among the unticked. The same is true for a
-                  person without `settings.users`: they can read a role, not edit it. What they need
-                  is the grants, so the grants are what is drawn. */}
-              {editable ? (
-                <>
-                  {grouped.length === 0 ? (
-                    <p className="text-sm text-ink-muted">{t('roles.noMatch')}</p>
-                  ) : null}
-                  {grouped.map(([prefix, codes], groupIndex) => (
-                    <div
-                      key={`${role.id}-${prefix}`}
-                      role="group"
-                      aria-labelledby={`${role.id}-${prefix}-legend`}
-                      data-perm-group={prefix}
+      {/* 1. اختيار المستخدم */}
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <h2 className="text-base font-semibold">{t('roles.stepPerson')}</h2>
+          <SearchField
+            mode="submit"
+            value={personQuery}
+            onChange={setPersonQuery}
+            placeholder={t('roles.personSearchPlaceholder')}
+            label={t('roles.personSearch')}
+          />
+          {shownUsers.length === 0 ? (
+            <p className="text-sm text-ink-muted">{t('roles.noPerson')}</p>
+          ) : (
+            <ul className="flex flex-wrap gap-2" data-people>
+              {shownUsers.map((user) => {
+                const active = user.id === selected?.id;
+                return (
+                  <li key={user.id}>
+                    <button
+                      type="button"
+                      data-person={user.id}
+                      data-selected={active ? 'true' : 'false'}
+                      aria-pressed={active}
+                      onClick={() => setSelectedId(user.id)}
                       className={
-                        groupIndex === 0 ? 'space-y-1' : 'space-y-1 border-t border-[var(--border)] pt-3'
+                        active
+                          ? 'min-h-11 rounded-[var(--radius-lg)] border-2 border-primary-500 bg-primary-50 px-3 py-2 text-start text-sm font-medium text-primary-700'
+                          : 'min-h-11 rounded-[var(--radius-lg)] border border-[var(--border-control)] px-3 py-2 text-start text-sm text-[var(--text)]'
                       }
                     >
-                      <h3
-                        id={`${role.id}-${prefix}-legend`}
-                        className="text-base font-semibold text-[var(--text)]"
-                      >
-                        {t(`perm.group.${prefix}`)}
-                      </h3>
-                      <div className="grid grid-cols-1 gap-x-4 gap-y-0 sm:grid-cols-2 lg:grid-cols-3">
-                        {codes.map((code) => (
-                          <Checkbox
-                            key={code}
-                            id={`${role.id}-${code}`}
-                            label={t(`perm.${code}`)}
-                            hint={code}
-                            checked={granted.includes(code)}
-                            onChange={(next) => toggle(role.id, code, next)}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* THE COMMIT IS REACHABLE FROM THE ACT. At 1440 the custom card has no closing
-                      border inside the 1000px frame, and at 390 the save row sat about three and a half
-                      phone screens below the top of the card - so ticking a box near the top changed
-                      nothing visible and offered nothing to press. When the form is dirty the commit
-                      follows the thumb. */}
-                  <div
-                    className={
-                      changes > 0
-                        ? 'sticky bottom-0 z-10 -mx-4 mt-2 flex flex-wrap items-center gap-3 border-t border-[var(--border)] bg-[var(--panel)] px-4 py-3'
-                        : 'flex flex-wrap items-center gap-3'
-                    }
-                    data-save-bar={changes > 0 ? 'sticky' : 'inline'}
-                  >
-                    <Button
-                      type="button"
-                      onClick={() => saveMutation.mutate(role)}
-                      disabled={changes === 0 || saveMutation.isPending}
-                    >
-                      {t('roles.save')}
-                    </Button>
-                    {changes > 0 ? (
-                      <span className="text-xs text-ink-muted" role="status">
-                        {t('roles.dirty').replace('{count}', String(changes))}
+                      <span className="block">{user.full_name}</span>
+                      <span className="block text-xs text-ink-muted">
+                        {user.role ? t(`role.${user.role}`) : t('roles.noRole')}
                       </span>
-                    ) : null}
-                    {/* Removing a role nobody holds. Offered only when it can
-                        succeed, and always behind a confirmation that names it. */}
-                    {role.user_count === 0 ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => setConfirming(role)}
-                        disabled={deleteMutation.isPending}
-                      >
-                        {t('roles.delete')}
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-ink-muted">
-                        {role.holders.length > 0
-                          ? t('roles.deleteBlockedBy').replace('{names}', role.holders.join('، '))
-                          : t('roles.deleteBlocked')}
-                      </span>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-ink-muted">{t('roles.granted')}</p>
-                  {granted.filter(matchesQuery).length === 0 ? (
-                    <p className="text-sm text-ink-muted">
-                      {granted.length === 0 ? t('roles.noneGranted') : t('roles.noMatch')}
-                    </p>
-                  ) : (
-                    <ul className="flex flex-wrap gap-1.5">
-                      {granted.filter(matchesQuery).slice(0, CHIP_LIMIT).map((code) => (
-                        <li key={code}>
-                          <Badge tone="neutral">
-                            {t(`perm.${code}`)}
-                            <code className="text-xs text-ink-muted" dir="ltr">
-                              {code}
-                            </code>
-                          </Badge>
-                        </li>
-                      ))}
-                      {/* A ROLE THAT HOLDS ALL 57 DRAWS 57 CHIPS AND THE CARD BECOMES A PAGE. The
-                          header already says how many are granted, so the overflow is a count rather
-                          than a wall: the first twelve by name, then how many more there are. */}
-                      {granted.filter(matchesQuery).length > CHIP_LIMIT ? (
-                        <li>
-                          <Badge tone="neutral">
-                            {t('roles.moreGrants').replace(
-                              '{count}',
-                              String(granted.filter(matchesQuery).length - CHIP_LIMIT),
-                            )}
-                          </Badge>
-                        </li>
-                      ) : null}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        );
-      })}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
-      {canManage ? (
+      {/* 2. صلاحيته الفعلية */}
+      {selected ? (
         <Card>
-          <CardContent className="space-y-4 p-4">
-            <h2 className="text-base font-medium">{t('roles.newTitle')}</h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor={codeId} className="hit-label">
-                  {t('roles.code')}
-                </Label>
-                <Input
-                  aria-label={t('roles.code')}
-                  id={codeId}
-                  dir="ltr"
-                  value={draft.code}
-                  // No example in the field. It used to say `stock_clerk`, which is not one of the six
-                  // codes the screens resolve - the form was teaching, by example, the exact case it
-                  // warns about. THE CODE IS AN IDENTIFIER, and any code the API accepts now works: the
-                  // client gates on the effective permission set the server returns, so a custom role's
-                  // screens match its grants. The field still suggests nothing, because all six built-in
-                  // codes already exist and a duplicate is refused - an example would be a guaranteed
-                  // error.
-                  onChange={(event) => setDraft((prev) => ({ ...prev, code: event.target.value }))}
-                />
-                {/* What the field will accept, and what the product will do with it. The six are
-                    listed because "outside the table" means nothing to a person who has not seen
-                    the table. */}
-                <p className="text-xs text-ink-muted">{t('roles.codeHint')}</p>
-                <p className="text-xs text-ink-muted" dir="ltr">
-                  {ALL_ROLES.map((role) => `${role} (${SYSTEM_ROLE_NAMES_AR[role]})`).join(' · ')}
-                </p>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor={nameId} className="hit-label">
-                  {t('roles.nameAr')}
-                </Label>
-                <Input
-                  aria-label={t('roles.nameAr')}
-                  id={nameId}
-                  value={draft.name_ar}
-                  onChange={(event) =>
-                    setDraft((prev) => ({ ...prev, name_ar: event.target.value }))
-                  }
-                />
-              </div>
+          <CardContent className="space-y-3 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold">{t('roles.stepEffective')}</h2>
+              <span className="text-sm text-ink-muted">{selected.full_name}</span>
+              <Badge tone="neutral">
+                {t('roles.grantedCount')
+                  .replace('{granted}', String(effective.length))
+                  .replace('{total}', String(permissionCodes.length))}
+              </Badge>
+              {canManage ? (
+                <div className="ms-auto flex items-center gap-2">
+                  {/* NO SEPARATE VISIBLE LABEL. A label bound to a control is itself a hit target, and
+                      «الدور» measured 22x44 at 1440 - under the 32 the gate requires for a pointer. The
+                      select carries the same words as its accessible name, so the target a person aims
+                      at is the one they can actually hit, and the name is not lost with the label. */}
+                  <Select
+                    id="person-role"
+                    aria-label={t('users.role')}
+                    className="w-44"
+                    value={selected.role ?? ''}
+                    onChange={(event) => setRoleDraft(event.target.value)}
+                  >
+                    {(rolesQuery.data ?? []).map((role) => (
+                      <option key={role.code} value={role.code}>
+                        {role.name_ar}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              ) : null}
             </div>
-
-            {formError ? (
-              <p className="text-sm text-danger" role="alert">
-                {formError}
-              </p>
-            ) : null}
-            <Button
-              type="button"
-              onClick={() => createMutation.mutate()}
-              disabled={
-                createMutation.isPending ||
-                !draft.code.trim() ||
-                !draft.name_ar.trim()
-              }
-            >
-              {t('roles.create')}
-            </Button>
+            {effective.length === 0 ? (
+              <p className="text-sm text-ink-muted">{t('roles.noneGranted')}</p>
+            ) : (
+              <ul className="space-y-1" data-effective>
+                {effective.map((entry) => {
+                  const extra = extras.find((row) => row.code === entry.code);
+                  return (
+                    <li
+                      key={entry.code}
+                      data-permission={entry.code}
+                      data-source={entry.source}
+                      className="flex min-h-11 flex-wrap items-center gap-2 border-b border-[var(--border)] py-1 last:border-0"
+                    >
+                      <span className="text-sm text-[var(--text)]">{t(`perm.${entry.code}`)}</span>
+                      <code className="text-2xs text-ink-muted" dir="ltr">
+                        {entry.code}
+                      </code>
+                      {entry.source === 'grant' ? (
+                        <Badge tone="primary">{t('roles.sourceGrant')}</Badge>
+                      ) : extra ? (
+                        // THE REDUNDANT EXTRA. The role covers this code, so the grant adds nothing
+                        // today - and it is reported as held by the role, because that is what
+                        // removing the grant would leave behind. But someone wrote a reason for it,
+                        // and that reason is the only record of why it was asked for: it stays
+                        // legible, and the grant stays revocable from the extras list below.
+                        <span className="text-xs font-medium text-ink-muted">
+                          {t('roles.redundantExtra')}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-ink-muted">{t('roles.sourceRole')}</span>
+                      )}
+                      {extra ? (
+                        <span className="text-xs text-ink-muted">
+                          {t('roles.extraReason').replace('{reason}', extra.reason)}
+                        </span>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </CardContent>
         </Card>
       ) : null}
 
-      {/* Removal is confirmed, and the confirmation says what it means: the role
-          leaves the list, its grants go with it, and nobody can be given it again.
-          What it decided yesterday stays in the audit log either way. */}
+      {/* 3. إضافة صلاحيات - behind the tick */}
+      {selected && canManage ? (
+        <Card>
+          <CardContent className="space-y-3 p-4">
+            <h2 className="text-base font-semibold">{t('roles.stepExtras')}</h2>
+            <Checkbox
+              // A stable id, not useId: the harness clicks the label, and a generated id is a selector
+              // no state can name.
+              id="roles-extras-toggle"
+              label={t('roles.extrasToggle')}
+              checked={extrasMode}
+              // Frozen with the rest of the section while a grant is in flight: closing the section
+              // under a running request would hide the answer to it.
+              disabled={grantMutation.isPending}
+              onChange={setExtrasMode}
+            />
+            <p className="text-xs text-ink-muted">{t('roles.extrasHint')}</p>
+
+            {extrasMode ? (
+              <div className="space-y-4" data-extras-open>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="extra-code" className="hit-label">
+                      {t('roles.extraCode')}
+                    </Label>
+                    <Select
+                      id="extra-code"
+                      // FROZEN WHILE THE REQUEST IS IN FLIGHT. A set that can be edited under a
+                      // running save is two states wearing one label: the manager changes a
+                      // selection and reads the screen as what was saved.
+                      disabled={grantMutation.isPending}
+                      value={draftCode}
+                      onChange={(event) => setDraftCode(event.target.value)}
+                    >
+                      <option value="">{t('roles.extraChoose')}</option>
+                      {grantable.map((code) => (
+                        <option key={code} value={code}>
+                          {t(`perm.${code}`)} — {code}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="extra-reason" className="hit-label">
+                      {t('roles.extraReasonLabel')}
+                    </Label>
+                    <Input
+                      id="extra-reason"
+                      disabled={grantMutation.isPending}
+                      value={draftReason}
+                      onChange={(event) => setDraftReason(event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="extra-expiry" className="hit-label">
+                      {t('roles.extraExpiry')}
+                    </Label>
+                    <Input
+                      id="extra-expiry"
+                      disabled={grantMutation.isPending}
+                      // Latin digits and a left-to-right field: a date is a number sequence, and in an
+                      // RTL field the separators reorder against the reading direction.
+                      dir="ltr"
+                      inputMode="numeric"
+                      placeholder={t('roles.extraExpiryHint')}
+                      className="text-start"
+                      value={draftExpiry}
+                      onChange={(event) => setDraftExpiry(event.target.value)}
+                    />
+                  </div>
+                </div>
+                {formError ? (
+                  <p className="text-sm text-danger" role="alert">
+                    {formError}
+                  </p>
+                ) : null}
+                <Button
+                  type="button"
+                  onClick={() => grantMutation.mutate()}
+                  disabled={grantMutation.isPending || !draftCode || !draftReason.trim()}
+                >
+                  {t('roles.extraGrant')}
+                </Button>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-ink-muted">{t('roles.extraCurrent')}</p>
+                  {extras.length === 0 ? (
+                    <p className="text-sm text-ink-muted">{t('roles.extraNone')}</p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {extras.map((row) => (
+                        <li
+                          key={row.code}
+                          data-extra={row.code}
+                          className="flex min-h-11 flex-wrap items-center gap-2 border-b border-[var(--border)] py-1 last:border-0"
+                        >
+                          <span className="text-sm text-[var(--text)]">{t(`perm.${row.code}`)}</span>
+                          <code className="text-2xs text-ink-muted" dir="ltr">
+                            {row.code}
+                          </code>
+                          <span className="text-xs text-ink-muted">
+                            {t('roles.extraReason').replace('{reason}', row.reason)}
+                          </span>
+                          {row.expires_at ? (
+                            <span className="text-xs text-ink-muted">
+                              {t('roles.extraUntil').replace('{date}', row.expires_at.slice(0, 10))}
+                            </span>
+                          ) : null}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="ms-auto"
+                            onClick={() => revokeMutation.mutate(row.code)}
+                            disabled={revokeMutation.isPending}
+                          >
+                            {t('roles.extraRevoke')}
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
       <ConfirmDialog
-        open={confirming !== null}
-        onClose={() => setConfirming(null)}
-        onConfirm={() => {
-          if (confirming) deleteMutation.mutate(confirming);
-        }}
-        title={t('roles.deleteTitle')}
-        message={confirming ? deleteMessage(confirming) : ''}
-        confirmLabel={t('roles.delete')}
-        cancelLabel={t('users.cancel')}
-        pending={deleteMutation.isPending}
+        open={roleDraft !== null}
+        onClose={() => setRoleDraft(null)}
+        onConfirm={() => roleMutation.mutate()}
+        pending={roleMutation.isPending}
+        title={t('confirm.change_role.title')}
+        message={t('confirm.change_role.body')
+          .replace('{name}', selected?.full_name ?? '')
+          .replace(
+            '{role}',
+            (rolesQuery.data ?? []).find((role) => role.code === roleDraft)?.name_ar ?? roleDraft ?? '',
+          )}
+        confirmLabel={t('common.save')}
+        cancelLabel={t('common.cancel')}
+        danger={false}
       />
+
+      {/* 4. الأدوار: what a role means, and a way to make one */}
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <h2 className="text-base font-semibold">{t('roles.rolesTitle')}</h2>
+          <p className="text-xs text-ink-muted">{t('roles.rolesHint')}</p>
+          <ul className="space-y-2" data-roles-list>
+            {(rolesQuery.data ?? []).map((role) => (
+              <li
+                key={role.id}
+                data-role={role.code}
+                className="space-y-1 rounded-[var(--radius-lg)] border border-[var(--border)] p-3"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-[var(--text)]">{role.name_ar}</span>
+                  <code className="text-2xs text-ink-muted" dir="ltr">
+                    {role.code}
+                  </code>
+                  {role.is_system ? <Badge tone="neutral">{t('roles.systemRole')}</Badge> : null}
+                  <span className="ms-auto text-xs text-ink-muted">
+                    {t('roles.permCount').replace('{count}', String(role.permissions.length))}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {role.permissions.map((code) => (
+                    <span
+                      key={code}
+                      className="rounded-[var(--radius-sm)] bg-panel-2 px-2 py-0.5 text-2xs text-ink-muted"
+                      dir="ltr"
+                    >
+                      {code}
+                    </span>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {canManage ? (
+            <div className="space-y-3 border-t border-[var(--border)] pt-3" data-new-role>
+              <p className="text-sm font-medium text-[var(--text)]">{t('roles.newRole')}</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="new-role-name" className="hit-label">
+                    {t('roles.roleName')}
+                  </Label>
+                  <Input
+                    id="new-role-name"
+                    disabled={createRoleMutation.isPending}
+                    value={newRoleName}
+                    onChange={(event) => setNewRoleName(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="new-role-code" className="hit-label">
+                    {t('roles.roleCode')}
+                  </Label>
+                  <Input
+                    id="new-role-code"
+                    disabled={createRoleMutation.isPending}
+                    dir="ltr"
+                    className="text-start"
+                    value={newRoleCode}
+                    onChange={(event) => setNewRoleCode(event.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-ink-muted">{t('roles.rolePerms')}</p>
+                {permGroups.map(([prefix, codes]) => (
+                  // EACH GROUP IS ITS OWN BLOCK, WITH A BORDER AROUND THE WHOLE THING. The heading
+                  // sat above a grid that could wrap, and when a group's members ran past one row the
+                  // last one landed immediately above the NEXT group's heading - so «حذف من المخزون»,
+                  // the most destructive code in the list, read as a sales permission. The heading is
+                  // the only thing that lets a manager tick by meaning instead of by code, so a group
+                  // that can bleed into the next one defeats the only thing the heading does.
+                  <div
+                    key={prefix}
+                    data-perm-group={prefix}
+                    className="space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
+                  >
+                    <h3 className="text-xs font-medium text-ink-muted">{prefix}</h3>
+                    <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                      {codes.map((code) => (
+                        <Checkbox
+                          key={code}
+                          id={`new-role-${code}`}
+                          disabled={createRoleMutation.isPending}
+                          label={t(`perm.${code}`)}
+                          checked={newRolePerms.includes(code)}
+                          onChange={(next) => toggleNewPerm(code, next)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {newRoleError ? (
+                <p className="text-sm text-danger" role="alert">
+                  {newRoleError}
+                </p>
+              ) : null}
+              {newRolePerms.length === 0 ? (
+                // A ROLE THAT CAN DO NOTHING IS A LEGITIMATE THING TO MAKE - you build it up later -
+                // so this is a warning beside the button, not a disabled button. What is not
+                // acceptable is creating one silently.
+                <p className="text-sm text-warning" data-empty-role-warning>
+                  {t('roles.noPermsWarning')}
+                </p>
+              ) : null}
+              <Button
+                type="button"
+                onClick={() => createRoleMutation.mutate()}
+                disabled={
+                  createRoleMutation.isPending || !newRoleName.trim() || !newRoleCode.trim()
+                }
+              >
+                {t('roles.createRole')}
+              </Button>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      {users.length === 0 ? (
+        <EmptyState title={t('roles.empty')} description={t('roles.empty_desc')} />
+      ) : null}
     </div>
   );
-}
-
-/** `sales.create` -> the `sales` heading. A code with no dot keeps its own group. */
-function groupByPrefix(codes: string[]): [string, string[]][] {
-  const groups = new Map<string, string[]>();
-  for (const code of [...codes].sort()) {
-    const prefix = code.includes('.') ? code.split('.')[0]! : code;
-    groups.set(prefix, [...(groups.get(prefix) ?? []), code]);
-  }
-  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
 }

@@ -942,6 +942,39 @@ async function captureViaCdp(size, url, png, label) {
         }
         if (!hit) await new Promise((r2) => setTimeout(r2, 100));
       }
+    } else if (kind === 'select') {
+      // `select=<css selector>::<value>`. A native select cannot be driven by typing, and clicking an
+      // option inside a closed dropdown is a gesture CDP cannot make on the native control - so the
+      // step sets the value through the platform setter and dispatches the change a person's choice
+      // dispatches, then READS IT BACK. A selection that did not land fails the run, for the same
+      // reason the typing step re-reads its field: the frame must not be the resting screen wearing
+      // the state's name.
+      const cut = needle.indexOf('::');
+      if (cut === -1)
+        throw new Error(
+          `drive step "${step}" is select= but names no value: use select=<css selector>::<value>`,
+        );
+      const selector = needle.slice(0, cut);
+      const value = needle.slice(cut + 2);
+      for (let i = 0; i < 30 && !hit; i += 1) {
+        const r = await tSend('Runtime.evaluate', {
+          expression: `(() => {
+            const found = document.querySelector(${JSON.stringify(selector)});
+            // THE SELECT MAY BE INSIDE THE THING THE ID NAMES. The product's Select puts the id on its
+            // wrapper, so setting .value on the wrapper silently did nothing and the step reported the
+            // target missing - a wrong diagnosis for a right selector. Find the select, not the id.
+            const el = found && found.tagName === 'SELECT' ? found : found ? found.querySelector('select') : null;
+            if (!el) return null;
+            const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+            setter.call(el, ${JSON.stringify(value)});
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            return el.value;
+          })()`,
+          returnByValue: true,
+        });
+        hit = r?.result?.value === value;
+        if (!hit) await new Promise((r2) => setTimeout(r2, 100));
+      }
     } else {
       const expr =
         kind === 'css'

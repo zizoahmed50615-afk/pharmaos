@@ -442,6 +442,135 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
   }
+  // THE ROLES SCREEN'S PEOPLE, SERVED FOR THE ROLES PAGE. `/api/v1/users` is a shared fixture key and
+  // the queue owns it for the users screen; this lane's three people live here, keyed by the page that
+  // needs them, so the two screens cannot fight over one entry and neither lane has to edit the
+  // other's. Two people with roles the dictionary resolves and one who holds nothing - the state a
+  // manager meets on the day a cashier starts.
+  if (path === '/api/v1/users' && params.get('page') === 'roles') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: [
+          {
+            id: 'u1',
+            username: 'sara',
+            full_name: 'سارة محمد',
+            role: 'cashier',
+            phone: null,
+            is_active: true,
+            created_at: '2026-11-02T09:00:00Z',
+            // The union, with its source: one live extra, and one grant the role already covers -
+            // the case where the screen says «ممنوحة بالفعل عبر الدور» and keeps the reason.
+            permissions: [
+              { code: 'sales.create', source: 'role' },
+              { code: 'inventory.add', source: 'role' },
+              { code: 'inventory.adjust', source: 'role' },
+              { code: 'sales.discount', source: 'grant' },
+            ],
+          },
+          {
+            id: 'u2',
+            username: 'hassan',
+            full_name: 'حسن علي',
+            role: 'data_entry',
+            phone: null,
+            is_active: true,
+            created_at: '2026-11-14T11:30:00Z',
+            permissions: [{ code: 'inventory.count', source: 'role' }],
+          },
+          {
+            id: 'u3',
+            username: 'mona',
+            full_name: 'منى إبراهيم',
+            role: 'viewer',
+            phone: null,
+            is_active: false,
+            created_at: '2026-12-01T08:15:00Z',
+            permissions: [],
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  // THE PERSON AT FULL DENSITY. The roles screen is person-first now, and the density question moved
+  // with it: a person who holds every code the matrix declares, which is the state the owner is in and
+  // the one a frame of three rows cannot answer. The sources are mixed on purpose - most from the role,
+  // two granted - so the frame shows how the badges read at length rather than only in a short list.
+  if (path === '/api/v1/users' && params.get('query') === 'all-permissions') {
+    const all = Object.keys(PERMISSIONS).sort();
+    const granted = new Set(['sales.discount', 'inventory.adjust']);
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: [
+          {
+            id: 'u1',
+            username: 'sara',
+            full_name: 'سارة محمد',
+            role: 'branch_manager',
+            phone: null,
+            is_active: true,
+            created_at: '2026-11-02T09:00:00Z',
+            permissions: all.map((code) => ({
+              code,
+              source: granted.has(code) ? 'grant' : 'role',
+            })),
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (path === '/api/v1/users/u1/permissions' && params.get('query') === 'all-permissions') {
+    const all = Object.keys(PERMISSIONS).sort();
+    const granted = new Set(['sales.discount', 'inventory.adjust']);
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          user_id: 'u1',
+          permissions: all.map((code) => ({
+            code,
+            source: granted.has(code) ? 'grant' : 'role',
+          })),
+          extras: [
+            {
+              code: 'sales.discount',
+              reason: 'خصم للعروض الموسمية',
+              expires_at: null,
+              granted_at: '2026-12-11T10:04:00Z',
+              granted_by: 'u0',
+            },
+            {
+              code: 'inventory.adjust',
+              reason: 'تسوية جرد أول الشهر',
+              expires_at: '2027-01-31T23:59:59Z',
+              granted_at: '2026-12-12T18:40:00Z',
+              granted_by: 'u0',
+            },
+          ],
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  // THE GRANT THE SERVER REFUSES. A reason that is only whitespace is the request a manager actually
+  // sends by accident, and the form has to be able to show the refusal rather than swallow it.
+  if (
+    path === '/api/v1/users/u1/permissions' &&
+    init?.method === 'POST' &&
+    params.get('query') === 'grant-fails'
+  ) {
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: { code: 'E-GRANT-422', message: 'السبب مطلوب' },
+      }),
+      { status: 422, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
   if (path === '/api/v1/roles' && init?.method === 'POST' && params.get('query') === 'create-fails') {
     return new Response(
       JSON.stringify({

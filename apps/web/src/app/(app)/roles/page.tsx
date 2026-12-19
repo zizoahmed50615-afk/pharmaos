@@ -211,7 +211,10 @@ export default function RolesPage() {
               screen with nothing to press. */}
           <Link
             href="/users"
-            className="mt-2 inline-block min-h-11 py-3 text-sm font-semibold text-primary-700 underline"
+            // A LINK IS A TARGET. This one measured 124x22 - a text box, not a pressable one - and it is
+            // the only action on the screen for an admin who needs to change who holds a role.
+            // `inline-flex min-h-11 items-center` gives it a 44px box without moving the text.
+          className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-700 underline"
           >
             {t('roles.open_users')}
           </Link>
@@ -255,7 +258,10 @@ export default function RolesPage() {
             it leaves an admin need ending on a page with nothing to press. */}
         <Link
           href="/users"
-          className="mt-2 inline-block min-h-11 py-3 text-sm font-semibold text-primary-700 underline"
+          // A LINK IS A TARGET. This one measured 124x22 - a text box, not a pressable one - and it is
+          // the only action on the screen for an admin who needs to change who holds a role.
+          // `inline-flex min-h-11 items-center` gives it a 44px box without moving the text.
+          className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-700 underline"
         >
           {t('roles.open_users')}
         </Link>

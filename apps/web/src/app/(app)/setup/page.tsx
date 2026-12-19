@@ -802,7 +802,8 @@ export default function SetupPage() {
                 {canViewSettings ? (
                   <Link
                     href="/settings#eta-seller"
-                    className="inline-block font-semibold underline"
+                    // A LINK IS A TARGET: 168x19 as an inline-block. 44 tall now, text unmoved.
+                    className="inline-flex min-h-11 items-center font-semibold underline"
                   >
                     {t('setup.warn.tax_open')}
                   </Link>
@@ -831,7 +832,10 @@ export default function SetupPage() {
               // finished and giving no way to act on it, which is the same defect as a dead
               // control. The terminal state is the one screen where the next step is obvious.
               report.setup_complete ? (
-                <Link href="/pos">
+                // THE ANCHOR IS THE TARGET, so the anchor takes the floor: it measured 139x27 with a
+                // size="lg" button inside it, because the button's own box is not what the browser
+                // makes pressable. min-h-11 on the link makes the pressable box 44.
+                <Link href="/pos" className="inline-flex min-h-11 items-center">
                   <Button size="lg">
                     {t('setup.ready.open_pos')}
                   </Button>

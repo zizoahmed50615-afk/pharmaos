@@ -441,6 +441,7 @@ export default function RolesPage() {
                       key={entry.code}
                       data-permission={entry.code}
                       data-source={entry.source}
+                      data-redundant={entry.source === 'role' && extra ? 'true' : undefined}
                       className="flex min-h-11 flex-wrap items-center gap-2 border-b border-[var(--border)] py-1 last:border-0"
                     >
                       <span className="text-sm text-[var(--text)]">{t(`perm.${entry.code}`)}</span>

@@ -20,12 +20,15 @@ import { Checkbox } from '@/components/checkbox-field';
 import {
   changeUserRole,
   createRole,
+  deleteRole,
   grantUserPermission,
   getUserPermissions,
   listPermissions,
   listRoles,
   listUsers,
   revokeUserPermission,
+  setRolePermissions,
+  type ManagedRole,
   type ManagedUser,
   type PermissionWithSource,
   type UserPermissionExtra,
@@ -109,6 +112,12 @@ export default function RolesPage() {
   const [newRoleCode, setNewRoleCode] = useState('');
   const [newRolePerms, setNewRolePerms] = useState<string[]>([]);
   const [newRoleError, setNewRoleError] = useState<string | null>(null);
+  // EDITING AND DELETING A ROLE. Both existed on the role-centric screen and the rebuild took the
+  // surface with it; a role that can be created and never corrected is half a feature.
+  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
+  const [editPerms, setEditPerms] = useState<string[]>([]);
+  const [roleError, setRoleError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ManagedRole | null>(null);
   const [draftCode, setDraftCode] = useState('');
   const [draftReason, setDraftReason] = useState('');
   const [draftExpiry, setDraftExpiry] = useState('');
@@ -202,6 +211,32 @@ export default function RolesPage() {
       void qc.invalidateQueries({ queryKey: ['roles'] });
     },
     onError: (error: unknown) => setNewRoleError(formatApiErrorMessage(error)),
+  });
+
+  const setPermsMutation = useMutation({
+    mutationFn: (role: ManagedRole) => setRolePermissions(role.id, editPerms),
+    onSuccess: () => {
+      setEditingRoleId(null);
+      setRoleError(null);
+      toast.success(t('roles.permsSaved'));
+      void qc.invalidateQueries({ queryKey: ['roles'] });
+    },
+    onError: (error: unknown) => setRoleError(formatApiErrorMessage(error)),
+  });
+
+  const deleteRoleMutation = useMutation({
+    mutationFn: (role: ManagedRole) => deleteRole(role.id),
+    onSuccess: (_result, role) => {
+      setDeleteTarget(null);
+      toast.success(t('roles.roleDeleted').replace('{name}', role.name_ar));
+      void qc.invalidateQueries({ queryKey: ['roles'] });
+    },
+    onError: (error: unknown) => {
+      setDeleteTarget(null);
+      // The API refuses a role somebody holds, and its refusal is the sentence to show: the role is
+      // not deletable until the people on it are moved, which is a fact about the pharmacy.
+      toast.error(formatApiErrorMessage(error));
+    },
   });
 
   const roleMutation = useMutation({
@@ -550,6 +585,20 @@ export default function RolesPage() {
       ) : null}
 
       <ConfirmDialog
+        open={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) deleteRoleMutation.mutate(deleteTarget);
+        }}
+        pending={deleteRoleMutation.isPending}
+        title={t('roles.deleteTitle')}
+        message={t('roles.deleteBody').replace('{name}', deleteTarget?.name_ar ?? '')}
+        confirmLabel={t('roles.deleteRole')}
+        cancelLabel={t('common.cancel')}
+        danger
+      />
+
+      <ConfirmDialog
         open={roleDraft !== null}
         onClose={() => setRoleDraft(null)}
         onConfirm={() => roleMutation.mutate()}
@@ -599,6 +648,101 @@ export default function RolesPage() {
                     </span>
                   ))}
                 </div>
+
+                {canManage && editingRoleId === role.id ? (
+                  <div className="space-y-2 pt-1" data-role-edit={role.code}>
+                    {permGroups.map(([prefix, codes]) => (
+                      <div
+                        key={prefix}
+                        data-perm-group={prefix}
+                        className="space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
+                      >
+                        <h3 className="text-xs font-medium text-ink-muted">{prefix}</h3>
+                        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                          {codes.map((code) => (
+                            <Checkbox
+                              key={code}
+                              id={`edit-${role.code}-${code}`}
+                              label={t(`perm.${code}`)}
+                              checked={editPerms.includes(code)}
+                              disabled={setPermsMutation.isPending}
+                              onChange={(next) =>
+                                setEditPerms((prev) =>
+                                  next ? [...prev, code] : prev.filter((c) => c !== code),
+                                )
+                              }
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    {roleError ? (
+                      <p className="text-sm text-danger" role="alert">
+                        {roleError}
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        onClick={() => setPermsMutation.mutate(role)}
+                        disabled={setPermsMutation.isPending}
+                      >
+                        {t('roles.savePerms')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setEditingRoleId(null);
+                          setRoleError(null);
+                        }}
+                      >
+                        {t('common.cancel')}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {canManage && !role.is_system ? (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {editingRoleId !== role.id ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setEditingRoleId(role.id);
+                          setEditPerms(role.permissions);
+                          setRoleError(null);
+                        }}
+                      >
+                        {t('roles.editPerms')}
+                      </Button>
+                    ) : null}
+                    {/* A ROLE SOMEBODY HOLDS CANNOT BE DELETED, and the button says why rather than
+                        disappearing: the API refuses it, and a control that vanishes teaches nobody
+                        what to do first. */}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={role.user_count > 0}
+                      title={
+                        role.user_count > 0
+                          ? t('roles.deleteBlocked').replace('{count}', String(role.user_count))
+                          : undefined
+                      }
+                      onClick={() => setDeleteTarget(role)}
+                    >
+                      {t('roles.deleteRole')}
+                    </Button>
+                  </div>
+                ) : null}
+                {role.user_count > 0 ? (
+                  <p className="text-2xs text-ink-muted">
+                    {t('roles.deleteBlocked').replace('{count}', String(role.user_count))}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>

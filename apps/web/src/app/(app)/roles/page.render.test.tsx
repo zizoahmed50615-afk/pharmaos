@@ -71,6 +71,27 @@ const ROLES = [
     user_count: 1,
     holders: ['سارة'],
   },
+  // A CUSTOM ROLE WITH NOBODY ON IT, which is the only one that can be deleted. Both controls are
+  // absent on the built-in role above, and that absence is what the test below reads.
+  {
+    id: 'r2',
+    code: 'stock_helper',
+    name_ar: 'مساعد مخزن',
+    is_system: false,
+    permissions: ['inventory.count'],
+    user_count: 0,
+    holders: [],
+  },
+  // A CUSTOM ROLE SOMEBODY HOLDS: editable, not deletable, and it says why.
+  {
+    id: 'r3',
+    code: 'night_shift',
+    name_ar: 'وردية ليلية',
+    is_system: false,
+    permissions: ['inventory.count'],
+    user_count: 2,
+    holders: ['حسن', 'منى'],
+  },
 ];
 
 // Sara holds three codes: one from her role, one granted to her personally, and one the role grants
@@ -289,6 +310,23 @@ describe('roles screen, person first, rendered headless', () => {
     // workflow. What it may not do is happen silently.
     expect(markup).toContain('data-empty-role-warning');
     expect(markup).toContain(t('roles.noPermsWarning'));
+  });
+
+  it('offers editing and deletion only where they can work', () => {
+    const markup = render();
+    // Built-in roles draw neither control: the API refuses both on a system role, and a screen that
+    // offers a control the server will refuse teaches the wrong thing.
+    const builtIn = markup.slice(markup.indexOf('data-role="cashier"'), markup.indexOf('data-role="stock_helper"'));
+    expect(builtIn).not.toContain(t('roles.editPerms'));
+    expect(builtIn).not.toContain(t('roles.deleteRole'));
+    // A custom role with nobody on it gets both.
+    const empty = markup.slice(markup.indexOf('data-role="stock_helper"'), markup.indexOf('data-role="night_shift"'));
+    expect(empty).toContain(t('roles.editPerms'));
+    expect(empty).toContain(t('roles.deleteRole'));
+    // A custom role somebody holds keeps the edit, loses the delete, and says what to do first.
+    const held = markup.slice(markup.indexOf('data-role="night_shift"'));
+    expect(held).toContain(t('roles.editPerms'));
+    expect(held).toContain(t('roles.deleteBlocked').replace('{count}', '2'));
   });
 
   it('keeps Latin permission codes isolated inside the Arabic layout', () => {

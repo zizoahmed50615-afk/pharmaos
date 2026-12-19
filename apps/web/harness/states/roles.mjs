@@ -73,7 +73,10 @@ export const rolesStates = {
       const tick = document.querySelector('#roles-extras-toggle');
       const grant = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'أضف الصلاحية');
       const text = document.body.textContent || '';
-      const roleSelect = Boolean(document.querySelector('#person-role'));
+      // THE ASSIGNMENT IS READ HERE AND CHANGED ON THE PERSON, SO THE STATE ASSERTS THE READ AND
+      // THE WAY ACROSS - not a select this screen no longer owns.
+      const roleShown = Boolean(document.querySelector('[data-current-role]'));
+      const wayAcross = Array.from(document.querySelectorAll('a')).some((a) => (a.getAttribute('href') || '') === '/users');
       return {
         ok:
           heads.includes('١. اختيار المستخدم') &&
@@ -88,7 +91,8 @@ export const rolesStates = {
           !grant &&
           document.querySelectorAll('[data-redundant="true"]').length === 1 &&
           text.includes('تسوية جرد أول الشهر') &&
-          roleSelect,
+          roleShown &&
+          wayAcross,
         heads: heads.join('|'),
         people,
         rows: rows.join(','),
@@ -96,7 +100,8 @@ export const rolesStates = {
         grantButton: grant,
         redundantLabel: document.querySelectorAll('[data-redundant="true"]').length === 1,
         reasonShown: text.includes('تسوية جرد أول الشهر'),
-        roleSelect,
+        roleShown,
+        wayAcross,
       };
     })()`,
   },

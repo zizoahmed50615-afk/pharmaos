@@ -738,7 +738,10 @@ export default function RolesPage() {
                     </Button>
                   </div>
                 ) : null}
-                {role.user_count > 0 ? (
+                {/* THE NOTE IS ABOUT DELETION, SO IT ONLY APPEARS WHERE DELETION IS POSSIBLE. A
+                    built-in role can never be deleted, and telling a manager to move its people to
+                    another role first describes an action that would not unlock anything. */}
+                {role.user_count > 0 && !role.is_system ? (
                   <p className="text-2xs text-ink-muted">
                     {t('roles.deleteBlocked').replace('{count}', String(role.user_count))}
                   </p>

@@ -584,10 +584,13 @@ export default function RolesPage() {
                             </span>
                           ) : null}
                           <Button
+                            // THE CONTROL SITS WITH ITS SUBJECT, NOT AT THE CONTAINER'S EDGE. `ms-auto`
+                            // pushed «اسحب» to the far end of the row, and on a wrapped row that end is
+                            // the container's edge - a destructive control a screen away from the grant
+                            // it removes is one that gets pressed on the wrong row.
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="ms-auto"
                             onClick={() => revokeMutation.mutate(row.code)}
                             disabled={revokeMutation.isPending}
                           >

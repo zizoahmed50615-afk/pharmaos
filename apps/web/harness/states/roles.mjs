@@ -262,7 +262,7 @@ export const rolesStates = {
       const rows = document.querySelectorAll('[data-permission]').length;
       const grants = document.querySelectorAll('[data-permission][data-source="grant"]').length;
       const text = document.body.textContent || '';
-      return { ok: rows >= 50 && grants >= 2 && text.includes('ممنوحة 57'), rows, grants, unionCount: text.includes('ممنوحة 57') };
+      return { ok: rows >= 50 && grants >= 2 && text.includes('57 صلاحية سارية'), rows, grants, unionCount: text.includes('57 صلاحية سارية') };
     })()`,
   },
 

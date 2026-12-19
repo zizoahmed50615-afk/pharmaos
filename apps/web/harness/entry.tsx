@@ -480,6 +480,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
             permissions: [
               { code: 'sales.create', source: 'role' },
               { code: 'inventory.count', source: 'role' },
+              { code: 'inventory.adjust', source: 'grant' },
               { code: 'sales.discount', source: 'grant' },
             ],
           },

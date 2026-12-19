@@ -80,7 +80,7 @@ export const rolesStates = {
           heads.includes('٢. صلاحيته الفعلية') &&
           heads.includes('٣. إضافة صلاحيات') &&
           people === 3 &&
-          rows.length === 3 &&
+          rows.length === 4 &&
           rows.includes('grant') &&
           rows.includes('role') &&
           Boolean(tick) &&

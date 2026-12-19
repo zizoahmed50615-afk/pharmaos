@@ -241,10 +241,13 @@ export const rolesFixtures: Record<string, unknown> = {
     success: true,
     data: {
       user_id: 'u1',
+      // HER ROLE'S TWO, AND TWO EXTRAS ON TOP. The first version called inventory.add and
+      // inventory.adjust role grants for a cashier, whose role in the same fixture grants neither:
+      // section 2 said «من الدور» about permissions section 4 said the role did not have.
       permissions: [
         { code: 'sales.create', source: 'role' },
-        { code: 'inventory.add', source: 'role' },
-        { code: 'inventory.adjust', source: 'role' },
+        { code: 'inventory.count', source: 'role' },
+        { code: 'inventory.adjust', source: 'grant' },
         { code: 'sales.discount', source: 'grant' },
       ],
       extras: [

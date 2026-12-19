@@ -232,4 +232,49 @@ export const rolesFixtures: Record<string, unknown> = {
   // OPERATIONAL HEALTH. The attention state is the one worth photographing: a missing secondary
   // backup destination and an e-receipt queue with rows a human has to deal with. A fixture of all
   // greens can only ever prove the page looks calm.
+
+  // THE PERSON'S EXTRAS, WITH THEIR REASONS. `GET /users/{id}/permissions` is the only answer that
+  // carries a reason, so a frame of part 3 without this is a frame of an empty section. One live extra
+  // and one grant the role already covers - the case where the screen says «ممنوحة بالفعل عبر الدور»
+  // and keeps the reason legible, because the grant still exists.
+  '/api/v1/users/u1/permissions': {
+    success: true,
+    data: {
+      user_id: 'u1',
+      permissions: [
+        { code: 'sales.create', source: 'role' },
+        { code: 'inventory.add', source: 'role' },
+        { code: 'inventory.adjust', source: 'role' },
+        { code: 'sales.discount', source: 'grant' },
+      ],
+      extras: [
+        {
+          code: 'sales.discount',
+          reason: 'خصم للعروض الموسمية',
+          expires_at: null,
+          granted_at: '2026-12-11T10:04:00Z',
+          granted_by: 'u0',
+        },
+        {
+          code: 'inventory.adjust',
+          reason: 'تسوية جرد أول الشهر',
+          expires_at: '2027-01-31T23:59:59Z',
+          granted_at: '2026-12-12T18:40:00Z',
+          granted_by: 'u0',
+        },
+      ],
+    },
+  },
+  '/api/v1/users/u2/permissions': {
+    success: true,
+    data: {
+      user_id: 'u2',
+      permissions: [{ code: 'inventory.count', source: 'role' }],
+      extras: [],
+    },
+  },
+  '/api/v1/users/u3/permissions': {
+    success: true,
+    data: { user_id: 'u3', permissions: [], extras: [] },
+  },
 };

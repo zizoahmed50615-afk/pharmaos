@@ -442,6 +442,16 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
   }
+  // AN EMPTY PHARMACY, ON THE ROLES PAGE. The roles lane's own variant, because the screen's empty branch
+  // is only reachable with an empty answer and the shared plant no longer expresses one: its value is
+  // now written into `&fail=` as well as `&plant=`, and a path there is a 500. An empty list is an answer,
+  // not a failure, and the failure branch already has a state of its own.
+  if (path === '/api/v1/users' && params.get('page') === 'roles' && params.get('query') === 'no-people') {
+    return new Response(JSON.stringify({ success: true, data: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   // THE ROLES SCREEN'S PEOPLE, SERVED FOR THE ROLES PAGE. `/api/v1/users` is a shared fixture key and
   // the queue owns it for the users screen; this lane's three people live here, keyed by the page that
   // needs them, so the two screens cannot fight over one entry and neither lane has to edit the

@@ -102,7 +102,12 @@ export const rolesStates = {
       ],
     },
     page: 'roles',
-    plant: '/api/v1/users',
+    // AN EMPTY PHARMACY, ANSWERED BY THE ROLES LANE'S OWN VARIANT. `plant: '/api/v1/users'` was the
+    // selector until the shared URL builder changed what `plant` carries: it now writes the value into
+    // `&fail=` as well, and entry.tsx wants the path there and the kind in `&plant=`, so the state
+    // answered 500 and this frame was a photograph of the error screen. The failure branch already has
+    // its own state (R4error), and an empty list is not a failure: it is the answer.
+    query: 'no-people',
     assert: `(() => {
       const text = document.body.textContent || '';
       const people = document.querySelectorAll('[data-person]').length;

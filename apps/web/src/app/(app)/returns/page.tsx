@@ -161,6 +161,7 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
   const [overrideReason, setOverrideReason] = useState('');
   const overrideRef = useRef<HTMLDivElement | null>(null);
   const overrideInputRef = useRef<HTMLInputElement | null>(null);
+  const createBtnRef = useRef<HTMLButtonElement | null>(null);
   // THE REFUSAL HAS TO POINT AT THE WAY FORWARD. The panel sits under the lines, so at 390 the
   // pharmacist saw the error toast and not the field that resolves it - the same "here is what
   // went wrong, find the rest yourself" shape the permission sentence had. On refusal the panel
@@ -171,7 +172,10 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
     // viewport and left the input below the fold with the refusal toast on top of it - the
     // frame showed the explanation and not the thing to type in. The input is centred instead,
     // and focus does not scroll again and undo the centring.
-    overrideInputRef.current?.scrollIntoView({ block: 'center' });
+    // THE BUTTON, NOT THE FIELD. Centring the field put the retry action under the refusal
+    // toast: the message covered the thing it told the reader to press. The button is centred,
+    // the field above it stays on screen, and focus does not scroll again.
+    createBtnRef.current?.scrollIntoView({ block: 'center' });
     overrideInputRef.current?.focus({ preventScroll: true });
   }, [tenderBlocked]);
   const [refundMethod, setRefundMethod] = useState<RefundMethod>('cash');
@@ -639,7 +643,17 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
                     <Button
                       type="submit"
                       data-returns-create=""
-                      disabled={!canReturn || totalQty <= 0 || createMut.isPending}
+                      ref={createBtnRef}
+                      // THE REFUSAL'S OWN RULE. Once the API has refused a tender for want of a
+                      // manager's reason, this button says «إنشاء إشعار دائن» and the reason
+                      // field is empty: pressing it re-sends the same refused request. The
+                      // service wants ten characters; the button waits for them.
+                      disabled={
+                        !canReturn ||
+                        totalQty <= 0 ||
+                        createMut.isPending ||
+                        (tenderBlocked && overrideReason.trim().length < 10)
+                      }
                     >
                       {t('returns.create')}
                     </Button>
@@ -845,9 +859,24 @@ function HistoryTab({ branchId, onCreate }: { branchId: string; onCreate: () => 
             // A failed read is not "no returns yet". On a screen that pays money
             // back, an empty list where the truth is unknown is the worst of the
             // two answers, so the error is shown and the empty state is not.
-            <p role="alert" className="py-6 text-center text-sm text-danger">
-              {formatApiErrorMessage(listQuery.error)}
-            </p>
+            // A FAILED READ IS A STATE WITH AN ACTION. The purchases branch failure carries
+            // «إعادة المحاولة»; this one told the reader the truth and then left them to find
+            // the reload themselves, which on a screen that pays money back is a dead end.
+            <div className="flex flex-col items-center gap-2 py-6">
+              <p role="alert" className="text-center text-sm text-danger">
+                {formatApiErrorMessage(listQuery.error)}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11"
+                data-returns-retry=""
+                disabled={listQuery.isFetching}
+                onClick={() => void listQuery.refetch()}
+              >
+                {t('common.retry')}
+              </Button>
+            </div>
           ) : listQuery.isLoading ? (
             <div className="flex justify-center py-8">
               <Spinner />
@@ -1059,7 +1088,7 @@ function CreditNoteView({ detail }: { detail: ReturnDetail }) {
               </td>
               <td className="p-2 tabular-nums text-ink max-sm:flex max-sm:justify-between">
                 <span className="text-xs text-ink-muted sm:hidden">{t('returns.line_total')}</span>
-                <span>{formatMoney(item.line_total, detail.currency_code)}</span>
+                <span data-returns-note-line-total="">{formatMoney(item.line_total, detail.currency_code)}</span>
               </td>
             </tr>
           ))}
@@ -1068,7 +1097,9 @@ function CreditNoteView({ detail }: { detail: ReturnDetail }) {
       <div className="space-y-0.5 border-t border-border pt-2 text-sm">
         <div className="flex justify-between text-ink-muted">
           <span>{t('returns.subtotal')}</span>
-          <span className="tabular-nums">{formatMoney(detail.subtotal, detail.currency_code)}</span>
+          <span className="tabular-nums" data-returns-note-subtotal="">
+            {formatMoney(detail.subtotal, detail.currency_code)}
+          </span>
         </div>
         {Number(detail.tax_amount) > 0 && (
           <div className="flex justify-between text-ink-muted">
@@ -1080,7 +1111,9 @@ function CreditNoteView({ detail }: { detail: ReturnDetail }) {
         )}
         <div className="flex justify-between text-base font-bold text-ink">
           <span>{t('returns.refund_total')}</span>
-          <span className="tabular-nums">{formatMoney(detail.total, detail.currency_code)}</span>
+          <span className="tabular-nums" data-returns-note-total="">
+            {formatMoney(detail.total, detail.currency_code)}
+          </span>
         </div>
       </div>
       {detail.reason && (

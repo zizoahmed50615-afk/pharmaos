@@ -36,6 +36,45 @@ export interface ReturnsVariant {
 
 const CURRENCY = 'EGP';
 
+/**
+ * THE MONEY IS DERIVED, AND IT REFUSES TO BE WRONG.
+ *
+ * The first version of this file wrote a subtotal by hand beside lines that had been edited
+ * since, and the pack rendered three lines summing to 124.00 under a total of 111.25 - the
+ * frame argued with itself in the one place a pharmacy cannot afford it. A note is now built
+ * with `withTotals`, which computes the subtotal from the lines and throws if the two ever
+ * disagree, so an inconsistent note cannot reach a frame at all.
+ */
+const money = (n: number) => n.toFixed(2);
+
+type NoteLine = { line_total: string };
+
+type Note = { items: NoteLine[]; subtotal?: string; total?: string; tax_amount?: string };
+
+function withTotals<T extends Note>(note: T): T {
+  const subtotal = note.items.reduce((sum, l) => sum + Number(l.line_total), 0);
+  const total = subtotal + Number(note.tax_amount ?? '0');
+  note.subtotal = money(subtotal);
+  note.total = money(total);
+  const summed = note.items.reduce((sum, l) => sum + Number(l.line_total), 0);
+  if (Math.abs(Number(note.total) - summed) > 0.005) {
+    throw new Error(
+      `returns fixture: a credit note's total (${note.total}) is not the sum of its lines (${summed})`,
+    );
+  }
+  return note;
+}
+
+
+/**
+ * WHAT HAS ALREADY GONE BACK ON THIS INVOICE, PER LINE, IN THE SMALLEST UNIT.
+ *
+ * One map, read by both the invoice lookup and the credit note that did it, so the screen
+ * cannot say «مُرجَع سابقاً 0» on a line whose return it is showing in the column beside it.
+ * `sold = returned + returnable` is asserted for every line in `invoice()`.
+ */
+const PRIOR_RETURN: Record<string, number> = { it1: 1, it2: 2, it3: 1 };
+
 /** The invoice a pharmacist types in: three lines, one of them fully returned. */
 function invoice(): Record<string, unknown> {
   return {
@@ -56,8 +95,8 @@ function invoice(): Record<string, unknown> {
         unit_price: '98.50',
         tax_rate: 0,
         sold_qty: '2',
-        returned_qty: '0',
-        returnable_qty: '2',
+        returned_qty: String(PRIOR_RETURN.it1),
+        returnable_qty: String(2 - PRIOR_RETURN.it1!),
       },
       {
         invoice_item_id: 'it2',
@@ -68,8 +107,8 @@ function invoice(): Record<string, unknown> {
         unit_price: '12.75',
         tax_rate: 0,
         sold_qty: '3',
-        returned_qty: '1',
-        returnable_qty: '2',
+        returned_qty: String(PRIOR_RETURN.it2),
+        returnable_qty: String(3 - PRIOR_RETURN.it2!),
       },
       {
         // Fully returned already: the line stays on the screen and has to say why it
@@ -83,8 +122,8 @@ function invoice(): Record<string, unknown> {
         unit_price: '45.00',
         tax_rate: 0,
         sold_qty: '1',
-        returned_qty: '1',
-        returnable_qty: '0',
+        returned_qty: String(PRIOR_RETURN.it3),
+        returnable_qty: String(1 - PRIOR_RETURN.it3!),
       },
     ],
   };
@@ -92,15 +131,17 @@ function invoice(): Record<string, unknown> {
 
 /** One credit note: a sound line that went back on the shelf and a damaged one that did not. */
 function detailOne(): Record<string, unknown> {
-  return {
+  // THE NOTE THE INVOICE'S PRIOR RETURN ACTUALLY IS: one أوجمنتين back on the shelf, two
+  // باراسيتامول (one damaged, one sound from a line with no batch). 98.50 + 12.75 + 12.75.
+  return withTotals({
     id: 'rt1',
     return_number: 'RET-20261219-0007',
     original_invoice_id: 'inv-0042',
     original_invoice_number: 'INV-20261219-0042',
     currency_code: CURRENCY,
-    subtotal: '111.25',
+    subtotal: '0.00',
     tax_amount: '0.00',
-    total: '111.25',
+    total: '0.00',
     refund_method: 'cash',
     reason: 'العميل غيّر رأيه',
     customer_id: null,
@@ -159,7 +200,66 @@ function detailOne(): Record<string, unknown> {
         expiry: null,
       },
     ],
-  };
+  });
+}
+
+/**
+ * WHAT THE CREATE ANSWER SHOWS: the return the driver just made, and nothing else.
+ *
+ * The created state used to render the prior note - three lines, one of them a pack the
+ * pharmacist never touched - because the fixture reused `detailOne` for both. A screen that
+ * answers "what did I just do" with someone else's return is the same defect as a total that
+ * does not add up: the reader cannot tell the difference from the frame.
+ */
+function createdNote(): Record<string, unknown> {
+  return withTotals({
+    id: 'rt-created',
+    return_number: 'RET-20261219-0008',
+    original_invoice_id: 'inv-0042',
+    original_invoice_number: 'INV-20261219-0042',
+    currency_code: CURRENCY,
+    subtotal: '0.00',
+    tax_amount: '0.00',
+    total: '0.00',
+    refund_method: 'cash',
+    reason: 'العميل غيّر رأيه',
+    customer_id: null,
+    created_at: '2026-12-19T18:11:00+02:00',
+    items: [
+      {
+        id: 'ri-c1',
+        medication_id: 'm-augmentin',
+        trade_name: 'Augmentin 1g',
+        trade_name_ar: 'أوجمنتين ١ جم',
+        packaging_name_ar: '١٠ أقراص مغلفة',
+        quantity: '1',
+        unit_price: '98.50',
+        line_total: '98.50',
+        tax_amount: '0.00',
+        condition: 'sound',
+        stock_disposition: 'restocked',
+        batch_id: 'bt-aug-1',
+        lot: 'AUG-2451',
+        expiry: '2027-05-31',
+      },
+      {
+        id: 'ri-c2',
+        medication_id: 'm-para',
+        trade_name: 'Paracetamol 500mg',
+        trade_name_ar: 'باراسيتامول ٥٠٠ مجم',
+        packaging_name_ar: '٢٠ قرص',
+        quantity: '1',
+        unit_price: '12.75',
+        line_total: '12.75',
+        tax_amount: '0.00',
+        condition: 'damaged',
+        stock_disposition: 'damaged_not_sellable',
+        batch_id: null,
+        lot: null,
+        expiry: null,
+      },
+    ],
+  });
 }
 
 /** A row of the list. Money carries thousands grouping on purpose: 1,240.50. */
@@ -270,7 +370,7 @@ export function defaults(): ReturnsVariant {
     total: 3,
     details: { rt1, rt2, rt3 },
     invoice: invoice(),
-    created: rt1,
+    created: createdNote(),
   };
 }
 

@@ -45,11 +45,20 @@ RT4: {
   page: 'returns',
   settle_ms: '5000',
   returns: 'created',
+  // THE ARITHMETIC IS THE ASSERTION. This state used to assert `ok: true` and report the numbers
+  // beside it, so a note whose three lines summed to 124.00 under a total of 111.25 passed, was
+  // photographed, and was caught by a reader of the picture instead of by the instrument. Every
+  // line total, the subtotal and the total are added up here, and the state fails on a difference.
   assert: `(() => {
     const note = document.querySelector('[data-returns-credit-note]');
-    const text = (note ? note.textContent : '') || '';
-    const lines = note ? note.querySelectorAll('tbody tr').length : 0;
-    return { ok: true, note: !!note, lines, text: text.replace(/\\s+/g, ' ').trim().slice(0, 240), reqs: (window.__requests || []).map((r) => r.path + ' ' + r.status) };
+    const num = (el) => (el ? Number((el.textContent || '').replace(/[^0-9.]/g, '')) : NaN);
+    const lines = Array.from(document.querySelectorAll('[data-returns-note-line-total]')).map(num);
+    const sum = lines.reduce((a, b) => a + b, 0);
+    const sub = num(document.querySelector('[data-returns-note-subtotal]'));
+    const tot = num(document.querySelector('[data-returns-note-total]'));
+    const rows = note ? note.querySelectorAll('tbody tr').length : 0;
+    const arithmetic = lines.length > 0 && lines.every((n) => Number.isFinite(n)) && Math.abs(sum - sub) < 0.005 && Math.abs(sum - tot) < 0.005;
+    return { ok: !!note && rows === lines.length && arithmetic, rows, lines: lines.length, sum, sub, tot, arithmetic };
   })()`,
 },
 RT5: {
@@ -66,21 +75,31 @@ RT6: {
   page: 'returns',
   settle_ms: '5000',
   returns: 'detail',
+  // The detail modal shows the same note, so it is held to the same arithmetic rather than to
+  // "a dialog opened".
   assert: `(() => {
     const dialog = document.querySelector('[role="dialog"]');
-    const note = dialog ? dialog.querySelector('[data-returns-credit-note]') : null;
-    const text = (note ? note.textContent : '') || '';
-    return { ok: true, dialog: !!dialog, note: !!note, text: text.replace(/\\s+/g, ' ').trim().slice(0, 200) };
+    const scope = dialog || document;
+    const num = (el) => (el ? Number((el.textContent || '').replace(/[^0-9.]/g, '')) : NaN);
+    const lines = Array.from(scope.querySelectorAll('[data-returns-note-line-total]')).map(num);
+    const sum = lines.reduce((a, b) => a + b, 0);
+    const tot = num(scope.querySelector('[data-returns-note-total]'));
+    const arithmetic = lines.length > 0 && Math.abs(sum - tot) < 0.005;
+    return { ok: !!dialog && arithmetic, dialog: !!dialog, lines: lines.length, sum, tot, arithmetic };
   })()`,
 },
 RT7: {
   page: 'returns',
   settle_ms: '5000',
   returns: 'history-empty',
+  // PRESENCE IS THE ASSERTION THAT CANNOT FAIL. `ok: true` with flags reported beside it passed
+  // whether or not the empty state was there; the empty state and the action that ends it ARE
+  // the state.
   assert: `(() => {
     const action = document.querySelector('[data-returns-empty-action]');
-    const text = document.body.innerText;
-    return { ok: true, action: !!action, hasEmpty: /لا توجد مرتجعات/.test(text), text: text.replace(/\\s+/g, ' ').slice(0, 300) };
+    const rows = document.querySelectorAll('[data-returns-history-row]').length;
+    const hasEmpty = /لا توجد مرتجعات/.test(document.body.innerText);
+    return { ok: !!action && hasEmpty && rows === 0, action: !!action, hasEmpty, rows };
   })()`,
 },
 RT8: {
@@ -88,11 +107,14 @@ RT8: {
   settle_ms: '5000',
   returns: 'history-error',
   error: '/api/v1/returns',
+  // A FAILED READ IS A STATE WITH AN ACTION. The frame that carried this state's numbers had 29
+  // targets and not one of them a retry: the screen said the read failed and left the reader to
+  // find the reload. The action is part of the state now.
   assert: `(() => {
     const alert = document.querySelector('[role="alert"]');
-    const text = document.body.innerText;
-    const empty = /لا توجد مرتجعات/.test(text);
-    return { ok: !!alert && !empty, alert: !!alert, empty };
+    const retry = document.querySelector('[data-returns-retry]');
+    const empty = /لا توجد مرتجعات/.test(document.body.innerText);
+    return { ok: !!alert && !!retry && !empty, alert: !!alert, retry: !!retry, empty };
   })()`,
 },
 RT9: {
@@ -122,11 +144,18 @@ RT11: {
   page: 'returns',
   returns: 'tender-blocked',
   settle_ms: '5000',
+  // A refund in a tender the sale did not take: refused (E-RET-001), and the screen turns the
+  // manager's reason field on instead of leaving the pharmacist at a wall. The state holds the
+  // button too: the refusal says "write the reason and re-create", so a create control that is
+  // live with the reason empty is a button that re-sends the request that was just refused.
   assert: `(() => {
     const panel = document.querySelector('[data-returns-tender-override]');
     const box = document.querySelector('[data-returns-override-reason]');
+    const create = document.querySelector('[data-returns-create]');
     const text = (panel ? panel.textContent : '') || '';
-    return { ok: !!panel && !!box && /مدير|manager/i.test(text), panel: !!panel, box: !!box, text: text.replace(/\\s+/g, ' ').trim().slice(0, 140) };
+    const createDisabled = !!(create && create.disabled);
+    const value = box ? (box.value || '') : null;
+    return { ok: !!panel && !!box && /مدير|manager/i.test(text) && createDisabled && value === '', panel: !!panel, box: !!box, createDisabled, value, text: text.replace(/\\s+/g, ' ').trim().slice(0, 140) };
   })()`,
 },
 };

@@ -600,6 +600,9 @@ export default function RolesPage() {
                       ))}
                     </ul>
                   )}
+                  {extras.length > 0 ? (
+                    <p className="text-xs text-ink-muted">{t('roles.revokeTakesEffect')}</p>
+                  ) : null}
                 </div>
               </div>
             ) : null}

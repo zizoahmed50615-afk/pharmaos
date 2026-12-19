@@ -18,6 +18,26 @@
  * read. Declaring them before that question is answered would produce four frames with no evidence in
  * them, which is the one thing this lane does not ship.
  */
+/**
+ * The failure toast, asserted structurally: it is on screen, it says something longer than a label, and
+ * it carries a close control of its own. No product sentence is pinned - the copy may improve tomorrow
+ * and this assertion must not go red when it does.
+ */
+const TOAST_ASSERT = `(() => {
+  // THE TOAST STACK IS \`display: contents\`, so the element that carries role=status has a zero box and
+  // the rows inside it are the toasts. Asserting on the container finds nothing and reads as "no toast";
+  // the first version of this assertion did exactly that and would have declared the state unshootable.
+  const status = document.querySelector('[role="status"][aria-live="polite"]');
+  const rows = status ? Array.from(status.children).filter((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; }) : [];
+  const toast = rows[0] || null;
+  const close = toast ? toast.querySelector('button') : null;
+  const box = close ? close.getBoundingClientRect() : null;
+  const says = toast ? (toast.textContent || '').trim().length > 20 : false;
+  // The close control is a target like any other: 44 square, measured here rather than assumed.
+  const closeIsFloor = !!box && box.width >= 44 && box.height >= 44;
+  return { ok: !!toast && says && !!close && closeIsFloor, toast: !!toast, says, close: !!close, closeBox: box ? Math.round(box.width) + 'x' + Math.round(box.height) : null };
+})()`;
+
 export const usersStates = {
   // THE READ FAILS. A whole-list failure must not read as "there are no users": an admin who sees an empty
   // screen concludes the pharmacy has no staff, and the support call is about the wrong thing. The
@@ -39,4 +59,41 @@ export const usersStates = {
       return { ok: !!retryIsReal && rows === 0 && says, retry: !!retry, retryIsReal, rows, says };
     })()`,
   },
+
+  // THE THREE ROW ACTIONS THAT CAN BE DRIVEN BY A CLICK, each failing on its own path.
+  //
+  // `&fail=` IS AN EXACT PATHNAME MATCH (`entry.tsx`), so a state names the whole path with the fixture's
+  // own id in it: '/active' is not a pathname any request carries, so a run that names it intercepts
+  // nothing and looks exactly like a run that intercepted and recovered. The id is u2, the row whose
+  // actions are enabled - u1 is the signed-in person and its controls are drawn disabled on purpose.
+  //
+  // The assertion is the toast: it must be on screen, must name the failure, and must carry its own close
+  // control. A refusal that arrives as silence is the defect these states exist to catch - the row looks
+  // unchanged and the admin cannot tell whether the press happened.
+  usersDeactivateRefused: {
+    page: 'users',
+    clicks: 'text=تعطيل',
+    error: '/api/v1/users/u2/active',
+    assert: TOAST_ASSERT,
+  },
+
+  usersDeleteRefused: {
+    page: 'users',
+    // The row's «حذف» opens a confirm dialog and the dialog's own «حذف» is the press that sends the
+    // request; two steps, in that order, or the second click lands on the list.
+    clicks: 'text=حذف|text=حذف',
+    error: '/api/v1/users/u2',
+    assert: TOAST_ASSERT,
+  },
+
+  usersResetRefused: {
+    page: 'users',
+    clicks: 'text=إعادة تعيين كلمة المرور|text=إعادة تعيين كلمة المرور',
+    error: '/api/v1/users/u2/reset-password',
+    assert: TOAST_ASSERT,
+  },
+
+  // NOT DECLARED: the refused role change. The role is a `select`, and its onChange opens the confirm
+  // dialog; a click step cannot open a native select, so this state needs a `change` step in the harness
+  // before it can be shot. Naming it here rather than leaving the gap silent.
 };

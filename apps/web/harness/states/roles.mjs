@@ -236,7 +236,12 @@ export const rolesStates = {
       ],
     },
     page: 'roles',
-    scroll: 'to:#new-role-name',
+    // THE SECTION'S OWN HEADING, NOT THE FORM INSIDE IT. This state is named for the section that makes
+    // roles, and it anchored on #new-role-name, so the frame opened in the middle of the block with the
+    // heading «٤. الأدوار وصلاحياتها» cropped above it. A blind judge compared this frame against one
+    // whose heading was in view and called the boundary a difference between the two screens; it was
+    // the crop. A frame that cannot show the thing it is named for is not evidence about it.
+    scroll: 'to:#roles-title',
     assert: `(() => {
       const roles = document.querySelectorAll('[data-role]').length;
       const chips = document.querySelectorAll('[data-role] span[dir="ltr"]').length;

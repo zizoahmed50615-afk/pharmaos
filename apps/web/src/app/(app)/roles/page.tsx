@@ -618,7 +618,9 @@ export default function RolesPage() {
       {/* 4. الأدوار: what a role means, and a way to make one */}
       <Card>
         <CardContent className="space-y-3 p-4">
-          <h2 className="text-base font-semibold">{t('roles.rolesTitle')}</h2>
+          <h2 id="roles-title" className="text-base font-semibold">
+            {t('roles.rolesTitle')}
+          </h2>
           <p className="text-xs text-ink-muted">{t('roles.rolesHint')}</p>
           <ul className="space-y-2" data-roles-list>
             {(rolesQuery.data ?? []).map((role) => (

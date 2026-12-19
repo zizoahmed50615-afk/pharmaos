@@ -136,7 +136,14 @@ untrue (a defect). "before" is the tip, "after" is this branch.
 
 ## Frames
 
-Run directories under `/downloads/runs/`, one per commit:
+**The list below is the record of the earlier rounds of this work, not the evidence of this pack.** The
+pack's own frames, their commit, tree, build and run directories are in `manifest.json`, and the pack
+README is generated from that file by `harness/pack-readme.mjs` - every count in it is read out of the
+data the pack ships. The directories here name commits that are ancestors of the pack's head, kept so
+the history of a fix can be followed; a reader checking this pack's evidence should read the manifest
+and nothing in this section.
+
+Run directories under `/downloads/runs/`, one per commit, for the rounds before this pack:
 
 - `d39ca002-2026-12-19T1907` users (before)
 - `d39ca002-2026-12-19T1908` roles, devices, health (before)
@@ -440,9 +447,16 @@ code and not of a sentence typed into a fixture.
 The code goes through `errorTextForCode`, not `t()`: `t()` returns its own key when the dictionary has
 no entry, so a code this build has never seen would print `errors.E-CAT-999` in Latin on an Arabic
 screen. `errorTextForCode` answers null, and the step falls back to its generic sentence. **That
-fallback branch has no frame**, because a second failed-import state needs a line in
-`harness/states/setup.mjs`, a shared file this lane does not edit. The code is in the tree; the
-picture of it is not, and this paragraph is where a reader is told so.
+fallback branch has eight frames**: `S8catalogFailedUnknown` in `harness/states/setup.mjs` shoots
+`E-CAT-999`, a code the dictionary has never seen, and the frames show the step's own sentence with
+«رمز الخطأ: E-CAT-999» beneath it in its own LTR run - so the branch the `t()` fix exists for is the
+branch with the most evidence in this pack, not the one without any.
+
+**This paragraph used to say the opposite** - that the fallback had no frame, because a second
+failed-import state needed a line in a shared file. The line was added (it is a per-page file,
+`harness/states/setup.mjs`, and the queue was told which state was added), and the sentence outlived
+the fact by two rounds. A pack's prose that declares a state unshot is not evidence that it is unshot,
+and a wrong claim of absence is worse than a wrong number: a wrong number makes a reader check.
 
 **The roles paragraph was one line 875px wide at 1440** (995 at `11a8ace4`, 990 at `a08881e3`). It is
 `max-w-prose` now: 65ch, the measure `packages/ui/src/empty-state.tsx` already uses for a muted
@@ -472,7 +486,7 @@ carries the same pair as `state` and `query`.
 
 ### The gates this branch now passes at its head
 
-`check:i18n` green (3455 keys in both dictionaries, 114 dead keys pinned, and the seven
+`check:i18n` green (3456 keys in both dictionaries, 114 dead keys pinned, and the seven
 `setup.action.*` exemptions deleted because the verdict rows reference them again - an exemption for a
 referenced key hides the next real dead key). `tsc --noEmit` clean. `setup-steps` 14 tests. The
 `text-2xs` ceiling came down by three: setup, users and roles each used the below-scale size once and
@@ -487,8 +501,15 @@ not an assertion.
 
 ## Correction log
 
-- **2026-12-20 01:12.** Withdrew the claim that the frames carry no tEXt chunk. All 30 carry 13 keys,
-  and every setup frame carries a 14th (`Query`). The writer is applied on this capture path; the README
+- **2026-12-20 01:35.** Withdrew "the fallback branch has no frame". It has eight, shot from
+  `S8catalogFailedUnknown`, and the sentence saying otherwise sat in this document for two rounds while
+  the pack shipped the frames it denied. The absence claim was true when it was written and the file it
+  named was the one that changed.
+- **2026-12-20 01:35.** Marked the `## Frames` list as the record of earlier rounds rather than this
+  pack's evidence. It named `d39ca002`, `7bd5feae`, `ff2bd1b5`, `34f078a9`, `89ccdbe5` and `e7773719` -
+  every one an ancestor of the pack's head - under a heading that read as the pack's own.
+- **2026-12-20 01:12.** Withdrew the claim that the frames carry no tEXt chunk. Every frame carries 13
+  keys, and every setup frame carries a 14th (`Query`). The writer is applied on this capture path; the README
   said it was not, and a pack that under-claims its provenance invites a lower grade than the evidence
   deserves.
 - **2026-12-20 01:12.** `max-w-[68ch]` on /roles replaced with `max-w-prose`. The first measure was a

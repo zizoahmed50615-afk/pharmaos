@@ -265,6 +265,16 @@ export const rolesFixtures: Record<string, unknown> = {
           granted_at: '2026-12-12T18:40:00Z',
           granted_by: 'u0',
         },
+        {
+          // A GRANT THE ROLE ALREADY COVERS. It is the case the screen has words for -
+          // «ممنوحة بالفعل عبر الدور» - and without one in the fixture that label is unreachable
+          // and the frame that claims it is a frame of nothing.
+          code: 'sales.create',
+          reason: 'كانت ممنوحة قبل ما الدور يتغيّر',
+          expires_at: null,
+          granted_at: '2026-11-20T09:15:00Z',
+          granted_by: 'u0',
+        },
       ],
     },
   },

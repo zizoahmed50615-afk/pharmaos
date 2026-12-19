@@ -45,6 +45,21 @@ import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { toast, useToasts } from '@/lib/toast-store';
 
+/**
+ * THE TOAST'S MEASURED HEIGHT PLUS ITS OWN MARGIN, in pixels.
+ *
+ * The toaster publishes --toast-height from the rendered stack. A screen that reserves a constant
+ * instead reserves the wrong number the first time a message wraps to two lines - which is exactly
+ * what «تم إنشاء الإشعار الدائن» does - and a fixed overlay 21px taller than the reservation still
+ * covers the control it is describing.
+ */
+const toastReserve = () => {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--toast-height');
+  const measured = Number.parseFloat(raw);
+  return (Number.isFinite(measured) ? measured : 56) + 24;
+};
+
+const errCode = (e: unknown) => (e instanceof ApiRequestError ? e.code : 'E-SYS-001');
 const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
 
 /** The condition a returned line comes back in. The owner's rule (app chat
@@ -172,10 +187,14 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
     // viewport and left the input below the fold with the refusal toast on top of it - the
     // frame showed the explanation and not the thing to type in. The input is centred instead,
     // and focus does not scroll again and undo the centring.
-    // THE BUTTON, NOT THE FIELD. Centring the field put the retry action under the refusal
-    // toast: the message covered the thing it told the reader to press. The button is centred,
-    // the field above it stays on screen, and focus does not scroll again.
-    createBtnRef.current?.scrollIntoView({ block: 'center' });
+    // THE BUTTON, AND ABOVE THE TOAST'S MEASURED BOX. Centring the field put the retry action
+    // under the refusal toast; centring the button was still 21px short at 390. The toast's own
+    // height is the scroll margin, so the button lands above it rather than near it.
+    const reserve = toastReserve();
+    if (createBtnRef.current) {
+      createBtnRef.current.style.scrollMarginBottom = `${reserve}px`;
+      createBtnRef.current.scrollIntoView({ block: 'end' });
+    }
     overrideInputRef.current?.focus({ preventScroll: true });
   }, [tenderBlocked]);
   const [refundMethod, setRefundMethod] = useState<RefundMethod>('cash');
@@ -194,8 +213,29 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
   // centred when the note appears.
   useEffect(() => {
     if (!created) return;
-    document.querySelector('[data-returns-note-total]')?.scrollIntoView({ block: 'center' });
-  }, [created]);
+    // THE RESERVATION IS THE TOAST'S OWN BOX, NOT A GUESS, AND IT ARRIVES A BEAT LATE. The
+    // confirmation toast is raised by the mutation's own success handler and the toaster measures
+    // it after it renders, so a scroll that runs on the same tick reserves a number the page has
+    // not published yet - which is why the first attempt still left 21px of the button under the
+    // toast. The scroll runs again when the toast appears, and again after the measurement lands.
+    const place = () => {
+      const reserve = toastReserve();
+      const actions = document.querySelector('[data-returns-created-actions]') as HTMLElement | null;
+      if (actions) {
+        actions.style.scrollMarginBottom = `${reserve}px`;
+        actions.scrollIntoView({ block: 'end' });
+      } else {
+        document.querySelector('[data-returns-note-total]')?.scrollIntoView({ block: 'center' });
+      }
+    };
+    place();
+    const t1 = setTimeout(place, 120);
+    const t2 = setTimeout(place, 400);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [created, toastUp]);
   // Sound is preselected because a sound return is the common case, and a default
   // that held every return would be switched off wholesale. It is never silent:
   // the state is written on the line and the effect on stock sits beside it.
@@ -291,13 +331,19 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
 
   if (created) {
     return (
-      <div className="space-y-4">
+      // THE CREATED VIEW IS ITS OWN TREE, so it needs its own reservation: the grid's padding
+      // below does not apply here, and without it the page has no room to scroll its actions
+      // above the confirmation toast.
+      <div
+        className="space-y-4"
+        style={toastUp ? { paddingBottom: 'var(--toast-height, 56px)' } : undefined}
+      >
         <Card>
           <CardContent className="pt-6">
             <CreditNoteView detail={created} />
           </CardContent>
         </Card>
-        <div className="flex justify-center gap-2">
+        <div className="flex justify-center gap-2" data-returns-created-actions="">
           <Button variant="outline" onClick={() => printPageBox('.receipt-print')}>
             {t('returns.print')}
           </Button>
@@ -315,9 +361,8 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
     // than a tab does. The column exists at lg and above and does not render below it, so the
     // 390 composition is exactly what it was.
     <div
-      className={`grid gap-6 lg:grid-cols-[minmax(0,35rem)_minmax(0,1fr)] lg:items-start ${
-        toastUp ? "pb-28 [--toast-inset:0.5rem]" : ""
-      }`}
+      className="grid gap-6 lg:grid-cols-[minmax(0,35rem)_minmax(0,1fr)] lg:items-start"
+      style={toastUp ? { paddingBottom: 'var(--toast-height, 56px)' } : undefined}
     >
       <div className="min-w-0 space-y-6">
       <form

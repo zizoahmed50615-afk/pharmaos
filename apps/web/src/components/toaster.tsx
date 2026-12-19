@@ -4,6 +4,8 @@ import { Icon, type IconName } from '@pharmaos/ui';
 import { cn } from '@pharmaos/ui';
 
 import { t } from '@/lib/i18n';
+import { useEffect, useRef } from 'react';
+
 import { useToasts } from '@/lib/toast-store';
 
 const TONE_CLASSES: Record<string, string> = {
@@ -22,6 +24,25 @@ const TONE_ICONS: Record<string, IconName> = {
 export function Toaster() {
   const toasts = useToasts((s) => s.toasts);
   const dismiss = useToasts((s) => s.dismiss);
+  const stack = useRef<HTMLDivElement | null>(null);
+  // THE TOAST'S HEIGHT IS A FACT IT KNOWS. A screen that reserves a constant for it reserves the
+  // wrong number the first time a message wraps to two lines, and a fixed overlay that is 21px
+  // taller than the reservation still covers the control it is describing. The measured box goes
+  // out as --toast-height, and the screen reserves that.
+  useEffect(() => {
+    const el = stack.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const apply = () =>
+      root.style.setProperty('--toast-height', `${Math.round(el.getBoundingClientRect().height)}px`);
+    apply();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply);
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.style.removeProperty('--toast-height');
+    };
+  }, [toasts.length]);
 
   return (
     // THE BOTTOM OFFSET IS THE SHELL'S, UNLESS A SCREEN HAS A BAND THERE. A toast pinned to
@@ -30,6 +51,8 @@ export function Toaster() {
     // وأعد الإنشاء». The default is the value this had before (1rem), so every other screen is
     // pixel-identical; a screen with a bottom band raises it through --toast-inset.
     <div
+      ref={stack}
+      data-toast-stack=""
       className="pointer-events-none fixed start-4 z-50 flex flex-col gap-2"
       style={{ bottom: 'var(--toast-inset, 1rem)' }}
     >

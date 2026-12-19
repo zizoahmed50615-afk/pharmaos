@@ -83,7 +83,21 @@ RT4: {
     const texts = nodes.map((n) => (n.textContent || '').trim()).slice(0, 4);
     const rows = note ? note.querySelectorAll('tbody tr').length : 0;
     const arithmetic = lines.length > 0 && lines.every((n) => Number.isFinite(n)) && Math.abs(sum - sub) < 0.005 && Math.abs(sum - tot) < 0.005;
-    return { ok: !!note && rows === lines.length && arithmetic, rows, lines: lines.length, sum, sub, tot, arithmetic, texts, reqs: (window.__requests || []).map((r) => r.path + ' ' + r.status), subText: (document.querySelector('[data-returns-note-subtotal]') || {}).textContent, totText: (document.querySelector('[data-returns-note-total]') || {}).textContent };
+    // THE TOAST MUST NOT COVER THE CONTROLS IT IS CONFIRMING. The overlap is measured, not
+    // eyeballed: the toast's own box against each action's box, in pixels of height and width.
+    const stack = document.querySelector('[data-toast-stack]');
+    const sb = stack ? stack.getBoundingClientRect() : null;
+    const overlapOf = (el) => {
+      if (!sb || !el) return 0;
+      const b = el.getBoundingClientRect();
+      const h = Math.max(0, Math.min(b.bottom, sb.bottom) - Math.max(b.top, sb.top));
+      const w = Math.max(0, Math.min(b.right, sb.right) - Math.max(b.left, sb.left));
+      return Math.round(h * w);
+    };
+    const actions = Array.from(document.querySelectorAll('[data-returns-created-actions] button'));
+    const overlaps = actions.map((b) => ({ label: (b.textContent || '').trim(), area: overlapOf(b) }));
+    const covered = overlaps.filter((o) => o.area > 0);
+    return { ok: !!note && rows === lines.length && arithmetic && covered.length === 0, rows, lines: lines.length, sum, sub, tot, arithmetic, texts, overlaps, toastH: sb ? Math.round(sb.height) : null, reqs: (window.__requests || []).map((r) => r.path + ' ' + r.status), subText: (document.querySelector('[data-returns-note-subtotal]') || {}).textContent, totText: (document.querySelector('[data-returns-note-total]') || {}).textContent };
   })()`,
 },
 RT5: {
@@ -189,7 +203,11 @@ RT11: {
     const text = (panel ? panel.textContent : '') || '';
     const createDisabled = !!(create && create.disabled);
     const value = box ? (box.value || '') : null;
-    return { ok: !!panel && !!box && /مدير|manager/i.test(text) && createDisabled && value === '', panel: !!panel, box: !!box, createDisabled, value, text: text.replace(/\\s+/g, ' ').trim().slice(0, 140) };
+    const stack = document.querySelector('[data-toast-stack]');
+    const sb = stack ? stack.getBoundingClientRect() : null;
+    const cb = create ? create.getBoundingClientRect() : null;
+    const overlap = sb && cb ? Math.round(Math.max(0, Math.min(cb.bottom, sb.bottom) - Math.max(cb.top, sb.top)) * Math.max(0, Math.min(cb.right, sb.right) - Math.max(cb.left, sb.left))) : 0;
+    return { ok: !!panel && !!box && /مدير|manager/i.test(text) && createDisabled && value === '' && overlap === 0, panel: !!panel, box: !!box, createDisabled, value, overlap, toastH: sb ? Math.round(sb.height) : null, text: text.replace(/\\s+/g, ' ').trim().slice(0, 140) };
   })()`,
 },
 

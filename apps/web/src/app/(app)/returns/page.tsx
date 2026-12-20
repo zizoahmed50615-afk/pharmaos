@@ -431,7 +431,7 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
                   <p
                     role="note"
                     data-returns-no-permission=""
-                    className="rounded-[var(--radius-md)] border border-border bg-[var(--surface-muted)] p-3 text-sm text-ink"
+                    className="rounded-[var(--radius-md)] border border-border bg-surface-2 p-3 text-sm text-ink"
                   >
                     {t('returns.no_permission')}
                   </p>
@@ -684,7 +684,7 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
                     <div
                       ref={overrideRef}
                       data-returns-tender-override=""
-                      className="space-y-1.5 rounded-[var(--radius-md)] border border-border bg-[var(--surface-muted)] p-3"
+                      className="space-y-1.5 rounded-[var(--radius-md)] border border-border bg-surface-2 p-3"
                     >
                       <p className="text-sm font-medium text-ink">{t('returns.override_title')}</p>
                       <p className="text-xs text-ink-muted">{t('returns.override_hint')}</p>

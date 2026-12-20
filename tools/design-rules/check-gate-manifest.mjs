@@ -22,6 +22,12 @@
  *      Not every check belongs in the runner - an update mode, a plant mode and the aggregator do not
  *      - but the omission has to be a decision somebody wrote down, not an oversight.
  *
+ *
+ * A PLANT IS READ AS EVIDENCE, AND A STRING IS NOT A PLANT. plant-audit counts an entry as proven when its
+ * `plant` field is a non-empty string, whatever the string says - measured 2026-12-20, when an entry that
+ * began "NOT YET PLANTED ... UNPROVEN" counted as proven and the audit printed 101 of 101 with 0 UNPROVEN.
+ * The field is a claim; the plant is the evidence. Until the audit runs the plant, an entry proves only that
+ * somebody wrote a sentence.
  * WHAT IT DOES NOT DO: run the gates. It cannot tell you a gate passed; it can only tell you the list
  * and the scripts agree, which is the half nobody was checking.
  */

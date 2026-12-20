@@ -766,7 +766,7 @@ export function CatalogGrid({
           the page's, because a fade in another surface's colour is a stripe that reads as a defect. */}
       <div
         ref={scrollRef}
-        className="relative overflow-auto rounded-md border border-border"
+        className="relative overflow-auto rounded-md border border-border max-lg:snap-x max-lg:snap-mandatory"
         data-hscroll="intended"
         data-catalog-scroller=""
       >
@@ -883,7 +883,7 @@ export function CatalogGrid({
                     const isActive = active.r === r && active.c === c;
                     const editing = editingHere && editingHere.column === column.key;
                     const common = [
-                      'border-e border-border p-0 align-middle',
+                      'border-e border-border p-0 align-middle max-lg:snap-start',
                       c === 0 ? 'sticky start-0 z-10 bg-surface group-hover:bg-primary-50' : '',
                       column.numeric ? 'text-end tabular-nums' : '',
                       isActive ? 'outline outline-2 -outline-offset-2 outline-primary-500' : '',
@@ -1029,7 +1029,7 @@ function CellBody({
         </div>
         <button
           type="button"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-100 hover:text-primary-700 lg:h-7 lg:w-7"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-100 hover:text-primary-700 lg:h-7 lg:w-7"
           aria-label={t('catalog.grid_open_row', { row: rowLabel(row) })}
           onClick={() => onOpenRow(row.id)}
         >

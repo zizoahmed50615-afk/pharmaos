@@ -1251,8 +1251,13 @@ export default function PosPage() {
           // button rather than a disabled one. The screen blocks pay everywhere else with a
           // sentence and a control that cannot be pressed; the empty cart does the same.
           cart.length === 0
-          ? t('pos.pay_blocked_empty')
-          : null;
+            ? t('pos.pay_blocked_empty')
+            : // THE CHECK IS THE LAST REASON, NOT THE FIRST. It is transient and it is not the
+              // cashier's to act on; an expired line or an unlinked prescription outranks it, and a
+              // bar that printed "checking" over a real blocker would hide the one thing they can fix.
+              !drawerClosed && ddiChecking
+              ? t('pos.pay_blocked_checking')
+              : null;
 
   // THE KEY MAP IS NAMED ONCE AND DRAWN TWICE: as a legend pinned above the bar at sm and up,
   // and as the «المفاتيح» sheet at 390 where there is no keyboard to read a legend off and no
@@ -1849,8 +1854,8 @@ export default function PosPage() {
           // 815 - 22px of a control under a bar the cashier cannot move. The reserve is subtracted
           // from the height instead of added to the bottom, so the column ends where the bar begins.
           // Below lg the page still grows with its content, which is what a phone should do.
-          ? `mx-auto flex min-h-full max-w-none flex-col gap-4 max-sm:gap-3 pb-[var(--pos-bar-reserve)] lg:h-[calc(100%_-_var(--pos-bar-reserve))] lg:min-h-0 lg:pb-0`
-          : `mx-auto flex min-h-full max-w-content flex-col gap-4 max-sm:gap-3 pb-[var(--pos-bar-reserve)] lg:h-[calc(100%_-_var(--pos-bar-reserve))] lg:min-h-0 lg:pb-0`
+          ? `mx-auto flex min-h-full max-w-none flex-col gap-4 max-sm:gap-3 pb-[var(--pos-bar-reserve)] lg:h-[calc(100%_-_var(--pos-bar-reserve))] lg:min-h-0 lg:pb-16`
+          : `mx-auto flex min-h-full max-w-content flex-col gap-4 max-sm:gap-3 pb-[var(--pos-bar-reserve)] lg:h-[calc(100%_-_var(--pos-bar-reserve))] lg:min-h-0 lg:pb-16`
       }
       // The reserve at the bottom of the page is the height of the bar that is
       // actually there. It was a constant sized for the sale state, and a blocked
@@ -2438,7 +2443,7 @@ export default function PosPage() {
                             shortage remedies with it - the state exists to show a shortage and could not
                             show it. The scroll area now reserves the footer's own height (151px at 390)
                             so the last line can always be scrolled clear. */}
-            <CardContent data-pos-cart-scroll="" className="min-h-32 pt-6 max-sm:min-h-0 max-sm:pb-2 max-sm:pt-2 sm:max-h-none sm:min-h-0 sm:overflow-auto lg:min-h-0 lg:flex-1">
+            <CardContent data-pos-cart-scroll="" className="min-h-32 pt-6 max-sm:min-h-0 max-sm:pb-2 max-sm:pt-2 sm:max-h-none sm:min-h-0 sm:overflow-auto lg:min-h-0 lg:flex-1 lg:pb-24">
               {cart.length === 0 ? (
                 <EmptyState
                   compact
@@ -4228,11 +4233,11 @@ export default function PosPage() {
                     no interaction - belongs to the card, which is on screen at every width beside
                     the totals it governs. The row's caveat is a state word and stops there. */}
                 <div className="text-xs text-ink-muted max-sm:hidden" title={t('pos.ddi_hint')}>
-                  {ddiChecking
-                    ? t('pos.ddi_checking')
-                    : ddiResult
-                      ? ''
-                      : t('pos.ddi_not_checked')}
+                  {/* THE BUTTON BESIDE THIS ALREADY SAYS IT. While the check is out this div printed the
+                      same sentence as the disabled check button, and the pack's duplicate gate caught it
+                      at 768 - two copies of one fact, four pixels apart. The control names what it is
+                      waiting for; the muted line has nothing to add until there is a result. */}
+                  {ddiChecking ? '' : ddiResult ? '' : t('pos.ddi_not_checked')}
                 </div>
                 {/* THE ANSWER STAYS WHERE THE CONTROL IS. The result card mounts below the sticky
             totals bar, inside the shell's scroll container: measured at 390 it sat at top 937
@@ -4308,10 +4313,12 @@ export default function PosPage() {
                         in-flight state gets its own words, and the no-data sentence returns if the
                         check completes with nothing. */}
                     {ddiChecking ? (
-                      // NOT THE BUTTON'S WORDS. The button beside this already says «جارٍ فحص
-                      // التداخلات…», and two renderings of one sentence is the duplicate the pack
-                      // refuses - so the heading says what the waiting MEANS for the cashier.
-                      <span data-pos-ddi-checking="">{t('pos.ddi_checking_wait')}</span>
+                      // ONE COPY, AND IT IS THE BAR'S. The bar holds the disabled control and the
+                      // sentence beside it, so this row no longer repeats the waiting state: at 1440
+                      // the same fact was printed twice, 700px apart, which reads as two problems.
+                      // The card's own button still says «جارٍ فحص التداخلات…» - a disabled control
+                      // that does not name what it is waiting for is the defect we fixed on pay.
+                      null
                     ) : (
                       <>
                         {t('pos.ddi_not_checked')} · {t('pos.ddi_not_checked_reason')} ·{' '}
@@ -4591,7 +4598,15 @@ export default function PosPage() {
                            its instruction is not a warning. `whitespace-normal` is the whole fix:
                            the sentence wraps to two lines inside the same 288px cap and the
                            figures above keep their nowrap. */
-                        className="mb-1 max-w-72 whitespace-normal text-xs font-medium text-danger-ink max-sm:order-0 max-sm:w-full"
+                        className={`mb-1 max-w-72 whitespace-normal text-xs font-medium max-sm:order-0 max-sm:w-full ${
+                          // WAITING IS NOT A FAULT. Red here is the colour of «إلغاء البيع» and of
+                          // «17 صنفاً بحاجة إلى مراجعة»; a normal waiting state drawn in it teaches a
+                          // cashier that red sometimes means nothing is wrong. The e-receipt banner
+                          // already carries attention without alarm - amber - and this borrows it.
+                          !drawerClosed && ddiChecking && payBlocker === t('pos.pay_blocked_checking')
+                            ? 'text-warning-ink'
+                            : 'text-danger-ink'
+                        }`}
                       >
                         {/* S3, round seven: the bar carries the full sentence only where the card
                       cannot be seen - at 390 with a cart, where the card is not drawn at all.
@@ -4739,6 +4754,11 @@ export default function PosPage() {
                     // sentence about a shift, or a Pay that opens a drawer when it says "pay".
                     disabled={
                       modalOwnsScreen ||
+                      // A CHECK THAT IS OUT IS A REASON THE CONTROL CANNOT BE PRESSED, and the press used to
+                      // reach the handler and come back as a toast. A toast is not in the DOM a second later,
+                      // so the cashier saw a button that did nothing and said nothing - the round-1 oversell
+                      // defect in a second costume. The control now carries the state itself.
+                      (!drawerClosed && ddiChecking) ||
                       (!drawerClosed &&
                         cartPayBlocker({
                   lineCount: cart.length,
@@ -4755,7 +4775,11 @@ export default function PosPage() {
              that looks like the state and is not. */
                     data-pos-pay=""
                   >
-                    {drawerClosed ? t('pos.drawer_open_action') : t('pos.pay')}
+                    {drawerClosed
+                      ? t('pos.drawer_open_action')
+                      : ddiChecking
+                        ? t('pos.pay_waiting_check')
+                        : t('pos.pay')}
                     {/* The key hint is an accelerator, and this screen runs on a touchscreen till
               with no keyboard at all. Below sm it is not rendered: a cashier told to
               press F4 on a tablet is being told about a device they are not holding. */}

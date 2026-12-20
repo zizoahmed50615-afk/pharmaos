@@ -111,6 +111,11 @@ const manifest = {
   source:
     'Self-contained HTML capture of the real POS route with fixture endpoints; not an installed product or live API.',
   frames: [],
+  // A CAPTURE THAT DID NOT HAPPEN IS NOT A FRAME. The writer used to push an entry first and fill its
+  // file in afterwards, so a render-failed run left a row in the manifest naming a picture that was
+  // never taken - eight of them in one night, pruned by hand. Failures are recorded here, beside the
+  // frames rather than among them, and an entry reaches `frames` only once its file is on disk.
+  failures: [],
   // THE PACK'S OWN COMMIT, BESIDE THE SIDECARS' OWN. A README that says "Commit (none)" over sidecars that
   // each name one is a document whose population is narrower than its claim.
   commit: null,
@@ -170,8 +175,25 @@ for (const name of selected.length ? selected : Object.keys(keys)) {
       const hasEvidence =
         measured?.assertion?.state === key &&
         measured.assertion.measured?.ok === true &&
-        readdirSync(dir).includes(basename(measured.capture));
+        Boolean(measured?.capture) &&
+        existsSync(join(dir, basename(measured.capture)));
       const viewport = measured?.viewport ?? null;
+      // CAPTURE, THEN CHECK THE FILE, THEN WRITE THE ENTRY. A sidecar is written by the renderer before
+      // the frame lands, so its existence proves the state ran, not that a picture exists. The row is
+      // only written once the file it names is on disk.
+      if (!hasEvidence) {
+        manifest.failures.push({
+          state: name,
+          harnessState: key,
+          theme,
+          status: 'not-captured',
+          file: null,
+          measured: measured?.assertion?.measured ?? null,
+          issue: error || 'no frame file beside the sidecar',
+          log: `logs/${log}`,
+        });
+        continue;
+      }
       manifest.frames.push({
         state: name,
         harnessState: key,
@@ -206,7 +228,7 @@ for (const name of selected.length ? selected : Object.keys(keys)) {
       });
     }
     if (reports.length === 0) {
-      manifest.frames.push({
+      manifest.failures.push({
         state: name,
         harnessState: key,
         route: definition.route,
@@ -242,8 +264,22 @@ for (const name of keepStates) {
   const shot = manifest.frames.some((frame) => frame.state === name && frame.file);
   if (shot) continue;
   if (manifest.dropped.some((entry) => entry.state === name)) continue;
-  const failure = manifest.frames.find((frame) => frame.state === name)?.issue ?? 'not reached';
+  const failure = manifest.failures.find((entry) => entry.state === name)?.issue ?? 'not reached';
   manifest.dropped.push({ state: name, because: failure });
+}
+
+// ONE FAILURE PER STATE AND THEME, NOT ONE PER ARM. The renderer writes a sidecar per arm, so a state that
+// failed at four arms recorded the same failure four times - eight rows for two states, which is a count that
+// overstates how many things went wrong. The first arm's message is kept: it names the assertion and the
+// measured values, and the arms do not disagree about why.
+{
+  const seen = new Set();
+  manifest.failures = manifest.failures.filter((entry) => {
+    const id = `${entry.state}/${entry.theme}`;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }
 
 // MERGE THE CHUNKS. Everything the previous manifest carried for a state this run did not shoot is kept.

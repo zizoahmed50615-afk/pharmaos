@@ -1726,35 +1726,7 @@ if (SETUP_STEP_VARIANT === 'done') {
   };
 }
 
-// A BLOCKING CONDITION WITH NO FRAME. `backup_key` in `open_blocking` is a first-run condition that
-// stops a fresh install, and no state reached it - so the screen that renders it, including the
-// «افتح الإعدادات» link that was a bare text-height target, has never been photographed. It rides the
-// verdict step (`contact_supplier`), which is where the page draws the blocking list.
-if (SETUP_STEP_VARIANT === 'backup-key') {
-  const base = fixtures['/api/v1/setup/readiness'] as {
-    success: true;
-    data: { checks: Array<Record<string, unknown>>; warnings?: string[] } & Record<string, unknown>;
-  };
-  fixtures['/api/v1/setup/readiness'] = {
-    success: true,
-    data: {
-      ...base.data,
-      overall: 'ready_with_warnings',
-      ready: true,
-      setup_complete: false,
-      next_action: 'contact_supplier',
-      open_blocking: ['backup_key'],
-      warnings: [...new Set([...(base.data.warnings ?? []), 'tax_credentials'])],
-      checks: base.data.checks.map((c) =>
-        c.key === 'tax_credentials'
-          ? { key: 'tax_credentials', status: 'warning', blocking: false, action: 'contact_supplier', facts: { eta: 'credentials_missing', eda: 'channel_configured' } }
-          : { ...c, status: 'verified' },
-      ),
-    },
-  };
-}
-
-if (SETUP_STEP_VARIANT && SETUP_STEP_VARIANT !== 'tax' && SETUP_STEP_VARIANT !== 'done' && SETUP_STEP_VARIANT !== 'backup-key') {
+if (SETUP_STEP_VARIANT && SETUP_STEP_VARIANT !== 'tax' && SETUP_STEP_VARIANT !== 'done') {
   const STEP_CHECKS: Record<string, { key: string; action: string; status: string }> = {
     license: { key: 'license', action: 'activate_license', status: 'pending' },
     till: { key: 'till', action: 'create_till', status: 'pending' },
@@ -1850,11 +1822,6 @@ if (SETUP_STEP_VARIANT && SETUP_STEP_VARIANT !== 'tax' && SETUP_STEP_VARIANT !==
           // A CODE THAT NAMES A CAUSE, not the generic 'stopped before completing': the
           // state's whole job is to tell a pharmacist what was wrong with the file.
           error_code: SETUP_STEP_VARIANT === 'catalog-failed-unknown' ? 'E-CAT-999' : 'E-CAT-012',
-          // THE LOCATION THE SENTENCE USED TO PRONOUN. The import records the row and the trade name;
-          // the API model carries it in `error_detail` and the serializer dropped it, which is why the
-          // sentence said «هذا الصف» to a pharmacist holding 27,617 rows. The fixture sends it so the
-          // screen's location line has a frame, and a null here is what an older API looks like.
-          error_detail: 'الصف 412 — أموكسيسيلين 500',
           started_at: '2026-12-19T20:50:00Z',
           finished_at: '2026-12-19T20:51:00Z',
           created_at: '2026-12-19T20:50:00Z',

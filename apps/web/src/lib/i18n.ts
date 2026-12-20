@@ -909,16 +909,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'trust.err.check_fields': 'راجع البيانات المكتوبة ثم أعد المحاولة.',
     'errors.E-CAT-011':
       'هذا الصف محسوم بالفعل. لتغيير بيانات الصنف افتح الصنف نفسه وعدّله من هناك.',
-    // NO PRONOUN WITHOUT AN IDENTIFIER - THE RULE, and it applies to every message in this file:
-    // a message that points at something without naming it is the same defect as a gate that prints
-    // a number it cannot mean. This sentence said «هذا الصف» - "this row" - to a pharmacist holding a
-    // 27,617-row sheet, which is not a location. The test for a legitimate «هذا» is whether the same
-    // sentence carries its subject: «هذا نقطة البيع مسجّل باسم «{label}»» names the till, «هذه طابعة
-    // نقطة البيع» names the printer, and «هذا الصف» named a row nobody could see. What the reader
-    // gets here is the cause; the location comes from the import's own record (`error_detail`), which
-    // the API now emits, and the screen prints beside this sentence when there is one.
     'errors.E-CAT-012':
-      'صف في الملف محجوز لأن اسم الشركة المصنعة غير مكتوب. اكتب الاسم أولًا ثم أضف الصنف.',
+      'هذا الصف محجوز لأن اسم الشركة المصنعة غير مكتوب. اكتب الاسم أولًا ثم أضف الصنف.',
     'errors.E-CAT-013':
       'هذا الصنف موجود بالفعل في كتالوجك، ولم يُضف صنف ثانٍ. اختر «هو الصنف الموجود»، أو صحّح الاسم إن كان صنفًا مختلفًا.',
     'errors.E-CAT-014': 'لا يوجد صنف بهذا الاسم في كتالوجك، فلا شيء لتعريف هذا الصف عليه.',
@@ -2136,6 +2128,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'فحص التداخلات يعمل عند الدفع: إن تعذّر، لا يُفتح الدفع حتى ينجح. والنتيجة غير المكتملة ليست دليلاً على عدم وجود تداخل',
     'pos.ddi_check': 'فحص التداخلات',
     'pos.ddi_checking': 'جارٍ فحص التداخلات…',
+    // THE CONTROL'S OWN LABEL WHILE THE CHECK IS OUT. It used to go grey and keep saying «دفع», which is a
+    // control that cannot be pressed and does not say what it is waiting for.
+    'pos.pay_waiting_check': 'بانتظار فحص التداخلات',
+    'pos.pay_blocked_checking': 'جارٍ فحص تداخلات الأدوية قبل الدفع، انتظر لحظة.',
     'pos.ddi_checking_wait': 'الدفع ينتظر نتيجة الفحص. لا حاجة لإعادة الضغط.',
     'pos.ddi_status': 'حالة فحص التداخلات',
     'pos.ddi_row_failed': 'لم يكتمل الفحص: لم يصل رد من خدمة التداخلات. أعد المحاولة',
@@ -3522,7 +3518,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.catalog.deduped': 'أصناف مكررة لم تُضف: {count}',
     'setup.catalog.failed': 'لم يكتمل الاستيراد. أعد المحاولة، أو اختر الملف مرة أخرى.',
     'setup.catalog.error_code': 'رمز الخطأ:',
-    'setup.catalog.error_detail': 'تفاصيل الاستيراد:',
     'setup.catalog.retry': 'أعد المحاولة',
     'setup.catalog.conflicts': 'حقول متعارضة لم تُحسم: {count}. تظهر في مراجعة الكتالوج',
     'setup.ready.title': 'الفحص الأخير',
@@ -4905,7 +4900,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'trust.err.decided':
       'This row was already decided. To change the product, open the product itself and edit it there.',
     'trust.err.still_held':
-      'A row in the file is held because the manufacturer is not written. Type it first, then add the product.',
+      'This row is held because the manufacturer is not written. Type it first, then add the product.',
     'trust.err.already_in_catalog':
       'This product is already in your catalog and nothing was added. Choose "It is the product I already have", or correct the name if it is a different product.',
     'trust.err.no_match':
@@ -6135,6 +6130,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.ddi_hint': 'Optional local check — incomplete results do not mean no interaction',
     'pos.ddi_check': 'Check interactions',
     'pos.ddi_checking': 'Checking interactions…',
+    'pos.pay_waiting_check': 'Waiting for the interaction check',
+    'pos.pay_blocked_checking': 'Checking drug interactions before payment. One moment.',
     'pos.ddi_checking_wait': 'Payment is waiting for the check to answer. No need to press again.',
     'pos.ddi_status': 'Interaction check status',
     'pos.ddi_override_reason_unknown':
@@ -7464,7 +7461,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.catalog.deduped': '{count} duplicate items were not added',
     'setup.catalog.failed': 'The import did not finish. Retry, or choose the file again.',
     'setup.catalog.error_code': 'Error code:',
-    'setup.catalog.error_detail': 'Import detail:',
     'setup.catalog.retry': 'Retry',
     'setup.catalog.conflicts':
       '{count} conflicting fields were left undecided — see catalog review',

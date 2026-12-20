@@ -18,7 +18,14 @@ export const posStates = {
     assert: visibleAssertion((findRendered) => {
       const pay = findRendered('[data-pos-pay]');
       const row = pay?.parentElement ?? null;
-      const siblings = row ? [...row.querySelectorAll('button, a[href]')] : [];
+      // THE COMPARISON SET EXCLUDES THE SUBJECT. The first cut took the max over every control in the
+      // row, which included «دفع» itself - so `payArea >= biggest` was true by construction and the
+      // number could not fail. It read as a measurement and was an identity: 13,115 against 13,115
+      // when the other control in the row is 75x44 (3,300). A maximum that includes the thing it is
+      // measuring is not a maximum.
+      const siblings = (row ? [...row.querySelectorAll('button, a[href]')] : []).filter(
+        (el) => el !== pay,
+      );
       const area = (el) => {
         const b = el.getBoundingClientRect();
         return Math.round(b.width * b.height);
@@ -199,6 +206,13 @@ export const posStates = {
       const b = last.getBoundingClientRect();
       const inView = b.top >= 0 && b.bottom <= window.innerHeight;
       const clearsBar = b.bottom <= barTop + 1;
+      // THE PAY CONTROL AND THE BAR'S REASON, IN THIS SIDECAR TOO. A reader asked whether this state
+      // prints the waiting sentence while nothing is checking, and the sidecar could not answer it: it
+      // recorded the geometry and not the words. A fact a reader has to take from the pixels is a fact
+      // the frame cannot be checked against.
+      const pay = findRendered('[data-pos-pay]');
+      const reasonEl = findRendered('[data-pos-pay-reason]');
+      const reason = (reasonEl?.innerText || '').replace(/\s+/g, ' ').trim();
       return {
         ok: inView && clearsBar,
         rows: rows.length,
@@ -206,6 +220,10 @@ export const posStates = {
         barTop: Math.round(barTop),
         inView,
         clearsBar,
+        payDisabled: pay ? pay.disabled : null,
+        payLabel: (pay?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+        barSaysChecking: reason.includes('جارٍ فحص تداخلات الأدوية قبل الدفع'),
+        reason,
       };
     }),
   },
@@ -328,27 +346,38 @@ export const posStates = {
       'With a one-line cart and a drawer open, press Pay while the interaction check is held back four seconds.',
     assertionText:
       'The override dialog did NOT open, the card says a check is running, and the fixture had not answered when the frame was taken - so the tap landed while the check was outstanding.',
+    // THE PERSISTENT ELEMENT, NOT A DIALOG AND NOT A TOAST. The press used to reach the handler and
+    // come back as a toast; the toast is gone from the DOM a second later, so this state could only
+    // ever have been satisfied by a surface that disappears. The screen now carries the fact in two
+    // places that stay: the control is disabled and its own label names what it is waiting for, and
+    // the bar prints the reason under it. The assertion requires the bar element itself, so a later
+    // round cannot satisfy it with a toast again.
     assert: visibleAssertion((findRendered) => {
       const dialog = findRendered('[role="dialog"]', (el) =>
         (el.querySelector('h2')?.innerText || '').includes('فتح البيع بموافقة مسؤول'),
       );
-      const text = (document.body.innerText || '').replace(/\s+/g, ' ');
-      // THE CARD'S OWN HEADING, NOT THE CARD'S TEXT. The first version of this assertion matched
-      // «جارٍ فحص التداخلات» anywhere in the card - and the card's BUTTON says exactly that, so the
-      // assertion passed while the heading beside it said «لم يُفحص», the opposite. An assertion a
-      // sibling's label can satisfy is not an assertion about the state.
-      const heading = findRendered('[data-pos-ddi-verdict]');
-      const headingText = (heading?.innerText || '').replace(/\s+/g, ' ').trim();
-      const saysRunning = headingText.startsWith('الدفع ينتظر نتيجة الفحص');
-      const saysNotChecked = headingText.includes('لم يُفحص');
+      const pay = findRendered('[data-pos-pay]');
+      const reasonEl = findRendered('[data-pos-pay-reason]');
+      const reason = (reasonEl?.innerText || '').replace(/\s+/g, ' ').trim();
+      const label = (pay?.innerText || '').replace(/\s+/g, ' ').trim();
+      const saysWaiting = label.includes('بانتظار فحص التداخلات');
+      const barSaysChecking = reason.includes('جارٍ فحص تداخلات الأدوية قبل الدفع');
+      const payDisabled = pay ? pay.disabled : null;
       const stillOut = !document.body.getAttribute('data-ddi-end');
       const asked = Boolean(document.body.getAttribute('data-ddi-start'));
       return {
-        ok: !dialog && saysRunning && !saysNotChecked && stillOut && asked,
+        ok:
+          !dialog &&
+          payDisabled === true &&
+          saysWaiting &&
+          barSaysChecking &&
+          stillOut &&
+          asked,
         dialog: Boolean(dialog),
-        saysRunning,
-        saysNotChecked,
-        headingText,
+        payDisabled,
+        label,
+        barSaysChecking,
+        reason,
         stillOut,
         asked,
       };
@@ -427,10 +456,22 @@ export const posStates = {
       // THE CHECK IS RUNNING, PROVEN BY THE ROW'S OWN CHECKING HOOK rather than by a sentence the pay
       // path writes: this state runs the check from the row's control, because the heavy cart cannot
       // press Pay at all - an expired line blocks it, which is correct behaviour and the wrong door.
-      const checkingMark = document.querySelector('[data-pos-ddi-checking]');
+      // THE BAR'S OWN REASON ELEMENT. The card stopped printing the waiting sentence - one copy, and the
+      // copy that stays is the one beside the disabled control - so the proof that the check is out is
+      // the bar's persistent element, not a hook on a row that no longer says it.
       const heading = findRendered('[data-pos-ddi-verdict]');
       const headingText = (heading?.innerText || '').replace(/\s+/g, ' ').trim();
-      const saysRunning = Boolean(checkingMark) || headingText.startsWith('الدفع ينتظر نتيجة الفحص');
+      const reasonEl = findRendered('[data-pos-pay-reason]');
+      const barReason = (reasonEl?.innerText || '').replace(/\s+/g, ' ').trim();
+      // THE CARD'S OWN CHECK BUTTON, BECAUSE THE BAR CANNOT SAY IT HERE. The checking reason is the last
+      // term in the bar's chain - a real blocker outranks it - and this cart has an expired line, so the
+      // bar correctly says «منتهي الصلاحية». The proof that the check is out in this state is the control
+      // that started it: disabled, and its label naming what it waits for. A control is not a duplicate
+      // sentence; two sentences about one fact are.
+      const checkBtn = document.querySelector('[data-pos-ddi-check]');
+      const checkLabel = (checkBtn?.innerText || '').replace(/\s+/g, ' ').trim();
+      const saysRunning =
+        Boolean(checkBtn?.disabled) && checkLabel.includes('جارٍ فحص التداخلات');
       // THE LAST LINE MUST BE REACHABLE, not merely absent from the fold: a bounded list that cannot
       // scroll to its end lost twenty lines instead of one.
       // THE LAST LINE MUST BE REACHABLE AT BOTH WIDTHS, and the width decides which thing scrolls:
@@ -465,6 +506,8 @@ export const posStates = {
         override: Boolean(override),
         saysRunning,
         headingText,
+        barReason,
+        checkLabel,
         scrolls,
         bodyScrolls,
         pageScrolls,

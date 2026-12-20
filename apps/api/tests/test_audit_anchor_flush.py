@@ -103,9 +103,28 @@ async def test_a_seal_covers_the_audit_rows_this_transaction_wrote(
     assert sealed_row_hash == sealed_hash
 
     await db_session.commit()
+    # THE CLAIM IS ABOUT THIS TEST'S ROWS AND THIS TEST'S SEAL, not about the ledger. This
+    # database is shared with the rest of the suite, so `integrity()["chain"] == []` was a
+    # statement about every other chunk's history: it passes on a freshly migrated database and
+    # fails on a shared one as soon as anything else has damaged the chain. Findings are judged
+    # by identity, the way test_audit_hash_chain.py judges them.
     report = await audit_service.integrity(db_session)
-    assert report["chain"] == []
-    assert report["anchors"] == []
+    mine = {
+        str(row[0])
+        for row in (
+            await db_session.execute(
+                text("SELECT id FROM audit_logs WHERE chain_seq > :h"),
+                {"h": committed_head or 0},
+            )
+        ).all()
+    }
+    assert mine, "the drawer wrote no positioned rows, so there is nothing to verify"
+    assert [p for p in report["chain"] if str(p["id"]) in mine] == [], (
+        "the verifier names a row this test wrote"
+    )
+    assert [a for a in report["anchors"] if int(a["chain_seq"]) == sealed_seq] == [], (
+        "the seal this test took does not verify over its own position"
+    )
     assert await _max_seq(db_session) == sealed_seq
 
 

@@ -16,6 +16,7 @@ What it also pins, because it is the screen's whole point:
 """
 
 import datetime as dt
+import json
 import uuid
 
 import httpx
@@ -404,66 +405,85 @@ async def test_the_integrity_route_finds_a_row_whose_hash_no_longer_matches(
 ) -> None:
     """The verifier catches a hand-edit: one row's metadata changed, its hashes left alone.
 
-    THIS TEST CORRUPTS THE DATABASE IT RUNS AGAINST AND DOES NOT UNDO IT. That is what makes
-    it worth having - the corruption is real, not a fixture - and it is also why a second run
-    in the same scratch database fails at the first assertion, in a way that reads exactly
-    like a route broken by the change under test. Measured: it did, twice, and cost more time
-    than the test protects. So the precondition is asserted rather than discovered: a database
-    that already has chain findings was left that way by an earlier run of this test, and the
-    message says what to do about it. A test that fails on its second run is worse than no
-    test, because its failure is indistinguishable from the one it exists to find.
+    THIS TEST BREAKS A REAL ROW AND PUTS IT BACK. The corruption is real rather than a
+    fixture - a verifier that has only ever been shown a canned answer has verified nothing
+    - but it is undone in a `finally`, because this database is shared with the rest of the
+    suite. It used to be left broken, and the docstring said so; the damage then failed every
+    whole-ledger claim in every file that ran after it (measured: seven of seven in
+    test_auth_audit.py, which read exactly like an auth defect). A docstring that declares a
+    defect is not a fix, it is a note in the wrong place.
+
+    The precondition is about the row this test breaks, not about the database: "the chain is
+    clean" is a claim no test in a shared suite can make, and asserting it here made this test
+    fail on a database another chunk had already damaged.
     """
     await _login(client, seeded_user)
 
-    before = await client.get(INTEGRITY_URL)
-    assert before.status_code == 200, before.text
-    clean = before.json()["data"]
-    # The CHAIN is what this test breaks, so the chain is what it asserts. `intact` is
-    # the whole verdict and a fresh scratch database is legitimately NOT intact: no Z
-    # report has ever been printed here, so the anchor log does not exist and the
-    # verifier says so in `anchor_log` instead of pretending the trail is sealed.
-    assert clean["chain"] == [], (
-        "this database already reports chain findings before this test has corrupted "
-        f"anything ({len(clean['chain'])} of them). It was left corrupted by an earlier run "
-        "of this test: recreate the scratch database before running this file, or the "
-        "assertions below will fail for a reason that has nothing to do with the route."
-    )
-
-    # Edit one row's metadata and leave chain_seq / prev_hash / row_hash alone: the
-    # shape of a hand-edit in the database, which is what the chain exists to catch.
+    # THE ROW, AND WHAT IT SAID BEFORE. Its metadata is kept so the damage can be reversed:
+    # the stored hash was computed over that metadata, so putting the metadata back puts the
+    # chain back - the restore is the same hand-edit in reverse, not a second corruption.
     factory = get_session_factory()
-    async with factory() as s, s.begin():
-        await s.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
     async with factory() as s, s.begin():
         row = (
             await s.execute(
                 text(
-                    "select id, chain_seq, row_hash from audit_logs "
+                    "select id, chain_seq, metadata from audit_logs "
                     "where actor_username = :a and action = 'invoice.discount_applied'"
                 ),
                 {"a": written_rows["actor"]},
             )
         ).first()
-        assert row is not None
-        await s.execute(
-            text("update audit_logs set metadata = metadata || '{\"total\": \"1.00\"}'::jsonb "
-                 "where id = :i"),
-            {"i": row[0]},
-        )
-    async with factory() as s, s.begin():
-        await s.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
+    assert row is not None
+    row_id, row_seq, original = row[0], int(row[1]), row[2]
 
-    after = await client.get(INTEGRITY_URL)
-    assert after.status_code == 200, after.text
-    data = after.json()["data"]
-    assert data["intact"] is False
-    assert data["chain"], "the verifier reported a clean chain after a row was edited"
-    assert any(int(p["chain_seq"]) == int(row[1]) for p in data["chain"]), data["chain"]
-    # The row that is reported is the row that was edited, and the hash it no longer
-    # matches is the one it carries - the fact an inspector asks for.
-    reported = next(p for p in data["chain"] if int(p["chain_seq"]) == int(row[1]))
-    assert reported["id"] == str(row[0])
-    assert isinstance(reported["problem"], str) and reported["problem"]
+    before = await client.get(INTEGRITY_URL)
+    assert before.status_code == 200, before.text
+    already = [p for p in before.json()["data"]["chain"] if int(p["chain_seq"]) == row_seq]
+    assert already == [], (
+        f"the verifier already names chain position {row_seq} before this test has touched it "
+        f"({already}). That finding is not this test's, and the assertions below would pass or "
+        "fail for a reason that has nothing to do with the route: recreate the database."
+    )
+
+    try:
+        # Edit one row's metadata and leave chain_seq / prev_hash / row_hash alone: the shape
+        # of a hand-edit in the database, which is what the chain exists to catch.
+        async with factory() as s, s.begin():
+            await s.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
+        async with factory() as s, s.begin():
+            await s.execute(
+                text(
+                    "update audit_logs set metadata = metadata || '{\"total\": \"1.00\"}'::jsonb "
+                    "where id = :i"
+                ),
+                {"i": row_id},
+            )
+        async with factory() as s, s.begin():
+            await s.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
+
+        after = await client.get(INTEGRITY_URL)
+        assert after.status_code == 200, after.text
+        data = after.json()["data"]
+        assert data["intact"] is False
+        assert data["chain"], "the verifier reported a clean chain after a row was edited"
+        assert any(int(p["chain_seq"]) == row_seq for p in data["chain"]), data["chain"]
+        # The row that is reported is the row that was edited, and the hash it no longer
+        # matches is the one it carries - the fact an inspector asks for.
+        reported = next(p for p in data["chain"] if int(p["chain_seq"]) == row_seq)
+        assert reported["id"] == str(row_id)
+        assert isinstance(reported["problem"], str) and reported["problem"]
+    finally:
+        # THE LEDGER IS LEFT AS IT WAS FOUND, on every path out of here.
+        async with factory() as s, s.begin():
+            await s.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
+        async with factory() as s, s.begin():
+            await s.execute(
+                text("update audit_logs set metadata = cast(:m as jsonb) where id = :i"),
+                {"m": json.dumps(original), "i": row_id},
+            )
+        async with factory() as s, s.begin():
+            await s.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
+
 
 
 async def test_one_entry_opens_by_its_chain_position(
@@ -555,14 +575,32 @@ async def test_the_count_the_screen_prints_is_the_count_the_route_returns(
     assert data["summary"]["window_entries"] > data["total"]
 
     # With no narrowing filter the two numbers are the same one, and the screen prints one.
-    plain = await client.get(
-        LOG_URL,
-        params={"date_from": written_rows["date_from"], "date_to": written_rows["date_to"]},
-    )
+    plain_params = {"date_from": written_rows["date_from"], "date_to": written_rows["date_to"]}
+    plain_rows: list[dict] = []
+    plain_cursor: int | None = None
+    for _ in range(200):
+        params = {**plain_params, "limit": 50}
+        if plain_cursor is not None:
+            params["cursor"] = plain_cursor
+        page = await client.get(LOG_URL, params=params)
+        assert page.status_code == 200, page.text
+        body = page.json()["data"]
+        plain_rows.extend(body["rows"])
+        plain_cursor = body["next_cursor"]
+        if plain_cursor is None:
+            break
+
+    plain = await client.get(LOG_URL, params=plain_params)
     assert plain.status_code == 200, plain.text
     plain_data = plain.json()["data"]
     assert plain_data["summary"]["window_entries"] == plain_data["total"]
-    assert plain_data["total"] == len(plain_data["rows"])
+    # A ROUTE HANDS BACK A PAGE, NOT THE WINDOW. `total` is how many rows there are; `rows` is how
+    # many fit in one page. This used to compare the two, which held only while the whole window
+    # was shorter than the page limit - true on a freshly migrated database and false after this
+    # file had run twice in the same one (measured: 78 rows, 50 returned). The count is compared
+    # with what the paging loop reached instead, which is the same claim about the route and not
+    # a claim about the database's size.
+    assert plain_data["total"] == len(plain_rows)
 
     # A filter narrows the count and leaves the denominator alone.
     seq = data["rows"][0]["chain_seq"]

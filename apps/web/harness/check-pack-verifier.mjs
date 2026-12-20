@@ -619,6 +619,15 @@ function main() {
     console.error(
       'NOT APPLICABLE  no pack found: no manifest.json under /downloads/runs and no --pack named, so "every pack is checkable" would mean nothing.',
     );
+    // NOT APPLICABLE IS NOT A PASS, AND THE VERIFIER'S REFUSALS STILL HAVE TO BE PROVEN. With no pack on disk
+    // this gate would otherwise exercise nothing at all, so the verifier's own --self-test runs here: five packs
+    // built in a temp directory, one valid and four broken in the ways that have actually happened. It exits 2 if
+    // any refusal is not reached, and this gate turns that into its own red.
+    const selftest = execFileSync('node', [`${HERE}/verify-pack.mjs`, '--self-test'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    process.stdout.write(selftest);
     return 69;
   }
 

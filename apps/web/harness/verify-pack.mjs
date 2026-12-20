@@ -24,6 +24,72 @@ import { fileURLToPath } from 'node:url';
 // that can pass a pack the harness would reject - and when `066a9b68` added 768 as a required arm, a copy
 // here would have kept certifying three-arm packs as complete. One source, or the two disagree silently.
 import { REQUIRED_ARMS } from './pack-arms.mjs';
+// THE SELF-TEST, BECAUSE A VERIFIER THAT ONLY EVER RUNS ON A GOOD PACK PROVES NOTHING. `check:pack-verifier`
+// prints NOT APPLICABLE when there is no pack on disk, which is honest and also means the refusals below are
+// never exercised on a night with no packs. `--self-test` builds five packs in a temp directory - one valid and
+// four broken in the four ways that have actually happened - and requires each verdict. A refusal that is not
+// reached is a refusal nobody has tested.
+if (process.argv.includes('--self-test')) {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex');
+  const sha = createHash('sha256').update(png).digest('hex');
+  const frame = {
+    frame: 'S1-pos-390-light.png',
+    sha256: sha,
+    bytes: png.length,
+    state: 'S1',
+    viewport: { width: 390, height: 844 },
+    theme: 'light',
+  };
+  const valid = {
+    commit: 'abc1234',
+    arms: REQUIRED_ARMS,
+    frames: [frame],
+    aggregate: createHash('sha256').update(`S1-pos-390-light.png ${sha}`).digest('hex').slice(0, 8),
+  };
+  const build = (manifest, withSidecar = true) => {
+    const d = mkdtempSync(join(tmpdir(), 'verify-pack-selftest-'));
+    writeFileSync(join(d, 'manifest.json'), JSON.stringify(manifest));
+    writeFileSync(join(d, 'S1-pos-390-light.png'), png);
+    if (withSidecar) writeFileSync(join(d, 'S1-pos-390-light.pack.json'), JSON.stringify({ commit: 'abc1234' }));
+    return d;
+  };
+  const verdict = (d) => {
+    try {
+      execFileSync('node', [fileURLToPath(import.meta.url), d], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      return { code: 0, out: '' };
+    } catch (e) {
+      return { code: e.status ?? 1, out: String(e.stderr ?? '') };
+    }
+  };
+  const arms = [
+    ['a valid pack passes', () => verdict(build(valid)).code === 0],
+    ['a frame entry that names no file is refused by name, not by crashing',
+      () => { const v = verdict(build({ ...valid, frames: [{ ...frame, frame: null }] })); return v.code === 1 && v.out.includes('names no file'); }],
+    ['a frame entry with no sha256 is refused', () => { const v = verdict(build({ ...valid, frames: [{ ...frame, sha256: undefined }] })); return v.code === 1 && v.out.includes('records no sha256'); }],
+    ['a frame the manifest names and the disk does not have is refused', () => { const v = verdict(build({ ...valid, frames: [{ ...frame, frame: 'ghost.png' }] })); return v.code === 1 && v.out.includes('not on disk'); }],
+    ['a frame with no sidecar is refused', () => { const v = verdict(build(valid, false)); return v.code === 1 && v.out.includes('sidecar missing'); }],
+  ];
+  const results = arms.map(([name, fn]) => {
+    let ok = false;
+    try {
+      ok = fn();
+    } catch {
+      ok = false;
+    }
+    console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name}`);
+    return ok;
+  });
+  if (results.some((ok) => !ok)) {
+    console.error('\nSELF-TEST FAILED: a pack verifier that cannot refuse a broken pack is a rubber stamp.');
+    process.exit(2);
+  }
+  console.log(`self-test: ${results.length} of ${results.length} arms`);
+  process.exit(0);
+}
+
 const dir = process.argv[2] ?? dirname(fileURLToPath(import.meta.url));
 
 const fail = (what, detail) => {
@@ -54,7 +120,31 @@ const commit = m.commit ?? m.head ?? null;
 if (!commit) fail('the manifest names no commit', 'a pack that cannot name its commit cannot be checked out');
 
 // 2. every frame, hashed.
-for (const f of frames) {
+//
+// A FRAME ENTRY THAT NAMES NOTHING IS REFUSED BEFORE IT IS JOINED TO A PATH. `join(dir, null)` throws a
+// TypeError, which reads as the verifier being broken rather than as the manifest being wrong - and a manifest
+// that can carry a row naming no file is how "21 states" became 16: the writer records a row before the capture
+// succeeds, the run dies, and the row stays. So a missing, blank or non-string name is a named failure that
+// prints what the entry DOES carry, which is the fact a lane needs to fix the writer.
+for (const [index, f] of frames.entries()) {
+  const named = typeof f.frame === 'string' && f.frame.trim().length > 0;
+  if (!named) {
+    fail(
+      `frame entry ${index} names no file`,
+      `the entry carries ${JSON.stringify(f).slice(0, 300)} - a row that names no file is a row the writer ` +
+        'recorded before the capture succeeded, and it is refused here rather than crashing the verifier',
+    );
+  }
+  if (f.sha256 !== undefined && typeof f.sha256 !== 'string') {
+    fail(`frame entry ${index} has a sha256 that is not a string: ${f.frame}`, JSON.stringify(f.sha256));
+  }
+  if (typeof f.sha256 !== 'string' || f.sha256.length === 0) {
+    fail(
+      `frame entry ${index} records no sha256: ${f.frame}`,
+      'a frame with no hash proves only that a file exists with that name; the manifest has to say which bytes it ' +
+        'photographed or the frame cannot be compared to anything',
+    );
+  }
   const p = join(dir, f.frame);
   if (!existsSync(p)) fail(`frame named by the manifest is not on disk: ${f.frame}`);
   const bytes = readFileSync(p);

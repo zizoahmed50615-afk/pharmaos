@@ -1484,6 +1484,14 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // answered success for every discount, so the approval dialog could never be reached and the state that
   // exists to photograph it was reported "never reached" against a screen that was behaving correctly for a
   // cashier under the limit. Above 15% with no manager token, the answer is the one the real service gives.
+  if (path === '/api/v1/pos/sale') {
+    (window as unknown as { __saleProbe: unknown[] }).__saleProbe ??= [];
+    (window as unknown as { __saleProbe: unknown[] }).__saleProbe.push({
+      path,
+      method: init?.method ?? 'GET',
+      body: String(init?.body ?? '').slice(0, 200),
+    });
+  }
   if (path === '/api/v1/pos/sale' && (init?.method ?? 'GET').toUpperCase() === 'POST') {
     let body: { discount_percent?: string; discount_approval_token?: string } = {};
     try {

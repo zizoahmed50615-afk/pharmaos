@@ -4168,19 +4168,26 @@ if (params.get('open') === 'palette') {
           // THE PLANT, BOTH WAYS. A control placed under the frozen column must read OCCLUDED, or
           // "reachable" is a word that only forgives. The first reading is taken with the sheet at its
           // start, where the price cell is behind the frozen column by construction.
-          // The plant is only meaningful where the price column is behind the frozen one by construction:
-          // at a finger width the sheet opens with the name column at the start edge and the price column
-          // off-screen. At 1024 and up the whole sheet fits, so the same reading would be a false alarm.
-          if (window.innerWidth < 1024) {
-          scroller.scrollLeft = 0;
-          await new Promise((resolve) => setTimeout(resolve, 120));
-          const planted = reach(cell);
-          if (planted.landed) {
-            return fail(
-              'plant not caught: a price cell under the frozen column read as reachable, hit landed on ' +
-                planted.winner,
-            );
-          }
+          // THE PLANT: a marker pinned under the frozen column must read OCCLUDED. Without it, reachable is
+          // a word that only forgives. The marker sits in the frozen column own pixels and behind it in z,
+          // so a working hit test sees the frozen cell and a broken one sees the marker.
+          const frozen = document.querySelector<HTMLElement>('[data-cell="0-0"]');
+          if (frozen) {
+            const f = frozen.getBoundingClientRect();
+            const marker = document.createElement('button');
+            marker.setAttribute('data-harness-plant', 'under-frozen-column');
+            marker.style.cssText =
+              'position:fixed;z-index:0;width:44px;height:44px;left:' +
+              Math.round(f.left + 8) +
+              'px;top:' +
+              Math.round(f.top + 8) +
+              'px;';
+            document.body.appendChild(marker);
+            const planted = reach(marker);
+            marker.remove();
+            if (planted.landed) {
+              return fail('plant not caught: a control under the frozen column read as reachable, hit landed on ' + planted.winner);
+            }
           }
           const reached = reach(cell);
           if (!reached.landed) {

@@ -316,6 +316,11 @@ GLOBAL_PATH_IDS = {
     "role_id",
     "device_id",  # device admin is branch-independent (plan §5.2)
     "pairing_id",  # pairing request, decided by a desktop session
+    # A data subject is a person, not a branch's row: data_subjects has no branch_id, because the
+    # same person can be a customer of two branches and their consent follows the person. The routes
+    # are gated by the privacy permissions (privacy.view / privacy.erase / privacy.consent), and the
+    # export and erasure handlers address the subject they were given, not the caller's branch.
+    "subject_id",
 }
 
 

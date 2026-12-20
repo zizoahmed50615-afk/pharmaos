@@ -61,6 +61,11 @@ class CatalogImportJobData(BaseModel):
     counts: dict[str, object]
     batch_code: str | None
     error_code: str | None
+    # The importer's own words about where it stopped. The column and `catalog_import_jobs.view`
+    # both carried it; this schema did not, and a response model that omits a field deletes it
+    # from the answer - so the screen could name a cause and never a place. Prose, not a
+    # structured location: it is labelled as the import's detail, not as a row the API guarantees.
+    error_detail: str | None = None
     started_at: str | None
     finished_at: str | None
     created_at: str | None

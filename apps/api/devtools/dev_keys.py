@@ -24,8 +24,11 @@ from __future__ import annotations
 
 import os
 
-# THE TWO KEYS WE HOLD, by kid. Only this module names them, and only a development process imports it.
-DEV_KIDS: frozenset[str] = frozenset({"2b5c2c97", "5d94b0e5"})
+# THE THREE KEYS WE HOLD, by kid. Only this module names them, and only a development process imports it.
+# Every kid in DEV_LICENSE_PUBLIC_KEYS must appear here: this set is what a production trust set is
+# checked against, so a key missing from it is a key the check cannot catch. The sandbox issuer's kid
+# (1dfa6b0b) was added to the map below on 19 Dec and not to this set, which is how it escaped.
+DEV_KIDS: frozenset[str] = frozenset({"2b5c2c97", "5d94b0e5", "1dfa6b0b"})
 
 # THE TWO KEYS WE HOLD, and neither may appear in a production trust set. The development keypair was
 # generated on a build machine so the rehearsal device and our own demos could be licensed; the rehearsal

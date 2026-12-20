@@ -57,6 +57,12 @@ ENTITY_PATH_PARAMS: dict[str, str] = {
     # parameter name cannot be ambiguous - and without this entry the guard never looked at the
     # id at all, so a manager scoped to one branch could re-issue another branch's receipt.
     "row_id": "ereceipt_queue",
+    # The audit chain, by entry (2026-12-20). `{entry_id}` appears in one route
+    # (audit.py, GET /audit/entry/{entry_id}) and answers where that entry sits in the chain.
+    # It was never registered, so the guard never looked at it: a manager scoped to one branch
+    # could read the position of another branch's entry. audit_logs.branch_id is nullable, and
+    # a NULL (device-level) entry stays reachable here exactly as a global alert does.
+    "entry_id": "audit_logs",
 }
 # `session_id` means a different table per router.
 SESSION_ID_TABLES: dict[str, str] = {

@@ -229,13 +229,19 @@ def test_a_build_with_no_vendor_key_refuses_to_verify() -> None:
 
 
 def test_the_development_key_is_declared_dev_only() -> None:
-    """The key we hold still exists, for a development process to trust explicitly - never baked."""
+    """The keys we hold still exist, for a development process to trust explicitly - never baked.
+
+    The expected set is spelled out here rather than inferred, so that adding a third development key
+    is a decision someone makes in two places and not a silent drift: devtools/dev_keys.py gained the
+    sandbox issuer's key (1dfa6b0b) on 19 Dec and this assertion still expected one key, which is how
+    the suite went red on a file that was correct.
+    """
     import sys
     from pathlib import Path
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "devtools"))
     from dev_keys import DEV_KIDS, DEV_LICENSE_PUBLIC_KEYS
 
-    assert set(DEV_LICENSE_PUBLIC_KEYS) == {"2b5c2c97"}
+    assert set(DEV_LICENSE_PUBLIC_KEYS) == {"2b5c2c97", "1dfa6b0b"}
     assert set(DEV_LICENSE_PUBLIC_KEYS) <= DEV_KIDS
     assert not set(DEV_LICENSE_PUBLIC_KEYS) & set(vendor_key.VENDOR_LICENSE_PUBLIC_KEYS)

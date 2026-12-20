@@ -112,11 +112,27 @@ try {
         '--locale-provider=icu', '--icu-locale=ar-EG'
     )
     if ($init.Code -ne 0) { throw "initdb failed; its own error is in the log above" }
+    # THE SOCKET GOES IN THE SCRATCH DIRECTORY, NOT /var/run/postgresql. Debian's and
+    # Ubuntu's PostgreSQL is built with that directory as the compiled-in default, and on
+    # a hosted runner it belongs to the postgres user: the cluster starts, cannot create
+    # its lock file, and pg_ctl -w fails with a message that names only server.log. On
+    # Windows there are no unix sockets and the setting is ignored, which is why the
+    # self-hosted runner never needed it.
+    $socketDir = if ($IsWindows) { '' } else { " -c unix_socket_directories=$scratch" }
     $up = Invoke-Native -FilePath $PgCtl -Label 'pg_ctl start' -TimeoutSeconds 120 -Arguments @(
         '-D', $scratch, '-l', (Join-Path $scratch 'server.log'),
-        '-o', "-p $port -c listen_addresses=127.0.0.1", '-w', 'start'
+        '-o', "-p $port -c listen_addresses=127.0.0.1$socketDir", '-w', 'start'
     )
-    if ($up.Code -ne 0) { throw "the scratch cluster did not start; see $(Join-Path $scratch 'server.log')" }
+    if ($up.Code -ne 0) {
+        # THE REASON IS THE SERVER'S OWN WORDS. The refusal above names a log file nobody
+        # can read from a hosted run; the last lines of it are what the annotation shows.
+        $log = Join-Path $scratch 'server.log'
+        if (Test-Path $log) {
+            Write-Host '  --- server.log (last 20 lines) ---'
+            Get-Content -LiteralPath $log -Tail 20 | ForEach-Object { Write-Host "  $_" }
+        }
+        throw "the scratch cluster did not start; its own log is printed above and in $log"
+    }
     $started = $true
     $db = Invoke-Native -FilePath $Createdb -Label 'createdb' -TimeoutSeconds 60 -Arguments @(
         '-h', '127.0.0.1', '-p', "$port", '-U', 'postgres', 'pharmaos_updown'

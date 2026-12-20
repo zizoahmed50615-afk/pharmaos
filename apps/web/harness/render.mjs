@@ -2165,6 +2165,18 @@ async function captureViaCdp(size, url, png, label) {
     }
     // THE DECLARATION COUNT, PRINTED EVERY CAPTURE. A gate with nine exemptions is a different instrument from one
     // with none, and a reader should see the number beside the pass rather than find it by opening states.mjs.
+    // A DECLARATION WITH NO UNIT IS NOT A DECLARATION, and it must not be a log line. `isDeclaredText` refuses a
+    // unitless entry by construction (a declaration without a unit exempts nothing), so the five entries in
+    // PAGE_DUPLICATES that carry text and reason but no unit have been matching nothing while printing
+    // "NO UNIT - exempts nothing" beside a pass: the same shape as the rawkeys list and the fixture-money list, a
+    // declaration that looks like coverage and covers nothing. The keys were never the problem - the matcher reads
+    // `d.text ?? d.pattern` - so this fails on the missing unit rather than on the spelling of the key.
+    const unitless = declaredEntries.filter((d) => !d.unit).map((d) => d.text ?? d.pattern);
+    if (unitless.length) {
+      throw new Error(
+        `duplicate declaration(s) with no unit, which exempt nothing: ${unitless.join(' | ')} - a declaration names the unit it exempts (page, tr, li, dialog, section, ...), because the unit is the fact the duplicate turns on; delete the declaration if the duplicate it named is gone`,
+      );
+    }
     const declaredCount = declaredEntries.length + declaredRole.size;
     const unused = declaredEntries
       .map((d) => `${d.text ?? d.pattern} [${d.unit ?? 'NO UNIT - exempts nothing'}]`)

@@ -72,7 +72,7 @@ export function returnsIn(text) {
         break;
       }
     }
-    found.push({ line: text.slice(0, m.index).split('\n').length, jsx: text.slice(m.index, end) });
+    found.push({ index: m.index, line: text.slice(0, m.index).split('\n').length, jsx: text.slice(m.index, end) });
   }
   return found;
 }
@@ -88,6 +88,35 @@ export function withoutExpressions(jsx) {
     else if (depth === 0) out += ch;
   }
   return out;
+}
+
+/** The body span of the file's default-exported component. A return outside it belongs to a tab or a shell, not
+ *  to the page: `export default PurchasesPage` returns <PurchasesShell/>, and the branch return inside OrdersTab is
+ *  rendered UNDER the shell's own h1, so the screen never lost its title. Measured: flagging that return was the
+ *  one false positive in ten, and the "fix" produced two headings that the harness's duplicate scan refused. */
+export function defaultComponentSpan(text) {
+  const re = /export\s+default\s+(?:async\s+)?(?:function\s+([A-Za-z_$][\w$]*)|([A-Za-z_$][\w$]*))/g;
+  const m = re.exec(text);
+  if (!m) return null;
+  const name = m[1] ?? m[2];
+  // `export default PurchasesPage;` names a component declared above it: find that declaration instead.
+  let start = m.index;
+  if (!m[1]) {
+    const decl = new RegExp(`(?:function|const)\\s+${name}\\b`).exec(text);
+    if (!decl) return null;
+    start = decl.index;
+  }
+  const open = text.indexOf('{', start);
+  if (open === -1) return null;
+  let depth = 0;
+  for (let i = open; i < text.length; i += 1) {
+    if (text[i] === '{') depth += 1;
+    else if (text[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return { name, start, end: i };
+    }
+  }
+  return null;
 }
 
 /** The error element a return replaces the page with, or null when the return keeps its content. */
@@ -106,6 +135,15 @@ function selfTest() {
     ['an error return that keeps the heading', 'if (!branch) return (\n  <main><h1>الصيدلية</h1><NoBranchState /></main>\n);', null],
     ['an inline error branch with the heading outside it', 'return <main>{isError ? <QueryError /> : <Body/>}</main>;', null],
   ];
+  // A RETURN IN A TAB IS NOT THE PAGE'S RETURN. The page's default export renders a shell that carries the h1, and
+  // the branch return lives in a child component: scoping must clear it, and a bare return in the default export
+  // must still be found.
+  const scopedFile = [
+    'export default function PurchasesPage() { return <PurchasesShell />; }',
+    'function PurchasesShell() { return (<main><h1>المشتريات</h1><OrdersTab/></main>); }',
+    'function OrdersTab() { if (!orders.length) return <NoBranchState />; return <Table/>; }',
+  ].join('\n');
+  const barePage = 'export default function AlertsPage() { if (!branch) return <NoBranchState />; return <main/>; }';
   const failures = [];
   for (const [name, source, expected] of cases) {
     const hits = returnsIn(source)
@@ -114,6 +152,19 @@ function selfTest() {
     const got = hits[0] ?? null;
     if (got !== expected) failures.push(`${name}: expected ${expected ?? 'no finding'}, got ${got ?? 'no finding'}`);
   }
+  const span = defaultComponentSpan(scopedFile);
+  const scopedHits = returnsIn(scopedFile)
+    .filter((r) => r.index >= span.start && r.index <= span.end)
+    .map((r) => bareErrorReturn(r.jsx))
+    .filter(Boolean);
+  if (!span) failures.push('a default-exported component was not found');
+  else if (scopedHits.length !== 0) failures.push('a return inside a tab component was scoped to the page');
+  const bareSpan = defaultComponentSpan(barePage);
+  const bareHits = returnsIn(barePage)
+    .filter((r) => r.index >= bareSpan.start && r.index <= bareSpan.end)
+    .map((r) => bareErrorReturn(r.jsx))
+    .filter(Boolean);
+  if (!bareSpan || bareHits.length !== 1) failures.push('a bare return in the default export was lost by scoping');
   if (failures.length) {
     console.error(`✖ self-test: ${failures.join('; ')}`);
     process.exit(1);
@@ -132,12 +183,20 @@ function main(argv) {
     process.exit(2);
   }
   const findings = [];
+  const unscopable = [];
   let branches = 0;
   const rows = [];
   for (const abs of files) {
     const rel = relative(ROOT, abs);
     if (rel === SELF) continue;
-    for (const r of returnsIn(readFileSync(abs, 'utf8'))) {
+    const text = readFileSync(abs, 'utf8');
+    const span = defaultComponentSpan(text);
+    if (!span) {
+      unscopable.push(rel);
+      continue;
+    }
+    for (const r of returnsIn(text)) {
+      if (r.index < span.start || r.index > span.end) continue;
       const element = bareErrorReturn(r.jsx);
       if (!element) continue;
       branches += 1;

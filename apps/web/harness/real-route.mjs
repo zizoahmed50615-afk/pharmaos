@@ -264,6 +264,30 @@ async function frame({ w, h, name }, theme, scrollEnd) {
   // reports an 800x600 screen behind a 1440x1000 viewport, and a fullscreen request has
   // no screen to fill. That is a fact about the instrument, and it was reported as a fact
   // about the page until it was measured.
+  // THE POINTER IS PART OF THE STATE UNDER TEST, exactly like the locale.
+  //
+  // The product's own touch floor lives in `@media (pointer: coarse)` - a finger gets 44 from
+  // --control-h-sm and a mouse keeps 36 - so a 390-wide frame shot by a browser with a mouse
+  // measures the DESKTOP rule at a phone's width and reports a hit-area failure that no finger
+  // would meet. That is what this instrument did on /users: 16 of 42 controls "under 44" at both
+  // widths, every one a 36px button that a touch device renders at 44.
+  //
+  // So a frame whose width stands for a phone is shot with touch emulation on, and a frame whose
+  // width stands for a desktop is not. `--touch` names which width names are phones; pass
+  // `--touch none` to measure the mouse rule at every width on purpose.
+  const TOUCH_NAMES = opt('touch', 'phone')
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const coarse = TOUCH_NAMES.includes(name);
+  // maxTouchPoints only goes with an ENABLED override; sending 0 with enabled:false is rejected
+  // by CDP and takes the whole run down silently on the second frame - which is exactly what it
+  // did, printing one frame per route and no error.
+  await send(
+    'Emulation.setTouchEmulationEnabled',
+    coarse ? { enabled: true, maxTouchPoints: 1 } : { enabled: false },
+  );
+
   await send('Emulation.setDeviceMetricsOverride', {
     width: w,
     height: h,
@@ -574,6 +598,9 @@ async function frame({ w, h, name }, theme, scrollEnd) {
       commit: process.env.REAL_COMMIT ?? null,
       port: process.env.REAL_PORT ?? null,
       serverPid: process.env.REAL_SERVER_PID ?? null,
+      // The pointer the numbers were measured under: `coarse` means the frame is what a finger
+      // gets, `fine` what a mouse gets. A count without this is not comparable to another count.
+      pointer: coarse ? 'coarse' : 'fine',
       // The measurable half of the pack: see auditPage above for what each one answers.
       bodyText: audit.bodyText,
       controls: audit.controls,

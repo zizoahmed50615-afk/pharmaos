@@ -298,3 +298,23 @@ nothing". That refusal is the right shape for every gate whose subject is a coun
 a population of zero is not a clean result, it is a measurement that did not happen. The distinction the gate
 draws - `0 hiding` over N measured scrollers versus no scroller at all - is the one every `0 of N` in this
 register should be able to make.
+
+## A replay is proved by the change, not by the tree (2026-12-20)
+
+When the working repo became a single parentless commit, every lane branch had to be replayed onto it instead of
+merged - a merge would drag the old history back in, which is the thing the new repo exists to be free of.
+
+**A throwaway merge is not the oracle here.** With no shared ancestry git has no merge base, so
+`merge --allow-unrelated-histories` reports every differing file as add/add - 29 conflicts on a four-file branch -
+and the result says nothing about whether the replay kept the work.
+
+**What proves a replay is a pair of statements about the change:**
+1. `git diff <branch> <replay> -- <the files the branch changed>` is **empty** - every change is present and
+   byte-identical;
+2. `git diff --name-only <new-base> <replay>` names **exactly those files** - nothing else moved.
+
+Together they say more than a tree comparison, because they are statements about the change rather than about the
+whole tree. When the base has also edited one of those files, the pair still applies, but only after the hunks
+are merged - and then the first diff shows the base's amendment and has to be read line by line rather than
+accepted as empty. **An empty diff you did not expect is a dropped hunk, and an empty diff you did expect is a
+proof.**

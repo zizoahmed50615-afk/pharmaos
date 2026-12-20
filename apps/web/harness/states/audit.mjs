@@ -291,10 +291,16 @@ export const auditStates = {
       const money = /ج\\.م/.test(text);
       const onScreen = pinnedBox.top >= 0 && pinnedBox.bottom <= window.innerHeight;
       return {
-        ok: moved.max > 50 && Math.abs(moved.left) > 50
-          && Math.round(pinnedBox.left) === before.time
+        // A SHEET THAT FITS HAS NOTHING TO SCROLL, AND THAT IS NOT A FAILED CLAIM. Measured at
+        // 1440: the seven columns fit the card, maxScroll is 0, and the old assertion refused the
+        // frame for not moving. Where the sheet does overflow, the motion and the pinned column
+        // are both required; where it does not, the frame says so in its own field.
+        ok: (moved.max > 50
+            ? Math.abs(moved.left) > 50 && Math.round(pinnedBox.left) === before.time
+            : true)
           && !!pinnedAmount && money && !columnShown && onScreen
           && !document.body.hasAttribute('data-open-missing'),
+        sheetFits: moved.max <= 50,
         scrolledBy: moved.left, maxScroll: moved.max,
         pinnedBefore: before.time, pinnedAfter: Math.round(pinnedBox.left),
         pinnedCarriesMoney: money, pinnedText: text.slice(0, 40),

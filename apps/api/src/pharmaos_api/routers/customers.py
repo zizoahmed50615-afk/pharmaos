@@ -24,7 +24,7 @@ from pharmaos_api.branch_access import request_scope
 from pharmaos_api.db import get_session
 from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.egypt_ids import national_id_problem, normalise_phone, phone_problem
-from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
+from pharmaos_api.errors import success_envelope
 from pharmaos_api.models import Branch, User
 from pharmaos_api.security.csrf import enforce_csrf
 from pharmaos_api.services import customer_service as svc

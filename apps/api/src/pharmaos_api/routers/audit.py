@@ -31,7 +31,6 @@ from pharmaos_api.models.user import User
 from pharmaos_api.security.csrf import enforce_csrf
 from pharmaos_api.services import audit_query_service as svc
 from pharmaos_api.services import audit_service
-from pharmaos_api.audit import AuditAction
 
 router = APIRouter(prefix="/api/v1/audit", tags=["audit"])
 

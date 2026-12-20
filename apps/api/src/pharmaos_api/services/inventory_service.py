@@ -1098,11 +1098,6 @@ async def update_stock_settings(
         if min_provided
         else (current["min_stock_level"] if current else None)
     )
-    effective_max = (
-        max_stock_level
-        if max_provided
-        else (current["max_stock_level"] if current else None)
-    )
     trigger = (
         effective_reorder
         if effective_reorder is not None and effective_reorder > 0

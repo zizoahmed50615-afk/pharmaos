@@ -9,7 +9,6 @@ license while the key is unset (there is no key to verify against).
 """
 
 import logging
-import os
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -81,8 +80,6 @@ def assert_single_trusted_key_in_production(keys: dict[str, str | None] | None =
     Takes the set as an argument so the gate can prove it refuses a planted set rather than reading this file
     and believing it.
     """
-    from pharmaos_api.config import is_production_process
-
     if not is_production_process():
         return
 

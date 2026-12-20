@@ -730,7 +730,7 @@ async def close_on_receive(
                 END
                 FROM branch_inventory bi
                 WHERE bi.branch_id = :b AND bi.medication_id = :m AND NOT bi.is_deleted
-                """
+                """  # noqa: S608 (fragments are module constants; values are bound)
             ).bindparams(b=branch_id, m=medication_id, new_total=new_total)
         )
     ).scalar_one_or_none()

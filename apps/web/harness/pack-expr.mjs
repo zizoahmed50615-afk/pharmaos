@@ -489,7 +489,11 @@ export const PACK_EXPR = `(() => {
         labelRowMeasured:
           glyphs.length === 0
             ? 'no input glyphs on this frame'
-            : `${inLabel.length} of ${glyphs.length} glyphs sit inside a label; min row height ${minRow ?? 'n/a'}`,
+            : inLabel.length +
+              ' of ' +
+              glyphs.length +
+              ' glyphs sit inside a label; min row height ' +
+              (minRow === null ? 'n/a' : minRow),
         count: seen.length,
         underFloor: seen.filter((c) => c.underFloor).length,
         accepted: seen.filter((c) => c.declaredException).length,

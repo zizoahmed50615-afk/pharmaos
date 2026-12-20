@@ -4147,6 +4147,22 @@ if (params.get('open') === 'palette') {
       }
       press(document.activeElement ?? startCell, 'Enter');
       await new Promise((resolve) => setTimeout(resolve, 120));
+      {
+        const cell = document.querySelector<HTMLElement>('[data-cell="0-5"]');
+        const scroller = document.querySelector<HTMLElement>('[data-catalog-scroller]');
+        if (cell && scroller) {
+          const c = cell.getBoundingClientRect();
+          const s2 = scroller.getBoundingClientRect();
+          if (c.right < s2.left || c.left > s2.right) {
+            return fail(
+              'the price cell never entered the window: scrollLeft=' + Math.round(scroller.scrollLeft) +
+                ' scrollWidth=' + scroller.scrollWidth + ' clientWidth=' + scroller.clientWidth +
+                ' cell=' + Math.round(c.left) + '..' + Math.round(c.right) +
+                ' scroller=' + Math.round(s2.left) + '..' + Math.round(s2.right),
+            );
+          }
+        }
+      }
       const input = await waitFor<HTMLInputElement>('[data-cell="0-5"] input');
       if (!input) return fail('Enter did not open an editor in the price cell');
       typeInto(input, '40.00');

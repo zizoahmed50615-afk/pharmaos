@@ -2033,7 +2033,11 @@ export default function PosPage() {
             >
               ⋯
               {parkedCount > 0 && (
-                <Badge tone="warning" className="px-1.5 text-xs">
+                // THE COUNT A CASHIER CAN SEE WITHOUT OPENING THE MENU. This badge is in the header's More
+                // control, drawn only below sm; the row control above the cart draws the same number. Both
+                // are on screen with the menu shut, so both carry the hook - a state that found only one
+                // would report the count absent at the width it was not looking at, which is what happened.
+                <Badge data-pos-parked-badge="" tone="warning" className="px-1.5 text-xs">
                   {parkedCount}
                 </Badge>
               )}
@@ -2467,7 +2471,7 @@ export default function PosPage() {
               <Button size="sm" variant="outline" className="min-h-11">
                 {t('pos.more_actions')}
                 {parkedCount > 0 && (
-                  <Badge tone="warning" className="ms-1">
+                  <Badge data-pos-parked-badge="" tone="warning" className="ms-1">
                     {parkedCount}
                   </Badge>
                 )}

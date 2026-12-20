@@ -536,10 +536,13 @@ async def create_return(
     )
     # TWO EXCEPTIONS TO THE TENDER RULE, both decided rather than discovered:
     #
-    # * a STORE-CREDIT refund never takes money out of a drawer - it pays into a
-    #   balance the pharmacy already owes - so it is always allowed, whatever the
-    #   sale took. Refusing it only pushed the counter into a manager override for
-    #   the safest refund there is.
+    # A STORE-CREDIT refund is NOT exempt from this rule, and an earlier version of
+    # this change wrongly exempted it. Paying a cash sale into a balance leaves the
+    # drawer holding money the customer never took and creates a credit that nothing
+    # paid for - the transaction a supervisor should be looking at. The refusal is
+    # the control and the override is the path; both stay, and
+    # test_cashier_m10::test_store_credit_refund_does_not_touch_cash_or_card is what
+    # fails if anyone relaxes this again.
     # * a CREDIT sale that has since been PAID OFF carries money the pharmacy took
     #   after the invoice; refusing the refund because the invoice's own tender was
     #   "credit" forces an override on every ordinary case. When the customer owes
@@ -553,7 +556,6 @@ async def create_return(
         total > 0
         and sale_tenders
         and refund_method not in sale_tenders
-        and refund_method != "store_credit"
         and not (sale_tenders == {"credit"} and paid_off)
     )
     if tender_needs_override:

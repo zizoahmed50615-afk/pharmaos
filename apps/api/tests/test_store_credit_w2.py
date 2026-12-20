@@ -37,17 +37,22 @@ async def _item_id(db: AsyncSession, invoice_id: str) -> uuid.UUID:
     ).scalar_one()
 
 
-async def _return(client, env, invoice_id, item_id, qty, method):
-    return await client.post(
-        "/api/v1/returns",
-        headers={"X-CSRF-Token": env.csrf},
-        json={
-            "original_invoice_id": invoice_id,
-            "lines": [{"invoice_item_id": str(item_id), "quantity": qty, "condition": "sound"}],
-            "refund_method": method,
-            "idempotency_key": f"ret-{uuid.uuid4().hex[:10]}",
-        },
-    )
+async def _return(client, env, invoice_id, item_id, qty, method, override: bool = True):
+    """Refund a sale, taking the MANAGER'S OVERRIDE when the tender differs.
+
+    A refund in a tender the sale did not take is refused without one (the returns
+    lane's rule, pinned in test_cashier_m10). These tests are about the balance and
+    the ledger, so they take the documented route instead of asserting the refusal.
+    """
+    body = {
+        "original_invoice_id": invoice_id,
+        "lines": [{"invoice_item_id": str(item_id), "quantity": qty, "condition": "sound"}],
+        "refund_method": method,
+        "idempotency_key": f"ret-{uuid.uuid4().hex[:10]}",
+    }
+    if override:
+        body["tender_override_reason"] = "العميل طلب رصيد بدل الكاش"
+    return await client.post("/api/v1/returns", headers={"X-CSRF-Token": env.csrf}, json=body)
 
 
 async def test_return_as_store_credit_issues_a_balance_that_can_be_spent(

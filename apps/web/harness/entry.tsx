@@ -1551,6 +1551,17 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       headers: { 'Content-Type': 'application/json' },
     });
   }
+  if (path === '/api/v1/pos/sale') {
+    // WHAT WAS ACTUALLY SENT, RECORDED WHERE THE ANSWER IS GIVEN. The refusal above looks at the body; if it
+    // did not fire, this is the evidence of what the body was - and the difference between "the discount never
+    // reached the payload" and "the fixture answered anyway" is the whole question.
+    (window as unknown as { __saleBody: unknown[] }).__saleBody ??= [];
+    (window as unknown as { __saleBody: unknown[] }).__saleBody.push({
+      method: (init?.method ?? saleRequest?.method ?? 'GET').toUpperCase(),
+      initBody: typeof init?.body === 'string' ? init.body.slice(0, 400) : null,
+      isRequest: Boolean(saleRequest),
+    });
+  }
   const entry = (fixtures[path] ?? { success: true, data: null }) as Record<string, unknown>;
   const status = typeof entry.__status === 'number' ? entry.__status : 200;
   let body = entry;

@@ -73,6 +73,9 @@ export const auditStates = {
     // chose, so the page's two date fields are driven to the past week the fixture answers for
     // (harness/entry/params.ts). A state that left them at today's default week while the fixture
     // answered for November would shoot a sentence about a window nobody selected.
+    // The driver fires at 1,600ms and the default settle is 1,500: without its own beat the state
+    // is judged before the fields move.
+    settle_ms: '3000',
     assert: `(() => {
       const text = document.body.innerText;
       const empty = document.querySelector('[data-empty-state]');

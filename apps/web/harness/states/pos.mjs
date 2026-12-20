@@ -47,12 +47,24 @@ const cartMoreRule = visibleAssertion((findRendered) => {
       break;
     }
   }
-  // THE BAR'S TOP EDGE IS THE BOTTOM BOUNDARY - the card's own padding edge is not (see the page).
-  const limit = barBox.top;
-  const shown = rows.filter((row) => {
+  // The geometric boundary is still recorded, because a reader wants to know where the card ends and
+  // where the bar starts when a count is disputed; it is no longer what decides visibility.
+  const limit = Math.min(bottom, barBox.top);
+  // PAINTED, NOT GEOMETRIC. Geometry has been wrong four times on this one chip - the card's padding
+  // edge, the bar's top edge, a population of hidden cards, a row selector that counted sub-rows - and
+  // every version reconciled with numbers computed the same wrong way. So a row counts only if the
+  // point at its centre actually paints it: elementFromPoint returns the row or something inside it.
+  // One test that cannot be satisfied by arithmetic: clipped by the card, covered by the bar, under an
+  // overlay, scrolled out of the viewport - all four fail it, and a painted row passes.
+  const painted = (row) => {
     const box = row.getBoundingClientRect();
-    return box.top >= top - 1 && box.bottom <= limit + 1;
-  }).length;
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false;
+    const hit = document.elementFromPoint(x, y);
+    return Boolean(hit && (hit === row || row.contains(hit)));
+  };
+  const shown = rows.filter(painted).length;
   const hidden = rows.length - shown;
   const chipEl = document.querySelector('[data-pos-more]');
   const chip = chipEl && drawn(chipEl) ? chipEl : null;

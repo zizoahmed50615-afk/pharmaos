@@ -263,35 +263,6 @@ export default function PosPage() {
         setHiddenLines(0);
         return;
       }
-      // THE BOUNDARY IS THE SCROLL CONTAINER'S RECT AND THE BAR'S TOP, WHICHEVER IS NEARER.
-      let top = 0;
-      let bottom = window.innerHeight;
-      for (let el: Element | null = body; el; el = el.parentElement) {
-        const style = getComputedStyle(el);
-        if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1) {
-          const box = el.getBoundingClientRect();
-          top = box.top;
-          bottom = box.bottom;
-          break;
-        }
-      }
-      // THE BAR'S OWN EDGE, not its height subtracted from the viewport: the two agree only while the
-      // bar is pinned to the bottom, and a measurement that assumes where a fixed element sits is the
-      // mistake this whole strip already made once.
-      const barEl = document.querySelector('[data-pos-bar]');
-      const barTop = barEl
-        ? barEl.getBoundingClientRect().top
-        : barHeight > 0
-          ? window.innerHeight - barHeight
-          : window.innerHeight;
-      // THE BOUNDARY IS THE BAR'S TOP EDGE, NOT THE CARD'S PADDING EDGE. Measured at 1440: the cart
-      // card's own box ends at 611 while the bar starts at 780, so a row at 516-630 counted as hidden
-      // even though the whole row is above the bar and the cashier can read it - the chip said
-      // «20 صنفًا أسفل» on a cart of 20 with a line in plain sight, which is 21 lines. The card's
-      // bottom edge is where its padding ends, not where the cashier stops seeing rows; the bar's top
-      // edge is. The container still supplies the TOP boundary, because that is where a scrolled row
-      // disappears.
-      const limit = barTop;
       // ONE MARKER PER LINE, IN BOTH COMPOSITIONS. The line's own total is drawn exactly once per
       // line whether the cart is the phone's card list or the till's table, so it is the row counter
       // that does not need a second hook: the row is whatever contains it. Counting `tbody tr` instead
@@ -305,10 +276,21 @@ export default function PosPage() {
         setHiddenLines(0);
         return;
       }
-      const shown = rows.filter((row) => {
+      // NO BOUNDARY ARITHMETIC AT ALL, AND THAT IS THE FIX. This counted against the card's padding
+      // edge, then against the bar's top edge, then against the nearer of the two - and every rule was
+      // wrong in one direction on a real frame: the card's edge lost a row that is painted above the
+      // bar, the bar's edge gained a row at 630-728 that the card clips and never paints, and each
+      // version reconciled with numbers derived from the same wrong rule. A row is visible when the
+      // screen actually paints it, so that is what is measured.
+      const painted = (row: Element) => {
         const box = row.getBoundingClientRect();
-        return box.top >= top - 1 && box.bottom <= limit + 1;
-      }).length;
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false;
+        const hit = document.elementFromPoint(x, y);
+        return Boolean(hit && (hit === row || row.contains(hit)));
+      };
+      const shown = rows.filter(painted).length;
       setHiddenLines(Math.max(0, rows.length - shown));
     };
     measure();

@@ -23,7 +23,7 @@ export const inventoryStates = {
   'inv-shelf-history': {
     page: 'inventory',
     route: '/inventory',
-    dialog: 'text:إعدادات المخزون',
+    dialog: 'text:ضبط الحدود والرف',
     reachedBy: 'Open a row\'s stock settings on the inventory list, with shelf history on file.',
     assertionText:
       'The history box draws its border in the hairline token and its toggle in the link colour.',

@@ -14,7 +14,7 @@ export const posStates = {
     open: 'drawer-gate-error',
     error: '/api/v1/cashier/sessions/open',
     drawer: 'closed',
-    settle_ms: '2500',
+    settle_ms: '5000',
     reachedBy:
       'The shift is closed, the cashier opens the drawer dialog from the bar and submits a float, and the open-session request comes back refused.',
     assertionText:

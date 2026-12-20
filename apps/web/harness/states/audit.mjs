@@ -27,12 +27,29 @@ export const auditStates = {
       const branches = vis('[data-audit-branch]').map((el) => (el.textContent || '').trim());
       const times = vis('[data-audit-time]');
       const entries = vis('[data-audit-summary-entries]');
-      // EVERY CELL, NOT THE CELLS THE CHECK WAS WRITTEN FOR. A raw license_state key
-      // reached a pharmacist inside the reference column while this assertion passed,
-      // because it only read the action labels. Snake_case anywhere on the sheet is a
-      // stored key, and a stored key is not a fact a reader can use.
-      const cellText = vis('[data-audit-row] td').map((el) => (el.textContent || '').trim());
-      const rawKeys = cellText.filter((t) => /[a-z][a-z0-9]*_[a-z0-9_]+/.test(t) || /audit\./.test(t));
+      // EVERY CELL OF THE SHEET, NOT THE ROWS THE CHECK WAS WRITTEN FOR. A raw license_state key
+      // reached a pharmacist inside the reference column while this assertion passed, because it
+      // only read the action labels. The fix then read the row's cells - the ROW - and the
+      // expansion is not a row: it is a second tr with one colSpan cell, so the eight-line details
+      // block was outside the population and discount_amount sat in a label there while this
+      // returned zero. The population is the sheet.
+      //
+      // A literal island is not a raw key. An unnamed metadata key is printed as its own VALUE
+      // inside the code element with data-i18n-code, which is the product saying "this is a stored name, not a
+      // translation that failed"; the sweep skips those nodes for the same reason check-raw-keys
+      // does, and still refuses a key that reached a label or a cell as text.
+      const sheet = document.querySelector('[data-audit-grid]');
+      const sheetText = [];
+      if (sheet) {
+        const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const parent = node.parentElement;
+          if (!parent || parent.closest('code, [data-i18n-code]')) continue;
+          const value = (node.textContent || '').trim();
+          if (value) sheetText.push(value);
+        }
+      }
+      const rawKeys = sheetText.filter((t) => /[a-z][a-z0-9]*_[a-z0-9_]+/.test(t) || /audit\./.test(t));
       const named = branches.filter((b) => !/مسجّل/.test(b));
       const branchless = branches.length - named.length;
       // THE HEIGHT IS MEASURED, NOT ARGUED: a frame that carries the row's own box turns the
@@ -54,7 +71,7 @@ export const auditStates = {
           && moneyCells.length === 6 && moneyWithUnitAll.length === moneyCells.length
           && !printedTwice
           && arabicIndic.length === 0,
-        rows: rows.length, rawKeys, amounts: amounts.length, moneyWithUnit: moneyWithUnit.length,
+        rows: rows.length, rawKeys, sheetTextNodes: sheetText.length, amounts: amounts.length, moneyWithUnit: moneyWithUnit.length,
         glosses: glosses.length, actors: actors.length, branches: branches.length,
         branchless, namedBranches: named.length, rowHeight, rowsFitting,
         times: times.length, arabicIndic,
@@ -332,13 +349,53 @@ export const auditStates = {
     duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
     query: '',
     clicks: 'css=[data-audit-details-toggle]',
+    // THE BLOCK IS READ, NOT JUST FOUND. This assertion used to record that the disclosure opened
+    // and that the click landed - two facts about the frame, none about the panel - so the panel
+    // printed a stored metadata key in the label position (discount_amount 37.50 among seven
+    // Arabic labels) and an amount with no unit, and this returned ok. What it now asserts:
+    //   1. no stored identifier anywhere in the block except inside a literal island;
+    //   2. every label is the product's words - no snake_case in a label;
+    //   3. every money line carries its unit, and the row above prints the same string, so the
+    //      panel and the row cannot disagree about the amount or the currency;
+    //   4. the facts the block exists for are on screen: the source address, the invoice number,
+    //      the discount, the total.
     assert: `(() => {
-      const text = document.body.innerText;
-      const dl = document.querySelector('tbody dl');
+      const vis = (sel) => Array.from(document.querySelectorAll(sel)).filter((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
+      const dl = document.querySelector('[data-audit-grid] dl');
+      if (!dl) {
+        return { ok: false, reason: 'the details block did not open', detailsOpen: false, clickMissed: document.body.hasAttribute('data-open-missing') };
+      }
+      const SNAKE = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
+      const DOTTED = /^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9_]*)+$/;
+      const raw = [];
+      const walker = document.createTreeWalker(dl, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const parent = node.parentElement;
+        if (!parent || parent.closest('code, [data-i18n-code]')) continue;
+        const value = (node.textContent || '').trim();
+        if (!value) continue;
+        for (const token of value.split(/\\s+/)) {
+          if (SNAKE.test(token) || DOTTED.test(token)) raw.push(token);
+        }
+      }
+      const labels = Array.from(dl.querySelectorAll('dt')).map((el) => (el.textContent || '').trim());
+      const rawLabels = labels.filter((label) => SNAKE.test(label));
+      const money = Array.from(dl.querySelectorAll('[data-audit-meta-value]')).map((el) => (el.textContent || '').trim());
+      const moneyWithUnit = money.filter((value) => /ج\\.م/.test(value));
+      const blockText = dl.innerText || '';
+      // THE ROW ABOVE, IN WHICHEVER SLOT THIS ARM USES: the amount has its own column above sm and
+      // rides in the pinned time cell at 390. One of the two is visible at each width.
+      const rowAmount = (vis('[data-audit-row] [data-audit-amount], [data-audit-row] [data-audit-amount-pinned]')[0] || { textContent: '' }).textContent.trim();
       return {
-        ok: !!dl && text.includes('192.168.1.24') && text.includes('رقم الفاتورة')
+        ok: raw.length === 0 && rawLabels.length === 0
+          && labels.includes('الخصم') && labels.includes('الإجمالي') && labels.includes('نوع الكيان')
+          && blockText.includes('192.168.1.24') && blockText.includes('رقم الفاتورة')
+          && money.length >= 2 && moneyWithUnit.length === money.length
+          && blockText.includes('37.50') && blockText.includes('337.50')
+          && rowAmount !== '' && money.includes(rowAmount)
           && !document.body.hasAttribute('data-open-missing'),
-        detailsOpen: !!dl,
+        detailsOpen: true,
+        raw, rawLabels, labels, money, moneyWithUnit: moneyWithUnit.length, rowAmount,
         clickMissed: document.body.hasAttribute('data-open-missing'),
       };
     })()`,

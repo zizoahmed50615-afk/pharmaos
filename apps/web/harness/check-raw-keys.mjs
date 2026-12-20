@@ -30,15 +30,38 @@ const value = (flag, fallback) => {
   return at === -1 ? fallback : argv[at + 1];
 };
 const WIDTHS = value('--widths', '1440,390').split(',').map(Number);
-// THE POPULATION IS A HAND-WRITTEN LIST, AND THAT IS THE DEFECT IT JUST HAD. The roles page was not on it, so
-// `perm.inventory.opening_approve` printed raw in both languages on the screen where a manager grants it and
-// no sweep ever looked. Adding a row fixes tonight; enumerating from the ROUTE TABLE is the real fix, and the
-// browserless cross-check (check:permission-strings) is the one that catches this class without a browser.
-// Until the enumeration lands, this list must match the routes: `roles` is here because it was missing.
+// THE POPULATION IS A HAND-WRITTEN LIST, AND THAT IS THE DEFECT IT HAS NOW HAD TWICE. The roles page was not
+// on it, so `perm.inventory.opening_approve` printed raw in both languages on the screen where a manager
+// grants it and no sweep ever looked. Then the audit log was not on it either, and the screen whose details
+// block is read by an inspector printed a stored metadata key in the label position with nothing measuring it.
+// Adding a row fixes tonight. Enumerating from the ROUTE TABLE is the real fix, and the browserless
+// cross-check (check:permission-strings) is the one that catches this class without a browser.
+//
+// HOW A PAGE GETS ON THIS LIST, so the next one is not missed the same way:
+//   1. it is a key of `const PAGES` in `harness/entry.tsx` - the harness's own registry, not a second list;
+//   2. its route renders text a person reads (a print surface is excluded per width, with a reason, in
+//      EXCLUSIONS below - the receipt is the only one);
+//   3. it is added HERE, in the same commit that adds the page, because nothing else can see the omission.
+// The list is still hand-written, so every run now prints the registry pages this list does not sweep, and a
+// page that appears in that line is a screen no raw key has ever been checked on. That line is a gap in the
+// population, not a pass: it is printed with the count so a reader sees the denominator move.
 const PAGES = value(
   '--pages',
-  'home,pos,catalog,settings,roles,design,cashier,returns,inventory,reports,receipt,exchange,finance,tills,receivables,setup',
+  'home,pos,catalog,settings,roles,audit,design,cashier,returns,inventory,reports,receipt,exchange,finance,tills,receivables,setup',
 ).split(',');
+
+// The harness's own page registry, read from entry.tsx exactly as check-state-pages.mjs reads it. This is not
+// a second population to sweep - it is the denominator the list above is checked against.
+const REGISTRY = (() => {
+  try {
+    const entry = readFileSync(new URL('./entry.tsx', import.meta.url), 'utf8');
+    const block = entry.match(/const PAGES[\s\S]{0,160}?= \{([\s\S]*?)\n ?\};/);
+    if (!block) return null;
+    return [...block[1].matchAll(/^\s{2}([A-Za-z][A-Za-z0-9]*):/gm)].map((m) => m[1]);
+  } catch {
+    return null;
+  }
+})();
 const PLANT_PAGE = value('--plant-page', 'reports');
 const plant = argv.includes('--plant');
 
@@ -238,6 +261,20 @@ chrome.kill();
 console.log(
   `${rows} page-width rows, ${scanned} text nodes scanned, ${notMeasured} not measured, ${excludedRows} excluded, ${all.length} key-shaped tokens`,
 );
+// THE DENOMINATOR, SAID OUT LOUD. A list that is missing a page reports zero on that page by not asking.
+if (REGISTRY === null) {
+  console.log('  registry: unreadable - the list above cannot be checked against the harness pages');
+} else {
+  const unswept = REGISTRY.filter((page) => !PAGES.includes(page));
+  console.log(
+    `  registry: ${REGISTRY.length} harness pages, ${PAGES.length} swept here, ${unswept.length} not on the list${
+      unswept.length ? `: ${unswept.join(', ')}` : ''
+    }`,
+  );
+  if (unswept.length) {
+    console.log('  a page not on the list is a screen no raw key has been checked on - it is not a clean row');
+  }
+}
 unmeasured.print();
 if (notMeasured > 0)
   console.log(

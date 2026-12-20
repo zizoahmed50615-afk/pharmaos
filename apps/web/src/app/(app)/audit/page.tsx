@@ -32,7 +32,10 @@ import {
   ENTITY_LABEL_KEYS,
   FAMILY_ORDER,
   familyLabelKey,
-  META_LABEL_KEYS,
+  isMoneyMetaKey,
+  metaLabelKey,
+  metaValueText,
+  META_UNKNOWN_LABEL_KEY,
 } from '@/lib/audit-labels';
 import { BranchReadFailedInline } from '@/components/branch-read-failed';
 import { useAuth } from '@/lib/auth-store';
@@ -969,6 +972,13 @@ function AuditGridRow({ row, broken }: { row: AuditRow; broken: boolean }) {
   const metaEntries = Object.entries(row.metadata).filter(
     ([k, v]) => k !== 'reason' && !(typeof v === 'string' && alreadyShown.has(v)),
   );
+  // THE CURRENCY THE ROW'S OWN MONEY IS IN. A row the API priced carries `currency_code`;
+  // a row it did not price can still have recorded one in its metadata, and the writer's own
+  // key is the second place it lives. Without either, a money value is printed as written
+  // and the line says the currency is missing rather than implying a unit nobody recorded.
+  const metaCurrency =
+    row.currency_code ??
+    (typeof row.metadata.currency_code === 'string' ? row.metadata.currency_code : null);
   const actor = row.actor_full_name ?? row.actor_username ?? t('audit.actor_missing');
   const branch = row.branch_name ?? t('audit.branch_missing');
 
@@ -1074,7 +1084,21 @@ function AuditGridRow({ row, broken }: { row: AuditRow; broken: boolean }) {
               {row.entity_type ? (
                 <>
                   <dt className="text-ink-muted">{t('audit.entity_type')}</dt>
-                  <dd className="text-ink">{row.entity_type}</dd>
+                  {/* THE STORED TYPE IS A CODE, AND THE BLOCK SAYS SO. The reference column
+                      above prints the same fact in the product's words («فاتورة»); this line
+                      keeps the value the ledger actually stored, which is what a support
+                      conversation or an export needs. It is marked as a literal the way every
+                      other stored code in the product is, so it reads as a name rather than as
+                      an Arabic label that failed to translate. */}
+                  <dd className="text-ink">
+                    <code
+                      dir="ltr"
+                      data-i18n-code={row.entity_type}
+                      className="inline-block rounded-[var(--radius-sm)] border border-border bg-panel px-1 text-2xs text-ink-muted [unicode-bidi:isolate]"
+                    >
+                      {row.entity_type}
+                    </code>
+                  </dd>
                 </>
               ) : null}
               {row.entity_id ? (
@@ -1086,7 +1110,7 @@ function AuditGridRow({ row, broken }: { row: AuditRow; broken: boolean }) {
                 </>
               ) : null}
               {metaEntries.map(([key, value]) => (
-                <MetaPair key={key} name={key} value={value} />
+                <MetaPair key={key} name={key} value={value} currency={metaCurrency} />
               ))}
               {metaEntries.length === 0 ? (
                 <p className="text-ink-muted">{t('audit.reason_none')}</p>
@@ -1099,21 +1123,52 @@ function AuditGridRow({ row, broken }: { row: AuditRow; broken: boolean }) {
   );
 }
 
-/** One metadata pair: the key in Arabic when the product has a name for it, and
- *  as itself when it does not — an unknown key is shown, never dropped. */
-function MetaPair({ name, value }: { name: string; value: unknown }) {
-  const labelKey = META_LABEL_KEYS[name];
-  const label = labelKey ? t(labelKey) : name;
-  const text =
-    value === null || value === undefined
-      ? '—'
-      : typeof value === 'object'
-        ? JSON.stringify(value)
-        : String(value);
+/**
+ * One metadata pair: the key in Arabic when the product has a name for it, and a line that
+ * says what it is - an extra field - with the key as its value when it does not.
+ *
+ * THE LABEL POSITION IS THE PRODUCT'S, ALWAYS. The block used to print the stored key there
+ * when no name existed, so one line of eight read «discount_amount 37.50» between «نوع
+ * الكيان invoice» and «العملة EGP»: a database column among the product's own words, on the
+ * one screen whose job is to be readable to a person who was not there. An unnamed key now
+ * takes the generic label and keeps its key as the VALUE, in a literal island, because the
+ * key is a fact an auditor may need to quote and the label is copy. What the block will not
+ * do is invent a meaning for a key the product has never named.
+ *
+ * The value goes through `metaValueText`, which sends money through the row's own
+ * `formatMoney`: the panel and the row above it print one amount one way.
+ */
+function MetaPair({
+  name,
+  value,
+  currency,
+}: {
+  name: string;
+  value: unknown;
+  currency: string | null;
+}) {
+  const labelKey = metaLabelKey(name);
+  const money = isMoneyMetaKey(name) && Boolean(currency);
   return (
     <>
-      <dt className="text-ink-muted">{label}</dt>
-      <dd className="break-words text-ink">{text}</dd>
+      <dt className="text-ink-muted">{t(labelKey ?? META_UNKNOWN_LABEL_KEY)}</dt>
+      <dd className="break-words text-ink">
+        {labelKey ? null : (
+          <>
+            <code
+              dir="ltr"
+              data-i18n-code={name}
+              className="me-1 inline-block rounded-[var(--radius-sm)] border border-border bg-panel px-1 text-2xs text-ink-muted [unicode-bidi:isolate]"
+            >
+              {name}
+            </code>
+            {' = '}
+          </>
+        )}
+        <span data-audit-meta-value={money ? '' : undefined}>
+          {metaValueText(name, value, currency)}
+        </span>
+      </dd>
     </>
   );
 }

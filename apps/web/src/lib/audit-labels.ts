@@ -13,6 +13,9 @@
  * a new action code has one place to be added instead of two.
  */
 
+import { formatMoney } from './format';
+import { t } from './i18n';
+
 /** Every action code the API can write, to the dictionary key that names it. */
 export const ACTION_LABEL_KEYS: Record<string, string> = {
   'audit.exported': 'audit.action.audit.exported',
@@ -203,7 +206,90 @@ export const META_LABEL_KEYS: Record<string, string> = {
   fields: 'audit.meta.fields',
   facts: 'audit.meta.facts',
   rows: 'audit.meta.rows',
+  // THE MONEY KEYS, NAMED. Every key on MONEY_META_KEYS below has a name here, and the test
+  // beside this file holds that: a money line is the one line where a raw key looks least like a
+  // label and most like a field, and it is the line the row above is compared against.
+  discount_amount: 'audit.meta.discount_amount',
+  discount: 'audit.meta.discount',
+  refund_total: 'audit.meta.refund_total',
+  refund_amount: 'audit.meta.refund_amount',
+  price: 'audit.meta.price',
+  new_price: 'audit.meta.new_price',
+  old_price: 'audit.meta.old_price',
+  credit_limit: 'audit.meta.credit_limit',
+  cash_amount: 'audit.meta.cash_amount',
+  paid: 'audit.meta.paid',
+  due: 'audit.meta.due',
 };
+
+/**
+ * THE KEYS WHOSE VALUE IS MONEY, copied from the API's own list.
+ *
+ * `apps/api/src/pharmaos_api/services/audit_query_service.py` decides which metadata key
+ * becomes a row's `amount`, and it decides with `MONEY_KEYS`. The row above the expansion
+ * prints that figure through `formatMoney`, with its unit; the expansion printed the same
+ * stored values as bare strings, so one entry said «37.50 ج.م» on its row and «37.50» two
+ * lines under it. Two notations for one amount on one screen is how a reader stops trusting
+ * both. The list lives here as well as there because the screen formats metadata, and the
+ * two lists are held equal by `audit-labels.test.ts` reading the API's file - a copy that
+ * drifts is the defect, and a test is cheaper than a reader noticing.
+ */
+export const MONEY_META_KEYS: readonly string[] = [
+  'total',
+  'amount',
+  'refund_total',
+  'refund_amount',
+  'discount_amount',
+  'discount',
+  'price',
+  'new_price',
+  'old_price',
+  'balance_after',
+  'credit_limit',
+  'cash_amount',
+  'paid',
+  'due',
+];
+
+/** Whether a metadata key holds money, and so is printed with its unit. */
+export function isMoneyMetaKey(name: string): boolean {
+  return MONEY_META_KEYS.includes(name);
+}
+
+/**
+ * THE LABEL FOR A KEY NOBODY HAS NAMED.
+ *
+ * An unknown key used to print as itself in the label position - «discount_amount 37.50»
+ * beside «العملة EGP» - so a database column sat where every other line had the product's
+ * own words, and a reader who does not know the schema learned nothing from the one field
+ * the writer had bothered to record. The fix is not to guess what the key means: a
+ * confident wrong label on a ledger is worse than an honest vague one. It is to say what
+ * the line is - an extra field - and keep the key as its value, where a raw identifier is
+ * a fact and not a translation that failed.
+ */
+export const META_UNKNOWN_LABEL_KEY = 'audit.meta.unknown';
+
+/** The dictionary key that names a metadata key, or null when the product has no name for it. */
+export function metaLabelKey(name: string): string | null {
+  return META_LABEL_KEYS[name] ?? null;
+}
+
+/**
+ * WHAT THE EXPANSION PRINTS FOR ONE METADATA VALUE.
+ *
+ * A money key goes through the same `formatMoney` the row uses, with the currency the row
+ * carries, so the panel and the row cannot disagree about the unit. When the writer recorded
+ * money but no currency, the figure is not dressed up as an amount: it stays as written and
+ * the line says the currency is missing, which is the fact. Anything else is printed as it
+ * was stored, and an absent value is an em dash rather than an empty cell.
+ */
+export function metaValueText(name: string, value: unknown, currency: string | null): string {
+  if (value === null || value === undefined) return '—';
+  const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  if (!isMoneyMetaKey(name)) return text;
+  if (currency) return formatMoney(text, currency);
+  return `${text} (${t('audit.meta.currency_missing')})`;
+}
 
 /**
  * The verifier's own words, in Arabic.

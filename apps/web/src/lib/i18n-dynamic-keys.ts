@@ -238,7 +238,23 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
     expr: 'familyLabelKey(row.family)',
     namespace: 'audit.family.',
   },
-  { file: 'app/(app)/audit/page.tsx', expr: 'labelKey', namespace: 'audit.meta.' },
+  // The details block's label: the product's own name for a metadata key, or the generic
+  // «بيان إضافي» when the product has no name for it. Both are `audit.meta.*` keys - the
+  // generic one is META_UNKNOWN_LABEL_KEY - so the namespace is the same and the fallback is
+  // inside it rather than a literal beside the call site.
+  {
+    file: 'app/(app)/audit/page.tsx',
+    expr: 'labelKey',
+    namespace: 'audit.meta.',
+  },
+  // The same block, for a key the product has never named: the generic label is a key of its
+  // own (META_UNKNOWN_LABEL_KEY = audit.meta.unknown), so it is declared rather than written as
+  // a literal beside the call site - a literal there would be a second place to keep in step.
+  {
+    file: 'app/(app)/audit/page.tsx',
+    expr: 'labelKey ?? META_UNKNOWN_LABEL_KEY',
+    namespace: 'audit.meta.',
+  },
   { file: 'app/(app)/audit/page.tsx', expr: 'key', namespace: 'audit.chain_problem_' },
   // The audit screen names a row's family through a table keyed by the API's own family value, so the
   // call site carries no literal. The table's values are `audit.family.*` keys and its fallback is

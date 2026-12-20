@@ -82,7 +82,10 @@ const busyResponse = (seconds: number) =>
   new Response(
     JSON.stringify({
       success: false,
-      error: { code: 'E-BKP-005', message: 'The system is temporarily unavailable for maintenance.' },
+      error: {
+        code: 'E-BKP-005',
+        message: 'The system is temporarily unavailable for maintenance.',
+      },
     }),
     {
       status: 503,
@@ -171,7 +174,10 @@ const settle = async (ms: number) => {
 
 describe('a busy server during a sale', () => {
   it('says so in Arabic with the wait, on the screen, and never as the generic sentence', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => busyResponse(2)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => busyResponse(2)),
+    );
     render();
     await press();
 
@@ -198,7 +204,10 @@ describe('a busy server during a sale', () => {
   });
 
   it('leaves the cart exactly as it was, and completes nothing', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => busyResponse(1)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => busyResponse(1)),
+    );
     const done = vi.fn();
     render({ onDone: done });
     await press();

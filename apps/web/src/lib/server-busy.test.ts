@@ -30,16 +30,20 @@ const SALE = {
   tendered: '50',
 };
 
-const envelope = (body: unknown) => new Response(JSON.stringify(body), {
-  status: 200,
-  headers: { 'Content-Type': 'application/json' },
-});
+const envelope = (body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
 
 const busyResponse = (seconds: number | null) =>
   new Response(
     JSON.stringify({
       success: false,
-      error: { code: 'E-BKP-005', message: 'The system is temporarily unavailable for maintenance.' },
+      error: {
+        code: 'E-BKP-005',
+        message: 'The system is temporarily unavailable for maintenance.',
+      },
     }),
     {
       status: 503,
@@ -241,8 +245,13 @@ describe('submitSaleWithOneRetry', () => {
 
 describe('apiFetch carries the status and the header', () => {
   it('keeps both on the thrown error, so a screen can tell a busy server from a wrong request', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => busyResponse(7)));
-    await expect(apiFetch('/api/v1/pos/sale', { method: 'POST', body: '{}' })).rejects.toMatchObject({
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => busyResponse(7)),
+    );
+    await expect(
+      apiFetch('/api/v1/pos/sale', { method: 'POST', body: '{}' }),
+    ).rejects.toMatchObject({
       code: 'E-BKP-005',
       status: 503,
       retryAfterSeconds: 7,

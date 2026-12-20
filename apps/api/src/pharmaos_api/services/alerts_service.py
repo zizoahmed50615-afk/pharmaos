@@ -59,6 +59,7 @@ from pharmaos_api.services import (
     health_service,
     inventory_service,
     notification_service,
+    stock_rules,
 )
 
 logger = logging.getLogger(__name__)
@@ -169,18 +170,17 @@ class Finding:
 
 
 async def _eval_low_stock(session: AsyncSession, branch_id: uuid.UUID) -> list[Finding]:
-    """cached_quantity within the SHARED low-stock threshold (and > 0 — zero is
-    out_of_stock's job). The threshold fragment is imported from
-    inventory_service (F3): reorder_point if set, else min_stock_level — the
-    alert and the stock list can no longer disagree."""
+    """cached_quantity low by the SHARED rule (services/stock_rules.py), tracked
+    items only. The threshold fragment, the comparison and the F4 tracked gate
+    all come from that one module, so the alert, the stock list and the phone's
+    card cannot disagree about which items are low."""
     threshold = inventory_service.LOW_STOCK_THRESHOLD_SQL
     rows = (
         await session.execute(
             text(
                 f"""
                 SELECT bi.medication_id, bi.cached_quantity,
-                       COALESCE(NULLIF(bi.reorder_point, 0), NULLIF(bi.min_stock_level, 0))
-                           AS reorder_point,
+                       {threshold} AS reorder_point,
                        COALESCE(m.trade_name_ar, m.trade_name) AS name,
                        -- Which column produced the threshold. The number alone cannot
                        -- say it, so the message could only ever read one way and said
@@ -193,11 +193,9 @@ async def _eval_low_stock(session: AsyncSession, branch_id: uuid.UUID) -> list[F
                 FROM branch_inventory bi
                 JOIN medications m ON m.id = bi.medication_id
                 WHERE bi.branch_id = :b AND NOT bi.is_deleted AND NOT m.is_deleted
-                  AND bi.is_tracked
-                  AND {threshold} > 0
-                  AND bi.cached_quantity > 0
-                  AND bi.cached_quantity <= {threshold}
-                """  # noqa: S608 (interpolated fragment is a module constant; values are bound)
+                  AND {stock_rules.tracked_sql()}
+                  AND {stock_rules.is_low_stock_sql()}
+                """  # noqa: S608 (interpolated fragments are module constants; values are bound)
             ).bindparams(b=branch_id)
         )
     ).all()
@@ -223,16 +221,16 @@ async def _eval_low_stock(session: AsyncSession, branch_id: uuid.UUID) -> list[F
 
 
 async def _eval_out_of_stock(session: AsyncSession, branch_id: uuid.UUID) -> list[Finding]:
-    """cached_quantity == 0 for any tracked medication."""
-    rows = (await session.execute(text("""
+    """Nothing left to sell, by the SHARED out-of-stock rule (tracked items only)."""
+    rows = (await session.execute(text(f"""
                 SELECT bi.medication_id,
                        COALESCE(m.trade_name_ar, m.trade_name) AS name
                 FROM branch_inventory bi
                 JOIN medications m ON m.id = bi.medication_id
                 WHERE bi.branch_id = :b AND NOT bi.is_deleted AND NOT m.is_deleted
-                  AND bi.is_tracked
-                  AND bi.cached_quantity = 0
-                """).bindparams(b=branch_id))).all()
+                  AND {stock_rules.tracked_sql()}
+                  AND {stock_rules.is_out_of_stock_sql()}
+                """).bindparams(b=branch_id))).all()  # noqa: S608 (module constants)
     return [
         Finding(
             rule_key="out_of_stock",
@@ -248,13 +246,12 @@ async def _eval_out_of_stock(session: AsyncSession, branch_id: uuid.UUID) -> lis
 async def _eval_expiry(
     session: AsyncSession, branch_id: uuid.UUID, *, rule_key: str
 ) -> list[Finding]:
-    """Expiry horizon per ACTIVE batch with quantity (0-30d critical, 31-90d
-    warning — bucket semantics mirror expiry_alerts so a batch appears in
-    exactly one severity)."""
-    if rule_key == "expiry_critical":
-        min_days, max_days = 0, 30
-    else:
-        min_days, max_days = 31, 90
+    """Expiry horizon per ACTIVE batch with quantity, in the shared buckets
+    (services/stock_rules.py): 0-30d critical, 31-90d warning. The windows come
+    from the same constants the expiry screen buckets by, so a batch appears in
+    exactly one severity on every surface."""
+    bucket = "critical" if rule_key == "expiry_critical" else "warning"
+    min_days, max_days = stock_rules.expiry_window_days(bucket)
     rows = (await session.execute(text("""
                 SELECT b.id, b.quantity, b.expiry_date,
                        COALESCE(m.trade_name_ar, m.trade_name) AS name

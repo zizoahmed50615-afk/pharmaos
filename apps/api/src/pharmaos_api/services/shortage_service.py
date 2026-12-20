@@ -32,6 +32,7 @@ from pharmaos_api.models import Medication, ShortageItem, User
 from pharmaos_api.services import audit_service, catalog_service
 from pharmaos_api.services.csv_safe import csv_safe
 from pharmaos_api.services.inventory_service import LOW_STOCK_THRESHOLD_SQL
+from pharmaos_api.services.stock_rules import is_low_stock_sql, is_out_of_stock_sql, tracked_sql
 
 KINDS = ("pharmacy", "market")
 SOURCES = ("auto_out_of_stock", "auto_low_stock", "manual", "customer_request")
@@ -660,18 +661,14 @@ async def sync_auto(session: AsyncSession, *, branch_id: uuid.UUID) -> dict[str,
         WITH candidates AS (
             SELECT bi.medication_id,
                    COALESCE(m.trade_name_ar, m.trade_name) AS name,
-                   CASE WHEN bi.cached_quantity = 0 THEN 'auto_out_of_stock'
+                   CASE WHEN {is_out_of_stock_sql()} THEN 'auto_out_of_stock'
                         ELSE 'auto_low_stock' END AS src,
-                   GREATEST(COALESCE(NULLIF(bi.reorder_point, 0),
-                                     NULLIF(bi.min_stock_level, 0), 0)
-                            - bi.cached_quantity, 1) AS need
+                   GREATEST({LOW_STOCK_THRESHOLD_SQL} - bi.cached_quantity, 1) AS need
             FROM branch_inventory bi
             JOIN medications m ON m.id = bi.medication_id
             WHERE bi.branch_id = :b AND NOT bi.is_deleted AND NOT m.is_deleted
-              AND bi.is_tracked
-              AND (bi.cached_quantity = 0
-                   OR ({LOW_STOCK_THRESHOLD_SQL} > 0
-                       AND bi.cached_quantity <= {LOW_STOCK_THRESHOLD_SQL}))
+              AND {tracked_sql()}
+              AND ({is_out_of_stock_sql()} OR ({is_low_stock_sql()}))
         )
         INSERT INTO shortage_items (branch_id, kind, source, medication_id, name_text,
                                     qty_needed)

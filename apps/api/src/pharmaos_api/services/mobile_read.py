@@ -5,6 +5,14 @@ secondary key, `has_more`, server-side filters and redaction. The shared
 services are deliberately untouched — their ordering drives web pagination, so
 changing it here would change web behaviour for the mobile client's benefit.
 
+What is NOT its own is the RULES. "Low stock", "out of stock", "expiring soon"
+and the expiry buckets are defined once in services/stock_rules.py and imported
+here; a query below composes that module's fragments instead of restating them.
+Two copies of a rule is how the phone ends up showing a different number of low
+items than the screen the pharmacist is standing at, with nothing failing.
+
+tests/test_stock_rules_agree.py fails when the surfaces disagree.
+
 Everything in this module is read-only. No INSERT/UPDATE/DELETE exists here.
 """
 
@@ -21,7 +29,18 @@ from pharmaos_api.branch_access import accessible_branch_ids
 from pharmaos_api.config import get_settings
 from pharmaos_api.deps import user_has_permission
 from pharmaos_api.errors import ApiError, ErrorCode
+from pharmaos_api.services import stock_rules
 from pharmaos_api.services.financial_redaction import can_see_financial, redact_params
+from pharmaos_api.services.stock_rules import (
+    EXPIRY_BUCKETS,
+    expiring_horizon,
+    expiring_soon_sql,
+    expiry_bucket,
+    expiry_bucket_sql,
+    is_low_stock,
+    is_low_stock_sql,
+    is_out_of_stock_sql,
+)
 from pharmaos_api.timeutil import pharmacy_today
 
 LIMIT_DEFAULT = 25
@@ -35,14 +54,13 @@ SKIP_MAX_EXPIRY = 2000
 
 ALERT_STATUSES = ("active", "acknowledged", "resolved")
 ALERT_SEVERITIES = ("critical", "warning", "info")
-EXPIRY_BUCKETS = ("expired", "critical", "warning")
 INVENTORY_STATUSES = ("low", "out", "ok")
 SHORTAGE_SEVERITIES = ("critical", "warning", "info")
 
-# is_low_stock uses the SAME threshold expression as the web (inventory_service).
-_LOW_THRESHOLD = "COALESCE(NULLIF(bi.reorder_point, 0), NULLIF(bi.min_stock_level, 0), 0)"
-# Every f-string below interpolates ONLY this constant (module-level, no runtime
-# input); user values are always bound parameters. S608 is suppressed per query.
+# The stock rules (threshold, comparison, tracked gate, expiry windows) live in
+# services/stock_rules.py — imported above, never restated here. Every f-string
+# below interpolates ONLY module constants from that file; user values are always
+# bound parameters. S608 is suppressed per query.
 
 
 def _tz() -> ZoneInfo:
@@ -233,36 +251,15 @@ async def dashboard(session: AsyncSession, user: Any, branch_id: uuid.UUID) -> d
         )
 
     if await _can(session, user, "reports.inventory"):
-        inv = (
-            (
-                await session.execute(
-                    text(
-                        f"SELECT COUNT(*) FILTER (WHERE {_LOW_THRESHOLD} > 0 "  # noqa: S608
-                        f"AND bi.cached_quantity <= {_LOW_THRESHOLD}) AS low, "
-                        "COUNT(*) FILTER (WHERE bi.cached_quantity <= 0) AS out "
-                        "FROM branch_inventory bi WHERE bi.branch_id = :b"
-                    ),
-                    {"b": branch_id},
-                )
-            )
-            .mappings()
-            .one()
-        )
-        expiring = (
-            await session.execute(
-                text(
-                    "SELECT COUNT(*) AS n FROM medication_batches WHERE branch_id = :b "
-                    "AND status = 'active' AND quantity > 0 AND NOT is_deleted "
-                    "AND expiry_date >= :today AND expiry_date <= :horizon"
-                ),
-                {"b": branch_id, "today": today, "horizon": today + dt.timedelta(days=90)},
-            )
-        ).scalar_one()
+        # Both numbers are services/stock_rules.py's, not a second copy of it: the
+        # card equals the stock report's summary and the list it opens.
+        low = await stock_rules.count_low_stock(session, branch_id)
+        expiring = await stock_rules.count_expiring_soon(session, branch_id, today=today)
         cards.append(
             {
                 "key": "low_stock",
                 "title_key": "mobile.card.low_stock",
-                "value": int(inv["low"]),
+                "value": int(low),
                 "unit": "count",
             }
         )
@@ -318,24 +315,31 @@ async def dashboard(session: AsyncSession, user: Any, branch_id: uuid.UUID) -> d
 
 
 async def overview(session: AsyncSession, branch_id: uuid.UUID) -> dict[str, Any]:
+    """The four counts the app's overview screen shows, in one round trip.
+
+    Each subquery composes services/stock_rules.py's predicate rather than
+    restating it, so this screen and the stock list, the expiry screen and the
+    alert board answer with the same numbers by construction.
+    """
     today = pharmacy_today()
+    low_stock_predicate = is_low_stock_sql()
+    expiring_predicate = expiring_soon_sql(alias="mb")
     row = (
         (
             await session.execute(
                 text(
-                    "SELECT (SELECT COUNT(*) FROM alerts WHERE branch_id "  # noqa: S608
-                    "= :b AND status = 'active' "  # noqa: S608
-                    "AND NOT is_deleted) AS alerts_open, "
-                    "(SELECT COUNT(*) FROM medication_batches WHERE branch_id = :b "
-                    "AND status = 'active' AND quantity > 0 AND NOT is_deleted "
-                    "AND expiry_date >= :today AND expiry_date <= :horizon) AS expiring_soon, "
-                    "(SELECT COUNT(*) FROM branch_inventory bi WHERE bi.branch_id = :b "
-                    f"AND {_LOW_THRESHOLD} > 0 AND bi.cached_quantity "
-                    f"<= {_LOW_THRESHOLD}) AS low_stock, "
+                    f"SELECT (SELECT COUNT(*) FROM alerts WHERE branch_id = :b "  # noqa: S608
+                    "AND status = 'active' AND NOT is_deleted) AS alerts_open, "
+                    "(SELECT COUNT(*) FROM medication_batches mb WHERE mb.branch_id = :b "
+                    f"AND {expiring_predicate}) AS expiring_soon, "
+                    "(SELECT COUNT(*) FROM branch_inventory bi "
+                    "JOIN medications m ON m.id = bi.medication_id "
+                    "WHERE bi.branch_id = :b AND NOT bi.is_deleted AND NOT m.is_deleted "
+                    f"AND {low_stock_predicate}) AS low_stock, "
                     "(SELECT COUNT(*) FROM shortage_items WHERE branch_id = :b "
                     "AND status = 'open' AND NOT is_deleted) AS shortages_open"
                 ),
-                {"b": branch_id, "today": today, "horizon": today + dt.timedelta(days=90)},
+                {"b": branch_id, "today": today, "horizon": expiring_horizon(today)},
             )
         )
         .mappings()
@@ -441,33 +445,36 @@ async def expiry(
     if days is not None and (days < 0 or days > 3650):
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422)
     today = pharmacy_today()
+    # The bucket a row carries and the filter that selects it come from the same
+    # definition (services/stock_rules.py): the row's bucket is computed in Python
+    # by expiry_bucket(days_left), and a bucket filter is the date range that
+    # function's own windows describe, so a row can never show one bucket and be
+    # selected by another.
+    bucket_filter = (
+        "TRUE" if bucket is None else expiry_bucket_sql(bucket, column="mb.expiry_date")
+    )
     rows = (
         (
             await session.execute(
                 text(
-                    "SELECT mb.id AS batch_id, COALESCE(m.trade_name_ar, m.trade_name) AS name, "
+                    f"SELECT mb.id AS batch_id, "  # noqa: S608
+                    "COALESCE(m.trade_name_ar, m.trade_name) AS name, "
                     "mb.expiry_date, mb.quantity, "
-                    "(mb.expiry_date - :today) AS days_left, "
-                    "CASE WHEN mb.expiry_date < :today THEN 'expired' "
-                    "WHEN mb.expiry_date <= :today + 30 THEN "
-                    "'critical' ELSE 'warning' END AS bucket "
+                    "(mb.expiry_date - :today) AS days_left "
                     "FROM medication_batches mb JOIN medications m ON m.id = mb.medication_id "
                     "WHERE mb.branch_id = :b AND mb.status = 'active' AND mb.quantity > 0 "
                     "AND NOT mb.is_deleted "
-                    "AND mb.expiry_date <= :today + 90 "
+                    "AND mb.expiry_date <= :horizon "
                     "AND (CAST(:days AS integer) IS NULL OR mb.expiry_date "
                     "<= :today + CAST(:days AS integer)) "
-                    "AND (CAST(:bucket AS text) IS NULL OR (CASE "
-                    "WHEN mb.expiry_date < :today THEN 'expired' "
-                    "WHEN mb.expiry_date <= :today + 30 THEN 'critical' "
-                    "ELSE 'warning' END) = CAST(:bucket AS text)) "
+                    f"AND ({bucket_filter}) "
                     "ORDER BY mb.expiry_date, mb.id LIMIT :lim OFFSET :skip"
                 ),
                 {
                     "b": branch_id,
                     "today": today,
+                    "horizon": expiring_horizon(today),
                     "days": days,
-                    "bucket": bucket,
                     "lim": limit + 1,
                     "skip": skip,
                 },
@@ -484,7 +491,7 @@ async def expiry(
             "expiry_date": r["expiry_date"].isoformat(),
             "days_left": int(r["days_left"]),
             "quantity": str(r["quantity"]),
-            "bucket": r["bucket"],
+            "bucket": expiry_bucket(int(r["days_left"])),
         }
         for r in rows[:limit]
     ]
@@ -503,26 +510,31 @@ async def inventory(
 ) -> dict[str, Any]:
     status = _check_choice(status, INVENTORY_STATUSES)
     can_fin = await can_see_financial(session, user)
+    # The row's status and the status filter are the same expression, built from
+    # services/stock_rules.py: out first (nothing left), then low, then ok — so a
+    # row's status can never contradict the filter that selected it.
+    low_predicate = is_low_stock_sql()
+    out_predicate = is_out_of_stock_sql()
+    status_case = (
+        f"CASE WHEN {out_predicate} THEN 'out' "
+        f"WHEN {low_predicate} THEN 'low' "  # noqa: S608 (module constants)
+        "ELSE 'ok' END"
+    )
     rows = (
         (
             await session.execute(
                 text(
-                    "SELECT bi.medication_id, COALESCE(m.trade_name_ar, m.trade_name) AS name, "  # noqa: S608
-                    "bi.cached_quantity, bi.reorder_point, "
-                    f"{_LOW_THRESHOLD} AS threshold, "  # noqa: S608
-                    "CASE WHEN bi.cached_quantity <= 0 THEN 'out' "
-                    f"WHEN {_LOW_THRESHOLD} > 0 AND "
-                    f"bi.cached_quantity <= {_LOW_THRESHOLD} THEN 'low' "  # noqa: S608
-                    "ELSE 'ok' END AS status "
+                    f"SELECT bi.medication_id, "  # noqa: S608 (module constants)
+                    "COALESCE(m.trade_name_ar, m.trade_name) AS name, "
+                    "bi.cached_quantity, bi.reorder_point, bi.min_stock_level, "
+                    f"{stock_rules.LOW_STOCK_THRESHOLD_SQL} AS threshold, "
+                    f"{status_case} AS status "
                     "FROM branch_inventory bi JOIN medications m ON m.id = bi.medication_id "
                     "WHERE bi.branch_id = :b AND NOT m.is_deleted "
                     "AND (CAST(:q AS text) IS NULL OR m.trade_name ILIKE "
                     "CAST(:like AS text) OR m.trade_name_ar ILIKE CAST(:like AS text)) "
                     "AND (CAST(:status AS text) IS NULL OR "
-                    "(CASE WHEN bi.cached_quantity <= 0 THEN 'out' "
-                    f"WHEN {_LOW_THRESHOLD} > 0 AND "
-                    f"bi.cached_quantity <= {_LOW_THRESHOLD} THEN 'low' "  # noqa: S608
-                    "ELSE 'ok' END) = CAST(:status AS text)) "
+                    f"({status_case}) = CAST(:status AS text)) "
                     "ORDER BY m.trade_name, bi.medication_id LIMIT :lim OFFSET :skip"
                 ),
                 {
@@ -546,8 +558,8 @@ async def inventory(
             "name": r["name"],
             "on_hand": str(r["cached_quantity"]),
             "reorder_point": str(r["reorder_point"]) if r["reorder_point"] is not None else None,
-            "is_low_stock": bool(
-                r["threshold"] and Decimal(r["cached_quantity"]) <= Decimal(r["threshold"])
+            "is_low_stock": is_low_stock(
+                r["cached_quantity"], r["reorder_point"], r["min_stock_level"]
             ),
             "status": r["status"],
         }
@@ -799,7 +811,7 @@ async def barcode_lookup(
                     "b": branch_id,
                     "m": med["id"],
                     "today": today,
-                    "horizon": today + dt.timedelta(days=90),
+                    "horizon": expiring_horizon(today),
                 },
             )
         )
@@ -820,8 +832,10 @@ async def barcode_lookup(
         (
             await session.execute(
                 text(
-                    "SELECT bi.shelf_location, bi.cached_quantity, "  # noqa: S608
-                    f"{_LOW_THRESHOLD} AS threshold FROM branch_inventory bi "  # noqa: S608
+                    f"SELECT bi.shelf_location, bi.cached_quantity, bi.reorder_point, "  # noqa: S608
+                    "bi.min_stock_level, "
+                    f"{stock_rules.LOW_STOCK_THRESHOLD_SQL} AS threshold "
+                    "FROM branch_inventory bi "
                     "WHERE bi.branch_id = :b AND bi.medication_id = :m"
                 ),
                 {"b": branch_id, "m": med["id"]},
@@ -834,7 +848,6 @@ async def barcode_lookup(
     selling_price = None
     if can_price and packaging:
         selling_price = str(packaging[0]["selling_price"])
-    threshold = shelf["threshold"] if shelf else None
     return {
         "identity": {
             "medication_id": str(med["id"]),
@@ -860,7 +873,10 @@ async def barcode_lookup(
         "nearest_expiry": stock["nearest"].isoformat() if stock["nearest"] else None,
         "expiring_batches_count": int(stock["soon"] or 0),
         "is_low_stock": bool(
-            threshold and shelf and Decimal(shelf["cached_quantity"]) <= Decimal(threshold)
+            shelf
+            and is_low_stock(
+                shelf["cached_quantity"], shelf["reorder_point"], shelf["min_stock_level"]
+            )
         ),
         "expired_line": int(expired) > 0,
     }

@@ -49,6 +49,14 @@ from pharmaos_api.services import (
 )
 from pharmaos_api.services.csv_safe import csv_safe
 from pharmaos_api.services.reporting_service import CSV_MAX_ROWS, MAX_REPORT_RANGE_DAYS
+from pharmaos_api.services.stock_rules import (
+    EXPIRY_CRITICAL_DAYS,
+    EXPIRY_MID_DAYS,
+    EXPIRY_WARNING_DAYS,
+    LOW_STOCK_THRESHOLD_SQL,
+    is_low_stock_sql,
+    is_out_of_stock_sql,
+)
 from pharmaos_api.timeutil import pharmacy_today
 
 # Unit (smallest-unit) purchase price keeps 4 decimals (column NUMERIC(14,4)): a 25.00
@@ -120,18 +128,17 @@ def normalize_shelf_location(raw: str | None) -> str | None:
     return s
 
 
-# Low-stock threshold: reorder point if set, else the minimum level (0 = untracked).
-# THE single definition of "low stock" — the alerts engine (alerts_service) imports
-# this exact fragment so the stock list, the reports and the alerts can never
-# disagree about which items are low (F3).
-LOW_STOCK_THRESHOLD_SQL = "COALESCE(NULLIF(bi.reorder_point, 0), NULLIF(bi.min_stock_level, 0), 0)"
+# Low-stock threshold and expiry windows: defined ONCE in services/stock_rules.py.
+# They are re-exported here because this module was their home first and half the
+# tree imports them from it; a second definition would be the bug the module
+# exists to prevent.
+LOW_STOCK_THRESHOLD_SQL = LOW_STOCK_THRESHOLD_SQL
 _LOW_THRESHOLD = LOW_STOCK_THRESHOLD_SQL  # internal shorthand (list/report queries)
-# Expiry-alert horizons (CLAUDE.md ALERT_RULES): a batch expiring within 30 days
-# is CRITICAL, within 90 days is a WARNING. 60 is the middle reporting window the
-# dashboard shows between the two (30 / 60 / 90).
-EXPIRY_CRITICAL_DAYS = 30
-EXPIRY_MID_DAYS = 60
-EXPIRY_WARNING_DAYS = 90
+# The dashboard's 30 / 60 / 90 reporting windows are the shared constants under
+# the names this module has always used (EXPIRY_CRITICAL_DAYS / EXPIRY_MID_DAYS /
+# EXPIRY_WARNING_DAYS); these two aliases were a second copy of the same numbers.
+NEAR_EXPIRY_CRITICAL_DAYS = EXPIRY_CRITICAL_DAYS
+NEAR_EXPIRY_WARNING_DAYS = EXPIRY_WARNING_DAYS
 
 
 async def recompute_cached_quantity(
@@ -1645,10 +1652,6 @@ async def get_batch(
 # --------------------------- read models (UI screens) ---------------------------
 
 
-NEAR_EXPIRY_WARNING_DAYS = 90
-NEAR_EXPIRY_CRITICAL_DAYS = 30
-
-
 async def nearest_expiry(
     session: AsyncSession, *, branch_id: uuid.UUID, medication_id: uuid.UUID
 ) -> tuple[dt.date, int] | None:
@@ -2084,7 +2087,7 @@ async def list_inventory(
         where.append("bi.shelf_location LIKE :zone_pf")
         params["zone_pf"] = z + "%"
     if low_stock_only:
-        where.append(f"({_LOW_THRESHOLD} > 0 AND bi.cached_quantity <= {_LOW_THRESHOLD})")
+        where.append(f"({is_low_stock_sql()})")
     where_sql = " AND ".join(where)
     if sort == "location":
         order_sql = (
@@ -2112,8 +2115,7 @@ async def list_inventory(
                 SELECT bi.medication_id, m.trade_name, m.trade_name_ar, bi.cached_quantity,
                        bi.min_stock_level, bi.max_stock_level, bi.reorder_point,
                        bi.shelf_location,
-                       ({_LOW_THRESHOLD} > 0
-                        AND bi.cached_quantity <= {_LOW_THRESHOLD}) AS low_stock,
+                       ({is_low_stock_sql()}) AS low_stock,
                        (
                            SELECT mp.selling_price
                            FROM medication_packaging mp
@@ -2728,10 +2730,8 @@ async def stock_level_report(
 
     counts = (await session.execute(text(f"""
                 SELECT
-                    COUNT(*) FILTER (WHERE bi.cached_quantity = 0) AS out_of_stock,
-                    COUNT(*) FILTER (WHERE bi.cached_quantity > 0
-                        AND {_LOW_THRESHOLD} > 0
-                        AND bi.cached_quantity <= {_LOW_THRESHOLD}) AS low_stock,
+                    COUNT(*) FILTER (WHERE {is_out_of_stock_sql()}) AS out_of_stock,
+                    COUNT(*) FILTER (WHERE {is_low_stock_sql()}) AS low_stock,
                     COUNT(*) AS total_skus
                 FROM branch_inventory bi
                 JOIN medications m ON m.id = bi.medication_id
@@ -2766,13 +2766,12 @@ async def stock_level_report_csv(
     WHERE-fragment convention rather than paging through it in a loop."""
     where = ["bi.branch_id = :b", "NOT bi.is_deleted", "NOT m.is_deleted"]
     if low_stock_only:
-        where.append(f"({_LOW_THRESHOLD} > 0 AND bi.cached_quantity <= {_LOW_THRESHOLD})")
+        where.append(f"({is_low_stock_sql()})")
     where_sql = " AND ".join(where)
     rows = (await session.execute(text(f"""
                 SELECT m.trade_name, m.trade_name_ar, bi.cached_quantity, bi.reorder_point,
                        bi.shelf_location,
-                       ({_LOW_THRESHOLD} > 0
-                        AND bi.cached_quantity <= {_LOW_THRESHOLD}) AS low_stock
+                       ({is_low_stock_sql()}) AS low_stock
                 FROM branch_inventory bi JOIN medications m ON m.id = bi.medication_id
                 WHERE {where_sql}
                 ORDER BY m.trade_name

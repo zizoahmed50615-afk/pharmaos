@@ -20,7 +20,6 @@ delivery model, so any number would be invented. A counter whose read fails is
 hidden by the badge, which is the honest state until deliveries exist as data.
 """
 
-import datetime as dt
 import uuid
 from typing import Literal
 
@@ -33,17 +32,13 @@ from pharmaos_api.db import get_session
 from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import success_envelope
 from pharmaos_api.models import MedicationBatch, ParkedSale, ShortageItem, User
+from pharmaos_api.services import stock_rules
 from pharmaos_api.timeutil import pharmacy_today
 
 router = APIRouter(prefix="/api/v1", tags=["counters"])
 
 _sales_view = Depends(require_permission("sales.view"))
 _inventory_view = Depends(require_permission("inventory.view"))
-
-#: The far edge of the "expiring soon" badge. It matches the 90-day warning
-#: window the expiry-alerts endpoint already reports, so the badge and the screen
-#: it sits on cannot disagree about what "soon" means.
-EXPIRING_WINDOW_DAYS = 90
 
 
 async def _count(session: AsyncSession, stmt: Select[tuple[int]]) -> int:
@@ -180,20 +175,11 @@ async def expiring_soon_counter(
 
     Today's date is included: a batch expiring today is in the window, and the
     ``expired`` counter starts the day after, so no batch is counted twice.
+
+    The window and the predicate are ``services/stock_rules.py``'s, which is the
+    same predicate the mobile dashboard card and the expiry screen use — the
+    badge and the screen it sits on cannot disagree about what "soon" means,
+    because there is only one definition of it.
     """
-    today = pharmacy_today()
-    horizon = today + dt.timedelta(days=EXPIRING_WINDOW_DAYS)
-    total = await _count(
-        session,
-        select(func.count())
-        .select_from(MedicationBatch)
-        .where(
-            MedicationBatch.branch_id == branch_id,
-            MedicationBatch.status == "active",
-            MedicationBatch.quantity > 0,
-            MedicationBatch.expiry_date >= today,
-            MedicationBatch.expiry_date <= horizon,
-            MedicationBatch.is_deleted.is_(False),
-        ),
-    )
+    total = await stock_rules.count_expiring_soon(session, branch_id, today=pharmacy_today())
     return success_envelope({"count": total})

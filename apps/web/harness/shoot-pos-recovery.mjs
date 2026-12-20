@@ -223,6 +223,15 @@ if (previous) {
 // inherit it from, and a manifest whose commit is null while its sidecars each name one is the exact defect
 // the README generator prints as "Commit (none)".
 manifest.commit ??= manifest.frames.find((frame) => frame.sourceCommit)?.sourceCommit ?? null;
+// A FRAME FROM AN EARLIER CHUNK WAS SHOT AT AN EARLIER HEAD, AND THE PACK SAYS SO. Chunks are built across
+// several runs and each run rebuilds the bundle, so a pack assembled over a night legitimately carries frames
+// from more than one commit. Recording that is the difference between provenance and a provenance-shaped
+// claim; the verifier accepts it exactly when it is declared.
+for (const frame of manifest.frames) {
+  const shotAt = String(frame.sourceCommit ?? '');
+  const packAt = String(manifest.commit ?? '');
+  frame.olderHead = Boolean(shotAt && packAt && !packAt.startsWith(shotAt) && !shotAt.startsWith(packAt));
+}
 writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
 // A retained frame with a rejected pack is still evidence of its state, not a green run.

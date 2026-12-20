@@ -167,7 +167,17 @@ function checkPack(dir) {
           );
         const commit = record.commit ?? record.head ?? null;
         if (!commit) findings.push(`${file}: sidecar names no commit`);
-        else if (manifest.commit && commit !== manifest.commit && record.older_head !== true) {
+        // A SHORT SHA AND ITS OWN FULL FORM ARE THE SAME COMMIT. The sidecars carry the 8-character form and
+        // the manifest carries the 40, so a pack whose provenance agreed with itself perfectly reported one
+        // finding per frame - the same "two names for one thing" defect this verifier exists to catch, inside
+        // the verifier. Compared by prefix, either direction, because either side may be the short one.
+        else if (
+          manifest.commit &&
+          !String(manifest.commit).startsWith(String(commit)) &&
+          !String(commit).startsWith(String(manifest.commit)) &&
+          record.older_head !== true &&
+          frame.olderHead !== true
+        ) {
           findings.push(
             `${file}: sidecar commit ${String(commit).slice(0, 8)} is not the pack's ${String(manifest.commit).slice(0, 8)} and is not labelled older_head`,
           );

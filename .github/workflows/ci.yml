@@ -161,7 +161,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       # The Python lint gate, ratcheted. `ruff check src tests ../../tools/catalog-egypt`
@@ -195,7 +195,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Python build tooling
@@ -234,7 +234,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       # PostgreSQL 17, because the migrations and the backup tests assume it and
@@ -266,6 +266,20 @@ jobs:
           pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-migrations.ps1 -PgBin /usr/lib/postgresql/17/bin > /tmp/mig.txt 2>&1
           status=$?
           tail -40 /tmp/mig.txt
-          reason=$(grep -m1 -iE 'fail|error|mismatch|differ|not found' /tmp/mig.txt || true)
-          echo "::error title=migrations gate::${reason:-exited $status with no named reason - see the log}"
+          # THE ANNOTATION IS THE OUTPUT, NOT A GUESS AT IT. The first version of this
+          # capture grepped for fail|error|mismatch|differ|not found, matched nothing the
+          # script had printed, and annotated "exited 1 with no named reason" - so the
+          # reason was still only in a log nobody without admin can read. Whatever the
+          # script said, the last lines of it are the honest answer.
+          if [ "$status" -ne 0 ]; then
+            mapfile -t lines < <(grep -v '^[[:space:]]*$' /tmp/mig.txt | tail -6)
+            if [ "${#lines[@]}" -eq 0 ]; then
+              echo "::error title=migrations gate::exited $status and printed nothing at all"
+            else
+              for line in "${lines[@]}"; do
+                line=${line//'%'/'%25'}
+                echo "::error title=migrations gate::${line}"
+              done
+            fi
+          fi
           exit $status

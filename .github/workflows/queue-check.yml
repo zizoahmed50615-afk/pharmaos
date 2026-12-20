@@ -96,28 +96,37 @@ jobs:
         working-directory: apps/api
         run: python -m ruff check --select F821 src tests ../../tools/catalog-egypt
 
-      - name: ruff, the same command ci.yml runs
-        if: github.event_name != 'pull_request'
-        working-directory: apps/api
-        # tools/catalog-egypt is the catalogue build toolchain. It ships nothing,
-        # but it is Python in this repository, so it answers to the same linter and
-        # the same formatter as the API rather than to none.
+      - name: ruff, the ratchet ci.yml runs
+        # THE RATCHET, NOT A BARE `ruff check`. A bare fatal run at 666 findings gated
+        # nothing: it was red on every push for reasons that predate every push, and it
+        # disagreed with ci.yml's lint job about the same rule, which is two half-red
+        # gates instead of one. tools/lint-rules/ruff.ratchet.json is where the decision
+        # about which rules the project keeps is written down, so this runs the identical
+        # command ci.yml's lint job runs - on pushes and on pull requests, because a
+        # pre-merge gate that cannot pass is the thing this repository has never had.
         #
-        # THE COUNT IS ANNOTATED, NOT ONLY PRINTED. The first real run of this job
-        # failed with "Process completed with exit code 1" and nothing else: the
-        # number was in the log, and the log needs a token, so the one thing the
-        # run exists to produce - how many findings - could not be read from the
-        # run. An `::error::` annotation is in the API, so the number is now part
-        # of the run's own record and a laptop is not the source of truth for it.
+        # tools/catalog-egypt is the catalogue build toolchain. It ships nothing, but it
+        # is Python in this repository, so it answers to the same linter and the same
+        # formatter as the API rather than to none.
+        #
+        # The reason is annotated when it fails, for the same reason the count was: the
+        # log needs a token and an annotation does not.
         run: |
           set +e
-          python -m ruff check src tests ../../tools/catalog-egypt --output-format=concise > /tmp/ruff.txt 2>&1
+          python tools/lint-rules/check_ruff.py --ratchet tools/lint-rules/ruff.ratchet.json > /tmp/ratchet.txt 2>&1
           status=$?
-          findings=$(grep -cE '^[^:]+\.py:[0-9]+:[0-9]+:' /tmp/ruff.txt)
-          echo "::error title=ruff findings::ruff reports ${findings} finding(s) on this commit"
-          echo "ruff findings: ${findings}"
-          grep -E '^Found [0-9]+ error' /tmp/ruff.txt || true
-          head -5 /tmp/ruff.txt || true
+          tail -20 /tmp/ratchet.txt
+          if [ "$status" -ne 0 ]; then
+            mapfile -t lines < <(grep -v '^[[:space:]]*$' /tmp/ratchet.txt | tail -4)
+            if [ "${#lines[@]}" -eq 0 ]; then
+              echo "::error title=ruff ratchet::exited $status and printed nothing at all"
+            else
+              for line in "${lines[@]}"; do
+                line=${line//'%'/'%25'}
+                echo "::error title=ruff ratchet::${line}"
+              done
+            fi
+          fi
           exit $status
       - name: black, the same command ci.yml runs
         working-directory: apps/api

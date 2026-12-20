@@ -32,6 +32,11 @@ export const posStates = {
         biggestSiblingArea: biggest,
         rowControls: siblings.length,
         label: (pay?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24),
+        // THE REASON, IN THE FAILURE ITSELF: a disabled control and a sentence saying why are the
+        // two halves of the same fact, and a not-ok assertion that reports only `disabled: true`
+        // sends the next reader back to the source to guess which term of the guard fired.
+        reason: (findRendered('[data-pos-pay-reason]')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80),
+        ddi: document.body.getAttribute('data-ddi-check'),
       };
     }),
   },

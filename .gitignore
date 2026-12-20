@@ -111,6 +111,14 @@ apps/api/imports/
 !.hillclimb/**/*.sql
 !.hillclimb/**/*.json
 !.hillclimb/**/*.md
+# EVIDENCE IMAGES ARE THE RECORD, and the blanket rule above silently dropped them: a commit
+# whose message said it preserved the round's frames staged four manifests and no images, because
+# `git add` never saw the png files. A council artifact is excluded; the captures it was judged on
+# are evidence and are tracked.
+!.hillclimb/**/*.png
+!.hillclimb/**/*.jpg
+!.hillclimb/**/*.jpeg
+!.hillclimb/**/*.webp
 # Licence state written at runtime by the API (high-water mark, revocation mirror, device state).
 apps/api/license-state/
 # The same runtime state when the API is launched from the repo root: a device's licence

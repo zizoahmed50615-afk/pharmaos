@@ -295,6 +295,10 @@ const PROBE = (floor, explain = false) => `(() => {
   // which failed for a reason that had nothing to do with edges. The same bug is documented in check-bidi.mjs
   // from 2026-12-19; it recurred here because the lesson was written down in another file.
   const clipped = [];
+  // THE ELEMENT BESIDE THE ROW. A clipped row is re-measured after scrolling to it, and a row that has lost its
+  // element is a row that cannot be re-measured - so the element is kept here rather than looked up by label later,
+  // where two controls can share one.
+  const clippedEls = [];
   const add = (el, tag, opts) => {
     // A CHECKBOX INSIDE ITS LABEL IS ONE TARGET, AND THE ROW IS IT.
     // A 16px box is the glyph, not the pressed area: the label around it toggles it, the row takes the
@@ -370,6 +374,7 @@ const PROBE = (floor, explain = false) => `(() => {
     if (!fullyIn) {
       const visibleH = Math.min(innerHeight, b.bottom) - Math.max(0, b.top);
       const visibleW = Math.min(innerWidth, b.right) - Math.max(0, b.left);
+      clippedEls.push(el);
       clipped.push({
         label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
         w: Math.round(b.width),
@@ -498,6 +503,45 @@ const PROBE = (floor, explain = false) => `(() => {
       acceptance: fieldClears ? 'label: the field it labels is the press, and that field clears the floor' : null,
     });
   }
+  // A CONTROL ACROSS THE FOLD IS NOT A CONTROL A THUMB CANNOT REACH. This arm exists for a control stuck behind a
+  // fixed bar, or one wider than the viewport, where the hidden part is unreachable for good. It could not tell
+  // that from a control that simply sits across the fold line at this scroll position, and its own comment says a
+  // 72px row clipped by the fold is not a hard target - while counting it as a defect anyway. On 2026-12-20 the
+  // coarse sweep reported 7 clipped, every one at or above the floor: four 44px controls in a toolbar, one 44px
+  // button in the audit grid, and a 72px settings row, twice. So each clipped control is scrolled into view and
+  // RE-MEASURED: fully visible after the scroll means it was reachable and is not a defect, still clipped means
+  // the real thing. Two words, two populations, measured rather than inferred.
+  const reachableByScroll = [];
+  const stillClipped = [];
+  const scroller = document.scrollingElement || document.documentElement;
+  const restScroll = scroller ? scroller.scrollTop : 0;
+  clipped.forEach((c, i) => {
+    const el = clippedEls[i];
+    if (!el || !el.isConnected) {
+      stillClipped.push(c);
+      return;
+    }
+    try {
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+    } catch {
+      /* an engine without options still scrolls with no argument */
+      el.scrollIntoView();
+    }
+    const r = el.getBoundingClientRect();
+    const nowIn = r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+    if (nowIn) {
+      reachableByScroll.push({ ...c, reachable: true });
+    } else {
+      stillClipped.push({
+        ...c,
+        afterScroll: Math.round(r.width) + 'x' + Math.round(r.height),
+        top: Math.round(r.top),
+        left: Math.round(r.left),
+      });
+    }
+  });
+  // The page is put back where it was, so a --shot taken after this pass is the frame the run measured.
+  if (scroller) scroller.scrollTop = restScroll;
   return JSON.stringify({
     total: rows.length,
     // TWO POPULATIONS, TWO WORDS. A control under the floor and a control clipped by a viewport edge are both
@@ -509,9 +553,13 @@ const PROBE = (floor, explain = false) => `(() => {
       ...rows
         .filter((r) => !r.ok)
         .map((r) => ({ ...r, kind: r.acceptance ? 'label' : 'small' })),
-      ...clipped.map((c) => ({ ...c, kind: 'clipped' })),
+      ...stillClipped.map((c) => ({ ...c, kind: 'clipped' })),
     ],
-    clipped: clipped.length,
+    clipped: stillClipped.length,
+    reachableByScroll: reachableByScroll.length,
+    reachableSample: reachableByScroll.slice(0, 5),
+    // THE LABELS, COMPLETE, so a plant can find its own control without depending on a sample's ordering.
+    reachableLabels: reachableByScroll.map((r) => r.label),
     covered: covered.length,
     coveredUnder: covered.filter((c) => c.under).length,
     coveredSticky: covered.filter((c) => c.reason === 'covered-by-header').length,
@@ -568,7 +616,7 @@ const COVER_PLANT = `(() => {
 })()`;
 
 const PLANT = `(() => {
-  const mk = (h, id) => {
+  const mk = (h, id, top = '40%') => {
     const b = document.createElement('button');
     b.type = 'button';
     b.setAttribute('data-plant', id);
@@ -577,12 +625,17 @@ const PLANT = `(() => {
     // screen's own chrome, so the 20px button was not hittable, the plant reported "too-small flagged 0",
     // and the gate refused its own verdict on a screen it had measured correctly. The centre of the
     // viewport is over content on every page and over nothing that can cover a z-index this high.
-    b.style.cssText = 'position:fixed;top:40%;inset-inline-start:45%;z-index:2147483647;width:' + h + 'px;height:' + h + 'px;padding:0;border:0;background:#f0f';
+    b.style.cssText = 'position:fixed;top:' + top + ';inset-inline-start:45%;z-index:2147483647;width:' + h + 'px;height:' + h + 'px;padding:0;border:0;background:#f0f';
     document.body.appendChild(b);
     return b;
   };
-  mk(20, 'too-small');
-  mk(44, 'compliant');
+  // THE TWO SIZES DO NOT SHARE A CORNER ANY MORE. They did - 20px and its 44px twin at the same top and the same
+  // inline-start - so the larger was appended second, painted over the smaller, and the 20px button's centre was
+  // covered by its own twin. The probe counted it as covered rather than under the floor, the plant reported
+  // "too-small flagged 0", and a plant that fails for its own layout proves nothing about the gate. Two corners,
+  // far enough apart that neither can cover the other at any width.
+  mk(20, 'too-small', '22%');
+  mk(44, 'compliant', '34%');
   // THE ROW RULE, BOTH DIRECTIONS. A 16px checkbox inside a 44px label must NOT be flagged (the row is
   // the target), and the same box inside a 22px label must be - otherwise the rule would be a way to
   // silence every checkbox in the product rather than a statement about where the pressed area is.
@@ -600,6 +653,32 @@ const PLANT = `(() => {
   };
   mkRow(44, 'row-compliant');
   mkRow(22, 'row-small');
+  // THE CLIPPED ARM'S PLANT, IN BOTH DIRECTIONS. The re-check that turned seven "clipped" controls into
+  // "reachable" can also excuse a real one, so it is measured against two controls it must classify differently.
+  //   clip-wider is wider than the viewport and fixed: no scroll can ever make it fully visible, so it must come
+  //              back CLIPPED.
+  //   clip-fold  straddles the fold in the document flow, with scrollable content under it: it must come back
+  //              REACHABLE, not clipped.
+  // Without both, "reachable" is a word that only ever excuses, and the gate would be unable to fail on the arm
+  // it exists for.
+  const wide = document.createElement('button');
+  wide.type = 'button';
+  wide.setAttribute('data-plant', 'clip-wider');
+  wide.textContent = 'plant clip-wider';
+  wide.style.cssText =
+    'position:fixed;top:55%;inset-inline-start:0;z-index:2147483647;height:44px;padding:0;border:0;background:#0ff;width:' +
+    (innerWidth + 200) + 'px';
+  document.body.appendChild(wide);
+  const spacer = document.createElement('div');
+  spacer.style.cssText = 'height:' + (innerHeight + 600) + 'px';
+  document.body.appendChild(spacer);
+  const fold = document.createElement('button');
+  fold.type = 'button';
+  fold.setAttribute('data-plant', 'clip-fold');
+  fold.textContent = 'plant clip-fold';
+  fold.style.cssText =
+    'position:absolute;top:' + (innerHeight - 10) + 'px;inset-inline-start:0;z-index:2147483647;height:44px;width:200px;padding:0;border:0;background:#0f0';
+  document.body.appendChild(fold);
 })()`;
 
 const openPage = async (page, width, pointer = 'default') => {
@@ -654,6 +733,10 @@ const openPage = async (page, width, pointer = 'default') => {
 let unmeasured = 0;
 let offenders = 0;
 let clippedCount = 0;
+// NOT FULLY VISIBLE AT REST IS NOT THE SAME FACT AS UNREACHABLE. See the re-check in the probe: a control that
+// became fully visible once scrolled to is reachable and is not a defect, and it gets its own word here so the
+// clipped number means what it says.
+let reachableCount = 0;
 let labelCount = 0;
 let measuredRows = 0;
 // THE PLAN, BEFORE ANY CAPTURE. A run that is killed at the command window cannot print a summary, so the only
@@ -800,6 +883,7 @@ for (const pointer of POINTER_MODES) {
       // baseline, every one of them a word beside a field that already clears 44.
       offenders += bad.length;
       clippedCount += clippedOnly.length;
+      reachableCount += data.reachableByScroll ?? 0;
       labelCount += labelOnly.length;
       perPage.set(page, (perPage.get(page) ?? 0) + bad.length);
       perPageLabels.set(page, (perPageLabels.get(page) ?? 0) + labelOnly.length);
@@ -836,7 +920,13 @@ for (const pointer of POINTER_MODES) {
       }
       for (const c of clippedOnly) {
         console.log(
-          `     CLIPPED ${c.w}x${c.h} ${c.tag}${c.hook ? '[' + c.hook + ']' : ''} «${c.label}» - cut by a viewport edge, not under the floor`,
+          `     CLIPPED ${c.w}x${c.h} ${c.tag}${c.hook ? '[' + c.hook + ']' : ''} «${c.label}» - still cut by a viewport edge after scrolling to it, not under the floor` +
+            (c.afterScroll ? ` (${c.afterScroll} after the scroll)` : ''),
+        );
+      }
+      for (const c of data.reachableSample ?? []) {
+        console.log(
+          `     REACHABLE ${c.w}x${c.h} ${c.tag} «${c.label}» - across the fold at rest, fully visible once scrolled to; not counted`,
         );
       }
       if (EXPLAIN && Array.isArray(data.coveredAll)) {
@@ -869,24 +959,29 @@ for (const pointer of POINTER_MODES) {
     const compliant = data.offenders.filter((o) => o.label === 'plant compliant');
     const rowCompliant = data.offenders.filter((o) => o.label === 'plant row-compliant');
     const rowSmall = data.offenders.filter((o) => o.label === 'plant row-small');
+    const clipWider = data.offenders.filter((o) => o.label === 'plant clip-wider');
+    const clipFoldReachable = (data.reachableLabels ?? []).includes('plant clip-fold');
     if (
       tooSmall.length === 1 &&
       compliant.length === 0 &&
       rowCompliant.length === 0 &&
-      rowSmall.length === 1
+      rowSmall.length === 1 &&
+      clipWider.length === 1 &&
+      clipFoldReachable
     ) {
       console.log(
-        `\nPLANT CAUGHT on ${page} at ${width}px: the 20px button was flagged, the 44px twin was not, a 16px box in a 44px row was not, and the same box in a 22px row was`,
+        `\nPLANT CAUGHT on ${page} at ${width}px: the 20px button was flagged, the 44px twin was not, a 16px box in a 44px row was not, the same box in a 22px row was, a control wider than the viewport stayed CLIPPED, and one across the fold came back REACHABLE`,
       );
     } else {
       chrome.kill();
       console.error(
         '  probe reported: ' +
           (data.offenders.map((o) => o.label + (o.clipped ? ' (clipped)' : '')).join(' | ') ||
-            '(none)'),
+            '(none)') +
+          ` | total ${data.total}, offscreen ${data.offscreen}, covered ${data.covered}, clipped ${data.clipped}, reachable ${data.reachableByScroll}, reachableLabels ${JSON.stringify(data.reachableLabels)}`,
       );
       console.error(
-        `\nPLANT NOT CAUGHT on ${page} at ${width}px: too-small flagged ${tooSmall.length} (want 1), compliant flagged ${compliant.length} (want 0), row-compliant flagged ${rowCompliant.length} (want 0), row-small flagged ${rowSmall.length} (want 1). The gate cannot prove it measures anything.`,
+        `\nPLANT NOT CAUGHT on ${page} at ${width}px: too-small flagged ${tooSmall.length} (want 1), compliant flagged ${compliant.length} (want 0), row-compliant flagged ${rowCompliant.length} (want 0), row-small flagged ${rowSmall.length} (want 1), clip-wider still clipped ${clipWider.length} (want 1), clip-fold reachable ${clipFoldReachable} (want true). The gate cannot prove it measures anything.`,
       );
       process.exit(2);
     }
@@ -915,9 +1010,16 @@ if (labelCount) {
       'or under the floor is counted as a press instead, so this line can never excuse a small control.',
   );
 }
+if (reachableCount) {
+  console.log(
+    `  ${reachableCount} REACHABLE control(s) above were not fully visible at rest and became fully visible once ` +
+      'scrolled to. They are reachable and are NOT counted: a control across the fold is not a control a thumb ' +
+      'cannot press. The test is a scroll and a second measurement, not a guess from the box.',
+  );
+}
 if (clippedCount) {
   console.log(
-    `  ${clippedCount} CLIPPED control(s) above: cut by a viewport edge. A different defect from a small target - ` +
+    `  ${clippedCount} CLIPPED control(s) above: still cut by a viewport edge after scrolling to them. A different defect from a small target - ` +
       'a 72px row clipped by the fold is not a control that is hard to press - so it is counted separately and ' +
       'never folded into the floor number.',
   );
@@ -1020,7 +1122,7 @@ if (!baseline.measured_at_commit) {
 // it just refuses to grade itself against a file that says it cannot be graded.
 if (baseline._read_me_first) {
   console.log(
-    `\nNO VERDICT: ${offenders} press target(s) under the floor, ${clippedCount} clipped, ${labelCount} label(s) accepted - measured ` +
+    `\nNO VERDICT: ${offenders} press target(s) under the floor, ${clippedCount} clipped, ${reachableCount} reachable-by-scroll, ${labelCount} label(s) accepted - measured ` +
       `on ${planBranch} at ${planCommit}, and that is all this run claims. The baseline is disqualified, so nothing ` +
       'here is called fixed and nothing is called a regression. Re-measure it with --write-baseline in one full run ' +
       'and write it in the same commit as the fixes.',

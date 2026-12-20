@@ -51,9 +51,12 @@ def test_production_refuses_no_key(production: None) -> None:
 
 @pytest.mark.parametrize("dev_keys", [DEV_LICENSE_PUBLIC_KEYS, REHEARSAL_LICENSE_PUBLIC_KEY])
 def test_production_refuses_a_key_we_hold(production: None, dev_keys: dict[str, str | None]) -> None:
-    # One entry, and it is ours: it refuses on the identity clause, without the production code needing a
-    # list of the kids we hold. That is why known_ours.py is gone.
-    with pytest.raises(RuntimeError, match="not the vendor kid"):
+    # THE REFUSAL IS THE CONTRACT; THE CLAUSE DEPENDS ON THE SET. A one-entry set of ours refuses on the
+    # identity clause ("not the vendor kid"), and a set of two refuses on the count clause ("carries 2
+    # key(s)") before identity is even asked. DEV_LICENSE_PUBLIC_KEYS gained a second key on 19 Dec, so
+    # this test pinned the identity wording and went red on a tree where the behaviour was right. It
+    # asserts the sentence every refusal shares; the identity clause has its own single-key test below.
+    with pytest.raises(RuntimeError, match="refusing to start"):
         vendor_key.assert_single_trusted_key_in_production(dict(dev_keys))
 
 
@@ -76,7 +79,7 @@ def test_the_verification_path_refuses_a_dev_key_in_production(production: None,
     """THE RING IS THE SECOND WALL. Every verify path goes through vendor_key_ring(), so a production process
     cannot verify against a trust set holding a key we hold even if something else forgot to ask."""
     monkeypatch.setattr(vendor_key, "VENDOR_LICENSE_PUBLIC_KEYS", dict(DEV_LICENSE_PUBLIC_KEYS))
-    with pytest.raises(RuntimeError, match="not the vendor kid"):
+    with pytest.raises(RuntimeError, match="refusing to start"):
         vendor_key.vendor_key_ring()
 
 

@@ -39,7 +39,14 @@ env:
 jobs:
   rehearse:
     name: Rehearse against the installed product (no build)
-    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
+    # THE FALLBACK WAS A LABEL THIS REPO CANNOT SERVE. `windows-latest` is a GitHub-hosted runner, this
+    # repository is private with no hosted runner registered, and a job that asks for one dies in about two
+    # seconds with zero steps - which is why nothing in this file has ever executed a step. The label below
+    # is the one the machine that actually runs this product carries (DESKTOP-8LAOL7M, registered to
+    # pharmaos-platform as `self-hosted, Windows, X64`). WITH NO RUNNER REGISTERED HERE THE JOB NOW WAITS
+    # VISIBLY INSTEAD OF FAILING SILENTLY: a queued job is the intended state until a runner exists, not a
+    # hang. Set PHARMAOS_RUNNER_LABELS to override without editing this file.
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["self-hosted","Windows","X64"]') }}
     # The rehearsal has its own 1500-second budget and fails inside the script
     # naming the step it ran out at; this cap is only the backstop.
     timeout-minutes: 30

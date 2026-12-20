@@ -62,6 +62,24 @@ import { fileURLToPath } from 'node:url';
 // same failure as one that reports NOT RUN.
 const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
+/**
+ * WHAT THIS REGISTER IS WORTH, MEASURED 2026-12-20: 100 gates, and no machine runs any of them.
+ *
+ *   - 16 are named by a workflow step: lint, typecheck, test, check:i18n, check:labels, and the eleven real
+ *     names in ci.yml's design-gates loop.
+ *   - 84 are named by no workflow at all. They exist only in this array and in check:all, and no workflow
+ *     invokes either. check:manifest - the gate that certifies THIS LIST against the scripts - is one of
+ *     the 84, so the register has never been checked by a machine either.
+ *   - 0 of the 100 has ever executed in CI. The repository had NO runner registered (GET /actions/runners
+ *     returned total_count 0), and every job asked for `windows-latest`, a hosted label a private repo
+ *     without hosted runners cannot serve: each job died in about two seconds with zero steps. Format,
+ *     lint, typecheck, build, i18n and the design gates have therefore never produced a verdict here.
+ *   - 8 of the 16 wired ones are RED on this tree today (direction, format, numeral-system, money, tokens,
+ *     leading, contrast, states), so a runner alone does not make the design-gates step green.
+ *
+ * A gate in this array is a command, not an enforcement. Read those numbers before treating a green run as
+ * coverage. When a runner exists and this list has run once, replace this block with that date.
+ */
 const GATES = [
   // Every harness module parses, and every one has bytes. A states.mjs that stopped parsing took
   // every frame with it while four gates stayed green, because none of them loads it.

@@ -137,6 +137,28 @@ const PINNED = `(() => {
   return { ok: s.scrollTop > 40 && Math.abs(gap) <= 2, scrollTop: s.scrollTop, gap };
 })()`;
 
+// THE TWO FRAMES THE SAVE PATH NEEDED: a write that lands, and a refusal that came from the server.
+const SAVED = `(() => {
+  const cell = document.querySelector('[data-cell="0-5"]');
+  const input = cell ? cell.querySelector('input') : null;
+  const marker = document.querySelector('[data-catalog-saved]');
+  const text = cell ? (cell.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  const live = document.querySelector('[data-catalog-live]');
+  const said = live ? (live.textContent || '').trim() : '';
+  return { ok: !input && !!marker && text.includes('40.00') && said.length > 0, text, marker: !!marker, said };
+})()`;
+
+const SERVER_REFUSED = `(() => {
+  const banner = document.querySelector('[data-catalog-refusal]');
+  const text = banner ? (banner.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  const cell = document.querySelector('[data-cell="0-5"]');
+  const input = cell ? cell.querySelector('input') : null;
+  const marked = input ? input.getAttribute('aria-invalid') === 'true' : false;
+  // ONLY THE SERVER NAMES THE PURCHASE PRICE. If this string is on the screen, the sentence in the frame
+  // is the response's, not the client's translation of a code.
+  return { ok: text.includes('سعر الشراء') && marked, text, marked };
+})()`;
+
 export const catalogSheetStates = {
   Csheet: { page: 'catalog', assert: SHEET },
   Csearch: { page: 'catalog', query: 'أوجمنتين', open: 'grid-search', settle_ms: 400, assert: SEARCH_ROWS },
@@ -149,4 +171,6 @@ export const catalogSheetStates = {
   Cimport: { page: 'catalog', open: 'import', assert: IMPORT },
   CscrollEnd: { page: 'catalog', open: 'grid-scroll', assert: SCROLL_END },
   Cpinned: { page: 'catalog', open: 'grid-pinned', assert: PINNED },
+  CeditSaved: { page: 'catalog', open: 'grid-edit-saved', assert: SAVED },
+  CeditServerRefused: { page: 'catalog', open: 'grid-edit-server-refused', assert: SERVER_REFUSED },
 };

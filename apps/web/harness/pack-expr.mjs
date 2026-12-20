@@ -303,7 +303,16 @@ export const PACK_EXPR = `(() => {
       // underFloor absent from all 193 targets of a pack and read the absence as zero - the fourth
       // vanishing field of the night after dirty, viewport and liveRegions. A record that leaves the
       // verdict to arithmetic performed elsewhere is a record two readers can disagree about.
-      const floor = window.innerWidth < 640 || matchMedia('(pointer: coarse)').matches ? 44 : 32;
+      // THE FLOOR IS THE RULE, NOT A BREAKPOINT GUESS. 44 where a finger is the pointer - a narrow
+      // window, or any coarse pointer attached - and 36 where a mouse is, which is the compact floor the
+      // product's own rule names. It was recorded as 32, three pixels below the rule it was measuring
+      // against, so a control at 34 would have passed this field and failed the criterion.
+      const floor =
+        window.innerWidth < 640 ||
+        matchMedia('(pointer: coarse)').matches ||
+        matchMedia('(any-pointer: coarse)').matches
+          ? 44
+          : 36;
       const out = [];
       for (const el of document.querySelectorAll(SEL)) {
         if (el.closest('svg, script, style, [aria-hidden="true"]')) continue;

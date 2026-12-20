@@ -1405,6 +1405,21 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     }
     if (method === 'POST' && pricePost) {
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, string>;
+      if (params.get('open') === 'grid-edit-server-refused') {
+        // A REAL ENVELOPE FROM THE SERVER, WITH A SENTENCE ONLY THE SERVER COULD WRITE. The client's own
+        // price rule cannot know the purchase price, so «سعر الشراء المسجّل» in the frame is proof the
+        // sentence came from the response and not from the code-to-sentence table.
+        return json(
+          {
+            success: false,
+            error: {
+              code: 'E-VAL-001',
+              message: 'السعر 41.00 مرفوض: أقل من سعر الشراء المسجّل 42.50 لهذا المستوى.',
+            },
+          },
+          422,
+        );
+      }
       if (params.get('open') === 'grid-edit-refused') {
         return json(
           {
@@ -4066,7 +4081,18 @@ if (params.get('open') === 'palette') {
 // driver that cannot reach its state paints a red bar so the frame cannot pass as the state it is not.
 {
   const SHEET_OPEN = params.get('open') ?? '';
-  const SHEET_STATES = ['grid-filter', 'grid-edit', 'grid-edit-refused', 'grid-saved', 'grid-paste', 'grid-scroll', 'grid-pinned', 'grid-search'];
+  const SHEET_STATES = [
+    'grid-filter',
+    'grid-edit',
+    'grid-edit-refused',
+    'grid-edit-saved',
+    'grid-edit-server-refused',
+    'grid-saved',
+    'grid-paste',
+    'grid-scroll',
+    'grid-pinned',
+    'grid-search',
+  ];
   if (SHEET_STATES.includes(SHEET_OPEN)) {
     const fail = (why: string) => {
       const note = document.createElement('div');
@@ -4222,7 +4248,14 @@ if (params.get('open') === 'palette') {
       // and the server refused it, so the frame showed a screen rejecting a valid price for a reason the
       // cell could not hold. 40.005 has three decimals: the rule is whole piastres, and the refusal names
       // that rule and the field.
-      typeInto(input, SHEET_OPEN === 'grid-edit-refused' ? '40.005' : '40.00');
+      typeInto(
+        input,
+        SHEET_OPEN === 'grid-edit-refused'
+          ? '40.005'
+          : SHEET_OPEN === 'grid-edit-server-refused'
+            ? '41.00'
+            : '40.00',
+      );
       // THE TYPED NODE IS MARKED, so an assertion that reads 35.00 can say whether the value was refused or
       // the node it typed into was replaced under it. A flake with no name costs a whole round.
       input.setAttribute('data-harness-typed', '1');
@@ -4248,6 +4281,25 @@ if (params.get('open') === 'palette') {
       document.body.appendChild(probe);
       if (SHEET_OPEN === 'grid-edit') return;
       press(input, 'Enter');
+      if (SHEET_OPEN === 'grid-edit-saved') {
+        // THE FRAME HAS TO CATCH THE WRITE LANDING. The marker lives for four seconds, so this waits for
+        // the marker rather than for a timeout that might photograph the cell either side of it.
+        const started = Date.now();
+        while (Date.now() - started < 6000) {
+          if (document.querySelector('[data-catalog-saved]')) return;
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+        return fail('the saved marker never appeared after Enter');
+      }
+      if (SHEET_OPEN === 'grid-edit-server-refused') {
+        const started = Date.now();
+        while (Date.now() - started < 6000) {
+          const banner = document.querySelector('[data-catalog-refusal]');
+          if (banner && (banner.textContent || '').includes('سعر الشراء')) return;
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+        return fail('the server refusal never reached the banner');
+      }
       if (SHEET_OPEN === 'grid-edit-refused') {
         const started = Date.now();
         while (Date.now() - started < 6000) {

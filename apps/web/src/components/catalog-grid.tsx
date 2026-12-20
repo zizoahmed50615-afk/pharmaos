@@ -316,6 +316,35 @@ export function CatalogGrid({
     if (!onHand) return columns;
     return [columns[0]!, onHand, ...columns.slice(1).filter((column) => column.key !== 'on_hand')];
   }, [columns, fingerLayout]);
+  /**
+   * WHAT THE CELL SAYS, IN THE WORDS THE CELL USES.
+   *
+   * The cell's aria-label was built from `cellText(...) || grid_blank`, so a price with no price read
+   * «غير مسجّل» and a shelf with no slot read «غير مسجّل» - while the cells themselves say «غير مسعّر» and
+   * «غير محدد». Three different facts, one word, and a screen reader was told the ingredient's state about
+   * the price. This is the same defect the identity column had, one column over.
+   */
+  const spokenValue = (row: CatalogRow, column: ColumnDef): string => {
+    switch (column.key) {
+      case 'price':
+        return row.selling_price == null ? t('catalog.unpriced') : cellText(row, column.key, currency);
+      case 'shelf':
+        return row.shelf_location?.trim() ? row.shelf_location : t('catalog.grid_shelf_unset');
+      case 'name':
+        return (
+          row.trade_name_ar?.trim() ||
+          row.trade_name?.trim() ||
+          t('catalog.arabic_without')
+        );
+      default:
+        return cellText(row, column.key, currency) || t('catalog.grid_blank');
+    }
+  };
+
+  // A WRITE THAT LANDS SAYS SO, ON THE CELL, WITHOUT A TOAST. The sheet saves a cell on Enter and a toast
+  // per cell is noise while somebody is typing; but a money field that changes with no acknowledgement is
+  // a change the person cannot see land. The marker sits on the cell that was written and goes away.
+  const [savedFlash, setSavedFlash] = useState<{ rowId: string; column: ColumnKey } | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
   const [edit, setEdit] = useState<EditState | null>(null);
   // The column a refusal belongs to, so the sentence above the sheet can name the field.
@@ -437,12 +466,25 @@ export function CatalogGrid({
         }
         setEdit(null);
         setAnnouncement(t('catalog.grid_saved', { row: rowLabel(row), value }));
+        setSavedFlash({ rowId: state.rowId, column: state.column });
+        window.setTimeout(() => setSavedFlash(null), 4000);
         onSaved();
       } catch (error) {
-        const message = formatApiErrorMessage(error);
+        // THE SERVER'S SENTENCE IS THE TRUTH WHEN IT DISAGREES WITH OURS. The client localizes an error by
+        // its code, which is right for a code whose sentence the screen owns - but on a money write the
+        // server may know something the client cannot, and replacing its words with a generic sentence is
+        // how a pharmacist gets told "invalid data" about a price the server refused for a stated reason.
+        // The server's message is used when it sent one; the code's sentence is the fallback.
+        const serverSaid =
+          typeof (error as { message?: unknown })?.message === 'string'
+            ? String((error as { message: string }).message).trim()
+            : '';
+        const generic = /^(validation error|unprocessable entity)$/i.test(serverSaid);
+        const message = serverSaid && !generic ? serverSaid : formatApiErrorMessage(error);
         committed.current = false;
         setEdit((current) => (current ? { ...current, saving: false, error: message } : current));
-        setAnnouncement(message);
+        // ANNOUNCED ONCE. The alert above the sheet already carries field and reason; a second copy in the
+        // status region made a screen reader say the whole refusal twice.
       }
     },
     [visible, branchId, onSaved],
@@ -774,12 +816,21 @@ export function CatalogGrid({
       {pendingPaste && (
         <div className="rounded-md border border-border bg-panel p-3" data-catalog-paste-preview="">
           <p className="text-sm font-semibold text-ink">
-            {t('catalog.grid_paste_preview', { n: String(pendingPaste.changes.length) })}
+            {t(
+              pendingPaste.changes.length === 1
+                ? 'catalog.grid_paste_preview_one'
+                : pendingPaste.changes.length <= 10
+                  ? 'catalog.grid_paste_preview_few'
+                  : 'catalog.grid_paste_preview_many',
+              { n: String(pendingPaste.changes.length) },
+            )}
           </p>
           <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-ink-muted">
             {pendingPaste.changes.slice(0, 12).map((change) => (
               <li key={`${change.rowId}-${change.column}`} className="tabular-nums">
-                {change.rowLabel} — {t('catalog.grid_paste_change', { from: change.from || '—', to: change.to || '—' })}
+                {change.rowLabel} — {columns.find((column) => column.key === change.column)?.label ?? change.column}
+                {': '}
+                {t('catalog.grid_paste_change', { from: change.from || '—', to: change.to || '—' })}
               </li>
             ))}
             {pendingPaste.changes.length > 12 && (
@@ -864,7 +915,7 @@ export function CatalogGrid({
                       sorted ? (sort.direction === 'asc' ? 'ascending' : 'descending') : column.sortKey ? 'none' : undefined
                     }
                     className={[
-                      'sticky top-0 z-20 border-b border-border bg-surface p-0 text-start align-middle',
+                      'sticky top-0 z-40 border-b border-border bg-surface p-0 text-start align-middle',
                       c === 0 ? 'start-0 z-30 border-e' : '',
                       column.numeric ? 'text-end' : '',
                     ].join(' ')}
@@ -949,9 +1000,13 @@ export function CatalogGrid({
                     const isActive = active.r === r && active.c === c;
                     const editing = editingHere && editingHere.column === column.key;
                     const common = [
-                      'border-e border-border p-0 align-middle',
+                      'relative border-e border-border p-0 align-middle',
                       c === 0 ? 'sticky start-0 z-10 bg-surface group-hover:bg-primary-50' : '',
-                      column.numeric ? 'text-end tabular-nums' : '',
+                      // DECIMALS LINE UP IN THE COLUMN WHERE MONEY IS COMPARED. End-aligned in an RTL
+                      // document, every price started at the same x and ended wherever it ended, so 98.50
+                      // and 184.00 did not share a decimal point. Starting at the same edge lines the
+                      // decimals up, because every price carries two.
+                      column.numeric ? 'text-start tabular-nums' : '',
                       isActive ? 'outline outline-2 -outline-offset-2 outline-primary-500' : '',
                     ].join(' ');
                     return (
@@ -966,7 +1021,7 @@ export function CatalogGrid({
                         // moving cell to cell reads a bare number with no heading attached - the column
                         // header is visual, and `scope="col"` association is not announced by every
                         // reader in grid mode. It also keeps two cells from carrying one name.
-                        aria-label={`${column.label}: ${cellText(row, column.key, currency) || t('catalog.grid_blank')}`}
+                        aria-label={`${column.label}: ${spokenValue(row, column)}`}
                         tabIndex={isActive ? 0 : -1}
                         className={common}
                         onFocus={() => setActive({ r, c })}
@@ -975,6 +1030,14 @@ export function CatalogGrid({
                           else onOpenRow(row.id);
                         }}
                       >
+                        {savedFlash && savedFlash.rowId === row.id && savedFlash.column === column.key && (
+                          <span
+                            data-catalog-saved=""
+                            className="pointer-events-none absolute -top-1.5 end-1 z-10 rounded-sm border border-success-border bg-success-soft px-1 text-[10px] leading-4 text-success-ink"
+                          >
+                            {t('catalog.grid_saved_short')}
+                          </span>
+                        )}
                         {editing && edit ? (
                           <div className="p-0.5">
                             <input

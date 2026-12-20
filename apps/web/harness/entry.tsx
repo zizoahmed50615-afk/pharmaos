@@ -3827,6 +3827,11 @@ if (params.get('open') === 'drawer-gate-error') {
     }
   };
   void (async () => {
+    // WAIT FOR THE BLOCKED STATE, NOT FOR THE CONTROL. The bar's control exists while the session read is still
+    // in flight, and at that moment it is the pay button: clicking it starts a sale path, not the dialog. The gate
+    // card renders only when `drawerClosed` is true, so it is the observable that says this click will land on
+    // the control that opens the drawer.
+    await poll(() => document.querySelector('[data-pos-drawer-gate]'));
     const opener = (await poll(() => document.querySelector('[data-pos-pay]'))) as HTMLButtonElement | null;
     opener?.click();
     const input = (await poll(() =>

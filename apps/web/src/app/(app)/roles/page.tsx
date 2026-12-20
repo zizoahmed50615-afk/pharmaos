@@ -405,7 +405,7 @@ export default function RolesPage() {
                     selected.role ??
                     t('roles.noRole')}
                 </span>
-                <Link href="/users" className="text-primary-700 underline">
+                <Link href="/users" className="inline-flex min-h-11 items-center text-primary-700 underline">
                   {t('roles.changeOnUsers')}
                 </Link>
               </div>

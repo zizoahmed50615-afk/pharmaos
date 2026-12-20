@@ -302,6 +302,15 @@ export const PACK_EXPR = `(() => {
           tag: el.tagName.toLowerCase(),
           hook: Array.from(el.attributes).filter((a) => a.name.startsWith('data-')).map((a) => a.name).slice(0, 2).join(' '),
           rect: { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) },
+          // THE ROW'S OWN BOX BESIDE THE GLYPH. A 16x16 checkbox inside a label row is one target
+          // whose box is the row, and measuring only the glyph records an exemption nobody can check.
+          // The admin pack added this line for the same reason; a reader should be able to see both.
+          row: (() => {
+            const lab = typeof el.closest === 'function' ? el.closest('label') : null;
+            if (!lab) return null;
+            const r = lab.getBoundingClientRect();
+            return { w: Math.round(r.width), h: Math.round(r.height) };
+          })(),
           inViewport,
           hitLanded: Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el))),
           height: Math.round(b.height),

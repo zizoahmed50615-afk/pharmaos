@@ -40,6 +40,11 @@ STATUS_CLOCK_KEY_UNAVAILABLE = "clock_key_unavailable"
 # recovery path without leaking secrets.
 DIAGNOSTIC_DEVICE_KEYSTORE = "device_keystore_unavailable"
 DIAGNOSTIC_LICENSE_EVALUATION = "license_evaluation_failed"
+#: No trust set is baked into this build, so no licence can exist on this device
+#: yet. That is the pre-activation state, not a failed evaluation: nothing about
+#: a retry can change it, and saying "temporarily unavailable" sends the operator
+#: to wait instead of to activate.
+DIAGNOSTIC_NO_VENDOR_KEY = "no_vendor_key"
 #: The keystore holds no clock key while a tamper flag is up: the screen has to say
 #: both, because the recovery is reachable only through the flag and the key is why
 #: the licence could not be re-verified.

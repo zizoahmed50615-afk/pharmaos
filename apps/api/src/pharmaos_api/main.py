@@ -329,6 +329,7 @@ async def _boot_license_evaluation() -> None:
     from pharmaos_api.config import ConfigError
     from pharmaos_api.db import get_session_factory
     from pharmaos_api.licensing import runtime
+    from pharmaos_api.licensing.errors import LicensingError
     from pharmaos_api.licensing.external_stores import default_providers
     from pharmaos_api.licensing.hwid import HwidCollectionError, compute_hwid
     from pharmaos_api.licensing.state import evaluate_license
@@ -371,6 +372,37 @@ async def _boot_license_evaluation() -> None:
 
     try:
         key_ring = vendor_key_ring()
+    except LicensingError as exc:
+        if exc.reason == "vendor_key_not_baked":
+            # NO TRUST SET IN THIS BUILD: no licence can be verified, and no retry
+            # will change that. This is the pre-activation state, so the device says
+            # "unlicensed, needs activation" and the installer is sent to the
+            # activation route - which the gate already allows in every state. The
+            # set of routes refused while unlicensed does not change here; only what
+            # the device says about itself does.
+            logger.warning("no vendor key in this build: device is unlicensed, not broken")
+            runtime.set_state(
+                runtime.LicenseRuntimeState(
+                    status=runtime.STATUS_UNLICENSED,
+                    hwid=machine_hwid,
+                    # The licence-status payload reports this field, and a device with
+                    # no trust set has nothing to activate with: it needs activation.
+                    needs_activation=True,
+                    diagnostic=runtime.DIAGNOSTIC_NO_VENDOR_KEY,
+                )
+            )
+            return
+        # A trust set that exists but cannot be loaded IS a broken device: keep the
+        # error state (503, retry) for it, because a support call can fix that.
+        logger.exception("boot license evaluation: the vendor key set could not be loaded")
+        runtime.set_state(
+            runtime.LicenseRuntimeState(
+                status=runtime.STATUS_ERROR,
+                hwid=machine_hwid,
+                diagnostic=runtime.DIAGNOSTIC_LICENSE_EVALUATION,
+            )
+        )
+        return
     except Exception:
         # vendor_key missing or broken -> error state (not tamper)
         runtime.set_state(

@@ -63,24 +63,33 @@ import { fileURLToPath } from 'node:url';
 const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
- * WHAT THIS REGISTER IS WORTH, MEASURED 2026-12-20: 100 gates, and no machine runs any of them.
+ * WHAT THIS REGISTER IS WORTH, RE-MEASURED 2026-12-20 on 87d012be: 97 gates in this array, and no machine
+ * runs any of them.
  *
- *   - 16 are named by a workflow step: lint, typecheck, test, check:i18n, check:labels, and the eleven real
- *     names in ci.yml's design-gates loop.
- *   - 84 are named by no workflow at all. They exist only in this array and in check:all, and no workflow
+ *   - 17 are named by a workflow step: lint, typecheck, test, check:i18n, check:labels, and the twelve names in
+ *     ci.yml's design-gates loop (design, colour, direction, states, format, numeral-system, money, tokens,
+ *     tables, fields, leading, contrast). This line said 16 and "eleven" until now, and it was wrong in the
+ *     direction that flatters: check:tokens had been dropped from the count because it went green, but it is
+ *     still a member of that loop and it still runs on every push.
+ *   - 80 are named by no workflow at all. They exist only in this array and in check:all, and no workflow
  *     invokes either. check:manifest - the gate that certifies THIS LIST against the scripts - is one of
- *     the 84, so the register has never been checked by a machine either.
- *   - 0 of the 100 has ever executed in CI. The repository had NO runner registered (GET /actions/runners
+ *     the 80, so the register has never been checked by a machine either.
+ *   - 0 of the 97 has ever executed in CI. The repository had NO runner registered (GET /actions/runners
  *     returned total_count 0), and every job asked for `windows-latest`, a hosted label a private repo
  *     without hosted runners cannot serve: each job died in about two seconds with zero steps. Format,
  *     lint, typecheck, build, i18n and the design gates have therefore never produced a verdict here.
- *   - 6 of the 16 wired ones are RED on this tree today (direction, format, numeral-system, money,
- *     leading, contrast), so a runner alone does not make the design-gates step green. check:tokens left
- *     this list when its last three unresolved tokens were closed: two were classes the vocabulary never
- *     had, and the third was a t() key the reader was taking for a class. check:states left it on
- *     2026-12-20, when its count-keyed ratchet was re-keyed to identities and re-measured on the cutover
- *     tree: it was one over a total it could not explain, and it is now a list that names a newcomer and
- *     subtracts a fix.
+ *   - 9 of the 17 wired ones are RED on this tree, measured by running each one on 87d012be: design, colour,
+ *     direction, states, format, numeral-system, money, leading, contrast. Three of those were not in this
+ *     sentence before. design fails on a file that declares raw values with no budget line; colour on 64
+ *     literals against a ratchet of 0; direction on 7 logical-direction hits against 0; money on 4 renders
+ *     against 0; leading on Arabic body text under 1.45; numeral-system on 8 findings against a pinned 0;
+ *     format on its own hits; contrast on its pairs. states is red because about/page.tsx GAINED a
+ *     missing-empty finding (now 1, ratchet 0) while the total held at 10 - a per-page rise under an
+ *     unchanged total, which is the one thing a count cannot see and this ratchet does. The five other wired
+ *     gates are green (tokens, tables, fields, typecheck, i18n). check:labels abstains with exit 78 when no
+ *     bundle has been built, which is its designed answer rather than a red; lint and npm test could not be
+ *     measured in the lane's sandbox (a missing eslint plugin, and a suite longer than the command window),
+ *     so they are counted as unmeasured here rather than assumed green.
  *
  * A gate in this array is a command, not an enforcement. Read those numbers before treating a green run as
  * coverage. When a runner exists and this list has run once, replace this block with that date.

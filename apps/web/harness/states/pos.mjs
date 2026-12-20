@@ -8,7 +8,7 @@ export const posStates = {
   'S-payable': {
     page: 'pos',
     route: '/pos',
-    cart: '1',
+    cart: 'payable1',
     open: '',
     error: '',
     drawer: 'open',

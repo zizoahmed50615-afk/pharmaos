@@ -2183,6 +2183,33 @@ if (params.get('cart') === 'payable') {
   });
 }
 
+// ONE clean line, for the frame that has to show the sale-ending control at rest: the payable
+// cart above is two lines, and a reach frame should not leave the reader wondering which line a
+// blocked control belonged to. Same shape, one line, stock well above the quantity.
+if (params.get('cart') === 'payable1') {
+  usePosCarts.setState({
+    carts: {
+      [DEFAULT_CART_KEY]: [
+        {
+          medicationId: 'm4',
+          name: 'باراسيتامول 500 مجم 20 قرص',
+          shelfLocation: 'A-3',
+          levels: lineLevels('12.00'),
+          packagingId: 'p1',
+          unitName: 'علبة',
+          unitPrice: '12.00',
+          qty: '1',
+          requiresPrescription: false,
+          controlled: false,
+          prescriptionItemId: null,
+          prescriptionRemainingHint: null,
+          expiryWarning: null,
+        },
+      ],
+    },
+  });
+}
+
 // S13 the stock transition: one line ordered ABOVE its stock, so the page is blocked
 // at first paint and a single decrement clears it. Every other cart state is either
 // blocked from the start with no way down (its short lines have no stock at all) or

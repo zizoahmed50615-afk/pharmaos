@@ -551,6 +551,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shortages.substitute_ingredient': 'المادة الفعّالة',
     'shortages.recorded_by': 'سجّله {who} · {when}',
     'shortages.customer_optional_hint': 'إن كان الطلب من عميل فاكتب اسمه ورقمه ليُتصل به عند وصول الصنف.',
+    'shortages.phone_required': 'اكتب رقم الهاتف ليُتصل بالعميل عند وصول الصنف.',
     'shortages.bulk_pharmacy_only': 'تسجيل الطلب وإنشاء أمر شراء لنواقص الصيدلية فقط.',
     'shortages.empty': 'لا نواقص مطابقة',
     'shortages.empty_title': 'لا توجد نواقص مسجّلة بعد',
@@ -626,7 +627,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shortages.notes': 'ملاحظات',
     'inventory.expiry_tab': 'قرب انتهاء الصلاحية',
     'shortages.customer_name': 'اسم العميل',
-    'shortages.customer_phone': 'هاتف العميل (اختياري)',
+    'shortages.customer_phone': 'هاتف العميل',
     // A MESSAGE MAY NOT NAME A CAUSE IT DOES NOT KNOW. This sentence used to end
     // «تأكد أن برنامج الصيدلية يعمل على هذا الجهاز» - true for a backend that is
     // not answering, false for every API error that came back with a status code,
@@ -4703,8 +4704,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shortages.empty_desc':
       'Shortages are recorded here when an item runs low on the shelf, or added by hand.',
     'shortages.customer_optional_hint':
-      'If the request came from a customer, write their name and number so they can be called when the item arrives.',
-    'shortages.bulk_pharmacy_only': 'Recording a request and raising a purchase order are for pharmacy shortages only.',
+      'If a customer asked for this, write their name and number so they can be called when it arrives.',
+    'shortages.phone_required':
+      'Enter the phone number so the customer can be called when the item arrives.',
+    'shortages.bulk_pharmacy_only': 'Mark ordered and create PO apply to pharmacy shortages only.',
     'shortages.asked_again': 'Asked again?',
     'shortages.auto_suppressed': 'Auto-ignored',
     'shortages.substitutes': 'Substitutes',
@@ -4792,7 +4795,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shortages.notes': 'Notes',
     'inventory.expiry_tab': 'Near expiry',
     'shortages.customer_name': 'Customer name',
-    'shortages.customer_phone': 'Customer phone (optional)',
+    'shortages.customer_phone': 'Customer phone',
     // The English mirror of the rule above: the default names a step every role can take. Settings is
     // behind a permission a cashier does not hold, so the sentence must not send them there.
     'errors.E-SYS-001':

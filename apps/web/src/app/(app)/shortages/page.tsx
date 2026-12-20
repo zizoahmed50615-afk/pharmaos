@@ -856,7 +856,7 @@ function LinkItemModal({
                 <li key={m.id}>
                   <button
                     type="button"
-                    className="block w-full px-3 py-2 text-start text-sm hover:bg-primary-50"
+                    className="block min-h-11 w-full border-s-2 border-s-transparent px-3 py-2 text-start text-sm hover:border-s-primary-600 hover:bg-primary-50 focus-visible:border-s-primary-600 focus-visible:outline-2 focus-visible:outline-primary-500"
                     disabled={mut.isPending}
                     onClick={() => {
                       lastPick.current = m.id;
@@ -951,7 +951,8 @@ function AddItemModal({
     onError: onErr,
   });
 
-  const canSubmit = picked !== null || freeName.length >= 2;
+  const needsPhone = customerName.trim() !== '' && customerPhone.trim() === '';
+  const canSubmit = (picked !== null || freeName.length >= 2) && !needsPhone;
 
   return (
     <Modal open onClose={onClose} title={t('shortages.add_title')}>
@@ -1021,7 +1022,7 @@ function AddItemModal({
                     <button
                       key={m.id}
                       type="button"
-                      className="block w-full px-3 py-2 text-start text-sm hover:bg-primary-50"
+                      className="block min-h-11 w-full border-s-2 border-s-transparent px-3 py-2 text-start text-sm hover:border-s-primary-600 hover:bg-primary-50 focus-visible:border-s-primary-600 focus-visible:outline-2 focus-visible:outline-primary-500"
                       onClick={() => {
                         setPicked(m);
                         setSearchOpen(false);
@@ -1067,11 +1068,21 @@ function AddItemModal({
           <Label>{t('shortages.customer_phone')}</Label>
           <Input
             aria-label={t('shortages.customer_phone')}
+            aria-required={customerName.trim() !== ''}
+            aria-invalid={needsPhone || undefined}
             value={customerPhone}
             onChange={(e) => setCustomerPhone(e.target.value)}
           />
+          {/* A NAME WITH NO NUMBER IS A CUSTOMER NOBODY CAN CALL - the state this screen exists to
+              prevent. The field is optional only while there is no name; once a name is typed the
+              number is what makes the callback possible, and the sentence is also the reason the
+              submit is disabled rather than a silent refusal. */}
+          {needsPhone && <p className="text-xs text-danger">{t('shortages.phone_required')}</p>}
         </div>
-        {source === 'manual' && (
+        {/* THE HINT'S WORK IS DONE THE MOMENT A NAME IS TYPED. It exists to explain why two callback
+            fields are on the staff-noticed path at all; once the refusal is showing, the product is
+            already saying the same thing in red, and two sentences about one requirement read as noise. */}
+        {source === 'manual' && !needsPhone && (
           <p className="text-xs text-ink-faint">{t('shortages.customer_optional_hint')}</p>
         )}
         <div className="space-y-1">

@@ -261,4 +261,36 @@ export const shortagesStates = {
       return { ok: bar && reason && disabled === 1, bar, reason, disabled };
     })()`,
   },
+
+  // A NAME WITH NO NUMBER, PHOTOGRAPHED. The refusal sentence, the aria-required transition and the
+  // aria-invalid state are code nobody can see in a resting frame: every SHadd frame is the form
+  // freshly opened, where the phone is not yet required because no name is typed. This state types the
+  // name and leaves the number empty.
+  SHaddPhone: {
+    page: 'shortages',
+    clicks: 'text=إضافة صنف;type=input[aria-label="اسم العميل"]::منى عبد الرحمن',
+    assert: `(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) return { ok: false, dialog: false };
+      const text = dialog.innerText;
+      const sentence = text.includes('اكتب رقم الهاتف');
+      const hint = text.includes('إن كان الطلب من عميل');
+      const name = dialog.querySelector('input[aria-label="اسم العميل"]');
+      const phone = dialog.querySelector('input[aria-label="هاتف العميل"]');
+      const submit = Array.from(dialog.querySelectorAll('button')).find(
+        (b) => (b.textContent || '').trim() === 'إضافة صنف',
+      );
+      return {
+        ok: sentence && !hint && !!name && name.value.length > 0 && !!phone && phone.value === '' &&
+          phone.getAttribute('aria-required') === 'true' &&
+          phone.getAttribute('aria-invalid') === 'true' && !!submit && submit.disabled,
+        sentence,
+        hintSuppressed: !hint,
+        nameTyped: !!name && name.value.length > 0,
+        required: phone ? phone.getAttribute('aria-required') : null,
+        invalid: phone ? phone.getAttribute('aria-invalid') : null,
+        submitDisabled: submit ? submit.disabled : null,
+      };
+    })()`,
+  },
 };

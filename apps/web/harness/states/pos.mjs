@@ -101,8 +101,7 @@ export const posStates = {
       // BOTH SIDES IN ONE MEASURED BLOCK: what the fixture answered, and what the row drew. A row with
       // no shelf is either the product dropping a field it was given or the answer never carrying it,
       // and a frame cannot tell those apart.
-      const answered = (window as unknown as { __posSearchAnswered?: Record<string, unknown>[] })
-        .__posSearchAnswered;
+      const answered = window.__posSearchAnswered;
       const firstAnswered = answered?.[0] ?? null;
       return {
         ok: Boolean(results && first) && text.includes('A1'),

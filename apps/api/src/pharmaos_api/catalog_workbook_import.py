@@ -55,6 +55,11 @@ AUDIT_SHEET = "QA_Audit"
 #: evidence of who holds the product, and a placeholder manufacturer means nobody.
 QUARANTINE_REASON = "no_licence_holder"
 
+#: The QA_Audit sheet marks a row the source itself says is wrong. The marker is
+#: the workbook's, not a convention this module invented.
+SOURCE_ERROR_MARKER = "YES"
+SOURCE_ERROR_REASON = "has_source_error"
+
 #: Markers a spreadsheet uses to say "there is nothing in this cell".
 _PLACEHOLDERS = {marker.casefold() for marker in ABSENT_MARKERS}
 
@@ -185,11 +190,25 @@ def _sheet_records(sheet: Any) -> list[dict[str, Any]]:
 def quarantine_reason(row: dict[str, Any]) -> str | None:
     """Why this row cannot enter the active catalog, or None if it can.
 
-    Only one thing is checkable from this workbook: whether anybody can be named as
-    the licence holder. A missing or placeholder manufacturer means nobody can, so
-    no Egyptian registration can be claimed for it. Anything stronger needs the EDA
-    registry feed, which this slice does not have.
+    Two things are checkable from this workbook, and both are the file's own
+    statements rather than the pipeline's judgement:
+
+      1. whether anybody can be named as the licence holder. A missing or
+         placeholder manufacturer means nobody can, so no Egyptian registration
+         can be claimed for it. Anything stronger needs the EDA registry feed,
+         which this slice does not have.
+      2. whether the pharmacy's own QA_Audit sheet marks the row as having a
+         source error (`has_source_error = YES`). Importing a row the source
+         itself says is wrong is not a judgement call, it is a decision to know
+         better than the file; the row is held with its payload and the reason,
+         and released when the source is corrected.
+
+    A row that is both is recorded as has_source_error: the source's own
+    statement is the more specific one, and the licence-holder gap is still
+    visible in the row's payload.
     """
+    if _cell(row.get("has_source_error")) == SOURCE_ERROR_MARKER:
+        return SOURCE_ERROR_REASON
     if _cell(row.get("manufacturer")) is None:
         return QUARANTINE_REASON
     return None

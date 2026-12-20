@@ -2597,12 +2597,13 @@ if (posOpen === 'discount-approval') {
     // THE TENDER NEEDS AN AMOUNT BEFORE IT WILL SEND. The submit is disabled while the cash amount is
     // empty, so a driver that clicks it without filling the field records "no approval" about a sale
     // that was never attempted. The dialog's own total is on screen; the field gets exactly that.
-    const amountField = tender.querySelector('input[inputmode="decimal"], input[inputmode="numeric"]') as
-      | HTMLInputElement
-      | null;
-    const totalText = (tender.textContent || '').match(/الإجمالي[^0-9]*([0-9][0-9.,]*)/);
-    if (amountField && totalText) {
-      setValue(amountField, totalText[1].replace(/,/g, ''));
+    // THE FILL-EXACT CONTROL, NOT A TYPED AMOUNT. A driver-set value does not fire the field's own change
+    // handler, so the submit stays disabled and the state photographs a dialog nobody can send. The dialog
+    // carries a control that fills the amount exactly - it is the one a cashier presses when the customer
+    // hands over the total - and pressing it goes through the same path a person does.
+    const exact = tender.querySelector('[data-pos-pay-exact]') as HTMLButtonElement | null;
+    if (exact) {
+      exact.click();
       await new Promise((r) => setTimeout(r, 250));
     }
     const submit = [...(tender.querySelectorAll('button') ?? [])].find(

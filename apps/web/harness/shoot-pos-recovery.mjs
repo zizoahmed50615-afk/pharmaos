@@ -1,7 +1,7 @@
 // Run each frame separately: one assertion or pack failure must not stop the rest.
 // Usage: node harness/shoot-pos-recovery.mjs /path/to/new/pack [public-state ...]
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATES } from './states.mjs';
@@ -61,10 +61,39 @@ const build = run({ HARNESS_BUILD_ONLY: '1' });
 writeFileSync(join(logs, 'build.log'), `${build.stdout ?? ''}${build.stderr ?? ''}`);
 if (build.status !== 0) throw new Error('Bundle build failed; see logs/build.log');
 
+// THE GATES TRAVEL WITH THE PACK. A claim about `tsc` or `i18n` in a README cannot be re-checked from a
+// message, so each gate's own output is written into the pack before a frame is shot - and a gate that fails
+// writes its failure rather than being skipped.
+{
+  const gates = join(dir, 'gates');
+  mkdirSync(gates, { recursive: true });
+  const app = fileURLToPath(new URL('..', import.meta.url));
+  const runs = [
+    ['tsc.txt', join(app, 'node_modules/.bin/tsc'), ['--noEmit'], app],
+    ['states.txt', 'npm', ['run', '--silent', 'check:states-queue'], app],
+    ['i18n.txt', 'npm', ['run', '--silent', 'check:i18n'], app],
+    ['harness-parses.txt', 'npm', ['run', '--silent', 'check:harness-parses'], app],
+  ];
+  for (const [file, command, args, cwd] of runs) {
+    const out = spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    writeFileSync(
+      join(gates, file),
+      `${out.stdout ?? ''}${out.stderr ?? ''}\nexit ${out.status}\n`,
+    );
+  }
+}
+
 const manifest = {
   source:
     'Self-contained HTML capture of the real POS route with fixture endpoints; not an installed product or live API.',
   frames: [],
+  // THE KEYS EACH STATE EXISTS TO MEASURE. A null or absent one is a finding rather than a gap, which is
+  // what stops a frame whose own measurement came back empty from reading as a measured zero.
+  state_fields: {
+    rx: ['hitAreas', 'payButton', 'targets'],
+    'search-branch-a': ['hitAreas', 'targets'],
+    'search-branch-b': ['hitAreas', 'targets'],
+  },
   coverageGaps: [
     {
       state: 'invalid-qty',
@@ -139,6 +168,15 @@ for (const name of selected.length ? selected : Object.keys(keys)) {
         issue: error || 'no sidecar written',
         log: `logs/${log}`,
       });
+    }
+    // THE VERIFIER LOOKS FOR `<frame>.json` BESIDE THE PNG. The harness writes `<frame>.pack.json`, so a
+    // pack of perfect sidecars read as "0 sidecar(s) checked" - the artefact was there and the reader could
+    // not see it. The alias is written rather than the original renamed, because the harness's own name is
+    // what its other tools read.
+    for (const report of readdirSync(packDir).filter((f) => f.endsWith('.pack.json'))) {
+      const png = join(dir, report.replace(/\.pack\.json$/, '.png'));
+      if (!existsSync(png)) continue;
+      copyFileSync(join(packDir, report), join(dir, report.replace(/\.pack\.json$/, '.json')));
     }
     writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     console.log(name, theme, shot.status === 0 ? 'ok' : 'render-failed');

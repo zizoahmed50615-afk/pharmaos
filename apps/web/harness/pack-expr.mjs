@@ -313,8 +313,8 @@ export const PACK_EXPR = `(() => {
     url: location.href,
     capturedAt: new Date().toISOString(),
     // THE ARM'S NAME, BECAUSE TWO FRAMES OF THE SAME STATE AT TWO WIDTHS ARE ONLY DISTINGUISHABLE BY IT.
-    // pack-schema.mjs requires `name`, `width` and `height`; a reader that rebuilds a path from state and
-    // arm finds nothing if the arm is not in the record.
+    // pack-schema.mjs requires name, width and height; a reader that rebuilds a path from state and arm
+    // finds nothing if the arm is not in the record.
     viewport: {
       name: window.__harnessArm ?? null,
       width: window.innerWidth,

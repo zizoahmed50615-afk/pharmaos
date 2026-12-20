@@ -180,7 +180,10 @@ for (const arm of REQUIRED_ARMS) {
 }
 const seen = new Map();
 for (const f of frames) {
-  const key = `${f.state}|${f.viewport?.width}x${f.viewport?.height}|${f.theme}`;
+  // THE ARM IS PART OF THE CELL, NOT ONLY ITS PIXEL SIZE. Two arms can share a viewport - a 1440 screen
+  // with a mouse and the same screen with a touchscreen are the same 1440x1000 and two different devices -
+  // and a key of size+theme called them one cell and refused the pack that carries both.
+  const key = `${f.state}|${f.viewport?.name ?? `${f.viewport?.width}x${f.viewport?.height}`}|${f.theme}`;
   if (seen.has(key)) fail('two frames claim the same cell', `${key}: ${seen.get(key)} and ${f.frame}`);
   seen.set(key, f.frame);
 }

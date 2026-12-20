@@ -3993,7 +3993,12 @@ if (params.get('open') === 'import') {
 // first frame of the login arm showed a bell with unread items on a screen nobody has logged into. That is a
 // fixture artefact, not a product defect - and it was the only picture of the first screen a pharmacy sees, so
 // it would have misled the next reader. A page that declares itself shell-free is rendered bare.
-const SHELL_FREE = new Set(['login']);
+// THE LICENCE RECOVERY SCREEN IS THE SECOND: the (app) layout RETURNS <LicenseRequiredScreen/> before it
+// renders any navigation - the licence gate sits above the shell - so the real screen a customer meets when the
+// till will not open has no menu and no bell. The harness mounted its three states inside AppLayout, so all
+// three frames showed chrome the screen does not have, on the one screen that exists for a customer's worst
+// moment. Two pages, one cause: the harness mounted every page the same way.
+const SHELL_FREE = new Set(['login', 'license']);
 createRoot(document.getElementById('root') as HTMLElement).render(
   <QueryClientProvider client={client}>
     {SHELL_FREE.has(REQUESTED_PAGE) ? (

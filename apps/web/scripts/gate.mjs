@@ -280,6 +280,13 @@ const GATES = [
   // a contrast finding compared 4.496 < 4.5 and printed "4.5:1" - the finding's own line said it passed. The
   // fix is one rounding at the declaration; this walks 79 gate files for the shape. Measured before wiring: 0
   // findings here, 4 at 828b9050; --plant proves it both ways (raw-vs-rounded caught, rounded-once cleared).
+  // A ROUTE NO HARNESS PAGE RENDERS IS A SCREEN NOBODY HAS LOOKED AT. The target-size run printed its own NOT
+  // COVERED block naming nine routes and counted them as nothing rather than as missing, because the
+  // population of "the product" was whatever the harness happened to render. This reads the SAME map
+  // (harness/target-size-pages.json) without a bundle or a Chrome, so the question costs a second instead of a
+  // sweep. Measured before wiring: 36 routes, 26 measured, 10 declared unreachable with their reasons, 0
+  // missing; --self-test proves 4 arms including the malformed entry.
+  'check:route-coverage',
   'check:printed-equals-compared',
   'check:jsx-comment-text',
   'check:hidden-facts',

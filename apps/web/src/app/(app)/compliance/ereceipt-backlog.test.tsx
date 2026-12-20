@@ -60,10 +60,26 @@ describe('the pre-enrolment backlog record', () => {
     });
     const html = render();
     expect(html).toContain('2026-12-05');
-    expect(html).toContain('INV-1');
-    expect(html).toContain('INV-2');
     // A record, not a red: the wording says no document was owed before enrolment.
     expect(html).toContain('قبل التسجيل');
+    // THE DATE CANNOT BREAK: its own ltr, nowrap span, because at 390 it used to split into
+    // «منذ 2026-» / «12-16» inside the interpolated sentence.
+    expect(html).toMatch(/dir="ltr"[^>]*whitespace-nowrap[^>]*>2026-12-05/);
+  });
+
+  it('opens with a real control that has a 44px box, not a summary', () => {
+    // A <summary> is 19px tall and no control walk measures it, which is how it stayed 19px.
+    queryResults.missing = report({
+      count: 1,
+      since: '2026-12-05',
+      invoices: [{ invoice_number: 'INV-1', created_at: '2026-12-05T10:00:00Z', total: '50.00' }],
+      list_truncated: false,
+    });
+    const html = render();
+    expect(html).not.toContain('<summary');
+    expect(html).toMatch(/<button[^>]*data-ereceipt-backlog-toggle/);
+    expect(html).toMatch(/<button[^>]*min-h-11/);
+    expect(html).toContain('aria-expanded="false"');
   });
 
   it('renders nothing when there is no backlog', () => {

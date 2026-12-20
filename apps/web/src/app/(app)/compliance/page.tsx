@@ -178,42 +178,65 @@ export function EreceiptBacklog({ branchId }: { branchId: string }) {
     staleTime: 30_000,
     enabled: !!branchId,
   });
+  const [open, setOpen] = useState(false);
   const backlog = backlogQuery.data?.unenrolled_backlog;
   if (!backlog || backlog.count === 0) return null;
   return (
     <Card data-ereceipt-backlog="">
       <CardContent className="space-y-2 p-4 text-sm">
-        <p>
-          {t('compliance.ereceipt_backlog_count', {
-            count: String(backlog.count),
-            date: backlog.since ?? '',
-          })}
+        {/* THE DATE CANNOT BREAK. It used to sit inside one interpolated sentence, and at 390 the
+            arm broke it across two lines («منذ 2026-» / «12-16»): five client rects over two line
+            tops. Its own `dir="ltr"` span with nowrap keeps it whole at every width. */}
+        <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+          <span>{t('compliance.ereceipt_backlog_count', { count: String(backlog.count) })}</span>
+          {backlog.since && (
+            <>
+              <span>{t('compliance.ereceipt_backlog_since')}</span>
+              <span dir="ltr" className="numeric inline-block whitespace-nowrap">
+                {backlog.since}
+              </span>
+            </>
+          )}
         </p>
         <p className="text-xs text-ink-muted">{t('compliance.ereceipt_backlog_note')}</p>
-        <details>
-          <summary className="cursor-pointer text-xs underline">
-            {t('compliance.ereceipt_backlog_open')}
-          </summary>
-          <ul className="mt-2 space-y-1 text-xs">
-            {backlog.invoices.map((row) => (
-              <li key={row.invoice_number} className="flex justify-between gap-2">
-                <span dir="ltr">{row.invoice_number}</span>
-                <span className="numeric" dir="ltr">
-                  {row.created_at.slice(0, 10)}
-                </span>
-                <span className="numeric">{row.total}</span>
-              </li>
-            ))}
-          </ul>
-          {backlog.list_truncated && (
-            <p className="mt-1 text-xs text-ink-muted">
-              {t('compliance.ereceipt_backlog_truncated', {
-                shown: String(backlog.invoices.length),
-                count: String(backlog.count),
-              })}
-            </p>
-          )}
-        </details>
+        {/* A REAL CONTROL, NOT A <summary>. A <summary> is 19px tall and no control walk sees it,
+            which is how it stayed 19px: invisible to the instrument that measures target sizes.
+            This is a button with a 44px box and aria-expanded, so it is measured and reachable. */}
+        <button
+          type="button"
+          data-ereceipt-backlog-toggle=""
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+          className="flex min-h-11 w-full items-center justify-between gap-2 text-start text-xs underline"
+        >
+          <span>{t('compliance.ereceipt_backlog_open')}</span>
+          <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+        </button>
+        {open && (
+          <div data-ereceipt-backlog-list="">
+            <ul className="space-y-1 text-xs">
+              {backlog.invoices.map((row) => (
+                <li key={row.invoice_number} className="flex justify-between gap-2">
+                  <span dir="ltr" className="inline-block whitespace-nowrap">
+                    {row.invoice_number}
+                  </span>
+                  <span className="numeric inline-block whitespace-nowrap" dir="ltr">
+                    {row.created_at.slice(0, 10)}
+                  </span>
+                  <span className="numeric inline-block whitespace-nowrap">{row.total}</span>
+                </li>
+              ))}
+            </ul>
+            {backlog.list_truncated && (
+              <p className="mt-1 text-xs text-ink-muted">
+                {t('compliance.ereceipt_backlog_truncated', {
+                  shown: String(backlog.invoices.length),
+                  count: String(backlog.count),
+                })}
+              </p>
+            )}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

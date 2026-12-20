@@ -4144,10 +4144,14 @@ if (params.get('open') === 'palette') {
         const s = scroller.getBoundingClientRect();
         const clearOfFrozen = c.left >= s.left + 210 && c.right <= s.right;
         if (clearOfFrozen) break;
-        const more = document.querySelector<HTMLButtonElement>('[aria-label="أعمدة أخرى"]');
-        if (!more) break;
-        more.click();
-        await new Promise((resolve) => setTimeout(resolve, 420));
+        // A SMOOTH SCROLL IS PULLED BACK BY THE SNAP, so the walk sets the offset outright and lets the
+        // browser settle on the nearest column boundary - the same resting place a person reaches with the
+        // control, without depending on an animation finishing inside a driver wait.
+        const rtl = getComputedStyle(scroller).direction === 'rtl';
+        const stepPx = Math.round(scroller.clientWidth * 0.8);
+        const next = Math.abs(scroller.scrollLeft) + stepPx;
+        scroller.scrollLeft = rtl ? -next : next;
+        await new Promise((resolve) => setTimeout(resolve, 260));
       }
       priceCell.focus();
       await new Promise((resolve) => setTimeout(resolve, 160));

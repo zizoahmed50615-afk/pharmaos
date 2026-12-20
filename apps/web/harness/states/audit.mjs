@@ -332,4 +332,52 @@ export const auditStates = {
       };
     })()`,
   },
+
+  // THE READ THAT FAILED. The one state the pack could not speak to, and the one the shared primitive
+  // changed under: its four `//` lines were JSX children and every failed list in the product printed
+  // them above the retry, and its sentence carried no live region. So this frame has to prove three
+  // things at once - the failure is SAID, the retry is offered, and neither the empty sentence nor the
+  // comment lines are on screen. A failed read that says «لا توجد قيود في هذه الفترة» is the worst lie
+  // this screen can tell: the reader concludes the pharmacy has no history in the window.
+  A11failed: {
+    page: 'audit',
+    error: '/api/v1/audit/log',
+    assert: `(() => {
+      const text = document.body.innerText || '';
+      const said = text.includes('تعذّر قراءة السجل');
+      const retry = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').includes('حاول تاني'));
+      const emptyLie = text.includes('لا توجد قيود في هذه الفترة') || text.includes('مفيش قيد مطابق');
+      const rows = document.querySelectorAll('[data-audit-row]').length;
+      // THE SENTENCE IS THE LIVE REGION, not the panel: role=alert on the wrapper would announce the
+      // retry control's label too, which is a different fact.
+      const alert = document.querySelector('[role="alert"]');
+      const alertText = alert ? (alert.textContent || '').trim() : '';
+      // THE PRIMITIVE'S COMMENT LINES ARE NOT COPY. They were written as slash-slash in a children
+      // position, so JSX read them as literal text. A frame carrying them is a frame of the old primitive.
+      const leakedComment = /FLOOR FOLLOWS THE FINGER|max-sm:h-11|C2-2|C2-4/.test(text);
+      // WHERE THE PANEL SITS IS PART OF THE FIX, so it is asserted and not left to the eye. The
+      // failure used to be the LAST block on the page, after the filters, the totals and the chain
+      // card: at 390 the sentence began around y745 and the retry's box crossed the bottom edge
+      // (y807..851 in an 844 viewport). Now it is drawn under the title, above the chain card, and
+      // the retry is wholly inside the viewport at rest. A run that puts it back fails here.
+      const panel = document.querySelector('[data-audit-failed]');
+      const chainBtn = document.querySelector('[data-audit-chain-check]');
+      const panelBox = panel ? panel.getBoundingClientRect() : null;
+      const chainBox = chainBtn ? chainBtn.getBoundingClientRect() : null;
+      const aboveChain = !!(panelBox && chainBox) && panelBox.top < chainBox.top;
+      const retryEl = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').includes('حاول تاني'));
+      const retryBox = retryEl ? retryEl.getBoundingClientRect() : null;
+      const retryOnScreen = !!retryBox && retryBox.top >= 0 && retryBox.bottom <= window.innerHeight;
+      return {
+        ok: said && retry && !emptyLie && rows === 0 && !!alert
+          && alertText.includes('تعذّر قراءة السجل') && !leakedComment
+          && !!panel && aboveChain && retryOnScreen,
+        said, retry, emptyLie, rows, alert: !!alert, alertText, leakedComment,
+        panel: !!panel, aboveChain, retryOnScreen,
+        panelTop: panelBox ? Math.round(panelBox.top) : null,
+        retryBottom: retryBox ? Math.round(retryBox.bottom) : null,
+      };
+    })()`,
+  },
+
 };

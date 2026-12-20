@@ -178,6 +178,12 @@ export default function AuditLogPage() {
   const rows = pages.flatMap((p) => p.rows);
   const total = first?.total ?? 0;
   const summary = first?.summary;
+  // Composed once, above the branch that draws it: inside the non-failed branch TypeScript
+  // narrows isError to false and the error object to never, so a second copy of this
+  // expression would not compile - and two copies of one sentence is a defect of its own.
+  const logErrorText = `${t('audit.error')}${
+    logQuery.error ? ` — ${formatApiErrorMessage(logQuery.error)}` : ''
+  }`;
   const actors = actorsQuery.data ?? [];
   // TWO EMPTIES, NOT ONE. "Nothing happened in this period" and "nothing matches what
   // you asked for" are different sentences, and one message for both tells a reader the
@@ -325,6 +331,34 @@ export default function AuditLogPage() {
           </div>
         }
       />
+
+      {/* THE FAILURE IS ANNOUNCED WHERE THE READER IS LOOKING. This panel used to be the LAST
+          block on the page - after the filters, the totals and the chain card - so at 390 the
+          sentence began around y745 and the retry's box crossed the bottom edge (measured:
+          y807..851 in an 844 viewport), and the first screen a pharmacist got said nothing about
+          the failure. The shared primitive announces the sentence and centres it in the space it
+          is given; the space it was given was the end of the page. It goes under the title now,
+          and the filters and the chain card stay below it, because they still work while the list
+          cannot be read. */}
+      {logQuery.isError ? (
+        <div data-audit-failed="">
+          <Card>
+            <CardContent>
+              <QueryState
+                isLoading={false}
+                isError
+                isEmpty={false}
+                onRetry={() => void logQuery.refetch()}
+                errorText={logErrorText}
+                retryLabel={t('audit.retry')}
+                emptyText={t('audit.empty_title')}
+              >
+                {null}
+              </QueryState>
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
 
       {/* The filter row. Every control here changes what the list holds, and the
           list says which window it is showing, so a reader never has to guess
@@ -633,7 +667,7 @@ export default function AuditLogPage() {
               })()
             ) : null}
             {integrity.isError ? (
-              <p role="alert" className="mt-1 text-xs text-danger">
+              <p className="mt-1 text-xs text-danger">
                 {t('audit.chain_check_failed')}
                 {formatApiErrorMessage(integrity.error) ? ` — ${formatApiErrorMessage(integrity.error)}` : ''}
               </p>
@@ -650,14 +684,16 @@ export default function AuditLogPage() {
         </CardContent>
       </Card>
 
+      {/* ONE PANEL, NOT TWO. When the read fails the panel above already says so, and the grid
+          card is not drawn at all: an empty grid under a failure sentence is a second, quieter
+          claim about the same fact. */}
+      {logQuery.isError ? null : (
       <QueryState
         isLoading={logQuery.isLoading}
         isError={logQuery.isError}
         onRetry={() => void logQuery.refetch()}
         isEmpty={!logQuery.isLoading && !logQuery.isError && rows.length === 0}
-        errorText={`${t('audit.error')}${
-          logQuery.error ? ` — ${formatApiErrorMessage(logQuery.error)}` : ''
-        }`}
+        errorText={logErrorText}
         retryLabel={t('audit.retry')}
         emptyText={filtersActive ? t('audit.empty_filtered') : t('audit.empty_title')}
         emptyDescription={
@@ -747,6 +783,7 @@ export default function AuditLogPage() {
           </CardContent>
         </Card>
       </QueryState>
+      )}
     </div>
   );
 }
@@ -820,7 +857,7 @@ function SortHeader({
         data-audit-sort={column}
         onClick={() => onSort(column)}
         aria-label={`${label} — ${active && sort.dir === 'asc' ? t('audit.sort_desc') : t('audit.sort_asc')}`}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-[var(--radius-sm)] px-2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        className="inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-sm)] px-1 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
       >
         <span>{label}</span>
         <span aria-hidden className={`text-2xs ${active ? 'text-primary-600' : 'opacity-40'}`}>
@@ -990,7 +1027,7 @@ function AuditGridRow({ row, broken }: { row: AuditRow; broken: boolean }) {
                 event.stopPropagation();
                 setOpen((v) => !v);
               }}
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--radius-sm)] px-2 text-primary-600 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              className="shrink-0 whitespace-nowrap text-primary-600 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             >
               {open ? t('audit.row_hide') : t('audit.row_show')}
             </button>

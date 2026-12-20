@@ -283,6 +283,12 @@ export const PACK_EXPR = `(() => {
       if (matchMedia('(pointer: fine)').matches) return 'fine';
       return 'no-pointer';
     })(),
+    // TWO FIELDS, NOT ONE, BECAUSE ONE CANNOT DESCRIBE THE DEVICE THIS PRODUCT IS SOLD TO. pointerRule names
+    // the PRIMARY pointer; a pharmacy till with a mouse and a touchscreen is fine by that field and still has a
+    // finger on the glass. anyCoarse is the fact the floor rule turns on - the compact size applies only when
+    // nothing coarse is attached - and a frame that records neither is a frame whose floor nobody can check.
+    pointerFine: matchMedia('(pointer: fine)').matches,
+    anyCoarse: matchMedia('(any-pointer: coarse)').matches,
     targets: (() => {
       const SEL = 'button, a[href], input, select, textarea, [role="button"], [role="menuitem"], [role="option"], [tabindex]';
       const out = [];

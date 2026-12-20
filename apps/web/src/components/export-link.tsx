@@ -35,7 +35,7 @@ export function ExportLink({
         // reports export at 90x40 on a 1440px viewport with a coarse pointer - the size the class was supposed
         // to prevent, in the configuration it never considered. `pointer-fine` says what the rule meant: the
         // minimum drops when the thing pressing is a mouse.
-        'text-sm font-medium text-primary-600 hover:bg-primary-50 pointer-fine:min-h-0 ' +
+        'text-sm font-medium text-primary-600 hover:bg-primary-50 precise:min-h-0 ' +
         (className ?? '')
       }
     >

@@ -3159,7 +3159,7 @@ function InventoryRowActions({
         <Button
           size="sm"
           variant="outline"
-          className="min-h-11 pointer-fine:min-h-9"
+          className="min-h-11 precise:min-h-9"
           onClick={onSettings}
         >
           {t('inventory.stock_settings')}
@@ -3169,7 +3169,7 @@ function InventoryRowActions({
         <Button
           size="sm"
           variant="ghost"
-          className="min-h-11 pointer-fine:min-h-9"
+          className="min-h-11 precise:min-h-9"
           onClick={() => void onAddShortage()}
         >
           {t('shortages.add_to_list')}
@@ -3178,7 +3178,7 @@ function InventoryRowActions({
       <Button
         size="sm"
         variant="ghost"
-        className="min-h-11 pointer-fine:min-h-9"
+        className="min-h-11 precise:min-h-9"
         onClick={onBatches}
       >
         {t('inventory.view_batches')}

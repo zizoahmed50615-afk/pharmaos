@@ -5,6 +5,20 @@
 @source '../../../../packages/ui';
 
 /*
+ * `precise` - A POINTER WITH NO FINGER ANYWHERE. `pointer: fine` describes the PRIMARY pointing device, so a
+ * pharmacy till with a mouse, a barcode scanner and a touchscreen matches `(pointer: fine)` and
+ * `(any-pointer: coarse)` at the same time: the primary is the mouse and the screen is still a finger target.
+ * A rule written as `pointer-fine:` therefore hands that till a 36px row, on exactly the device PharmaOS is
+ * sold to. The conjunction is the condition - the compact size applies only when NOTHING coarse is attached -
+ * and it is named here once so no site has to spell a media query and no reader has to guess what it means.
+ */
+@custom-variant precise {
+  @media (pointer: fine) and (not (any-pointer: coarse)) {
+    @slot;
+  }
+}
+
+/*
  * PharmaOS Design System — fixed decisions from CLAUDE.md
  * (Pharmacy Professional Theme). RTL-first; numbers always tabular.
  */

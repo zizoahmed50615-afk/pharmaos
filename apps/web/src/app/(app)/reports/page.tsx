@@ -427,7 +427,7 @@ function SalesTab({ branchId, canExport }: { branchId: string; canExport: boolea
               aria-label={t('reports.date_from')}
               value={dateFrom}
               onValueChange={setDateFrom}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           <div className="space-y-1.5">
@@ -436,7 +436,7 @@ function SalesTab({ branchId, canExport }: { branchId: string; canExport: boolea
               aria-label={t('reports.date_to')}
               value={dateTo}
               onValueChange={setDateTo}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           {!canReadRange && (
@@ -448,7 +448,7 @@ function SalesTab({ branchId, canExport }: { branchId: string; canExport: boolea
             <Label className="text-xs">{t('reports.granularity')}</Label>
             <Select
               aria-label={t('reports.granularity')}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
               value={granularity}
               onChange={(e) => setGranularity(e.target.value as typeof granularity)}
             >
@@ -813,7 +813,7 @@ function ProfitTab({ branchId, canExport }: { branchId: string; canExport: boole
               aria-label={t('reports.date_from')}
               value={dateFrom}
               onValueChange={setDateFrom}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           <div className="space-y-1.5">
@@ -822,7 +822,7 @@ function ProfitTab({ branchId, canExport }: { branchId: string; canExport: boole
               aria-label={t('reports.date_to')}
               value={dateTo}
               onValueChange={setDateTo}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           {dateFrom > dateTo && (
@@ -834,7 +834,7 @@ function ProfitTab({ branchId, canExport }: { branchId: string; canExport: boole
             <Label className="text-xs">{t('reports.granularity')}</Label>
             <Select
               aria-label={t('reports.granularity')}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
               value={granularity}
               onChange={(e) => setGranularity(e.target.value as typeof granularity)}
             >
@@ -1110,7 +1110,7 @@ function SuppliersTab({ branchId, canExport }: { branchId: string; canExport: bo
               aria-label={t('reports.date_from')}
               value={dateFrom}
               onValueChange={setDateFrom}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           <div className="space-y-1.5">
@@ -1119,7 +1119,7 @@ function SuppliersTab({ branchId, canExport }: { branchId: string; canExport: bo
               aria-label={t('reports.date_to')}
               value={dateTo}
               onValueChange={setDateTo}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           {dateFrom > dateTo && (
@@ -1306,7 +1306,7 @@ function CustomersTab({ branchId, canExport }: { branchId: string; canExport: bo
               aria-label={t('reports.date_from')}
               value={dateFrom}
               onValueChange={setDateFrom}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           <div className="space-y-1.5">
@@ -1315,7 +1315,7 @@ function CustomersTab({ branchId, canExport }: { branchId: string; canExport: bo
               aria-label={t('reports.date_to')}
               value={dateTo}
               onValueChange={setDateTo}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           {dateFrom > dateTo && (
@@ -1726,7 +1726,7 @@ function MovementSubTab({ branchId }: { branchId: string }) {
               aria-label={t('reports.date_from')}
               value={dateFrom}
               onValueChange={setDateFrom}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           <div className="space-y-1.5">
@@ -1735,7 +1735,7 @@ function MovementSubTab({ branchId }: { branchId: string }) {
               aria-label={t('reports.date_to')}
               value={dateTo}
               onValueChange={setDateTo}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           {dateFrom > dateTo && (
@@ -1843,7 +1843,7 @@ function ExpiryWasteSubTab({
               aria-label={t('reports.date_from')}
               value={dateFrom}
               onValueChange={setDateFrom}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           <div className="space-y-1.5">
@@ -1852,7 +1852,7 @@ function ExpiryWasteSubTab({
               aria-label={t('reports.date_to')}
               value={dateTo}
               onValueChange={setDateTo}
-              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm pointer-fine:h-9"
+              className="h-11 px-2 text-xs min-[400px]:px-3 min-[400px]:text-sm precise:h-9"
             />
           </div>
           {dateFrom > dateTo && (

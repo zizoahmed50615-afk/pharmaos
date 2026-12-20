@@ -73,7 +73,7 @@ export const auditStates = {
     // chose, so the state drives the two date fields to the past week the fixture answers for.
     // Typed, not planted: a state that leaves the fields at today's default week while the
     // fixture answers for November shoots a sentence about a window nobody selected.
-    clicks: 'type=#audit-from::2026-11-01;type=#audit-to::2026-11-07',
+    clicks: 'type=#audit-from::01/11/2026;type=#audit-to::07/11/2026',
     assert: `(() => {
       const text = document.body.innerText;
       const empty = document.querySelector('[data-empty-state]');

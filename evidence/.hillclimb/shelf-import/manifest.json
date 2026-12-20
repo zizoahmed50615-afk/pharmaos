@@ -1,0 +1,44 @@
+{
+  "screen": "inventory / shelf import",
+  "product": "PharmaOS",
+  "build": "production build, hasHmr false, served with next start on :3100",
+  "version": "v0 (baseline)",
+  "language": "ar",
+  "theme": "light",
+  "viewport": { "1440": "1440x1000", "390": "390x844" },
+  "data": "101-row sheet: 1 resolvable row, 100 refused (unknown_medication, invalid_shelf)",
+  "images": [
+    {
+      "file": "shots/v0/preview-1440.png",
+      "state": "preview (dry_run, nothing written)",
+      "language": "ar",
+      "theme": "light",
+      "viewport": "1440x1000",
+      "shows": "the import dialog after a preview: counts, the resolved row, the refused list, the preview warning band"
+    },
+    {
+      "file": "shots/v0/executed-1440.png",
+      "state": "executed (one row written, 100 refused)",
+      "language": "ar",
+      "theme": "light",
+      "viewport": "1440x1000",
+      "shows": "the same dialog after the write: the comparison band, the applied heading, the done-state footer"
+    },
+    {
+      "file": "shots/v0/preview-390.png",
+      "state": "preview (dry_run, nothing written)",
+      "language": "ar",
+      "theme": "light",
+      "viewport": "390x844",
+      "shows": "the same preview on a phone"
+    },
+    {
+      "file": "shots/v0/executed-390.png",
+      "state": "executed (one row written, 100 refused)",
+      "language": "ar",
+      "theme": "light",
+      "viewport": "390x844",
+      "shows": "the same executed state on a phone"
+    }
+  ]
+}

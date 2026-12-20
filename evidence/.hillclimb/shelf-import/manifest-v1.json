@@ -1,0 +1,76 @@
+{
+  "screen": "inventory / shelf import",
+  "product": "PharmaOS",
+  "version": "v1 (round 1: the dialog fits 390)",
+  "build": "production build, hasHmr false, served with next start on :3100",
+  "build_id": "IWvXb55bMqWfRzSkcGwE3",
+  "commit": "0fb7207b (design/primitives) - the build was made from the same working tree before the commit was written; no source changed between them",
+  "language": "ar (RTL)",
+  "theme": "light",
+  "viewport": {
+    "1440": "1440x1000 (frames are 1286x893 CSS px after the window chrome)",
+    "390": "390x844"
+  },
+  "data": "shelf-100.xlsx: 101 rows, 1 resolvable (باندول تدريجي ٥٠٠, shelf A3), 100 refused (rows 3-52 shown in the window, unknown_medication + invalid_shelf)",
+  "change_under_review": "the modal is capped at calc(100dvh-2rem) with overflow hidden; the body is the only scroll area (min-h-0 flex-1 overflow-y-auto); the action row sits outside it behind a border, so title and footer are both on screen at 390",
+  "images": [
+    {
+      "file": "shots/v1/preview-1440.png",
+      "state": "preview (dry_run, nothing written)",
+      "scroll": "top of the refused list (rows 3-7)",
+      "language": "ar",
+      "theme": "light",
+      "viewport": "1440x1000",
+      "shows": "the import dialog after a preview at desktop width: warning band, the four counts, the applied row, the refused window from its first row, the action row cancel / preview / execute"
+    },
+    {
+      "file": "shots/v1/preview-1440-scrolled.png",
+      "state": "preview (dry_run, nothing written) - SCROLLED VARIANT of the same state",
+      "scroll": "refused list scrolled to row 8",
+      "language": "ar",
+      "theme": "light",
+      "viewport": "1440x1000",
+      "shows": "the single/double-digit boundary of the refused list in numeric order 8 -> 9 -> 10 -> 11 -> 12, with the list header pinned above and the action row still in place"
+    },
+    {
+      "file": "shots/v1/executed-1440.png",
+      "state": "executed (one row written, 100 refused)",
+      "scroll": "top of the refused list",
+      "language": "ar",
+      "theme": "light",
+      "viewport": "1440x1000",
+      "shows": "the same dialog after the write: green comparison band, counts, the applied heading, the CSV link for the refused rows, done-state footer import another file / close"
+    },
+    {
+      "file": "shots/v1/preview-390.png",
+      "state": "preview (dry_run, nothing written)",
+      "scroll": "top of the refused list (rows 3-7)",
+      "language": "ar",
+      "theme": "light",
+      "viewport": "390x844",
+      "shows": "the preview on a phone after the fix: title visible at the top, body scrolling under a visible scrollbar, the whole action row visible at the bottom without scrolling"
+    },
+    {
+      "file": "shots/v1/preview-390-scrolled.png",
+      "state": "preview (dry_run, nothing written) - SCROLLED VARIANT of the same state",
+      "scroll": "refused list scrolled to row 8",
+      "language": "ar",
+      "theme": "light",
+      "viewport": "390x844",
+      "shows": "the same phone width with the refused list scrolled to the boundary: 8 -> 9 -> 10 in numeric order, list header pinned, action row still visible below"
+    },
+    {
+      "file": "shots/v1/executed-390.png",
+      "state": "executed (one row written, 100 refused)",
+      "scroll": "top of the refused list",
+      "language": "ar",
+      "theme": "light",
+      "viewport": "390x844",
+      "shows": "the executed state on a phone: green band, counts, applied heading, the refused block with its CSV link, done-state footer import another file / close - all on screen at once"
+    }
+  ],
+  "known_gaps": [
+    "the refused window is four rows tall by design, so no single frame can hold rows 8 through 14 at either width; the boundary crossing is visible in the two scrolled frames and the full order is DOM-verified (3..52, numeric, not lexical)",
+    "the CSV download click is not exercised in these frames: headless Chrome refuses downloads in this harness. The CSV content is proved by tests (BOM bytes, 100-row size, the five reason labels), the browser download event is not."
+  ]
+}

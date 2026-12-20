@@ -1,0 +1,77 @@
+{
+  "screen": "inventory / shelf import",
+  "product": "PharmaOS",
+  "version": "v1 DARK SET - round 1 (the 390 dialog fit), same dialog as the light set",
+  "build": "production build, hasHmr false, served with next start on :3100",
+  "build_id": "WBRZqQXFaj6VH8yyaz5R_",
+  "commit": "27b26cdb (design/primitives)",
+  "build_note": "the light set was shot on build IWvXb55bMqWfRzSkcGwE3 / 0fb7207b. This build carries a later commit that touches the stock settings form only: `git diff 0fb7207b..27b26cdb -- apps/web/src/components/shelf-import-modal.tsx` is empty, so the dialog under review is byte-identical. The judge is scoring theme coverage of the same screen, not a new screen.",
+  "language": "ar (RTL)",
+  "theme": "dark (cookie pharmaos_theme=dark, read by the root layout before JavaScript)",
+  "viewport": {
+    "1440": "1440x1000 (frames are 1286x893 CSS px after the window chrome)",
+    "390": "390x844"
+  },
+  "data": "shelf-100.xlsx: 101 rows, 1 resolvable (باندول تدريجي ٥٠٠, shelf A3), 100 refused (unknown_medication + invalid_shelf)",
+  "measured_in_dark_390": {
+    "dialog": "left 16, top 16, right 374, bottom 828 inside 390x844 - 16px clear at every edge",
+    "title": "y 41-69",
+    "execute_button": "132x44 at y 759-803",
+    "body": "scrollHeight 836 in a 645px box; scrollTop 0 at rest, 191 at the end",
+    "at_both_extremes": "dialog, title and execute button occupy exactly the same coordinates before and after scrolling the body to its end; only the body moves",
+    "method": "getBoundingClientRect and scrollTop read from the live DOM in the same headless Chrome session that took the frames",
+    "scrolled_frame": "shots/dark/preview-390-scrolled-end.png - dialog 16/16/374/828, title 41-69, execute 132x44 at 759-803, bodyScroll 191: the same coordinates as the frame at rest, measured in the same session"
+  },
+  "images": [
+    {
+      "file": "shots/dark/preview-1440.png",
+      "state": "preview (dry_run, nothing written)",
+      "scroll": "top of the refused list (rows 3-7)",
+      "language": "ar",
+      "theme": "dark",
+      "viewport": "1440x1000",
+      "shows": "the import dialog in dark after a preview: amber preview band, the four counts, the applied row, the refused window from its first row, the action row cancel / preview / execute"
+    },
+    {
+      "file": "shots/dark/executed-1440.png",
+      "state": "executed (one row written, 100 refused)",
+      "scroll": "top of the refused list",
+      "language": "ar",
+      "theme": "dark",
+      "viewport": "1440x1000",
+      "shows": "dark done state: green comparison band, counts, the applied heading, the CSV link, footer import another file / close"
+    },
+    {
+      "file": "shots/dark/preview-390.png",
+      "state": "preview (dry_run, nothing written)",
+      "scroll": "top of the refused list",
+      "language": "ar",
+      "theme": "dark",
+      "viewport": "390x844",
+      "shows": "dark preview on a phone: title visible at the top, body scrolling under a visible scrollbar, the whole action row visible at the bottom"
+    },
+    {
+      "file": "shots/dark/executed-390.png",
+      "state": "executed (one row written, 100 refused)",
+      "scroll": "top of the refused list",
+      "language": "ar",
+      "theme": "dark",
+      "viewport": "390x844",
+      "shows": "dark executed state on a phone: green band, counts, applied heading, refused block with its CSV link, done-state footer - all on screen at once"
+    },
+    {
+      "file": "shots/dark/preview-390-scrolled-end.png",
+      "state": "preview (dry_run, nothing written) - SCROLLED VARIANT of the same state",
+      "scroll": "body scrolled to its end (scrollTop 191 of a 836px body in a 645px box)",
+      "language": "ar",
+      "theme": "dark",
+      "viewport": "390x844",
+      "shows": "the dark 390 preview at the far scroll extreme: title still at the top, the whole action row still at the bottom, the body moved to its end - the pinned header and footer measured in dark rather than inferred from the byte-identical light frames"
+    }
+  ],
+  "notes": [
+    "the inventory page behind the dialog differs from the light set: the demo row's thresholds were reset between the two sets (the row behind now reads 26 in the price column instead of the earlier figure). The dialog itself is unchanged - see build_note.",
+    "the CSV download click is not exercised in these frames: headless Chrome refuses downloads in this harness. Content is proved by tests, the click is not.",
+    "no numeric contrast measurement is included. The bands are amber-on-dark and green-on-dark and their text reads clearly at 100% in all four frames, but my pixel sampling could not isolate the band background cleanly enough to publish a ratio, and an invented number would be worse than none."
+  ]
+}

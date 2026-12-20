@@ -1,0 +1,414 @@
+{
+  "screen": "Catalogue / كتالوج الأدوية",
+  "product": "PharmaOS",
+  "version": "scored pass 1 (rounds 1-8 closed, plus the 390 name/badge fixes)",
+  "build": "production build, hasHmr false, next start on :3100 against the API on :8000",
+  "build_id": "3WtIGNViDNSkYedWJPW3k, NJhg9Ctwx3FFB45zdm-iM",
+  "build_note": "twelve frames are build 3WtIGNViDNSkYedWJPW3k (API on :8000); the four error-state frames are build NJhg9Ctwx3FFB45zdm-iM2, which differs from it only in PHARMAOS_API_INTERNAL_URL, pointed at a fault proxy on :8001 that fails /api/v1/medications and passes everything else. Both builds are from the same commit.",
+  "commit": "84422c34",
+  "commit_note": "lane branch page/catalogue-scored. Its base is an import commit 5a9770dd carrying the tree of pos/r1-fixes2 at c2fe1bb19630a43b300028b154d8fc1abae9e8f8, archive sha256 cb8f49881d859b2ae38aa26076bce55c23d8a6fb7cee01e4edc94d4d34a63430.",
+  "language": "ar (RTL)",
+  "themes": ["light", "dark"],
+  "viewport": {
+    "1440": "1440x1000",
+    "390": "390x844"
+  },
+  "data": "one branch (صيدلية النور, EGP) and 17 seeded medicines with real stock from batches: quantities 0 to 140, prices 27.50 to 184.00. The stock column is not a row of zeroes - an earlier pass had every row at 0 because inventory had been seeded without batches, and those frames were discarded.",
+  "order_note": "the sixteen frames are listed by state and interleave the two themes and two widths, so the order of the set gives nothing away about which capture is which",
+  "images": [
+    {
+      "file": "shots/empty-1440-dark.png",
+      "state": "a search for «zzzz» that matches nothing: the empty state says «لا يوجد صنف مطابق» and offers «أزل البحث»",
+      "language": "ar (RTL)",
+      "theme": "dark",
+      "viewport": "1440x1000",
+      "shows": "a search for «zzzz» that matches nothing, dark theme, 1440 wide; 0 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    },
+    {
+      "file": "shots/empty-1440-light.png",
+      "state": "a search for «zzzz» that matches nothing: the empty state says «لا يوجد صنف مطابق» and offers «أزل البحث»",
+      "language": "ar (RTL)",
+      "theme": "light",
+      "viewport": "1440x1000",
+      "shows": "a search for «zzzz» that matches nothing, light theme, 1440 wide; 0 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    },
+    {
+      "file": "shots/empty-390-dark.png",
+      "state": "a search for «zzzz» that matches nothing: the empty state says «لا يوجد صنف مطابق» and offers «أزل البحث»",
+      "language": "ar (RTL)",
+      "theme": "dark",
+      "viewport": "390x844",
+      "shows": "a search for «zzzz» that matches nothing, dark theme, 390 wide; 0 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    },
+    {
+      "file": "shots/empty-390-light.png",
+      "state": "a search for «zzzz» that matches nothing: the empty state says «لا يوجد صنف مطابق» and offers «أزل البحث»",
+      "language": "ar (RTL)",
+      "theme": "light",
+      "viewport": "390x844",
+      "shows": "a search for «zzzz» that matches nothing, light theme, 390 wide; 0 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    },
+    {
+      "file": "shots/error-1440-dark.png",
+      "state": "the medications request failed (a deliberate 500 from a fault proxy between the web server and the API): the page says «تعذر إتمام العملية…» and offers «إعادة المحاولة»; the shell and session are unaffected",
+      "language": "ar (RTL)",
+      "theme": "dark",
+      "viewport": "1440x1000",
+      "shows": "the medications request failed (a deliberate 500 from a fault proxy between the web server and the API), dark theme, 1440 wide; 0 rows in the DOM, document overflow 0px",
+      "build_id": "NJhg9Ctwx3FFB45zdm-iM"
+    },
+    {
+      "file": "shots/error-1440-light.png",
+      "state": "the medications request failed (a deliberate 500 from a fault proxy between the web server and the API): the page says «تعذر إتمام العملية…» and offers «إعادة المحاولة»; the shell and session are unaffected",
+      "language": "ar (RTL)",
+      "theme": "light",
+      "viewport": "1440x1000",
+      "shows": "the medications request failed (a deliberate 500 from a fault proxy between the web server and the API), light theme, 1440 wide; 0 rows in the DOM, document overflow 0px",
+      "build_id": "NJhg9Ctwx3FFB45zdm-iM"
+    },
+    {
+      "file": "shots/error-390-dark.png",
+      "state": "the medications request failed (a deliberate 500 from a fault proxy between the web server and the API): the page says «تعذر إتمام العملية…» and offers «إعادة المحاولة»; the shell and session are unaffected",
+      "language": "ar (RTL)",
+      "theme": "dark",
+      "viewport": "390x844",
+      "shows": "the medications request failed (a deliberate 500 from a fault proxy between the web server and the API), dark theme, 390 wide; 0 rows in the DOM, document overflow 0px",
+      "build_id": "NJhg9Ctwx3FFB45zdm-iM"
+    },
+    {
+      "file": "shots/error-390-light.png",
+      "state": "the medications request failed (a deliberate 500 from a fault proxy between the web server and the API): the page says «تعذر إتمام العملية…» and offers «إعادة المحاولة»; the shell and session are unaffected",
+      "language": "ar (RTL)",
+      "theme": "light",
+      "viewport": "390x844",
+      "shows": "the medications request failed (a deliberate 500 from a fault proxy between the web server and the API), light theme, 390 wide; 0 rows in the DOM, document overflow 0px",
+      "build_id": "NJhg9Ctwx3FFB45zdm-iM"
+    },
+    {
+      "file": "shots/list-1440-dark.png",
+      "state": "the catalogue at rest: 17 medicines, default order by Arabic name ascending, the sort control and the table headings both stating it",
+      "language": "ar (RTL)",
+      "theme": "dark",
+      "viewport": "1440x1000",
+      "shows": "the catalogue at rest, dark theme, 1440 wide; 17 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    },
+    {
+      "file": "shots/list-1440-light.png",
+      "state": "the catalogue at rest: 17 medicines, default order by Arabic name ascending, the sort control and the table headings both stating it",
+      "language": "ar (RTL)",
+      "theme": "light",
+      "viewport": "1440x1000",
+      "shows": "the catalogue at rest, light theme, 1440 wide; 17 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    },
+    {
+      "file": "shots/list-390-dark.png",
+      "state": "the catalogue at rest: 17 medicines, default order by Arabic name ascending, the sort control and the table headings both stating it",
+      "language": "ar (RTL)",
+      "theme": "dark",
+      "viewport": "390x844",
+      "shows": "the catalogue at rest, dark theme, 390 wide; 17 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    },
+    {
+      "file": "shots/list-390-light.png",
+      "state": "the catalogue at rest: 17 medicines, default order by Arabic name ascending, the sort control and the table headings both stating it",
+      "language": "ar (RTL)",
+      "theme": "light",
+      "viewport": "390x844",
+      "shows": "the catalogue at rest, light theme, 390 wide; 17 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    },
+    {
+      "file": "shots/search-1440-dark.png",
+      "state": "a search for «بانادول» with one match: the list is ordered by match quality and the sentence under the search box says the order is off during a search",
+      "language": "ar (RTL)",
+      "theme": "dark",
+      "viewport": "1440x1000",
+      "shows": "a search for «بانادول» with one match, dark theme, 1440 wide; 1 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    },
+    {
+      "file": "shots/search-1440-light.png",
+      "state": "a search for «بانادول» with one match: the list is ordered by match quality and the sentence under the search box says the order is off during a search",
+      "language": "ar (RTL)",
+      "theme": "light",
+      "viewport": "1440x1000",
+      "shows": "a search for «بانادول» with one match, light theme, 1440 wide; 1 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    },
+    {
+      "file": "shots/search-390-dark.png",
+      "state": "a search for «بانادول» with one match: the list is ordered by match quality and the sentence under the search box says the order is off during a search",
+      "language": "ar (RTL)",
+      "theme": "dark",
+      "viewport": "390x844",
+      "shows": "a search for «بانادول» with one match, dark theme, 390 wide; 1 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    },
+    {
+      "file": "shots/search-390-light.png",
+      "state": "a search for «بانادول» with one match: the list is ordered by match quality and the sentence under the search box says the order is off during a search",
+      "language": "ar (RTL)",
+      "theme": "light",
+      "viewport": "390x844",
+      "shows": "a search for «بانادول» with one match, light theme, 390 wide; 1 rows in the DOM, document overflow 0px",
+      "build_id": "3WtIGNViDNSkYedWJPW3k"
+    }
+  ],
+  "measured": [
+    {
+      "image": "shots/empty-1440-dark.png",
+      "rows_in_dom": 0,
+      "doc_overflow_px": 0,
+      "doc_height_px": 1000,
+      "theme": "dark",
+      "sort_control_present": null,
+      "sort_note_visible": null,
+      "first_row_identity": null,
+      "first_row_cells": null
+    },
+    {
+      "image": "shots/empty-1440-light.png",
+      "rows_in_dom": 0,
+      "doc_overflow_px": 0,
+      "doc_height_px": 1000,
+      "theme": "light",
+      "sort_control_present": null,
+      "sort_note_visible": null,
+      "first_row_identity": null,
+      "first_row_cells": null
+    },
+    {
+      "image": "shots/empty-390-dark.png",
+      "rows_in_dom": 0,
+      "doc_overflow_px": 0,
+      "doc_height_px": 844,
+      "theme": "dark",
+      "sort_control_present": null,
+      "sort_note_visible": null,
+      "first_row_identity": null,
+      "first_row_cells": null
+    },
+    {
+      "image": "shots/empty-390-light.png",
+      "rows_in_dom": 0,
+      "doc_overflow_px": 0,
+      "doc_height_px": 844,
+      "theme": "light",
+      "sort_control_present": null,
+      "sort_note_visible": null,
+      "first_row_identity": null,
+      "first_row_cells": null
+    },
+    {
+      "image": "shots/error-1440-dark.png",
+      "rows_in_dom": 0,
+      "doc_overflow_px": 0,
+      "doc_height_px": 1000,
+      "theme": "dark",
+      "sort_control_present": null,
+      "sort_note_visible": null,
+      "first_row_identity": null,
+      "first_row_cells": null
+    },
+    {
+      "image": "shots/error-1440-light.png",
+      "rows_in_dom": 0,
+      "doc_overflow_px": 0,
+      "doc_height_px": 1000,
+      "theme": "light",
+      "sort_control_present": null,
+      "sort_note_visible": null,
+      "first_row_identity": null,
+      "first_row_cells": null
+    },
+    {
+      "image": "shots/error-390-dark.png",
+      "rows_in_dom": 0,
+      "doc_overflow_px": 0,
+      "doc_height_px": 844,
+      "theme": "dark",
+      "sort_control_present": null,
+      "sort_note_visible": null,
+      "first_row_identity": null,
+      "first_row_cells": null
+    },
+    {
+      "image": "shots/error-390-light.png",
+      "rows_in_dom": 0,
+      "doc_overflow_px": 0,
+      "doc_height_px": 844,
+      "theme": "light",
+      "sort_control_present": null,
+      "sort_note_visible": null,
+      "first_row_identity": null,
+      "first_row_cells": null
+    },
+    {
+      "image": "shots/list-1440-dark.png",
+      "rows_in_dom": 17,
+      "doc_overflow_px": 0,
+      "doc_height_px": 1235,
+      "theme": "dark",
+      "sort_control_present": null,
+      "sort_note_visible": false,
+      "first_row_identity": "أموكسيل 250 مجم 20 كبسولةأموكسيل 250 مجم 20 كبسولةيتطلب وصفة",
+      "first_row_cells": [
+        "أموكسيل 250 مجم 20 كبسولةأموكسيل 250 مجم 20 كبسولةيتطلب وصفةيتطلب وصفةAmoxicilli",
+        "مصر للمستحضرات الطبية",
+        "Amoxicillin",
+        "Amoxil 250 mg 20 caps",
+        "0",
+        "31.25",
+        "تعديل"
+      ]
+    },
+    {
+      "image": "shots/list-1440-light.png",
+      "rows_in_dom": 17,
+      "doc_overflow_px": 0,
+      "doc_height_px": 1235,
+      "theme": "light",
+      "sort_control_present": null,
+      "sort_note_visible": false,
+      "first_row_identity": "أموكسيل 250 مجم 20 كبسولةأموكسيل 250 مجم 20 كبسولةيتطلب وصفة",
+      "first_row_cells": [
+        "أموكسيل 250 مجم 20 كبسولةأموكسيل 250 مجم 20 كبسولةيتطلب وصفةيتطلب وصفةAmoxicilli",
+        "مصر للمستحضرات الطبية",
+        "Amoxicillin",
+        "Amoxil 250 mg 20 caps",
+        "0",
+        "31.25",
+        "تعديل"
+      ]
+    },
+    {
+      "image": "shots/list-390-dark.png",
+      "rows_in_dom": 17,
+      "doc_overflow_px": 0,
+      "doc_height_px": 2408,
+      "theme": "dark",
+      "sort_control_present": null,
+      "sort_note_visible": false,
+      "first_row_identity": "أموكسيل 250 مجم 20 كبسولةأموكسيل 250 مجم 20 كبسولةيتطلب وصفة",
+      "first_row_cells": [
+        "أموكسيل 250 مجم 20 كبسولةأموكسيل 250 مجم 20 كبسولةيتطلب وصفةيتطلب وصفةAmoxicilli",
+        "مصر للمستحضرات الطبية",
+        "Amoxicillin",
+        "Amoxil 250 mg 20 caps",
+        "0",
+        "31.25",
+        "تعديل"
+      ]
+    },
+    {
+      "image": "shots/list-390-light.png",
+      "rows_in_dom": 17,
+      "doc_overflow_px": 0,
+      "doc_height_px": 2408,
+      "theme": "light",
+      "sort_control_present": null,
+      "sort_note_visible": false,
+      "first_row_identity": "أموكسيل 250 مجم 20 كبسولةأموكسيل 250 مجم 20 كبسولةيتطلب وصفة",
+      "first_row_cells": [
+        "أموكسيل 250 مجم 20 كبسولةأموكسيل 250 مجم 20 كبسولةيتطلب وصفةيتطلب وصفةAmoxicilli",
+        "مصر للمستحضرات الطبية",
+        "Amoxicillin",
+        "Amoxil 250 mg 20 caps",
+        "0",
+        "31.25",
+        "تعديل"
+      ]
+    },
+    {
+      "image": "shots/search-1440-dark.png",
+      "rows_in_dom": 1,
+      "doc_overflow_px": 0,
+      "doc_height_px": 1000,
+      "theme": "dark",
+      "sort_control_present": null,
+      "sort_note_visible": true,
+      "first_row_identity": "بانادول 500 مجم 24 قرصبانادول 500 مجم 24 قرصParacetamolجلاكس",
+      "first_row_cells": [
+        "بانادول 500 مجم 24 قرصبانادول 500 مجم 24 قرصParacetamolجلاكسو سميث كلاينالمتوفر ",
+        "جلاكسو سميث كلاين",
+        "Paracetamol",
+        "Panadol 500 mg 24 tab",
+        "120",
+        "27.50",
+        "تعديل"
+      ]
+    },
+    {
+      "image": "shots/search-1440-light.png",
+      "rows_in_dom": 1,
+      "doc_overflow_px": 0,
+      "doc_height_px": 1000,
+      "theme": "light",
+      "sort_control_present": null,
+      "sort_note_visible": true,
+      "first_row_identity": "بانادول 500 مجم 24 قرصبانادول 500 مجم 24 قرصParacetamolجلاكس",
+      "first_row_cells": [
+        "بانادول 500 مجم 24 قرصبانادول 500 مجم 24 قرصParacetamolجلاكسو سميث كلاينالمتوفر ",
+        "جلاكسو سميث كلاين",
+        "Paracetamol",
+        "Panadol 500 mg 24 tab",
+        "120",
+        "27.50",
+        "تعديل"
+      ]
+    },
+    {
+      "image": "shots/search-390-dark.png",
+      "rows_in_dom": 1,
+      "doc_overflow_px": 0,
+      "doc_height_px": 844,
+      "theme": "dark",
+      "sort_control_present": null,
+      "sort_note_visible": true,
+      "first_row_identity": "بانادول 500 مجم 24 قرصبانادول 500 مجم 24 قرصParacetamolجلاكس",
+      "first_row_cells": [
+        "بانادول 500 مجم 24 قرصبانادول 500 مجم 24 قرصParacetamolجلاكسو سميث كلاينالمتوفر ",
+        "جلاكسو سميث كلاين",
+        "Paracetamol",
+        "Panadol 500 mg 24 tab",
+        "120",
+        "27.50",
+        "تعديل"
+      ]
+    },
+    {
+      "image": "shots/search-390-light.png",
+      "rows_in_dom": 1,
+      "doc_overflow_px": 0,
+      "doc_height_px": 844,
+      "theme": "light",
+      "sort_control_present": null,
+      "sort_note_visible": true,
+      "first_row_identity": "بانادول 500 مجم 24 قرصبانادول 500 مجم 24 قرصParacetamolجلاكس",
+      "first_row_cells": [
+        "بانادول 500 مجم 24 قرصبانادول 500 مجم 24 قرصParacetamolجلاكسو سميث كلاينالمتوفر ",
+        "جلاكسو سميث كلاين",
+        "Paracetamol",
+        "Panadol 500 mg 24 tab",
+        "120",
+        "27.50",
+        "تعديل"
+      ]
+    }
+  ],
+  "not_shot": [
+    "hover, pressed and focus: NOT MEASURED from a static frame by the brief's rule",
+    "loading: the pending state lasts under a second against a local API; a slow-proxy build was not shot this pass",
+    "320 width: not shot this pass (390 is the phone anchor in the brief)",
+    "768 width: not shot this pass",
+    "20+ items: this branch seeds 17 medicines, so a full second page cannot be photographed",
+    "the 79-character product name: not in this seed; the clipping policy is covered by unit tests and by the long Ventolin rows visible in the 1440 frame"
+  ]
+}

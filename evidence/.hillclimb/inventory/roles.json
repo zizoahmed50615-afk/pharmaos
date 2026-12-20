@@ -1,0 +1,21 @@
+{
+ "real-pack3-admin-expiry-inventory?tab=expiry-desktop-dark.png": "admin",
+ "real-pack3-admin-expiry-inventory?tab=expiry-desktop-light.png": "admin",
+ "real-pack3-admin-expiry-inventory?tab=expiry-phone-dark.png": "admin",
+ "real-pack3-admin-expiry-inventory?tab=expiry-phone-light.png": "admin",
+ "real-pack3-admin-expiry-inventory?tab=expiry-phone-tall-light.png": "admin",
+ "real-pack3-admin-report-inventory?tab=report-desktop-dark.png": "admin",
+ "real-pack3-admin-report-inventory?tab=report-desktop-light.png": "admin",
+ "real-pack3-admin-report-inventory?tab=report-phone-dark.png": "admin",
+ "real-pack3-admin-report-inventory?tab=report-phone-light.png": "admin",
+ "real-pack3-admin-stock-inventory-desktop-dark.png": "admin",
+ "real-pack3-admin-stock-inventory-desktop-light.png": "admin",
+ "real-pack3-admin-stock-inventory-phone-dark.png": "admin",
+ "real-pack3-admin-stock-inventory-phone-light.png": "admin",
+ "real-pack3-viewer-expiry-inventory?tab=expiry-desktop-light.png": "viewer",
+ "real-pack3-viewer-expiry-inventory?tab=expiry-phone-light.png": "viewer",
+ "real-pack3-viewer-report-inventory?tab=report-desktop-light.png": "viewer",
+ "real-pack3-viewer-report-inventory?tab=report-phone-light.png": "viewer",
+ "real-pack3-viewer-stock-inventory-desktop-light.png": "viewer",
+ "real-pack3-viewer-stock-inventory-phone-light.png": "viewer"
+}

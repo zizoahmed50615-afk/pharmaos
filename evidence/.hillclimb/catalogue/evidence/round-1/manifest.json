@@ -1,0 +1,12 @@
+{
+  "screen": "/catalog - كتالوج الأدوية (medication catalogue)",
+  "round": "1",
+  "captured": "2026-12-18",
+  "notes": "Same screen, four frames. No file name says which commit or which version; the mapping is held privately by the builder.",
+  "images": [
+    { "file": "frame-01.png", "state": "populated list, 17 rows, one branch", "language": "ar", "direction": "rtl", "theme": "light", "viewport": "1440x1000", "shows": "desktop: header, search, table with 7 columns, footer count" },
+    { "file": "frame-02.png", "state": "populated list, 17 rows, one branch", "language": "ar", "direction": "rtl", "theme": "light", "viewport": "390x844", "shows": "phone: header menu, search with branch, two-column table, stock and price under each name" },
+    { "file": "frame-03.png", "state": "populated list, 17 rows, one branch", "language": "ar", "direction": "rtl", "theme": "dark", "viewport": "1440x1000", "shows": "desktop in dark theme" },
+    { "file": "frame-04.png", "state": "populated list, 17 rows, one branch", "language": "ar", "direction": "rtl", "theme": "dark", "viewport": "390x844", "shows": "phone in dark theme" }
+  ]
+}

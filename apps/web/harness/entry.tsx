@@ -4132,7 +4132,11 @@ if (params.get('open') === 'palette') {
         return;
       }
       priceCell.focus();
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      // THE STATE HAS TO BE VISIBLE AT EVERY ARM. At 390 the sheet opens on one whole column, so the price
+      // cell exists and is off-screen: the assertion passed while the frame showed nothing of the editor,
+      // which is a frame that cannot prove its own state. Scroll it into view first, then edit.
+      priceCell.scrollIntoView({ inline: 'center', block: 'nearest' });
+      await new Promise((resolve) => setTimeout(resolve, 160));
       press(priceCell, 'Enter');
       const input = await waitFor<HTMLInputElement>('[data-cell="0-5"] input');
       if (!input) return fail('Enter did not open an editor in the price cell');

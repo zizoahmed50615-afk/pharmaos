@@ -1,122 +1,196 @@
-// The manifest a capture pack carries, generated rather than written by hand.
-//
-// A pack is only worth what it claims, and the claims that matter are the ones that change
-// under you: the sha, the build id, how the frames were captured, which gates were green at
-// that moment, and the ROLE each frame was captured as. Two of those were learned the hard
-// way tonight - a frame from an admin session does not describe a cashier's screen, and a
-// tree can be green on twelve gates while failing the one nobody ran.
-//
-// Usage, from apps/web (where .next lives):
-//   node harness/pack-manifest.mjs --dir /downloads --tag inventory-rounds \
-//     --roles roles.json --gates "i18n,design,colour,money" [--mode "headed (xvfb)"]
-//
-// roles.json is {"<frame filename>": "<role>", ...}; a frame with no entry is reported as
-// "unstated" rather than assumed to be admin, because that assumption is the defect.
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import path from 'node:path';
+#!/usr/bin/env node
+/**
+ * THE MANIFEST GENERATOR, IN THE REPOSITORY.
+ *
+ * Every pack this programme produced before this file came from a generator that lived in one
+ * sandbox and was never committed. That is why four pack-integrity defects of one night all lived
+ * in fields a generator writes and nobody re-derives: a PACK.md whose "what changed" described an
+ * earlier set, a manufacturer paragraph no chip counted, a state_matrix listing another set's
+ * states, manifests carrying no tree. An artifact produced by something outside the version control
+ * that describes it looks complete while being unable to answer its own question.
+ *
+ * SO EVERY FIELD HERE IS DERIVED FROM THE PACK DIRECTORY - the frames and sidecars that are actually
+ * present - and nothing is passed in as prose. The rule that follows from it:
+ *
+ *   A FIELD THAT CANNOT BE DERIVED IS REFUSED, NEVER DEFAULTED.
+ *
+ * A generator that quietly writes set16's sentences into a set17 pack is worse than the gap it
+ * fills: it is a defect factory that looks like infrastructure. So this exits non-zero and names
+ * every offender at once rather than writing a manifest with a plausible sentence in it.
+ *
+ * usage: node harness/pack-manifest.mjs [pack-dir]     (defaults to the current directory)
+ * writes: <pack-dir>/manifest.json
+ * then:   node harness/verify-pack.mjs <pack-dir>      (must pass; this file does not judge content)
+ *
+ * Derived: commit, tree, build, capturedAt (range), arms, frames (name, sha256, bytes, state, arm,
+ * viewport, theme, pointerRule), state_matrix, aggregate, note, build_note.
+ * Refused: a frame with no sidecar, a sidecar that does not parse, a sidecar with no commit or no
+ * tree, sidecars that disagree about commit or tree, a frame whose theme/viewport/pointer cannot be
+ * read, and an empty pack.
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-const argv = process.argv.slice(2);
-const opt = (n, d) => {
-  const i = argv.indexOf(`--${n}`);
-  return i === -1 ? d : argv[i + 1];
+import { ARM_WIDTHS } from './pack-arms.mjs';
+
+const dir = process.argv[2] ?? process.cwd();
+const problems = [];
+const refuse = (what, why) => problems.push(`${what}: ${why}`);
+
+if (!existsSync(dir)) {
+  console.error(`pack-manifest: no such directory: ${dir}`);
+  process.exit(1);
+}
+
+const pngs = readdirSync(dir).filter((f) => f.endsWith('.png')).sort();
+if (pngs.length === 0) {
+  console.error(`pack-manifest: no frames in ${dir} - an empty pack has nothing to describe`);
+  process.exit(1);
+}
+
+// THE ARM IS READ FROM THE FRAME'S OWN NAME and then held against the sidecar's width and pointer.
+// The name carries it (`<state>-<page>-<arm>-<theme>.png`, the label every reader already parses) and
+// the width alone cannot: 1440 is both `desktop` and `desktop-coarse`, and collapsing the two is how a
+// pack ends up with two frames claiming one cell. A width is not a device class.
+const armFromName = (name) => {
+  const tokens = name.replace(/\.png$/, '').split('-');
+  const body = tokens.slice(0, -1); // the theme is the last token; the arm is the longest suffix that names one
+  for (let i = 0; i < body.length; i += 1) {
+    const candidate = body.slice(i).join('-');
+    if (candidate in ARM_WIDTHS) return candidate;
+  }
+  return null;
 };
-const dir = opt('dir', '/downloads');
-const tag = opt('tag', 'pack');
-const rolesPath = opt('roles', '');
-const gatesFile = opt('gates-file', '/tmp/gates.json');
-const mode = opt('mode', process.env.REAL_HEADED === '0' ? 'headless' : 'headed (xvfb)');
-// The runtime config is a fact about what the frames describe, exactly like the role: a pack shot
-// under the development config is evidence about the screens and is NOT a production boot. No
-// default - an unstated config prints NOT STATED rather than being assumed to be production.
-const runtime = opt('runtime', '');
+// WHICH POINTER AN ARM IS SHOT UNDER, the harness's own rule: a finger on the narrow, the small and
+// the tablet, and the hybrid till's `desktop-coarse`; a pointer on `mid` and `desktop`.
+const FINGER_ARMS = new Set(['small', 'narrow', 'tablet', 'desktop-coarse']);
+const pointerForArm = (arm) => (FINGER_ARMS.has(arm) ? 'coarse' : 'fine');
 
-const run = (cmd, args) => {
-  // stderr is captured too: a gate that fails usually says why on stderr, and a manifest that
-  // reports the last line of stdout instead would quote the sentence that says "as required".
+const frames = [];
+for (const png of pngs) {
+  const side = png.replace(/\.png$/, '.pack.json');
+  const sidePath = join(dir, side);
+  if (!existsSync(sidePath)) {
+    refuse(png, `no sidecar ${side} - a frame without its measurement is a picture, not evidence`);
+    continue;
+  }
+  let s;
   try {
-    return { ok: true, out: execFileSync(cmd, args, { encoding: 'utf8', stdio: 'pipe' }).trim() };
+    s = JSON.parse(readFileSync(sidePath, 'utf8'));
   } catch (e) {
-    const both = `${e.stdout || ''}\n${e.stderr || ''}`;
-    const verdict = both.split('\n').find((l) => /^(FAIL|PASS)\b/.test(l.trim()));
-    return { ok: false, out: (verdict || both).trim().split('\n')[0] || 'failed' };
+    refuse(side, `does not parse (${e.message})`);
+    continue;
   }
+  const prov = s.provenance ?? {};
+  const commit = s.commit ?? prov.commit ?? null;
+  const tree = s.tree ?? prov.tree ?? null;
+  if (!commit) refuse(side, 'records no commit');
+  if (!tree) refuse(side, 'records no tree');
+  const theme = s.theme ?? null;
+  const viewport = s.viewport ?? null;
+  if (!theme) refuse(side, 'records no theme');
+  if (!viewport || !viewport.width) refuse(side, 'records no viewport');
+  const pointerRule = s.pointerRule ?? null;
+  if (!pointerRule) refuse(side, 'records no pointerRule');
+  if (problems.length) continue;
+  const arm = armFromName(png);
+  if (!arm) {
+    refuse(png, `names no arm the harness declares (${Object.entries(ARM_WIDTHS).map(([a, w]) => `${a}=${w}`).join(', ')})`);
+    continue;
+  }
+  if (Number(ARM_WIDTHS[arm]) !== Number(viewport.width)) {
+    refuse(png, `is named ${arm} (${ARM_WIDTHS[arm]}) but was shot at ${viewport.width}`);
+    continue;
+  }
+  if (pointerForArm(arm) !== pointerRule) {
+    refuse(png, `is the ${arm} arm, which is shot under a ${pointerForArm(arm)} pointer, but its sidecar records ${pointerRule}`);
+    continue;
+  }
+  // THE STATE IS THE FRAME'S OWN NAME, first token, because the sidecar does not always carry one
+  // and a state invented from a list would be exactly the defaulting this file refuses.
+  const state = s.state ?? png.split('-')[0];
+  const bytes = s.files?.frame?.bytes ?? null;
+  const sha256 = s.files?.frame?.sha256 ?? null;
+  if (!bytes || !sha256) refuse(side, 'records no frame bytes/sha256');
+  frames.push({
+    frame: png,
+    sha256,
+    bytes,
+    state,
+    arm,
+    // THE VIEWPORT'S NAME IS THE ARM, because verify-pack keys a cell on it: two arms share a size
+    // (1440 mouse and 1440 touch) and a key of size+theme calls them one cell.
+    viewport: { name: arm, width: viewport.width, height: viewport.height },
+    theme,
+    pointerRule,
+    capturedAt: s.capturedAt ?? null,
+    commit,
+    tree,
+    build: prov.buildMode ?? null,
+  });
+}
+
+if (problems.length) {
+  console.error(`pack-manifest: REFUSING to write a manifest for ${dir}`);
+  for (const p of problems) console.error(`  ${p}`);
+  console.error('A field that cannot be derived is refused, not defaulted.');
+  process.exit(1);
+}
+
+// ONE PACK IS ONE TREE AND ONE COMMIT. Two of either means the frames were shot from different
+// sources and the manifest would have to pick one - which is the lie this file exists to prevent.
+const uniq = (xs) => [...new Set(xs)];
+const commits = uniq(frames.map((f) => f.commit));
+const trees = uniq(frames.map((f) => f.tree));
+if (commits.length > 1) {
+  console.error(`pack-manifest: REFUSING - the frames were shot from ${commits.length} commits: ${commits.join(', ')}`);
+  process.exit(1);
+}
+if (trees.length > 1) {
+  console.error(`pack-manifest: REFUSING - the frames were shot from ${trees.length} trees: ${trees.join(', ')}`);
+  process.exit(1);
+}
+
+const arms = uniq(frames.map((f) => f.arm)).sort();
+const captured = frames.map((f) => f.capturedAt).filter(Boolean).sort();
+const state_matrix = {};
+for (const f of frames) {
+  state_matrix[f.state] ??= {};
+  state_matrix[f.state][f.arm] ??= {};
+  state_matrix[f.state][f.arm][f.theme] = (state_matrix[f.state][f.arm][f.theme] ?? 0) + 1;
+}
+
+// THE AGGREGATE IS THE ONE verify-pack.mjs recomputes: "<name> <sha>" in name order, sliced to 8.
+const aggregate = createHash('sha256')
+  .update(frames.map((f) => `${f.frame} ${f.sha256}`).join('\n'))
+  .digest('hex')
+  .slice(0, 8);
+
+const manifest = {
+  commit: commits[0],
+  tree: trees[0],
+  build: uniq(frames.map((f) => f.build).filter(Boolean)).join(',') || null,
+  capturedAt: captured.length ? { first: captured[0], last: captured[captured.length - 1] } : null,
+  arms,
+  frames: frames.map(({ commit, tree, build, capturedAt, ...rest }) => rest),
+  state_matrix,
+  aggregate,
+  // NOTE AND BUILD NOTE ARE COMPOSED FROM THE NUMBERS ABOVE, not written by hand. There is no free
+  // prose field in this manifest on purpose: a sentence nobody re-derives is how "what changed" ends
+  // up describing the previous set.
+  note:
+    `${frames.length} frame(s) from commit ${commits[0]} tree ${trees[0]}, ` +
+    `${Object.keys(state_matrix).length} state(s) across arms ${arms.join('/')}, ` +
+    `themes ${uniq(frames.map((f) => f.theme)).sort().join('/')}, ` +
+    `pointers ${uniq(frames.map((f) => f.pointerRule)).sort().join('/')}.`,
+  build_note: captured.length
+    ? `captured ${captured[0]} .. ${captured[captured.length - 1]}`
+    : 'captured times not recorded by the sidecars',
+  generated_by: 'node harness/pack-manifest.mjs',
 };
 
-const root = run('git', ['rev-parse', '--show-toplevel']).out || process.cwd();
-const sha = run('git', ['rev-parse', '--short', 'HEAD']);
-const branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
-const dirty = run('git', ['status', '--porcelain']);
-const buildIdPath = path.join(process.cwd(), '.next', 'BUILD_ID');
-const buildId = existsSync(buildIdPath) ? readFileSync(buildIdPath, 'utf8').trim() : '(no .next/BUILD_ID)';
-
-// The guard that already existed, and that nobody had run on the fold.
-const keyGuard = run('node', [path.join(root, 'tools/design-rules/check-rehearsal-key.mjs')]);
-
-const roles = rolesPath && existsSync(rolesPath) ? JSON.parse(readFileSync(rolesPath, 'utf8')) : {};
-const frames = existsSync(dir)
-  ? readdirSync(dir).filter((f) => f.endsWith('.png') && f.includes(tag)).sort()
-  : [];
-
-const lines = [];
-lines.push(`# Pack manifest - ${tag}`);
-lines.push('');
-lines.push('| field | value |');
-lines.push('|---|---|');
-// Untracked capture scripts are not a modified tree, and saying DIRTY for them would cry wolf on
-// every pack. Modified tracked files are a different matter and are named individually.
-const dirtyLines = dirty.out ? dirty.out.split('\n').filter(Boolean) : [];
-const modified = dirtyLines.filter((l) => !l.startsWith('??'));
-const untracked = dirtyLines.filter((l) => l.startsWith('??'));
-const treeState = modified.length
-  ? `MODIFIED: ${modified.map((l) => l.slice(3)).join(', ')}`
-  : untracked.length
-    ? `clean, ${untracked.length} untracked capture script(s) - no tracked file modified`
-    : 'clean';
-lines.push(`| sha | \`${sha.out}\` (${branch.out === 'HEAD' ? 'detached' : branch.out}) - ${treeState} |`);
-lines.push(`| build id | \`${buildId}\` |`);
-lines.push(`| capture mode | ${mode} |`);
-lines.push(`| runtime config | ${runtime || 'NOT STATED - do not assume production'} |`);
-// Gates are READ, never accepted as a parameter: a manifest that echoes what its author typed
-// says whatever the author believed. No artifact means NOT RUN, and an artifact from another
-// sha means the pack is refused, because a gate result from a different tree is the "measuring
-// the wrong tree" failure in one line.
-let gateBlock = '';
-let gateRefusal = '';
-if (!existsSync(gatesFile)) {
-  gateBlock = '| gates | NOT RUN - no gate artifact at capture time |';
-} else {
-  const g = JSON.parse(readFileSync(gatesFile, 'utf8'));
-  if (g.sha !== sha.out) {
-    gateRefusal = `gate artifact is for ${g.sha}, tree is ${sha.out} - refusing to emit a pack`;
-  } else {
-    const rows = (g.rows || []).map((r) => `${r.gate}: ${r.verdict}${r.note ? ' (' + r.note + ')' : ''}`);
-    gateBlock = `| gates (read from the run, sha ${g.sha}) | ${rows.length ? rows.join('; ') : 'NOT RUN - artifact empty'} |`;
-  }
-}
-lines.push(gateBlock || '| gates | NOT RUN |');
-lines.push(`| rehearsal-key guard | ${keyGuard.ok ? 'PASS' : 'FAIL - ' + keyGuard.out} |`);
-lines.push('');
-lines.push('| frame | role |');
-lines.push('|---|---|');
-for (const f of frames) lines.push(`| \`${f}\` | ${roles[f] ?? 'unstated - do not assume admin'} |`);
-lines.push('');
-lines.push(
-  keyGuard.ok
-    ? 'The trust set was clean when these frames were shot.'
-    : 'The trust set was NOT clean when these frames were shot: the rehearsal-key guard failed on ' +
-        'this tree. That does not change a pixel - the frames are evidence about the screens - but ' +
-        'this pack may not be read as a certified build.',
-);
-// Stated in EVERY pack, not only when something is red: the frames are evidence about the
-// screens, and what a pack may claim is a separate question from what it may show.
-lines.push('');
-lines.push(
-  'These frames are evidence about the screens. They are not a certified build: a pack claims ' +
-    'only what its gates and its guard reported, at the sha above.',
-);
-if (gateRefusal) {
-  console.error('pack-manifest: ' + gateRefusal);
-  process.exit(3);
-}
-process.stdout.write(lines.join('\n') + '\n');
+writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+console.log(`pack-manifest: wrote ${join(dir, 'manifest.json')}`);
+console.log(`  ${manifest.note}`);
+console.log(`  aggregate ${aggregate}; verify with: node harness/verify-pack.mjs ${dir}`);

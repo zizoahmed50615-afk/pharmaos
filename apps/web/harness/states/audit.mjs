@@ -101,6 +101,11 @@ export const auditStates = {
   A5filtered: {
     page: 'audit',
     query: 'audit-filtered',
+    // THE FILTER HAS TO BE ON, NOT JUST ANSWERED. The fixture returned no rows and the state had
+    // no filter set, so the screen rendered its PERIOD-empty sentence over a search nobody typed:
+    // the assert caught it (periodHeadline true) and no frame was written. Typed into the design
+    // system's submit field, which submits itself after a pause in typing.
+    clicks: 'type=[data-search-field=submit] input::zzzz',
     assert: `(() => {
       const text = document.body.innerText;
       const empty = document.querySelector('[data-empty-state]');

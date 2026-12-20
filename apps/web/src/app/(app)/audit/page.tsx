@@ -5,11 +5,11 @@ import {
   Button,
   Card,
   CardContent,
-  Input,
   Label,
   Ltr,
   PageHeader,
   QueryState,
+  SearchField,
   Select,
 } from '@pharmaos/ui';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
@@ -369,25 +369,22 @@ export default function AuditLogPage() {
             for both. Below sm it took 172px beside a 162px select and its own hint was cut
             mid-word - «رقم فاتورة، اسم صنف، أو د» with no ellipsis. The hint is the only
             thing that says what the box searches, so the box gets the row. */}
+        {/* THE DESIGN SYSTEM'S FIELD, NOT A SECOND ONE. This screen hand-rolled the search box:
+            a bare Input in a form that submitted on Enter and on nothing else. On a phone there is
+            no visible submit control, so a cashier typed an invoice number, waited, and the list did
+            not move - which reads as "no such entry" on the screen whose whole job is to find one.
+            SearchField's submit mode types and submits after a pause, and Enter still works for
+            anyone who presses it. The field takes the row below sm, which is also what stopped its
+            hint being cut mid-word beside the type select. */}
         <div className="flex min-w-40 basis-full flex-col gap-1 sm:basis-0 sm:flex-1">
-          <Label htmlFor="audit-search" className="text-xs">
-            {t('audit.search')}
-          </Label>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setSearch(searchDraft.trim());
-            }}
-          >
-            <Input
-              id="audit-search"
-              type="search"
-              aria-label={t('audit.search')}
-              placeholder={t('audit.search_placeholder')}
-              value={searchDraft}
-              onChange={(e) => setSearchDraft(e.target.value)}
-            />
-          </form>
+          <SearchField
+            mode="submit"
+            value={searchDraft}
+            onChange={setSearchDraft}
+            onSubmit={() => setSearch(searchDraft.trim())}
+            placeholder={t('audit.search_placeholder')}
+            label={t('audit.search')}
+          />
         </div>
         <button
           type="button"

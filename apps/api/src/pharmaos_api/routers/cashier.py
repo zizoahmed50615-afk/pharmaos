@@ -165,6 +165,10 @@ class DayReportData(BaseModel):
     """The branch's end-of-day totals. Every money line is a string; every count an int."""
 
     date: str
+    #: The branch's e-receipt state for the day, in the sale screen's vocabulary, and
+    #: how many of the day's invoices the authority has NOT accepted.
+    ereceipt_state: str
+    ereceipt_unsigned_count: int
     sessions: list[CashSessionRowData]
     refunds_cash: CountTotalData
     refunds_card: CountTotalData

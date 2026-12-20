@@ -1031,8 +1031,55 @@ async def day_report(
     vat_sales = Decimal(str(vat_row))
     vat_returns = Decimal(str(vat_ret_row))
 
+    # E-RECEIPT STATE OF THE DAY, in the header where the branch and the date already
+    # are. One vocabulary with the sale screen (receipt_service's states), and one
+    # count: how many of the day's invoices the authority has NOT accepted. A flag
+    # tells the owner there is a problem; the count tells them how much work
+    # registering will create, which is the number they need for their accountant.
+    from pharmaos_api.services import receipt_service
+    from pharmaos_api.services import config_service as _config
+
+    _branch = await _config.get_branch(session, branch_id)
+    _settings = await _config.get_settings(session, branch_id)
+    _enrolled = _settings is not None and _settings.eta_enrolled
+    if not _enrolled:
+        _has_tax = bool(getattr(_branch, "tax_registration_no", None))
+        ereceipt_state = (
+            receipt_service.ERECEIPT_STATE_NOT_ENROLLED
+            if _has_tax
+            else receipt_service.ERECEIPT_STATE_NOT_ENROLLED_NO_TAX
+        )
+    elif _config.eta_submission_gaps(
+        _settings, country_code=_branch.country_code, branch_name=_branch.name
+    ):
+        ereceipt_state = receipt_service.ERECEIPT_STATE_PROFILE
+    else:
+        ereceipt_state = "active"
+    # `validated` is the only status that means the authority accepted the document
+    # (see models/compliance.py); anything else - pending, accepted, failed, absent -
+    # is an invoice issued without one.
+    ereceipt_unsigned_count = int(
+        (
+            await session.execute(
+                text("""
+                    SELECT COUNT(*)
+                    FROM invoices i
+                    LEFT JOIN ereceipt_queue q
+                      ON q.invoice_id = i.id
+                     AND q.document_type = 'receipt'
+                     AND q.status = 'validated'
+                     AND NOT q.is_deleted
+                    WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
+                      AND CAST(i.created_at AS date) = :d
+                      AND q.id IS NULL
+                """).bindparams(b=branch_id, d=day)
+            )
+        ).scalar_one()
+    )
     return {
         "date": day.isoformat(),
+        "ereceipt_state": ereceipt_state,
+        "ereceipt_unsigned_count": ereceipt_unsigned_count,
         "sessions": await list_sessions(session, branch_id=branch_id, day=day),
         "refunds_cash": {"count": cash_refund_n, "total": str(cash_refund)},
         "refunds_card": {"count": card_refund_n, "total": str(card_refund)},

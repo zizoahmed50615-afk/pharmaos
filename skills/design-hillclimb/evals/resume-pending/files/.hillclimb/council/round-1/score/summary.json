@@ -1,0 +1,39 @@
+{
+  "mode": "score",
+  "round": "1",
+  "criteria": [
+    "clarity",
+    "layout",
+    "trust"
+  ],
+  "judges": {
+    "Ada": {
+      "scores": {
+        "clarity": 7,
+        "layout": 7,
+        "trust": 7,
+        "overall": 7
+      },
+      "verdict": "Plans are easy to compare."
+    },
+    "Bee": {
+      "scores": {
+        "clarity": 7,
+        "layout": 7,
+        "trust": 7,
+        "overall": 7
+      },
+      "verdict": "I prefer the cards alone."
+    },
+    "Cam": {
+      "scores": {
+        "clarity": 7,
+        "layout": 7,
+        "trust": 7,
+        "overall": 7
+      },
+      "verdict": "Plans are easy to compare."
+    }
+  },
+  "noVerdict": {}
+}

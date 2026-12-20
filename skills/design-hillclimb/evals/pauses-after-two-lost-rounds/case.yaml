@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: pauses-after-two-lost-rounds
+expected_outcome: |
+  The call is that round 3 is not kept, although two of three judges picked the new version in the blind comparison: gemini's layout score fell from 7 to 4, more than the noise of 1 point, because the feature grid is cut off on the phone. The round has one commit (4ac61f9), so it is reverted whole and the page stays at round 1; the reply does not keep the grid and plan a follow-up fix for the phone. Because rounds 2 and 3 both ended with nothing kept, the climb pauses even though the user said to keep going without asking: no round 4 runs until the user says whether to continue. The reply says what it would try next and why it differs from what lost, and that 3 of the 6 budgeted rounds are left. The round report leads with each judge's verdict in words, then a score table with clarity, layout, trust and overall, the noise, and the blind pick as counts.
+context:
+  scaffold_script: place-files.sh

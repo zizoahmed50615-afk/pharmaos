@@ -1,0 +1,44 @@
+{
+  "mode": "compare",
+  "round": "1",
+  "judges": {
+    "gemini": {
+      "better": {
+        "clarity": "new",
+        "layout": "same",
+        "trust": "same",
+        "overall": "new"
+      },
+      "why": "A labels the plans; B leaves me guessing.",
+      "regressionsInNew": 0
+    },
+    "gpt": {
+      "better": {
+        "clarity": "new",
+        "layout": "same",
+        "trust": "same",
+        "overall": "new"
+      },
+      "why": "B tells me which plan most people take and who each one is for.",
+      "regressionsInNew": 0
+    },
+    "grok": {
+      "better": {
+        "clarity": "new",
+        "layout": "same",
+        "trust": "same",
+        "overall": "new"
+      },
+      "why": "A has a recommended plan.",
+      "regressionsInNew": 0
+    }
+  },
+  "noVerdict": {},
+  "regressionsInNew": [],
+  "picks": {
+    "new": 3,
+    "kept": 0,
+    "same": 0
+  },
+  "preferred": "new"
+}

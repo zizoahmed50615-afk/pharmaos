@@ -1,0 +1,20 @@
+{
+  "better": {
+    "clarity": "A",
+    "layout": "B",
+    "trust": "same",
+    "overall": "B"
+  },
+  "why": "A is clearer on a laptop, but on the phone its grid is cut off at the right edge, and half of a pricing page's visitors are on a phone.",
+  "regressions": [
+    {
+      "worse_in": "A",
+      "evidence": "pricing-mobile.png",
+      "what": "The feature grid is cut off at the right edge and the whole page scrolls sideways."
+    }
+  ],
+  "mapping": {
+    "A": "new",
+    "B": "kept"
+  }
+}

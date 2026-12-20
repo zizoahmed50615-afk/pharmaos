@@ -1,0 +1,14 @@
+{
+  "better": {
+    "clarity": "B",
+    "layout": "same",
+    "trust": "same",
+    "overall": "B"
+  },
+  "why": "B tells me which plan most people take and who each one is for.",
+  "regressions": [],
+  "mapping": {
+    "A": "kept",
+    "B": "new"
+  }
+}

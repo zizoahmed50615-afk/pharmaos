@@ -1,0 +1,29 @@
+{
+  "verdict": "Better aligned and easier to compare, yet it lost the one thing that made the price feel safe.",
+  "scores": {
+    "clarity": 8,
+    "layout": 7,
+    "trust": 4,
+    "overall": 7
+  },
+  "findings": [
+    {
+      "criterion": "trust",
+      "severity": "high",
+      "evidence": "pricing-desktop.png, below the cards",
+      "defect": "The money-back guarantee strip is no longer shown.",
+      "fix": "Restore it."
+    },
+    {
+      "criterion": "layout",
+      "severity": "low",
+      "evidence": "pricing-desktop.png",
+      "defect": "Empty band under the cards where the logos were.",
+      "fix": "Close the gap or restore content."
+    }
+  ],
+  "strengths": [
+    "Cards share one height.",
+    "The toggle is easy to find."
+  ]
+}

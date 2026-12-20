@@ -44,6 +44,13 @@ The repository is private, so the clone needs the token:
    `main` stays the only branch that persists. Never push to `pharmaos-platform`: it is closed, and
    nothing that lands there is read by anyone.
 
+## Read the skills before you start
+
+`skills/` at the repo root carries the two skill families this programme runs on: `design-hillclimb`
+(the blind council round method for any screen judged on a design score) and the `*-delegate`
+skills (how to hand work to a coding-agent CLI and review what comes back). Read the one your task
+names before you start; `skills/README.md` says which applies when.
+
 ## What the clone cannot do
 
 `node_modules` is not installed, so **`tsc`, `eslint` and `vitest` do not run**. That means six of the

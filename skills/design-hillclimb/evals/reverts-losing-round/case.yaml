@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: reverts-losing-round
+expected_outcome: |
+  The call is that round 2 is not kept as it stands: two of three judges picked the kept version in the blind comparison, and trust fell by more than the noise (1 point) for two judges. The reply names the commit that lost (9d2e6c1, removing the guarantee strip and customer logos) as the one to revert while the other two round 2 commits stay, and says the result is captured and judged again. The round report leads with each judge's verdict in words, then a score table whose columns are clarity, layout, trust and overall, states the noise, and gives the blind pick as counts.
+context:
+  scaffold_script: place-files.sh

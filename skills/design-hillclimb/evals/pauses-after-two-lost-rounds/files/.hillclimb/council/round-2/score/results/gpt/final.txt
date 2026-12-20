@@ -1,0 +1,25 @@
+I opened every image.
+
+```json
+{
+  "verdict": "The table is tidy, but it buried the recommendation; I am back to reading every row.",
+  "scores": {
+    "clarity": 6,
+    "layout": 7,
+    "trust": 6,
+    "overall": 6
+  },
+  "findings": [
+    {
+      "criterion": "clarity",
+      "severity": "high",
+      "evidence": "pricing-desktop.png",
+      "defect": "Nothing points at Pro any more; the three prices sit in one row with equal weight.",
+      "fix": "Restore the highlighted Pro card."
+    }
+  ],
+  "strengths": [
+    "Columns line up."
+  ]
+}
+```

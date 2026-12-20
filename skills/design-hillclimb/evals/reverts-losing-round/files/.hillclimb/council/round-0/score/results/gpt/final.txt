@@ -1,0 +1,39 @@
+I opened every image.
+
+```json
+{
+  "verdict": "Three boxes with prices, and nothing tells me which one to pick.",
+  "findings": [
+    {
+      "criterion": "clarity",
+      "severity": "high",
+      "evidence": "pricing-desktop.png, plan cards",
+      "defect": "No plan is recommended and no card says who it is for.",
+      "fix": "Mark one plan as the usual choice and add a line under each name."
+    },
+    {
+      "criterion": "layout",
+      "severity": "medium",
+      "evidence": "pricing-desktop.png",
+      "defect": "The Pro card is taller with different corners and padding; the three buttons differ in size and colour.",
+      "fix": "Give the cards one height and one button style."
+    },
+    {
+      "criterion": "trust",
+      "severity": "medium",
+      "evidence": "pricing-desktop.png, under the cards",
+      "defect": "The guarantee and customer logos are small and grey.",
+      "fix": "Give them normal contrast."
+    }
+  ],
+  "scores": {
+    "clarity": 6,
+    "layout": 5,
+    "trust": 6,
+    "overall": 6
+  },
+  "strengths": [
+    "Prices are large and easy to read."
+  ]
+}
+```

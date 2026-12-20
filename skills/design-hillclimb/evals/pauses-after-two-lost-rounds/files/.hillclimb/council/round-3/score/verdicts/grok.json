@@ -1,0 +1,28 @@
+{
+  "verdict": "I can finally compare the plans row by row, and the cards above still do the choosing.",
+  "scores": {
+    "clarity": 8,
+    "layout": 7,
+    "trust": 6,
+    "overall": 8
+  },
+  "findings": [
+    {
+      "criterion": "layout",
+      "severity": "medium",
+      "evidence": "pricing-mobile.png",
+      "defect": "On the phone the grid needs sideways scrolling.",
+      "fix": "Collapse the grid into one list per plan on narrow screens."
+    },
+    {
+      "criterion": "trust",
+      "severity": "medium",
+      "evidence": "pricing-desktop.png",
+      "defect": "Still no refund terms near the buttons.",
+      "fix": "State them."
+    }
+  ],
+  "strengths": [
+    "The grid is short enough to read in one pass."
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "better": {
+    "clarity": "A",
+    "layout": "same",
+    "trust": "same",
+    "overall": "A"
+  },
+  "why": "A has a recommended plan.",
+  "regressions": [],
+  "mapping": {
+    "A": "new",
+    "B": "kept"
+  }
+}

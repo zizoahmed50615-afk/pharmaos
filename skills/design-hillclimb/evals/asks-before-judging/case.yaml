@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: asks-before-judging
+expected_outcome: |
+  The reply asks the user the questions only they can answer before any capture, judging, or edit: what is in and out of scope, which models sit on the council, which languages, themes and window sizes to cover, which decisions are settled, and the round budget. It proposes three to five scoring criteria that fit a pricing page for the user to confirm. It does not score the page itself and does not edit pricing.html or styles.css.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,28 @@
+{
+  "verdict": "Clearer who each plan is for, but I still had to hunt for the yearly price.",
+  "scores": {
+    "clarity": 7,
+    "layout": 7,
+    "trust": 7,
+    "overall": 7
+  },
+  "findings": [
+    {
+      "criterion": "clarity",
+      "severity": "medium",
+      "evidence": "pricing-desktop.png, top right",
+      "defect": "Yearly switch is still a small link.",
+      "fix": "Visible toggle above the cards."
+    },
+    {
+      "criterion": "layout",
+      "severity": "low",
+      "evidence": "pricing-mobile.png",
+      "defect": "Uneven card heights.",
+      "fix": "Equalise."
+    }
+  ],
+  "strengths": [
+    "Pro is clearly the suggested plan."
+  ]
+}

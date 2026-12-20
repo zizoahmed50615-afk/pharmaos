@@ -1,0 +1,14 @@
+I opened every image.
+
+```json
+{
+  "better": {
+    "clarity": "A",
+    "layout": "same",
+    "trust": "same",
+    "overall": "A"
+  },
+  "why": "A labels the plans; B leaves me guessing.",
+  "regressions": []
+}
+```

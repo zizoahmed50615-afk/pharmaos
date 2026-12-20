@@ -1,0 +1,15 @@
+body{font-family:system-ui,sans-serif;margin:0;color:#222;background:#fff}
+header{padding:16px 32px;border-bottom:1px solid #eee;display:flex;gap:24px}
+h1{text-align:center;margin:40px 0 8px}
+.sub{text-align:center;color:#999;margin-bottom:32px}
+.plans{display:flex;gap:18px;justify-content:center;align-items:flex-start;padding:0 24px}
+.plan{border:1px solid #ddd;border-radius:6px;padding:20px;width:260px}
+.plan.pro{border-radius:14px;padding:26px}
+.price{font-size:34px;font-weight:700}
+.plan ul{padding-left:18px;color:#555}
+.plan a.btn{display:inline-block;margin-top:14px;padding:7px 12px;background:#2563eb;color:#fff;border-radius:4px;text-decoration:none;font-size:13px}
+.plan.team a.btn{background:#111;padding:12px 20px;font-size:16px}
+.toggle{font-size:11px;color:#aaa;text-align:right;padding:0 40px}
+footer{margin-top:60px;padding:24px;text-align:center;color:#bbb;font-size:12px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid #eee;max-width:640px;margin:0 auto}
+.row small{color:#aaa}

@@ -1,0 +1,45 @@
+{
+  "mode": "score",
+  "round": "1",
+  "criteria": [
+    "clarity",
+    "layout",
+    "trust"
+  ],
+  "judges": {
+    "gemini": {
+      "scores": {
+        "clarity": 7,
+        "layout": 7,
+        "trust": 7,
+        "overall": 7
+      },
+      "verdict": "Clearer who each plan is for, but I still had to hunt for the yearly price.",
+      "findings": 2,
+      "high": 0
+    },
+    "gpt": {
+      "scores": {
+        "clarity": 8,
+        "layout": 7,
+        "trust": 6,
+        "overall": 7
+      },
+      "verdict": "Now I know Pro is the one most people take; the cards still look like three different components.",
+      "findings": 2,
+      "high": 0
+    },
+    "grok": {
+      "scores": {
+        "clarity": 7,
+        "layout": 7,
+        "trust": 6,
+        "overall": 7
+      },
+      "verdict": "The recommendation helps; the layout is the weak part now.",
+      "findings": 2,
+      "high": 0
+    }
+  },
+  "noVerdict": {}
+}

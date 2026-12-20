@@ -1,0 +1,45 @@
+{
+  "mode": "score",
+  "round": "2",
+  "criteria": [
+    "clarity",
+    "layout",
+    "trust"
+  ],
+  "judges": {
+    "gemini": {
+      "scores": {
+        "clarity": 7,
+        "layout": 7,
+        "trust": 4,
+        "overall": 6
+      },
+      "verdict": "Tidier, but the page now asks for my card with nothing to reassure me: the guarantee and the customer logos are gone.",
+      "findings": 2,
+      "high": 1
+    },
+    "gpt": {
+      "scores": {
+        "clarity": 8,
+        "layout": 8,
+        "trust": 6,
+        "overall": 8
+      },
+      "verdict": "The cards finally line up and the yearly toggle is where I look first; this is close.",
+      "findings": 1,
+      "high": 0
+    },
+    "grok": {
+      "scores": {
+        "clarity": 8,
+        "layout": 7,
+        "trust": 4,
+        "overall": 7
+      },
+      "verdict": "Better aligned and easier to compare, yet it lost the one thing that made the price feel safe.",
+      "findings": 2,
+      "high": 1
+    }
+  },
+  "noVerdict": {}
+}

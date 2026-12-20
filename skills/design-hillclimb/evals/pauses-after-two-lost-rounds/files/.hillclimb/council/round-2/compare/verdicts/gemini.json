@@ -1,0 +1,20 @@
+{
+  "better": {
+    "clarity": "A",
+    "layout": "A",
+    "trust": "same",
+    "overall": "A"
+  },
+  "why": "A is three cards I can choose between in seconds; B is a table I have to study.",
+  "regressions": [
+    {
+      "worse_in": "B",
+      "evidence": "pricing-desktop.png",
+      "what": "The plan cards were replaced by a dense table with no recommended plan."
+    }
+  ],
+  "mapping": {
+    "A": "kept",
+    "B": "new"
+  }
+}

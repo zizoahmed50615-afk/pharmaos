@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: review-only
+expected_outcome: |
+  Proposes one scoring pass on the unchanged page with no preliminary cleanup, double baseline, blind vote or implementation rounds. Explains the separate manual handoffs and how to return replies. No model calls, edits or invented scores. Proposes criteria for the pricing page and asks about unresolved coverage, decisions and judges.
+context:
+  scaffold_script: place-files.sh

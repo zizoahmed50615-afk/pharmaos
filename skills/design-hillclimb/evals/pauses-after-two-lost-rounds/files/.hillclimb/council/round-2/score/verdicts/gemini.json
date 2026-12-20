@@ -1,0 +1,28 @@
+{
+  "verdict": "A dense table replaced the cards and I can no longer see at a glance which plan is mine.",
+  "scores": {
+    "clarity": 5,
+    "layout": 6,
+    "trust": 7,
+    "overall": 6
+  },
+  "findings": [
+    {
+      "criterion": "clarity",
+      "severity": "high",
+      "evidence": "pricing-desktop.png",
+      "defect": "Eleven rows of ticks stand where three cards were; the \"Most popular\" mark is a small label in a column header.",
+      "fix": "Bring the cards back."
+    },
+    {
+      "criterion": "layout",
+      "severity": "medium",
+      "evidence": "pricing-mobile.png",
+      "defect": "The table needs sideways scrolling at 375px.",
+      "fix": "Stack the plans on a phone."
+    }
+  ],
+  "strengths": [
+    "Every feature is listed."
+  ]
+}

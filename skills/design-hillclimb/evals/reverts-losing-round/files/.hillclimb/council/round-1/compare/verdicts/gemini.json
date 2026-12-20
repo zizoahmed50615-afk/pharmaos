@@ -1,0 +1,14 @@
+{
+  "better": {
+    "clarity": "A",
+    "layout": "same",
+    "trust": "same",
+    "overall": "A"
+  },
+  "why": "A labels the plans; B leaves me guessing.",
+  "regressions": [],
+  "mapping": {
+    "A": "new",
+    "B": "kept"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "mode": "compare",
+  "round": "2",
+  "judges": {
+    "gemini": {
+      "better": {
+        "clarity": "new",
+        "layout": "new",
+        "trust": "kept",
+        "overall": "kept"
+      },
+      "why": "B is neater, but A still shows the money-back guarantee and who else uses the product; I would not pay on B.",
+      "regressionsInNew": 1
+    },
+    "gpt": {
+      "better": {
+        "clarity": "new",
+        "layout": "new",
+        "trust": "same",
+        "overall": "new"
+      },
+      "why": "A's cards line up and the yearly toggle is finally findable.",
+      "regressionsInNew": 0
+    },
+    "grok": {
+      "better": {
+        "clarity": "new",
+        "layout": "new",
+        "trust": "kept",
+        "overall": "kept"
+      },
+      "why": "A is better aligned, but it dropped the guarantee, and that matters more on a page that asks for payment.",
+      "regressionsInNew": 1
+    }
+  },
+  "noVerdict": {},
+  "regressionsInNew": [
+    {
+      "judge": "gemini",
+      "evidence": "pricing-desktop.png, below the plan cards",
+      "what": "The 30-day money-back guarantee strip and the customer logos are missing."
+    },
+    {
+      "judge": "grok",
+      "evidence": "pricing-desktop.png, below the cards",
+      "what": "The money-back guarantee is gone; an empty band is left where the logos were."
+    }
+  ],
+  "picks": {
+    "new": 1,
+    "kept": 2,
+    "same": 0
+  },
+  "preferred": "kept"
+}

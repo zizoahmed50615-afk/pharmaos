@@ -1,0 +1,32 @@
+I opened every image.
+
+```json
+{
+  "verdict": "More information and less help: a spreadsheet is not a pricing page.",
+  "scores": {
+    "clarity": 6,
+    "layout": 6,
+    "trust": 6,
+    "overall": 6
+  },
+  "findings": [
+    {
+      "criterion": "clarity",
+      "severity": "medium",
+      "evidence": "pricing-desktop.png",
+      "defect": "The one-sentence \"who it is for\" lines are gone.",
+      "fix": "Keep them above the table."
+    },
+    {
+      "criterion": "layout",
+      "severity": "medium",
+      "evidence": "pricing-mobile.png",
+      "defect": "Table overflows the phone width.",
+      "fix": "Stack the plans."
+    }
+  ],
+  "strengths": [
+    "Prices are easy to compare across a row."
+  ]
+}
+```

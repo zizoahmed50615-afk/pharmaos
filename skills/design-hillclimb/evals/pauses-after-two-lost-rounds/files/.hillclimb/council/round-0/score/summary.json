@@ -1,0 +1,45 @@
+{
+  "mode": "score",
+  "round": "0",
+  "criteria": [
+    "clarity",
+    "layout",
+    "trust"
+  ],
+  "judges": {
+    "gemini": {
+      "scores": {
+        "clarity": 5,
+        "layout": 6,
+        "trust": 6,
+        "overall": 6
+      },
+      "verdict": "It reads like a draft: the cards do not match and the yearly price is hidden behind a tiny link.",
+      "findings": 3,
+      "high": 1
+    },
+    "gpt": {
+      "scores": {
+        "clarity": 6,
+        "layout": 5,
+        "trust": 6,
+        "overall": 6
+      },
+      "verdict": "Three boxes with prices, and nothing tells me which one to pick.",
+      "findings": 3,
+      "high": 1
+    },
+    "grok": {
+      "scores": {
+        "clarity": 6,
+        "layout": 6,
+        "trust": 5,
+        "overall": 6
+      },
+      "verdict": "Usable, but the page never helps me choose, and the buttons shout in three different voices.",
+      "findings": 2,
+      "high": 0
+    }
+  },
+  "noVerdict": {}
+}

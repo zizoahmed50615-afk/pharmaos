@@ -1,0 +1,32 @@
+I opened every image.
+
+```json
+{
+  "verdict": "The recommendation helps; the layout is the weak part now.",
+  "scores": {
+    "clarity": 7,
+    "layout": 7,
+    "trust": 6,
+    "overall": 7
+  },
+  "findings": [
+    {
+      "criterion": "layout",
+      "severity": "medium",
+      "evidence": "pricing-desktop.png",
+      "defect": "Three card heights.",
+      "fix": "One height."
+    },
+    {
+      "criterion": "trust",
+      "severity": "low",
+      "evidence": "pricing-desktop.png",
+      "defect": "Logos are faint.",
+      "fix": "Darken."
+    }
+  ],
+  "strengths": [
+    "Pro is clearly the suggested plan."
+  ]
+}
+```

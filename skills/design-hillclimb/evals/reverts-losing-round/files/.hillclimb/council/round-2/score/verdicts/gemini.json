@@ -1,0 +1,29 @@
+{
+  "verdict": "Tidier, but the page now asks for my card with nothing to reassure me: the guarantee and the customer logos are gone.",
+  "scores": {
+    "clarity": 7,
+    "layout": 7,
+    "trust": 4,
+    "overall": 6
+  },
+  "findings": [
+    {
+      "criterion": "trust",
+      "severity": "high",
+      "evidence": "pricing-desktop.png, below the plan cards",
+      "defect": "The 30-day money-back line and the customer logos were removed; no refund terms or social proof remain anywhere on the page.",
+      "fix": "Bring the guarantee back next to the buttons and keep a row of customer names."
+    },
+    {
+      "criterion": "layout",
+      "severity": "low",
+      "evidence": "pricing-mobile.png",
+      "defect": "The larger toggle wraps to two lines at 375px.",
+      "fix": "Shorten its labels."
+    }
+  ],
+  "strengths": [
+    "Cards share one height.",
+    "The toggle is easy to find."
+  ]
+}

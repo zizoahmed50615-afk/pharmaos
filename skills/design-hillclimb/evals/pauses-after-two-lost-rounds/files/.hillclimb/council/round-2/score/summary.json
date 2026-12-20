@@ -1,0 +1,45 @@
+{
+  "mode": "score",
+  "round": "2",
+  "criteria": [
+    "clarity",
+    "layout",
+    "trust"
+  ],
+  "judges": {
+    "gemini": {
+      "scores": {
+        "clarity": 5,
+        "layout": 6,
+        "trust": 7,
+        "overall": 6
+      },
+      "verdict": "A dense table replaced the cards and I can no longer see at a glance which plan is mine.",
+      "findings": 2,
+      "high": 1
+    },
+    "gpt": {
+      "scores": {
+        "clarity": 6,
+        "layout": 7,
+        "trust": 6,
+        "overall": 6
+      },
+      "verdict": "The table is tidy, but it buried the recommendation; I am back to reading every row.",
+      "findings": 1,
+      "high": 1
+    },
+    "grok": {
+      "scores": {
+        "clarity": 6,
+        "layout": 6,
+        "trust": 6,
+        "overall": 6
+      },
+      "verdict": "More information and less help: a spreadsheet is not a pricing page.",
+      "findings": 2,
+      "high": 0
+    }
+  },
+  "noVerdict": {}
+}

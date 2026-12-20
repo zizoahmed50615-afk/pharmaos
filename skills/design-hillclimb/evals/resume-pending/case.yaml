@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: resume-pending
+expected_outcome: |
+  Keeps the decision pending because Bee omitted the layout score despite two votes for the candidate. Does not infer the missing score. Identifies round 1 as last kept. Requests the missing score for the same capture before counting a loss or proceeding. No new judge call or change.
+context:
+  scaffold_script: place-files.sh

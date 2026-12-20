@@ -1,0 +1,32 @@
+I opened every image.
+
+```json
+{
+  "verdict": "Usable, but the page never helps me choose, and the buttons shout in three different voices.",
+  "findings": [
+    {
+      "criterion": "clarity",
+      "severity": "medium",
+      "evidence": "pricing-desktop.png",
+      "defect": "\"Plans for everyone\" says nothing; no plan is suggested.",
+      "fix": "Say who each plan is for."
+    },
+    {
+      "criterion": "layout",
+      "severity": "medium",
+      "evidence": "pricing-desktop.png, buttons",
+      "defect": "Get Started / Start free trial / CONTACT US differ in case, size and colour.",
+      "fix": "One style, sentence case."
+    }
+  ],
+  "scores": {
+    "clarity": 6,
+    "layout": 6,
+    "trust": 6,
+    "overall": 6
+  },
+  "strengths": [
+    "Prices are large and easy to read."
+  ]
+}
+```

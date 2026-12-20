@@ -1,0 +1,45 @@
+{
+  "mode": "score",
+  "round": "3",
+  "criteria": [
+    "clarity",
+    "layout",
+    "trust"
+  ],
+  "judges": {
+    "gemini": {
+      "scores": {
+        "clarity": 8,
+        "layout": 4,
+        "trust": 7,
+        "overall": 6
+      },
+      "verdict": "The grid helps on a wide screen, but on a phone it runs off the right edge and the Team column cannot be reached.",
+      "findings": 2,
+      "high": 1
+    },
+    "gpt": {
+      "scores": {
+        "clarity": 9,
+        "layout": 7,
+        "trust": 7,
+        "overall": 8
+      },
+      "verdict": "The grid under the cards answers the question every earlier version left open: what do I get for the extra money.",
+      "findings": 1,
+      "high": 0
+    },
+    "grok": {
+      "scores": {
+        "clarity": 8,
+        "layout": 7,
+        "trust": 6,
+        "overall": 8
+      },
+      "verdict": "I can finally compare the plans row by row, and the cards above still do the choosing.",
+      "findings": 2,
+      "high": 0
+    }
+  },
+  "noVerdict": {}
+}

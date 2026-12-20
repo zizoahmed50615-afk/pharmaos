@@ -404,7 +404,27 @@ export const PACK_EXPR = `(() => {
           h: Math.round(box.height),
           x: Math.round(box.left),
           y: Math.round(box.top),
-          underFloor: box.width < floor || box.height < floor,
+          // THE GLYPH INSIDE A LABEL ROW IS MEASURED BY THE ROW, AND THE ROW IS IN THE DATA. The targets
+          // criterion (v1, §6) says a 16x16 input inside a 44px label row is not an under-floor target -
+          // but only if the row's own box travels beside the glyph. A prose exemption is not an
+          // exemption; this is the row.
+          ...(() => {
+            const label = el.closest('label');
+            if (el.tagName === 'INPUT' && label) {
+              const row = label.getBoundingClientRect();
+              return {
+                measuredBy: 'label-row',
+                labelRow: { w: Math.round(row.width), h: Math.round(row.height) },
+                underFloor: row.width < floor || row.height < floor,
+              };
+            }
+            return { measuredBy: 'own-box' };
+          })(),
+          underFloor: (() => {
+            const label = el.tagName === 'INPUT' ? el.closest('label') : null;
+            const target = label ? label.getBoundingClientRect() : box;
+            return target.width < floor || target.height < floor;
+          })(),
         });
       });
       // AN EXCEPTION WITH NO MATCHING CONTROL IS A FINDING, NOT A NOTE. It means the declaration and the
@@ -427,6 +447,14 @@ export const PACK_EXPR = `(() => {
       const retries = seen.filter((c) => c.name.indexOf('إعادة المحاولة') >= 0);
       return {
         floor,
+        // THE EXEMPTION IS PER ARM AND IT IS IN THE DATA. The criterion's floor is a finger floor at 390
+        // and 768; 1024 and 1440 render a hover-capable pointer and are recorded but exempt. Stating it
+        // here means a reader can check the claim from the artefact instead of trusting the prose.
+        floorApplies: window.innerWidth <= 768,
+        floorBasis:
+          window.innerWidth <= 768
+            ? 'finger width: the 44px floor applies'
+            : 'hover-capable pointer at 1024 and 1440: recorded, exempt from the floor (targets v1 §2)',
         count: seen.length,
         underFloor: seen.filter((c) => c.underFloor).length,
         accepted: seen.filter((c) => c.declaredException).length,

@@ -67,7 +67,7 @@ export const inventoryStates = {
       const body = (document.querySelector('main')?.innerText ?? '').replace(/\s+/g, ' ');
       // A SEPARATOR AT THE END OF A LINE IS A DANGLING ONE: the value it separated is absent.
       const rawText = document.querySelector('main')?.innerText ?? '';
-      const orphaned = rawText.split('\n').some((line) => line.trim().endsWith('·'));
+      const orphaned = rawText.split('\\n').some((line) => line.trim().endsWith('·'));
       return {
         ok: heads.length > 0 && cells.length > 0 && heads.length === cells.length && emptyHeads === 0 && !orphaned,
         heads: heads.length,

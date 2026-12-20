@@ -4218,7 +4218,11 @@ if (params.get('open') === 'palette') {
       }
       const input = await waitFor<HTMLInputElement>('[data-cell="0-5"] input');
       if (!input) return fail('Enter did not open an editor in the price cell');
-      typeInto(input, '40.00');
+      // THE REFUSED STATE TYPES A PRICE A PERSON CAN SEE IS WRONG. It used to type 40.00 - a good number -
+      // and the server refused it, so the frame showed a screen rejecting a valid price for a reason the
+      // cell could not hold. 40.005 has three decimals: the rule is whole piastres, and the refusal names
+      // that rule and the field.
+      typeInto(input, SHEET_OPEN === 'grid-edit-refused' ? '40.005' : '40.00');
       // THE TYPED NODE IS MARKED, so an assertion that reads 35.00 can say whether the value was refused or
       // the node it typed into was replaced under it. A flake with no name costs a whole round.
       input.setAttribute('data-harness-typed', '1');

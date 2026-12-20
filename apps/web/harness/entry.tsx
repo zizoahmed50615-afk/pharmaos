@@ -2579,6 +2579,17 @@ if (posOpen === 'discount-approval') {
     const pay = await waitForRendered('[data-pos-pay]');
     if (!pay) return markOpenMissing('discount-approval: no pay control');
     (pay as HTMLButtonElement).click();
+    // THE PAY CONTROL OPENS THE TENDER DIALOG; THE SALE IS SENT BY ITS SUBMIT. The first version stopped at
+    // the click, so the frame showed a payment dialog and the assertion reported "no approval" against a
+    // sale that had never been attempted - the state was photographing the wrong moment.
+    const tender = await waitForRendered('[role="dialog"]');
+    if (!tender) return markOpenMissing('discount-approval: the tender dialog did not open');
+    const submit = [...(tender.querySelectorAll('button') ?? [])].find(
+      (b) => (b as HTMLButtonElement).type === 'submit' && !(b as HTMLButtonElement).disabled,
+    ) as HTMLButtonElement | undefined;
+    if (!submit) return markOpenMissing('discount-approval: the tender dialog has no enabled submit');
+    submit.click();
+    await new Promise((r) => setTimeout(r, 900));
   }, 1600);
 }
 

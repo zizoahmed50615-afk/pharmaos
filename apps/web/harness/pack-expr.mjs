@@ -413,7 +413,15 @@ export const PACK_EXPR = `(() => {
         const declared = (window.__harnessExceptions || []).filter((entry) => {
           try { return el.matches(entry.selector); } catch { return false; }
         });
+        // THE ROW A GLYPH SITS IN, RECORDED BESIDE THE GLYPH. A 16x16 checkbox inside a label is one
+        // target whose box is the row; a pack that records only the glyph leaves the exemption
+        // unmeasured rather than cleared. Same shape the admin pack ships.
+        const labelEl = typeof el.closest === 'function' ? el.closest('label') : null;
+        const labelBox = labelEl ? labelEl.getBoundingClientRect() : null;
         seen.push({
+          labelRow: labelBox
+            ? { w: Math.round(labelBox.width), h: Math.round(labelBox.height) }
+            : null,
           tag: el.tagName.toLowerCase(),
           name: named.name.slice(0, 60),
           nameLength: named.name.length,
@@ -465,6 +473,9 @@ export const PACK_EXPR = `(() => {
         }))
         .filter((entry) => entry.matched.length > 1);
       const retries = seen.filter((c) => c.name.indexOf('إعادة المحاولة') >= 0);
+      const glyphs = seen.filter((c) => c.tag === 'input');
+      const inLabel = glyphs.filter((c) => c.labelRow !== null);
+      const minRow = inLabel.length ? Math.min(...inLabel.map((c) => c.labelRow.h)) : null;
       return {
         floor,
         // THE EXEMPTION IS PER ARM AND IT IS IN THE DATA. The criterion's floor is a finger floor at 390
@@ -475,6 +486,10 @@ export const PACK_EXPR = `(() => {
           window.innerWidth <= 768
             ? 'finger width: the 44px floor applies'
             : 'hover-capable pointer at 1024 and 1440: recorded, exempt from the floor (targets v1 §2)',
+        labelRowMeasured:
+          glyphs.length === 0
+            ? 'no input glyphs on this frame'
+            : `${inLabel.length} of ${glyphs.length} glyphs sit inside a label; min row height ${minRow ?? 'n/a'}`,
         count: seen.length,
         underFloor: seen.filter((c) => c.underFloor).length,
         accepted: seen.filter((c) => c.declaredException).length,

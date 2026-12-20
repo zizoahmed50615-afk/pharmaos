@@ -455,6 +455,62 @@ export const auditStates = {
   // things at once - the failure is SAID, the retry is offered, and neither the empty sentence nor the
   // comment lines are on screen. A failed read that says «لا توجد قيود في هذه الفترة» is the worst lie
   // this screen can tell: the reader concludes the pharmacy has no history in the window.
+  // THE CHECK THAT COULD NOT RUN. `audit.chain_check_failed` has been in the dictionary since the
+  // chain card was built and no frame had ever rendered it: the pack carried the ledger READ failing
+  // and never the VERDICT failing, which is the same shape as the failure row that hid on /setup. A
+  // check that cannot run must not leave the card looking clean - the sentence says the check failed
+  // and says that is not the same as a chain that holds, and the control has to come back so the
+  // reader can try again rather than sit disabled on «جارٍ الفحص…» for ever.
+  A12checkfail: {
+    page: 'audit',
+    error: '/api/v1/audit/integrity',
+    clicks: 'css=[data-audit-chain-check]',
+    assert: `(() => {
+      const text = document.body.innerText || '';
+      const said = text.includes('تعذّر فحص السلسلة');
+      const notClean = !text.includes('السلسلة سليمة') && !text.includes('اتفحص');
+      const button = document.querySelector('[data-audit-chain-check]');
+      const label = button ? (button.textContent || '').trim() : '';
+      // THE CONTROL COMES BACK. A check that failed while leaving its button disabled is a screen
+      // that has given up quietly, and the sentence above it is the only sign.
+      const offered = !!button && !button.disabled && label.includes('افحص السلسلة');
+      const stuck = label.includes('جارٍ الفحص');
+      const verdicts = document.querySelectorAll('[data-audit-chain-state]').length;
+      return {
+        ok: said && notClean && offered && !stuck && verdicts === 0
+          && !document.body.hasAttribute('data-open-missing'),
+        said, notClean, offered, stuck, verdicts, label,
+        clickMissed: document.body.hasAttribute('data-open-missing'),
+      };
+    })()`,
+  },
+  // THE EXPORT THAT WAS NOT RECORDED. The screen refuses to hand out a file the ledger will not
+  // record - a copy of the record in somebody's hands that the record does not mention is exactly
+  // the gap the ledger exists to close - so the failure has one sentence and it has to be on
+  // screen, beside the control that failed, with the list still readable underneath.
+  A13exportfail: {
+    page: 'audit',
+    error: '/api/v1/audit/log/export',
+    clicks: 'css=[data-audit-export]',
+    assert: `(() => {
+      const text = document.body.innerText || '';
+      const said = text.includes('التصدير مش مسجّل');
+      const panel = document.querySelector('[data-audit-export-error]');
+      const rows = document.querySelectorAll('[data-audit-row]').length;
+      const button = document.querySelector('[data-audit-export]');
+      const offered = !!button && !button.disabled;
+      // NOTHING CLAIMS THE EXPORT HAPPENED. The other two sentences in this family say the export
+      // was recorded; on this arm neither may appear.
+      const claimsRecorded = text.includes('التصدير مسجّل') || text.includes('التصدير نفسه مش مسجّل');
+      return {
+        ok: said && !!panel && rows > 0 && offered && !claimsRecorded
+          && !document.body.hasAttribute('data-open-missing'),
+        said, panel: !!panel, rows, offered, claimsRecorded,
+        clickMissed: document.body.hasAttribute('data-open-missing'),
+      };
+    })()`,
+  },
+
   A11failed: {
     page: 'audit',
     error: '/api/v1/audit/log',

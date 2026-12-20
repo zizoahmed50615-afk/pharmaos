@@ -4168,6 +4168,10 @@ if (params.get('open') === 'palette') {
           // THE PLANT, BOTH WAYS. A control placed under the frozen column must read OCCLUDED, or
           // "reachable" is a word that only forgives. The first reading is taken with the sheet at its
           // start, where the price cell is behind the frozen column by construction.
+          // The plant is only meaningful where the price column is behind the frozen one by construction:
+          // at a finger width the sheet opens with the name column at the start edge and the price column
+          // off-screen. At 1024 and up the whole sheet fits, so the same reading would be a false alarm.
+          if (window.innerWidth < 1024) {
           scroller.scrollLeft = 0;
           await new Promise((resolve) => setTimeout(resolve, 120));
           const planted = reach(cell);
@@ -4176,6 +4180,7 @@ if (params.get('open') === 'palette') {
               'plant not caught: a price cell under the frozen column read as reachable, hit landed on ' +
                 planted.winner,
             );
+          }
           }
           const reached = reach(cell);
           if (!reached.landed) {

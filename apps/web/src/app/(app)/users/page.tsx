@@ -35,7 +35,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { formatDateTime } from '@/lib/format';
-import { formatApiErrorMessage, t } from '@/lib/i18n';
+import { formatApiErrorMessage, formatLoadErrorMessage, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 
 // System role codes, used only as a fallback if the roles list cannot be fetched.
@@ -274,8 +274,18 @@ export default function UsersPage() {
             // A failed request is not an empty table: the reader has to know the
             // list did not arrive, and has to be able to ask again.
             <div className="space-y-3 py-8 text-center">
+              {/* THE FAILURE NAMES ITS SUBJECT. This sentence said «تعذر إتمام العملية» - a sentence
+                  with no object, on the page whose whole job is the users list - so an admin who lost
+                  the list could not tell which read had failed. `formatLoadErrorMessage` composes
+                  «تعذر تحميل قائمة المستخدمين» from the subject the dictionary carries, and keeps the
+                  server's own words when it sent any. The live region on this element was already
+                  here (the announced-errors gate); the subject is what was missing. */}
               <p role="alert" className="text-sm font-medium text-danger">
-                {formatApiErrorMessage(usersQuery.error)}
+                {formatLoadErrorMessage(
+                  usersQuery.error,
+                  t('users.list_subject'),
+                  t('common.load_failed'),
+                )}
               </p>
               <Button variant="outline" size="sm" onClick={() => void usersQuery.refetch()}>
                 {t('common.retry')}

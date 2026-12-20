@@ -2002,6 +2002,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.empty_title': 'لا توجد أصناف في المخزون بعد',
     'inventory.empty_desc': 'المخزون يتكوّن من الاستيراد أو من استلام المشتريات',
     'inventory.list_subject': 'قائمة المخزون',
+    // THE SUBJECT OF THE USERS LIST'S FAILURE. `formatLoadErrorMessage` composes
+    // «تعذر تحميل قائمة المستخدمين» from this noun; without it the screen fell back to the
+    // generic «تعذر إتمام العملية», which names nothing at all.
+    'users.list_subject': 'قائمة المستخدمين',
     'common.load_failed': 'تعذر تحميل',
     'common.load_failed_subject':
       'تعذر تحميل {subject}. أعد المحاولة، وإن تكرر الخطأ أبلغ المالك أو المدير بما كنت تفعله وقت ظهوره.',
@@ -6101,6 +6105,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.empty_desc':
       'Stock comes from importing the catalogue or from receiving a purchase.',
     'inventory.list_subject': 'The stock list',
+    'users.list_subject': 'The users list',
     'common.load_failed': 'Could not load',
     'common.load_failed_subject':
       'Could not load {subject}. Try again, and if it keeps failing tell the owner or manager what you were doing.',

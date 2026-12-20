@@ -61,17 +61,28 @@ export const usersStates = {
   usersFailed: {
     page: 'users',
     error: '/api/v1/users',
+    // THE ASSERTION ASKS THE QUESTION ITS NAME IMPLIES. `says: true` used to mean "a sentence exists",
+    // which is how this state went green over a failure that said «تعذر إتمام العملية» - no subject -
+    // and was announced to nobody: the only live region on the page was an empty role=status div.
+    // So it now asks for a LIVE REGION carrying the sentence, visible, with text, and for the sentence
+    // to name the thing that failed. A green field answering a narrower question than its name is the
+    // same defect as a gate that checks zero tokens.
     assert: `(() => {
-      const text = document.body.innerText;
       const buttons = Array.from(document.querySelectorAll('button'));
       const retry = buttons.find((b) => (b.textContent || '').replace(/\\s+/g, ' ').trim() === 'إعادة المحاولة');
       const box = retry ? retry.getBoundingClientRect() : null;
       const retryIsReal = !!retry && !retry.disabled && retry.getAttribute('aria-disabled') !== 'true' && !!box && box.width > 0 && box.height > 0;
-      // STRUCTURE, NOT COPY: a row carries a role select, so zero selects means no row was rendered and
-      // the failure card is not standing in front of a list that quietly arrived.
+      // STRUCTURE, NOT COPY: a row carries a role select, so zero selects means no row was rendered.
       const rows = document.querySelectorAll('select').length;
-      const says = (retry && retry.parentElement ? retry.parentElement.textContent || '' : '').trim().length > 20;
-      return { ok: !!retryIsReal && rows === 0 && says, retry: !!retry, retryIsReal, rows, says };
+      const regions = Array.from(document.querySelectorAll('[role="alert"],[role="status"],[aria-live]'));
+      const live = regions
+        .map((el) => { const b = el.getBoundingClientRect(); return { b, t: (el.textContent || '').trim() }; })
+        .filter((r) => r.b.width > 0 && r.b.height > 0 && r.t.length > 0);
+      const announced = live.length > 0;
+      const text = announced ? live.map((r) => r.t).join(' ') : '';
+      // THE SUBJECT: the sentence names the users list, not "the operation".
+      const names = text.includes('المستخدمين') || text.includes('users list');
+      return { ok: !!retryIsReal && rows === 0 && announced && names, retry: !!retry, retryIsReal, rows, announced, names, liveText: text.slice(0, 80) };
     })()`,
   },
 

@@ -905,6 +905,30 @@ export function listInventory(
   return apiFetch<InventoryRow[]>(`/api/v1/inventory?${params.toString()}`);
 }
 
+/** One row of a shelf's contents: a batch of a medicine recorded on that slot. */
+export type ShelfContentRow = {
+  medication_id: string;
+  trade_name_ar: string | null;
+  trade_name: string;
+  batch_id: string | null;
+  batch_number: string | null;
+  expiry_date: string | null;
+  quantity: string | null;
+  status: string | null;
+  shelf_location: string | null;
+};
+export type ShelfContents = {
+  shelf: string;
+  basis: string;
+  medicines: number;
+  rows: ShelfContentRow[];
+};
+
+export function shelfContents(branchId: string, shelf: string) {
+  const params = new URLSearchParams({ branch_id: branchId, shelf });
+  return apiFetch<ShelfContents>(`/api/v1/inventory/shelf-contents?${params.toString()}`);
+}
+
 /** One recorded move of a medication's shelf slot, read back from the audit trail. */
 export type ShelfMove = {
   created_at: string;

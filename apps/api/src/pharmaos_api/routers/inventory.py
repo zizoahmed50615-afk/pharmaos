@@ -933,6 +933,24 @@ async def list_serials(
     )
 
 
+@router.get("/inventory/shelf-contents")
+async def get_shelf_contents(
+    branch_id: uuid.UUID = Query(),
+    shelf: str = Query(min_length=1, max_length=16),
+    session: AsyncSession = Depends(get_session),
+    _: None = _view,
+) -> dict[str, object]:
+    """What is recorded on one shelf, at batch grain.
+
+    The stock list filters by shelf and returns MEDICINES with a total; this answers the physical
+    question a person standing at the shelf asks - which batches, expiring when, how many - and says
+    in its `basis` field that a batch carries no shelf of its own, so the answer is batches of the
+    medicines recorded there, not batches proven to be there."""
+    return success_envelope(
+        await svc.shelf_contents(session, branch_id=branch_id, shelf=shelf)
+    )
+
+
 @router.get("/inventory/shelf-history")
 async def get_shelf_history(
     branch_id: uuid.UUID = Query(),

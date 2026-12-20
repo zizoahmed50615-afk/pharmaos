@@ -3547,3 +3547,48 @@ async def shelf_history(
         )
     ).mappings().all()
     return [dict(r) for r in rows]
+
+
+async def shelf_contents(
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    shelf: str,
+    limit: int = 200,
+) -> dict[str, object]:
+    """What is recorded on one shelf, at BATCH grain - the question the stock list cannot answer.
+
+    The shelf lives on branch_inventory, one row per (branch, medicine), and a batch carries no
+    shelf. So this is a join, not a column: the slot names the medicines, and their batches supply
+    the quantity, the expiry and the status that a person standing at the shelf actually needs.
+
+    The answer is honest about that gap in its own shape: every row is a BATCH of a medicine that is
+    RECORDED on this slot, which is not the same as this batch being on this slot. The screen says so
+    in words, and the field is named `basis` so a caller cannot mistake the grain.
+    """
+    code = normalize_shelf_location(shelf)
+    if code is None:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="A shelf code is required.")
+    rows = (
+        await session.execute(
+            text(
+                "SELECT m.id AS medication_id, m.trade_name_ar, m.trade_name, "
+                "mb.id AS batch_id, mb.batch_number, mb.expiry_date, mb.quantity, mb.status, "
+                "bi.shelf_location "
+                "FROM branch_inventory bi "
+                "JOIN medications m ON m.id = bi.medication_id AND NOT m.is_deleted "
+                "LEFT JOIN medication_batches mb ON mb.medication_id = m.id "
+                "  AND mb.branch_id = bi.branch_id AND NOT mb.is_deleted "
+                "WHERE bi.branch_id = :b AND NOT bi.is_deleted AND bi.shelf_location = :s "
+                "ORDER BY mb.expiry_date NULLS LAST, m.trade_name_ar "
+                "LIMIT :n"
+            ).bindparams(b=branch_id, s=code, n=min(max(limit, 1), 500))
+        )
+    ).mappings().all()
+    medicines = {r["medication_id"] for r in rows}
+    return {
+        "shelf": code,
+        "basis": "batches of medicines recorded on this shelf; a batch carries no shelf of its own",
+        "medicines": len(medicines),
+        "rows": [dict(r) for r in rows],
+    }

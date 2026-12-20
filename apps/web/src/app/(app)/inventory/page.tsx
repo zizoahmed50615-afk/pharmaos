@@ -60,7 +60,7 @@ import {
   updateBatchPurchasePrice,
   updateStockSettings,
 } from '@/lib/api';
-import { shelfHistory } from '@/lib/api';
+import { shelfContents, shelfHistory, type ShelfContentRow } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { currencySymbol, formatAmount, formatMoney, formatUnitCost } from '@/lib/format';
@@ -231,6 +231,9 @@ function StockTab({
   const [query, setQuery] = useState('');
   const [lowStock, setLowStock] = useState(false);
   const [shelf, setShelf] = useState('');
+  // The shelf filter asks a question the list cannot answer (medicines on a slot, not stock on it),
+  // so the same value opens the answer at batch grain instead of pretending the list is the answer.
+  const [shelfOpen, setShelfOpen] = useState(false);
   const [shelfQuery, setShelfQuery] = useState('');
   const [zone, setZone] = useState('');
   const [zoneQuery, setZoneQuery] = useState('');
@@ -420,6 +423,15 @@ function StockTab({
                 maxLength={10}
               />
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              disabled={shelf.trim() === ''}
+              onClick={() => setShelfOpen(true)}
+            >
+              {t('inventory.shelf_contents')}
+            </Button>
             <div className="relative">
               <span
                 aria-hidden
@@ -803,6 +815,9 @@ function StockTab({
         />
       )}
       <ShelfImportModal open={showShelfImport} onClose={() => setShowShelfImport(false)} />
+      {shelfOpen && (
+        <ShelfContentsModal branchId={branchId} shelf={shelf.trim()} onClose={() => setShelfOpen(false)} />
+      )}
       {batchesFor && (
         <BatchesModal
           branchId={branchId}
@@ -1441,6 +1456,105 @@ function BatchActionModal({
 }
 
 // ------------------------------ stock settings modal ------------------------------
+
+// ---------------------------- shelf contents ----------------------------
+// THE LIST FILTERS BY SHELF AND RETURNS MEDICINES. A person standing at A1 asks a different
+// question: which batches are here, expiring when, how many. The shelf lives on the medicine's
+// inventory row and a batch carries no shelf, so the honest answer is "batches of the medicines
+// recorded on this slot" - and the panel says that in words rather than implying a precision the
+// data does not have.
+function ShelfContentsModal({
+  branchId,
+  shelf,
+  onClose,
+}: {
+  branchId: string;
+  shelf: string;
+  onClose: () => void;
+}) {
+  const contents = useQuery({
+    queryKey: ['shelf-contents', branchId, shelf],
+    queryFn: () => shelfContents(branchId, shelf),
+  });
+  const rows = contents.data?.rows ?? [];
+  return (
+    <Modal open onClose={onClose} title={`${t('inventory.shelf_contents')} — ${shelf}`}>
+      <p className="mb-3 text-xs text-ink-muted">{t('inventory.shelf_contents_basis')}</p>
+      {contents.isLoading && <p className="text-sm text-ink-muted">{t('common.loading')}</p>}
+      {contents.isError && (
+        <p role="alert" className="text-sm font-medium text-danger">
+          {t('inventory.shelf_contents_failed')}
+        </p>
+      )}
+      {!contents.isLoading && !contents.isError && rows.length === 0 && (
+        <p className="text-sm text-ink-muted">{t('inventory.shelf_contents_empty')}</p>
+      )}
+      {/* THE PAYLOAD SENDS THE ENUM; THE SCREEN SHOWS THE PRODUCT'S WORD. The first cut printed
+          `expired` and `active` in an Arabic column while the row badge behind the dialog already said
+          «منتهي» - the schema leaking into a pharmacist's screen. statusLabelFor is the same function the
+          badge uses, so the two can never drift. */}
+      {rows.length > 0 && (
+        <ul className="max-h-80 space-y-2 overflow-y-auto sm:hidden">
+          {rows.map((r: ShelfContentRow) => (
+            <li key={`${r.medication_id}-${r.batch_id ?? 'none'}-card`} className="rounded-md border border-border p-2">
+              <p className="text-sm font-medium">{r.trade_name_ar ?? r.trade_name}</p>
+              <p className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs tabular-nums text-ink-muted">
+                <span>
+                  {t('inventory.batch_number')} {r.batch_number ?? t('inventory.reorder_unset')}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {t('inventory.expiry')}{' '}
+                  {r.expiry_date ? new Date(r.expiry_date).toLocaleDateString('en-GB') : t('inventory.reorder_unset')}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {r.quantity === null
+                    ? t('inventory.reorder_unset')
+                    : `${fmt(r.quantity)} ${t('catalog.unit_box')}`}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{r.status ? statusLabel(r.status) : t('inventory.reorder_unset')}</span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.length > 0 && (
+        <div className="hidden max-h-80 overflow-y-auto sm:block">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-xs text-ink-muted">
+                <th className="p-2 text-start">{t('inventory.medication')}</th>
+                <th className="p-2 text-start">{t('inventory.batch_number')}</th>
+                <th className="p-2 text-start">{t('inventory.expiry')}</th>
+                <th className="p-2 text-start">{t('inventory.quantity')}</th>
+                <th className="p-2 text-start">{t('inventory.status')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r: ShelfContentRow) => (
+                <tr key={`${r.medication_id}-${r.batch_id ?? 'none'}`} className="border-t border-border">
+                  <td className="p-2">{r.trade_name_ar ?? r.trade_name}</td>
+                  <td className="p-2 tabular-nums">{r.batch_number ?? t('inventory.reorder_unset')}</td>
+                  <td className="p-2 tabular-nums">
+                    {r.expiry_date ? new Date(r.expiry_date).toLocaleDateString('en-GB') : t('inventory.reorder_unset')}
+                  </td>
+                  <td className="p-2 tabular-nums">
+                    {r.quantity === null ? t('inventory.reorder_unset') : `${fmt(r.quantity)} ${t('catalog.unit_box')}`}
+                  </td>
+                  <td className="p-2 whitespace-nowrap">
+                    {r.status ? statusLabel(r.status) : t('inventory.reorder_unset')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  );
+}
 
 function StockSettingsModal({
   branchId,

@@ -91,12 +91,17 @@ const EDITING = `(() => {
 })()`;
 
 const REFUSED = `(() => {
+  // THE ALERT IS THE ANNOUNCEMENT. The status region used to repeat the same refusal in a second voice;
+  // it no longer speaks for a refusal, so the assertion reads the alert - the thing a screen reader
+  // actually announces - and the live region is checked for silence rather than for a copy.
+  const banner = document.querySelector('[data-catalog-refusal]');
+  const text = banner ? (banner.textContent || '').replace(/\s+/g, ' ').trim() : '';
   const live = document.querySelector('[data-catalog-live]');
-  const text = live ? (live.textContent || '').trim() : '';
+  const said = live ? (live.textContent || '').trim() : '';
   const cell = document.querySelector('[data-cell="0-5"]');
   const input = cell ? cell.querySelector('input') : null;
   const marked = input ? input.getAttribute('aria-invalid') === 'true' : false;
-  return { ok: text.length > 0 && !!input && marked, text, marked };
+  return { ok: text.length > 0 && !!input && marked && said === '', text, marked, said };
 })()`;
 
 const PASTE = `(() => {

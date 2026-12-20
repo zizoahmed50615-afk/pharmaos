@@ -198,7 +198,7 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <Stat label={t('cashier.till_z_sessions')} value={String(report.session_count)} />
+              <Stat label={t('cashier.till_z_day_sessions')} value={String(report.session_count)} />
               {/* THE DAY'S OWN LABELS, AND THE BASIS WHERE THERE IS ONE. A label has to name its
                   period, its subject and its basis. Five of these measures also sit on the shift card
                   above this one, and on a single-shift day the figures are equal, so the first fix
@@ -230,12 +230,12 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
                 rawValue={report.card_total}
               />
               <Stat
-                label={t('cashier.till_z_cash_in')}
+                label={t('cashier.till_z_day_cash_in')}
                 value={formatMoney(report.cash_in_total, currency)}
                 rawValue={report.cash_in_total}
               />
               <Stat
-                label={t('cashier.till_z_cash_out')}
+                label={t('cashier.till_z_day_cash_out')}
                 value={formatMoney(report.cash_out_total, currency)}
                 rawValue={report.cash_out_total}
               />

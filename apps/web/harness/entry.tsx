@@ -82,6 +82,7 @@ import AuditLogPage from '@/app/(app)/audit/page';
 import { usePathname } from 'next/navigation';
 
 import { useAuth } from '@/lib/auth-store';
+import { drawerDiscrepancy } from '@/lib/cashier-drawer';
 import { useTabs } from '@/lib/tabs-store';
 import { DEFAULT_CART_KEY, usePosCarts } from '@/lib/pos-cart-store';
 
@@ -272,9 +273,20 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       card_total: '1290.00',
       expected_cash: '4145.50',
       counted_cash: '3600.00',
-      discrepancy: '-10.50',
     },
-  ];
+  ].map((row) => ({
+    ...row,
+    // THE DIFFERENCE IS THE ROW'S OWN ARITHMETIC. `close_session` freezes
+    // `counted - expected` on the row in the close's own transaction
+    // (cashier_service.py:645, written at :670), so a fixture that TYPES the difference can
+    // drift from the two halves printed beside it - and this one had: it said '-10.50' against
+    // expected 4,145.50 and counted 3,600.00, which is a drawer short 545.50. 3,610.50 -
+    // 3,600.00 is exactly 10.50: the expected this row carried before the drawer identity moved
+    // that figure. A cash difference is the last number on a screen that may be typed rather
+    // than derived, so it is derived here, and `check:fixture-money` fails on any typed triple
+    // that disagrees with its own terms.
+    discrepancy: drawerDiscrepancy(row.expected_cash, row.counted_cash),
+  }));
   const sumMoney = (key: 'cash_total' | 'card_total'): string =>
     DAY_SESSION_ROWS.reduce((total, row) => total + Number(row[key]), 0).toFixed(2);
 

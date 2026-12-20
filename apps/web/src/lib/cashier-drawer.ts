@@ -46,6 +46,25 @@ export interface DrawerIdentity {
   agrees: boolean;
 }
 
+/**
+ * The drawer's difference, as the close computes it.
+ *
+ * `close_session` freezes `discrepancy = counted - expected` on the session row in the same
+ * transaction as the close (cashier_service.py:645, written at :670), so the sign is the
+ * drawer's: a negative figure is a shortage. The screen prints the frozen value rather than
+ * recomputing it - the row is the record, and a report that recomputed would hide a row whose
+ * halves disagree.
+ *
+ * Which is exactly what happened on 2026-12-20: the till card printed «عجز 10.50» beside
+ * expected 4,145.50 and counted 3,600.00, a drawer short 545.50. The harness fixture typed
+ * '-10.50' against the expected it had before the drawer identity moved that figure from
+ * 3,610.50 to 4,145.50, and 3,610.50 - 3,600.00 is exactly 10.50. Derived here so a fixture
+ * cannot drift from its own two halves, and pinned in a test so the wrong answer stays visible.
+ */
+export function drawerDiscrepancy(expected: string, counted: string): string {
+  return ((cents(counted) - cents(expected)) / 100).toFixed(2);
+}
+
 export function drawerIdentity(terms: DrawerTerms): DrawerIdentity {
   const computedCents =
     cents(terms.openingFloat) +

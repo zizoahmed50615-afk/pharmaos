@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { drawerIdentity } from './cashier-drawer';
+import { drawerDiscrepancy, drawerIdentity } from './cashier-drawer';
 
 // The fixture the scorer read on 2026-12-19. These are the numbers on the frame.
 const SHIFT = {
@@ -75,5 +75,38 @@ describe('the till card drawer identity', () => {
     expect(identity.computed).toBe('4145.50');
     expect(identity.computed).not.toBe('3610.50');
     expect(identity.agrees).toBe(false);
+  });
+});
+
+// THE DIFFERENCE ON THE SCREEN A PHARMACIST CLOSES THE DAY WITH. On 2026-12-20 the till card
+// printed «عجز 10.50» beside expected 4,145.50 and counted 3,600.00 - a drawer short 545.50. The
+// harness fixture typed '-10.50' against the expected it carried before the drawer identity moved
+// that figure from 3,610.50 to 4,145.50, and 3,610.50 - 3,600.00 is exactly 10.50. The close
+// freezes `counted - expected` (cashier_service.py:645), so that is what these pin.
+describe('drawerDiscrepancy', () => {
+  it('is counted minus expected, the way a close freezes it', () => {
+    expect(drawerDiscrepancy('4145.50', '3600.00')).toBe('-545.50');
+  });
+
+  // THE WRONG ANSWER, PINNED. 10.50 is what the row said, and it is what the OLD expected
+  // produces against the same counted cash - which is how a typed difference drifts from its
+  // own terms and still looks like a plausible number.
+  it('does not produce the figure the fixture typed against its old expected', () => {
+    expect(drawerDiscrepancy('3610.50', '3600.00')).toBe('-10.50');
+    expect(drawerDiscrepancy('4145.50', '3600.00')).not.toBe('-10.50');
+  });
+
+  it('is 0.00 when the drawer counts what its own terms expect', () => {
+    expect(drawerDiscrepancy('4145.50', '4145.50')).toBe('0.00');
+  });
+
+  it('carries the drawer sign: positive is over, negative is short', () => {
+    expect(drawerDiscrepancy('3600.00', '3700.00')).toBe('100.00');
+    expect(drawerDiscrepancy('3700.00', '3600.00')).toBe('-100.00');
+  });
+
+  // A grouped string reaches this only from a fixture, and it must not become NaN on the way.
+  it('reads a grouped string as the amount it is', () => {
+    expect(drawerDiscrepancy('4,145.50', '3,600.00')).toBe('-545.50');
   });
 });

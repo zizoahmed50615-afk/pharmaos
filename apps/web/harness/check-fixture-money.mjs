@@ -72,6 +72,85 @@ if (hits.length) {
   for (const h of hits) console.error(`  ${h.file}:${h.line}  ${h.text}`);
   process.exit(1);
 }
+// A CASH DIFFERENCE IS A DERIVED NUMBER, AND A TYPED ONE DRIFTS AWAY FROM ITS OWN TERMS.
+// `close_session` freezes `discrepancy = counted - expected` on the session row in the close's own
+// transaction (cashier_service.py:645, written at :670), so the three fields are one fact in three
+// columns. A fixture that types the difference can disagree with the two halves printed beside it,
+// and on 2026-12-20 one did: «عجز 10.50» beside expected 4,145.50 and counted 3,600.00, a drawer
+// short 545.50, on the screen a pharmacist closes the day with. 3,610.50 - 3,600.00 is exactly
+// 10.50 - the expected that row carried before the drawer identity moved it to 4,145.50. A typed
+// triple that does not reconcile fails here; a derived one (a call, not a literal) is skipped,
+// because that is the shape that cannot drift.
+const TRIPLE_LITERAL = (value) => value !== undefined;
+const tripleHits = (text, rel) => {
+  const lines = text.split('\n');
+  const found = [];
+  // A BACKTICK INSIDE A TEMPLATE LITERAL ENDS IT, so the quote class is spelled with an escape.
+  const Q = '[\'"\\x60]';
+  const lit = (line, key) => {
+    const m = line.match(new RegExp(key + '\\s*:\\s*' + Q + '\\s*(-?\\d+(?:\\.\\d+)?)\\s*' + Q));
+    return m ? Number(m[1]) : undefined;
+  };
+  lines.forEach((line, i) => {
+    if (line.trimStart().startsWith('//') || line.trimStart().startsWith('*')) return;
+    const expected = lit(line, 'expected_cash');
+    if (!TRIPLE_LITERAL(expected)) return;
+    let counted;
+    let discrepancy;
+    for (let j = i; j < Math.min(i + 8, lines.length); j += 1) {
+      if (counted === undefined) counted = lit(lines[j], 'counted_cash');
+      if (discrepancy === undefined) discrepancy = lit(lines[j], 'discrepancy');
+    }
+    if (!TRIPLE_LITERAL(counted) || !TRIPLE_LITERAL(discrepancy)) return;
+    const derived = Math.round((counted - expected) * 100) / 100;
+    if (Math.abs(derived - discrepancy) < 0.005) return;
+    found.push({
+      file: rel,
+      line: i + 1,
+      text: `expected ${expected.toFixed(2)} - counted ${counted.toFixed(2)} = ${derived.toFixed(2)}, but the row says ${discrepancy.toFixed(2)}`,
+    });
+  });
+  return found;
+};
+
+// THE NEGATIVE CONTROL. A rule that has never been seen to fire is a rule nobody should trust, so
+// the selftest plants a triple that disagrees and requires exactly one hit back.
+if (process.env.HARNESS_TRIPLE_SELFTEST === '1') {
+  const planted = [
+    '      expected_cash: \'4145.50\',',
+    '      counted_cash: \'3600.00\',',
+    "      discrepancy: '-10.50',",
+  ].join('\n');
+  const caught = tripleHits(planted, 'selftest');
+  const clean = tripleHits(
+    [
+      '      expected_cash: \'4145.50\',',
+      '      counted_cash: \'3600.00\',',
+      "      discrepancy: '-545.50',",
+    ].join('\n'),
+    'selftest',
+  );
+  if (caught.length !== 1 || clean.length !== 0) {
+    console.error(
+      `triple selftest FAILED: the rule found ${caught.length} in a disagreeing triple and ${clean.length} in a reconciling one, and it must find 1 and 0`,
+    );
+    process.exit(1);
+  }
+  console.log('triple selftest OK - a typed difference that disagrees is caught, a reconciling one is not');
+}
+
+const tripleProblems = [];
+for (const file of files) {
+  tripleProblems.push(...tripleHits(readFileSync(file, 'utf8'), file.slice(ROOT.length)));
+}
+if (tripleProblems.length) {
+  console.error(
+    `drawer triple disagrees with itself: ${tripleProblems.length} - a cash difference must be counted minus expected, the way a close freezes it`,
+  );
+  for (const h of tripleProblems) console.error(`  ${h.file}:${h.line}  ${h.text}`);
+  process.exit(1);
+}
+
 console.log(
   `fixture money OK - no NEW grouped amount in ${files.length} harness files; ${allow.length} pinned and routed to their lanes (harness/fixture-money.allow.json)`,
 );

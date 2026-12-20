@@ -3016,6 +3016,13 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_day_expenses': 'مصروفات نقدية من الدرج (اليوم، هذا الكاشير)',
     'cashier.till_z_day_card': 'مبيعات بطاقة صافي (اليوم، هذا الكاشير)',
     'cashier.till_z_day_expected': 'النقدية المتوقعة بالدرج (اليوم، هذا الكاشير)',
+    // THE THREE CELLS THAT STOOD BESIDE THE SCOPED ONES WITH NO SCOPE OF THEIR OWN. On a card
+    // whose whole subject is "this counter, today", a reader of «نقد داخل الدرج» beside
+    // «مبيعات نقدية صافي (اليوم، هذا الكاشير)» has to infer the same basis; the print receipt
+    // keeps the short keys above because 80mm has no room for the qualifier.
+    'cashier.till_z_day_sessions': 'الورديات (اليوم)',
+    'cashier.till_z_day_cash_in': 'نقد داخل الدرج (اليوم، هذا الكاشير)',
+    'cashier.till_z_day_cash_out': 'نقد خارج الدرج (اليوم، هذا الكاشير)',
     'cashier.till_bound': 'مرتبط بنقطة بيع',
     'cashier.till_unbound': 'غير مرتبط بنقطة بيع',
     'cashier.current': 'الوردية الحالية',
@@ -6980,6 +6987,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_day_expenses': 'Cash expenses from drawer (day, this till)',
     'cashier.till_z_day_card': 'Card sales, net (day, this till)',
     'cashier.till_z_day_expected': 'Expected cash in drawer (day, this till)',
+    'cashier.till_z_day_sessions': 'Sessions (today)',
+    'cashier.till_z_day_cash_in': 'Cash in (day, this till)',
+    'cashier.till_z_day_cash_out': 'Cash out (day, this till)',
     'cashier.till_bound': 'Bound to a counter',
     'cashier.till_unbound': 'Not bound to a counter',
     'cashier.current': 'Current session',

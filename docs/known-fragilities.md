@@ -318,3 +318,22 @@ whole tree. When the base has also edited one of those files, the pair still app
 are merged - and then the first diff shows the base's amendment and has to be read line by line rather than
 accepted as empty. **An empty diff you did not expect is a dropped hunk, and an empty diff you did expect is a
 proof.**
+
+## Two partial-update paths that treat "absent" differently, neither destructive
+
+Found on 2026-12-20 while sweeping response fields that are non-nullable over nullable
+columns. Both are the opposite of that defect - they cannot 500 and they cannot lose data -
+which is why they are recorded rather than fixed.
+
+`routers/catalog.py:503` - `PATCH /medications/{id}` passes a full `model_dump()` to the
+service, but `_apply_fields` ignores `None`, so a field the caller did not send is not
+overwritten. The cost is the mirror of the tax-profile bug: an explicit `null` cannot clear
+a field. Nobody has asked to clear one; the day somebody does, this line is why it does not
+work.
+
+`services/catalog_pipeline.py:891` - `PUT /catalog/medications/{id}/identity` filters every
+`None` out of the body before calling `upsert_identity`, while that service documents a
+key-present `None` as "clear this field". The router contradicts its own service's contract.
+It is the same shape as the tax-profile bug in reverse and it is harmless only because the
+identity fields are all required in practice; a caller who sends `{"barcode": null}` to clear
+a barcode gets a 200 and no change.

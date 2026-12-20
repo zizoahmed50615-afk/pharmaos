@@ -3,6 +3,7 @@ settings.changed audit, the view/edit permission tiers, CSRF, and validation.
 End-to-end over HTTP."""
 
 import uuid
+from decimal import Decimal
 
 import httpx
 import pytest
@@ -616,3 +617,58 @@ async def test_a_name_only_update_of_an_enrolled_profile_is_not_refused_as_disen
     error = response.json()["error"]
     assert error["code"] != "E-VAL-006", error  # not a disenrolment
     assert error["code"] == "E-VAL-003", error  # the honest reason: no nine-digit tax number
+
+
+async def test_a_profile_that_is_not_enrolled_for_e_invoicing_can_be_read_and_edited(
+    admin, db_session: AsyncSession
+) -> None:
+    """NOT-YET-ENROLLED IS THE NORMAL STATE ON DAY ONE, and this API could not render it.
+
+    `TaxProfileData` declared `einvoice_system: str` while the column is nullable and
+    `TaxProfileIn` accepts `str | None`, so a profile with no enrolment answered 500
+    (ResponseValidationError) on GET or PATCH instead of 200 with null. Enrolment needs EDA
+    credentials and takes time, and the pharmacy has to run before that lands, so the product has
+    to be able to show a profile with no system.
+
+    The population is made here and not taken from the seed: the seeded rows carry
+    einvoice_system='eta_ereceipt' even where a test calls them non-enrolled, and a fabricated
+    value in a compliance field is exactly what kept this defect invisible. medicine_vat_rate is
+    non-null at 5 so the null under test is the one that used to break the response.
+    """
+    client, csrf = admin
+    probe = uuid.uuid4()
+    await db_session.execute(text("DELETE FROM countries WHERE code = 'QZ'"))
+    await db_session.execute(
+        text(
+            "INSERT INTO tax_profiles (id, name, vat_rate, medicine_vat_rate, einvoice_system) "
+            "VALUES (:id, 'Unenrolled probe', 14, 5, NULL)"
+        ),
+        {"id": probe},
+    )
+    await db_session.commit()
+    try:
+        edited = await client.patch(
+            f"/api/v1/tax-profiles/{probe}",
+            headers={"X-CSRF-Token": csrf},
+            json={"name": "Unenrolled renamed", "vat_rate": "14"},
+        )
+        assert edited.status_code == 200, edited.text
+        data = edited.json()["data"]
+        assert data["einvoice_system"] is None, data
+        assert data["medicine_vat_rate"] == 5.0, data
+        assert data["name"] == "Unenrolled renamed", data
+
+        stored = (
+            await db_session.execute(
+                text(
+                    "SELECT einvoice_system, medicine_vat_rate FROM tax_profiles WHERE id = :id"
+                ),
+                {"id": probe},
+            )
+        ).one()
+        assert stored[0] is None, "a partial edit wrote an enrolment the caller never sent"
+        assert Decimal(str(stored[1])) == Decimal("5"), stored
+    finally:
+        await db_session.execute(text("DELETE FROM countries WHERE code = 'QZ'"))
+        await db_session.execute(text("DELETE FROM tax_profiles WHERE id = :id"), {"id": probe})
+        await db_session.commit()

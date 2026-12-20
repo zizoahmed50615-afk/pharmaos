@@ -294,13 +294,22 @@ class TaxProfileData(BaseModel):
 
     `medicine_vat_rate` is nullable because a branch can charge one rate for everything; null
     then means "the general rate applies", not zero.
+
+    `einvoice_system` is nullable for the same kind of reason, and it used to be declared `str`
+    here while the column was nullable and TaxProfileIn accepted `str | None` (line 229). That
+    mismatch made a profile with no enrolment a document this API could not render: GET or PATCH
+    answered 500 (ResponseValidationError) instead of 200 with null. Not-yet-enrolled is the NORMAL
+    state on day one - enrolment needs EDA credentials and takes time, and the pharmacy has to run
+    before that lands - so the product must be able to show it. Requiring a value here would force
+    a fabricated enrolment into a legally meaningful field, which is worse than a null: the existing
+    test only passed because it seeded 'eta_ereceipt' into a profile it called non-enrolled.
     """
 
     id: str
     name: str
     vat_rate: float
     medicine_vat_rate: float | None
-    einvoice_system: str
+    einvoice_system: str | None
 
 
 class BranchOut(BaseModel):

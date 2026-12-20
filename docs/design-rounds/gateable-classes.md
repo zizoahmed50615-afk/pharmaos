@@ -704,3 +704,60 @@ same as a check that examined zero tokens.
 per report tab. A number that shrinks for a correct reason needs saying as loudly as one that grows, or the next
 reader will think the defect was overstated. Mine was the narrower number, in the instrument built to catch
 exactly that.
+
+## An affordance that exists only on hover does not exist on the till.
+
+2026-12-20, from the fourth `<summary>` in the tree.
+
+The home page's diagnostics disclosure (`(app)/page.tsx:261`, «التفاصيل الفنية») carried `list-none` and
+`hover:underline` and nothing else. No marker, no border, no background, no icon: on a mouse, the underline
+appears and the line reads as a control. On a finger it reads as a line of muted text, and nothing says it opens.
+It sits inside a `hidden md:block` wrapper, so it is visible at 768 and up, which is exactly where a pharmacy till
+lives and where hover never fires. Fixed at `7e59de5b` by restoring the marker and lifting the row to `min-h-11`.
+
+**The class, and the grep that bounded it.** Every `className` containing `hover:` or `group-hover:` on an element
+that is not a `button`/`a`/`input`/`select`/`textarea`/`summary` and that carries no border, background, shadow,
+ring, rounding or icon of its own. Four raw hits across `apps/web/src` and `packages/ui/src`, and reading them
+leaves one: three are `<Link>`s whose affordance is their colour and their place in the sentence, where
+underline-on-hover is confirmation rather than the only cue. `group-hover:` appears three times in the whole tree,
+all on one line and its two tests: the tab close chip at `components/tab-bar.tsx:574`, already
+`pointer-coarse:opacity-100`, with the reason in a comment at `:569` that `group-hover` compiles inside
+`@media (hover: hover)`. `opacity-0` appears nowhere else, so no second control waits for a mouse to arrive.
+`hidden md:block`/`hidden lg:block` wrappers: one in `apps/web` (`(app)/returns/page.tsx:671`, whose only control
+is a real `Button`) and none in `packages/ui`. `packages/ui` has no hover-only candidate at all.
+
+**The rule.** A borderless control inside a tappable row is acceptable only when it carries a non-hover cue of its
+own: an icon, a colour distinct from the row's body text, or an underline. Hover may confirm a control; it may not
+be the only thing that announces one.
+
+**The one known case, with its decision deferred rather than taken.** `(app)/pos/page.tsx:3126`, the per-line
+serial marker, is a real `<button type="button">` with `text-ink-faint hover:text-ink`, no border, no background,
+no icon, at 44x44. It is a button, so keyboard and a screen reader reach it, and it sits inside a cart line that is
+itself tappable. It is not fixed by giving it a border: two controls in one row that do different things is the
+same mis-tap class this lane already fixed on the home row, and it would be the sweep inventing a second button
+where the design has one row. The fix is an icon that reads as an action, or moving the marker out of the row's
+tap target, and that is a composition question on the POS. It belongs to the POS lane, and it is written here so
+the next reader finds a decision instead of a gap.
+
+**What the instrument is, and is not.** Not a gate. A `className` string cannot tell a border from a rounded
+corner or an icon from a decorative glyph, so a check over it would fire on correct code and teach the ignore
+reflex. The honest instrument is the grep run once at the register, which cost four hits and a reading, plus the
+frame at a coarse pointer that would have shown the muted line for what it was. **What it cannot see:** a class
+composed through `cn()` across files, and a `pointer-coarse:` guard it takes on trust from the source rather than
+measuring.
+
+## A target-size sweep lifts a minimum size. It does not change how an element renders.
+
+2026-12-20, same commit's neighbourhood, and the reason `--shot` is in the target-size gate.
+
+Reaching the floor on a `<summary>` by making it `flex min-h-11 items-center` deletes its `::marker`: a native
+affordance the browser gave for free, removed by a commit whose message was about a size. Three of the four
+summaries in the tree were reached this way before anyone looked at a picture, and a fourth
+(`(app)/catalog/page.tsx:760`) is `flex ... list-none` on purpose because it is a bordered «المزيد» button and the
+button shape is the affordance. `appearance-none` appears zero times in `src`, so no native select arrow,
+checkbox or radio appearance has been deleted; `list-none` appears four times, the two summaries above and two
+`<ol>`s in `layout.tsx` whose steps are ordered in prose rather than by a marker.
+
+The rule: the floor is a minimum size, and an element reaches it by growing its box, not by changing its display
+mode. A sweep that does the second is editing the design. The cheap check is the frame: a summary with no marker
+looks like a paragraph, and that is visible in one screenshot and in no DOM assertion.

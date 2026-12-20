@@ -459,7 +459,7 @@ export default function CatalogPage() {
             <QueryError
               error={medsQuery.error}
               onRetry={() => void medsQuery.refetch()}
-              subject="catalog.list"
+              subject={t('catalog.list')}
             />
           ) : (
           <QueryState

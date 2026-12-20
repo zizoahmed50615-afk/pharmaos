@@ -1866,7 +1866,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.import': 'استيراد',
     'catalog.arabic_with': 'باسم عربي',
     'catalog.arabic_coverage': 'أسماء عربية: {with} من أصل {total}',
-    'catalog.on_hand_header': 'المتوفر (عبوة)',
     'catalog.unit_box': 'عبوة',
     'catalog.arabic_without': 'بلا اسم عربي',
     'catalog.export': 'تصدير',
@@ -1895,7 +1894,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.provenance_imported': 'مستورد',
     'catalog.provenance_imported_record_cleared': 'مستورد (سجل الاستيراد محذوف)',
     'catalog.provenance_manual': 'إدخال يدوي',
-    'catalog.provenance_link': 'المصدر',
     // THE REPORT AFTER THE WRITE IS IN THE PAST TENSE. Measured on set14's completed import: under
     // the green «تم تنفيذ الاستيراد» the grid still read «تشغيلات ستُضاف 30» and «أدوية قائمة
     // ستُحدَّث 0» - the work was done and the labels said it would be.
@@ -2913,7 +2911,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.no_branch': 'لا يوجد فرع. أنشئ فرعاً أولاً',
     'compliance.tab_ereceipts': 'الفاتورة الإلكترونية (ETA)',
     'compliance.ereceipt_backlog_count': 'مبيعات صدرت بدون إيصال إلكتروني: {count}',
-    'compliance.ereceipt_backlog_since': '— منذ',
+    'compliance.ereceipt_backlog_since': 'منذ',
     'compliance.ereceipt_backlog_note':
       'لم يكن هناك التزام بإيصال إلكتروني قبل التسجيل في المنظومة؛ هذا سجل للرجوع إليه بعد التفعيل.',
     'compliance.ereceipt_backlog_open': 'اعرض القائمة',
@@ -3014,15 +3012,15 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // One sentence per state of (tax number on file or not) x (enrolled or not). The paper must
     // never be silent about where the branch stands: silence reads as "everything is in order".
     'receipt.ereceipt_not_enrolled':
-      'الإيصال الإلكتروني غير مُفعَّل لهذا الفرع — لم يُرسل إلى مصلحة الضرائب',
+      'الإيصال الإلكتروني غير مُفعَّل لهذا الفرع، لم يُرسل إلى مصلحة الضرائب',
     'receipt.ereceipt_not_enrolled_no_tax':
       'الإيصال الإلكتروني غير مُفعَّل لهذا الفرع، ولم يُسجَّل رقم التسجيل الضريبي بعد',
     'receipt.ereceipt_no_reference':
-      'الإيصال الإلكتروني لم يُسجَّل بعد لهذه الفاتورة — أعد الطباعة بعد إرسالها',
+      'الإيصال الإلكتروني لم يُسجَّل بعد لهذه الفاتورة، أعد الطباعة بعد إرسالها',
     'receipt.ereceipt_missing':
-      'الإيصال الإلكتروني غير مكتمل — لم يُسجَّل رقم ضريبي لهذه الفاتورة، أعد الطباعة بعد إكمال بيانات الفرع',
+      'الإيصال الإلكتروني غير مكتمل، لم يُسجَّل رقم ضريبي لهذه الفاتورة، أعد الطباعة بعد إكمال بيانات الفرع',
     'receipt.ereceipt_qr_off':
-      'الإيصال الإلكتروني مُسجَّل — طباعة رمز الاستجابة السريعة مُعطَّلة لهذا الفرع',
+      'الإيصال الإلكتروني مُسجَّل، طباعة رمز الاستجابة السريعة مُعطَّلة لهذا الفرع',
     'receipt.ereceipt_tax_profile':
       'هذا الفرع مُفعَّل للإيصال الإلكتروني لكن ملفه الضريبي لا يدعمه',
     'pos.no_session_hint':
@@ -3998,14 +3996,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shell.license_step1': '1. انسخ كود الجهاز أعلاه وأرسله للمطور لاستلام ملف الترخيص (.license).',
     'shell.license_step2':
       '2. فعّل برفع ملف الترخيص من الأسفل، أو عبر أداة التفعيل activate-pharmaos.bat.',
-    'catalog.sort_by': 'ترتيب حسب {column}',
     'catalog.sort_off_search': 'الترتيب معطّل أثناء البحث. النتائج مرتبة حسب دقة المطابقة.',
-    'catalog.sort': 'الترتيب',
     'catalog.unpriced': 'غير مسعّر',
-    'catalog.load_error':
-      'تعذر تحميل قائمة الأدوية. أعد المحاولة، وإن تكرر الخطأ احفظ ملف التشخيص من الإعدادات وأرسله للدعم.',
-    'catalog.sort_asc': 'تصاعدي',
-    'catalog.sort_desc': 'تنازلي',
     'inventory.alert_threshold': 'حد التنبيه',
     'inventory.reorder_hint':
       'يُطلب الصنف عندما يصل المتوفر إلى هذا الرقم، ويجب أن يكون عند مخزون الأمان أو أعلى منه. إن تركته فارغًا، فحد الطلب هو مخزون الأمان نفسه.',
@@ -5981,7 +5973,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.import': 'Import',
     'catalog.arabic_with': 'with an Arabic name',
     'catalog.arabic_coverage': 'Arabic names: {with} of {total}',
-    'catalog.on_hand_header': 'On hand (box)',
     'catalog.unit_box': 'box',
     'catalog.arabic_without': 'with no Arabic name',
     'catalog.export': 'Export',
@@ -6008,7 +5999,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.provenance_imported': 'Imported',
     'catalog.provenance_imported_record_cleared': 'Imported (record cleared)',
     'catalog.provenance_manual': 'Manual',
-    'catalog.provenance_link': 'Source',
     'catalog.import_will_create_done': 'New medications added',
     'catalog.import_will_update_done': 'Existing medications updated',
     'catalog.import_batches_done': 'Batches added',
@@ -6983,7 +6973,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.no_branch': 'No branch — create one first',
     'compliance.tab_ereceipts': 'E-receipt (ETA)',
     'compliance.ereceipt_backlog_count': 'Sales issued without an e-invoice: {count}',
-    'compliance.ereceipt_backlog_since': '— since',
+    'compliance.ereceipt_backlog_since': 'since',
     'compliance.ereceipt_backlog_note':
       'No e-invoice was owed before enrolment. This is the record to look back at once you are on the system.',
     'compliance.ereceipt_backlog_open': 'Show the list',
@@ -8063,15 +8053,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       '1. Copy the device code above and send it to the developer to receive the license file (.license).',
     'shell.license_step2':
       '2. Activate by uploading the license file below, or via the activate-pharmaos.bat tool.',
-    'catalog.sort_by': 'Sort by {column}',
     'catalog.sort_off_search':
       'Sorting is off during a search. Results are ordered by how well they match.',
-    'catalog.sort': 'Sort order',
     'catalog.unpriced': 'Not priced',
-    'catalog.load_error':
-      'The medicine list could not be loaded. Try again, and if it keeps failing save the diagnostic file in Settings and send it to support.',
-    'catalog.sort_asc': 'Ascending',
-    'catalog.sort_desc': 'Descending',
     'inventory.alert_threshold': 'Alert threshold',
     'inventory.reorder_hint':
       'Order the item when stock reaches this number. It must be at or above the safety stock. Left empty, the safety stock is the trigger.',

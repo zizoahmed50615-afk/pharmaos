@@ -140,12 +140,24 @@ if (process.argv.includes('--self-test')) {
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules'];
 const declaredManual = {
   'tools/design-rules/check-error-subjects.mjs':
-    'node tools/design-rules/check-error-subjects.mjs [--list] [--plant] - NOT IN THE RUNNER YET, and the wiring ' +
-    'is the release queue\'s: GATES and the check:all step list are the queue\'s alone. It walks the i18n ' +
-    'dictionary and the error sites in apps/web/src and fails on a failure message that names no subject - ' +
-    '«تعذر إتمام العملية» on a page whose only operation is loading that branch\'s settings. Written 2026-12-20; ' +
-    'it currently exits 1 with 6 findings, so it is declared here with its command rather than left looking ' +
-    'like coverage it is not.',
+    'node tools/design-rules/check-error-subjects.mjs [--list] [--plant] - NOT IN THE RUNNER YET, and the wiring '
+ + 'is the release queue own: GATES and the check:all step list are the queue alone. It walks the i18n '
+ + 'dictionary and the error sites in apps/web/src and fails on a failure message that names no subject - '
+ + '«تعذر إتمام العملية» on a page whose only operation is loading that branch settings. Written 2026-12-20.',
+  'apps/web/harness/check-overflow.mjs':
+    'node harness/check-overflow.mjs --pages <page>[,<page>] [--plant] - NOT IN THE RUNNER: it needs a built ' + 
+    'bundle and a Chrome, like check:target-size, and it asks per fact whether the box leaves its container, ' + 
+    'whether it is clipped where nothing can reach it, whether the document itself overflows, and - the case a ' + 
+    'cashier hits - whether the list ends before its last row does, which it answers by scrolling the list own ' + 
+    'scroller to its end and re-measuring. Its six verdicts are outside, clipped, past-doc, reachable, sr-only and ' + 
+    'ok, so a fact that does not fit is not one finding. Declared here until the pack build runs it, because a ' + 
+    'check with no written command is invisible.',
+  'apps/web/scripts/check-small-type-content.mjs':
+    'node scripts/check-small-type-content.mjs - NOT IN THE RUNNER YET: it reads the rendered element rather than ' + 
+    'the class list, so it needs a build. It answers the question the design gate cannot - text-2xs is a count ' + 
+    'against a programme ceiling and a count cannot tell chrome from content, so 13 legitimate uses read as 13 ' + 
+    'problems and a gate that reports problems where there are none is how a real one gets ignored later. This ' + 
+    'one checks the rule per element instead of the number per file.',
   'apps/web/harness/check-real-route.mjs':
     'node harness/check-real-route.mjs /pos --widths 390x844:phone,1440x1000:desktop [--themes light,dark] - NOT IN ' +
     'THE RUNNER, and it cannot be: it serves the real route from `next start` on a clean build against a real ' +

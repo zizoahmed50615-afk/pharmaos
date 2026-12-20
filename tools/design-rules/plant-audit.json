@@ -995,5 +995,9 @@
   "check:nested-interactive": {
     "script": "node harness/check-nested-interactive.mjs --plant",
     "plant": "PROVEN 2026-12-20 on c15968d9. The fixture BUILDS the nesting with createElement/appendChild rather than parsing markup, because an HTML parser closes a <button> before the next one - nested buttons are not representable in source, and a fixture written as markup would prove nothing about the DOM React produces. The plant requires the planted button in a button AND the details in an anchor to be caught, and the legitimate details>summary and label>input beside them to produce nothing: 'plant caught - button in button caught, details in a caught, legitimate details>summary and label>input not reported'. On the real bundle at ae888715 it found the live defect it was written for - pos @1440, 'button inside button: «المزيد2» in «المزيد»' - which is the shape c15968d9 fixes in packages/ui."
+  },
+  "check:hidden-facts": {
+    "script": "node tools/design-rules/check-hidden-facts.mjs --baseline tools/design-rules/hidden-facts.baseline.json",
+    "plant": "UNPROVEN - the script has no --plant, and it was never shown to fail before it was wired. Measured on 313db659: 'every hidden cell has a phone copy in its row: 33 hidden cell(s) and 17 hidden header(s) in 95 module(s)', exit 0. That is a green with no proof it can be red, which is the state the audit exists to name rather than hide: a plant is owed, and the shape of it is a module whose hidden cell has no phone copy in its row. Wired into GATES on the same day it was measured, because a gate that is in check:all and in no GATES list runs on nothing - it was in neither before this."
   }
 }

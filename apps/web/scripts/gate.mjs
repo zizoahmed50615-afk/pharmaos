@@ -266,6 +266,11 @@ const GATES = [
   // instances on its first honest run (`tendered_amount: '3,200.00'`, `line_total: '3,000.00'`).
   // The accounts lane corrected both to the API's own shape and keyed the allowlist on text rather
   // than line numbers. Measured before wiring: 81 harness files, 7 pinned, no new grouped amount.
+  // A FACT-BEARING CELL THAT DISAPPEARS AT 390 WITH NO PHONE COPY IN ITS ROW. Written from the inventory
+  // stock table, merged, put in check:all - and in no GATES list, so nothing had ever run it and the
+  // manifest could not see it either. Measured before wiring on 313db659: 33 hidden cells and 17 hidden
+  // headers in 95 modules, every one with a phone copy in its row, exit 0.
+  'check:hidden-facts',
   'check:fixture-money',
   'check:contrast-rendered',
   // THE SHELL SURVIVES A FAILED PAGE REQUEST, and the page says which failure it was. Both of

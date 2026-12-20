@@ -48,6 +48,19 @@ ERECEIPT_STATE_QR_UNAVAILABLE = "qr_unavailable"
 #: when the paper is printed so the paper can name them, instead of the till refusing the sale.
 ERECEIPT_STATE_QR_OFF = "qr_off"
 ERECEIPT_STATE_PROFILE = "tax_profile"
+#: NOT ENROLLED IS A STATE OF THE BRANCH, NOT AN ABSENCE OF ONE. Leaving it as `None` meant the
+#: paper said nothing at all about the e-invoice for a branch that is registered and simply has not
+#: enrolled - which reads exactly like a branch the authority already has, and an inspector holding
+#: the receipt cannot tell the two apart. Split in two because the tax number is the other half of
+#: where the branch stands, and one sentence per state has to carry both facts without repeating
+#: either: with a number on file the paper can name the number's absence from the authority's
+#: queue, and without one it has to say that too.
+ERECEIPT_STATE_NOT_ENROLLED = "not_enrolled"
+ERECEIPT_STATE_NOT_ENROLLED_NO_TAX = "not_enrolled_no_tax"
+#: Enrolled, but no reference for this invoice yet. It used to answer "missing", whose sentence
+#: claims the branch has no tax number - which is false whenever the number is on file and only the
+#: document is absent. Two causes, two sentences.
+ERECEIPT_STATE_NO_REFERENCE = "no_reference"
 
 #: What the paper says, in the cashier's language, for each state that needs a sentence.
 ERECEIPT_NOTE_NOT_SENT = "الإيصال الإلكتروني لم يُرسل بعد — أعد طباعة الإيصال بعد الإرسال"
@@ -62,6 +75,15 @@ ERECEIPT_NOTE_QR_OFF = (
     "الإيصال الإلكتروني مُسجَّل — طباعة رمز الاستجابة السريعة (QR) مُعطَّلة لهذا الفرع، "
     "فعّلها من إعدادات الفرع ثم أعد الطباعة"
 )
+ERECEIPT_NOTE_NO_REFERENCE = (
+    "الإيصال الإلكتروني لم يُسجَّل بعد لهذه الفاتورة — أعد الطباعة بعد إرسالها"
+)
+ERECEIPT_NOTE_NOT_ENROLLED = (
+    "الإيصال الإلكتروني غير مُفعَّل لهذا الفرع — لم يُرسل إلى مصلحة الضرائب"
+)
+ERECEIPT_NOTE_NOT_ENROLLED_NO_TAX = (
+    "الإيصال الإلكتروني غير مُفعَّل لهذا الفرع، ولم يُسجَّل رقم التسجيل الضريبي بعد"
+)
 ERECEIPT_NOTE_PROFILE = (
     "هذا الفرع مُفعَّل للإيصال الإلكتروني لكن ملفه الضريبي لا يدعمه — "
     "راجع الإعدادات الضريبية ثم أعد الطباعة"
@@ -71,8 +93,10 @@ ERECEIPT_NOTE_PROFILE = (
 def _ereceipt_note(state: str | None) -> str | None:
     """The sentence the paper carries about the e-receipt, given the selector's state.
 
-    Nothing to say when the branch is not on ETA, and nothing to say once the authority has the
-    document (accepted, validated). A missing reference and a missing QR each get their own
+    Nothing to say once the authority has the document (accepted, validated). A branch that is not
+    on ETA is NOT one of the silent cases: "not enrolled" is a fact about the paper's validity that
+    a reader has to be able to see, so it gets its own sentence - with the tax number's absence
+    folded into it when that is also true, because one cause gets one sentence. A missing reference and a missing QR each get their own
     sentence, because they are different problems and the person holding the paper can act on
     only one of them. Everything else is "not sent yet" - which is true of pending, failed and
     unconfirmed alike.
@@ -87,6 +111,12 @@ def _ereceipt_note(state: str | None) -> str | None:
         return ERECEIPT_NOTE_QR_OFF
     if state == ERECEIPT_STATE_PROFILE:
         return ERECEIPT_NOTE_PROFILE
+    if state == ERECEIPT_STATE_NO_REFERENCE:
+        return ERECEIPT_NOTE_NO_REFERENCE
+    if state == ERECEIPT_STATE_NOT_ENROLLED:
+        return ERECEIPT_NOTE_NOT_ENROLLED
+    if state == ERECEIPT_STATE_NOT_ENROLLED_NO_TAX:
+        return ERECEIPT_NOTE_NOT_ENROLLED_NO_TAX
     return ERECEIPT_NOTE_NOT_SENT
 _CURRENCY_SYMBOLS = {"EGP": "ج.م"}
 _PAYMENT_DISPLAY = {
@@ -242,15 +272,21 @@ def select_receipt_qr(
     and the sentence names the thing to fix. Passing None - the ordinary case - changes nothing.
     """
     if not eta_enrolled:
-        return None, None, None
+        # The branch's own verdict, when there is one: "not enrolled" is something the paper has to
+        # be able to say, and dropping it here is what made that state silent.
+        return None, None, branch_state
     if state is None:
         # Enrolled branch, no queue row for this invoice - an older sale, or one that never
-        # reached the outbox. Missing, so it prints with the band instead of refusing to print.
-        return None, None, ERECEIPT_STATE_MISSING
+        # reached the outbox. It prints with a band instead of refusing to print, and the band says
+        # the document is not registered yet: the tax number may well be on file, so this is not
+        # the "missing" state, whose sentence names the number.
+        return None, None, branch_state or ERECEIPT_STATE_NO_REFERENCE
 
     eta_uuid = str(state.get("eta_uuid") or "")
     if not eta_uuid:
-        return None, None, ERECEIPT_STATE_MISSING
+        # The branch's own verdict wins: a branch with no tax number is "missing", not merely
+        # "no reference yet", and the sentence names the field the owner has to fill.
+        return None, None, branch_state or ERECEIPT_STATE_NO_REFERENCE
 
     # Present, so from here a malformed value is corrupt data and must be loud.
     if len(eta_uuid) != 64 or any(char not in "0123456789abcdefABCDEF" for char in eta_uuid):
@@ -308,7 +344,17 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
     eta_enrolled = settings is not None and settings.eta_enrolled
     state = None
     branch_state: str | None = None
-    if settings is not None and settings.eta_enrolled:
+    if not eta_enrolled:
+        # OUTSIDE THE GUARD ON PURPOSE. Every state of (tax number on file or not) x (enrolled or
+        # not) now says one sentence on the paper, and the two halves of this one are decided here
+        # rather than left to two bands that could disagree.
+        has_tax_no = settings is not None and (
+            normalize_tax_registration_no(str(settings.tax_registration_no or "")) is not None
+        )
+        branch_state = (
+            ERECEIPT_STATE_NOT_ENROLLED if has_tax_no else ERECEIPT_STATE_NOT_ENROLLED_NO_TAX
+        )
+    else:
         # A tax-document problem never costs a print (patch 13's rule, closed here by patches 17
         # and 18). By the time this runs the cashier has taken the money and handed over the
         # medicine, so refusing punishes the customer for the branch's own missing data. Each

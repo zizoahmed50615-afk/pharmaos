@@ -410,10 +410,10 @@ def render_receipt(
         line(f"ترخيص: {receipt.license_number}")
     if receipt.tax_registration_no:
         line(f"رقم التسجيل الضريبي: {receipt.tax_registration_no}")
-    else:
-        line("-" * _LINE_WIDTH)
-        line("لم يُسجَّل رقم التسجيل الضريبي لهذا الفرع بعد")
-        line("-" * _LINE_WIDTH)
+    # NO STANDALONE "NO TAX NUMBER" BAND. It used to print here whenever the field was empty, and
+    # the e-receipt note printed later says the same thing in its own words - two sentences, one
+    # cause, on paper the customer keeps. The note is now the one place that fact is said, and it
+    # says it for every state of the branch (enrolled or not), so this line has nothing left to add.
     line("-" * _LINE_WIDTH)
 
     out += renderer.set_align(ALIGN_RIGHT)

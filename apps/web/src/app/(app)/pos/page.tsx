@@ -5670,11 +5670,12 @@ export function PrintableReceipt({ receipt }: { receipt: InvoiceReceipt }) {
           pharmacy's own description and becomes a distinct element on the paper. No box and no
           heavier weight - on a thermal roll a border eats a line or breaks at the corners, and
           the loudest thing on a receipt has to be the total, not a notice. */}
-      {!receipt.tax_registration_no && (
-        <div data-receipt-missing-tax-no="" className="border-y py-1">
-          {t('receipt.tax_no_missing')}
-        </div>
-      )}
+      {/* THE TAX NUMBER IS NO LONGER ITS OWN BAND. It was one - «لم يُسجَّل رقم التسجيل الضريبي
+          لهذا الفرع بعد» - while the e-invoice band was gated separately, so a branch enrolled with
+          no number printed two sentences about the same missing field, and a branch with a number
+          and no enrolment printed nothing about either. Both facts now come from one state, one
+          sentence, below: `ereceipt_state` decides what the paper says about the tax number, and
+          the number itself still prints in the header when there is one. */}
       <hr />
       {/* An identifier is never broken. Measured on a real payload at 58mm: the invoice number
           printed as "INV-20261216-" and then "0015", which reads as two numbers and cannot be
@@ -5918,16 +5919,44 @@ export function PrintableReceipt({ receipt }: { receipt: InvoiceReceipt }) {
           tax number above is one: rules above and below make it an element of
           the receipt instead of a third line of the pharmacy's description. */}
       {isEreceiptUnsent(receipt.ereceipt_state) && (
-        <div data-receipt-ereceipt="" className="border-y py-1 text-xs">
-          {receipt.ereceipt_state === 'qr_unavailable'
-            ? t('receipt.ereceipt_qr_missing')
-            : t('receipt.ereceipt_not_sent')}
+        <div data-receipt-ereceipt="" data-ereceipt-state={receipt.ereceipt_state ?? ''} className="border-y py-1 text-xs">
+          {ereceiptBandText(receipt.ereceipt_state)}
         </div>
       )}
       <p className="mt-4">{receipt.thank_you_message}</p>
       {receipt.return_policy && <p className="mt-1 receipt-fine">{receipt.return_policy}</p>}
     </div>
   );
+}
+
+/**
+ * The sentence the printed sheet carries about the e-invoice, one per state.
+ *
+ * The states are the API's (`receipt_service.ERECEIPT_STATE_*`), and the mapping is explicit rather
+ * than a fallback to «لم يُرسل بعد»: the two not-enrolled states exist so that a branch which is
+ * registered but never enrolled cannot print paper that reads like a branch the authority already
+ * has. A state this map does not know falls to the neutral sentence rather than to silence - the
+ * one thing the paper must never do is imply more than the branch has done.
+ */
+function ereceiptBandText(state: string | null | undefined): string {
+  switch (state) {
+    case 'not_enrolled_no_tax':
+      return t('receipt.ereceipt_not_enrolled_no_tax');
+    case 'not_enrolled':
+      return t('receipt.ereceipt_not_enrolled');
+    case 'missing':
+      return t('receipt.ereceipt_missing');
+    case 'no_reference':
+      return t('receipt.ereceipt_no_reference');
+    case 'qr_unavailable':
+      return t('receipt.ereceipt_qr_missing');
+    case 'qr_off':
+      return t('receipt.ereceipt_qr_off');
+    case 'tax_profile':
+      return t('receipt.ereceipt_tax_profile');
+    default:
+      return t('receipt.ereceipt_not_sent');
+  }
 }
 
 // ------------------------------ customer picker (M5) ------------------------------

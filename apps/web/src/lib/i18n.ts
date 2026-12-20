@@ -2903,6 +2903,20 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'receipt.signature': 'توقيع الصيدلي',
     'receipt.ereceipt_not_sent': 'الإيصال الإلكتروني لم يُرسل بعد',
     'receipt.ereceipt_qr_missing': 'الإيصال الإلكتروني مُسجَّل، ورمز الاستجابة لم يُطبع بعد',
+    // One sentence per state of (tax number on file or not) x (enrolled or not). The paper must
+    // never be silent about where the branch stands: silence reads as "everything is in order".
+    'receipt.ereceipt_not_enrolled':
+      'الإيصال الإلكتروني غير مُفعَّل لهذا الفرع — لم يُرسل إلى مصلحة الضرائب',
+    'receipt.ereceipt_not_enrolled_no_tax':
+      'الإيصال الإلكتروني غير مُفعَّل لهذا الفرع، ولم يُسجَّل رقم التسجيل الضريبي بعد',
+    'receipt.ereceipt_no_reference':
+      'الإيصال الإلكتروني لم يُسجَّل بعد لهذه الفاتورة — أعد الطباعة بعد إرسالها',
+    'receipt.ereceipt_missing':
+      'الإيصال الإلكتروني غير مكتمل — لم يُسجَّل رقم ضريبي لهذه الفاتورة، أعد الطباعة بعد إكمال بيانات الفرع',
+    'receipt.ereceipt_qr_off':
+      'الإيصال الإلكتروني مُسجَّل — طباعة رمز الاستجابة السريعة مُعطَّلة لهذا الفرع',
+    'receipt.ereceipt_tax_profile':
+      'هذا الفرع مُفعَّل للإيصال الإلكتروني لكن ملفه الضريبي لا يدعمه',
     'pos.no_session_hint':
       'لا توجد وردية كاشير مفتوحة. سيُسجَّل البيع خارج الورديات في تقرير اليوم',
     'pos.ereceipt_setup.title': 'الإيصال الإلكتروني غير جاهز على هذا الفرع',
@@ -6818,6 +6832,18 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'receipt.signature': 'Pharmacist signature',
     'receipt.ereceipt_not_sent': 'The e-receipt has not been sent yet',
     'receipt.ereceipt_qr_missing': 'The e-receipt is registered, but its QR code was not printed',
+    'receipt.ereceipt_not_enrolled':
+      'The e-receipt is not enabled for this branch — nothing was sent to the tax authority',
+    'receipt.ereceipt_not_enrolled_no_tax':
+      'The e-receipt is not enabled for this branch, and no tax registration number has been recorded yet',
+    'receipt.ereceipt_no_reference':
+      'The e-receipt has not been registered for this invoice yet — reprint after it is sent',
+    'receipt.ereceipt_missing':
+      'The e-receipt is incomplete — no tax number is recorded for this invoice; reprint after the branch details are filled in',
+    'receipt.ereceipt_qr_off':
+      'The e-receipt is registered — QR printing is switched off for this branch',
+    'receipt.ereceipt_tax_profile':
+      'This branch is enabled for the e-receipt but its tax profile does not support it',
     'pos.no_session_hint':
       'No open cash session — this sale will land outside sessions in the day report',
     'pos.ereceipt_setup.title': 'E-receipts are not ready on this branch',

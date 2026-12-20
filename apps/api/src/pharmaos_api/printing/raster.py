@@ -164,14 +164,52 @@ class _Canvas:
         return RASTER_IMAGE_PREFIX + header + bytes(self.bits)
 
 
+def _wrap_to_paper(text: str, *, bold: bool, scale: int) -> list[str]:
+    """Split a run that is wider than the paper into lines that fit.
+
+    A band sentence is not a name: the e-receipt note is a full sentence, and a sentence drawn as one
+    raster run that is wider than 576 dots has its START cut off, because a right-aligned run whose
+    origin goes negative is clipped rather than wrapped. Measured on the "missing" note: the paper
+    began «بر مكتمل» - the first half of «الإيصال الإلكتروني غير مكتمل» was gone, on the document the
+    customer keeps. Wrapping is the only answer that keeps the words; shrinking them would trade a
+    truncation for an unreadable line.
+    """
+    budget = PAPER_DOTS - 2 * RIGHT_INSET
+    words = text.split(" ")
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        trial = f"{current} {word}".strip()
+        _ops, width, _missing = _run(trial, bold=bold)
+        if current and width * scale > budget:
+            lines.append(current)
+            current = word
+        else:
+            current = trial
+    if current:
+        lines.append(current)
+    return lines or [text]
+
+
 def render_line(
     text: str, *, bold: bool = False, scale: int = 1, align: str = RIGHT
 ) -> tuple[bytes, frozenset[int]]:
-    """Render one line to a full-width GS v 0 block.
+    """Render one line to a full-width GS v 0 block, wrapped if it cannot fit.
 
     Returns the ESC/POS bytes and the codepoints that had no glyph (drawn as
-    boxes). The caller appends the line feed, exactly as it does for text.
+    boxes). The caller appends the line feed, exactly as it does for text; a
+    wrapped line is several blocks, each already a full line of its own.
     """
+    pieces = _wrap_to_paper(text, bold=bold, scale=scale)
+    if len(pieces) > 1:
+        payload = b""
+        missing: frozenset[int] = frozenset()
+        for piece in pieces:
+            block, piece_missing = render_line(piece, bold=bold, scale=scale, align=align)
+            payload += block
+            missing |= piece_missing
+        return payload, missing
+
     ops, width, missing = _run(text, bold=bold)
     canvas = _Canvas(PAPER_DOTS, CELL_HEIGHT * scale)
 

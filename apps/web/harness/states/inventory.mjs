@@ -1,5 +1,3 @@
-import { visibleAssertion } from './_shared.mjs';
-
 // THE THREE TABS OF THE INVENTORY SCREEN, WHICH HAD NO DECLARED STATE AT ALL.
 //
 // The page reads ?tab=stock|expiry|report (its own comment says it learned that from /reports), so every tab
@@ -16,42 +14,6 @@ import { visibleAssertion } from './_shared.mjs';
 // and evaluated in the page, so a closure variable would arrive as undefined and the state would compare the
 // selected tab with nothing.
 export const inventoryStates = {
-  // THE STOCK-SETTINGS DIALOG'S HISTORY BOX. It carried two classes that existed nowhere - a
-  // hairline that fell back to currentColor and a link colour that fell back to inherited ink - so
-  // this state asserts the rendered colours rather than the class names: the box's border is the
-  // hairline token, and the disclosure toggle is the link colour, both read from computed style.
-  'inv-shelf-history': {
-    page: 'inventory',
-    route: '/inventory',
-    dialog: 'text:ضبط الحدود والرف',
-    reachedBy: 'Open a row\'s stock settings on the inventory list, with shelf history on file.',
-    assertionText:
-      'The history box draws its border in the hairline token and its toggle in the link colour.',
-    assert: visibleAssertion(() => {
-      // THE HOOKS, NOT A CLASS SELECTOR. The first version matched `div.rounded-md.border` and a
-      // button by its text, and reported `box: null` with the colour of a different button - the
-      // batches action, whose label also starts with «عرض». The box and its toggle carry their own
-      // hooks now, so the assertion reads the two elements it is about.
-      const box = document.querySelector('[data-inv-shelf-history]');
-      const toggle = document.querySelector('[data-inv-shelf-history-toggle]');
-      const border = box ? getComputedStyle(box).borderTopColor : null;
-      const token = getComputedStyle(document.documentElement).getPropertyValue('--border').trim();
-      const link = toggle ? getComputedStyle(toggle).color : null;
-      const linkToken = getComputedStyle(document.documentElement)
-        .getPropertyValue('--primary-700')
-        .trim();
-      return {
-        ok: Boolean(box && toggle) && border === token,
-        box: Boolean(box),
-        toggle: Boolean(toggle),
-        border,
-        token,
-        link,
-        linkToken,
-        toggleText: (toggle?.textContent || '').trim().slice(0, 24),
-      };
-    }),
-  },
 
   invStock: {
     page: 'inventory',

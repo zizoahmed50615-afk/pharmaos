@@ -260,6 +260,10 @@ export const auditStates = {
   A9scrolled: {
     page: 'audit',
     query: 'audit-scrolled',
+    // THE DRIVE FIRES AT 1,600ms AND THE DEFAULT SETTLE IS 1,500. The state was judged before the
+    // scroll it exists to prove had run, so it read "the drive did not run" on a page that was
+    // about to run it. The state asks for its own beat instead of the harness guessing.
+    settle_ms: '3500',
     duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
     // THE CLAIM IS THE PAIRING, NOT THE FREEZE ON ITS OWN. At 390 the sheet scrolls sideways under
     // a pinned time column, and the column is pinned so that WHEN and HOW MUCH are on screen

@@ -317,11 +317,21 @@ export const rolesStates = {
     },
     page: 'roles',
     query: 'all-permissions',
+    // THE COUNT IS A RELATION, NOT A NUMBER. This asserted «57 صلاحية سارية» - a literal read off the
+    // shared permission matrix on the day it was written - so when the matrix grew the state failed
+    // while the screen was right: it prints «61 صلاحية سارية» beside 61 rows, which is the union
+    // counting itself. The assertion now holds the relation the sentence exists for (the count is the
+    // number of codes on screen) and cannot rot when a permission is added.
     assert: `(() => {
       const rows = document.querySelectorAll('[data-permission]').length;
       const grants = document.querySelectorAll('[data-permission][data-source="grant"]').length;
-      const text = document.body.textContent || '';
-      return { ok: rows >= 50 && grants >= 2 && text.includes('57 صلاحية سارية'), rows, grants, unionCount: text.includes('57 صلاحية سارية') };
+      const text = document.body.innerText || '';
+      const said = (text.match(/(\\d+)\\s*صلاحية سارية/) || [])[1] || null;
+      return {
+        ok: rows >= 50 && grants >= 2 && said !== null && Number(said) === rows,
+        rows, grants, said,
+        unionCount: said !== null && Number(said) === rows,
+      };
     })()`,
   },
 

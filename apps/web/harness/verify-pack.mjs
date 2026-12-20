@@ -15,6 +15,7 @@
  * Usage: node harness/verify-pack.mjs [pack-dir]        (defaults to the directory this file sits in)
  * Exit:  0 on PASS, 1 on the first mismatch.
  */
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -197,6 +198,40 @@ if (m.aggregate && m.aggregate !== aggregate) {
   fail('aggregate hash mismatch', `manifest ${m.aggregate}, recomputed ${aggregate}`);
 }
 
+// 6. EVERY FRAME AND SIDECAR IS TRACKED BY GIT.
+//
+// Every evidence defect of 20 December was an artifact that existed on disk and not in version
+// control, and git gives no warning when it skips an ignored file: a commit that said it preserved a
+// round's frames staged four manifests and no images, because `.hillclimb/**` ignored the pngs and
+// `git add` said nothing. A verifier that only reads the directory cannot tell a pack that is safe
+// from a pack that disappears on the next clone - so it asks git.
+//
+// Outside a work tree the question cannot be asked, and a check that cannot run must not look like a
+// check that passed: it says so, on its own line, and the PASS line carries the same note.
+const trackedNote = (() => {
+  const inside = spawnSync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8' });
+  if (inside.status !== 0 || inside.stdout.trim() !== 'true') {
+    return 'NOT CHECKED: the pack is outside a git work tree, so whether its files are tracked cannot be answered here';
+  }
+  const untracked = [];
+  for (const f of frames) {
+    const frame = typeof f.frame === 'string' ? f.frame : null;
+    if (!frame) continue;
+    const paths = [frame, frame.replace(/\.png$/, '.pack.json')];
+    for (const rel of paths) {
+      const r = spawnSync('git', ['-C', dir, 'ls-files', '--error-unmatch', rel], { encoding: 'utf8' });
+      if (r.status !== 0) untracked.push(rel);
+    }
+  }
+  if (untracked.length) {
+    fail(
+      `not tracked by git: ${untracked.length} file(s) - a pack whose files are not committed disappears on the next clone`,
+      untracked.join(', '),
+    );
+  }
+  return `all ${frames.length} frames and ${frames.length} sidecars are tracked by git`;
+})();
+
 const states = [...new Set(frames.map((f) => f.state))].sort();
 const pngs = readdirSync(dir).filter((n) => n.endsWith('.png')).length;
 if (pngs !== frames.length) {
@@ -207,3 +242,4 @@ console.log(
   `PASS  ${frames.length} frames, ${frames.length} sidecars, ${states.length} states, ` +
     `arms ${arms.join('/')}, commit ${commit}, aggregate ${aggregate}`,
 );
+console.log(`  tracked: ${trackedNote}`);

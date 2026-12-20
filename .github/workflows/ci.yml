@@ -257,4 +257,15 @@ jobs:
       # The script already branches on $IsWindows for the .exe suffix and falls back to
       # PATH's bash on POSIX; the PATH separator is the one place it assumed Windows.
       - name: Migration gates (up/down/re-up, seed freshness, double apply)
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-migrations.ps1 -PgBin /usr/lib/postgresql/17/bin
+        # THE REASON IS ANNOTATED, LIKE THE LINT COUNT. The first run of this job failed
+        # with "Process completed with exit code 1" and nothing else, so the one question
+        # the job exists to answer - which migration, and in which direction - needed a
+        # token to read the log. An annotation is in the API, so the run says it itself.
+        run: |
+          set +e
+          pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-migrations.ps1 -PgBin /usr/lib/postgresql/17/bin > /tmp/mig.txt 2>&1
+          status=$?
+          tail -40 /tmp/mig.txt
+          reason=$(grep -m1 -iE 'fail|error|mismatch|differ|not found' /tmp/mig.txt || true)
+          echo "::error title=migrations gate::${reason:-exited $status with no named reason - see the log}"
+          exit $status

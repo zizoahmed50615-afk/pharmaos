@@ -57,6 +57,13 @@ PUBLIC_ALLOWLIST = {
 
 # Authenticated operations on the CALLER'S OWN session — no object permission.
 AUTH_ONLY_ALLOWLIST = {
+    # Closing a drawer freezes the day's cash figure and it is guarded, but not by a permission:
+    # the rule is ownership-or-manager - a cashier may close their own drawer because a night shift
+    # has nobody else to count it, a manager may close any drawer in their branch - and it is
+    # enforced in the handler against the ROW being closed (cashier.py close_session: row.cashier_id
+    # != actor.id then user_has_permission(...)). A require_permission dependency cannot express it:
+    # it would either lock a cashier out of their own drawer or let every cashier close everyone's.
+    ("POST", "/api/v1/cashier/sessions/{session_id}/close"),
     ("GET", "/api/v1/auth/me"),
     ("POST", "/api/v1/auth/logout"),
     # Self-service password change. The authority here is identity plus

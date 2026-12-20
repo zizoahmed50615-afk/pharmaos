@@ -2186,18 +2186,25 @@ if (params.get('cart') === 'payable') {
 // ONE clean line, for the frame that has to show the sale-ending control at rest: the payable
 // cart above is two lines, and a reach frame should not leave the reader wondering which line a
 // blocked control belonged to. Same shape, one line, stock well above the quantity.
+//
+// THE LINE HAS TO BE ONE THE STOCK FIXTURE CAN SELL, and this is the reason no frame ever showed
+// an enabled «دفع»: fixtures/pos.ts gives m4 the expired batch (`unsellable` / reason expired) and
+// m5 a quarantined one, by design, because those two rows are what the shelf sentence is for. A
+// cart seeded from m4 therefore reads `expired` at the pay gate and the control is drawn disabled -
+// correctly. m1 is the fixture's counted, sellable medicine, so a cart built from m1 is the only
+// one this catalogue can actually pay for.
 if (params.get('cart') === 'payable1') {
   usePosCarts.setState({
     carts: {
       [DEFAULT_CART_KEY]: [
         {
-          medicationId: 'm4',
-          name: 'باراسيتامول 500 مجم 20 قرص',
-          shelfLocation: 'A-3',
-          levels: lineLevels('12.00'),
+          medicationId: 'm1',
+          name: 'أموكسيسيلين 500 مجم',
+          shelfLocation: 'A1',
+          levels: lineLevels('35.00'),
           packagingId: 'p1',
           unitName: 'علبة',
-          unitPrice: '12.00',
+          unitPrice: '35.00',
           qty: '1',
           requiresPrescription: false,
           controlled: false,

@@ -9,11 +9,11 @@ import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, text, update
+from sqlalchemy import case, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.audit import AuditAction
-from pharmaos_api.config import get_settings
+from pharmaos_api.config import Settings, get_settings
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import User
 from pharmaos_api.security.jwt import create_token, decode_token
@@ -98,27 +98,31 @@ async def authenticate(session: AsyncSession, username: str, password: str) -> U
         # account. The counter is committed on its own connection first, the same
         # shape as record_independent and the DDI refusal audit. See db.py,
         # "WRITES THAT MUST SURVIVE A FAILURE".
-        attempts = (user.failed_login_attempts or 0) + 1
-        if attempts >= s.max_login_attempts:
+        # THE COUNT IS THE DATABASE'S, NOT THIS REQUEST'S. Reading the counter here and
+        # writing value+1 back lost every concurrent update: twenty wrong passwords fired
+        # together each read 0 and wrote 1, the account never reached MAX_LOGIN_ATTEMPTS,
+        # and the password kept working. The increment and the lock decision are one
+        # statement now (see _persist_login_failure), so the row itself arbitrates.
+        left = await _persist_login_failure(user.id, now=now, settings=s)
+        locked = left == 0
+        await _audit_login_failure(
+            user,
+            attempted,
+            result="bad_password",
+            metadata={"failed_attempts": s.max_login_attempts if locked else (left or 0)},
+        )
+        if locked:
             locked_until = now + timedelta(minutes=s.lockout_minutes)
-            await _persist_login_failure(user.id, attempts=0, locked_until=locked_until)
-            await _audit_login_failure(
-                user, attempted, result="bad_password", metadata={"failed_attempts": attempts}
-            )
             await audit_service.record_independent(
                 AuditAction.AUTH_LOGIN_LOCKED,
                 actor=user,
                 metadata={
-                    "failed_attempts": attempts,
+                    "failed_attempts": s.max_login_attempts,
                     "lockout_minutes": s.lockout_minutes,
                     "locked_until": locked_until.isoformat(),
                 },
             )
             raise ApiError(ErrorCode.ACCOUNT_LOCKED, 423)
-        await _persist_login_failure(user.id, attempts=attempts, locked_until=None)
-        await _audit_login_failure(
-            user, attempted, result="bad_password", metadata={"failed_attempts": attempts}
-        )
         raise ApiError(ErrorCode.UNAUTHORIZED, 401)
 
     # Success — reset counters.
@@ -129,28 +133,54 @@ async def authenticate(session: AsyncSession, username: str, password: str) -> U
 
 
 async def _persist_login_failure(
-    user_id: uuid.UUID, *, attempts: int, locked_until: datetime | None
-) -> None:
-    """Count one failed attempt, in a transaction that survives the refusal.
+    user_id: uuid.UUID, *, now: datetime, settings: Settings
+) -> int | None:
+    """Count one failed attempt ATOMICALLY, in a transaction that survives the refusal.
 
-    The caller raises immediately after this, which rolls the request's own
-    transaction back; anything written there is gone. This opens its own session
-    and commits before returning, so the increment and the lockout are durable
-    whether or not the login goes on to fail (it always does).
+    Two jobs, and the first one was missing. It commits outside the request's
+    transaction (the caller raises immediately after, and that raise rolls the
+    request back, so anything written there is gone). And it lets the DATABASE do
+    the counting: read-modify-write on the ORM row lost updates whenever attempts
+    arrived in parallel - twenty simultaneous wrong passwords each read the counter
+    and wrote the same value + 1, so the account never reached MAX_LOGIN_ATTEMPTS
+    and the 15-minute lockout never fired for anyone who could send requests at
+    once. One UPDATE ... RETURNING makes the increment and the lock decision a
+    single statement, so the row serialises them.
+
+    Returns the counter the attempt left behind, which is 0 exactly when this
+    attempt locked the account: 0 is only ever written by the same statement that
+    sets locked_until, so it cannot be reached any other way.
 
     The lock timeout is the same backstop as everywhere else: a till must report a
     failure rather than hang on a counter.
     """
     from pharmaos_api.db import get_session_factory
 
+    next_attempts = func.coalesce(User.failed_login_attempts, 0) + 1
+    threshold = next_attempts >= settings.max_login_attempts
     async with get_session_factory()() as own:
         await own.execute(text("SET LOCAL lock_timeout = '3s'"))
-        await own.execute(
-            update(User)
-            .where(User.id == user_id)
-            .values(failed_login_attempts=attempts, locked_until=locked_until)
-        )
+        left = (
+            await own.execute(
+                update(User)
+                .where(User.id == user_id)
+                .values(
+                    failed_login_attempts=case((threshold, 0), else_=next_attempts),
+                    locked_until=case(
+                        (
+                            threshold,
+                            now + timedelta(minutes=settings.lockout_minutes),
+                        ),
+                        else_=User.locked_until,
+                    ),
+                )
+                .returning(User.failed_login_attempts)
+                .execution_options(synchronize_session=False)
+            )
+        ).scalar_one_or_none()
         await own.commit()
+    return left
+
 
 async def remember_refresh_jti(session: AsyncSession, refresh_token: str, user: User) -> None:
     """Record the jti of a refresh token we just issued, so it can be spent once.

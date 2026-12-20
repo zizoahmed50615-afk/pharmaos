@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+/**
+ * AN ERROR BRANCH KEEPS THE PAGE'S CHROME.
+ *
+ * The rule is the harness README's: a screen that returns an error branch still renders the page's own heading. It
+ * failed twice in one night on prescriptions - once where the branch-error branch returned a bare centred
+ * sentence with no page heading, and once where NoBranchState was the page's ENTIRE return, so a screen with no
+ * branch had no h1 at all. Neither was framed by any gate, and both were found by a lane that happened to shoot
+ * that screen.
+ *
+ * WHAT THIS ROW ASSERTS, and it is deliberately the narrow half: when a page REPLACES ITS WHOLE RETURN with an
+ * error or no-branch element - `if (x) return <NoBranchState/>` - that return must carry the page's heading, so
+ * the reader keeps the title and the nav they arrived with. An error branch rendered INSIDE the page's JSX
+ * (`{isError ? <QueryError/> : ...}`) is not a subject here: the heading is already outside it, and flagging it
+ * would be a false positive on every screen that does the right thing.
+ *
+ * WHAT IT DOES NOT COVER, and the register has to say so: it reads source, not pixels. It proves the heading is
+ * in the returned JSX; it cannot prove the heading is visible, that it says the page's title, or that the branch
+ * is reachable. The harness states that render an error branch are the place for that, and the row that drives
+ * them does not exist yet.
+ *
+ * USAGE
+ *   node tools/design-rules/check-error-chrome.mjs            the rule
+ *   node tools/design-rules/check-error-chrome.mjs --inventory  every page and the error returns it has
+ *   node tools/design-rules/check-error-chrome.mjs --self-test  prove the detector in both directions
+ */
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const SELF = 'tools/design-rules/check-error-chrome.mjs';
+const PAGES = 'apps/web/src/app/(app)';
+
+// The elements a screen returns when it cannot show its subject. A page that returns one of these as its whole
+// render has thrown the page away; these are the names the tree actually uses.
+const ERROR_ELEMENT = /^<?(?:NoBranchState|QueryErrorState|QueryError|ErrorState|BranchErrorState|FailedState)\b/;
+// The heading the reader keeps. A shared header component counts; so does a literal h1.
+const CHROME = /<h1\b|<PageHeader\b|<ScreenHeader\b|<PageTitle\b|<AppShell\b|<Screen\b/;
+
+function pages(dir, out = []) {
+  for (const entry of readdirSync(dir)) {
+    const full = resolve(dir, entry);
+    if (statSync(full).isDirectory()) pages(full, out);
+    else if (/page\.tsx$/.test(entry) && !/\.(render\.)?test\./.test(entry)) out.push(full);
+  }
+  return out;
+}
+
+/** Every `return` in a file, with the JSX it returns, cut at the balanced close. */
+export function returnsIn(text) {
+  const found = [];
+  const re = /\breturn\s*\(?\s*(?=<)/g;
+  let m;
+  while ((m = re.exec(text))) {
+    // The returned JSX runs from here to the semicolon that closes the return at this nesting depth. A crude
+    // balance is enough: the region is only read for a heading, and a region that is too long can only turn a
+    // finding into a pass, never the other way round - which is the safe direction for a chrome check.
+    let depth = 0;
+    let end = text.length;
+    for (let i = m.index; i < text.length; i += 1) {
+      const ch = text[i];
+      if (ch === '(') depth += 1;
+      else if (ch === ')') {
+        depth -= 1;
+        if (depth < 0) {
+          end = i;
+          break;
+        }
+      } else if (ch === ';' && depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    found.push({ line: text.slice(0, m.index).split('\n').length, jsx: text.slice(m.index, end) });
+  }
+  return found;
+}
+
+/** The JSX with every `{...}` expression container removed: an error branch INSIDE a container has the heading
+ *  outside it, so it is not a whole-return replacement and must not be reported as one. */
+export function withoutExpressions(jsx) {
+  let out = '';
+  let depth = 0;
+  for (const ch of jsx) {
+    if (ch === '{') depth += 1;
+    else if (ch === '}') depth = Math.max(0, depth - 1);
+    else if (depth === 0) out += ch;
+  }
+  return out;
+}
+
+/** The error element a return replaces the page with, or null when the return keeps its content. */
+export function bareErrorReturn(jsx) {
+  const stripped = withoutExpressions(jsx);
+  const m = /<(NoBranchState|QueryErrorState|QueryError|ErrorState|BranchErrorState|FailedState)\b/.exec(stripped);
+  if (!m) return null;
+  if (CHROME.test(stripped)) return null;
+  return m[1];
+}
+
+function selfTest() {
+  const cases = [
+    ['a bare error return', 'if (!branch) return <NoBranchState />;\nreturn <main/>;', 'NoBranchState'],
+    ['an error return wrapped with no heading', 'if (!branch) return (<div><NoBranchState /></div>);', 'NoBranchState'],
+    ['an error return that keeps the heading', 'if (!branch) return (\n  <main><h1>الصيدلية</h1><NoBranchState /></main>\n);', null],
+    ['an inline error branch with the heading outside it', 'return <main>{isError ? <QueryError /> : <Body/>}</main>;', null],
+  ];
+  const failures = [];
+  for (const [name, source, expected] of cases) {
+    const hits = returnsIn(source)
+      .map((r) => bareErrorReturn(r.jsx))
+      .filter(Boolean);
+    const got = hits[0] ?? null;
+    if (got !== expected) failures.push(`${name}: expected ${expected ?? 'no finding'}, got ${got ?? 'no finding'}`);
+  }
+  if (failures.length) {
+    console.error(`✖ self-test: ${failures.join('; ')}`);
+    process.exit(1);
+  }
+  console.log(
+    `✓ self-test: ${cases.length} cases - a bare error return and a wrapped one are found, one that keeps the heading and an inline branch are not`,
+  );
+}
+
+function main(argv) {
+  if (argv.includes('--self-test')) return selfTest();
+  const inventory = argv.includes('--inventory');
+  const files = pages(resolve(ROOT, PAGES)).sort();
+  if (!files.length) {
+    console.error(`✖ scanned no pages under ${PAGES} - a pass would mean nothing`);
+    process.exit(2);
+  }
+  const findings = [];
+  let branches = 0;
+  const rows = [];
+  for (const abs of files) {
+    const rel = relative(ROOT, abs);
+    if (rel === SELF) continue;
+    for (const r of returnsIn(readFileSync(abs, 'utf8'))) {
+      const element = bareErrorReturn(r.jsx);
+      if (!element) continue;
+      branches += 1;
+      findings.push({ file: rel, line: r.line, element });
+      if (inventory) rows.push(`  ${rel}:${r.line} <${element}> NO HEADING`);
+    }
+  }
+  if (inventory) {
+    console.log(rows.join('\n') || '  (no page replaces its whole return with an error element that has no heading)');
+    console.log(`\nerror-chrome inventory: ${branches} bare whole-return error branch(es) in ${files.length} page(s)`);
+    return 0;
+  }
+  if (branches === 0) {
+    console.log(
+      `error-chrome: 0 whole-return error branches in ${files.length} page(s) - nothing was compared, so this is NOT a pass.\n` +
+        '  Every page now renders its error state inside its own JSX, which is the good shape; keep this row so the\n' +
+        '  next bare return is caught, and read the zero as a population of zero rather than as coverage.',
+    );
+    return 0;
+  }
+  for (const f of findings) {
+    console.error(
+      `  ✖ ${f.file}:${f.line} returns <${f.element}> as the page's whole render, with no heading: the reader loses the page's title and nav at the moment the read fails`,
+    );
+  }
+  console.log(
+    `error-chrome: ${findings.length} failure(s) in ${branches} whole-return error branch(es) across ${files.length} page(s)`,
+  );
+  return findings.length ? 1 : 0;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) process.exit(main(process.argv.slice(2)));

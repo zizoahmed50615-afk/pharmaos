@@ -77,6 +77,12 @@ export const BIDI_CHECK = `  // A bidi check that does not need a human eye: for
     const TOKEN = /\\.?[A-Za-z0-9][A-Za-z0-9._\\-\\/]*/g;
     const tokenViolations = [];
     let tokensChecked = 0;
+    // WHAT THE PAGE ACTUALLY CONTAINS, so a zero can be told apart from a pass. A screen mixing Arabic with
+    // EGP, 80mm, A4 and QR returned {checked: 0, tokensChecked: 0, violations: []} - a shape indistinguishable
+    // from a clean screen, on the one screen whose whole job is printing units and paper sizes. The token rule
+    // below only counted dotfiles and names with inner separators, so every plain Latin unit walked past it.
+    let latinTextPresent = false;
+    let arabicTextPresent = false;
     const twalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (twalker.nextNode()) {
       const node = twalker.currentNode;
@@ -88,13 +94,20 @@ export const BIDI_CHECK = `  // A bidi check that does not need a human eye: for
       if (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') continue;
       const box = host.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
+      if (/[A-Za-z]/.test(text)) latinTextPresent = true;
+      if (/[\u0600-\u06FF]/.test(text)) arabicTextPresent = true;
       TOKEN.lastIndex = 0;
       let m;
       while ((m = TOKEN.exec(text)) !== null) {
         const token = m[0];
         const isDotfile = token.startsWith('.');
         const hasInnerSeparator = /[A-Za-z0-9][._\\-\\/][A-Za-z0-9]/.test(token);
-        if (!isDotfile && !hasInnerSeparator) continue;
+        // A PLAIN LATIN TOKEN IS A TOKEN. EGP, A4, QR and 80mm are Latin characters laid out inside an Arabic
+        // line, and their order is exactly what a bidi bug gets wrong. The old rule required a dot or an inner
+        // separator because the defect it was written for was a file name coming apart; requiring that made a
+        // units screen measure nothing at all. Digits alone are left out on purpose: a number in an RTL line is
+        // the numeral-system gate's question, and counting every figure in every table would bury this one.
+        if (!isDotfile && !hasInnerSeparator && !/[A-Za-z]/.test(token)) continue;
         const range = document.createRange();
         const chars = [];
         for (let i = 0; i < token.length; i += 1) {
@@ -122,6 +135,19 @@ export const BIDI_CHECK = `  // A bidi check that does not need a human eye: for
     return {
       checked,
       tokensChecked,
+      // A ZERO-TEXT PASS IS NOT A PASS. measured is false when this probe counted neither a mixed run nor a
+      // token, so a reader of the frame no longer has to know that 0 means "nothing measured" here.
+      measured: checked > 0 || tokensChecked > 0,
+      latinTextPresent,
+      arabicTextPresent,
+      notMeasuredReason:
+        checked > 0 || tokensChecked > 0
+          ? null
+          : latinTextPresent && arabicTextPresent
+            ? 'the page renders Arabic and Latin but no run or token was counted - the sample is empty, not clean'
+            : latinTextPresent
+              ? 'Latin text rendered, nothing to count'
+              : 'no Latin text rendered on this frame',
       violations: all.slice(0, 8),
       violationCount: all.length,
       tokenViolationCount: tokenViolations.length,

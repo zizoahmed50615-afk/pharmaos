@@ -80,6 +80,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from sqlalchemy.exc import TimeoutError as _PoolExhausted
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -88,6 +89,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from pharmaos_api.config import get_settings
+from pharmaos_api.errors import ApiError, ErrorCode
 
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
@@ -163,6 +165,11 @@ def get_engine() -> AsyncEngine:
             # written down, it is a decision someone can check and change.
             pool_size=5,
             max_overflow=10,
+            # A saturated pool must answer, not hang: 30 s of waiting then a 500 is
+            # the worst of both (the till stalls AND the client is told the wrong
+            # thing). Five seconds is longer than any healthy checkout and short
+            # enough that the refusal reaches the screen.
+            pool_timeout=5,
             pool_pre_ping=True,
             connect_args={"server_settings": {"timezone": get_settings().device_timezone}},
         )
@@ -266,6 +273,24 @@ async def get_session() -> AsyncIterator[AsyncSession]:
             await session.commit()
         finally:
             session._at_boundary = False
+    except _PoolExhausted as exc:
+        # Every connection is busy. This is NOT a dead database and NOT a licence
+        # refusal, so it gets its own code and a Retry-After: a client can branch on
+        # it and wait, where a 500 told it the request was broken.
+        #
+        # THIS CLAUSE SITS AFTER THE COMMIT, NOT AROUND IT. Written the other way it
+        # replaced the boundary commit instead of widening its errors: the statements
+        # after `yield` became this handler's body, unreachable behind the raise, and
+        # every request answered 200 for work that was never committed - a duplicate
+        # username included. The 503 is about a connection that could not be
+        # acquired, so it belongs on the same try that yields, below the commit it
+        # must never replace.
+        await _rollback_quietly(session)
+        raise ApiError(
+            ErrorCode.DEVICE_BUSY,
+            503,
+            headers={"Retry-After": "2"},
+        ) from exc
     except BaseException:
         await _rollback_quietly(session)
         raise

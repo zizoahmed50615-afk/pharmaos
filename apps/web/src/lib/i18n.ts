@@ -3753,6 +3753,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-STK-004': 'تغيّرت الجلسة أثناء الاعتماد. أعد فتح الجلسة واعتمدها من جديد',
     'errors.E-SYS-002':
       'قاعدة بيانات الصيدلية لا تستجيب الآن، ولم تُسجَّل العملية. أعد المحاولة بعد لحظات',
+    'errors.E-SYS-003':
+      'الصيدلية مشغولة الآن ولم تُسجَّل العملية. أعد المحاولة بعد لحظات',
     'errors.E-MOB-001': 'انتهت جلسة الهاتف. سجّل الدخول من التطبيق مرة أخرى',
     'errors.E-MOB-002': 'رفض الجهاز إثبات الهاتف. أعد المحاولة من التطبيق، وإن تكرر أعد ربط الهاتف',
     'errors.E-MOB-003': 'الهاتف في انتظار الموافقة. افتح شاشة الأجهزة واعتمد الهاتف',
@@ -7840,6 +7842,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'The session changed while it was being approved. Reopen it and approve again',
     'errors.E-SYS-002':
       'The pharmacy database is not responding and the operation was not saved. Try again in a moment',
+    'errors.E-SYS-003':
+      'The pharmacy is busy right now and the operation was not saved. Try again in a moment',
     'errors.E-MOB-001': 'The phone session expired. Sign in again in the app',
     'errors.E-MOB-002':
       "The device rejected the phone's proof. Try again from the app; if it repeats, pair the phone again",

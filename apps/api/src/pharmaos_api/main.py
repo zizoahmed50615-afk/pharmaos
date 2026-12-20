@@ -651,9 +651,7 @@ async def _inventory_cache_periodic_task() -> None:
                     # The repair fixes the number, not the queue: a shortage row the drifted
                     # cache opened is closed by a receive, and there is no honest status for
                     # "the record was wrong". Named here so the heal is never silently partial.
-                    logger.warning(
-                        "shortage rows the healed cache no longer justifies: %s", stale
-                    )
+                    logger.warning("shortage rows the healed cache no longer justifies: %s", stale)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -883,6 +881,7 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
         return JSONResponse(
             status_code=exc.http_status,
             content=error_envelope(exc.code, exc.message, exc.details),
+            headers=exc.headers,
         )
 
     @app.exception_handler(RequestValidationError)
@@ -1016,6 +1015,7 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
         plausible data, and nothing in a frame would say so. The name only - never the URL, the host,
         the user or the password.
         """
+
         database: str | None = None
         # The chain writer's database, when it is a separate one. A device whose licence chain is written
         # somewhere other than its own data is a device that can flag itself tampered on the next boot: the
@@ -1046,7 +1046,9 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
         except Exception:  # noqa: BLE001 - a probe that cannot answer must not fail the probe
             database = None
             chain_database = None
-        return success_envelope({"status": "ok", "database": database, "chain_database": chain_database})
+        return success_envelope(
+            {"status": "ok", "database": database, "chain_database": chain_database}
+        )
 
     @app.head("/api/v1/health", include_in_schema=False)
     async def health_head() -> Response:

@@ -103,27 +103,21 @@ async def authenticate(session: AsyncSession, username: str, password: str) -> U
         # together each read 0 and wrote 1, the account never reached MAX_LOGIN_ATTEMPTS,
         # and the password kept working. The increment and the lock decision are one
         # statement now (see _persist_login_failure), so the row itself arbitrates.
-        left = await _persist_login_failure(user.id, now=now, settings=s)
-        locked = left == 0
-        await _audit_login_failure(
-            user,
-            attempted,
-            result="bad_password",
-            metadata={"failed_attempts": s.max_login_attempts if locked else (left or 0)},
+        # The refusal is decided. Release the request's connection BEFORE the
+        # independent write: the raise that follows ends the request, so nothing
+        # else is staged on this session and the rollback discards nothing - it
+        # only hands the connection back to the pool while the refusal is recorded.
+        # Without it a refusal holds two connections (its own plus the write), and
+        # twenty simultaneous wrong passwords exhausted a pool of fifteen.
+        user_id = user.id  # read BEFORE the rollback: afterwards the object is expired
+        await session.rollback()
+        left, locked = await _record_refusal(
+            user_id=user_id, attempted=attempted, now=now, settings=s
         )
-        if locked:
-            locked_until = now + timedelta(minutes=s.lockout_minutes)
-            await audit_service.record_independent(
-                AuditAction.AUTH_LOGIN_LOCKED,
-                actor=user,
-                metadata={
-                    "failed_attempts": s.max_login_attempts,
-                    "lockout_minutes": s.lockout_minutes,
-                    "locked_until": locked_until.isoformat(),
-                },
-            )
-            raise ApiError(ErrorCode.ACCOUNT_LOCKED, 423)
-        raise ApiError(ErrorCode.UNAUTHORIZED, 401)
+        raise ApiError(
+            ErrorCode.ACCOUNT_LOCKED if locked else ErrorCode.UNAUTHORIZED,
+            423 if locked else 401,
+        )
 
     # Success — reset counters.
     user.failed_login_attempts = 0
@@ -132,27 +126,30 @@ async def authenticate(session: AsyncSession, username: str, password: str) -> U
     return user
 
 
-async def _persist_login_failure(
-    user_id: uuid.UUID, *, now: datetime, settings: Settings
-) -> int | None:
-    """Count one failed attempt ATOMICALLY, in a transaction that survives the refusal.
+async def _record_refusal(
+    *, user_id: uuid.UUID, attempted: str, now: datetime, settings: Settings
+) -> tuple[int | None, bool]:
+    """Count the attempt AND write the refusal rows in ONE independent transaction.
 
-    Two jobs, and the first one was missing. It commits outside the request's
-    transaction (the caller raises immediately after, and that raise rolls the
-    request back, so anything written there is gone). And it lets the DATABASE do
-    the counting: read-modify-write on the ORM row lost updates whenever attempts
-    arrived in parallel - twenty simultaneous wrong passwords each read the counter
-    and wrote the same value + 1, so the account never reached MAX_LOGIN_ATTEMPTS
-    and the 15-minute lockout never fired for anyone who could send requests at
-    once. One UPDATE ... RETURNING makes the increment and the lock decision a
-    single statement, so the row serialises them.
+    A refusal used to cost three connections - the request's session, the counter
+    and the audit row, the last two each opening their own because the request
+    rolls back on the raise. One transaction carries both rows now, so a refusal
+    costs one connection, and both land or neither does.
 
-    Returns the counter the attempt left behind, which is 0 exactly when this
-    attempt locked the account: 0 is only ever written by the same statement that
-    sets locked_until, so it cannot be reached any other way.
+    Why it cannot ride the request's transaction: db.RequestSession.commit()
+    refuses a service-level commit on purpose ("the request owns the transaction
+    and commits it once when the route returns"), and the route is about to raise,
+    so anything staged there is rolled back. That is why this is independent, and
+    why the caller rolls the request back first.
 
-    The lock timeout is the same backstop as everywhere else: a till must report a
-    failure rather than hang on a counter.
+    The counter is the DATABASE's: read-modify-write on the ORM row lost every
+    concurrent update, so twenty simultaneous wrong passwords each read 0 and
+    wrote 1 and the lockout never fired. One UPDATE ... RETURNING makes the
+    increment and the lock decision a single statement.
+
+    Returns (attempts_left, locked). attempts_left == 0 means this attempt locked
+    the account: 0 is only ever written by the statement that also sets
+    locked_until.
     """
     from pharmaos_api.db import get_session_factory
 
@@ -167,10 +164,7 @@ async def _persist_login_failure(
                 .values(
                     failed_login_attempts=case((threshold, 0), else_=next_attempts),
                     locked_until=case(
-                        (
-                            threshold,
-                            now + timedelta(minutes=settings.lockout_minutes),
-                        ),
+                        (threshold, now + timedelta(minutes=settings.lockout_minutes)),
                         else_=User.locked_until,
                     ),
                 )
@@ -178,8 +172,29 @@ async def _persist_login_failure(
                 .execution_options(synchronize_session=False)
             )
         ).scalar_one_or_none()
+        locked = left == 0
+        await audit_service.record(
+            own,
+            AuditAction.AUTH_LOGIN_FAILED,
+            actor_username=attempted[:50],
+            metadata={
+                "result": "locked" if locked else "bad_password",
+                "failed_attempts": settings.max_login_attempts if locked else (left or 0),
+            },
+        )
+        if locked:
+            await audit_service.record(
+                own,
+                AuditAction.AUTH_LOGIN_LOCKED,
+                actor_username=attempted[:50],
+                metadata={
+                    "failed_attempts": settings.max_login_attempts,
+                    "lockout_minutes": settings.lockout_minutes,
+                    "locked_until": (now + timedelta(minutes=settings.lockout_minutes)).isoformat(),
+                },
+            )
         await own.commit()
-    return left
+    return left, locked
 
 
 async def remember_refresh_jti(session: AsyncSession, refresh_token: str, user: User) -> None:

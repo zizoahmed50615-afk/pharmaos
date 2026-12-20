@@ -141,6 +141,10 @@ class ErrorCode:
     # Wave 1 §1: PostgreSQL died mid-operation. A stable code so the POS can
     # say "the sale was not recorded, retry" instead of a generic failure.
     DB_UNAVAILABLE = "E-SYS-002"
+    #: Every pool connection is busy. Distinct from a licence refusal and from a dead
+    #: database so a client can tell "try again in a moment" from "this device is not
+    #: licensed" and from "the database is gone". Carries Retry-After.
+    DEVICE_BUSY = "E-SYS-003"
     LICENSE_REQUIRED = "E-LIC-001"
     LICENSE_READ_ONLY = "E-LIC-002"
     LICENSE_INVALID_SIGNATURE = "E-LIC-003"
@@ -244,6 +248,7 @@ _FALLBACK_MESSAGES: dict[str, str] = {
     # 17 Dec (0006b): four codes a person meets, not an operator working a process.
     # E-SYS-002 is the one that matters most - it is what a dead database returns,
     # and "Unexpected error." during an outage is the worst sentence in the product.
+    ErrorCode.DEVICE_BUSY: "The device is busy right now. Try again in a moment.",
     ErrorCode.DB_UNAVAILABLE: (
         "The pharmacy database is not responding and the operation was not saved. "
         "Try again in a moment."
@@ -273,9 +278,7 @@ _FALLBACK_MESSAGES: dict[str, str] = {
         "ETA e-receipt cannot be enabled for this branch until its setup is complete. "
         "Complete the listed items, then retry."
     ),
-    ErrorCode.ETA_SYSTEM_UNAVAILABLE: (
-        "The country e-invoice system is not ETA e-receipt."
-    ),
+    ErrorCode.ETA_SYSTEM_UNAVAILABLE: ("The country e-invoice system is not ETA e-receipt."),
     ErrorCode.ERECEIPT_REFERENCE_MISSING: (
         "The ETA receipt reference is missing; this receipt cannot be printed as an e-receipt."
     ),
@@ -431,11 +434,14 @@ class ApiError(Exception):
         http_status: int,
         message: str | None = None,
         details: Any = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         self.code = code
         self.http_status = http_status
         self.message = message or _FALLBACK_MESSAGES.get(code, "Unexpected error.")
         self.details = details
+        #: Response headers this refusal must carry (Retry-After on a busy device).
+        self.headers = headers
         super().__init__(self.message)
 
 

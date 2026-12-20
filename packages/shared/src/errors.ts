@@ -125,6 +125,7 @@ export const ERROR_CODES = {
   STOCKTAKE_RECOUNT_REQUIRED: 'E-STK-005', // سطور الجرد تحتاج إعادة عد قبل الاعتماد
   DISCOUNT_LIMIT_EXCEEDED: 'E-POS-001', // الخصم يتجاوز الحد المسموح — يحتاج اعتماد مدير
   DB_UNAVAILABLE: 'E-SYS-002', // قاعدة البيانات لا تستجيب — العملية لم تُسجَّل
+  DEVICE_BUSY: 'E-SYS-003', // الجهاز مشغول الآن ولم تُسجَّل العملية — أعد المحاولة بعد لحظات
   MOB_TOKEN_EXPIRED: 'E-MOB-001', // انتهت جلسة الهاتف
   MOB_PROOF_REJECTED: 'E-MOB-002', // رفض الجهاز إثبات الهاتف
   MOB_DEVICE_NOT_APPROVED: 'E-MOB-003', // الهاتف في انتظار الموافقة

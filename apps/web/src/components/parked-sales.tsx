@@ -345,7 +345,7 @@ export function ParkedSalesModal({
         onClose={onClose}
         title={t('parked.list_title')}
         closeLabel={t('common.close')}
-        className="sheet-max-h max-w-3xl overflow-y-auto"
+        className="sheet-max-h max-w-3xl overflow-y-auto lg:max-w-5xl"
       >
         {listQuery.isLoading ? (
           <div className="flex justify-center py-8">

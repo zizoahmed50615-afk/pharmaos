@@ -10,6 +10,8 @@ const moved = {
   cash_total: '150.00',
   as_of: '2026-12-19T23:04:00+02:00',
   closed_at: '2026-12-19T09:00:00+02:00',
+  closed_by: null,
+  closed_by_name: null,
   applies: true,
 };
 const still = { ...moved, count: 0, cash_total: '0.00' };

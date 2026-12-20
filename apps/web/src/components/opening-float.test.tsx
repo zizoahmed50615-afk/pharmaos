@@ -64,6 +64,8 @@ describe('OpeningFloat', () => {
         opening_float: '250.00',
         opened_at: '2026-12-17T08:00:00Z',
         closed_at: null,
+        closed_by: null,
+        closed_by_name: null,
         expected_cash: null,
         counted_cash: null,
         discrepancy: null,

@@ -1698,6 +1698,14 @@ export interface CashSessionInfo {
   opening_float: string;
   opened_at: string;
   closed_at: string | null;
+  /**
+   * WHO CLOSED THE DRAWER. `closed_by` has been on the row since the first migration and no read sent it, so
+   * the screen could not say who closed a till and the two-till conflict state could not exist. The name is
+   * joined by the API so the screen needs no second request, and it falls back to the username because a full
+   * name is optional on a user row.
+   */
+  closed_by: string | null;
+  closed_by_name: string | null;
   expected_cash: string | null;
   counted_cash: string | null;
   discrepancy: string | null;
@@ -1735,6 +1743,8 @@ export interface CashSessionRow {
   opening_float: string;
   opened_at: string;
   closed_at: string | null;
+  closed_by: string | null;
+  closed_by_name: string | null;
   expected_cash: string | null;
   counted_cash: string | null;
   discrepancy: string | null;
@@ -1839,6 +1849,8 @@ export interface TillZReport {
     status: string;
     opened_at: string;
     closed_at: string | null;
+    closed_by: string | null;
+    closed_by_name: string | null;
     cash_total: string;
     card_total: string;
     expected_cash: string;
@@ -1892,6 +1904,8 @@ export interface PostCloseMovement {
   cash_total: string;
   as_of: string;
   closed_at: string | null;
+  closed_by: string | null;
+  closed_by_name: string | null;
   applies: boolean;
 }
 

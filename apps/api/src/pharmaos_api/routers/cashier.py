@@ -41,7 +41,15 @@ _view = Depends(require_permission("cashier.view_cash"))
 _move = Depends(require_permission("cashier.cash_movement"))
 
 
-def _session_json(s: CashSession) -> dict[str, object]:
+def _session_json(s: CashSession, closed_by_name: str | None = None) -> dict[str, object]:
+    """One drawer session as the API sends it.
+
+    `closed_by` HAS BEEN IN THE DATABASE SINCE THE FIRST MIGRATION AND NO READ SENT IT. The row knows who
+    closed the till - cashier_service writes `closed_by` on close and the close response returns it - but
+    every read payload here is built by hand and each one carried `closed_at` without the name beside it, so
+    the screen could not say who closed a drawer and the two-till conflict state could not exist. The name is
+    resolved by the caller with one query for the whole result set, never one per row.
+    """
     return {
         "id": str(s.id),
         "branch_id": str(s.branch_id),
@@ -50,6 +58,8 @@ def _session_json(s: CashSession) -> dict[str, object]:
         "opening_float": str(s.opening_float),
         "opened_at": s.opened_at.isoformat(),
         "closed_at": s.closed_at.isoformat() if s.closed_at else None,
+        "closed_by": str(s.closed_by) if s.closed_by else None,
+        "closed_by_name": closed_by_name,
         "expected_cash": str(s.expected_cash) if s.expected_cash is not None else None,
         "counted_cash": str(s.counted_cash) if s.counted_cash is not None else None,
         "discrepancy": str(s.discrepancy) if s.discrepancy is not None else None,
@@ -79,6 +89,8 @@ class CashSessionData(BaseModel):
     opening_float: str
     opened_at: str
     closed_at: str | None
+    closed_by: str | None
+    closed_by_name: str | None
     expected_cash: str | None
     counted_cash: str | None
     discrepancy: str | None
@@ -135,6 +147,8 @@ class CashSessionRowData(BaseModel):
     opening_float: str
     opened_at: str
     closed_at: str | None
+    closed_by: str | None
+    closed_by_name: str | None
     expected_cash: str | None
     counted_cash: str | None
     discrepancy: str | None
@@ -188,6 +202,8 @@ class TillSessionRowData(BaseModel):
     status: str
     opened_at: str
     closed_at: str | None
+    closed_by: str | None
+    closed_by_name: str | None
     cash_total: str
     card_total: str
     expected_cash: str
@@ -254,6 +270,8 @@ class PostCloseRefundsData(BaseModel):
     cash_total: str
     as_of: str | None
     closed_at: str | None
+    closed_by: str | None
+    closed_by_name: str | None
     applies: bool
 
 
@@ -464,7 +482,9 @@ async def close_session(
         notes=body.notes,
         idempotency_key=key,
     )
-    return success_envelope(_session_json(row))
+    # THE CLOSER IS THE ACTOR, so the name needs no query: this is the one read where the person asking is
+    # the person who closed the drawer.
+    return success_envelope(_session_json(row, actor.full_name or actor.username))
 
 
 @router.get("/sessions", response_model=SessionsOut)
@@ -488,13 +508,14 @@ async def session_report(
 ) -> dict[str, object]:
     """Z snapshot for one session: frozen numbers once closed, live while open."""
     row = await svc.get_session(session, session_id)
+    closer = (await svc.closed_by_display(session, {row.closed_by})).get(row.closed_by)
     return success_envelope(
         {
-            "session": _session_json(row),
+            "session": _session_json(row, closer),
             "summary": await svc.session_summary(session, row),
             # Cash that left this drawer after it was counted, with the moment this report was
             # produced - the frozen figures stay frozen and the movement is visible beside them.
-            "post_close": await svc.post_close_refunds(session, row),
+            "post_close": await svc.post_close_refunds(session, row, closer),
             # F-03: the audit seal taken when this drawer closed. It prints on the
             # Z report, so the ledger's length at close exists on paper.
             "audit_seal": await audit_service.session_seal(session, row.id),

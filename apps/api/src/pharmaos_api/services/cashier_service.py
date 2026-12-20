@@ -340,6 +340,25 @@ async def open_session(
     return row
 
 
+async def closed_by_display(session: AsyncSession, ids: set[uuid.UUID | None]) -> dict[uuid.UUID, str]:
+    """The name for each `closed_by` id, in ONE query.
+
+    A read payload that carries `closed_at` has to carry who closed it, and a screen that has to make a second
+    request to learn a name will one day print the id. One query for the set, so a hundred-row list costs one
+    lookup rather than a hundred - and the fallback is the username, because a full name is optional on a user
+    row and an empty string beside "closed by" reads as "nobody".
+    """
+    wanted = {i for i in ids if i is not None}
+    if not wanted:
+        return {}
+    rows = (
+        await session.execute(
+            select(User.id, User.full_name, User.username).where(User.id.in_(wanted))
+        )
+    ).all()
+    return {r[0]: (r[1] or r[2]) for r in rows}
+
+
 async def session_summary(session: AsyncSession, cash_session: CashSession) -> dict[str, str | int]:
     """Live drawer summary for one session.
 
@@ -540,7 +559,11 @@ async def list_movements(session: AsyncSession, cash_session: CashSession) -> li
     )
 
 
-async def post_close_refunds(session: AsyncSession, cash_session: CashSession) -> dict[str, object]:
+async def post_close_refunds(
+    session: AsyncSession,
+    cash_session: CashSession,
+    closed_by_name: str | None = None,
+) -> dict[str, object]:
     """Cash that left THIS drawer after it was counted and closed.
 
     The frozen figures are never recomputed - a close is a record. What the Z can do honestly is
@@ -554,7 +577,15 @@ async def post_close_refunds(session: AsyncSession, cash_session: CashSession) -
     figure is only ever seen by whoever reprints the Z.
     """
     if cash_session.closed_at is None:
-        return {"count": 0, "cash_total": "0.00", "as_of": None, "applies": False}
+        return {
+            "count": 0,
+            "cash_total": "0.00",
+            "as_of": None,
+            "applies": False,
+            "closed_at": None,
+            "closed_by": None,
+            "closed_by_name": None,
+        }
     row = (
         await session.execute(
             text("""
@@ -571,6 +602,8 @@ async def post_close_refunds(session: AsyncSession, cash_session: CashSession) -
         "cash_total": str(_q2(Decimal(row[1]))),
         "as_of": dt.datetime.now(dt.UTC).isoformat(),
         "closed_at": cash_session.closed_at.isoformat(),
+        "closed_by": str(cash_session.closed_by) if cash_session.closed_by else None,
+        "closed_by_name": closed_by_name,
         "applies": True,
     }
 
@@ -759,8 +792,9 @@ async def list_sessions(
         await session.execute(text(f"""
                 SELECT cs.id, cs.status, cs.opening_float, cs.opened_at, cs.closed_at,
                        cs.expected_cash, cs.counted_cash, cs.discrepancy, cs.closing_notes,
-                       u.username, u.full_name
+                       u.username, u.full_name, cs.closed_by, cu.full_name, cu.username
                 FROM cash_sessions cs JOIN users u ON u.id = cs.cashier_id
+                LEFT JOIN users cu ON cu.id = cs.closed_by
                 WHERE {" AND ".join(where)}
                 ORDER BY cs.opened_at DESC
                 LIMIT 100
@@ -779,6 +813,8 @@ async def list_sessions(
             "closing_notes": r[8],
             "cashier_username": r[9],
             "cashier_full_name": r[10],
+            "closed_by": str(r[11]) if r[11] else None,
+            "closed_by_name": (r[12] or r[13]) if r[11] else None,
         }
         for r in rows
     ]
@@ -1032,6 +1068,7 @@ async def till_day_report(
     expected_total = _ZERO
     counted_total = _ZERO
     rows: list[dict[str, object]] = []
+    closer_names = await closed_by_display(session, {s.closed_by for s in sessions})
     for cash_session in sessions:
         summary = await session_summary(session, cash_session)
         opening_float_total += Decimal(str(cash_session.opening_float or 0))
@@ -1049,6 +1086,8 @@ async def till_day_report(
                 "status": cash_session.status,
                 "opened_at": cash_session.opened_at.isoformat(),
                 "closed_at": cash_session.closed_at.isoformat() if cash_session.closed_at else None,
+                "closed_by": str(cash_session.closed_by) if cash_session.closed_by else None,
+                "closed_by_name": closer_names.get(cash_session.closed_by),
                 "cash_total": str(summary["cash_total"]),
                 "card_total": str(summary["card_total"]),
                 "expected_cash": str(summary["expected_cash"]),

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BRANCH_NAME_STORAGE_KEY,
   BRANCH_STORAGE_KEY,
   readStoredBranchId,
+  readStoredBranchName,
   resolveSelectedBranch,
   writeStoredBranchId,
+  writeStoredBranchName,
   type BranchStorage,
 } from './selected-branch';
 
@@ -86,5 +89,37 @@ describe('readStoredBranchId / writeStoredBranchId', () => {
   it('survives having no storage at all (server render)', () => {
     expect(readStoredBranchId(null)).toBeNull();
     expect(() => writeStoredBranchId(undefined, 'a')).not.toThrow();
+  });
+});
+
+describe('the remembered branch name', () => {
+  it('survives a later read, so a failed branch read does not delete the name', () => {
+    const storage = stubStorage();
+    writeStoredBranchName(storage, 'العاشر');
+    expect(storage.data[BRANCH_NAME_STORAGE_KEY]).toBe('العاشر');
+    expect(readStoredBranchName(storage)).toBe('العاشر');
+  });
+
+  it('is nothing when never written, and forgotten when written empty', () => {
+    const storage = stubStorage();
+    expect(readStoredBranchName(storage)).toBeNull();
+    writeStoredBranchName(storage, '  ');
+    expect(readStoredBranchName(storage)).toBeNull();
+  });
+
+  it('is never fatal when storage throws', () => {
+    const broken: BranchStorage = {
+      getItem: () => {
+        throw new Error('denied');
+      },
+      setItem: () => {
+        throw new Error('denied');
+      },
+      removeItem: () => {
+        throw new Error('denied');
+      },
+    };
+    expect(readStoredBranchName(broken)).toBeNull();
+    expect(() => writeStoredBranchName(broken, 'العاشر')).not.toThrow();
   });
 });

@@ -852,6 +852,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'تعذر تحميل بيانات التغطية. أعد المحاولة، وإن تكرر الخطأ احفظ ملف التشخيص من الإعدادات وأرسله للدعم.',
     'trust.coverage.list_load_error':
       'تعذر تحميل قائمة الأصناف. أعد المحاولة، وإن تكرر الخطأ احفظ ملف التشخيص من الإعدادات وأرسله للدعم.',
+    'trust.coverage.price_no_currency': '(بلا عملة معروفة)',
     'trust.held.load_error':
       'تعذر تحميل الصفوف المحجوزة. أعد المحاولة، وإن تكرر الخطأ احفظ ملف التشخيص من الإعدادات وأرسله للدعم.',
     'trust.prov.load_error':
@@ -2020,6 +2021,17 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'common.load_failed': 'تعذر تحميل',
     'common.load_failed_subject':
       'تعذر تحميل {subject}. أعد المحاولة، وإن تكرر الخطأ أبلغ المالك أو المدير بما كنت تفعله وقت ظهوره.',
+    'common.subject.branches': 'قائمة الفروع',
+    // A failed branch read is a fact about the request, and it is not "there is no branch".
+    // Every screen that reads the branch list answers a 500 through these sentences and
+    // never through the empty state's copy (components/branch-read-failed.tsx).
+    'branch_read.failed':
+      'تعذر تحميل قائمة الفروع، فالفرع الذي تعمل عليه هذه الشاشة غير معروف الآن.',
+    'branch_read.denied': 'حسابك لا يملك صلاحية قراءة الفروع.',
+    'branch_read.option': 'تعذر تحميل الفروع',
+    'branch_read.stale': 'تعذر تحديث الفروع',
+    'palette.branch_unread':
+      'تعذر تحميل الفروع، فالبحث في المخزون غير محدد بفرع.',
     'inventory.rule_value_at_cost': 'القيمة بسعر الشراء.',
     'inventory.expiry_rule':
       'العدد هو التشغيلات التي انتهى تاريخها ولم تُسحب من الرف، مسحوبة كانت أو لم تُمسح.',
@@ -4962,6 +4974,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'The coverage figures could not be read. Try again, and if it keeps failing save the diagnostic file from Settings and send it to support.',
     'trust.coverage.list_load_error':
       'The list of products could not be read. Try again, and if it keeps failing save the diagnostic file from Settings and send it to support.',
+    'trust.coverage.price_no_currency': '(currency unknown)',
     'trust.held.load_error':
       'The held rows could not be read. Try again, and if it keeps failing save the diagnostic file from Settings and send it to support.',
     'trust.prov.load_error':
@@ -6124,6 +6137,17 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'common.load_failed': 'Could not load',
     'common.load_failed_subject':
       'Could not load {subject}. Try again, and if it keeps failing tell the owner or manager what you were doing.',
+    'common.subject.branches': 'the branch list',
+    // A failed branch read is a fact about the request, and it is not "there is no branch".
+    // Every screen that reads the branch list answers a 500 through these sentences and
+    // never through the empty state's copy (components/branch-read-failed.tsx).
+    'branch_read.failed':
+      'The branch list could not be read, so the branch this screen is working on is unknown right now.',
+    'branch_read.denied': 'Your account cannot read the branch list.',
+    'branch_read.option': 'The branch list could not be read',
+    'branch_read.stale': 'branches not refreshed',
+    'palette.branch_unread':
+      'The branch list could not be read, so the stock search is not limited to a branch.',
     'inventory.rule_value_at_cost': 'Value is at cost.',
     'inventory.expiry_rule':
       'The count is batches past their date that are still on the shelf, swept or not.',

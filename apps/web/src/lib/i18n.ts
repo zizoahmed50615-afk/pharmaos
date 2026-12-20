@@ -3074,6 +3074,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_drawer': 'الدرج',
     'cashier.till_z_not_in_drawer': 'غير داخل الدرج',
     'cashier.till_z_total': 'النقدية المتوقعة بالدرج',
+    'cashier.till_z_expected_at_close': 'المتوقعة وقت الإغلاق (قبل أي حركة بعده)',
     // THE DAY REPORT'S OWN WORDS. Five of these measures exist twice on this screen - once for the
     // shift this card is about, once for every session the day covers - and they used to carry the same
     // label, so a reader met «مصروفات نقدية من الدرج» twice with two numbers under it and had to work out
@@ -7111,6 +7112,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_drawer': 'Drawer',
     'cashier.till_z_not_in_drawer': 'not in the drawer',
     'cashier.till_z_total': 'Expected cash in drawer',
+    'cashier.till_z_expected_at_close': 'Expected when it was closed (before anything moved after)',
     // The day report's own words; see the Arabic block for why these five are scoped.
     'cashier.day_chain_mismatch': "The day's figures do not tie: the buckets add to {gross} and net to {net}, while the card shows {shownGross} and {shownNet}. At least one figure is not from the same sum.",
     'cashier.till_z_day_float': 'Opening float (day, this till)',

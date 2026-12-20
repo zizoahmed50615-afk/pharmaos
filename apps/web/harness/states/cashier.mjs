@@ -33,6 +33,37 @@ export const cashierStates = {
     })()`,
   },
 
+  // A CLOSED DRAWER THAT MUST NOT ACT. The card printed «مفتوحة» as a constant and gated its
+  // deposit, withdrawal and cancel on permissions alone, so a session arriving closed would have
+  // shown a green open badge over three live controls on a drawer somebody had already counted.
+  // The endpoint only returns an open drawer today, which is why nothing caught it - the screen
+  // claimed a state it never read. This state answers a closed session (?drawer=closed) and
+  // requires the card to say so and to offer nothing. The knob and this state arrive together
+  // with the fix; a knob no state uses is a state nobody renders.
+  ACCcClosedDrawer: {
+    page: 'cashier',
+    // `query` is the harness's own selector key (see the list in render.mjs); a state key that is
+    // not on that list is silently dropped and the frame is of a state nobody asked for.
+    query: 'shift-closed',
+    duplicates: {
+      text: [
+        {
+          pattern: 'ورديات الكاشير',
+          reason:
+            'the shell names the open screen twice - the page heading and the tab in the strip - and the tab is the shell, not this screen',
+        },
+      ],
+    },
+    assert: `(() => {
+      const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+      const badge = Array.from(document.querySelectorAll('span, div')).filter((n) => vis(n) && (n.textContent || '').trim() === 'مغلقة').length;
+      const live = Array.from(document.querySelectorAll('button')).filter((b) => vis(b) && /إيداع نقد في الدرج|سحب نقد من الدرج|إغلاق الوردية/.test(b.textContent || '')).map((b) => (b.textContent || '').trim());
+      const open = /\bمفتوحة\b/.test(document.body.innerText);
+      const expected = /1,610\.00/.test(document.body.innerText);
+      return { ok: badge > 0 && live.length === 0 && !open && expected, badge, live, open, expected };
+    })()`,
+  },
+
   ACCcPostClose: {
     page: 'cashier',
     plant: 'postclose',

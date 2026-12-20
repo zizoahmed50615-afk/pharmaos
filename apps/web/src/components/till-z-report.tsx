@@ -270,7 +270,8 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
         <div className="receipt-print till-z-print" dir="rtl">
           <h3>{t('cashier.till_z_title')}</h3>
           <p>
-            {report?.till.label} ({report?.till.code}) — {report?.day}
+            {report?.till ? `${report.till.label} (${report.till.code}) — ` : ''}
+            {report?.day}
           </p>
           <p className="till-z-meta">
             {t('cashier.till_z_sessions')}: {report?.session_count}
@@ -308,6 +309,18 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
               </tr>
             </tbody>
           </table>
+          {/* THE TOTAL ABOVE IS LIVE AND THIS LINE IS THE RECORD. The terms are recomputed from the
+              ledger and the total is what is in the drawer now; a drawer that took cash after it was
+              counted prints a total that has moved off the figure it was closed against. Printing
+              only the live number would drop the record, and printing only the frozen one would
+              leave the terms above unable to reach it. Both, and the post-close line below says
+              what moved and when. */}
+          {report && Number(report.post_close_cash) !== 0 ? (
+            <p className="till-z-meta">
+              {t('cashier.till_z_expected_at_close')}:{' '}
+              {formatMoney(report.expected_cash, currency)}
+            </p>
+          ) : null}
           <p className="till-z-info">
             {t('cashier.card_sales')}: {report ? formatMoney(report.card_total, currency) : ''} (
             {t('cashier.till_z_not_in_drawer')})

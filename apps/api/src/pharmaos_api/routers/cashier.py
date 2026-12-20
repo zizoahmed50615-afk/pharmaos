@@ -124,7 +124,11 @@ class DrawerSummaryData(BaseModel):
     cash_out_total: str
     tendered_total: str
     change_total: str
+    # For a closed drawer this is the expected it was closed against, and post_close_cash is what
+    # moved since; for an open one the expected is live and the movement is zero. The default is
+    # for the routes that answer a movement on an open drawer, where there is no frozen base.
     expected_cash: str
+    post_close_cash: str = "0.00"
 
 
 class CashMovementData(BaseModel):
@@ -207,6 +211,7 @@ class TillSessionRowData(BaseModel):
     cash_total: str
     card_total: str
     expected_cash: str
+    post_close_cash: str
     counted_cash: str | None
     discrepancy: str | None
 
@@ -219,7 +224,8 @@ class TillDayReportData(BaseModel):
     that belong to no till, which are never folded into a counter's totals.
     """
 
-    till: TillRefData
+    # None when the report is the branch's day because no counter was asked for.
+    till: TillRefData | None
     day: str
     sessions: list[TillSessionRowData]
     session_count: int
@@ -230,6 +236,7 @@ class TillDayReportData(BaseModel):
     opening_float_total: str
     cash_expenses_total: str
     expected_cash: str
+    post_close_cash: str
     counted_cash: str
     unattributed_sessions: int
 
@@ -500,6 +507,17 @@ async def list_sessions(
     )
 
 
+def _frozen_summary(row, summary: dict[str, object]) -> dict[str, object]:
+    """A closed drawer reports the expected it was closed against, plus what moved after.
+
+    `session_summary` is live by design (it is the drawer's running truth), so printing it beside
+    `cash_sessions.discrepancy` - frozen at close - gives three figures that stop adding up as soon
+    as a cash refund lands on the closed session.
+    """
+    expected, post_close = svc.reported_expected(row, summary)
+    return {**summary, "expected_cash": str(expected), "post_close_cash": str(post_close)}
+
+
 @router.get("/sessions/{session_id}/report", response_model=SessionReportOut)
 async def session_report(
     session_id: uuid.UUID,
@@ -512,7 +530,7 @@ async def session_report(
     return success_envelope(
         {
             "session": _session_json(row, closer),
-            "summary": await svc.session_summary(session, row),
+            "summary": _frozen_summary(row, await svc.session_summary(session, row)),
             # Cash that left this drawer after it was counted, with the moment this report was
             # produced - the frozen figures stay frozen and the movement is visible beside them.
             "post_close": await svc.post_close_refunds(session, row, closer),

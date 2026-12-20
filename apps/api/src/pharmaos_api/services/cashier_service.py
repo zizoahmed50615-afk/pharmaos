@@ -359,6 +359,25 @@ async def closed_by_display(session: AsyncSession, ids: set[uuid.UUID | None]) -
     return {r[0]: (r[1] or r[2]) for r in rows}
 
 
+def reported_expected(
+    cash_session: CashSession, summary: dict[str, str | int]
+) -> tuple[Decimal, Decimal]:
+    """(expected to report, cash that moved after the close) for one drawer.
+
+    A closed drawer's expected_cash is a RECORD - it was computed when the count was made and it is
+    the base the discrepancy beside it was measured against - so recomputing it later and printing
+    it beside that frozen discrepancy produces three figures that do not add up the moment a cash
+    refund lands on the closed drawer. An open drawer's expected IS live: that is what "should be in
+    the drawer now" means. The difference is returned rather than discarded, so a caller can name
+    the movement instead of hiding it.
+    """
+    live = Decimal(str(summary["expected_cash"]))
+    if cash_session.status == "closed" and cash_session.expected_cash is not None:
+        frozen = Decimal(str(cash_session.expected_cash))
+        return frozen, live - frozen
+    return live, _ZERO
+
+
 async def session_summary(session: AsyncSession, cash_session: CashSession) -> dict[str, str | int]:
     """Live drawer summary for one session.
 
@@ -1025,7 +1044,7 @@ async def day_report(
 
 
 async def till_day_report(
-    session: AsyncSession, *, branch_id: uuid.UUID, till_id: uuid.UUID, day: dt.date
+    session: AsyncSession, *, branch_id: uuid.UUID, till_id: uuid.UUID | None, day: dt.date
 ) -> dict[str, object]:
     """F-06 — the Z report for ONE counter.
 
@@ -1038,21 +1057,26 @@ async def till_day_report(
     are not tied to a till at all (opened before the till registry, or by a client
     the gateway could not place). They are never folded into a counter's report.
     """
-    till = await session.get(Till, till_id)
-    if till is None or till.is_deleted or till.branch_id != branch_id:
-        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown till for this branch.")
+    # A TILL IS OPTIONAL, AND ITS ABSENCE IS A STATE RATHER THAN AN ERROR. The route passes one only
+    # when the caller asked for a counter; without it this reports the branch's day in the same
+    # shape, which is what the drawer the gateway could not place needs - a pharmacy whose counter
+    # is not registered still closes a day, and the report of that day must name who closed it.
+    till: Till | None = None
+    if till_id is not None:
+        till = await session.get(Till, till_id)
+        if till is None or till.is_deleted or till.branch_id != branch_id:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED, 422, message="Unknown till for this branch."
+            )
 
+    session_filter = [CashSession.branch_id == branch_id, CashSession.is_deleted.is_(False),
+                      func.date(CashSession.opened_at) == day]
+    if till_id is not None:
+        session_filter.append(CashSession.till_id == till_id)
     sessions = list(
         (
             await session.execute(
-                select(CashSession)
-                .where(
-                    CashSession.branch_id == branch_id,
-                    CashSession.till_id == till_id,
-                    CashSession.is_deleted.is_(False),
-                    func.date(CashSession.opened_at) == day,
-                )
-                .order_by(CashSession.opened_at)
+                select(CashSession).where(*session_filter).order_by(CashSession.opened_at)
             )
         )
         .scalars()
@@ -1066,6 +1090,7 @@ async def till_day_report(
     opening_float_total = _ZERO
     cash_expenses_total = _ZERO
     expected_total = _ZERO
+    post_close_total = _ZERO
     counted_total = _ZERO
     rows: list[dict[str, object]] = []
     closer_names = await closed_by_display(session, {s.closed_by for s in sessions})
@@ -1077,7 +1102,10 @@ async def till_day_report(
         card_total += Decimal(str(summary["card_total"]))
         cash_in_total += Decimal(str(summary["cash_in_total"]))
         cash_out_total += Decimal(str(summary["cash_out_total"]))
-        expected_total += Decimal(str(summary["expected_cash"]))
+        # THE FROZEN FIGURE, OR THE RUNNING ONE - NEVER HALF OF EACH. See reported_expected().
+        expected, post_close = reported_expected(cash_session, summary)
+        expected_total += expected
+        post_close_total += post_close
         counted_total += Decimal(str(cash_session.counted_cash or 0))
         rows.append(
             {
@@ -1090,7 +1118,8 @@ async def till_day_report(
                 "closed_by_name": closer_names.get(cash_session.closed_by),
                 "cash_total": str(summary["cash_total"]),
                 "card_total": str(summary["card_total"]),
-                "expected_cash": str(summary["expected_cash"]),
+                "expected_cash": str(expected),
+                "post_close_cash": str(_q2(post_close)),
                 "counted_cash": (
                     str(cash_session.counted_cash)
                     if cash_session.counted_cash is not None
@@ -1118,7 +1147,9 @@ async def till_day_report(
     )
 
     return {
-        "till": {"id": str(till.id), "code": till.code, "label": till.label},
+        "till": (
+            {"id": str(till.id), "code": till.code, "label": till.label} if till is not None else None
+        ),
         "day": day.isoformat(),
         "sessions": rows,
         "session_count": len(rows),
@@ -1135,6 +1166,9 @@ async def till_day_report(
         "opening_float_total": str(_q2(opening_float_total)),
         "cash_expenses_total": str(_q2(cash_expenses_total)),
         "expected_cash": str(_q2(expected_total)),
+        # The terms above are live and expected_cash is frozen, so without this line the printed
+        # equation misses by exactly the money that moved after the count.
+        "post_close_cash": str(_q2(post_close_total)),
         "counted_cash": str(_q2(counted_total)),
         "unattributed_sessions": unattributed,
     }

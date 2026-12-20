@@ -1915,9 +1915,60 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // cashier from selling - and the sentence that says why the open attempt was refused - has no frame.
   // It answers through the table rather than returning early, so ?fail= on the same path still wins.
   const DRAWER_CLOSED = path === '/api/v1/cashier/sessions/current' && params.get('drawer') === 'closed';
+  // ?session=closed IS A DIFFERENT STATE FROM ?drawer=closed, AND THE TWO ARE NOT INTERCHANGEABLE.
+  // `drawer=closed` means "this cashier has no open shift" and answers session: null - the state
+  // the drawer gate renders. This one answers a session that exists and is CLOSED, which is the
+  // state the shift card could not describe: it printed «مفتوحة» as a constant and gated its
+  // deposit, withdrawal and close on permissions, so a closed drawer would have offered all three.
+  // The numbers are the branch's own: 500 + 1,240 - 180 + 100 - 50 = 1,610, so the card's identity
+  // check has nothing to complain about.
+  const SESSION_CLOSED =
+    path === '/api/v1/cashier/sessions/current' && params.get('query') === 'shift-closed';
   const entry = (DRAWER_CLOSED
     ? { success: true, data: { session: null, summary: null } }
-    : (fixtures[path] ?? { success: true, data: null })) as Record<string, unknown>;
+    : SESSION_CLOSED
+      ? {
+          success: true,
+          data: {
+            session: {
+              id: 's1',
+              branch_id: 'b1',
+              cashier_id: 'u1',
+              till_id: 'till-1',
+              status: 'closed',
+              opening_float: '500.00',
+              opened_at: '2026-12-16T08:00:00+02:00',
+              closed_at: '2026-12-16T16:05:00+02:00',
+              expected_cash: '1610.00',
+              counted_cash: '1600.00',
+              discrepancy: '-10.00',
+              closing_notes: null,
+            },
+            summary: {
+              cash_count: 18,
+              cash_total: '1240.00',
+              cash_refund_count: 1,
+              cash_refunded: '60.00',
+              card_count: 6,
+              card_total: '1290.00',
+              card_refund_count: 0,
+              card_refunded: '0.00',
+              cash_collections: '120.00',
+              card_collections: '0.00',
+              store_credit_refunded: '0.00',
+              cash_expense_count: 2,
+              cash_expenses: '180.00',
+              cash_in_count: 1,
+              cash_in_total: '100.00',
+              cash_out_count: 1,
+              cash_out_total: '50.00',
+              tendered_total: '1350.00',
+              change_total: '50.00',
+              expected_cash: '1610.00',
+            },
+          },
+        }
+      : (fixtures[path] ?? { success: true, data: null })) as Record<string, unknown>;
   const status = typeof entry.__status === 'number' ? entry.__status : 200;
   let body = entry;
   if (status !== 200) {

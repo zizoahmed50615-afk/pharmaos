@@ -1865,7 +1865,8 @@ export function recordCashMovement(
 }
 
 export interface TillZReport {
-  till: { id: string; code: string; label: string };
+  /** Null when the report is the branch's day because no counter was asked for. */
+  till: { id: string; code: string; label: string } | null;
   day: string;
   sessions: {
     session_id: string;
@@ -1878,6 +1879,8 @@ export interface TillZReport {
     cash_total: string;
     card_total: string;
     expected_cash: string;
+    /** Cash that moved after this drawer was counted; the equation closes only with it. */
+    post_close_cash: string;
     counted_cash: string | null;
     discrepancy: string | null;
   }[];
@@ -1891,6 +1894,7 @@ export interface TillZReport {
   /** Cash paid out of the drawer as an expense (card expenses are not here). */
   cash_expenses_total: string;
   expected_cash: string;
+  post_close_cash: string;
   counted_cash: string;
   /** Sessions on this branch/day that belong to no counter. Never folded in. */
   unattributed_sessions: number;

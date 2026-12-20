@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.errors import ApiError
+from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import (
     Branch,
     Customer,
@@ -733,16 +733,37 @@ async def test_store_credit_refund_does_not_touch_cash_or_card(
         customer_id=customer.id,
     )
     item = await _first_item(db_session, invoice)
+    lines = [
+        return_service.ReturnLine(
+            invoice_item_id=item.id,
+            quantity=Decimal(1),
+            condition="sound",
+        )
+    ]
+
+    # A CASH-PAID SALE CANNOT LEAVE AS STORE CREDIT WITHOUT A MANAGER. The drawer keeps money the
+    # customer never took, and a credit appears that nothing paid for - the transaction a supervisor
+    # should be looking at, which is what the returns lane's rule makes it. The refusal is the
+    # control and the override is the path; both are pinned, because either alone proves half.
+    with pytest.raises(ApiError) as refusal:
+        await return_service.create_return(
+            db_session,
+            actor=actor,
+            original_invoice_id=invoice.id,
+            lines=lines,
+            refund_method="store_credit",
+        )
+    assert refusal.value.code == ErrorCode.RETURN_TENDER_MISMATCH
+    # No rollback: the refusal is raised before anything is written, and rolling back here would
+    # discard the sale and the drawer this test set up in the same transaction.
+
     await return_service.create_return(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=lines,
         refund_method="store_credit",
+        tender_override_reason="العميل طلب رصيد بدل النقد، بموافقة المدير",
     )
 
     summary = await cashier_service.session_summary(db_session, cash_session)

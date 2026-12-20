@@ -157,6 +157,9 @@ export default function CashierPage() {
   // dangerous instruction this screen can give. A partial summary (session present, totals
   // missing) took the same branch from the other side, and a summary missing a field the
   // tiles read would throw during render, which is how this page once lost its whole body.
+  // A CLOSED DRAWER IS A RECORD, NOT A DRAWER: nothing may be deposited into, withdrawn from or
+  // closed on it. The screen reads the status rather than assuming the endpoint's only-open answer.
+  const drawerOpen = session?.status === 'open';
   const summaryReadable =
     !!summary &&
     typeof summary === 'object' &&
@@ -222,7 +225,15 @@ export default function CashierPage() {
           ) : session && summaryReadable ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-3 text-sm text-ink-muted">
-                <Badge tone="success">{t('cashier.status_open')}</Badge>
+                {/* THE BADGE READS THE SESSION, IT DOES NOT ASSERT ONE. It printed «مفتوحة» as a
+                    constant and every control below it was gated on a permission rather than on the
+                    drawer being open - so a session that arrived closed would have shown a green
+                    "open" badge over a live deposit, a live withdrawal and a cancel. The endpoint
+                    only ever returns an open drawer today, which is exactly why nothing caught it:
+                    the screen claimed a state it never read. */}
+                <Badge tone={drawerOpen ? 'success' : 'neutral'}>
+                  {drawerOpen ? t('cashier.status_open') : t('cashier.status_closed')}
+                </Badge>
                 <span>
                   {t('cashier.opened_at')}: <span>{formatDateTime(session.opened_at)}</span>
                 </span>
@@ -352,7 +363,7 @@ export default function CashierPage() {
                   </div>
                 );
               })()}
-              {canMove && (
+              {drawerOpen && canMove && (
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button variant="outline" onClick={() => setMoveDirection('in')}>
                     {t('cashier.cash_in_action')}
@@ -362,7 +373,7 @@ export default function CashierPage() {
                   </Button>
                 </div>
               )}
-              {canClose && (
+              {drawerOpen && canClose && (
                 <div className="flex justify-end">
                   <Button variant="danger" onClick={() => setCloseTarget({ session, summary })}>
                     {t('cashier.close')}

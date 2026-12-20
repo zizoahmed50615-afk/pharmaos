@@ -324,3 +324,74 @@ async def test_a_cash_refund_after_the_close_belongs_to_the_closed_drawer_and_le
     assert post["applies"] is True
     assert post["count"] == 1 and post["cash_total"] == "30.00"
     assert post["as_of"] and post["closed_at"]
+
+
+# ---------------------------------------------------------------- 5: a closed drawer's expected
+
+
+async def test_a_closed_drawer_reports_the_expected_it_was_closed_against(
+    db_session: AsyncSession, branch: Branch
+) -> None:
+    """counted minus expected must be the difference printed beside them.
+
+    The till's day report rebuilt a row's expected from the payments ledger and printed it beside
+    the discrepancy frozen at close. The two part company the first time a cash refund lands on a
+    closed drawer - which this service attributes to that drawer on purpose, so the money is not
+    dropped - and the row then prints three figures that do not add up. A shortfall the owner reads
+    at closing is money, and it has to be the shortfall that is in the drawer.
+    """
+    from pharmaos_api.services import return_service, sales_service
+    from pharmaos_api.services.sales_service import SaleLine
+    from tests.test_cashier_m10 import _make_med
+
+    till = await _till(db_session, branch)
+    actor = await _seed_role_user(db_session, "branch_manager")
+    cash_session = await cashier_service.open_session(
+        db_session, actor=actor, branch_id=branch.id, opening_float=Decimal("50.00"), till_id=till.id
+    )
+    barcode = await _make_med(db_session, branch.id)
+    invoice = await sales_service.create_sale(
+        db_session,
+        branch_id=branch.id,
+        lines=[SaleLine(quantity=Decimal(3), barcode=barcode)],  # 90.00 cash
+        cashier=actor,
+        tendered=Decimal("100.00"),
+    )
+    closed = await cashier_service.close_session(
+        db_session, actor=actor, cash_session=cash_session, counted_cash=Decimal("140.00")
+    )
+    assert closed.expected_cash == Decimal("140.00") and closed.discrepancy == Decimal("0.00")
+    await db_session.commit()
+
+    item = (
+        await db_session.execute(
+            text("SELECT id FROM invoice_items WHERE invoice_id = :i LIMIT 1").bindparams(
+                i=invoice.id
+            )
+        )
+    ).scalar_one()
+    await return_service.create_return(
+        db_session,
+        actor=actor,
+        original_invoice_id=invoice.id,
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=uuid.UUID(str(item)), quantity=Decimal(1), condition="sound"
+            )
+        ],
+        refund_method="cash",
+    )
+    await db_session.commit()
+
+    report = await cashier_service.till_day_report(
+        db_session, branch_id=branch.id, till_id=till.id, day=closed.opened_at.date()
+    )
+    row = next(r for r in report["sessions"] if r["session_id"] == str(closed.id))
+    # The frozen record, not a recomputation: the refund lowered the live drawer, not the record.
+    assert row["expected_cash"] == "140.00"
+    assert row["counted_cash"] == "140.00"
+    assert row["discrepancy"] == "0.00"
+    # And the movement is named rather than hidden, so the printed equation still closes.
+    assert row["post_close_cash"] == "-30.00"
+    assert report["expected_cash"] == "140.00"
+    assert report["post_close_cash"] == "-30.00"

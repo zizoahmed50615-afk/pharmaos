@@ -1,6 +1,7 @@
 'use client';
 
 import { Modal, Button, Label, Select, Field } from '@pharmaos/ui';
+import { BranchReadFailedInline } from '@/components/branch-read-failed';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
@@ -178,13 +179,25 @@ export function ShelfImportModal({ open, onClose }: { open: boolean; onClose: ()
                 value={effectiveBranch}
                 onChange={(e) => setBranchId(e.target.value)}
               >
-                {branches.length === 0 && <option value="">{t('common.loading_short')}</option>}
+                {branches.length === 0 && (
+                  // A FAILED READ IS NOT A LIST THAT IS STILL COMING. The shelf import cannot name
+                  // the branch it writes to, so the field says so instead of claiming to load.
+                  <option value="">
+                    {branchesQuery.isError ? t('branch_read.option') : t('common.loading_short')}
+                  </option>
+                )}
                 {branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
                   </option>
                 ))}
               </Select>
+              {branchesQuery.isError && (
+                <BranchReadFailedInline
+                  error={branchesQuery.error}
+                  onRetry={() => void branchesQuery.refetch()}
+                />
+              )}
             </div>
             <Field label={t('inventory.shelf_import_pick')}>
               {(control) => (

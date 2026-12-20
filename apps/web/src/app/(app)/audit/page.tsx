@@ -34,6 +34,7 @@ import {
   familyLabelKey,
   META_LABEL_KEYS,
 } from '@/lib/audit-labels';
+import { BranchReadFailedInline } from '@/components/branch-read-failed';
 import { useAuth } from '@/lib/auth-store';
 import { formatCount, formatDateTime, formatMoney, todayKey } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
@@ -446,6 +447,19 @@ export default function AuditLogPage() {
             ))}
           </Select>
         </div>
+        {/* THE FILTER IS MISSING BECAUSE THE READ FAILED, NOT BECAUSE THERE IS ONE BRANCH. The
+            select below renders only when the list has rows, so a 500 from the branch read removed
+            the branch filter from an audit screen with nothing on it saying so - and the trail then
+            read as unfiltered when the reader had asked for a branch. */}
+        {branchesQuery.isError ? (
+          <div className="flex basis-full flex-col gap-1 sm:basis-auto">
+            <Label className="text-xs">{t('audit.branch')}</Label>
+            <BranchReadFailedInline
+              error={branchesQuery.error}
+              onRetry={() => void branchesQuery.refetch()}
+            />
+          </div>
+        ) : null}
         {branches.length > 0 ? (
           <div className="flex basis-full flex-col gap-1 sm:basis-auto">
             <Label htmlFor="audit-branch" className="text-xs">

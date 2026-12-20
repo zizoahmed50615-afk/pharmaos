@@ -17,6 +17,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { t, tOr } from '@/lib/i18n';
+import { readStoredBranchName, writeStoredBranchName } from '@/lib/selected-branch';
 import { useDesktopBridge, WindowControls } from '@/components/window-controls';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { useOnline } from '@/lib/use-online';
@@ -111,12 +112,28 @@ export function Topbar() {
   const branchName = branches.find((branch) => branch.id === branchId)?.name ?? '';
   const branchIds = branches.map((b) => b.id);
 
+  // A FAILED BRANCH READ MUST NOT DELETE THE BRANCH'S NAME. The bar resolved this name from
+  // the branch list on every render, so a 500 from that list left the shell saying nothing
+  // about where the till was - the reader could not tell which branch they were selling from,
+  // and nothing on the bar said a read had failed. The last name this device read is still
+  // the best answer available, so it is remembered on the device and shown marked as stale.
+  const [rememberedBranchName, setRememberedBranchName] = useState('');
+  useEffect(() => {
+    if (branchName) writeStoredBranchName(window.localStorage, branchName);
+  }, [branchName]);
+  useEffect(() => {
+    if (branchesQuery.isError) {
+      setRememberedBranchName(readStoredBranchName(window.localStorage) ?? '');
+    }
+  }, [branchesQuery.isError]);
+  const shownBranchName = branchName || (branchesQuery.isError ? rememberedBranchName : '');
+
   const settingsQuery = useQuery({
     queryKey: ['branch-settings', branchId],
     queryFn: () => getSettings(branchId),
     enabled: branchId.length > 0,
   });
-  const pharmacyName = settingsQuery.data?.pharmacy_name || branchName;
+  const pharmacyName = settingsQuery.data?.pharmacy_name || shownBranchName;
 
   useDesktopToasts(branchIds, canNotifications);
 
@@ -163,7 +180,7 @@ export function Topbar() {
           <BrandLockup />
         </Link>
 
-        {(pharmacyName || branchName) && (
+        {(pharmacyName || shownBranchName) && (
           <span
             data-topbar-pharmacy=""
             // The pill is the first thing to give up its room when the bar runs out:
@@ -176,7 +193,7 @@ export function Topbar() {
                 when the two differ, because the plan requires the bar to say
                 which branch is on screen. When the setting is not loaded yet the
                 pill is the branch alone, and the branch element is still there. */}
-            {pharmacyName && pharmacyName !== branchName && (
+            {pharmacyName && pharmacyName !== shownBranchName && (
               <>
                 <span className="max-w-40 truncate">{pharmacyName}</span>
                 <span aria-hidden className="text-[var(--text-faint)]">
@@ -184,13 +201,21 @@ export function Topbar() {
                 </span>
               </>
             )}
-            {branchName && (
+            {shownBranchName && (
               <span
                 data-topbar-branch=""
                 className="max-w-40 truncate text-[var(--text-muted)]"
-                title={branchName}
+                title={shownBranchName}
               >
-                {branchName}
+                {shownBranchName}
+              </span>
+            )}
+            {/* THE NAME IS NOT THE ONLY FACT. A remembered name is a name from the last read
+                that worked, so the bar says so instead of letting a stale name pass for a
+                fresh one. Text, not a tooltip: the sentence is the only copy of it. */}
+            {branchesQuery.isError && (
+              <span role="status" data-topbar-branch-stale="" className="text-warning">
+                {t('branch_read.stale')}
               </span>
             )}
           </span>

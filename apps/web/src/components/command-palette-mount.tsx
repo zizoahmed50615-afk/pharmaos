@@ -26,6 +26,15 @@ export function CommandPaletteMount() {
   const { branchId } = useSelectedBranch(branches);
 
   return (
-    <CommandPalette role={role} branchId={branchId} api={realPaletteApi} pathname={pathname} />
+    <CommandPalette
+      role={role}
+      branchId={branchId}
+      // A FAILED BRANCH READ IS NOT A PALETTE WITH NO STOCK IN IT. Without this the stock search
+      // ran with no branch, failed, and the palette named «نقطة البيع» as a failed source - true,
+      // and not the reason. The reason is that the branch list did not answer.
+      branchUnread={branchesQuery.isError}
+      api={realPaletteApi}
+      pathname={pathname}
+    />
   );
 }

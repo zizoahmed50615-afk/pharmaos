@@ -27,6 +27,7 @@ import QRCode from 'qrcode';
 import Image from 'next/image';
 import Link from 'next/link';
 
+import { BranchReadFailed } from '@/components/branch-read-failed';
 import { DdiConfirmModal } from '@/components/ddi-confirm-modal';
 import { DiscountApprovalModal } from '@/components/discount-approval-modal';
 import { ParkSaleModal, ParkedSalesModal } from '@/components/parked-sales';
@@ -513,7 +514,7 @@ export default function PosPage() {
     try {
       await discardPosDraft();
       draftOnServer.current = false;
-    } catch (e) {
+    } catch {
       // A ROW THAT IS ALREADY GONE IS NOT A FAILURE; a server that did not answer is. This used to
       // swallow both, clear the device copy and say nothing - so a discard that never happened
       // looked exactly like one that did, and the cart came back on the next mount with no
@@ -1836,6 +1837,17 @@ export default function PosPage() {
       <div className="flex justify-center py-16">
         <Spinner />
       </div>
+    );
+  }
+  if (branchesQuery.isError) {
+    // A FAILED READ IS NOT AN EMPTY LIST. Without this the screen fell through to the branch
+    // list's empty state and told the pharmacy it had no branch - over a database that did not
+    // answer - and offered to create one. Only a successful empty read may say that.
+    return (
+      <BranchReadFailed
+        error={branchesQuery.error}
+        onRetry={() => void branchesQuery.refetch()}
+      />
     );
   }
   if (branches.length === 0) {

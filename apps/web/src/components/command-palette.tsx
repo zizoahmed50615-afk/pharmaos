@@ -37,6 +37,13 @@ import { t } from '@/lib/i18n';
 export interface CommandPaletteProps {
   role: string | null | undefined;
   branchId: string;
+  /**
+   * THE BRANCH LIST COULD NOT BE READ. Two of the four sources - the stock search and the invoice
+   * lookup - ask their question for a branch, and with no branch the stock search fails and is
+   * named in the palette's own failure line. That line says a source failed; it does not say why,
+   * and "which branch" is the why. The palette says it once, above the results.
+   */
+  branchUnread?: boolean;
   /** Injected in tests; the real one is the app's own API module. */
   api: PaletteApi;
   /** The current route. The palette stays shut on the sale screen. */
@@ -48,7 +55,13 @@ const POS_PATH = '/pos';
 /** A stable DOM id per result, so the input can point at the highlighted one. */
 const optionId = (result: PaletteResult) => `palette-option-${result.kind}-${result.id}`;
 
-export function CommandPalette({ role, branchId, api, pathname }: CommandPaletteProps) {
+export function CommandPalette({
+  role,
+  branchId,
+  branchUnread = false,
+  api,
+  pathname,
+}: CommandPaletteProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState('');
@@ -176,6 +189,11 @@ export function CommandPalette({ role, branchId, api, pathname }: CommandPalette
           data-palette-input=""
           className="w-full rounded-t-[var(--radius-lg)] border-b border-[var(--border)] bg-transparent px-4 py-3 text-sm text-ink outline-none placeholder:text-ink-faint"
         />
+        {branchUnread && (
+          <p role="status" data-palette-branch-unread="" className="px-4 py-2 text-xs text-warning">
+            {t('palette.branch_unread')}
+          </p>
+        )}
         {failed.length > 0 && (
           <p data-palette-failed="" className="px-4 py-2 text-xs text-warning">
             {t('palette.source_failed')}:{' '}

@@ -83,3 +83,46 @@ export function writeStoredBranchId(
     // Remembering the choice is a convenience, not a requirement.
   }
 }
+
+/**
+ * The branch's NAME, remembered beside its id.
+ *
+ * The id is what a screen needs to ask the right question; the name is what the top bar needs
+ * to answer "which branch am I selling from". Until 2026-12-20 the bar resolved the name from
+ * the branch list on every render, so a failed read of that list deleted the name entirely and
+ * left the shell saying nothing about where the till was. A failed read is not a pharmacy with
+ * no branch, and the last name this device read is still the best answer it has - it is marked
+ * as remembered, not as fresh, by the caller.
+ */
+export const BRANCH_NAME_STORAGE_KEY = 'pharmaos.selectedBranchName';
+
+/** Read the remembered branch name. Unreadable storage is "nothing remembered". */
+export function readStoredBranchName(storage: BranchStorage | null | undefined): string | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(BRANCH_NAME_STORAGE_KEY);
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  } catch {
+    return null; // private mode, disabled storage, quota errors — never fatal
+  }
+}
+
+/** Remember a branch's name, or forget it when the name is empty. */
+export function writeStoredBranchName(
+  storage: BranchStorage | null | undefined,
+  name: string | null | undefined,
+): void {
+  if (!storage) return;
+  try {
+    const trimmed = (name ?? '').trim();
+    if (trimmed.length === 0) {
+      storage.removeItem(BRANCH_NAME_STORAGE_KEY);
+    } else {
+      storage.setItem(BRANCH_NAME_STORAGE_KEY, trimmed);
+    }
+  } catch {
+    // Remembering the name is a convenience, not a requirement.
+  }
+}

@@ -452,7 +452,13 @@ export function TopMenus({
                 className="relative flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-sm)] border border-transparent px-1.5 py-3 text-sm text-[var(--text-faint)]"
               >
                 {t(menu.labelKey)}
-                <Chevron />
+                {/* NO CHEVRON ON A ROW THAT OPENS NOTHING. The bar drew the same "opens a panel"
+                    chevron on the inert row as on «التقارير» and «السجلات», which do open one -
+                    measured at 1440: 12x12 at x551 y25, inside the row's own box, on a row that
+                    reads «شؤون العاملين ⌄ قريبًا». «إدارة التطبيق», which navigates, carries none,
+                    and the drawer and the المزيد panel never had one because InertSection draws
+                    only the label and the tag. A glyph that promises a panel on a row that has
+                    none is the same defect as a disabled control with no reason, inverted. */}
                 {/* The word is visible on the row, not only announced: a dimmed label
                     with no reason on it reads as broken. It is the same word the drawer
                     and the overflow panel carry, and it is also what a screen reader

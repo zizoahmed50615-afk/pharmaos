@@ -21,7 +21,8 @@
  */
 
 import { Badge, Button, Card, CardContent, Input, Label, QueryState, Tabs } from '@pharmaos/ui';
-import { formatDate, formatMoney } from '@/lib/format';
+import { BranchReadFailedInline } from '@/components/branch-read-failed';
+import { formatAmount, formatDate, formatMoney } from '@/lib/format';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -575,7 +576,23 @@ function CoverageRow({ item, currency }: { item: CoverageItem; currency: string 
                     <li key={code} className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{gapText(code)}</span>
                       <span className="break-all">
-                        {code === 'price' ? formatMoney(Number(value.value), currency) : value.value}
+                        {code === 'price' ? (
+                          // THE UNIT IS PART OF THE FIGURE. With the branch list unread the currency
+                          // is unknown, and an amount printed without one is a number a reader will
+                          // price in the wrong currency; the marker says which fact is missing.
+                          currency ? (
+                            formatMoney(Number(value.value), currency)
+                          ) : (
+                            <>
+                              {formatAmount(Number(value.value))}
+                              <span className="ms-1 text-xs text-ink-muted">
+                                {t('trust.coverage.price_no_currency')}
+                              </span>
+                            </>
+                          )
+                        ) : (
+                          value.value
+                        )}
                       </span>
                       {entry ? (
                         <Badge tone={provenanceStateTone(entry.state)}>
@@ -679,6 +696,14 @@ function CoverageTab() {
 
   return (
     <div className="space-y-4">
+      {/* A PRICE WITHOUT ITS UNIT IS A NUMBER. The currency on this tab comes from the branch list,
+          so a failed read printed every price bare - and nothing said why the unit had gone. */}
+      {branchesQuery.isError && (
+        <BranchReadFailedInline
+          error={branchesQuery.error}
+          onRetry={() => void branchesQuery.refetch()}
+        />
+      )}
       <QueryState
         isLoading={summary.isLoading}
         isError={summary.isError}

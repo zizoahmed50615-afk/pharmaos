@@ -95,7 +95,7 @@ const PASTE = `(() => {
   const text = panel ? (panel.textContent || '') : '';
   const changes = (text.match(/←/g) || []).length;
   const apply = [...document.querySelectorAll('button')].some((b) => (b.textContent || '').trim() === 'طبّق');
-  return { ok: !!panel && changes === 3 && apply, changes, apply };
+  return { ok: !!panel && changes === 6 && apply, changes, apply };
 })()`;
 
 const IMPORT = `(() => {

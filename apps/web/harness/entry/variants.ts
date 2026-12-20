@@ -581,6 +581,12 @@ export const RX_CONTROLLED_ROWS = [
     invoice_number: 'INV-20261218-0042',
     prescription_id: 'rx-1',
     quantity_dispensed: '20',
+    // THE UNIT, THE PATIENT AND THE AUTHORITY, which the API has always returned and the screen
+    // used to drop. A fixture without them would let a frame pass while the row still read «20».
+    unit_name: 'كبسولة',
+    customer_name: 'سعاد إبراهيم',
+    prescription_doctor_name: 'د. هالة منصور',
+    prescription_date: '2026-12-18',
     dispensed_by: 'u1',
     dispensed_by_name: 'مصطفى 3fyfy',
     created_at: '2026-12-18T11:02:00+02:00',
@@ -596,6 +602,10 @@ export const RX_CONTROLLED_ROWS = [
     invoice_number: 'INV-20261217-0031',
     prescription_id: null,
     quantity_dispensed: '5',
+    unit_name: 'أمبولة',
+    customer_name: null,
+    prescription_doctor_name: null,
+    prescription_date: null,
     dispensed_by: 'u2',
     dispensed_by_name: 'سلمى فتحي',
     created_at: '2026-12-17T20:15:00+02:00',

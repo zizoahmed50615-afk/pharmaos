@@ -1,3 +1,29 @@
+-- ============================================================================================
+-- READ THIS BEFORE YOU RUN THIS FILE. MEASURED ON A POPULATED DATABASE, 20 DECEMBER 2026.
+--
+-- If anyone has been erased while this migration was applied, rolling it back does three things
+-- that re-running the migration afterwards does not undo:
+--
+--   1. IT DELETES THE EVIDENCE. `subject_erasure_events` is dropped below, so the record of who was
+--      erased, when, by whom, on what request, what was scrubbed and on what legal basis goes with
+--      it. In the proof run: 1 event before the rollback, no table after it.
+--   2. IT LEAVES A ROW THAT BLOCKS THE WAY BACK. The erased person returns as a customer with a
+--      blank name, and the migration refuses to run again while any customer has one:
+--      "pdpl backfill refused: 1 customer row(s) have a blank name." Re-upgrading therefore needs
+--      an operator to name a person they were asked to forget, which is the one thing the feature
+--      exists to prevent.
+--   3. IT BREAKS THE REFERENCE A PATIENT HOLDS. `subject_token` is regenerated on the way back up,
+--      so the token the pharmacy told the patient to quote if they write again resolves to nothing.
+--      In the proof run the token the patient was given was 3ce0d729; after rollback and re-upgrade
+--      the same account carried 109093b2.
+--
+-- THE SAFE PATH IS NOT THIS FILE. Restore a backup taken before the erasure and re-apply the
+-- erasure, or fix forward. If a rollback is forced, run `packages/db/scripts/pdpl-rollback.sh
+-- --yes`: it archives the erasure events inside the database and exports them to a file first,
+-- then rolls back, names the blank shells with a placeholder, and re-applies the migration, in
+-- that order, because the order is what keeps the evidence.
+-- ============================================================================================
+
 -- Manual inverse of 20261220000400_pdpl_subject_rights.sql.
 -- Roll the application back before running this file: the code that shipped with the
 -- migration reads data_subjects, and the pre-migration code reads customers.name.

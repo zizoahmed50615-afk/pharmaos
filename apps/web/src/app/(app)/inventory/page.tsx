@@ -1570,7 +1570,7 @@ function StockSettingsModal({
           </Field>
         </div>
         {shelfMoves.data && shelfMoves.data.length > 0 && (
-          <div className="rounded-md border border-border bg-surface-2 p-3 text-xs text-ink-muted">
+          <div data-inv-shelf-history="" className="rounded-md border border-border bg-surface-2 p-3 text-xs text-ink-muted">
             <p className="mb-1 font-medium text-ink">{t('inventory.shelf_history')}</p>
             <ul className={allMoves ? 'max-h-40 space-y-1 overflow-y-auto' : 'space-y-1'}>
               {(allMoves ? shelfMoves.data : shelfMoves.data.slice(0, 3)).map((m) => (
@@ -1586,6 +1586,7 @@ function StockSettingsModal({
             {shelfMoves.data.length > 3 && (
               <button
                 type="button"
+                data-inv-shelf-history-toggle=""
                 className="mt-2 text-xs font-medium text-primary-700 underline underline-offset-2"
                 aria-expanded={allMoves}
                 onClick={() => setAllMoves((v) => !v)}

@@ -65,9 +65,10 @@
     "designStage",
     "designGrid",
     "license",
-    "card"
+    "card",
+    "login"
   ],
-  "harness_only_note": "Pages the harness renders that are NOT routes: the printed 80mm receipt, the exchange panel on its own, the counter Z sheet, the design stage and grid, the licence recovery card. They are measured because a capture can reach them and a person can print them; they are listed here rather than in the route mapping so the route check stays a route check.",
+  "harness_only_note": "Pages the harness renders that are NOT routes: the printed 80mm receipt, the exchange panel on its own, the counter Z sheet, the design stage and grid, the licence recovery card. They are measured because a capture can reach them and a person can print them; they are listed here rather than in the route mapping so the route check stays a route check. login: the one page with no auth in front of it, and the one a pharmacy meets every morning on the till with a thumb. It has no server data of its own; its licence-status query answers through the harness fetch shim.",
   "print_only": [
     "receipt",
     "rxprint"

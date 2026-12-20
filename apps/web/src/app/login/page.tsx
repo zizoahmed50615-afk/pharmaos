@@ -307,7 +307,7 @@ export default function LoginPage() {
                     disabled={licenseBlocked}
                     aria-label={t(showPassword ? 'login.hide_password' : 'login.show_password')}
                     aria-pressed={showPassword}
-                    className="absolute inset-y-0 end-0.5 my-auto flex h-11 precise:h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] text-ink-muted hover:text-ink-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    className="absolute inset-y-0 end-0.5 my-auto flex h-11 w-11 precise:h-9 precise:w-9 items-center justify-center rounded-[var(--radius-sm)] text-ink-muted hover:text-ink-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                   >
                     <Icon name={showPassword ? 'eye_off' : 'eye'} size={16} />
                   </button>

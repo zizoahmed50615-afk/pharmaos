@@ -79,6 +79,7 @@ import CustomersPage from '@/app/(app)/customers/page';
 import PurchasesPage from '@/app/(app)/purchases/page';
 import ShortagesPage from '@/app/(app)/shortages/page';
 import AuditLogPage from '@/app/(app)/audit/page';
+import LoginPage from '@/app/login/page';
 import { usePathname } from 'next/navigation';
 
 import { useAuth } from '@/lib/auth-store';
@@ -2024,6 +2025,11 @@ const client = new QueryClient({
 // One entry, several pages: ?page=settings renders the settings screen inside
 // the real shell, so a capture shows the shell and the screen together.
 const PAGES: Record<string, () => React.ReactElement> = {
+  // LOGIN IS THE ONE PAGE WITH NO AUTH IN FRONT OF IT and the one a pharmacy meets every morning on the till,
+  // with a thumb. It had no harness arm, so the one button this lane changed there could not be measured - a
+  // change nobody measured is not a fix. It is a client component with no server data of its own; the licence
+  // status it asks for answers through the harness's fetch shim like every other page's query.
+  login: () => <LoginPage />,
   // THE LICENCE RECOVERY SCREEN, in its three states. It is the screen a paying customer meets at their
   // worst moment - the till will not open - and until this page existed it had no frame and nobody had
   // looked at it: a rewrite that compiles and passes the suite is not a screen somebody has seen.

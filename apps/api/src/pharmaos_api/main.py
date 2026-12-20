@@ -539,12 +539,28 @@ async def _expiry_sweep_periodic_task() -> None:
     It is not silent: the inventory header reads the last sweep's time from the ledger
     (`last_sweep_at` on the expiry alerts), because the sweep lowers `cached_quantity` and a
     number that drops at 3am with no record is a support call.
+
+    A CADENCE MEASURED FROM BOOT IS NOT A CADENCE, and the first version of this task was
+    exactly that: `sleep(86400)` from whenever the process started. Two things follow, and both
+    are the defect it exists to fix, one layer down. A device restarted more often than its
+    interval never reaches a sweep at all - the installer's own upgrade path restarts the API,
+    and so does every support call - and a device that does reach one quarantines at whatever
+    minute it happened to boot, which for a shop that opens at 09:00 is mid-trade. So the wait
+    is the time left until the pharmacy's next local midnight (`pharmacy_today()`'s own
+    boundary, when the shop is shut and the sale path's `expiry_date >= today` has already
+    flipped), and the configured interval is a ceiling for an operator who wants a tighter one.
+    A process that is down at midnight is covered by the boot sweep, which runs before the app
+    serves; the two together leave no day unswept.
     """
     from pharmaos_api.config import get_settings
+    from pharmaos_api.timeutil import seconds_until_next_local_midnight
 
     interval_seconds = max(60, int(get_settings().expiry_sweep_seconds or 86400))
     while True:
-        await asyncio.sleep(interval_seconds)
+        # min(), not the interval alone: the boundary is the default and the ceiling is what an
+        # operator asked for. Re-derived every pass, so a restart changes nothing and a clock
+        # correction cannot accumulate.
+        await asyncio.sleep(min(float(interval_seconds), seconds_until_next_local_midnight()))
         try:
             if get_settings().pharmaos_env == "test":
                 continue  # tests manage their own data; no cadence sweep

@@ -112,3 +112,35 @@ def receipt_datetime_display(moment: dt.datetime) -> str:
             mismatch[1],
         )
     return pharmacy_local(moment).strftime(RECEIPT_DATETIME_FORMAT)
+
+
+def seconds_until_next_local_midnight(now: dt.datetime | None = None) -> float:
+    """How long until the pharmacy's next local midnight, in seconds.
+
+    THE BOUNDARY IS THE BUSINESS DAY, so it is the same boundary every other date in
+    the product turns on: `pharmacy_today()` rolls over at this instant, a batch whose
+    expiry date is yesterday stops being sellable at this instant, and FEFO's
+    `expiry_date >= today` flips here. A daily job that fires anywhere else is a job
+    that disagrees with the rule it enforces - it quarantines at 09:12 what the sale
+    path has refused since 00:00, and the stock number drops under somebody who is
+    mid-sale. Midnight is when the pharmacy is shut.
+
+    ALWAYS POSITIVE, NEVER A WHOLE DAY AT THE BOUNDARY: the caller is a `while True`
+    loop, and a function that can return 0 turns a daily sweep into a busy loop. Exactly
+    at midnight it returns one full day, which is the next boundary and not this one.
+
+    The arithmetic is wall-clock in the device zone, so a DST change inside the coming
+    day makes the answer up to an hour out; the loop re-derives it after every fire, so
+    the error cannot accumulate. An hour of drift once a year is a cheaper mistake than
+    a cadence anchored to whenever the process last started.
+    """
+    moment = now if now is not None else dt.datetime.now(dt.UTC)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=dt.UTC)
+    try:
+        zone: ZoneInfo | None = ZoneInfo(get_settings().device_timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = None  # same fallback as pharmacy_today: the device clock is local time
+    local = moment.astimezone(zone) if zone is not None else moment.astimezone()
+    midnight = (local + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(1.0, (midnight - local).total_seconds())

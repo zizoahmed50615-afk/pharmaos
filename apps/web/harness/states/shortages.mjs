@@ -1,4 +1,3 @@
-import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
 
 export const shortagesStates = {
   SHrows: {

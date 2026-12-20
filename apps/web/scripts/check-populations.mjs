@@ -25,7 +25,7 @@
  * Usage: node scripts/check-populations.mjs [--only a,b] [--timeout <seconds>] [--self-test]
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 

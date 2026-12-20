@@ -35,7 +35,6 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { formatApiErrorMessage, roleTextFor, t } from '@/lib/i18n';
-import { QueryError } from '@/components/query-error';
 import { toast } from '@/lib/toast-store';
 
 /**

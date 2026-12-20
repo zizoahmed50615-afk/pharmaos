@@ -14,7 +14,7 @@
  * shape as `harness/states/<page>.mjs`. A key that lands in two files silently wins in the spread, so
  * `check:fixtures-queue` counts the sum against the total.
  */
-import type { BranchSettings, OperationalHealth } from '@/lib/api';
+import type { OperationalHealth } from '@/lib/api';
 
 export const sharedFixtures: Record<string, unknown> = {
   '/api/v1/branches': {

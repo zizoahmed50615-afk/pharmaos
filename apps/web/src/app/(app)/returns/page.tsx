@@ -59,7 +59,6 @@ const toastReserve = () => {
   return (Number.isFinite(measured) ? measured : 56) + 24;
 };
 
-const errCode = (e: unknown) => (e instanceof ApiRequestError ? e.code : 'E-SYS-001');
 const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
 
 /** The condition a returned line comes back in. The owner's rule (app chat

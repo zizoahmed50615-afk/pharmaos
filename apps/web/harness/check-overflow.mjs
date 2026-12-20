@@ -28,7 +28,6 @@ import { execSync } from 'node:child_process';
 const [cookieHeader, ...rest] = process.argv.slice(2);
 const REPO = process.env.REPO ?? process.cwd();
 const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome';
-const port = process.env.WEB_PORT ?? '3100';
 const targets = [];
 for (let i = 0; i + 1 < rest.length; i += 2) targets.push({ url: rest[i], width: Number(rest[i + 1]) });
 const PLANT_ONLY = rest.includes('--plant');

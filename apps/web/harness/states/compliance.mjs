@@ -1,4 +1,4 @@
-import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
+import { OV_DUPLICATES } from './_shared.mjs';
 
 export const complianceStates = {
   CSloading: {
@@ -15,7 +15,7 @@ export const complianceStates = {
       const loading = vis('[data-compliance-services="loading"]');
       const unreadable = vis('[data-compliance-services="unreadable"]');
       const absent = vis('[data-compliance-services="absent"]');
-      const text = loading.length ? (loading[0].textContent || '').replace(/\s+/g, ' ').trim() : '';
+      const text = loading.length ? (loading[0].textContent || '').replace(/\\s+/g, ' ').trim() : '';
       return { ok: loading.length === 1 && onScreen(loading[0]) && unreadable.length === 0 && absent.length === 0 && text.indexOf('جارٍ') !== -1, loading: loading.length, onScreen: loading.length ? onScreen(loading[0]) : false, unreadable: unreadable.length, absent: absent.length, text: text.slice(0, 80) };
     })()`,
   },
@@ -34,7 +34,7 @@ export const complianceStates = {
       const loading = vis('[data-compliance-services="loading"]');
       const absent = vis('[data-compliance-services="absent"]');
       const retry = strip.length ? Array.from(strip[0].querySelectorAll('button')).find((b) => (b.textContent || '').trim().length > 0) : null;
-      const text = strip.length ? (strip[0].textContent || '').replace(/\s+/g, ' ').trim() : '';
+      const text = strip.length ? (strip[0].textContent || '').replace(/\\s+/g, ' ').trim() : '';
       return { ok: strip.length === 1 && onScreen(strip[0]) && loading.length === 0 && absent.length === 0 && !!retry && retry.getBoundingClientRect().height >= 44 && text.indexOf('تعذّر') !== -1, strip: strip.length, onScreen: strip.length ? onScreen(strip[0]) : false, retryHeight: retry ? Math.round(retry.getBoundingClientRect().height) : null, text: text.slice(0, 100) };
     })()`,
   },
@@ -52,7 +52,7 @@ export const complianceStates = {
       const strip = vis('[data-compliance-services="absent"]');
       const loading = vis('[data-compliance-services="loading"]');
       const unreadable = vis('[data-compliance-services="unreadable"]');
-      const text = strip.length ? (strip[0].textContent || '').replace(/\s+/g, ' ').trim() : '';
+      const text = strip.length ? (strip[0].textContent || '').replace(/\\s+/g, ' ').trim() : '';
       return { ok: strip.length === 1 && onScreen(strip[0]) && loading.length === 0 && unreadable.length === 0 && text.indexOf('غيابها') !== -1, strip: strip.length, onScreen: strip.length ? onScreen(strip[0]) : false, text: text.slice(0, 110) };
     })()`,
   },

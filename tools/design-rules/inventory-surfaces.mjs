@@ -43,7 +43,7 @@ for (const file of appFiles) {
   const lines = text.split('\n');
   lines.forEach((line, i) => {
     if (!/className=/.test(line)) return;
-    const found = [...line.matchAll(HIDE)].filter((m) => !/^\s*\*/.test(line));
+    const found = [...line.matchAll(HIDE)].filter(() => !/^\s*\*/.test(line));
     if (!found.length) return;
     hides.push({
       file: relative(ROOT, file),
@@ -84,7 +84,7 @@ for (const file of appFiles) {
   const text = readFileSync(file, 'utf8');
   for (const m of text.matchAll(/method:\s*'(POST|PATCH|PUT|DELETE)'/g)) {
     const before = text.slice(Math.max(0, m.index - 400), m.index);
-    const path = [...before.matchAll(/['\`](\/[\w\-./{}$:]+)['\`]/g)].pop()?.[1] ?? '(path not on the same call)';
+    const path = [...before.matchAll(/['`](\/[\w\-./{}$:]+)['`]/g)].pop()?.[1] ?? '(path not on the same call)';
     writes.push({ path, method: m[1], file: relative(ROOT, file) });
   }
 }

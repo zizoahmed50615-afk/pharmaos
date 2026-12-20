@@ -253,7 +253,7 @@ for (const f of frames) {
             rowBox,
             tag: el.tagName.toLowerCase(),
             role: el.getAttribute('role') || null,
-            text: (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 48),
+            text: (el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 48),
             ariaLabel: el.getAttribute('aria-label') || null,
             ariaDisabled: el.getAttribute('aria-disabled') || null,
             tabIndex: el.tabIndex,

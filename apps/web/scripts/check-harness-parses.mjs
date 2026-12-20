@@ -17,7 +17,7 @@
  * THREE OUTCOMES, as everywhere else: NOT RUN (no modules found), FAIL (a module does not parse or is
  * empty), PASS (every module parses and has bytes). The exit code comes from the printed verdict.
  */
-import { readdirSync, statSync, readFileSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, relative } from 'node:path';

@@ -115,7 +115,7 @@ const PROBE = `(() => {
   const danger = [];
   for (const el of document.querySelectorAll('[class*="text-danger"]')) {
     if (!inTree(el)) continue;
-    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    const text = (el.textContent || '').replace(/\\s+/g, ' ').trim();
     if (text.length < 12 || !FAILURE.test(text)) continue;
     if (el.closest('button, a')) continue;
     danger.push({ tag: el.tagName.toLowerCase(), len: text.length, text: text.slice(0, 80) });
@@ -128,7 +128,7 @@ const PROBE = `(() => {
   const summaries = [];
   for (const el of document.querySelectorAll('summary')) {
     if (!inTree(el)) continue;
-    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    const text = (el.textContent || '').replace(/\\s+/g, ' ').trim();
     const r = el.getBoundingClientRect();
     summaries.push({
       text: text.slice(0, 80),
@@ -159,7 +159,7 @@ for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {
     const v = await json('/json/version');
     if (v.webSocketDebuggerUrl) wsUrl = v.webSocketDebuggerUrl;
-  } catch {}
+  } catch { /* Chrome is not listening yet; the loop polls until it is. */ }
   if (!wsUrl) await wait(250);
 }
 if (!wsUrl) {

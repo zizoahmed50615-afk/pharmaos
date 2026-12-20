@@ -11,8 +11,8 @@ async function open(width, height) {
   const port = 9800 + (width % 100);
   const chrome = spawn('/usr/bin/google-chrome-stable', ['--headless=new',`--remote-debugging-port=${port}`,'--no-sandbox','--disable-gpu','--hide-scrollbars',`--user-data-dir=/tmp/cp-rc-${width}-${mode}`,'about:blank'], { stdio:'ignore' });
   let ws,id=0;
-  const send=(m,p={})=>new Promise((res,rej)=>{const i=++id;const h=(ev)=>{const d=JSON.parse(ev.data);if(d.id===i){ws.removeEventListener('message',h);d.error?rej(new Error(JSON.stringify(d.error))):res(d.result);}};ws.addEventListener('message',h);ws.send(JSON.stringify({id:i,method:m,params:p}));});
-  let t;for(let i=0;i<80&&!t;i++){await sleep(250);try{const r=await fetch(`http://127.0.0.1:${port}/json/list`);t=(await r.json()).find(x=>x.type==='page');}catch{}}
+  const send=(m,p={})=>new Promise((res,rej)=>{const i=++id;const h=(ev)=>{const d=JSON.parse(ev.data);if(d.id===i){ws.removeEventListener('message',h);if(d.error)rej(new Error(JSON.stringify(d.error)));else res(d.result);}};ws.addEventListener('message',h);ws.send(JSON.stringify({id:i,method:m,params:p}));});
+  let t;for(let i=0;i<80&&!t;i++){await sleep(250);try{const r=await fetch(`http://127.0.0.1:${port}/json/list`);t=(await r.json()).find(x=>x.type==='page');}catch{/* not up yet; the loop polls */}}
   ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.addEventListener('open',r,{once:true}));
   await send('Page.enable');
   const EV=(e)=>send('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true}).then(r=>r.result.value);
@@ -165,7 +165,7 @@ if (mode === 'widths') {
   const before = reconcile(p0);
   // PLANT: change the net-sales figure in the DOM by 100.00 and confirm the reconciliation fails.
   const planted = await b.EV(`(() => {
-    const nodes=[...document.querySelectorAll('*')].filter(n=>n.children.length===0 && /^[0-9,]+\.[0-9]{2}$/.test((n.textContent||'').trim()));
+    const nodes=[...document.querySelectorAll('*')].filter(n=>n.children.length===0 && /^[0-9,]+\\.[0-9]{2}$/.test((n.textContent||'').trim()));
     const el = nodes.find(n=>{ let card=n.parentElement; for(let k=0;k<3&&card;k++){ const tx=(card.textContent||''); if(tx.indexOf('\u0635\u0627\u0641\u064a \u0627\u0644\u0645\u0628\u064a\u0639\u0627\u062a')>=0 && tx.length<120) return true; card=card.parentElement; } return false; });
     if (!el) return 'no net figure found';
     const v = Number(el.textContent.replace(/,/g,''));

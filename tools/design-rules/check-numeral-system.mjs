@@ -62,11 +62,8 @@ import { dirname, join, resolve, relative } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
-const SELF = 'tools/design-rules/check-numeral-system.mjs';
-
 const ARABIC_INDIC = /[\u0660-\u0669\u06F0-\u06F9]/;
 const ARABIC_INDIC_RUN = /[\u0660-\u0669\u06F0-\u06F9]+/g;
-const LATIN_RUN = /[0-9]+/;
 
 const args = process.argv.slice(2);
 const has = (f) => args.includes(f);

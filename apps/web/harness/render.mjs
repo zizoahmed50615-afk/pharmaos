@@ -2,7 +2,7 @@
 // No product build, no runner, no network.
 import { ARM_WIDTHS, DEFAULT_WIDTHS, missingArms, REQUIRED_ARMS } from './pack-arms.mjs';
 import { STATES } from './states.mjs';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { URL } from 'node:url';
 import {
   appendFileSync,
@@ -313,7 +313,6 @@ const BUILD_MODE = DEV_MARKERS.some((marker) => BUNDLE.includes(marker)) ? 'dev'
 // quoting a value a reader has to trust. This id is derived from the artefacts themselves - the emitted
 // bundle and the compiled app stylesheet - so the frame carries the fingerprint of the exact bytes that
 // painted it, and a re-run of the same tree reproduces it.
-let BUILD_ID = '';
 const js = files.find((f) => f.endsWith('.js'));
 const css = files.find((f) => f.endsWith('.css'));
 if (!js) throw new Error('no bundle produced');
@@ -1611,7 +1610,6 @@ async function captureViaCdp(size, url, png, label) {
   // to shoot, in the same viewport, with the same filename. So the page is checked before
   // the shutter, not after the set is assembled: the route must be the one asked for, and a
   // password field anywhere means the frame is a login and never gets written.
-  const expectedPath = (process.env.HARNESS_ROUTE ?? `/${PAGE}`).split('?')[0];
   // A FRAME THAT IS NOT THE PAGE THAT WAS ASKED FOR IS NOT A CAPTURE. The token expires in
   // about twenty minutes, and a shoot that crosses the boundary renders the login screen -
   // in the same viewport, under the same filename, looking exactly like the page somebody

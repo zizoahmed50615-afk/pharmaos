@@ -1,4 +1,3 @@
-import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
 
 export const financeStates = {
   ACCf: {
@@ -21,7 +20,7 @@ export const financeStates = {
       const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
       const rows = Array.from(document.querySelectorAll('tbody tr')).filter(vis);
       const body = document.body.innerText;
-      const total = /12,546\.00/.test(body);
+      const total = /12,546\\.00/.test(body);
       const count = /عدد المصروفات: 5/.test(body);
       const h1 = Array.from(document.querySelectorAll('h1')).filter(vis).map((h) => h.textContent.trim());
       return { ok: rows.length === 5 && total && count && h1.includes('المصروفات'), rows: rows.length, total, count, h1 };
@@ -99,10 +98,10 @@ export const financeStates = {
       const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
       const body = document.body.innerText;
       const rows = Array.from(document.querySelectorAll('tbody tr')).filter(vis);
-      const total = /12,546\.00/.test(body);
+      const total = /12,546\\.00/.test(body);
       const periodLine = /من .* إلى /.test(body);
       const from = document.querySelector('input[type="date"]');
-      const carried = /range=2026-12-01\.\.2026-12-31/.test(window.location.href);
+      const carried = /range=2026-12-01\\.\\.2026-12-31/.test(window.location.href);
       return { ok: rows.length === 5 && total && periodLine && carried, rows: rows.length, total, periodLine, carried, dateInput: !!from };
     })()`,
   },

@@ -82,10 +82,8 @@ const record = (step, code, ms) => {
 
 // A RUN THAT IS KILLED WRITES ITS OWN OBITUARY. SIGTERM/SIGINT arrive on the shell's timeout and on a
 // sandbox restart; both land here before the process dies, so the file says where it stopped.
-let cut = false;
 for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
   process.on(signal, () => {
-    cut = true;
     const done = new Set(progress.steps.map((s) => s.step));
     progress.cut = { after: progress.steps.at(-1)?.step ?? null, signal, at: new Date().toISOString() };
     progress.not_run = steps.filter((s) => !done.has(s));

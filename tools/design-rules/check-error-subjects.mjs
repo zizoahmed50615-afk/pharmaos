@@ -208,7 +208,6 @@ function statement(value) {
 // الإلكتروني ليست منظومة البلد» does name the thing, twice, and only a sentence whose EVERY subject term sits
 // behind هذا/هذه/ذلك/تلك is a pointer. Those are printed as their own list with their own count and they do
 // not fail this gate: the parent asked for one class, and a second class that also fails would blur it.
-const DEMONSTRATIVE = ['هذا', 'هذه', 'ذلك', 'تلك'];
 function pointerOnly(head) {
   let seen = 0;
   for (const term of SUBJECTS) {

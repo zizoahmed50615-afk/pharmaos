@@ -1,4 +1,3 @@
-import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
 
 export const cashierStates = {
   ACCc: {
@@ -13,7 +12,7 @@ export const cashierStates = {
       const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
       const body = document.body.innerText;
       const drawer = /النقدية المتوقعة بالدرج/.test(body);
-      const expected = /1,610\.00/.test(body);
+      const expected = /1,610\\.00/.test(body);
       const open = /مفتوحة/.test(body);
       const tiles = Array.from(document.querySelectorAll('p')).filter((p) => vis(p) && /tabular-nums/.test(p.className)).length;
       return { ok: drawer && expected && open && tiles >= 5, drawer, expected, open, tiles };
@@ -59,7 +58,7 @@ export const cashierStates = {
       const badge = Array.from(document.querySelectorAll('span, div')).filter((n) => vis(n) && (n.textContent || '').trim() === 'مغلقة').length;
       const live = Array.from(document.querySelectorAll('button')).filter((b) => vis(b) && /إيداع نقد في الدرج|سحب نقد من الدرج|إغلاق الوردية/.test(b.textContent || '')).map((b) => (b.textContent || '').trim());
       const open = /\bمفتوحة\b/.test(document.body.innerText);
-      const expected = /1,610\.00/.test(document.body.innerText);
+      const expected = /1,610\\.00/.test(document.body.innerText);
       return { ok: badge > 0 && live.length === 0 && !open && expected, badge, live, open, expected };
     })()`,
   },
@@ -84,7 +83,7 @@ export const cashierStates = {
     assert: `(() => {
       const body = document.body.innerText;
       const moved = /بعد إغلاق هذا الدرج/.test(body);
-      const amount = /150\.00/.test(body);
+      const amount = /150\\.00/.test(body);
       const dated = /23:04|11:04/.test(body);
       const el = Array.from(document.querySelectorAll('p, div, span')).filter((n) => /بعد إغلاق هذا الدرج/.test(n.textContent || '') && !Array.from(n.children).some((c) => /بعد إغلاق هذا الدرج/.test(c.textContent || '')))[0] || null;
       const b = el ? el.getBoundingClientRect() : null;

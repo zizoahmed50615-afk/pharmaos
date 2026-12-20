@@ -1,4 +1,3 @@
-import { visibleAssertion } from './_shared.mjs';
 
 /**
  * THE CATALOGUE AS A SHEET, 20 December 2026.
@@ -95,7 +94,7 @@ const REFUSED = `(() => {
   // it no longer speaks for a refusal, so the assertion reads the alert - the thing a screen reader
   // actually announces - and the live region is checked for silence rather than for a copy.
   const banner = document.querySelector('[data-catalog-refusal]');
-  const text = banner ? (banner.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  const text = banner ? (banner.textContent || '').replace(/\\s+/g, ' ').trim() : '';
   const live = document.querySelector('[data-catalog-live]');
   const said = live ? (live.textContent || '').trim() : '';
   const cell = document.querySelector('[data-cell="0-5"]');
@@ -131,7 +130,7 @@ const SCROLL_END = `(() => {
   const sr = s.getBoundingClientRect();
   const lr = lastTh ? lastTh.getBoundingClientRect() : null;
   const visible = lr ? lr.left >= sr.left - 1 && lr.right <= sr.right + 1 : false;
-  const last = lastTh ? (lastTh.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  const last = lastTh ? (lastTh.textContent || '').replace(/\\s+/g, ' ').trim() : '';
   // A SHEET WITH NOTHING TO SCROLL IS ALREADY AT ITS END. At 1440 the table fits the card, so max is 0 and
   // the reach claim is true without travelling; the arm exists for the widths where it is not.
   return { ok: (max === 0 || max - at <= 1) && visible && last.includes('الحالة'), max, at, last, visible };
@@ -152,7 +151,7 @@ const SAVED = `(() => {
   const cell = document.querySelector('[data-cell="0-5"]');
   const input = cell ? cell.querySelector('input') : null;
   const marker = document.querySelector('[data-catalog-saved]');
-  const text = cell ? (cell.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  const text = cell ? (cell.textContent || '').replace(/\\s+/g, ' ').trim() : '';
   const live = document.querySelector('[data-catalog-live]');
   const said = live ? (live.textContent || '').trim() : '';
   return { ok: !input && !!marker && text.includes('40.00') && said.length > 0, text, marker: !!marker, said };
@@ -160,7 +159,7 @@ const SAVED = `(() => {
 
 const SERVER_REFUSED = `(() => {
   const banner = document.querySelector('[data-catalog-refusal]');
-  const text = banner ? (banner.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  const text = banner ? (banner.textContent || '').replace(/\\s+/g, ' ').trim() : '';
   const cell = document.querySelector('[data-cell="0-5"]');
   const input = cell ? cell.querySelector('input') : null;
   const marked = input ? input.getAttribute('aria-invalid') === 'true' : false;

@@ -64,7 +64,7 @@ export const inventoryStates = {
       const firstRow = table ? table.querySelector('tbody tr') : null;
       const cells = firstRow ? Array.from(firstRow.querySelectorAll('td')).filter((td) => td.getBoundingClientRect().width > 0) : [];
       const emptyHeads = heads.filter((th) => !(th.innerText || '').trim()).length;
-      const body = (document.querySelector('main')?.innerText ?? '').replace(/\s+/g, ' ');
+      const body = (document.querySelector('main')?.innerText ?? '').replace(/\\s+/g, ' ');
       // A SEPARATOR AT THE END OF A LINE IS A DANGLING ONE: the value it separated is absent.
       const rawText = document.querySelector('main')?.innerText ?? '';
       const orphaned = rawText.split('\\n').some((line) => line.trim().endsWith('·'));

@@ -199,7 +199,7 @@ const EXPR = `(() => {
       // excludes them by the same rule, and the first run of this arm charged four sr-only labels in the nav.
       if (cell.clientWidth <= 1 || cell.getBoundingClientRect().width <= 1) continue;
       if (cell.scrollWidth <= cell.clientWidth + 1) continue;
-      const t = (cell.textContent || '').replace(/\s+/g, ' ').trim();
+      const t = (cell.textContent || '').replace(/\\s+/g, ' ').trim();
       if (!t) continue;
       clippedCells.push({ path: pathOf(cell), text: t.slice(0, 60), clientWidth: cell.clientWidth, scrollWidth: cell.scrollWidth });
     }
@@ -292,7 +292,7 @@ for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {
     const v = await json('/json/version');
     if (v.webSocketDebuggerUrl) wsUrl = v.webSocketDebuggerUrl;
-  } catch {}
+  } catch { /* Chrome is not listening yet; the loop polls until it is. */ }
   if (!wsUrl) await wait(250);
 }
 if (!wsUrl) {

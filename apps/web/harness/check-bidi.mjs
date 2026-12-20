@@ -619,7 +619,7 @@ const EXCLUSIONS = new Map([
   ],
   [
     'returns:default only',
-    'this state carries no mixed Arabic-and-Latin run and no code token, so there is nothing to order. AND THE NUMBER THIS ROW USED TO REPORT WAS NOT A MEASUREMENT: until 2026-12-19 the probe collapsed whitespace with a regex built inside a template literal, so /\s+/ arrived as /s+/ and the "580 runs" were counted on text that had never been normalized. The row needs a fixture that puts a real mixed run on this screen before it can be measured, and until then it is unmeasured rather than 580 of nothing',
+    'this state carries no mixed Arabic-and-Latin run and no code token, so there is nothing to order. AND THE NUMBER THIS ROW USED TO REPORT WAS NOT A MEASUREMENT: until 2026-12-19 the probe collapsed whitespace with a regex built inside a template literal, so /\\s+/ arrived as /s+/ and the "580 runs" were counted on text that had never been normalized. The row needs a fixture that puts a real mixed run on this screen before it can be measured, and until then it is unmeasured rather than 580 of nothing',
   ],
 ]);
 const unmeasured = ledger(EXCLUSIONS, 'page-state');

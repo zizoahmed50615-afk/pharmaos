@@ -86,7 +86,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     let payload: { discount_percent?: string; discount_approval_token?: string } = {};
     try {
       payload = JSON.parse(raw);
-    } catch {}
+    } catch { /* a body that will not parse carries no discount fields, which is the same as absent */ }
     const percent = Number(payload.discount_percent ?? 0);
     (window as unknown as { __saleBody: unknown[] }).__saleBody ??= [];
     (window as unknown as { __saleBody: unknown[] }).__saleBody.push({

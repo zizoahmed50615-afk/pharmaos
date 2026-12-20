@@ -47,7 +47,7 @@ const makeDir = (dir) => {
 };
 import { missingSidecarFields } from './pack-schema.mjs';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,11 +56,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = resolve(HERE, '..');
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
-const value = (name) => {
-  const i = argv.indexOf(name);
-  return i >= 0 && i + 1 < argv.length ? argv[i + 1] : '';
-};
-
 function sha256(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }

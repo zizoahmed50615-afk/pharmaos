@@ -22,7 +22,7 @@ export const setupStates = {
     assert: `(() => {
       const row = document.querySelector('[data-setup-action="repair_database"]');
       const words = row ? (row.textContent || '').trim() : '';
-      const rawKey = /setup\.[a-z_]+\.[a-z_]+/.test(document.body.innerText);
+      const rawKey = /setup\\.[a-z_]+\\.[a-z_]+/.test(document.body.innerText);
       return { ok: !!row && words.length > 0 && !words.includes('setup.') && !rawKey, row: !!row, words, rawKey };
     })()`,
   },

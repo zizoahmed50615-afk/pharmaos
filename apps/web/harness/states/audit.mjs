@@ -1,4 +1,3 @@
-import { visibleAssertion, OV_DUPLICATES } from './_shared.mjs';
 
 // NO STATE HERE DECLARES A DUPLICATE REPETITION ANY MORE. Five were declared when the screen was a
 // composed list - one person named on five rows, the newest-entry tile reading the same number as
@@ -27,7 +26,7 @@ export const auditStates = {
       // its own column; at 390 it rides in the pinned cell. Count both routes, refuse both at once.
       const pinnedAmounts = vis('[data-audit-amount-pinned]').map((el) => (el.textContent || '').trim());
       const moneyCells = amounts.concat(pinnedAmounts);
-      const moneyWithUnitAll = moneyCells.filter((a) => /ج\.م/.test(a));
+      const moneyWithUnitAll = moneyCells.filter((a) => /ج\\.م/.test(a));
       const printedTwice = amounts.length > 0 && pinnedAmounts.length > 0;
       const glosses = vis('[data-audit-gloss]').map((el) => (el.textContent || '').trim());
       const actors = vis('[data-audit-actor]');
@@ -56,7 +55,7 @@ export const auditStates = {
           if (value) sheetText.push(value);
         }
       }
-      const rawKeys = sheetText.filter((t) => /[a-z][a-z0-9]*_[a-z0-9_]+/.test(t) || /audit\./.test(t));
+      const rawKeys = sheetText.filter((t) => /[a-z][a-z0-9]*_[a-z0-9_]+/.test(t) || /audit\\./.test(t));
       const named = branches.filter((b) => !/مسجّل/.test(b));
       const branchless = branches.length - named.length;
       // THE HEIGHT IS MEASURED, NOT ARGUED: a frame that carries the row's own box turns the
@@ -66,7 +65,7 @@ export const auditStates = {
       const gridEl = document.querySelector('[data-audit-grid]');
       const sheetBox = gridEl ? gridEl.parentElement : null;
       const rowsFitting = rowHeight && sheetBox ? Math.floor(sheetBox.clientHeight / rowHeight) : null;
-      const moneyWithUnit = amounts.filter((a) => /ج\.م/.test(a));
+      const moneyWithUnit = amounts.filter((a) => /ج\\.م/.test(a));
       // One numeral system for data numbers: no Arabic-Indic digit may appear in the page.
       const arabicIndic = (document.body.innerText.match(/[\u0660-\u0669]/g) || []);
       return {

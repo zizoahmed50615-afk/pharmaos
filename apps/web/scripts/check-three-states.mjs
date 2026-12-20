@@ -335,7 +335,6 @@ for (const a of allowances) {
   }
 }
 
-const total = result.problems.length + result.noFailed.length + governedCount.size;
 console.log(
   `\nthree-states: ${governedCount.size} identit(ies) with no failure branch of their own, the ratchet carries ${ratchetCount.size} (measured at ${String(ratchet.measured_at_commit).slice(0, 8)})`,
 );

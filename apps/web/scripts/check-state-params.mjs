@@ -114,7 +114,7 @@ for (const key of selectors) {
 
 // --- the reverse direction: an arm nothing sets -----------------------------------------------------
 const setters = new Set(selectors.map((k) => `HARNESS_${k.toUpperCase()}`));
-for (const [key, alias] of Object.entries(ALIASES)) if (alias.env) setters.add(alias.env);
+for (const [, alias] of Object.entries(ALIASES)) if (alias.env) setters.add(alias.env);
 // These are read from the process environment by design (probe runs, not states), and each is declared.
 const ENV_ONLY = {
   HARNESS_QUERY: 'set by --query on the command line for probe runs, and by a state as `query`',

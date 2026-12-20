@@ -2,7 +2,6 @@
 
 import { SystemRole } from '@pharmaos/shared';
 import {
-  ConfirmDialog,
   Badge,
   Button,
   Card,
@@ -18,7 +17,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
 import {
-  changeUserRole,
   createUser,
   deleteUser,
   getUserBranches,

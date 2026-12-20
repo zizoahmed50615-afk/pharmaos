@@ -36,9 +36,7 @@ if (!floorMatch) {
 }
 const floor = floorMatch[1];
 const wanted = floor.replace(/[^0-9.]/g, '');
-const [wantMajor, wantMinor] = wanted.split('.').map(Number);
-
-const { found, reported, atFloor } = resolvePython(floor);
+const { reported, atFloor } = resolvePython(floor);
 
 // Where the suite runs, read from the tree.
 const workflow = resolve(REPO, '.github/workflows/suite-windows.yml');

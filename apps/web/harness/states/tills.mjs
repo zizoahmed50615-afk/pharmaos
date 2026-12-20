@@ -1,4 +1,3 @@
-import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
 
 export const tillsStates = {
   ACCt: {
@@ -33,7 +32,7 @@ export const tillsStates = {
       const body = document.body.innerText;
       const gateway = /حالة البوابة/.test(body);
       const counts = /النشط: 2 من 3/.test(body);
-      const addresses = (body.match(/192\.168\.1\.3[12]/g) || []).length;
+      const addresses = (body.match(/192\\.168\\.1\\.3[12]/g) || []).length;
       return { ok: rows.length === 3 && gateway && counts && addresses >= 4, rows: rows.length, gateway, counts, addresses };
     })()`,
   },
@@ -82,7 +81,7 @@ export const tillsStates = {
       const cs = line ? getComputedStyle(line) : null;
       const marked = !!cs && cs.fontWeight === '600' && cs.borderTopStyle === 'dashed';
       const inView = !!b && b.top < window.innerHeight && b.bottom > 0;
-      const amount = /150\.00/.test(sheet.innerText);
+      const amount = /150\\.00/.test(sheet.innerText);
       const dated = /23:04|11:04/.test(sheet.innerText);
       return { ok: !!line && marked && inView && amount && dated, marked, inView, amount, dated, weight: cs && cs.fontWeight, border: cs && cs.borderTopStyle, top: b ? Math.round(b.top) : null };
     })()`,

@@ -5,6 +5,7 @@
   "apps/web/src/app/(app)/pos/page.tsx": 6,
   "apps/web/src/app/(app)/returns/page.tsx": 1,
   "apps/web/src/app/(app)/settings/branches/page.tsx": 1,
+  "apps/web/src/components/catalog-grid.tsx": 3,
   "apps/web/src/components/counter-badge.tsx": 1,
   "apps/web/src/components/exchange-panel.tsx": 2,
   "apps/web/src/components/parked-sales.tsx": 1,

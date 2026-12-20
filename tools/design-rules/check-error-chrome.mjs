@@ -33,9 +33,6 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const SELF = 'tools/design-rules/check-error-chrome.mjs';
 const PAGES = 'apps/web/src/app/(app)';
 
-// The elements a screen returns when it cannot show its subject. A page that returns one of these as its whole
-// render has thrown the page away; these are the names the tree actually uses.
-const ERROR_ELEMENT = /^<?(?:NoBranchState|QueryErrorState|QueryError|ErrorState|BranchErrorState|FailedState)\b/;
 // The heading the reader keeps. A shared header component counts; so does a literal h1.
 const CHROME = /<h1\b|<PageHeader\b|<ScreenHeader\b|<PageTitle\b|<AppShell\b|<Screen\b/;
 

@@ -197,7 +197,7 @@ for (let i = 0; i < 80 && !url; i++) {
   try {
     const v = await j('/json/version');
     if (v.webSocketDebuggerUrl) url = v.webSocketDebuggerUrl;
-  } catch {}
+  } catch { /* Chrome is not listening yet; the loop polls until it is. */ }
   if (!url) await wait(250);
 }
 if (!url) {
@@ -245,7 +245,7 @@ if (process.argv.includes('--self-test')) {
 <div style="height:600px">body</div>
 <div role="dialog" style="position:fixed;top:60px;left:0;right:0;height:500px;background:#fff">${inner}</div>
 </body></html>`;
-  const bar = (y) => `<div data-dialog-actions style="position:absolute;bottom:0;left:0;right:0;display:flex;gap:8px">
+  const bar = () => `<div data-dialog-actions style="position:absolute;bottom:0;left:0;right:0;display:flex;gap:8px">
     <button>إلغاء</button><button>استلام</button></div>`;
   const fixtures = {
     pass: page(`<button style="margin-top:10px">إضافة مورّد</button>${bar()}`),

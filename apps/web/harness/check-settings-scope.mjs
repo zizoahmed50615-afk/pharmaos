@@ -20,7 +20,7 @@
 // Needs the app on WEB (default http://127.0.0.1:3100) and the API behind it, with the owner account.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
@@ -100,7 +100,7 @@ async function ensureUsers() {
 }
 
 const port = 9400 + Math.floor(Math.random() * 80);
-const chrome = spawn(
+spawn(
   process.env.CHROME_BIN ?? '/usr/bin/google-chrome-stable',
   ['--headless=new', `--remote-debugging-port=${port}`, '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
     `--user-data-dir=/tmp/chrome-settings-scope-${port}`, 'about:blank'],
@@ -111,7 +111,7 @@ for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {
     const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     wsUrl = list.find((t) => t.type === 'page')?.webSocketDebuggerUrl ?? null;
-  } catch {}
+  } catch { /* Chrome is not listening yet; the loop polls until it is. */ }
   await sleep(250);
 }
 if (!wsUrl) throw new Error('chrome did not expose a page to drive');

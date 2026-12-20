@@ -13,9 +13,8 @@
  */
 import type * as posApi from '@/lib/api';
 import { fixtures } from '../fixtures';
-import { params, ROLE_FOR_FIXTURES, BASELINE_FIXTURE } from './params';
+import { params, BASELINE_FIXTURE } from './params';
 
-const ROLE = ROLE_FOR_FIXTURES;
 export type DdiCheckResultFixture = Awaited<ReturnType<typeof posApi.checkPosDrugInteractions>>;
 
 

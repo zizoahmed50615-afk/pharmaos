@@ -14,7 +14,7 @@
 // It cannot run on this box - the API suite needs python3.12 (apps/api/pyproject.toml) and this box has
 // 3.10 - so it exits 78 and says so. A row that honestly reports it could not run is worth more than no
 // row, because it stops the next person assuming it was checked.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,10 +27,7 @@ const PORT = process.env.PHARMAOS_ACTIVATION_TEST_PORT ?? '55446';
 
 const pyproject = readFileSync(resolve(API, 'pyproject.toml'), 'utf8');
 const floor = (pyproject.match(/requires-python\s*=\s*"([^"]+)"/) ?? [])[1] ?? '(not declared)';
-const wanted = floor.replace(/[^0-9.]/g, '');
-const [wantMajor, wantMinor] = wanted.split('.').map(Number);
-
-const { found, reported, atFloor } = resolvePython(floor);
+const { reported, atFloor } = resolvePython(floor);
 
 if (!atFloor) {
   console.error(

@@ -125,7 +125,6 @@ function headerLines() {
   const wired = wiredGates();
   const inRunner = new Set(gates);
   const wiredInRunner = [...wired].filter((g) => inRunner.has(g)).sort();
-  const wiredNotInRunner = [...wired].filter((g) => !inRunner.has(g)).sort();
   const lines = [];
   const measurement = existsSync(MEASUREMENT) ? JSON.parse(readFileSync(MEASUREMENT, 'utf8')) : null;
   const wiredNotInArray = [...wired].filter((g) => !inRunner.has(g)).sort();

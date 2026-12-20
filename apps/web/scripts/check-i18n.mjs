@@ -459,6 +459,11 @@ for (const { file, expr } of opaque) {
     );
   }
 }
+if (testSkipped > 0) {
+  console.log(
+    `i18n: ${testSkipped} t() call(s) in test files skipped for the dynamic-key rule (a test may call a key it writes itself)`,
+  );
+}
 for (const entry of registry) {
   const ns = entry.namespace;
   if (

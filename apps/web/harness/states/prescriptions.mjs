@@ -292,14 +292,6 @@ export const prescriptionStates = {
           pattern: 'الوصفات الطبية',
           reason: 'the shell names the current page and the page prints its own heading',
         },
-      ],
-    },
-    duplicates: {
-      text: [
-        {
-          pattern: 'الوصفات الطبية',
-          reason: 'the shell names the current page and the page prints its own heading',
-        },
         {
           pattern: 'وصفة جديدة',
           reason:

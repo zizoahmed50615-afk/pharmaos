@@ -123,11 +123,6 @@ import {
   ROUTER_MODE,
   BASELINE_FIXTURE,
   OLD_ARITH,
-  SCROLL_TO,
-  SCROLL_SELECTOR,
-  SCROLL_TARGET,
-  theme,
-  scrollY,
   ROLE_FOR_FIXTURES,
 } from './entry/params';
 
@@ -138,19 +133,12 @@ import {
 // the fully-licensed screen while claiming to be a cashier.
 // THE TYPE IS THE CHECKLIST. A fixture written field-by-field from memory drifts from the type the
 // page compiles against, and the drift shows up as a screen that dies on a healthy answer.
-import type * as posApi from '@/lib/api';
 import {
   DdiCheckResultFixture,
-  COMPLIANCE_VARIANT,
   OVERSELL_ROWS,
   oversellPayload,
-  SETTINGS_VARIANT,
-  settingsFixture,
   ABOUT_VARIANT,
   LICENCE_VARIANTS,
-  NULLABLE_SETTINGS_FIELDS,
-  RX_VARIANT,
-  RX_ROWS,
   RX_DETAIL,
   RX_CONTROLLED_ROWS,
 } from './entry/variants';
@@ -2280,7 +2268,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
             ? await saleRequest.clone().text()
             : '{}';
       body = JSON.parse(raw);
-    } catch {}
+    } catch { /* a body that will not parse carries no discount fields, which is the same as absent */ }
     const percent = Number(body.discount_percent ?? 0);
     if (Number.isFinite(percent) && percent >= 15 && !body.discount_approval_token) {
       // THE REFUSAL IS RECORDED, SO A FRAME CAN PROVE IT CAME FROM THE SERVER. A dialog on screen is

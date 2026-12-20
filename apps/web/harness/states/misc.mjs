@@ -1,4 +1,3 @@
-import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
 
 export const miscStates = {
   // THE CODES THIS SCREEN USED TO PRINT RAW, and the English sentence it printed on an Arabic page.
@@ -25,8 +24,8 @@ export const miscStates = {
       // screen, a percentage before the figures it measures, and a state pill stretched to the card
       // width - which reads as a progress bar that has not moved - are three separate defects that a
       // reader meets in the first minute.
-      const latinUnit = /[0-9]\s?(ms|GB|MB|KB|TB)\b/.test(body);
-      const percentFirst = /\([0-9]+%\)\s*[0-9]/.test(body);
+      const latinUnit = /[0-9]\\s?(ms|GB|MB|KB|TB)\b/.test(body);
+      const percentFirst = /\\([0-9]+%\\)\\s*[0-9]/.test(body);
       const pills = Array.from(document.querySelectorAll('span')).filter((el) => /^(غير متاحة|يحتاج انتباه|فشل: 3|حالة المساحة|مشكلة حرجة)$/.test((el.textContent || '').trim()));
       const stretched = pills.filter((el) => el.getBoundingClientRect().width > 240).map((el) => Math.round(el.getBoundingClientRect().width));
       const schemaId = /[0-9]{14}/.test(body);
@@ -54,7 +53,7 @@ export const miscStates = {
       // A PRINTER'S ADDRESS IS NOT A FLOAT. The uptime defect read «13.58333333333334 س», so the check
       // asks for a long fraction next to an hour mark rather than for any number with a point in it -
       // 192.168.1.42 is a correct value and failed the first version of this line.
-      const float = /[0-9]+[.][0-9]{3,}\s*س/.test(document.body.innerText || '');
+      const float = /[0-9]+[.][0-9]{3,}\\s*س/.test(document.body.innerText || '');
       return { ok: !!note && !!err && on(note) && on(err) && !!env && !float, note: !!note && on(note), err: !!err && on(err), env: !!env, float };
     })()`,
   },

@@ -249,7 +249,7 @@ for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {
     const v = await json('/json/version');
     if (v.webSocketDebuggerUrl) wsUrl = v.webSocketDebuggerUrl;
-  } catch {}
+  } catch { /* Chrome is not listening yet; the loop polls until it is. */ }
   if (!wsUrl) await wait(250);
 }
 if (!wsUrl) {

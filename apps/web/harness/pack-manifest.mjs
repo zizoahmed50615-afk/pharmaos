@@ -173,7 +173,7 @@ const manifest = {
   build: uniq(frames.map((f) => f.build).filter(Boolean)).join(',') || null,
   capturedAt: captured.length ? { first: captured[0], last: captured[captured.length - 1] } : null,
   arms,
-  frames: frames.map(({ commit, tree, build, capturedAt, ...rest }) => rest),
+  frames: frames.map(({ commit: _commit, tree: _tree, build: _build, capturedAt: _capturedAt, ...rest }) => rest),
   state_matrix,
   aggregate,
   // NOTE AND BUILD NOTE ARE COMPOSED FROM THE NUMBERS ABOVE, not written by hand. There is no free

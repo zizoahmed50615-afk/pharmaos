@@ -162,6 +162,8 @@ BACKUP_SUFFIX = ".pharmaos-backup"
 CHECKSUM_SUFFIX = ".sha256"
 STATUS_FILENAME = "backup_status.json"
 BACKUP_FORMAT = "pharmaos.backup.v1"
+
+
 # Newest schema this runtime understands: a backup from a NEWER device must be
 # rejected, not half-restored.
 #
@@ -1140,7 +1142,6 @@ async def provision_restore_roles(
     )
 
 
-
 def _roles_in_dump(dump: bytes) -> set[str]:
     """The roles a dump's ACL statements name, read by asking pg_restore for SQL.
 
@@ -1573,6 +1574,39 @@ def _clear_restore_review_marker(pgdata_dir: Path) -> None:
     restore_marker.clear(pgdata_dir)
 
 
+def _durable_state_files(pgdata_dir: Path) -> dict[str, bytes]:
+    """Files in pgdata that hold facts the database itself must not be able to
+    roll back. The licence high-water mark is one: it exists precisely so an
+    older backup cannot un-expire a licence, and it only works if a restore
+    carries it across the swap. Read BEFORE the swap: the swap moves every
+    non-internal entry into .pgdata.previous and deletes that rollback point
+    once the promotion is confirmed."""
+    from pharmaos_api.licensing import highwater
+
+    saved: dict[str, bytes] = {}
+    for name in (highwater.FILE_NAME,):
+        try:
+            saved[name] = (pgdata_dir / name).read_bytes()
+        except OSError:
+            continue
+    return saved
+
+
+def _rewrite_durable_state_files(pgdata_dir: Path, saved: dict[str, bytes]) -> None:
+    """Put the durable files back into the promoted cluster.
+
+    A write failure must not fail the restore: the database is already the
+    restored one, and rolling back would leave the pharmacy on the older data for
+    a reason that only weakens a guard. What is lost is the licence rollback
+    protection (the mark falls back to the restored database value), so it is
+    logged for support instead."""
+    for name, data in saved.items():
+        try:
+            (pgdata_dir / name).write_bytes(data)
+        except OSError:
+            logger.warning("could not rewrite durable state file %s after the restore", name)
+
+
 def _is_internal_restore_entry(name: str) -> bool:
     return (
         name
@@ -1852,11 +1886,15 @@ def restore_to_cluster(
         saved_secrets = _capture_live_secrets()
         previous_dir.mkdir()
         preparing_marker.write_text("1", encoding="utf-8")
+        # Facts that live beside the database (licence high-water mark) must
+        # survive the swap: read them before their directory is moved away.
+        durable_state = _durable_state_files(pgdata_dir)
         _move_dir_contents(pgdata_dir, previous_dir, skip_internal=True)
         _set_conf_port(staging_dir, port=live_port)
         promoting_marker.write_text("1", encoding="utf-8")
         preparing_marker.unlink(missing_ok=True)
         _move_dir_contents(staging_dir, pgdata_dir)
+        _rewrite_durable_state_files(pgdata_dir, durable_state)
         promoting_marker.unlink(missing_ok=True)
         staging_dir.rmdir()
         if os.name != "nt":
@@ -1971,9 +2009,7 @@ def restore_drill(backup_file: Path, *, drill_database_url: str) -> dict[str, ob
     # Which shape this archive is, so the drill can say it out loud: a legacy
     # archive restoring is not the same as a legacy archive being safe, and the
     # operator reading this line at 11pm needs to know which they just proved.
-    result["keys_envelope"] = (
-        "recovery_v1" if KEYS_ENVELOPE_FILENAME in members else "legacy"
-    )
+    result["keys_envelope"] = "recovery_v1" if KEYS_ENVELOPE_FILENAME in members else "legacy"
     return result
 
 

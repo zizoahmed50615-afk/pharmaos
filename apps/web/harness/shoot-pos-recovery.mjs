@@ -143,6 +143,18 @@ for (const name of selected.length ? selected : Object.keys(keys)) {
         pack: `measured/${report}`,
         sourceCommit: measured?.provenance?.bundle?.sourceCommit ?? null,
         measured: measured?.assertion?.measured ?? null,
+        // THE KEYS state_fields NAMES LIVE ON THE FRAME ENTRY, not only in the sidecar: the verifier reads
+        // frame[key], so a pack that measured everything and summarised nothing read as unmeasured.
+        hitAreas: measured?.hitAreas
+          ? {
+              floor: measured.hitAreas.floor,
+              floorApplies: measured.hitAreas.floorApplies,
+              count: measured.hitAreas.count,
+              underFloor: measured.hitAreas.underFloor,
+            }
+          : null,
+        payButton: measured?.payButton ?? null,
+        targets: measured?.targets ? { count: measured.targets.length } : null,
         issue:
           hasEvidence && shot.status === 0
             ? null

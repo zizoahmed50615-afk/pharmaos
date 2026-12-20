@@ -575,7 +575,9 @@ function StockTab({
               <thead>
                 <tr className="border-b border-border text-xs text-ink-muted">
                   <th className="p-2 text-start">{t('inventory.medication')}</th>
-                  <th className="p-2 text-start max-sm:hidden">{t('inventory.on_hand')}</th>
+                  <th className="p-2 text-start max-sm:hidden">
+                    {t('inventory.on_hand')} ({t('catalog.unit_box')})
+                  </th>
                   {/* THE HEADER COVERS BOTH FIELDS THE COLUMN CAN SHOW. The cells below name
                       the field that produced the threshold on that row - the reorder point when
                       the pharmacy set one, the minimum level otherwise - so a header reading
@@ -650,12 +652,19 @@ function StockTab({
                           separators sit and read as a divider rather than as a missing value. */}
                       <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-ink-muted sm:hidden">
                         <span>
-                          {t('inventory.on_hand')} {fmt(r.cached_quantity)}
+                          {t('inventory.on_hand')} {fmt(r.cached_quantity)} {t('catalog.unit_box')}
                         </span>
                         <span aria-hidden="true" className="text-ink-faint">
                           ·
                         </span>
-                        <span>{thresholdLabel(r)}</span>
+                        <span>
+                          {/* THE HEADER IS NOT ON THE PHONE. A bare number here would have no name
+                              at all, which is the defect this column just lost - so the card prints
+                              the one name the column uses, and prints the unset label alone. */}
+                          {thresholdSource(r)
+                            ? `${t('inventory.alert_threshold')} ${thresholdLabel(r)}`
+                            : thresholdLabel(r)}
+                        </span>
                         <span aria-hidden="true" className="text-ink-faint">
                           ·
                         </span>
@@ -850,9 +859,12 @@ function thresholdSource(row: InventoryRow): { field: 'trigger' | 'floor'; value
 function thresholdLabel(row: InventoryRow): string {
   const source = thresholdSource(row);
   if (!source) return t('inventory.reorder_unset');
-  const field =
-    source.field === 'trigger' ? t('inventory.reorder_point') : t('inventory.min_stock_short');
-  return `${field} ${fmt(String(source.value))}`;
+  // ONE FIELD, ONE NAME. The column header already says what the number is, and the cell used to
+  // print a different noun per row - «اطلب عند 30» where the row carries a reorder point and
+  // «مخزون الأمان 12» where it carries a floor - so one column read as two fields. The distinction
+  // still matters and belongs where there is room for it: the row's settings form names both fields
+  // and says which one produced this number.
+  return fmt(String(source.value));
 }
 
 // THE UNIT-COST FORMATTER LIVES IN lib/format NOW: it was a second Intl.NumberFormat in this page -
@@ -1599,7 +1611,7 @@ function StockSettingsModal({
               <button
                 type="button"
                 data-inv-shelf-history-toggle=""
-                className="mt-2 text-xs font-medium text-primary-700 underline underline-offset-2"
+                className="mt-2 inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-xs font-medium text-brand underline underline-offset-2"
                 aria-expanded={allMoves}
                 onClick={() => setAllMoves((v) => !v)}
               >
@@ -2314,6 +2326,7 @@ function ReceiveModal({
                 type="button"
                 size="sm"
                 variant="outline"
+                className="min-h-11"
                 onClick={() => setAddingSupplier(true)}
               >
                 {t('inventory.add_supplier')}

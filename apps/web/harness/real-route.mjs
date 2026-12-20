@@ -1,0 +1,486 @@
+// The real route, from a production build.
+//
+// The page programme's evidence rule: a page's evidence is the real route served by
+// `next start` from a clean build - not the design stage, not the harness's page
+// entry, not a dev server, and never a crop. This script is that instrument.
+//
+// It exists because a harness frame and a real frame can disagree: the harness mounts
+// the page component with fixture data and a shimmed router, so it can show a page the
+// build does not serve. A frame from here cannot.
+//
+// Everything runs in one process, because the server and Chrome are tied to the shell
+// that started them: a detached server is killed when the call returns and the capture
+// then documents nothing.
+//
+// Usage:
+//   node harness/real-route.mjs /pos --widths 390x844:phone,1440x1000:desktop [--themes light,dark]
+//        [--out /downloads] [--settle 1500] [--scroll-end] [--tag NAME]
+//
+// Output: <out>/real-<tag?-><path>-<width>-<theme>[-end].png, plus a JSON line per frame
+// on stdout carrying the path, the sha256 and the document height, so a report can cite
+// the file it actually wrote.
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+
+const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome-stable';
+const PORT = Number(process.env.REAL_PORT ?? 3100);
+const argv = process.argv.slice(2);
+const opt = (name, fallback) => {
+  const i = argv.indexOf(`--${name}`);
+  return i === -1 ? fallback : argv[i + 1];
+};
+const flag = (name) => argv.includes(`--${name}`);
+const route = argv.find((a) => a.startsWith('/')) ?? '/pos';
+const OUT = opt('out', '/downloads');
+const SETTLE = Number(opt('settle', 1500));
+const TAG = opt('tag', '');
+const THEMES = opt('themes', 'light,dark').split(',');
+const WIDTHS = opt('widths', '390x844:phone,1440x1000:desktop')
+  .split(',')
+  .map((s) => {
+    const [size, name] = s.split(':');
+    const [w, h] = size.split('x').map(Number);
+    return { w, h, name };
+  });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+
+// ---------------- the server ----------------
+
+const server = spawn('npx', ['next', 'start', '-p', String(PORT)], {
+  cwd: new URL('..', import.meta.url).pathname,
+  stdio: ['ignore', 'ignore', 'pipe'],
+});
+let serverLog = '';
+server.stderr.on('data', (c) => {
+  serverLog += String(c);
+});
+const killAll = () => {
+  try {
+    server.kill('SIGTERM');
+  } catch {
+    /* already gone */
+  }
+};
+process.on('exit', killAll);
+
+let up = false;
+for (let i = 0; i < 60 && !up; i++) {
+  up = await fetch(`http://127.0.0.1:${PORT}/`)
+    .then((r) => r.ok)
+    .catch(() => false);
+  if (!up) await sleep(500);
+}
+if (!up) {
+  console.error(`real-route: next start did not answer on ${PORT}\n${serverLog.slice(-800)}`);
+  process.exit(1);
+}
+console.log(`server up on ${PORT}`);
+
+// ---------------- one frame ----------------
+
+async function frame({ w, h, name }, theme, scrollEnd) {
+  const profile = `/tmp/chrome-real-${name}-${theme}-${scrollEnd ? 'end' : 'top'}`;
+  rmSync(profile, { recursive: true, force: true });
+  // Headless refuses requestFullscreen because there is no display, not because the API is
+  // unavailable. REAL_HEADED=1 drops the flag so the run can be wrapped in xvfb-run and the
+  // fullscreen state becomes judgeable.
+  const headed = process.env.REAL_HEADED === '1';
+  const chrome = spawn(
+    CHROME,
+    [
+      ...(headed
+        ? ['--no-first-run', '--no-default-browser-check', '--disable-dev-shm-usage']
+        : ['--headless=new']),
+      // THE BROWSER'S LOCALE IS PART OF THE STATE UNDER TEST. A native date input renders its
+      // segments in the browser's locale, so a CI box that speaks en-US shows mm/dd/yyyy to a
+      // cashier in Cairo who would see dd/mm/yyyy - and the frame would then be evidence of the
+      // instrument, not of the page. REAL_LANG defaults to the market's locale.
+      `--lang=${process.env.REAL_LANG ?? 'ar-EG'}`,
+      '--disable-gpu',
+      '--no-sandbox',
+      '--hide-scrollbars',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      `--window-size=${w},${h}`,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  let wsUrl = '';
+  let stderr = '';
+  await new Promise((resolve, reject) => {
+    chrome.stderr.on('data', (c) => {
+      stderr += String(c);
+      const m = /DevTools listening on (ws:\/\/\S+)/.exec(stderr);
+      if (m && !wsUrl) {
+        wsUrl = m[1];
+        resolve();
+      }
+    });
+    chrome.on('exit', (code) => {
+      if (!wsUrl) reject(new Error(`chrome exited ${code}: ${stderr.slice(-300)}`));
+    });
+  });
+
+  let target;
+  for (let i = 0; i < 40 && !target; i++) {
+    const list = await fetch(`http://127.0.0.1:${new URL(wsUrl).port}/json/list`)
+      .then((r) => r.json())
+      .catch(() => []);
+    target = list.find((t) => t.type === 'page');
+    if (!target) await sleep(250);
+  }
+  if (!target) throw new Error('no page target');
+
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((res, rej) => {
+    ws.onopen = res;
+    ws.onerror = rej;
+  });
+  let id = 0;
+  const pending = new Map();
+  ws.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+    if (msg.id && pending.has(msg.id)) {
+      const { res, rej } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) rej(new Error(JSON.stringify(msg.error)));
+      else res(msg.result);
+    }
+  };
+  const send = (method, params = {}) =>
+    new Promise((res, rej) => {
+      const mid = ++id;
+      pending.set(mid, { res, rej });
+      ws.send(JSON.stringify({ id: mid, method, params }));
+    });
+
+  await send('Page.enable');
+  await send('Network.enable');
+  // screenWidth/screenHeight, not just the viewport: without them a headless browser
+  // reports an 800x600 screen behind a 1440x1000 viewport, and a fullscreen request has
+  // no screen to fill. That is a fact about the instrument, and it was reported as a fact
+  // about the page until it was measured.
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: w,
+    height: h,
+    deviceScaleFactor: 1,
+    mobile: w < 600,
+    screenWidth: w,
+    screenHeight: h,
+  });
+  // The theme is a cookie the root layout reads before any JavaScript runs, which is
+  // what stops the flash - so the frame is set the same way a person's choice would be.
+  await send('Network.setCookie', {
+    name: 'pharmaos_theme',
+    value: theme,
+    url: `http://127.0.0.1:${PORT}`,
+  });
+  // A page behind the shell's gate needs a session, and the session is the cookies the
+  // login endpoint hands back - set here rather than typed into a form, so every frame is
+  // the same authenticated state and no frame captures a login screen by accident.
+  // The locale override is the reliable half: --lang is ignored by headless=new, and a native
+  // date input takes its segment order from the browser's locale, not from the document's.
+  await send('Emulation.setLocaleOverride', { locale: process.env.REAL_LANG ?? 'ar-EG' });
+
+  for (const [name, value] of [
+    ['pharmaos_access', process.env.REAL_ACCESS_TOKEN ?? ''],
+    ['pharmaos_refresh', process.env.REAL_REFRESH_TOKEN ?? ''],
+  ]) {
+    if (!value) continue;
+    await send('Network.setCookie', {
+      name,
+      value,
+      url: `http://127.0.0.1:${PORT}`,
+      httpOnly: true,
+    });
+  }
+  // The double-submit CSRF cookie. Without it every mutation from this page is refused with
+  // "مشل التحقق الأمني. أعد تحميل الصفحة" and any state that only exists after a write - an
+  // opened drawer, a closed shift - cannot be photographed at all. Not httpOnly: the app reads
+  // it with document.cookie and echoes it in X-CSRF-Token.
+  if (process.env.REAL_CSRF) {
+    await send('Network.setCookie', {
+      name: 'pharmaos_csrf',
+      value: process.env.REAL_CSRF,
+      url: `http://127.0.0.1:${PORT}`,
+      httpOnly: false,
+    });
+  }
+
+  const loaded = new Promise((res) => {
+    const onLoad = (event) => {
+      if (JSON.parse(event.data).method === 'Page.loadEventFired') res();
+    };
+    ws.addEventListener('message', onLoad);
+  });
+  await send('Page.navigate', { url: `http://127.0.0.1:${PORT}${route}` });
+  await loaded;
+  await sleep(SETTLE);
+
+  // A state a person produces rather than a state the page starts in: type the barcode
+  // into the scan field and submit it, the way a cashier's scanner does. Nothing is
+  // stubbed - the scan goes to the real API and the line is really in the cart.
+  const scanCode = process.env.REAL_SCAN ?? '';
+  if (scanCode) {
+    await send('Runtime.evaluate', {
+      expression: `(() => { const f = document.querySelector('[data-pos-scan]'); if (!f) return 'no-field'; f.focus(); return 'focused'; })()`,
+      returnByValue: true,
+    });
+    await send('Input.insertText', { text: scanCode });
+    for (const type of ['rawKeyDown', 'char', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', {
+        type,
+        key: 'Enter',
+        code: 'Enter',
+        windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 13,
+        text: '\r',
+      });
+    }
+    await sleep(2500);
+  }
+
+  // A person typing into a field and submitting it: the catalogue's search is a submit
+  // form, so its empty and its long-result states are both produced this way rather than
+  // by a fixture. REAL_TYPE="<selector>|<text>".
+  const typeSpec = process.env.REAL_TYPE ?? '';
+  if (typeSpec) {
+    const [typeSel, ...rest] = typeSpec.split('|');
+    const typeText = rest.join('|');
+    await send('Runtime.evaluate', {
+      expression: `(() => { const f = document.querySelector(${JSON.stringify(typeSel)}); if (!f) return 'no-field'; f.focus(); const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; set.call(f, ${JSON.stringify(typeText)}); f.dispatchEvent(new Event('input', { bubbles: true })); return 'typed'; })()`,
+      returnByValue: true,
+    });
+    for (const type of ['rawKeyDown', 'char', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', {
+        type,
+        key: 'Enter',
+        code: 'Enter',
+        windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 13,
+        text: '\r',
+      });
+    }
+    await sleep(2200);
+  }
+
+  const metrics = await send('Runtime.evaluate', {
+    expression: `JSON.stringify({
+      theme: document.documentElement.getAttribute('data-theme'),
+      dir: document.documentElement.getAttribute('dir'),
+      scrollHeight: document.documentElement.scrollHeight,
+      clientHeight: document.documentElement.clientHeight,
+      path: location.pathname,
+      title: (document.querySelector('h1')?.textContent ?? '').trim().slice(0, 60),
+    })`,
+    returnByValue: true,
+  });
+  const doc = JSON.parse(metrics.result.value);
+
+  if (scrollEnd) {
+    // Scroll the port that actually scrolls. The app shell keeps its own scroll container,
+    // so scrolling the window moves nothing and the "end" frame is the top frame with a
+    // different hash - which is exactly how a scroll criterion gets marked passed.
+    await send('Runtime.evaluate', {
+      expression: `(() => {
+        const scrollable = (el) => el && /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 2;
+        let port = document.querySelector('main') ?? document.body;
+        while (port && !scrollable(port) && port !== document.documentElement) port = port.parentElement;
+        if (scrollable(port)) { port.scrollTop = port.scrollHeight; return 'main:' + port.tagName.toLowerCase(); }
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        return 'window:' + window.scrollY;
+      })()`,
+      returnByValue: true,
+    });
+    await sleep(400);
+  }
+
+  // Fill several fields the way a person does - native setter plus input event, so React
+  // sees the change - then let the caller click the submit with REAL_CLICK. REAL_FILL is a
+  // JSON array of [selector, value] pairs.
+  // REAL_JS: an expression evaluated in the page after the fields are set, for the actions the
+  // click path cannot express. The catalogue's search is a form with no submit button - Enter
+  // submits it - so a state that needs a query in the field has to requestSubmit(). Multiple
+  // expressions are joined with ||, evaluated in order.
+  const jsSpec = process.env.REAL_JS ?? '';
+  // A CHECK, NOT A REMINDER. REAL_JS is split on '||', so a driver that uses the JavaScript
+  // or-operator has its expression cut in half and evaluates to `js: undefined` with no error -
+  // which reads exactly like a page that rendered nothing. It cost four runs tonight, three of
+  // them mine, so the harness now refuses the payload outright instead of trusting anyone
+  // (including me) to remember. Use .some/.filter over an array instead.
+  if (jsSpec.includes('||')) {
+    console.error(
+      'js: REFUSED - REAL_JS contains "||", which the harness splits on. Rewrite the expression ' +
+        'with .some/.filter, or pass a single expression without the or-operator.',
+    );
+    process.exit(2);
+  }
+  if (jsSpec) {
+    for (const one of jsSpec.split('||').filter(Boolean)) {
+      const r = await send('Runtime.evaluate', {
+        expression: one,
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      console.log(`js: ${String(JSON.stringify(r.result?.value)).slice(0, 200)}`);
+    }
+    await sleep(1500);
+  }
+
+  const fillSpec = process.env.REAL_FILL ?? '';
+  if (fillSpec) {
+    const pairs = JSON.parse(fillSpec);
+    for (const [sel, value] of pairs) {
+      const res = await send('Runtime.evaluate', {
+        expression: `(() => {
+          const f = document.querySelector(${JSON.stringify(sel)});
+          if (!f) return 'no-field';
+          f.focus();
+          const proto = f.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+          const set = Object.getOwnPropertyDescriptor(proto, 'value').set;
+          set.call(f, ${JSON.stringify(String(value))});
+          f.dispatchEvent(new Event('input', { bubbles: true }));
+          return 'filled';
+        })()`,
+        returnByValue: true,
+      });
+      console.log(`fill ${sel}: ${JSON.stringify(res?.result?.value)}`);
+    }
+    await sleep(400);
+  }
+
+  // A real pointer click, because some APIs require user activation and a synthetic
+  // element.click() does not carry it: requestFullscreen is refused to a script click and
+  // granted to a mouse event, so a probe that used click() reported "fullscreen did not
+  // open" about a page that opens fine when a person clicks it.
+  const clickSel = process.env.REAL_CLICK ?? '';
+  if (clickSel) {
+    for (const one of clickSel.split('||').filter(Boolean)) {
+      await clickOnce(one);
+    }
+  }
+  async function clickOnce(clickSel) {
+    // A refusal is swallowed by the page (a kiosk may refuse), so a frame alone cannot say
+    // WHY fullscreen did not open. Record the rejection reason before the click, so "the
+    // instrument cannot" and "the page is broken" are different answers.
+    await send('Runtime.evaluate', {
+      expression: `(() => {
+        window.__fsErr = 'no-call';
+        window.__fsCalls = 0;
+        const orig = Element.prototype.requestFullscreen;
+        Element.prototype.requestFullscreen = function (...args) {
+          window.__fsCalls += 1;
+          const p = orig.apply(this, args);
+          if (p && p.catch) p.catch((e) => { window.__fsErr = String((e && e.message) || e); });
+          return p;
+        };
+        return 'hooked';
+      })()`,
+      returnByValue: true,
+    });
+    // The control may not be in the DOM the instant the page settles - a header gated on
+    // its own query renders a beat later - and a click that misses it reports "no element",
+    // which reads like a missing control on a page that has one. Wait for it.
+    let rect = null;
+    for (let i = 0; i < 24 && !rect; i++) {
+      rect = await send('Runtime.evaluate', {
+        expression: `(() => { const el = document.querySelector(${JSON.stringify(clickSel)}); if (!el) return null; const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null; return JSON.stringify({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }); })()`,
+        returnByValue: true,
+      });
+      if (!rect?.result?.value) {
+        if (process.env.REAL_CLICK_DEBUG === '1')
+          console.log(`click wait ${i}: ${JSON.stringify(rect).slice(0, 300)}`);
+        rect = null;
+        await sleep(250);
+      }
+    }
+    // send() resolves with the CDP result object, so the RemoteObject is rect.result and its
+    // value is rect.result.value. The old double path read undefined on every call, so the
+    // click reported "no element" for a control that was there and the fullscreen question
+    // was answered by a click that never happened.
+    const box = rect?.result?.value ? JSON.parse(rect.result.value) : null;
+    if (box) {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', {
+          type,
+          x: box.x,
+          y: box.y,
+          button: 'left',
+          clickCount: 1,
+        });
+      }
+      await sleep(900);
+    } else {
+      console.log(`click ${clickSel}: no element`);
+    }
+  }
+
+  // A named probe, for a question a frame cannot answer: run it in the same page the
+  // shutter sees and print the answer with the frame.
+  if (process.env.REAL_PROBE) {
+    const probed = await send('Runtime.evaluate', {
+      expression: process.env.REAL_PROBE,
+      returnByValue: true,
+      // A probe that has to wait for the page to react returns a promise; without this
+      // the answer is an empty object and the measurement looks like a page failure.
+      awaitPromise: true,
+    });
+    console.log(
+      `probe ${name}/${theme}: ${JSON.stringify(probed.result?.result?.value ?? probed.result)}`,
+    );
+  }
+
+  // Viewport capture only. captureBeyondViewport re-lays the page out and the frame then
+  // shows a layout the clip was not computed from - see harness/capture.mjs.
+  const shot = await send('Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: false,
+  });
+  const file = `${OUT}/real-${TAG ? `${TAG}-` : ''}${route.replace(/\//g, '')}-${name}-${theme}${
+    scrollEnd ? '-end' : ''
+  }.png`;
+  mkdirSync(OUT, { recursive: true });
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(file, Buffer.from(shot.data, 'base64'));
+
+  ws.close();
+  // A headed window does not always leave on SIGTERM, and a capture that waits for it hangs
+  // the whole run; the frame is already written by this point.
+  chrome.kill(process.env.REAL_HEADED === '1' ? 'SIGKILL' : 'SIGTERM');
+
+  console.log(
+    JSON.stringify({
+      file,
+      sha256: sha(file),
+      width: w,
+      height: h,
+      theme,
+      dir: doc.dir,
+      path: doc.path,
+      documentHeight: doc.scrollHeight,
+      viewportHeight: doc.clientHeight,
+      scrolledToEnd: Boolean(scrollEnd),
+      h1: doc.title,
+      // PROVENANCE. A frame that cannot name the commit it was built from, the port that served
+      // it and the pid of the process that answered is not evidence: three times today an
+      // instrument reported success while showing a state that never happened - a stale server
+      // on the port, a tree transplanted out of a commit, a write silently refused for a missing
+      // cookie. All three would have been caught by these three fields disagreeing.
+      commit: process.env.REAL_COMMIT ?? null,
+      port: process.env.REAL_PORT ?? null,
+      serverPid: process.env.REAL_SERVER_PID ?? null,
+    }),
+  );
+}
+
+for (const theme of THEMES) {
+  for (const size of WIDTHS) {
+    await frame(size, theme, false);
+    if (flag('scroll-end')) await frame(size, theme, true);
+  }
+}
+killAll();

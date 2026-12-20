@@ -83,6 +83,12 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * coverage. When a runner exists and this list has run once, replace this block with that date.
  */
 const GATES = [
+  // A LIST THAT CANNOT SHOW ITS LAST ROW IS BROKEN AND LOOKED FINE. The gate scrolls each page's own
+  // scroller to its end and looks again, because a container is not always the document, and it judges an
+  // element by its scrollWidth rather than its box - its own first run found that a nowrap cell whose tail a
+  // clipping parent cuts was invisible to a gate named overflow. Its --plant has both arms: a row the
+  // scroller can reach must not be charged, a row it cannot must be, and the run says which it did.
+  'check:overflow',
   // Every harness module parses, and every one has bytes. A states.mjs that stopped parsing took
   // every frame with it while four gates stayed green, because none of them loads it.
   'check:harness-parses',

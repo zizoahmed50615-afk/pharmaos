@@ -111,6 +111,50 @@ legitimately empty list. **Poll on the observable** (`waitFor(() => document.que
 and fire each step when the previous step's result is actually there. A timeout is a guess
 about how long React takes, and it is wrong at a different width each time.
 
+## When a frame and an assertion disagree, the frame is the evidence
+
+The POS drawer gate, 2026-12-20. `S-drawer-gate-error` was written to prove the refusal sentence is in a
+live region, and the assertion passed at 390 and at 1440: `{ok:true, len:95, inDialog:true}`. The 390
+frame showed no dialog at all. The assertion reads the DOM, and the DOM had the dialog - inside a
+`display:none` subtree, because the page hid the gate with `max-sm:hidden` on a wrapper around the whole
+component and `Modal` renders inline rather than through a portal. At 390 with a cart the cashier pressed
+«افتح الوردية» and nothing happened: no dialog, no sentence, no way out.
+
+**The rule: an assertion proves the DOM, a frame proves the screen. When they disagree, the frame is
+right and the assertion is measuring the wrong thing.**
+
+**The corollary, and it is the cheap half: compare `visible` ACROSS ARMS.** That same pack carried
+`liveRegions[0].visible: false` at 390 and `true` at 1440, and nobody was comparing the field - a live
+region that exists and is invisible is not a state that happened, it is a state that was rendered and
+hidden. Read `visible` per arm for anything the state is about, and treat a field that differs between
+widths as a finding rather than as noise.
+
+And the cause worth grepping for in its own right: **a wrapper that hides a subtree containing an
+overlay.** A `hidden` / `max-sm:hidden` / `sm:hidden` class on an element whose descendants include a
+`Modal`, `Dialog`, `Drawer`, `Sheet` or `Popover` kills the overlay whenever it is open. It is only a
+defect when the TRIGGER lives outside that wrapper - the control survives, the thing it opens does not.
+Measured on `e8c8fff`: four hidden wrappers hold an overlay, all four are Popovers whose trigger is
+inside the same wrapper, so the trigger and its content disappear together and there is no dead press.
+The drawer gate was the one case with the trigger outside, and it is the one that was broken.
+
+## A control can exist before the state it belongs to does
+
+The first `S-drawer-gate-error` driver clicked `[data-pos-pay]` as soon as it appeared and photographed
+a closed dialog. That control is the pay button until the session read answers, and only then does it
+become «افتح الوردية»; the click landed on the sale path. **Poll for the observable that proves the state,
+not for the control that will act in it** - here `[data-pos-drawer-gate]`, which renders only when
+`drawerClosed` is true. The same shape as the branch-switch pair: a control that exists is not a state
+that has arrived.
+
+## A state that drives two async steps needs a settle longer than the default
+
+`settle_ms: '2500'` shut the shutter before the refused POST came back, so the frame was the closed
+screen while the assertion - which runs AFTER the shutter - read the open one. That is the disagreement
+above arriving by a second route, and it is worse because both halves look healthy: a plausible frame,
+a green assertion, and neither describes the same moment. A state that types, submits and waits needs a
+beat longer than a resting one; `5000` is what this state needed on this box. If a frame and its
+assertion could be taken at different times, the frame is the one a reader will believe.
+
 ## What a capture pass now also does
 
 Every capture pass ends by running the bidi sweep (`check-bidi.mjs --widths 1440,390`),

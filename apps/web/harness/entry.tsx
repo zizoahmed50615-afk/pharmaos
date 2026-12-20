@@ -150,6 +150,19 @@ import {
 // its rows with ?returns=; without them every returns read answered `data: null` and the
 // screen's list, its looked-up invoice, its credit note and its detail modal had no frame.
 installReturnsFixtures(fixtures as Record<string, unknown>, params);
+// ANY THROW, ANYWHERE, RECORDED. A driver that dies on an exception sets no marker and reports nothing, which
+// is how a state ends up asserting against a dialog nobody submitted. These two listeners sit above every
+// driver in this file and catch the message wherever it is thrown or rejected - no knowledge of where a block
+// starts or ends required.
+window.addEventListener('error', (e) => {
+  (window as unknown as { __thrown: string[] }).__thrown ??= [];
+  (window as unknown as { __thrown: string[] }).__thrown.push(String((e as ErrorEvent).message));
+});
+window.addEventListener('unhandledrejection', (e) => {
+  (window as unknown as { __thrown: string[] }).__thrown ??= [];
+  (window as unknown as { __thrown: string[] }).__thrown.push(String((e as PromiseRejectionEvent).reason));
+});
+
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // The stub's own response helper: the same three lines the file writes at every call site, defined
   // once here because a lane's branches reach it from two scopes. Behaviour is unchanged - it is

@@ -72,6 +72,7 @@
     "check:bidi-isolation": "node ../../tools/design-rules/check-bidi-isolation.mjs --ratchet tools/design-rules/bidi-isolation.ratchet.json",
     "check:numeral-system": "node ../../tools/design-rules/check-numeral-system.mjs --ratchet tools/design-rules/numeral-system.ratchet.json",
     "check:gate-subjects": "node ../../tools/design-rules/check-gate-subjects.mjs",
+    "check:perm-coverage": "node ../../tools/design-rules/check-perm-coverage.mjs",
     "check:build": "node ../../tools/design-rules/check-build.mjs",
     "check:option-labels": "node ../../tools/design-rules/check-option-labels.mjs",
     "check:body-attr": "python3 ../../tools/design-rules/body-attr-check.py",

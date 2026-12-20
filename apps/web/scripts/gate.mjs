@@ -75,7 +75,7 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 97 gates in this array, 16 of them named by a workflow step, 81 named by no workflow at all; and 3 more a workflow runs that this array does not describe (lint, test, typecheck).
+ * 98 gates in this array, 16 of them named by a workflow step, 82 named by no workflow at all; and 3 more a workflow runs that this array does not describe (lint, test, typecheck).
  *
  *   - wired from this array: check:api-types, check:colour, check:contrast, check:design, check:direction, check:fields, check:format, check:i18n, check:icons, check:labels, check:leading, check:money, check:numeral-system, check:states, check:tables, check:tokens.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
@@ -218,6 +218,7 @@ const GATES = [
   // discovers its subjects by walking a directory: guard the empty walk, and put the denominator in the
   // pass line.
   'check:gate-subjects',
+  'check:perm-coverage',
   // DOES THIS TREE BUILD. Every check in this programme is a test or a harness and neither compiles the app:
   // lane/roles at e4d23fc7 shot 26 frames, was scored 6/8/7/7 by four seats and sat in the release queue while
   // `next build` failed on harness/entry.tsx with TS2345. A suite passing on a tree the compiler refuses is a

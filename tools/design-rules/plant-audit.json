@@ -1018,5 +1018,9 @@
   "check:overflow": {
     "script": "node harness/check-overflow.mjs",
     "plant": "PROVEN 2026-12-20 on harness/pack-shooter-walk 7064b2f8. `node harness/check-overflow.mjs \"\" --plant` prints \"plant @390: reachable row -> ok (must not be charged); unreachable row -> clipped (must be charged)\" and \"PLANT PASS both arms classify correctly\", exit 0 read from node directly rather than from the end of a pipeline. About five seconds, no server, no cookie, no database - the fixture is a data URL. Its page list must be pages that render rows: on a page with no list the gate refuses rather than passing, which is right, but a wrong page list turns that refusal into a false red every run."
+  },
+  "check:perm-coverage": {
+    "script": "node tools/design-rules/check-perm-coverage.mjs",
+    "plant": "PROVEN 2026-12-20 on 5ddb76a0. Planted a permission code with no word by adding 'inventory.planted_probe': ['super_admin'] to PERMISSIONS in packages/shared/src/permissions.ts: the gate printed 'perm-coverage: 62 code(s) in the catalogue, 61 translated in both dictionaries, 17 group heading(s), 1 finding(s)', named the code and the consequence ('a role can be granted it and the roles screen prints the code'), exit 1; reverting the file returned 61/61/0 and exit 0. --self-test proves six arms in memory: equal sets pass, a code with no word fails, a word with no code fails, a code translated in one dictionary only fails, a group heading for a namespace with no codes fails, a heading for a live namespace passes. The gate REFUSES a verdict (exit 2) if the source of truth yields fewer than 40 codes or a computed key resolves to no constant, so a refactor cannot empty the population and read as coverage."
   }
 }

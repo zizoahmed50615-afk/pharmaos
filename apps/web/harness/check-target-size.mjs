@@ -367,7 +367,7 @@ const PROBE = (floor, explain = false) => `(() => {
     const cs = getComputedStyle(el);
     if (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') return;
     if (el.disabled) return;
-    const b = el.getBoundingClientRect();
+    let b = el.getBoundingClientRect();
     // A ZERO BOX IS NOT ALWAYS "NOTHING TO MEASURE". An element that carries the box for nothing and holds
     // children that carry it is a CONTAINER, and the toast stack is the case that cost a lane a round: the
     // stack is \`display: contents\`, the node with \`role=status\` measures 0x0, the toasts are its children, and
@@ -393,8 +393,8 @@ const PROBE = (floor, explain = false) => `(() => {
     // contains. Off-screen and covered controls are COUNTED and printed rather than silently dropped, so a page
     // whose controls are all behind an overlay reads as that, not as a page with no defects. This is the count
     // the app-administration lane took by hand (52 in the DOM, 44 painted, 18 under 44 on /users at 1440).
-    const cx = b.left + b.width / 2;
-    const cy = b.top + b.height / 2;
+    let cx = b.left + b.width / 2;
+    let cy = b.top + b.height / 2;
     // THREE STATES, NOT TWO. The old test was one boolean, so a control whose top sat ABOVE the viewport fell
     // into the same bucket as one below the fold and was excluded from the verdict. The phone bell was anchored at
     // y=-12 in a 64px header on a document that cannot scroll: 32 of its 44 pixels visible, its centre outside the
@@ -426,7 +426,24 @@ const PROBE = (floor, explain = false) => `(() => {
       });
       return;
     }
-    const intersects = b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
+    let intersects = b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
+    // A CONTROL BELOW THE FOLD IS IN SCOPE, AND IT WAS NOT. The population here was in-viewport controls only, so
+    // every control further down the page was counted and dropped - 16 of them on the audit page at 390, including
+    // the four sort buttons this gate was extended for. A gate that cannot see the defect it was written for
+    // prints a number people trust and means nothing. So a control entirely outside the viewport is scrolled to
+    // and measured there: one element at a time, because that needs no merging of passes and answers the question
+    // the gate is actually asking - can a finger hit this when you get to it. Only a control that STILL has no box
+    // in the viewport after being scrolled to stays in the offscreen bucket.
+    let scrolledTo = false;
+    if (!intersects) {
+      el.scrollIntoView({ block: 'center', inline: 'nearest' });
+      b = el.getBoundingClientRect();
+      intersects = b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
+      scrolledTo = intersects;
+      // The hit test uses the centre, and the centre moved with the scroll.
+      cx = b.left + b.width / 2;
+      cy = b.top + b.height / 2;
+    }
     const fullyIn = b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth;
     if (!intersects) {
       offscreen.push({

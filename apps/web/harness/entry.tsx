@@ -459,6 +459,36 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       { status: 500, headers: { 'Content-Type': 'application/json' } },
     );
   }
+  // ?busy=/api/v1/pos/sale&busy_after=2 makes that one endpoint answer the maintenance gate's own
+  // refusal - 503 with a Retry-After - so the sale's busy state can be photographed instead of
+  // asserted. Same shape and same reason as `?fail=`: a screen state that only exists after a
+  // server refuses cannot be reached by any fixture table, and a sentence nobody has looked at in
+  // a frame is the sentence that ships broken. The delay is the header's own value, in seconds.
+  const BUSY_PATH = params.get('busy');
+  if (BUSY_PATH && path === BUSY_PATH) {
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({
+      path,
+      status: 503,
+      busy: true,
+    });
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: {
+          code: 'E-BKP-005',
+          message: 'The system is temporarily unavailable for maintenance.',
+        },
+      }),
+      {
+        status: 503,
+        headers: {
+          'Content-Type': 'application/json',
+          'Retry-After': params.get('busy_after') ?? '2',
+        },
+      },
+    );
+  }
   // THE ROLES SCREEN'S TWO STATES A STATIC FIXTURE CANNOT EXPRESS. A role nobody holds is the only
   // one whose delete control exists, and a create the server refuses is the only way to reach the
   // form's error branch. Both were unreachable by any capture, so the screen's confirmation dialog
@@ -3076,6 +3106,37 @@ if (params.get('cart') === 'payable1') {
           prescriptionRemainingHint: null,
           expiryWarning: null,
         },
+      ],
+    },
+  });
+}
+
+// TWO LINES THAT CAN ACTUALLY BE PAID FOR. `payable` seeds m4, which the fixture gives an expired
+// batch (deliberately - it is the row the shelf sentence is for), so «دفع» is drawn disabled there
+// and no capture of a busy SERVER can be taken from behind a blocked control: the press never
+// happens. m1 and m2 are the fixture's counted, sellable medicines, so a cart built from them is
+// payable and the sale request is the one that meets the 503.
+if (params.get('cart') === 'payable2') {
+  const line = (id: string, name: string, price: string, shelf: string) => ({
+    medicationId: id,
+    name,
+    shelfLocation: shelf,
+    levels: lineLevels(price),
+    packagingId: 'p1',
+    unitName: 'علبة',
+    unitPrice: price,
+    qty: '1',
+    requiresPrescription: false,
+    controlled: false,
+    prescriptionItemId: null,
+    prescriptionRemainingHint: null,
+    expiryWarning: null,
+  });
+  usePosCarts.setState({
+    carts: {
+      [DEFAULT_CART_KEY]: [
+        line('m1', 'أموكسيسيلين 500 مجم', '35.00', 'A1'),
+        line('m2', 'أوجمنتين 1 جم 14 قرص', '48.00', 'B4'),
       ],
     },
   });

@@ -2483,6 +2483,19 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.stock_unknown_banner': 'الرصيد غير متحقق منه لـ{lines}. راجع الرف قبل البيع',
     'pos.complete_sale': 'إتمام البيع',
     'pos.completing': 'جارٍ الإتمام…',
+    // THE SERVER SAYING "NOT NOW", IN THE COUNTER'S OWN WORDS. Five keys, because the state has
+    // three parts and two of them are conditional: when it answers (known or not), what happened to
+    // the basket, and whether another attempt is already on its way. The register is the one a
+    // cashier uses - «مشغول شوية», «زي ما هي», «تاني» - not the formal sentence a server log would
+    // get, and not a transliterated English one.
+    'pos.server_busy_wait': 'النظام مشغول شوية، وهيرد بعد {wait}.',
+    'pos.server_busy_nowait': 'النظام مشغول دلوقتي.',
+    // THE SALE MAY ALREADY HAVE LANDED. A 503 is not proof the server did nothing: the request can
+    // die after the invoice is committed. What is true either way is the retry key - the same sale
+    // re-sent answers with the invoice it already made - so that is what the line promises.
+    'pos.server_busy_safe': 'السلة زي ما هي. ولو البيع كان اتسجل، هيرجع بنفس الفاتورة مش فاتورة تانية.',
+    'pos.server_busy_retrying': 'بنحاول تلقائي مرة واحدة كمان.',
+    'pos.server_busy_retry_spent': 'جرّب «إتمام البيع» تاني بعد شوية.',
     'pos.sale_done': 'تم البيع',
     'pos.invoice_no': 'رقم الفاتورة',
     'pos.new_sale': 'بيع جديد (Enter)',
@@ -6584,6 +6597,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.stock_unknown_banner': 'Stock not verified for {lines}. Check the shelf before selling',
     'pos.complete_sale': 'Complete sale',
     'pos.completing': 'Completing…',
+    'pos.server_busy_wait': 'The server is busy and will answer in {wait}.',
+    'pos.server_busy_nowait': 'The server is busy right now.',
+    'pos.server_busy_safe':
+      'Your cart is untouched. If the sale did go through, the retry returns that same invoice rather than a second one.',
+    'pos.server_busy_retrying': 'Retrying once automatically.',
+    'pos.server_busy_retry_spent': 'Try «Complete sale» again in a moment.',
     'pos.sale_done': 'Sale completed',
     'pos.invoice_no': 'Invoice number',
     'pos.new_sale': 'New sale (Enter)',

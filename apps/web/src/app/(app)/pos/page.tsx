@@ -35,6 +35,7 @@ import { InvoiceReprintModal } from '@/components/invoice-reprint';
 import { PosDraftBanner, type DraftBannerState } from '@/components/pos-draft-banner';
 import { PosDrawerGate } from '@/components/pos-drawer-gate';
 import { PosUndoBar } from '@/components/pos-undo-bar';
+import { ServerBusyLine, ServerBusyNotice } from '@/components/server-busy-notice';
 import { cartPayBlocker, ddiOutcome, tenderState } from './pay-gate';
 import { modalOwnsScreen as modalOwnsScreenFor } from './modal-keys';
 import { checkSerial } from './serial-accept';
@@ -131,6 +132,7 @@ import {
 import { decideDraftRestore, describeDraftChanges, restoreDraftLines } from '@/lib/pos-draft';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { formatApiErrorMessage, getLocale, t } from '@/lib/i18n';
+import { serverBusy, submitSaleWithOneRetry, type BusyNoticeState } from '@/lib/server-busy';
 import { isEreceiptUnsent, needsAttention } from '@/lib/ereceipt-state';
 import { useFullscreenToggle } from '@/lib/use-fullscreen';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
@@ -343,6 +345,16 @@ export default function PosPage() {
   const [searching, setSearching] = useState(false);
   const searchSeq = useRef(0);
   const [payOpen, setPayOpen] = useState(false);
+  /**
+   * A BUSY SERVER, HELD ON THE SCREEN RATHER THAN IN THE DIALOG.
+   *
+   * The attempt that meets a 503 is made from the pay dialog, but the state outlives it: the
+   * cashier can close the dialog and still needs to know why no money was taken and that the
+   * basket is intact. The bar is where the pay control they will press next lives, so the notice
+   * follows the control. Cleared by the sale path itself (lib/server-busy.ts calls back with null
+   * when the state ends), never by a timer.
+   */
+  const [saleBusy, setSaleBusy] = useState<BusyNoticeState | null>(null);
 
   const [rxPickerFor, setRxPickerFor] = useState<number | null>(null);
   const [customer, setCustomer] = useState<CustomerSummary | null>(null);
@@ -4901,6 +4913,12 @@ export default function PosPage() {
                         })}
                       </div>
                     )}
+                    {/* THE STATE SURVIVES THE DIALOG BEING CLOSED, and at 390 it has to live
+                  here to be seen at all: the bar is pinned to the bottom of the phone, and a
+                  card in the column sits behind it. Same sentence, same slot as the shortage
+                  rollup above - the bar's own line is the place this screen already says why
+                  the sale is not going through. */}
+                    {saleBusy && <ServerBusyLine state={saleBusy} />}
                   </div>
                 </div>
               </div>
@@ -5546,6 +5564,8 @@ export default function PosPage() {
           currency={currency}
           customerId={customer?.id ?? null}
           ddiAckToken={ddiAckToken}
+          busy={saleBusy}
+          onBusy={setSaleBusy}
           onClose={() => {
             setPayOpen(false);
             focusScan();
@@ -6310,7 +6330,12 @@ function CustomerPicker({
 
 // ------------------------------ payment modal ------------------------------
 
-function PaymentModal({
+/**
+ * Exported for the DOM test (`payment-busy.dom.test.tsx`) and for the capture harness: the busy
+ * state is made from a press inside this dialog, and a screen that can only be reached by driving
+ * the whole page is a state no test can hold still. Not a public API of the page.
+ */
+export function PaymentModal({
   branchId,
   cart,
   clientTotal,
@@ -6323,6 +6348,8 @@ function PaymentModal({
   currency,
   customerId,
   ddiAckToken,
+  busy,
+  onBusy,
   onClose,
   onDone,
   onStockError,
@@ -6339,6 +6366,9 @@ function PaymentModal({
   currency: string;
   customerId: string | null;
   ddiAckToken: string | null;
+  /** The busy state, owned by the screen so it survives this dialog being closed. */
+  busy: BusyNoticeState | null;
+  onBusy: (state: BusyNoticeState | null) => void;
   onClose: () => void;
   onDone: (info: DoneInfo) => void;
   onStockError: () => void;
@@ -6469,7 +6499,13 @@ function PaymentModal({
       // so the server returns the invoice it already created instead of a duplicate.
       // The key itself is apiFetch's job now (lib/idempotency.ts): every mutating
       // request carries one, minted from the request content and cleared on success.
-      return createPosSale(sale);
+      //
+      // A BUSY SERVER GETS ONE MORE ATTEMPT, AND IT IS THE SAME ATTEMPT. `sale` is built once
+      // above and the retry closes over it, so the second request has the first one's body and
+      // therefore the first one's Idempotency-Key: a server that had already committed this sale
+      // answers with that invoice, not a second one. Nothing is re-read from the cart between the
+      // two calls - a retry that rebuilt the body could mint a new key and sell the box twice.
+      return submitSaleWithOneRetry(() => createPosSale(sale), { onBusy });
     },
     onSuccess: (result: PosSaleResult) => {
       // Server change_amount is authoritative (M10); fall back to local math.
@@ -6493,6 +6529,15 @@ function PaymentModal({
       });
     },
     onError: (e) => {
+      // A BUSY SERVER IS NOT A FAILED SALE, and it does not get the generic sentence. The notice
+      // above the buttons already says what happened, when the server answers and what the screen
+      // did about it; a toast would put the same fact in a place that disappears three seconds
+      // later, over a dialog that is still saying it. Every other status - 401, 403, 409, 500, and
+      // a 503 the server did not date - falls through to the path below, unchanged.
+      if (serverBusy(e) !== null) return;
+      // A different failure is a different sentence: the busy notice goes, so the screen is not
+      // showing a stale state beside a fresh reason.
+      onBusy(null);
       const code = errCode(e);
       if ((code === 'E-DSC-001' || code === 'E-DSC-002') && discountPercent) {
         if (code === 'E-DSC-002') toast.error(formatApiErrorMessage(e));
@@ -6835,6 +6880,13 @@ function PaymentModal({
               )}
             </div>
           )}
+
+          {/* THE REASON THE COMMIT DID NOTHING, WHERE THE COMMIT IS. The cashier pressed
+              «إتمام البيع» in this dialog, so the answer belongs in it - above the two buttons,
+              not behind them and not in a toast. It stays while the state holds: the automatic
+              retry is already on its way, and the sentence says so, so nobody presses the button
+              a second time into a second request. */}
+          {busy && <ServerBusyNotice state={busy} />}
 
           {/* THE ADVANCE ACTION KEEPS ITS EDGE. In the cart footer «دفع» sits at the reading-start
               edge; here `justify-end` put «إتمام البيع» at the far left, so the same action changed

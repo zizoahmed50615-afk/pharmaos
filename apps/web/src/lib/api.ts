@@ -17,9 +17,37 @@ export class ApiRequestError extends Error {
     /** The envelope's `error.details`, when the API sent any (e.g. the password
      *  policy's list of violated rule codes, which the form translates). */
     public readonly details?: unknown,
+    /**
+     * THE STATUS THE API ANSWERED WITH, which this error used to throw away.
+     *
+     * The envelope's code is not the whole answer: the maintenance gate and a dead database
+     * both answer 503 with a code of their own, and the only thing that tells a screen "come
+     * back in a moment, the sale is safe" from "this request was wrong" is the status and the
+     * Retry-After beside it. `undefined` when no response arrived at all (the local service is
+     * down), which is a different state from any status.
+     */
+    public readonly status?: number,
+    /** `Retry-After` in seconds, when the API said when it would answer (503, 429). */
+    public readonly retryAfterSeconds?: number | null,
   ) {
     super(message);
   }
+}
+
+/**
+ * `Retry-After`, as the seconds it asks for.
+ *
+ * The header is either a delay in seconds ("2") or an HTTP date, and the API's maintenance gate
+ * sends the first. A value this cannot read is null rather than a guess: a screen that invents a
+ * wait and then retries into a server that is still down has taught the cashier to distrust it.
+ */
+export function retryAfterSeconds(header: string | null | undefined, now = Date.now()): number | null {
+  const value = (header ?? '').trim();
+  if (value === '') return null;
+  if (/^\d+$/.test(value)) return Number(value);
+  const at = Date.parse(value);
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, Math.ceil((at - now) / 1000));
 }
 
 function readCsrfCookie(): string | null {
@@ -130,6 +158,11 @@ export async function apiFetch<T>(path: string, init?: RequestInit, isRetry = fa
       body?.error?.code ?? 'E-SYS-001',
       body?.error?.message ?? '',
       (body?.error as { details?: unknown } | undefined)?.details,
+      // THE TWO FACTS THE ENVELOPE DOES NOT CARRY. A 503 from the maintenance gate and a 503
+      // from a dead database are the same status and different promises; the Retry-After is
+      // what lets a screen say when instead of "something went wrong".
+      response.status,
+      retryAfterSeconds(response.headers.get('Retry-After')),
     );
   }
   // The attempt landed, so the next identical request is a NEW request, not a replay
@@ -2087,6 +2120,8 @@ export async function apiFetchWithMeta<T>(
       body.error?.code ?? 'E-SYS-001',
       body.error?.message ?? '',
       body.error?.details,
+      response.status,
+      retryAfterSeconds(response.headers.get('Retry-After')),
     );
   }
   return { data: body.data, meta: body.meta ?? {} };

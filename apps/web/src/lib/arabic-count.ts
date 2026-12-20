@@ -99,6 +99,21 @@ export const MINUTES: CountedNoun = {
   pluralEn: 'minutes',
 };
 
+/**
+ * Seconds, for a wait the screen names («هيرجع بعد ثانيتين»). Feminine (ثانية): ثانية واحدة,
+ * ثانيتان, 3 ثوانٍ - and the oblique dual is ثانيتين, which is also how a cashier says it.
+ */
+export const SECONDS: CountedNoun = {
+  zero: 'ثانية',
+  one: 'ثانية واحدة',
+  two: 'ثانيتان',
+  twoOblique: 'ثانيتين',
+  few: 'ثوانٍ',
+  many: 'ثانيةً',
+  oneEn: '1 second',
+  pluralEn: 'seconds',
+};
+
 /** Days. Masculine (يوم): يوم واحد, يومان, 3 أيام, 11 يوماً. */
 export const DAYS: CountedNoun = {
   zero: 'يوم',

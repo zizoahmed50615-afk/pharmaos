@@ -41,17 +41,21 @@ pnpm install
 cp .env.example .env            # set POSTGRES_PASSWORD (and DATABASE_URL to match)
 docker compose up -d            # PostgreSQL 17 + Redis 7 (localhost-only)
 
-# 2) Schema + seeds (single migration stream; RBAC is seeded from code)
+# 2) Schema + seeds + device roles. Use the PYTHON runner: it applies the same
+#    migrations and then provisions the runtime roles (app_user, chain_writer)
+#    with their device passwords from the keystore. packages/db/scripts/
+#    apply-migrations.sh runs SQL only, so it cannot provision them, and a device
+#    migrated that way cannot append to its clock chain - activation fails later.
+cd apps/api
 DATABASE_URL=postgresql://pharmaos:<password>@localhost:5432/pharmaos \
-  packages/db/scripts/apply-migrations.sh
+  python -m pharmaos_api.cli migrate
 
-# 2b) Runtime role. Migrations run as the OWNER; the API must connect as the
-#     least-privilege `app_user` role that 20260711000600 creates (NOLOGIN). Give
-#     it a password and point the API at it - readiness reports
-#     "degraded: runtime_role_owner" until you do, and an owner connection can
-#     edit the audit ledger the triggers exist to protect.
-#     psql "$DATABASE_URL" -c "ALTER ROLE app_user LOGIN PASSWORD '<password>'"
-#     DATABASE_URL=postgresql://app_user:<password>@localhost:5432/pharmaos
+# 2b) The API connects as `app_user`, the least-privilege role step 2 provisioned,
+#     never as the owner: readiness reports "degraded: runtime_role_owner" on an
+#     owner connection, and an owner connection can edit the audit ledger the
+#     triggers exist to protect. The password is the one the migrate step stored
+#     in the keystore (DB_APP_PASSWORD).
+#     DATABASE_URL=postgresql://app_user:<DB_APP_PASSWORD>@localhost:5432/pharmaos
 
 # 3) Backend (Python 3.12)
 python3.12 -m pip install -e "apps/api[dev]"

@@ -396,6 +396,16 @@ async def run_migrations_async(
             # is where the installer generates it; config can override it for
             # scratch environments. It never comes from a backup.
             app_password = settings.db_app_password or keystore.get_db_app_password() or ""
+            # A developer install has no installer to mint the application role's
+            # password, and without one the API cannot connect as app_user at all
+            # (readiness: db_unreachable). Mint and STORE it here, exactly like the
+            # chain-writer credential below, so the documented migrate is the whole
+            # setup and no role needs a hand-run ALTER ROLE.
+            if not app_password:
+                import secrets as _app_secrets
+
+                app_password = _app_secrets.token_urlsafe(32)
+                keystore.set_db_app_password(app_password)
             # A device that predates the chain-writer role has no password for it yet.
             # Mint one here rather than leaving the role unable to log in: this is the
             # same provisioning step that sets the application role's password, and an
@@ -413,11 +423,20 @@ async def run_migrations_async(
                 app_password=app_password,
                 chain_writer_password=chain_writer_password,
             )
-        except Exception as exc:  # pragma: no cover - provisioning must not break migrate
-            print(  # noqa: T201 - migrate output is the operator's channel
-                f"WARNING: role provisioning skipped: {exc}",
-                file=sys.stderr,
-            )
+        except MigrationError:
+            raise
+        except Exception as exc:
+            # LOUD, and it stops the migrate. A database that migrated without the
+            # chain-writer credential looks healthy and cannot append to its clock
+            # chain, so activation fails later on a device that passed its install.
+            # A warning on stderr with exit 0 is how a pharmacy gets that device.
+            raise MigrationError(
+                "role provisioning failed, so this database is NOT a usable device: "
+                f"{type(exc).__name__}: {exc}. Without the chain-writer credential the "
+                "device cannot write clock-chain events and licence activation will "
+                "fail. Fix the cause (keystore access, or CREATE ROLE privilege for "
+                "the migrating user) and re-run `python -m pharmaos_api.cli migrate`."
+            ) from exc
     finally:
         await conn.close()
 

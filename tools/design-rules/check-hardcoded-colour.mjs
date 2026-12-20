@@ -125,6 +125,11 @@ const ARBITRARY =
 // ---------------------------------------------------------------------------------------------
 
 const IGNORED_DIRS = new Set([
+  // A SCORING SKILL'S EVAL FIXTURES ARE NOT PRODUCT SURFACES. skills/design-hillclimb/evals carries
+  // its own styles.css and html for the judge's test cases; 40 of the 64 literals this gate reported
+  // were in those files, which made the product's own debt unreadable. Same defect as a gate that
+  // reads a subset and calls it coverage, one layer over: a population wider than the rule.
+  'skills',
   'node_modules',
   '.git',
   '.next',

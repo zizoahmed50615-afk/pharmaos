@@ -106,6 +106,9 @@ const TAILWIND =
 // ---------------------------------------------------------------------------------------------
 
 const IGNORED_DIRS = new Set([
+  // A SCORING SKILL'S EVAL FIXTURES ARE NOT PRODUCT SURFACES: six of the seven hits this gate
+  // reported were in skills/design-hillclimb/evals stylesheets written to be judged, not shipped.
+  'skills',
   'node_modules',
   '.git',
   '.next',
@@ -138,6 +141,12 @@ const EXCEPTIONS = [
     rule: 'style-property',
     max: 1,
     why: 'the panel is placed at a coordinate measured from getBoundingClientRect: a measured viewport x is physical by definition, and there is no logical reading of it',
+  },
+  {
+    file: 'apps/web/src/components/top-menus.tsx',
+    rule: 'style-property',
+    max: 1,
+    why: 'same shape, ruled on 2026-12-20 in the file itself: the top-menu panel is a portal placed from the anchor button getBoundingClientRect().left, so the value is a measurement rather than a chosen side; inset-inline-start would resolve to right in RTL and put the panel on the opposite side of the button it belongs to',
   },
 ];
 

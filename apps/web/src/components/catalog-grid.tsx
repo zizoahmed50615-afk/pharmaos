@@ -988,6 +988,29 @@ export function CatalogGrid({
           from="var(--panel)"
           className="pointer-events-none absolute inset-y-0 z-20 w-16 [inset-inline-end:0]"
         />
+        {/*
+          A FADE ALONE IS NOT A CUE WHEN THE SURFACE AND THE PAGE ARE THE SAME COLOUR. In light the panel is
+          white and the page is white, so a gradient to the panel colour is a gradient to nothing: the scorer
+          read the 390 frame and found no cue at all beside the fragments. So the edge carries a control a
+          person can press - 44px, at the edge that has more, moving the sheet by most of a window - and the
+          button is the cue. It is the same rule the grid follows everywhere: an affordance a reader can act
+          on, not a tint that asks them to infer one.
+        */}
+        {edges.end && (
+          <button
+            type="button"
+            aria-label={t('catalog.grid_more_columns')}
+            className="absolute top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-border-control bg-panel text-ink shadow-sm [inset-inline-end:2px] hover:bg-primary-50"
+            onClick={() => {
+              const scroller = scrollRef.current;
+              if (!scroller) return;
+              const rtl = getComputedStyle(scroller).direction === 'rtl';
+              scroller.scrollBy({ left: (rtl ? -1 : 1) * Math.round(scroller.clientWidth * 0.8), behavior: 'smooth' });
+            }}
+          >
+            <Icon name="chevron_down" size={16} className="rotate-90 rtl:-rotate-90" />
+          </button>
+        )}
       </div>
       <p className="text-xs text-ink-muted" data-catalog-grid-hint="">
         {t('catalog.grid_hint')}

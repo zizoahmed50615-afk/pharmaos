@@ -58,9 +58,9 @@ const EMPTY_SEARCH = `(() => {
 
 const FAILED = `(() => {
   const body = document.body.innerText || '';
-  const names = body.includes('قائمة الأدوية') || body.includes('تعذر تحميل');
   const retry = [...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('إعادة'));
-  return { ok: names && retry, names, retry };
+  const grid = document.querySelector('[role="grid"]');
+  return { ok: !grid && retry && body.length > 40, retry, grid: !!grid };
 })()`;
 
 const FILTERED = `(() => {

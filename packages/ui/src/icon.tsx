@@ -17,6 +17,7 @@ import {
   EyeOff,
   FileText,
   Flag,
+  Funnel,
   LayoutDashboard,
   LayoutGrid,
   List,
@@ -119,6 +120,10 @@ export const ICONS = {
   flag: Flag,
   eye: Eye,
   search: Search,
+  // A COLUMN'S OWN FILTER. The catalogue's sheet gives every column a filter, and the glyph says
+  // "this narrows the column" rather than "search the screen" - which is what the magnifier beside
+  // it already means.
+  filter: Funnel,
   eye_off: EyeOff,
   refresh: RotateCw,
   text_size: ALargeSmall,

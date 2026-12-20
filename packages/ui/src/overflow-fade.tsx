@@ -67,10 +67,25 @@ export function useOverflowEdges<T extends HTMLElement = HTMLDivElement>() {
   return { ref, edges };
 }
 
-/** The two overlays. Rendered only for the edges that have content beyond them. */
-export function OverflowFades({ edges, className }: { edges: OverflowEdges; className?: string }) {
+/**
+ * The two overlays. Rendered only for the edges that have content beyond them.
+ *
+ * `from` is the colour the fade starts at, and it defaults to the page. A scroller that sits on a panel
+ * needs the panel's colour instead: on 20 December the catalogue's sheet drew its fade in --page-bg
+ * (#0b1220 in dark) over a card painted --panel (#111827), so the cue was a darker band than the surface
+ * it was meant to disappear into - a stripe that read as a defect of its own.
+ */
+export function OverflowFades({
+  edges,
+  className,
+  from = 'var(--page-bg)',
+}: {
+  edges: OverflowEdges;
+  className?: string;
+  from?: string;
+}) {
   const fade = (side: 'start' | 'end') =>
-    `linear-gradient(to ${(side === 'start') !== edges.rtl ? 'right' : 'left'}, var(--page-bg), transparent)`;
+    `linear-gradient(to ${(side === 'start') !== edges.rtl ? 'right' : 'left'}, ${from}, transparent)`;
   if (!edges.start && !edges.end) return null;
   return (
     <>

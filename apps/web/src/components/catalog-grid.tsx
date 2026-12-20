@@ -1,0 +1,1050 @@
+'use client';
+
+/**
+ * THE CATALOGUE AS A SHEET, NOT AS CARDS.
+ *
+ * The owner's instruction, 20 December 2026 03:17 EET: «خلي الكتالوج زي شيت اكسيل». What that asks
+ * for is a screen a pharmacist can work in the way they already work in a spreadsheet: a fixed header
+ * over a list that scrolls, a column order that never changes as the window narrows, a cell you can
+ * type into, and arrow keys that move between cells.
+ *
+ * FOUR THINGS THIS COMPONENT OWNS, AND THE REASON EACH ONE IS WRITTEN HERE RATHER THAN BORROWED:
+ *
+ *  1. A FROZEN HEADER AND A FROZEN FIRST COLUMN. The name is what a reader tracks a row by, so it is
+ *     the one column that never scrolls away. Every other column may leave the window at 390; the name
+ *     cannot, because a row whose name has scrolled off is a row you have to count to identify.
+ *  2. A SCROLLER THAT DECLARES ITSELF. Below the table's own width the grid scrolls sideways inside its
+ *     own box (`data-hscroll="intended"`), and the page never scrolls sideways. `check:x-scroll` fails a
+ *     scroller that hides content without saying it meant to; this one says it.
+ *  3. INLINE EDITING WITH THREE CLASSES OF CELL, because "everything opens a form" is what made the old
+ *     screen slow and "everything is typed into" would let a pharmacist overwrite a clinical identity
+ *     with a typo:
+ *       - PLAIN SCALARS (name, manufacturer, shelf) are typed into the cell and saved on commit;
+ *       - MONEY (price) is typed into the cell too, but it saves through the versioned price route -
+ *         the old price is closed and kept, never overwritten;
+ *       - DERIVED OR REFERENCED FACTS (stock, status, barcode, ingredient identity) are READ-ONLY in the
+ *         grid and say so in their own header. Stock is a sum over batches, so a number typed here would
+ *         be a claim about the shelf that the shelf would not honour; an ingredient's identity is a link
+ *         to the interaction vocabulary, so a string typed here would change what the row says while the
+ *         clinical link stayed behind. Enter on one of those cells opens the product at that field.
+ *  4. KEYBOARD MOVEMENT, because the grid is one control with many cells and fifty tab stops is not a
+ *     keyboard interface. The grid is a single tab stop with a roving `tabindex`; arrows move, Enter
+ *     edits or opens, Escape cancels, and typing a character starts an edit in the cell under the cursor.
+ *
+ * DENSITY IS DECIDED BY THE INPUT DEVICE, NOT BY THE VIEWPORT ALONE. Rows are 32px with a fine pointer and
+ * 44px when the pointer is coarse, so a 768 counter tablet gets finger-sized rows and a 1440 back-office
+ * screen gets a dense sheet. `check:target-size` measures the rendered box, so the floor is a measurement
+ * here rather than an intention.
+ */
+
+import { Badge, Button, Icon, Input, OverflowFades, useOverflowEdges } from '@pharmaos/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { apiFetch } from '@/lib/api';
+import { currencySymbol, formatAmount } from '@/lib/format';
+import { formatApiErrorMessage, t } from '@/lib/i18n';
+
+export interface CatalogRow {
+  id: string;
+  trade_name: string;
+  trade_name_ar: string | null;
+  scientific_name: string | null;
+  manufacturer: string | null;
+  provenance?: 'imported' | 'imported_record_cleared' | 'manual' | null;
+  requires_prescription: boolean;
+  controlled_substance: boolean;
+  is_active?: boolean;
+  primary_barcode?: string | null;
+  on_hand?: string | null;
+  selling_price?: string | null;
+  /**
+   * The packaging level the price belongs to, and this branch's shelf slot. Both are new on the list
+   * response for this screen: a price cell that cannot name the level it edits would have to read the
+   * whole packaging list before writing, and a shelf column with no field behind it is a column that
+   * draws a capability the API does not have.
+   */
+  selling_packaging_id?: string | null;
+  shelf_location?: string | null;
+}
+
+export type CatalogSortColumn = 'name' | 'manufacturer' | 'on_hand' | 'selling_price';
+
+type ColumnKey =
+  | 'name'
+  | 'ingredient'
+  | 'manufacturer'
+  | 'barcode'
+  | 'on_hand'
+  | 'price'
+  | 'shelf'
+  | 'status';
+
+type EditableKey = 'name' | 'manufacturer' | 'price' | 'shelf';
+
+interface ColumnDef {
+  key: ColumnKey;
+  label: string;
+  /** A width on the spacing scale, never an arbitrary pixel value: the table is a column set, not a sketch. */
+  width: string;
+  sortKey?: CatalogSortColumn;
+  /** What a header says a reader may do in this column. Read-only is a fact on the header, not a secret. */
+  readOnly?: string;
+  numeric?: boolean;
+  dir?: 'auto' | 'ltr';
+}
+
+const EDITABLE: ReadonlySet<ColumnKey> = new Set<ColumnKey>(['name', 'manufacturer', 'price', 'shelf']);
+
+const isEditable = (key: ColumnKey): key is EditableKey => EDITABLE.has(key);
+
+function norm(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[,\u066C]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function rowLabel(row: CatalogRow): string {
+  return (row.trade_name_ar ?? '').trim() || (row.trade_name ?? '').trim() || row.id;
+}
+
+function cellText(row: CatalogRow, key: ColumnKey, currency: string): string {
+  switch (key) {
+    case 'name':
+      return rowLabel(row);
+    case 'ingredient':
+      return (row.scientific_name ?? '').trim();
+    case 'manufacturer':
+      return (row.manufacturer ?? '').trim();
+    case 'barcode':
+      return (row.primary_barcode ?? '').trim();
+    case 'on_hand':
+      return row.on_hand == null ? '' : String(row.on_hand);
+    case 'price':
+      return row.selling_price == null
+        ? ''
+        : currency
+          ? formatAmount(row.selling_price)
+          : row.selling_price;
+    case 'shelf':
+      return (row.shelf_location ?? '').trim();
+    case 'status':
+      return statusFacts(row).join(' · ');
+  }
+}
+
+/** The facts the status column carries, strongest first. One list, so the cell and the filter agree. */
+function statusFacts(row: CatalogRow): string[] {
+  const facts: string[] = [];
+  if (row.is_active === false) facts.push(t('catalog.status_inactive'));
+  if (Number(row.on_hand ?? 0) === 0) facts.push(t('catalog.status_out'));
+  if (row.controlled_substance) facts.push(t('catalog.status_controlled'));
+  else if (row.requires_prescription) facts.push(t('catalog.status_prescription'));
+  if (facts.length === 0) facts.push(t('catalog.status_available'));
+  return facts;
+}
+
+interface EditState {
+  rowId: string;
+  column: EditableKey;
+  draft: string;
+  original: string;
+  saving: boolean;
+  error: string | null;
+}
+
+interface PasteChange {
+  rowId: string;
+  rowLabel: string;
+  column: EditableKey;
+  from: string;
+  to: string;
+}
+
+interface CatalogGridProps {
+  rows: CatalogRow[];
+  sort: {
+    column: CatalogSortColumn;
+    direction: 'asc' | 'desc';
+    /** False while a search owns the order: the API ranks hits, and a sort that does nothing is worse than none. */
+    sortable: boolean;
+    onSort: (column: CatalogSortColumn) => void;
+  };
+  canEdit: boolean;
+  branchId: string;
+  currency: string;
+  /** How many rows the catalogue holds in total, for the filter's own sentence about its reach. */
+  totalInCatalogue?: number | null;
+  onOpenRow: (id: string) => void;
+  onSaved: () => void;
+}
+
+export function CatalogGrid({
+  rows,
+  sort,
+  canEdit,
+  branchId,
+  currency,
+  totalInCatalogue,
+  onOpenRow,
+  onSaved,
+}: CatalogGridProps) {
+  const columns: ColumnDef[] = useMemo(
+    () => [
+      {
+        key: 'name',
+        label: t('catalog.col_name'),
+        width: 'w-52',
+        sortKey: 'name',
+        dir: 'auto',
+      },
+      {
+        key: 'ingredient',
+        label: t('catalog.scientific_name'),
+        width: 'w-36',
+        readOnly: t('catalog.grid_identity_note'),
+        dir: 'auto',
+      },
+      {
+        key: 'manufacturer',
+        label: t('catalog.col_manufacturer'),
+        width: 'w-36',
+        sortKey: 'manufacturer',
+        dir: 'auto',
+      },
+      { key: 'barcode', label: t('catalog.barcode'), width: 'w-36', readOnly: t('catalog.grid_identity_note'), dir: 'ltr' },
+      {
+        key: 'on_hand',
+        label: t('catalog.col_stock'),
+        width: 'w-32',
+        sortKey: 'on_hand',
+        readOnly: t('catalog.grid_stock_note'),
+        numeric: true,
+      },
+      {
+        key: 'price',
+        label: `${t('catalog.col_price')}${currency ? ` (${currencySymbol(currency)})` : ''}`,
+        width: 'w-32',
+        sortKey: 'selling_price',
+        numeric: true,
+      },
+      { key: 'shelf', label: t('catalog.shelf'), width: 'w-20', dir: 'ltr' },
+      { key: 'status', label: t('catalog.status'), width: 'w-28', readOnly: t('catalog.grid_status_note') },
+    ],
+    [currency],
+  );
+
+  // ---------------------------------------------------------------------------------------------
+  // Filters. Per column, from the column's own header. They narrow THE LOADED PAGE, and the sentence
+  // above the grid says so with both numbers - a filter that quietly reached only the fifty rows on
+  // screen and read as "the catalogue has none" is the same defect as an empty search that does not
+  // say which empty it is.
+  // ---------------------------------------------------------------------------------------------
+  const [filters, setFilters] = useState<Partial<Record<ColumnKey, string>>>({});
+  const [openFilter, setOpenFilter] = useState<ColumnKey | null>(null);
+  const filterInput = useRef<HTMLInputElement | null>(null);
+
+  const activeFilters = useMemo(
+    () =>
+      (Object.entries(filters) as [ColumnKey, string][]).filter(([, value]) => (value ?? '').trim() !== ''),
+    [filters],
+  );
+
+  const visible = useMemo(() => {
+    if (activeFilters.length === 0) return rows;
+    return rows.filter((row) =>
+      activeFilters.every(([key, value]) => {
+        const haystack = norm(cellText(row, key, currency));
+        const needle = norm(value);
+        if (!needle) return true;
+        if (key === 'status') {
+          // A status filter matches any of the row's own facts, so "نافد" finds an out-of-stock row
+          // that is also prescription-only. Matching the joined sentence would make the chip order
+          // decide the result.
+          return statusFacts(row).some((fact) => norm(fact).includes(needle));
+        }
+        return haystack.includes(needle);
+      }),
+    );
+  }, [rows, activeFilters, currency]);
+
+  useEffect(() => {
+    if (openFilter) filterInput.current?.focus();
+  }, [openFilter]);
+
+  // ---------------------------------------------------------------------------------------------
+  // The cursor. One cell is the grid's tab stop; everything else is reached with the arrows.
+  // ---------------------------------------------------------------------------------------------
+  const [active, setActive] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
+  const gridRef = useRef<HTMLTableElement | null>(null);
+  const [edit, setEdit] = useState<EditState | null>(null);
+  // A COMMIT IS ONE WRITE. Enter commits and unmounts the input, which fires blur; without this the
+  // same cell would be written twice and a price would get two versions for one keystroke.
+  const committed = useRef(false);
+  const [announcement, setAnnouncement] = useState('');
+  const [pendingPaste, setPendingPaste] = useState<{ changes: PasteChange[] } | null>(null);
+  const [pasteBusy, setPasteBusy] = useState(false);
+
+  const clampActive = useCallback(
+    (next: { r: number; c: number }) => {
+      const r = Math.max(0, Math.min(next.r, Math.max(visible.length - 1, 0)));
+      const c = Math.max(0, Math.min(next.c, columns.length - 1));
+      return { r, c };
+    },
+    [visible.length, columns.length],
+  );
+
+  const focusCell = useCallback((r: number, c: number) => {
+    const node = gridRef.current?.querySelector<HTMLElement>(`[data-cell="${r}-${c}"]`);
+    node?.focus();
+  }, []);
+
+  useEffect(() => {
+    setActive((current) => clampActive(current));
+  }, [clampActive]);
+
+  const startEdit = useCallback(
+    (r: number, c: number, seed?: string) => {
+      const row = visible[r];
+      const column = columns[c];
+      if (!row || !column || !isEditable(column.key) || !canEdit) return false;
+      const current = cellText(row, column.key, currency);
+      setEdit({
+        rowId: row.id,
+        column: column.key,
+        draft: seed ?? current,
+        original: current,
+        saving: false,
+        error: null,
+      });
+      return true;
+    },
+    [visible, columns, canEdit, currency],
+  );
+
+  const commit = useCallback(
+    async (state: EditState) => {
+      const row = visible.find((candidate) => candidate.id === state.rowId);
+      if (!row) return;
+      const value = state.draft.trim();
+      if (value === state.original.trim()) {
+        committed.current = false;
+        setEdit(null);
+        return;
+      }
+      if (state.column === 'price') {
+        const parsed = Number(value.replace(/,/g, ''));
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          committed.current = false;
+          setEdit({ ...state, error: t('catalog.grid_price_invalid') });
+          setAnnouncement(t('catalog.grid_price_invalid'));
+          return;
+        }
+        if (Math.round(parsed * 100) !== parsed * 100) {
+          committed.current = false;
+          setEdit({ ...state, error: t('catalog.grid_price_piastres') });
+          setAnnouncement(t('catalog.grid_price_piastres'));
+          return;
+        }
+        if (!row.selling_packaging_id) {
+          const message = t('catalog.grid_no_price_level');
+          committed.current = false;
+          setEdit({ ...state, error: message });
+          setAnnouncement(message);
+          return;
+        }
+      }
+      if (committed.current) return;
+      committed.current = true;
+      setEdit({ ...state, saving: true, error: null });
+      try {
+        if (state.column === 'name') {
+          await apiFetch(`/api/v1/medications/${row.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ trade_name_ar: value }),
+          });
+        } else if (state.column === 'manufacturer') {
+          await apiFetch(`/api/v1/medications/${row.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ manufacturer: value }),
+          });
+        } else if (state.column === 'shelf') {
+          await apiFetch('/api/v1/inventory/settings', {
+            method: 'PATCH',
+            body: JSON.stringify({
+              branch_id: branchId,
+              medication_id: row.id,
+              // An empty cell clears the slot: the API's own contract is absent = no change,
+              // explicit null = clear, and a person who deleted the code meant clear.
+              shelf_location: value === '' ? null : value,
+            }),
+          });
+        } else if (state.column === 'price') {
+          await apiFetch(`/api/v1/catalog/packaging/${row.selling_packaging_id}/prices`, {
+            method: 'POST',
+            body: JSON.stringify({
+              selling_price: value.replace(/,/g, ''),
+              price_source: 'manual',
+              note: t('catalog.grid_price_note'),
+            }),
+          });
+        }
+        setEdit(null);
+        setAnnouncement(t('catalog.grid_saved', { row: rowLabel(row), value }));
+        onSaved();
+      } catch (error) {
+        const message = formatApiErrorMessage(error);
+        committed.current = false;
+        setEdit((current) => (current ? { ...current, saving: false, error: message } : current));
+        setAnnouncement(message);
+      }
+    },
+    [visible, branchId, onSaved],
+  );
+
+  // ---------------------------------------------------------------------------------------------
+  // Paste. A pharmacist already has a sheet; copying a column of prices out of it and pasting them
+  // into the grid is the difference between "looks like Excel" and "works like Excel". Nothing is
+  // written until the person has seen the list of changes: a paste can touch forty prices, and a
+  // money change with no preview is a change nobody agreed to.
+  // ---------------------------------------------------------------------------------------------
+  const buildPaste = useCallback(
+    (text: string): { changes: PasteChange[]; refused: string[] } => {
+      const lines = text.replace(/\r/g, '').split('\n');
+      if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+      const matrix = lines.map((line) => line.split('\t'));
+      const changes: PasteChange[] = [];
+      const refused: string[] = [];
+      matrix.forEach((line, dr) => {
+        line.forEach((raw, dc) => {
+          const row = visible[active.r + dr];
+          const column = columns[active.c + dc];
+          if (!row || !column) return;
+          if (!isEditable(column.key) || !canEdit) {
+            if (!refused.includes(column.label)) refused.push(column.label);
+            return;
+          }
+          const from = cellText(row, column.key, currency);
+          const to = raw.trim();
+          if (to === from) return;
+          changes.push({ rowId: row.id, rowLabel: rowLabel(row), column: column.key, from, to });
+        });
+      });
+      return { changes, refused };
+    },
+    [visible, active, columns, canEdit, currency],
+  );
+
+  const onPaste = useCallback(
+    (event: React.ClipboardEvent) => {
+      if (edit) return;
+      const text = event.clipboardData.getData('text/plain');
+      if (!text) return;
+      const single = !text.includes('\t') && !text.trim().includes('\n');
+      event.preventDefault();
+      if (single) {
+        startEdit(active.r, active.c, text.trim());
+        return;
+      }
+      const { changes, refused } = buildPaste(text);
+      if (refused.length > 0) {
+        const message = t('catalog.grid_paste_refused', { columns: refused.join('، ') });
+        setAnnouncement(message);
+        return;
+      }
+      if (changes.length === 0) {
+        setAnnouncement(t('catalog.grid_paste_noop'));
+        return;
+      }
+      setPendingPaste({ changes });
+    },
+    [edit, active, startEdit, buildPaste],
+  );
+
+  const applyPaste = useCallback(async () => {
+    if (!pendingPaste) return;
+    setPasteBusy(true);
+    let saved = 0;
+    const failures: string[] = [];
+    for (const change of pendingPaste.changes) {
+      const row = visible.find((candidate) => candidate.id === change.rowId);
+      if (!row) continue;
+      try {
+        if (change.column === 'name') {
+          await apiFetch(`/api/v1/medications/${row.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ trade_name_ar: change.to }),
+          });
+        } else if (change.column === 'manufacturer') {
+          await apiFetch(`/api/v1/medications/${row.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ manufacturer: change.to }),
+          });
+        } else if (change.column === 'shelf') {
+          await apiFetch('/api/v1/inventory/settings', {
+            method: 'PATCH',
+            body: JSON.stringify({
+              branch_id: branchId,
+              medication_id: row.id,
+              shelf_location: change.to === '' ? null : change.to,
+            }),
+          });
+        } else if (change.column === 'price') {
+          if (!row.selling_packaging_id) throw new Error(t('catalog.grid_no_price_level'));
+          await apiFetch(`/api/v1/catalog/packaging/${row.selling_packaging_id}/prices`, {
+            method: 'POST',
+            body: JSON.stringify({
+              selling_price: change.to.replace(/,/g, ''),
+              price_source: 'manual',
+              note: t('catalog.grid_price_note'),
+            }),
+          });
+        }
+        saved += 1;
+      } catch (error) {
+        failures.push(`${change.rowLabel}: ${formatApiErrorMessage(error)}`);
+      }
+    }
+    setPasteBusy(false);
+    setPendingPaste(null);
+    setAnnouncement(
+      failures.length === 0
+        ? t('catalog.grid_paste_done', { n: String(saved) })
+        : t('catalog.grid_paste_partial', {
+            n: String(saved),
+            failed: String(failures.length),
+            reason: failures[0] ?? '',
+          }),
+    );
+    onSaved();
+  }, [pendingPaste, visible, branchId, onSaved]);
+
+  // ---------------------------------------------------------------------------------------------
+  // Keys. The grid is one control: arrows move, Enter edits or opens, Escape cancels, Home/End go to
+  // the row's ends, Ctrl+Home/End go to the corners, and a printable character starts an edit.
+  // ---------------------------------------------------------------------------------------------
+  const onKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLTableElement>) => {
+      const target = event.target as HTMLElement;
+      const inEditor = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT';
+      if (inEditor) return;
+      const rtl = (document.documentElement.getAttribute('dir') ?? 'rtl') === 'rtl';
+      const step = (delta: number) => (rtl ? -delta : delta);
+      switch (event.key) {
+        case 'ArrowDown':
+          event.preventDefault();
+          setActive((a) => {
+            const next = clampActive({ r: a.r + 1, c: a.c });
+            focusCell(next.r, next.c);
+            return next;
+          });
+          return;
+        case 'ArrowUp':
+          event.preventDefault();
+          setActive((a) => {
+            const next = clampActive({ r: a.r - 1, c: a.c });
+            focusCell(next.r, next.c);
+            return next;
+          });
+          return;
+        case 'ArrowLeft':
+          event.preventDefault();
+          setActive((a) => {
+            const next = clampActive({ r: a.r, c: a.c + step(-1) });
+            focusCell(next.r, next.c);
+            return next;
+          });
+          return;
+        case 'ArrowRight':
+          event.preventDefault();
+          setActive((a) => {
+            const next = clampActive({ r: a.r, c: a.c + step(1) });
+            focusCell(next.r, next.c);
+            return next;
+          });
+          return;
+        case 'Home':
+          event.preventDefault();
+          setActive((a) => {
+            const next = clampActive({ r: event.ctrlKey || event.metaKey ? 0 : a.r, c: 0 });
+            focusCell(next.r, next.c);
+            return next;
+          });
+          return;
+        case 'End':
+          event.preventDefault();
+          setActive((a) => {
+            const next = clampActive({
+              r: event.ctrlKey || event.metaKey ? visible.length - 1 : a.r,
+              c: columns.length - 1,
+            });
+            focusCell(next.r, next.c);
+            return next;
+          });
+          return;
+        case 'Enter':
+        case 'F2': {
+          event.preventDefault();
+          const row = visible[active.r];
+          const column = columns[active.c];
+          if (!row || !column) return;
+          if (isEditable(column.key) && canEdit) {
+            startEdit(active.r, active.c);
+          } else {
+            // THE READ-ONLY CELL IS NOT A DEAD END. Its value comes from somewhere this grid does not
+            // own - a batch sum, a packaging price, an ingredient link - so Enter takes the person to
+            // the surface that owns it, at that field, instead of refusing.
+            onOpenRow(row.id);
+          }
+          return;
+        }
+        case 'Escape':
+          setEdit(null);
+          return;
+        default:
+          break;
+      }
+      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (startEdit(active.r, active.c, event.key)) event.preventDefault();
+      }
+    },
+    [active, visible, columns, canEdit, startEdit, clampActive, focusCell, onOpenRow],
+  );
+
+  const gridWidth = 'min-w-5xl';
+  const { ref: scrollRef, edges } = useOverflowEdges<HTMLDivElement>();
+
+  return (
+    <div className="space-y-2">
+      {activeFilters.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted" data-catalog-filter-note="">
+          {/* THE FILTER SAYS HOW FAR IT REACHED. It narrows the rows that are loaded, and both numbers
+              are printed because "no rows" from a page filter and "no rows" from the catalogue are
+              different facts about the pharmacist's own data. */}
+          <span>
+            {t('catalog.grid_filter_note', {
+              shown: String(visible.length),
+              loaded: String(rows.length),
+              total: String(totalInCatalogue ?? rows.length),
+            })}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-11 lg:h-8"
+            onClick={() => {
+              setFilters({});
+              setOpenFilter(null);
+              setAnnouncement(t('catalog.grid_filter_cleared'));
+            }}
+          >
+            {t('catalog.grid_filter_clear')}
+          </Button>
+        </div>
+      )}
+
+      {pendingPaste && (
+        <div className="rounded-md border border-border bg-panel p-3" data-catalog-paste-preview="">
+          <p className="text-sm font-semibold text-ink">
+            {t('catalog.grid_paste_preview', { n: String(pendingPaste.changes.length) })}
+          </p>
+          <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-ink-muted">
+            {pendingPaste.changes.slice(0, 12).map((change) => (
+              <li key={`${change.rowId}-${change.column}`} className="tabular-nums">
+                {change.rowLabel} — {t('catalog.grid_paste_change', { from: change.from || '—', to: change.to || '—' })}
+              </li>
+            ))}
+            {pendingPaste.changes.length > 12 && (
+              <li>{t('catalog.grid_paste_more', { n: String(pendingPaste.changes.length - 12) })}</li>
+            )}
+          </ul>
+          <div className="mt-2 flex gap-2">
+            <Button type="button" size="sm" className="h-11 lg:h-8" disabled={pasteBusy} onClick={() => void applyPaste()}>
+              {pasteBusy ? t('catalog.grid_paste_applying') : t('catalog.grid_paste_apply')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-11 lg:h-8"
+              disabled={pasteBusy}
+              onClick={() => {
+                setPendingPaste(null);
+                setAnnouncement(t('catalog.grid_paste_cancelled'));
+              }}
+            >
+              {t('users.cancel')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* THE ONE LIVE REGION. A cell edit saves without a toast - a toast per cell is noise on a sheet
+          somebody is typing into - so the result is announced here, once, in words. */}
+      <p className="sr-only" role="status" aria-live="polite" data-catalog-live="">
+        {announcement}
+      </p>
+
+      {/* THE EDGE THAT HAS MORE COLUMNS SAYS SO. The frozen name column is the start edge, so only the end
+          can ever be the one with content beyond it - and the fade is drawn in the card's own colour, not
+          the page's, because a fade in another surface's colour is a stripe that reads as a defect. */}
+      <div
+        ref={scrollRef}
+        className="relative overflow-auto rounded-md border border-border"
+        data-hscroll="intended"
+        data-catalog-scroller=""
+      >
+        <table
+          ref={gridRef}
+          role="grid"
+          aria-label={t('catalog.title')}
+          aria-rowcount={visible.length + 1}
+          aria-colcount={columns.length}
+          className={`${gridWidth} w-full table-fixed border-collapse text-sm`}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+        >
+          <colgroup>
+            {columns.map((column) => (
+              <col key={column.key} className={column.width} />
+            ))}
+          </colgroup>
+          <thead>
+            <tr className="h-11 lg:h-12">
+              {columns.map((column, c) => {
+                const sorted = column.sortKey && sort.column === column.sortKey;
+                const filterValue = filters[column.key] ?? '';
+                return (
+                  <th
+                    key={column.key}
+                    scope="col"
+                    aria-sort={
+                      sorted ? (sort.direction === 'asc' ? 'ascending' : 'descending') : column.sortKey ? 'none' : undefined
+                    }
+                    className={[
+                      'sticky top-0 z-20 border-b border-border bg-surface p-0 text-start align-middle',
+                      c === 0 ? 'start-0 z-30 border-e' : '',
+                      column.numeric ? 'text-end' : '',
+                    ].join(' ')}
+                  >
+                    <div className={['flex items-center gap-1', column.numeric ? 'justify-end' : ''].join(' ')}>
+                      {column.sortKey ? (
+                        <button
+                          type="button"
+                          className="flex h-11 min-w-0 flex-1 items-center gap-1 px-2 text-start text-xs font-semibold text-ink hover:bg-primary-50 disabled:cursor-not-allowed disabled:text-ink-faint lg:h-12"
+                          aria-label={t('catalog.grid_sort_by', { column: column.label })}
+                          disabled={!sort.sortable}
+                          onClick={() => sort.onSort(column.sortKey as CatalogSortColumn)}
+                        >
+                          <span className="min-w-0 leading-tight">{column.label}</span>
+                          <Icon
+                            name={sorted ? (sort.direction === 'asc' ? 'chevron_up' : 'chevron_down') : 'chevron_sort'}
+                            size={12}
+                            className={sorted ? 'text-primary-600' : 'text-ink-faint'}
+                          />
+                        </button>
+                      ) : (
+                        <span className="min-w-0 flex-1 px-2 text-xs font-semibold leading-tight text-ink">
+                          {column.label}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        className={[
+                          'flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-50 lg:h-12 lg:w-8',
+                          filterValue ? 'text-primary-600' : '',
+                        ].join(' ')}
+                        aria-label={t('catalog.grid_filter_column', { column: column.label })}
+                        aria-expanded={openFilter === column.key}
+                        aria-controls={`catalog-filter-${column.key}`}
+                        onClick={() => setOpenFilter((current) => (current === column.key ? null : column.key))}
+                      >
+                        <Icon name="filter" size={12} />
+                      </button>
+                    </div>
+                  </th>
+                );
+              })}
+            </tr>
+            {openFilter && (
+              <tr className="h-11 lg:h-8" data-catalog-filter-row="">
+                {columns.map((column, c) => (
+                  <th
+                    key={column.key}
+                    className={['sticky top-11 z-20 border-b border-border bg-surface p-1 lg:top-12', c === 0 ? 'start-0 z-30 border-e' : ''].join(' ')}
+                  >
+                    {openFilter === column.key ? (
+                      <Input
+                        id={`catalog-filter-${column.key}`}
+                        ref={filterInput}
+                        value={filters[column.key] ?? ''}
+                        aria-label={t('catalog.grid_filter_column', { column: column.label })}
+                        placeholder={t('catalog.grid_filter_placeholder')}
+                        className="h-11 px-2 text-xs lg:h-7"
+                        onChange={(event) =>
+                          setFilters((current) => ({ ...current, [column.key]: event.target.value }))
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') {
+                            setFilters((current) => ({ ...current, [column.key]: '' }));
+                            setOpenFilter(null);
+                          }
+                          if (event.key === 'Enter') setOpenFilter(null);
+                        }}
+                      />
+                    ) : null}
+                  </th>
+                ))}
+              </tr>
+            )}
+          </thead>
+          <tbody>
+            {visible.map((row, r) => {
+              const editingHere = edit && edit.rowId === row.id ? edit : null;
+              return (
+                <tr key={row.id} className="group h-11 border-b border-border last:border-b-0 hover:bg-primary-50 lg:h-8">
+                  {columns.map((column, c) => {
+                    const isActive = active.r === r && active.c === c;
+                    const editing = editingHere && editingHere.column === column.key;
+                    const common = [
+                      'border-e border-border p-0 align-middle',
+                      c === 0 ? 'sticky start-0 z-10 bg-surface group-hover:bg-primary-50' : '',
+                      column.numeric ? 'text-end tabular-nums' : '',
+                      isActive ? 'outline outline-2 -outline-offset-2 outline-primary-500' : '',
+                    ].join(' ');
+                    return (
+                      <td
+                        key={column.key}
+                        role="gridcell"
+                        data-cell={`${r}-${c}`}
+                        data-catalog-cell={`${column.key}`}
+                        aria-readonly={isEditable(column.key) ? undefined : true}
+                        aria-colindex={c + 1}
+                        // A GRID CELL IS NAMED BY ITS COLUMN AND ITS VALUE. Without this a screen reader
+                        // moving cell to cell reads a bare number with no heading attached - the column
+                        // header is visual, and `scope="col"` association is not announced by every
+                        // reader in grid mode. It also keeps two cells from carrying one name.
+                        aria-label={`${column.label}: ${cellText(row, column.key, currency) || t('catalog.grid_blank')}`}
+                        tabIndex={isActive ? 0 : -1}
+                        className={common}
+                        onFocus={() => setActive({ r, c })}
+                        onDoubleClick={() => {
+                          if (isEditable(column.key) && canEdit) startEdit(r, c);
+                          else onOpenRow(row.id);
+                        }}
+                      >
+                        {editing && edit ? (
+                          <div className="p-0.5">
+                            <input
+                              autoFocus
+                              value={edit.draft}
+                              dir={column.key === 'price' || column.key === 'shelf' ? 'ltr' : 'auto'}
+                              inputMode={column.key === 'price' ? 'decimal' : undefined}
+                              aria-label={`${column.label} — ${rowLabel(row)}`}
+                              aria-invalid={edit.error ? true : undefined}
+                              disabled={edit.saving}
+                              className={[
+                                'h-10 w-full min-w-0 rounded-sm border bg-panel px-1.5 text-sm lg:h-7',
+                                edit.error ? 'border-danger text-ink' : 'border-border-control text-ink',
+                                column.numeric ? 'text-end tabular-nums' : '',
+                              ].join(' ')}
+                              onChange={(event) => setEdit({ ...edit, draft: event.target.value, error: null })}
+                              onBlur={() => {
+                                if (!edit.saving && !committed.current) void commit(edit);
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  void commit(edit);
+                                } else if (event.key === 'Escape') {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  committed.current = false;
+                                  setEdit(null);
+                                  focusCell(r, c);
+                                } else if (event.key === 'Tab') {
+                                  event.preventDefault();
+                                  committed.current = false;
+                                  void commit(edit);
+                                  const next = clampActive({ r, c: c + (event.shiftKey ? -1 : 1) });
+                                  setActive(next);
+                                  focusCell(next.r, next.c);
+                                }
+                              }}
+                            />
+                            {edit.error && (
+                              <span className="mt-0.5 block text-xs leading-tight text-danger">{edit.error}</span>
+                            )}
+                          </div>
+                        ) : (
+                          <CellBody row={row} column={column} currency={currency} onOpenRow={onOpenRow} />
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+            {visible.length === 0 && (
+              <tr className="h-11 lg:h-8">
+                <td colSpan={columns.length} className="p-3 text-sm text-ink-muted">
+                  <span className="me-2">{t('catalog.grid_filter_empty')}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-11 lg:h-8"
+                    onClick={() => {
+                      setFilters({});
+                      setOpenFilter(null);
+                    }}
+                  >
+                    {t('catalog.grid_filter_clear')}
+                  </Button>
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+        <OverflowFades edges={{ ...edges, start: false }} from="var(--panel)" />
+      </div>
+      <p className="text-xs text-ink-muted" data-catalog-grid-hint="">
+        {t('catalog.grid_hint')}
+      </p>
+    </div>
+  );
+}
+
+function CellBody({
+  row,
+  column,
+  currency,
+  onOpenRow,
+}: {
+  row: CatalogRow;
+  column: ColumnDef;
+  currency: string;
+  onOpenRow: (id: string) => void;
+}) {
+  if (column.key === 'name') {
+    return (
+      <div className="flex min-w-0 items-start gap-1 px-2 py-0.5">
+        <div className="min-w-0 flex-1">
+          {/* NO CLAMPED DRUG NAME, the rule this screen has carried since its first round: a name that
+              does not fit wraps, and the row grows. A grid that cut names to keep every row one line
+              would be the one thing a spreadsheet is worse at than a table, and a pharmacist cannot
+              tell which form is out when the form is the part that was cut. */}
+          <span dir="auto" className="block break-words font-semibold leading-normal text-ink">
+            {row.trade_name_ar?.trim() ? row.trade_name_ar : t('catalog.arabic_without')}
+            {/* WHERE THE ROW CAME FROM RIDES ON THE NAME'S OWN LAST LINE, not on a line of its own:
+                a second line per row is a third of the rows on a dense sheet, and the provenance is a
+                footnote to the name rather than a fact of its own. */}
+            {row.provenance && (
+              <span className="ms-1.5 whitespace-nowrap text-xs font-normal text-ink-muted">
+                {t(`catalog.provenance_${row.provenance}`)}
+              </span>
+            )}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-100 hover:text-primary-700 lg:h-7 lg:w-7"
+          aria-label={t('catalog.grid_open_row', { row: rowLabel(row) })}
+          onClick={() => onOpenRow(row.id)}
+        >
+          <Icon name="chevron_down" size={12} className="rtl:-scale-x-100 -rotate-90" />
+        </button>
+      </div>
+    );
+  }
+  if (column.key === 'on_hand') {
+    const count = Number(row.on_hand ?? 0);
+    return (
+      <div className="px-2 py-0.5">
+        {count === 0 ? (
+          // Out of stock differs by SHAPE, not only by colour: the zero is the one number on this
+          // screen a pharmacist must see without reading it, and the badge is what survives a
+          // colour-vision difference.
+          <Badge tone="danger" className="px-1.5 tabular-nums">
+            {row.on_hand ?? '0'}
+          </Badge>
+        ) : (
+          <span className="block truncate text-ink-muted">{row.on_hand ?? '—'}</span>
+        )}
+      </div>
+    );
+  }
+  if (column.key === 'price') {
+    return (
+      <div className="px-2 py-0.5">
+        <span className="block truncate">
+          {row.selling_price == null ? (
+            <span className="text-ink-muted">{t('catalog.unpriced')}</span>
+          ) : currency ? (
+            formatAmount(row.selling_price)
+          ) : (
+            row.selling_price
+          )}
+        </span>
+      </div>
+    );
+  }
+  if (column.key === 'shelf') {
+    return (
+      <div className="px-2 py-0.5">
+        <span dir="ltr" className="block truncate font-mono text-xs text-ink">
+          {row.shelf_location?.trim() ? row.shelf_location : <span className="text-ink-muted">{t('catalog.grid_shelf_unset')}</span>}
+        </span>
+      </div>
+    );
+  }
+  if (column.key === 'status') {
+    return (
+      <div className="flex flex-wrap items-center gap-1 px-2 py-0.5">
+        {statusFacts(row).map((fact) => (
+          <Badge
+            key={fact}
+            tone={
+              fact === t('catalog.status_out') || fact === t('catalog.status_inactive')
+                ? 'danger'
+                : fact === t('catalog.status_prescription')
+                  ? 'warning'
+                  : 'neutral'
+            }
+          >
+            {fact}
+          </Badge>
+        ))}
+      </div>
+    );
+  }
+  // A PLAIN VALUE CELL: ingredient, manufacturer or barcode, each read from its OWN field. A fallback
+  // chain here once printed the barcode under the manufacturer's heading, and a cell that shows another
+  // column's value is worse than an empty one: it is a wrong fact wearing the right label.
+  const value =
+    column.key === 'ingredient'
+      ? row.scientific_name
+      : column.key === 'manufacturer'
+        ? row.manufacturer
+        : row.primary_barcode;
+  return (
+    <div className="px-2 py-0.5">
+      <span
+        dir={column.dir ?? 'auto'}
+        className={[
+          'block break-words leading-normal',
+          column.key === 'barcode' ? 'font-mono text-xs text-ink-muted' : 'text-ink',
+        ].join(' ')}
+      >
+        {value?.trim() || <span className="text-ink-muted">{t('catalog.grid_blank')}</span>}
+      </span>
+    </div>
+  );
+}

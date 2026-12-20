@@ -1377,6 +1377,119 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       return json({ success: true, data: { items, total } });
     }
   }
+  // ------------------------------- the catalogue sheet (20 Dec 2026) -------------------------------
+  // THE OWNER ASKED FOR THE CATALOGUE AS A SHEET. This fixture is the sheet's own data, not the POS's
+  // five products: a grid needs rows enough to fill a screen, a shelf slot to fill its shelf column, the
+  // packaging level its price cell writes against, and the awkward rows (no Arabic name, no price, no
+  // ingredient, an inactive product, a name long enough to wrap) that a dense grid is judged on.
+  //
+  // THE WRITES ARE REMEMBERED. A save that answers success and then re-fetches the original row would
+  // photograph a cell reverting, which reads as a failed save; so the PATCH/POST handlers keep their
+  // value and the GET applies it. That makes the saved state a frame of the real round trip.
+  if (params.get('page') === 'catalog') {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const store = window as unknown as { __catalogPatched?: Map<string, string> };
+    const patched: Map<string, string> = store.__catalogPatched ?? (store.__catalogPatched = new Map());
+    const medPatch = /^\/api\/v1\/medications\/([^/]+)$/.exec(path);
+    const pricePost = /^\/api\/v1\/catalog\/packaging\/([^/]+)\/prices$/.exec(path);
+    if (method === 'PATCH' && medPatch) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, string>;
+      if (params.get('open') === 'grid-edit-refused') {
+        return json(
+          { success: false, error: { code: 'E-CAT-002', message: 'الاسم العربي مستخدم لصنف آخر.' } },
+          422,
+        );
+      }
+      for (const [field, value] of Object.entries(body)) patched.set(`${medPatch[1]}:${field}`, value);
+      return json({ success: true, data: { id: medPatch[1] } });
+    }
+    if (method === 'POST' && pricePost) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, string>;
+      if (params.get('open') === 'grid-edit-refused') {
+        return json(
+          { success: false, error: { code: 'E-VAL-001', message: 'السعر ليس عدداً صحيحاً من القروش.' } },
+          422,
+        );
+      }
+      patched.set(`pkg:${pricePost[1]}:selling_price`, String(body.selling_price ?? ''));
+      return json({ success: true, data: { id: 'v1', version_no: 2, selling_price: body.selling_price } });
+    }
+    if (method === 'PATCH' && path === '/api/v1/inventory/settings') {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, string | null>;
+      patched.set(`${String(body.medication_id)}:shelf_location`, String(body.shelf_location ?? ''));
+      return json({ success: true, data: { ok: true } });
+    }
+    if (path === '/api/v1/medications' && method === 'GET') {
+      const state = params.get('query') ?? '';
+      const rows = [
+        { id: 'm1', trade_name: 'Amoxicillin 500 mg 20 caps', trade_name_ar: 'أموكسيسيلين 500 مجم', scientific_name: 'Amoxicillin', manufacturer: 'مصر للمستحضرات الطبية', primary_barcode: '6221034100112', on_hand: '12', selling_price: '35.00', selling_packaging_id: 'pk1', shelf_location: 'A3', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
+        { id: 'm2', trade_name: 'Augmentin 1 g 14 tabs', trade_name_ar: 'أوجمنتين 1 جم', scientific_name: 'Amoxicillin + Clavulanic acid', manufacturer: 'جلاكسو سميث كلاين', primary_barcode: '6221034100228', on_hand: '5', selling_price: '98.50', selling_packaging_id: 'pk2', shelf_location: 'B7', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
+        { id: 'm4', trade_name: 'Ventolin inhaler 100 mcg', trade_name_ar: 'فنتولين بخاخ 100 ميكروجرام للاستنشاق عن طريق الفم مع غطاء واقٍ للاستخدام اليومي', scientific_name: 'Salbutamol', manufacturer: 'جلاكسو سميث كلاين', primary_barcode: '6221034100441', on_hand: '9', selling_price: '184.00', selling_packaging_id: 'pk4', shelf_location: 'C12', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
+        { id: 'm3', trade_name: 'Paracetamol 500 mg 20 tabs', trade_name_ar: 'باراسيتامول 500 مجم', scientific_name: 'Paracetamol', manufacturer: 'الإسكندرية للصناعات الدوائية', primary_barcode: '6221034100334', on_hand: '0', selling_price: '12.75', selling_packaging_id: 'pk3', shelf_location: 'A1', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
+        { id: 'm5', trade_name: 'Congestal 20 caps', trade_name_ar: 'كونجستال', scientific_name: 'Paracetamol + Pseudoephedrine', manufacturer: 'سيجما للصناعات الدوائية', primary_barcode: '6221034100556', on_hand: '7', selling_price: '24.00', selling_packaging_id: 'pk5', shelf_location: 'A2', provenance: 'manual', requires_prescription: false, controlled_substance: false, is_active: true },
+        { id: 'm6', trade_name: 'Tramal 50 mg 20 caps', trade_name_ar: 'ترامادول 50 مجم', scientific_name: 'Tramadol', manufacturer: 'أكتوبر فارما', primary_barcode: '6221034100663', on_hand: '3', selling_price: '45.50', selling_packaging_id: 'pk6', shelf_location: 'D4', provenance: 'manual', requires_prescription: true, controlled_substance: true, is_active: true },
+        { id: 'm7', trade_name: 'Vidrop 5000 IU 30 caps', trade_name_ar: 'فيتامين د 5000 وحدة', scientific_name: 'Cholecalciferol', manufacturer: 'إيفا فارما', primary_barcode: '6221034100770', on_hand: '18', selling_price: '62.00', selling_packaging_id: 'pk7', shelf_location: 'E1', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
+        { id: 'm8', trade_name: 'Glucophage 850 mg 30 tabs', trade_name_ar: 'ميتفورمين 850 مجم', scientific_name: 'Metformin', manufacturer: 'مينا فارم للأدوية', primary_barcode: '6221034100887', on_hand: '26', selling_price: '18.25', selling_packaging_id: 'pk8', shelf_location: 'B2', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
+        { id: 'm9', trade_name: 'Lantus SoloStar 100 IU/mL', trade_name_ar: 'إنسولين لانتوس', scientific_name: 'Insulin glargine', manufacturer: 'سانوفي', primary_barcode: '6221034100994', on_hand: '2', selling_price: '185.00', selling_packaging_id: 'pk9', shelf_location: 'F3', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
+        { id: 'm10', trade_name: 'Zantac 150 mg 20 tabs', trade_name_ar: 'زنتاك 150 مجم', scientific_name: 'Ranitidine', manufacturer: 'جلاكسو سميث كلاين', primary_barcode: '6221034101100', on_hand: '0', selling_price: '30.00', selling_packaging_id: 'pk10', shelf_location: 'A4', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
+        { id: 'm11', trade_name: 'Ketofan 50 mg 20 tabs', trade_name_ar: 'كيتوفان 50 مجم', scientific_name: 'Ketoprofen', manufacturer: 'أمون للصناعات الدوائية', primary_barcode: '6221034101216', on_hand: '40', selling_price: '21.50', selling_packaging_id: 'pk11', shelf_location: 'C1', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
+        { id: 'm12', trade_name: 'Augmentin 642 mg 14 tabs', trade_name_ar: 'أوجمنتين 642 مجم', scientific_name: 'Amoxicillin + Clavulanic acid', manufacturer: 'جلاكسو سميث كلاين', primary_barcode: '6221034101322', on_hand: '14', selling_price: '87.00', selling_packaging_id: 'pk12', shelf_location: 'B8', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
+        { id: 'm13', trade_name: 'Panadol Extra 24 tabs', trade_name_ar: null, scientific_name: 'Paracetamol + Caffeine', manufacturer: 'جلاكسو سميث كلاين', primary_barcode: '6221034101439', on_hand: '9', selling_price: '33.00', selling_packaging_id: 'pk13', shelf_location: 'A5', provenance: 'manual', requires_prescription: false, controlled_substance: false, is_active: true },
+        { id: 'm14', trade_name: 'Revo 20 mg 10 tabs', trade_name_ar: 'ريفو 20 مجم', scientific_name: 'Tenoxicam', manufacturer: 'أكتوبر فارما', primary_barcode: '6221034101545', on_hand: '0', selling_price: '27.50', selling_packaging_id: 'pk14', shelf_location: 'D2', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
+        { id: 'm15', trade_name: 'Salbutamol syrup 120 mL', trade_name_ar: 'سالبوتامول شراب 120 مل', scientific_name: 'Salbutamol', manufacturer: 'الإسكندرية للصناعات الدوائية', primary_barcode: '6221034101651', on_hand: '11', selling_price: '19.75', selling_packaging_id: 'pk15', shelf_location: 'C2', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
+        { id: 'm16', trade_name: 'Omez 20 mg 14 caps', trade_name_ar: 'أوميبرازول 20 مجم', scientific_name: 'Omeprazole', manufacturer: 'إيفا فارما', primary_barcode: '6221034101768', on_hand: '6', selling_price: '41.00', selling_packaging_id: 'pk16', shelf_location: 'E2', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
+        { id: 'm17', trade_name: 'Sterile water for injection 10 mL', trade_name_ar: 'ماء معقم للحقن 10 مل', scientific_name: null, manufacturer: 'النصر للكيماويات', primary_barcode: '6221034101874', on_hand: '60', selling_price: null, selling_packaging_id: null, shelf_location: 'G1', provenance: 'manual', requires_prescription: false, controlled_substance: false, is_active: true },
+        { id: 'm18', trade_name: 'Voltaren Emulgel 100 g', trade_name_ar: 'فولتارين جل 100 جم', scientific_name: 'Diclofenac sodium', manufacturer: 'نوفارتس', primary_barcode: '6221034101980', on_hand: '22', selling_price: '52.25', selling_packaging_id: 'pk18', shelf_location: '', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
+        { id: 'm19', trade_name: 'Old Ampicillin 250 mg', trade_name_ar: 'أمبيسيلين 250 مجم (موقوف)', scientific_name: 'Ampicillin', manufacturer: 'مصر للمستحضرات الطبية', primary_barcode: '6221034102096', on_hand: '4', selling_price: '16.00', selling_packaging_id: 'pk19', shelf_location: 'H1', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: false },
+      ].map((row) => {
+        const arabic = patched.get(`${row.id}:trade_name_ar`);
+        const maker = patched.get(`${row.id}:manufacturer`);
+        const shelf = patched.get(`${row.id}:shelf_location`);
+        const price = row.selling_packaging_id
+          ? patched.get(`pkg:${row.selling_packaging_id}:selling_price`)
+          : undefined;
+        return {
+          ...row,
+          trade_name_ar: arabic ?? row.trade_name_ar,
+          manufacturer: maker ?? row.manufacturer,
+          shelf_location: shelf ?? row.shelf_location,
+          selling_price: price ?? row.selling_price,
+        };
+      });
+      // THE SEARCH STATES ANSWER THE PAGE'S OWN SEARCH, not a filtered copy of the sheet: the page
+      // sends `search=` and the API ranks the hits, so a fixture that ignored it would photograph the
+      // whole catalogue under the search state's name.
+      const term = new URLSearchParams(url.split('?')[1] ?? '').get('search') ?? '';
+      if (state === 'error') {
+        return json({ success: false, error: { code: 'E-SYS-001', message: 'boom' } }, 500);
+      }
+      let data = rows;
+      if (term) {
+        const needle = term.trim();
+        data =
+          needle === 'zzzz'
+            ? []
+            : rows.filter((row) => `${row.trade_name_ar ?? ''} ${row.trade_name}`.includes(needle));
+      }
+      return json({
+        success: true,
+        data,
+        meta: {
+          page: 1,
+          total: state === 'many' ? 28797 : rows.length,
+          per_page: 50,
+          arabic: {
+            with_name: rows.filter((row) => (row.trade_name_ar ?? '').trim() !== '').length,
+            without_name: rows.filter((row) => (row.trade_name_ar ?? '').trim() === '').length,
+          },
+          sort: 'name',
+          direction: 'asc',
+          sort_applied: !term,
+        },
+      });
+    }
+  }
+
   // THE MISMATCH STATE. A customer says «حقنة تيتانوس» and the catalogue has «تيتانوس توكسويد»: close
   // enough for a person, not for a string comparison. These two branches exist only under ?open=link so
   // no other state's search or write is answered differently.
@@ -3934,6 +4047,102 @@ if (params.get('open') === 'palette') {
       }, 300);
     }
   }, 1200);
+}
+
+// ------------------------------- the catalogue sheet's own states -------------------------------
+// The sheet's states are DRIVEN, not declared: a filter row that is open, a cell in edit, a paste
+// preview and a scroller parked at its end are all things a person does, and a state that could not
+// reach them would photograph the resting sheet under another state's name. Each driver waits on the
+// observable it needs (the input, the preview, the live region's text) rather than on a timeout, and a
+// driver that cannot reach its state paints a red bar so the frame cannot pass as the state it is not.
+{
+  const SHEET_OPEN = params.get('open') ?? '';
+  const SHEET_STATES = ['grid-filter', 'grid-edit', 'grid-edit-refused', 'grid-saved', 'grid-paste', 'grid-scroll'];
+  if (SHEET_STATES.includes(SHEET_OPEN)) {
+    const fail = (why: string) => {
+      const note = document.createElement('div');
+      note.id = 'harness-state-error';
+      note.setAttribute('data-harness-state', SHEET_OPEN);
+      note.textContent = `?open=${SHEET_OPEN}: ${why}`;
+      note.style.cssText =
+        'position:fixed;inset:auto 0 0 0;z-index:2147483647;background:#b91c1c;color:#fff;padding:10px;font:14px system-ui';
+      document.body.appendChild(note);
+    };
+    const waitFor = async <T extends Element,>(selector: string, timeout = 8000): Promise<T | null> => {
+      const started = Date.now();
+      while (Date.now() - started < timeout) {
+        const found = document.querySelector<T>(selector);
+        if (found) return found;
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      }
+      return null;
+    };
+    const typeInto = (input: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const press = (target: Element, key: string) => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    };
+    void (async () => {
+      const table = await waitFor<HTMLTableElement>('[role="grid"]');
+      if (!table) return fail('the sheet never rendered');
+      if (SHEET_OPEN === 'grid-filter') {
+        const button = document.querySelector<HTMLButtonElement>('[aria-label="تصفية عمود الشركة"]');
+        if (!button) return fail('the maker column has no filter control');
+        button.click();
+        const input = await waitFor<HTMLInputElement>('#catalog-filter-manufacturer');
+        if (!input) return fail('the filter input did not open under the header');
+        typeInto(input, 'جلاكسو');
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        return;
+      }
+      if (SHEET_OPEN === 'grid-scroll') {
+        const scroller = document.querySelector<HTMLElement>('[data-catalog-scroller]');
+        if (!scroller) return fail('the sheet has no scroller');
+        scroller.scrollLeft = scroller.scrollWidth * (document.documentElement.dir === 'rtl' ? -1 : 1);
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        return;
+      }
+      const priceCell = document.querySelector<HTMLElement>('[data-cell="0-5"]');
+      if (!priceCell) return fail('the first row has no price cell');
+      if (SHEET_OPEN === 'grid-paste') {
+        priceCell.focus();
+        const data = new DataTransfer();
+        data.setData('text/plain', '41.00\tD5\n42.50\tD6\n43.00\tD7');
+        const event = new Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'clipboardData', { value: data });
+        table.dispatchEvent(event);
+        const preview = await waitFor('[data-catalog-paste-preview]');
+        if (!preview) return fail('the paste produced no preview');
+        return;
+      }
+      priceCell.focus();
+      press(priceCell, 'Enter');
+      const input = await waitFor<HTMLInputElement>('[data-cell="0-5"] input');
+      if (!input) return fail('Enter did not open an editor in the price cell');
+      typeInto(input, '40.00');
+      if (SHEET_OPEN === 'grid-edit') return;
+      press(input, 'Enter');
+      if (SHEET_OPEN === 'grid-edit-refused') {
+        const started = Date.now();
+        while (Date.now() - started < 6000) {
+          const text = document.querySelector('[data-catalog-live]')?.textContent ?? '';
+          if (text.trim()) return;
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+        return fail('the refusal was never announced');
+      }
+      const started = Date.now();
+      while (Date.now() - started < 8000) {
+        const text = document.querySelector('[data-catalog-live]')?.textContent ?? '';
+        if (text.includes('تم حفظ')) return;
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      }
+      fail('the saved value was never announced');
+    })();
+  }
 }
 
 // ?open=import opens the catalogue's import dialog. The catalogue shoot lane captured a real dialog with a

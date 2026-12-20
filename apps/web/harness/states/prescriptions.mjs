@@ -221,8 +221,35 @@ export const prescriptionStates = {
           vis.includes('INV-20261218-0042') &&
           vis.includes('بدون وصفة') &&
           open &&
-          vis.includes('مصطفى 3fyfy'),
+          vis.includes('مصطفى 3fyfy') &&
+          // THE FOUR FACTS THE SERVICE SENDS AND THE ROW USED TO DROP: who received it, on whose
+          // authority, on what date, and the unit the quantity is counted in.
+          vis.includes('سعاد إبراهيم') &&
+          vis.includes('د. هالة منصور') &&
+          vis.includes('كبسولة'),
         open,
+        patient: vis.includes('سعاد إبراهيم'),
+        unit: vis.includes('كبسولة'),
+      };
+    })()`,
+  },
+
+  // THE EMPTY STATE THAT OWNS AN ACTION. «لا يوجد فرع. أنشئ فرعاً أولاً» was an instruction this
+  // screen did not offer and, for most roles, could not. The shared NoBranchState names the way
+  // out and, for a reader without `settings.edit`, names the person who can take it instead.
+  RX15: {
+    page: 'prescriptions',
+    query: 'nobranch',
+    assert: `(() => {
+      const vis = document.body.innerText;
+      const action = document.querySelector('[data-no-branch-action]');
+      return {
+        ok:
+          vis.includes('لا يوجد فرع على هذا الجهاز بعد') &&
+          !!action &&
+          !vis.includes('أنشئ فرعاً أولاً'),
+        hasAction: !!action,
+        bareInstruction: vis.includes('أنشئ فرعاً أولاً'),
       };
     })()`,
   },

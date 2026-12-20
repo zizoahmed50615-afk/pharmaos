@@ -44,6 +44,7 @@ import { printPageBox } from '@/lib/print-page';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import { PrescriptionPrintSheet } from '@/components/prescription-print-sheet';
+import { NoBranchState } from '@/components/no-branch-state';
 
 const errCode = (e: unknown) => (e instanceof ApiRequestError ? e.code : 'E-SYS-001');
 const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
@@ -93,19 +94,29 @@ export default function PrescriptionsPage() {
   // branch request said, so a dropped connection read as an instruction to create a branch that
   // already exists. Three states, three sentences.
   if (branchesQuery.isError) {
+    // THE SCREEN KEEPS ITS OWN NAME WHEN THE READ FAILS. A bare centred sentence leaves the reader
+    // with a message and no sign of which screen refused them - the shell tab is the only thing
+    // left naming the page, and a reader who arrived from a search or a link does not read it.
     return (
-      <div className="space-y-3 py-10 text-center">
-        <p role="alert" className="text-sm font-medium text-danger">
-          {formatApiErrorMessage(branchesQuery.error)}
-        </p>
-        <Button variant="outline" size="sm" onClick={() => void branchesQuery.refetch()}>
-          {t('common.retry')}
-        </Button>
+      <div className="mx-auto max-w-content space-y-6">
+        <h1 className="text-2xl font-bold text-ink">{t('prescriptions.title')}</h1>
+        <div className="space-y-3 py-10 text-center">
+          <p role="alert" className="text-sm font-medium text-danger">
+            {formatApiErrorMessage(branchesQuery.error)}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void branchesQuery.refetch()}>
+            {t('common.retry')}
+          </Button>
+        </div>
       </div>
     );
   }
   if (branches.length === 0) {
-    return <p className="py-10 text-center text-ink-muted">{t('prescriptions.no_branch')}</p>;
+    // AN INSTRUCTION THE SCREEN DOES NOT OFFER IS NOT AN EMPTY STATE. «أنشئ فرعاً أولاً» with no
+    // control told the reader to go and find out where; `NoBranchState` is the shared answer the
+    // rest of the product already gives, and it names the person who can act when this reader
+    // cannot.
+    return <NoBranchState className="my-8" />;
   }
 
   return (
@@ -960,17 +971,49 @@ function ControlledLogTab({
   // THE DISPENSE AND THE DOCUMENT THAT AUTHORISED IT. The row carries `prescription_id`, and the
   // screen turned it into a boolean badge: an inspector could see that a prescription existed but
   // could not reach it, so the trace ended at the word «مرتبطة». The badge is now the way in.
+  // THE THREE FACTS THE SERVICE ALREADY SENDS AND THE SCREEN THREW AWAY. `customer_name`,
+  // `prescription_doctor_name` and `prescription_date` come back on every row - the service's own
+  // comment says a register row that answers «10» and «linked prescription» answers none of the
+  // questions an inspector asks - and the row drew only the boolean. The patient is who received a
+  // controlled drug; the prescriber and the prescription's date are the authority it went out on.
   const rxCell = (r: ControlledLogRow) =>
     r.prescription_id ? (
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => onOpenDetail(r.prescription_id as string)}
-      >
-        {t('controlled.open_rx')}
-      </Button>
+      <div className="flex flex-col items-start gap-1">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => onOpenDetail(r.prescription_id as string)}
+        >
+          {t('controlled.open_rx')}
+        </Button>
+        {r.prescription_doctor_name ? (
+          <span className="text-xs text-ink-muted">{r.prescription_doctor_name}</span>
+        ) : null}
+        {r.prescription_date ? (
+          <span className="text-xs text-ink-faint">{formatDate(r.prescription_date)}</span>
+        ) : null}
+      </div>
     ) : (
       <Badge tone="neutral">{t('controlled.not_linked')}</Badge>
+    );
+
+  // A QUANTITY IS NOT A NUMBER. `quantity_dispensed` is counted in the smallest unit the product
+  // splits into, and the unit's name travels with it for exactly that reason: «20» beside a
+  // controlled drug is a number the reader has to guess the unit of.
+  const qtyCell = (r: ControlledLogRow) => (
+    <span className="tabular-nums text-ink">
+      {r.quantity_dispensed}
+      {r.unit_name ? <span className="ms-1 text-xs text-ink-muted">{r.unit_name}</span> : null}
+    </span>
+  );
+
+  // WHOSE CONTROLLED DRUG IT WAS. A dispense with no prescription has no patient on record, and
+  // that is a fact the register exists to state rather than a blank to leave ambiguous.
+  const patientCell = (r: ControlledLogRow) =>
+    r.customer_name ? (
+      <span className="text-ink">{r.customer_name}</span>
+    ) : (
+      <span className="text-ink-muted">{t('controlled.patient_missing')}</span>
     );
 
   return (
@@ -1096,7 +1139,11 @@ function ControlledLogTab({
                   <dl className="mt-2 space-y-1 text-xs text-ink-muted">
                     <div className="flex gap-1">
                       <dt>{t('controlled.qty')}:</dt>
-                      <dd className="tabular-nums text-ink">{r.quantity_dispensed}</dd>
+                      <dd>{qtyCell(r)}</dd>
+                    </div>
+                    <div className="flex gap-1">
+                      <dt>{t('controlled.patient')}:</dt>
+                      <dd>{patientCell(r)}</dd>
                     </div>
                     <div className="flex gap-1">
                       <dt>{t('controlled.batch')}:</dt>
@@ -1131,6 +1178,7 @@ function ControlledLogTab({
                     <th className="p-2 text-start">{t('controlled.batch')}</th>
                     <th className="p-2 text-start">{t('controlled.invoice')}</th>
                     <th className="p-2 text-start">{t('controlled.qty')}</th>
+                    <th className="p-2 text-start">{t('controlled.patient')}</th>
                     <th className="p-2 text-start">{t('controlled.dispensed_by')}</th>
                     <th className="p-2 text-start">{t('controlled.linked_rx')}</th>
                     <th className="p-2 text-start">{t('controlled.date')}</th>
@@ -1144,7 +1192,8 @@ function ControlledLogTab({
                         <Ltr>{r.batch_number}</Ltr>
                       </td>
                       <td className="p-2 font-mono text-xs text-ink-muted">{r.invoice_number}</td>
-                      <td className="p-2 tabular-nums text-ink">{r.quantity_dispensed}</td>
+                      <td className="p-2">{qtyCell(r)}</td>
+                      <td className="p-2 text-xs">{patientCell(r)}</td>
                       <td className="p-2 text-ink-muted">{r.dispensed_by_name}</td>
                       <td className="p-2">{rxCell(r)}</td>
                       <td className="p-2 text-xs text-ink-faint">{formatDateTime(r.created_at)}</td>

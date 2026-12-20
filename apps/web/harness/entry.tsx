@@ -4146,9 +4146,10 @@ if (params.get('open') === 'palette') {
         // the way in and the form no longer exists, so Enter is what submits - and the state that was
         // photographed as "a search that matches" was the unfiltered sheet until the assertion caught it.
         field.focus();
-        field.dispatchEvent(
-          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
-        );
+        // THE VALUE HAS TO REACH THE PAGE'S STATE BEFORE THE SUBMIT READS IT. Both calls in one tick and
+        // the form submits with the empty string it was rendered with - the search state photographed the
+        // whole catalogue until the assertion caught it.
+        await new Promise((resolve) => setTimeout(resolve, 120));
         field.form?.requestSubmit();
         await new Promise((resolve) => setTimeout(resolve, 600));
         return;

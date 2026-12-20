@@ -5,11 +5,10 @@ Every query binding below renders a failure as whatever its empty case does. Gen
 `apps/web/harness/three-states.ratchet.json` carries the same identities, so a row disappears from here
 only when the binding gains a failure branch and its row is deleted in the same commit.
 
-Measured at `166e4207251fe3b518c52a0fffb4cee1942155fe` on 2026-12-20: 85 identit(ies) across 33 file(s), 6 allowance(s) excluded.
+Measured at `56f12bfe2f1676f37cde0b7190467d740441ebfc` on 2026-12-20: 66 identit(ies) across 26 file(s), 6 allowance(s) excluded.
 
 | query | bindings | files |
 | --- | --- | --- |
-| `branchesQuery` | 20 | `src/app/(app)/alerts/page.tsx`<br>`src/app/(app)/audit/page.tsx`<br>`src/app/(app)/catalog/page.tsx`<br>`src/app/(app)/catalog/trust/page.tsx`<br>`src/app/(app)/compliance/page.tsx`<br>`src/app/(app)/inventory/opening/page.tsx`<br>`src/app/(app)/inventory/page.tsx`<br>`src/app/(app)/notifications/page.tsx`<br>`src/app/(app)/pos/page.tsx`<br>`src/app/(app)/purchases/page.tsx`<br>`src/app/(app)/purchases/page.tsx`<br>`src/app/(app)/purchases/returns/page.tsx`<br>`src/app/(app)/receivables/page.tsx`<br>`src/app/(app)/shortages/page.tsx`<br>`src/app/(app)/stocktake/page.tsx`<br>`src/app/(app)/tills/page.tsx`<br>`src/components/catalog-import-modal.tsx`<br>`src/components/command-palette-mount.tsx`<br>`src/components/shelf-import-modal.tsx`<br>`src/components/topbar.tsx` |
 | `detailQuery` | 6 | `src/app/(app)/customers/page.tsx`<br>`src/app/(app)/customers/page.tsx`<br>`src/app/(app)/pos/page.tsx`<br>`src/app/(app)/purchases/page.tsx`<br>`src/app/(app)/roles/page.tsx`<br>`src/components/medication-editor.tsx` |
 | `medQuery` | 5 | `src/app/(app)/inventory/page.tsx`<br>`src/app/(app)/prescriptions/page.tsx`<br>`src/app/(app)/prescriptions/page.tsx`<br>`src/app/(app)/purchases/page.tsx`<br>`src/app/(app)/purchases/returns/page.tsx` |
 | `searchQuery` | 4 | `src/app/(app)/inventory/page.tsx`<br>`src/app/(app)/pos/page.tsx`<br>`src/app/(app)/shortages/page.tsx`<br>`src/app/(app)/shortages/page.tsx` |

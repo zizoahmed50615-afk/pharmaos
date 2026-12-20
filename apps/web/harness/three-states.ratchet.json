@@ -1,6 +1,6 @@
 {
-  "measured_at_commit": "166e4207251fe3b518c52a0fffb4cee1942155fe",
-  "measured_at_utc": "2026-12-20T18:10:32Z",
+  "measured_at_commit": "56f12bfe2f1676f37cde0b7190467d740441ebfc",
+  "measured_at_utc": "2026-12-20T18:18:53Z",
   "command": "node scripts/check-three-states.mjs",
   "identities": [
     "src/app/(app)/audit/page.tsx: actorsQuery",

@@ -1,9 +1,8 @@
 {
-  "unaddressed": 14,
+  "unaddressed": 13,
   "pages": [
     "alerts",
     "card",
-    "catalog",
     "customers",
     "design",
     "designGrid",
@@ -11,11 +10,11 @@
     "devices",
     "exchange",
     "license",
+    "login",
     "opening",
     "receipt",
-    "receivables",
-    "zreport"
+    "receivables"
   ],
-  "measured_at": "cedc8eee",
-  "why": "Harness pages that declare no state anywhere: a screen with no addressable state cannot be shot, scored or proven, so a sweep that counts screens without counting addressable screens reads better than it is. The number may only fall."
+  "measured_at": "87d012be",
+  "why": "Harness pages that declare no state anywhere: a screen with no addressable state cannot be shot, scored or proven, so a sweep that counts screens without counting addressable screens reads better than it is. The number may only fall - and when it moves for a reason other than a fix, the reason is written here. This record moved from 14 at cedc8eee to 13 at 87d012be, and it is three changes, not one: catalog left the list when 6a383ee0 declared its states; zreport left it when 3e89c1b0 gave the till Z sheet the frame its screen already had (two states in harness/states/tills.mjs); and login JOINED it, because 181f7823 made login a harness arm and that page declares no state yet. A newcomer is named rather than absorbed, so the count falling from 14 to 13 is not a page being fixed twice."
 }

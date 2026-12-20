@@ -1,0 +1,4 @@
+{
+  "apps/web/src/components/ereceipt-setup-notice.tsx:89": "DEFECT, declared so the gate can land before the fix: `dismissed || readiness.isError || !data || data.ready` returns null, so the e-invoice notice vanishes when readiness cannot be read. Delete this entry in the commit that renders the unknown state.",
+  "apps/web/src/lib/command-api.ts:35": "Not an absence: this is the invoice lookup for a return, and E-VAL-001 from it means 'no such invoice' rather than 'could not find out' - the code is the answer, and null is the value the caller branches on. The throw on every other error is the part that keeps the two apart."
+}

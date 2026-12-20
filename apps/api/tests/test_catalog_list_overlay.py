@@ -402,3 +402,156 @@ async def test_a_product_with_its_import_record_still_says_imported(
     await db_session.commit()
     after = await client.get("/api/v1/medications", params={"search": tag})
     assert [row["provenance"] for row in after.json()["data"]] == ["imported_record_cleared"]
+
+
+# ------------------------- the two fields the sheet's cells write against -------------------------
+#
+# The sheet draws a shelf column and an editable price cell, and both are only honest if the row
+# carries the record a write would name. These four assertions are the ones the release queue asked
+# for after running the change against PostgreSQL 17.11: it proved the shelf statement is valid and
+# branch-scoped enough to run, and proved nothing about the row shape or the write path.
+
+
+async def test_the_row_names_the_packaging_level_its_price_came_from(
+    admin, db_session: AsyncSession, branch: Branch
+) -> None:
+    """The price cell writes a version against a level, so the row has to name that level.
+
+    Without it the cell would have to re-read the packaging list and guess which level the column
+    showed, and a guess there writes a price against the wrong box.
+    """
+    client, _csrf = admin
+    med = await _priced_med(db_session, price="14.00", barcode=False, tag="CatOvLevel")
+    level = (
+        await db_session.execute(
+            select(MedicationPackaging.id).where(MedicationPackaging.medication_id == med.id)
+        )
+    ).scalar_one()
+
+    response = await client.get(
+        "/api/v1/medications",
+        params={"search": med.trade_name, "branch_id": str(branch.id)},
+    )
+    assert response.status_code == 200, response.text
+    row = [r for r in response.json()["data"] if r["id"] == str(med.id)][0]
+    assert row["selling_price"] == "14.00"
+    assert row["selling_packaging_id"] == str(level)
+
+
+async def test_an_unpriced_medication_names_no_level_and_no_price(
+    admin, db_session: AsyncSession, branch: Branch
+) -> None:
+    """Nothing to write against is null on both fields, never an empty string or a zero price."""
+    client, _csrf = admin
+    med = await _priced_med(db_session, price=None, barcode=False, tag="CatOvNoLevel")
+
+    response = await client.get(
+        "/api/v1/medications",
+        params={"search": med.trade_name, "branch_id": str(branch.id)},
+    )
+    assert response.status_code == 200, response.text
+    row = [r for r in response.json()["data"] if r["id"] == str(med.id)][0]
+    assert row["selling_price"] is None
+    assert row["selling_packaging_id"] is None
+
+
+async def test_shelf_is_the_branch_that_owns_it(
+    admin, db_session: AsyncSession, branch: Branch
+) -> None:
+    """A shelf is a place in a building, and the pharmacy has more than one building.
+
+    The two-branch stock test proves the stock statement is branch-scoped. This proves the shelf
+    statement is too: a join that hands back the first branch's shelf shows branch B a physical place
+    its stock is not, and a pharmacist acting on that walks to the wrong shelf.
+    """
+    client, csrf = admin
+    med = await _priced_med(db_session, price="6.00", barcode=False, tag="CatOvShelf")
+    other = Branch(name=f"cat3 {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(other)
+    await db_session.commit()
+
+    set_here = await client.patch(
+        "/api/v1/inventory/settings",
+        headers={"X-CSRF-Token": csrf},
+        json={"branch_id": str(branch.id), "medication_id": str(med.id), "shelf_location": "a1"},
+    )
+    assert set_here.status_code == 200, set_here.text
+
+    here = await client.get(
+        "/api/v1/medications",
+        params={"search": med.trade_name, "branch_id": str(branch.id)},
+    )
+    there = await client.get(
+        "/api/v1/medications",
+        params={"search": med.trade_name, "branch_id": str(other.id)},
+    )
+    assert here.status_code == 200, here.text
+    assert there.status_code == 200, there.text
+    row_here = [r for r in here.json()["data"] if r["id"] == str(med.id)][0]
+    row_there = [r for r in there.json()["data"] if r["id"] == str(med.id)][0]
+    # Normalized on the way in, so the sheet and the API spell the slot the same way.
+    assert row_here["shelf_location"] == "A1"
+    assert row_there["shelf_location"] is None
+
+
+async def test_clearing_the_shelf_leaves_none_not_an_empty_string(
+    admin, db_session: AsyncSession, branch: Branch
+) -> None:
+    """An empty slot is null. An empty string is a slot recorded as blank, which is a different row."""
+    client, csrf = admin
+    med = await _priced_med(db_session, price="5.00", barcode=False, tag="CatOvClear")
+
+    for value in ("B2", None):
+        response = await client.patch(
+            "/api/v1/inventory/settings",
+            headers={"X-CSRF-Token": csrf},
+            json={"branch_id": str(branch.id), "medication_id": str(med.id), "shelf_location": value},
+        )
+        assert response.status_code == 200, response.text
+
+    row = (
+        await client.get(
+            "/api/v1/medications",
+            params={"search": med.trade_name, "branch_id": str(branch.id)},
+        )
+    ).json()["data"]
+    row = [r for r in row if r["id"] == str(med.id)][0]
+    assert row["shelf_location"] is None
+    assert row["shelf_location"] != ""
+
+
+async def test_a_price_post_closes_the_old_version_and_the_row_reports_the_new_price(
+    admin, db_session: AsyncSession, branch: Branch
+) -> None:
+    """The cell writes a version; the next read of the row shows that version's price.
+
+    Both halves matter: a write that returns a version but leaves the list reading the old price puts
+    a price on the shelf that the screen denies.
+    """
+    client, csrf = admin
+    med = await _priced_med(db_session, price="11.00", barcode=False, tag="CatOvWrite")
+    level = (
+        await db_session.execute(
+            select(MedicationPackaging.id).where(MedicationPackaging.medication_id == med.id)
+        )
+    ).scalar_one()
+
+    written = await client.post(
+        f"/api/v1/catalog/packaging/{level}/prices",
+        headers={"X-CSRF-Token": csrf},
+        json={"selling_price": "13.50"},
+    )
+    assert written.status_code == 200, written.text
+    body = written.json()["data"]
+    assert body["selling_price"] == "13.50"
+    assert body["version_no"] >= 1
+
+    row = (
+        await client.get(
+            "/api/v1/medications",
+            params={"search": med.trade_name, "branch_id": str(branch.id)},
+        )
+    ).json()["data"]
+    row = [r for r in row if r["id"] == str(med.id)][0]
+    assert row["selling_price"] == "13.50"
+    assert row["selling_packaging_id"] == str(level)

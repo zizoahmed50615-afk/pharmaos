@@ -251,6 +251,11 @@ class MedicationRowData(MedicationData):
     on_hand: str
     selling_price: str | None
     primary_barcode: str | None
+    #: The level the price belongs to, so the sheet's price cell can write a new version against it.
+    selling_packaging_id: str | None
+    #: This branch's shelf slot, or null when none is recorded. A column with no field behind it draws a
+    #: capability the API does not have, which is why this field and the column landed in one change.
+    shelf_location: str | None
 
 
 class ArabicCoverageData(BaseModel):
@@ -409,7 +414,8 @@ async def list_medications(
             session, branch_id=branch_id, medication_ids=ids
         )
         facts = await svc.sale_facts_map(session, medication_ids=ids)
-        rows = svc.with_sale_facts(rows, stock=stock, facts=facts)
+        shelf = await svc.shelf_map(session, branch_id=branch_id, medication_ids=ids)
+        rows = svc.with_sale_facts(rows, stock=stock, facts=facts, shelf=shelf)
     # The same filter the rows came from, so the footer cannot disagree with the
     # table: how many of what is being shown carry an Arabic name, and how many
     # do not. An absence rendered as nothing is the quietest way to lose a fact.

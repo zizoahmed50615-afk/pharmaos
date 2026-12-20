@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, column, func, or_, select
+from sqlalchemy import Select, bindparam, column, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -74,10 +74,16 @@ class PackagingLevelIn:
 
 @dataclass(frozen=True)
 class SaleFacts:
-    """The two facts the catalogue list shows beside a row, both optional."""
+    """The facts the catalogue list shows beside a row, all optional.
+
+    `packaging_id` is the level `selling_price` was read from. The sheet's price cell writes a new
+    price version against that level, so the cell has to name the record it edits: without it a write
+    would have to re-read the whole packaging list first and guess which level the column showed.
+    """
 
     selling_price: Decimal | None
     primary_barcode: str | None
+    packaging_id: str | None = None
 
 
 def default_sale_price_subquery(
@@ -101,6 +107,10 @@ def default_sale_price_subquery(
         select(
             MedicationPackaging.medication_id.label("medication_id"),
             MedicationPackaging.selling_price.label("selling_price"),
+            # The level the price came from travels with the price. A caller that edits a price needs the
+            # row it is editing, and re-deriving it from the same ORDER BY in a second place is how the
+            # price a screen shows and the price it writes come to be two different levels.
+            MedicationPackaging.id.label("packaging_id"),
         )
         .where(
             MedicationPackaging.is_deleted.is_(False),
@@ -143,12 +153,15 @@ async def sale_facts_map(
     price_sq = default_sale_price_subquery(medication_ids=ids)
     price_rows = (
         await session.execute(
-            select(price_sq.c.medication_id, price_sq.c.selling_price)
+            select(price_sq.c.medication_id, price_sq.c.selling_price, price_sq.c.packaging_id)
         )
     ).all()
     prices: dict[str, Decimal] = {}
-    for med_id, price in price_rows:
+    levels: dict[str, str] = {}
+    for med_id, price, packaging_id in price_rows:
         prices[str(med_id)] = price
+        if packaging_id is not None:
+            levels[str(med_id)] = str(packaging_id)
 
     barcode_rows = (
         await session.execute(
@@ -170,10 +183,37 @@ async def sale_facts_map(
 
     return {
         str(med_id): SaleFacts(
-            selling_price=prices.get(str(med_id)), primary_barcode=barcodes.get(str(med_id))
+            selling_price=prices.get(str(med_id)),
+            primary_barcode=barcodes.get(str(med_id)),
+            packaging_id=levels.get(str(med_id)),
         )
         for med_id in ids
     }
+
+
+async def shelf_map(
+    session: AsyncSession, *, branch_id: uuid.UUID, medication_ids: Collection[uuid.UUID]
+) -> dict[str, str | None]:
+    """Each medication's shelf slot at one branch, for one page of the catalogue.
+
+    `branch_inventory` has no ORM model - it is read and written by raw SQL in inventory_service - so
+    this is one statement for the whole page rather than a query per row, and it is scoped to the branch
+    whose stock the same page is showing. A product with no row keeps None and the column says the slot
+    is not recorded; a slot is a physical place, and "we do not know where this is" is not "it is nowhere".
+    """
+    ids = list(dict.fromkeys(medication_ids))
+    if not ids:
+        return {}
+    rows = (
+        await session.execute(
+            text(
+                "SELECT medication_id, shelf_location FROM branch_inventory "
+                "WHERE branch_id = :branch_id AND NOT is_deleted AND medication_id IN :ids"
+            ).bindparams(bindparam("ids", expanding=True)),
+            {"branch_id": branch_id, "ids": ids},
+        )
+    ).all()
+    return {str(med_id): slot for med_id, slot in rows}
 
 
 def _quantity_text(value: Decimal | None) -> str:
@@ -187,6 +227,7 @@ def with_sale_facts(
     *,
     stock: Mapping[str, Decimal],
     facts: Mapping[str, SaleFacts],
+    shelf: Mapping[str, str | None] | None = None,
 ) -> list[dict[str, object]]:
     """Add on_hand / selling_price / primary_barcode to serialised rows.
 
@@ -206,6 +247,12 @@ def with_sale_facts(
         price = found.selling_price if found is not None else None
         merged["selling_price"] = None if price is None else str(price)
         merged["primary_barcode"] = None if found is None else found.primary_barcode
+        merged["selling_packaging_id"] = None if found is None else found.packaging_id
+        # THE SHELF IS THIS BRANCH'S SLOT, and absent is not empty: a product with no branch_inventory row
+        # has no slot recorded, which the screen says in words. A None here is "not recorded"; a slot that
+        # was cleared is also None, and the two read the same to a pharmacist who has to put the box
+        # somewhere, so the column states the absence either way.
+        merged["shelf_location"] = None if shelf is None else shelf.get(med_id)
         out.append(merged)
     return out
 

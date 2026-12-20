@@ -21,7 +21,21 @@ name: CI
 on:
   push:
     branches: [main]
-  pull_request:
+  # NO pull_request TRIGGER, AND THAT IS A SECURITY DECISION, NOT A CONVENIENCE ONE.
+  #
+  # This repository is public (allow_forking true). Both jobs below run on the maintainer's own
+  # Windows machine - `runs-on` defaults to ["self-hosted","Windows","X64"] - and GitHub runs the
+  # BASE repository's copy of a pull_request workflow for a fork's PR, on the base repository's
+  # runners. So a pull_request trigger here means any GitHub account can open a PR and have
+  # arbitrary code (a modified `pnpm install` script, a test, a postinstall) execute on the machine
+  # that also holds the pharmacy's build artifacts and licence keys. Removing the trigger removes
+  # the path; there is nothing left for a fork's PR to start.
+  #
+  # What still runs, and who can start it: push to main (write access), and workflow_dispatch
+  # (write access - a fork's own copy of this file dispatches onto the FORK's runners, which are
+  # its own). The container gate on GitHub-hosted Linux keeps its pull_request trigger
+  # (gate-image.yml) because an ephemeral GitHub runner is the right place for untrusted code;
+  # this file's jobs need the maintainer's hardware, so they are push-only.
   workflow_dispatch:
 
 permissions:

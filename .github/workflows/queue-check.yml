@@ -47,7 +47,13 @@ on:
   # is workflow_dispatch only; and apps/api/scripts/gate-api.sh waives ruff's output on
   # purpose ("the rest of ruff's output is style and is waived in the record") and runs
   # its own duplicate-definition check instead.
-  pull_request:
+  # NO pull_request TRIGGER. This workflow runs on the maintainer's own Windows machine
+  # (`runs-on` defaults to self-hosted/Windows), and the repository is public: a pull_request
+  # trigger would let any account open a PR and have its code run there, because GitHub uses the
+  # BASE repository's workflow for a fork's PR. ruff, black and the two database-free pytest runs
+  # below still gate main on every push, which is where they were doing the work that found the
+  # dead licensing fallback. A pull request now gets the container gate (gate-image.yml,
+  # ubuntu-latest) and nothing on this machine.
   workflow_dispatch:
 
 jobs:

@@ -710,6 +710,13 @@ export function CatalogGrid({
         firstCol.style.removeProperty('width');
         onHandCol.style.removeProperty('width');
       }
+      // A FOCUSED CELL MUST NOT LAND UNDER THE FROZEN COLUMN. The browser scrolls a focused cell to the
+      // scroller's leading edge, and the frozen column sits on that edge - so at a finger width the price
+      // cell was scrolled into view and then painted over by the name column, and the hit test said so.
+      // scroll-padding makes the browser leave the frozen column's width clear, for the keyboard and for
+      // scrollIntoView alike, at every width rather than only where it happened to look fine.
+      const frozenWidth = Math.round(firstCol.getBoundingClientRect().width);
+      scroller.style.scrollPaddingInlineStart = `${frozenWidth}px`;
     };
     apply();
     const observer = new ResizeObserver(apply);

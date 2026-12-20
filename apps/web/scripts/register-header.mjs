@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+/**
+ * THE REGISTER'S HEADER, GENERATED FROM THE REGISTER AND FROM A MEASURED RUN.
+ *
+ * The header at the top of scripts/gate.mjs is the first thing a reader trusts about the register, and it was
+ * written by hand. On 2026-12-20 it was wrong by three in three directions at once: it said 100 gates where the
+ * array held 97, 16 wired where a workflow named 17, and 6 red where 9 of them were red on the tree - and it
+ * described check:states as having left the red list on the day it went back onto it. A header that has to be
+ * re-derived by running the register is not a header; it is a claim with a date.
+ *
+ * So the numbers are generated:
+ *
+ *   - the gate count and the wired count come from the array in gate.mjs and from .github/workflows/*.yml;
+ *   - the red set comes from tools/design-rules/register-measurement.json, which only `--measure` writes, and
+ *     which carries the commit it was measured on;
+ *   - `--check` compares the file against what would be generated and exits 1 when they differ, so the header
+ *     cannot drift from the register without a red gate. check-gate-manifest calls it.
+ *
+ * Usage:
+ *   node scripts/register-header.mjs --measure     run every wired gate, write the measurement file
+ *   node scripts/register-header.mjs --write       regenerate the header block in gate.mjs
+ *   node scripts/register-header.mjs --check       exit 1 if the header disagrees with the register
+ */
+import { spawnSync, execSync } from 'node:child_process';
+import { readFileSync, writeFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const WEB = resolve(HERE, '..');
+const ROOT = resolve(WEB, '../..');
+const RUNNER = join(WEB, 'scripts/gate.mjs');
+const WORKFLOWS = join(ROOT, '.github/workflows');
+const MEASUREMENT = join(ROOT, 'tools/design-rules/register-measurement.json');
+const BEGIN = ' * register-header:begin';
+const END = ' * register-header:end';
+
+const pkg = JSON.parse(readFileSync(join(WEB, 'package.json'), 'utf8'));
+const scripts = pkg.scripts ?? {};
+
+/** The gates the runner knows about, read from the array rather than from a second list. */
+export function runnerGates(source = readFileSync(RUNNER, 'utf8')) {
+  const match = /const GATES = \[([\s\S]*?)\n\];/.exec(source);
+  if (!match) throw new Error('gate.mjs has no GATES array - nothing to describe');
+  return [...new Set([...match[1].matchAll(/'(check:[a-z0-9-]+)'/g)].map((m) => m[1]))];
+}
+
+/**
+ * The gates a machine actually invokes. Read from the workflow files, not from memory: every `check:*` a
+ * workflow names, plus lint, typecheck and test when a workflow runs them under any of their usual spellings.
+ */
+export function wiredGates(dir = WORKFLOWS) {
+  const wired = new Set();
+  if (!existsSync(dir)) return wired;
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.yml') || f.endsWith('.yaml'))) {
+    const text = readFileSync(join(dir, file), 'utf8');
+    for (const m of text.matchAll(/\b(check:[a-z0-9-]+)\b/g)) {
+      if (m[1] !== 'check:all') wired.add(m[1]);
+    }
+    for (const [name, pattern] of [
+      ['lint', /\b(?:npm|pnpm)(?: run)?\s+lint\b/],
+      ['typecheck', /\b(?:npm|pnpm)(?: run)?\s+typecheck\b/],
+      ['test', /\b(?:npm|pnpm)(?: run)?\s+test\b/],
+    ]) {
+      if (pattern.test(text)) wired.add(name);
+    }
+  }
+  return wired;
+}
+
+function measure() {
+  const sha = execSync('git rev-parse --short HEAD', { cwd: WEB, encoding: 'utf8' }).trim();
+  const wired = [...wiredGates()].sort();
+  // A MEASUREMENT THAT CANNOT FINISH IS NOT A MEASUREMENT. This runs the full test suite, so on a slow box it
+  // outlives one command window; each gate's result is written as it lands, keyed to the commit it ran on, and
+  // a later `--measure` on the same commit resumes instead of starting over. A partial file is never read by
+  // `--write`: only a complete run writes register-measurement.json.
+  const PARTIAL = `${MEASUREMENT}.partial.json`;
+  let results = {};
+  if (existsSync(PARTIAL)) {
+    const prev = JSON.parse(readFileSync(PARTIAL, 'utf8'));
+    if (prev.measured_at_commit === sha) {
+      results = prev.results ?? {};
+      console.log(`register measurement: resuming on ${sha}, ${Object.keys(results).length} of ${wired.length} already measured`);
+    }
+  }
+  const save = () =>
+    writeFileSync(PARTIAL, JSON.stringify({ measured_at_commit: sha, results }, null, 2) + '\n', 'utf8');
+  for (const gate of wired) {
+    if (results[gate]) continue;
+    if (!scripts[gate] && !['lint', 'typecheck', 'test'].includes(gate)) {
+      results[gate] = { status: 'not-a-script' };
+      continue;
+    }
+    const run = spawnSync('npm', ['run', '-s', gate], { cwd: WEB, encoding: 'utf8', timeout: 15 * 60 * 1000 });
+    // 78 is the abstain code the browser gates use when there is no bundle: not red, not green, and the
+    // header has to be able to say so rather than counting it either way.
+    results[gate] = { status: run.status === 0 ? 'green' : run.status === 78 ? 'abstained' : 'red', code: run.status };
+    save();
+  }
+  const body = {
+    measured_at_commit: sha,
+    measured_at_utc: new Date().toISOString(),
+    generated_by: 'node scripts/register-header.mjs --measure',
+    results,
+  };
+  writeFileSync(MEASUREMENT, JSON.stringify(body, null, 2) + '\n', 'utf8');
+  rmSync(PARTIAL, { force: true });
+  const red = Object.entries(results).filter(([, r]) => r.status === 'red').map(([g]) => g);
+  console.log(`register measurement: ${wired.length} wired gate(s) on ${sha}, ${red.length} red${red.length ? ` (${red.join(', ')})` : ''}`);
+}
+
+function headerLines() {
+  const gates = runnerGates();
+  const wired = wiredGates();
+  const inRunner = new Set(gates);
+  const wiredInRunner = [...wired].filter((g) => inRunner.has(g)).sort();
+  const wiredNotInRunner = [...wired].filter((g) => !inRunner.has(g)).sort();
+  const lines = [];
+  const measurement = existsSync(MEASUREMENT) ? JSON.parse(readFileSync(MEASUREMENT, 'utf8')) : null;
+  const wiredNotInArray = [...wired].filter((g) => !inRunner.has(g)).sort();
+  lines.push(
+    `${gates.length} gates in this array, ${wiredInRunner.length} of them named by a workflow step, ` +
+      `${gates.length - wiredInRunner.length} named by no workflow at all` +
+      (wiredNotInArray.length
+        ? `; and ${wiredNotInArray.length} more a workflow runs that this array does not describe (${wiredNotInArray.join(', ')}).`
+        : '.'),
+  );
+  lines.push('');
+  lines.push(`  - wired from this array: ${wiredInRunner.join(', ') || '(none)'}.`);
+  if (!measurement) {
+    lines.push('  - NOT MEASURED: no register-measurement.json. Run `node scripts/register-header.mjs --measure` on the tree you want described.');
+    return lines;
+  }
+  const red = Object.entries(measurement.results).filter(([, r]) => r.status === 'red').map(([g]) => g).sort();
+  const green = Object.entries(measurement.results).filter(([, r]) => r.status === 'green').map(([g]) => g).sort();
+  const abstained = Object.entries(measurement.results).filter(([, r]) => r.status === 'abstained').map(([g]) => g).sort();
+  const unmeasured = Object.entries(measurement.results).filter(([, r]) => r.status === 'not-a-script').map(([g]) => g).sort();
+  lines.push(`  - measured on ${measurement.measured_at_commit}: ${red.length} of ${Object.keys(measurement.results).length} wired gates RED${red.length ? ` - ${red.join(', ')}` : ''}.`);
+  if (green.length) lines.push(`  - green: ${green.join(', ')}.`);
+  if (abstained.length) lines.push(`  - abstained (exit 78, its designed answer when there is no bundle): ${abstained.join(', ')}.`);
+  if (unmeasured.length) lines.push(`  - not measurable here: ${unmeasured.join(', ')}.`);
+  return lines;
+}
+
+function render(source, lines) {
+  const begin = source.indexOf(BEGIN);
+  const end = source.indexOf(END);
+  if (begin === -1 || end === -1) throw new Error('gate.mjs has no register-header markers');
+  const body = lines.map((l) => (l ? ` * ${l}` : ' *')).join('\n');
+  return source.slice(0, begin) + `${BEGIN}\n${body}\n${END}` + source.slice(end + END.length);
+}
+
+const mode = process.argv[2];
+if (mode === '--measure') {
+  measure();
+} else if (mode === '--check') {
+  const source = readFileSync(RUNNER, 'utf8');
+  const expected = render(source, headerLines());
+  if (expected !== source) {
+    console.error(
+      'register header: the header in scripts/gate.mjs does not match the register and the last measurement.\n' +
+        '  Run `node scripts/register-header.mjs --write` and commit it, or re-measure with --measure if the tree moved.',
+    );
+    process.exit(1);
+  }
+  console.log('register header: matches the array and the measurement');
+} else {
+  const source = readFileSync(RUNNER, 'utf8');
+  writeFileSync(RUNNER, render(source, headerLines()), 'utf8');
+  console.log('register header: rewritten from the array and the measurement');
+}

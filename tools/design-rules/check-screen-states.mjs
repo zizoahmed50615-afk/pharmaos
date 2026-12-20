@@ -104,6 +104,10 @@ const EXCEPTIONS = [
     file: 'apps/web/src/app/(app)/pos/page.tsx',
     why: 'the point of sale has no filtered list: its search adds a line to a cart, and its empty state is an empty cart. A second empty message there would describe a query that does not exist',
   },
+  {
+    file: 'apps/web/src/app/(app)/about/page.tsx',
+    why: 'the only <ul> on the page is the licence credits - two <li>s written by hand, not a read, so there is nothing that can come back empty. The page has two reads (licence status, device code) and both already have a loading state and a failed state with its own retry (LicenseReadFailed); an empty state here would be a message that can never render. Measured 2026-12-20: the detector matched the static <ul> as a collection, which is the predicate being wider than the fact',
+  },
 ];
 
 function areaOf(rel) {

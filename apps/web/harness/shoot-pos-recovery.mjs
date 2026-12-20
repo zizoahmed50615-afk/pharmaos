@@ -24,6 +24,10 @@ const keys = {
   'ddi-blocked': 'ddi-blocked',
   'discount-approval': 'pos-discount-approval',
   'discount-panel': 'pos-discount-panel',
+  // THE STATE THE SHOOTER NEVER NAMED. `S5-bottom` is declared in harness/states/pos.mjs and was in no key map,
+  // so it was absent from every pack and from the drops - a state nobody asked for, as far as the artefact could
+  // tell. The expectation list is read from the states file next; this is the missing name.
+  's5-bottom': 'S5-bottom',
 };
 const destination = process.argv[2];
 const selected = process.argv.slice(3);

@@ -136,14 +136,18 @@ describe('tills: printer characters', () => {
 describe('catalogue trust: coverage axis', () => {
   it('counts the products the axis is complete on', () => {
     // Oblique, because the phrase follows «في» - the same flag the page passes.
+    // THE COPY MOVED AND THIS ASSERTION DID NOT. 1aa14362 gave all five axis cells one vocabulary
+    // («متوفر في N • ناقص في M», with a literal 0 where nothing is missing) because the fifth cell read
+    // «مكتمل في 47» and the same column answered the same question two ways. The assertion below is about the
+    // site's copy, so it follows the copy; the grammar it used to guard is guarded by arabic-count.test.ts.
     expect(t('trust.coverage.axis_all', { present: counted(2, PRODUCTS, 'ar', 'oblique') })).toBe(
-      'مكتمل في صنفين',
+      'متوفر في صنفين • ناقص في 0',
     );
     expect(t('trust.coverage.axis_all', { present: counted(3, PRODUCTS, 'ar', 'oblique') })).toBe(
-      'مكتمل في 3\u00A0أصناف',
+      'متوفر في 3\u00A0أصناف • ناقص في 0',
     );
     expect(t('trust.coverage.axis_all', { present: counted(11, PRODUCTS, 'ar', 'oblique') })).toBe(
-      'مكتمل في 11\u00A0صنفاً',
+      'متوفر في 11\u00A0صنفاً • ناقص في 0',
     );
   });
 });

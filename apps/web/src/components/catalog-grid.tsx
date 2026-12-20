@@ -656,6 +656,39 @@ export function CatalogGrid({
   const gridWidth = 'min-w-5xl';
   const { ref: scrollRef, edges } = useOverflowEdges<HTMLDivElement>();
 
+  // WHOLE COLUMNS AT FINGER WIDTHS, OR NONE.
+  //
+  // At 390 the frozen name column is 208px inside a 290px window, so 82px of the next column showed through -
+  // and because a Latin ingredient is laid out left-to-right inside its cell, what showed was the END of the
+  // word: «n», «n + acid», «nol». That is not a hint that there is more, it is a rendering accident that reads
+  // as a broken column, and a fade cannot rescue it because at that width the sliver is mostly glyph.
+  //
+  // So at finger widths the frozen column takes the whole window: the sheet opens on one whole column and the
+  // next begins exactly at the edge, where the fade says there is more. A pointer at 1024 and up keeps the
+  // dense multi-column sheet. The width is set on the first <col> from a measurement rather than a breakpoint
+  // guess, because the window at 390 is not a constant - it depends on the card, the padding and the shell.
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    const table = gridRef.current;
+    if (!scroller || !table) return undefined;
+    const apply = () => {
+      const firstCol = table.querySelector('colgroup > col');
+      if (!(firstCol instanceof HTMLElement)) return;
+      const finger =
+        window.matchMedia('(max-width: 1023px)').matches ||
+        window.matchMedia('(pointer: coarse)').matches;
+      if (finger && scroller.clientWidth > 0) {
+        firstCol.style.width = `${scroller.clientWidth}px`;
+      } else {
+        firstCol.style.removeProperty('width');
+      }
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [scrollRef, visible.length]);
+
   return (
     <div className="space-y-2">
       {activeFilters.length > 0 && (
@@ -950,7 +983,11 @@ export function CatalogGrid({
             )}
           </tbody>
         </table>
-        <OverflowFades edges={{ ...edges, start: false }} from="var(--panel)" />
+        <OverflowFades
+          edges={{ ...edges, start: false }}
+          from="var(--panel)"
+          className="pointer-events-none absolute inset-y-0 z-20 w-16 [inset-inline-end:0]"
+        />
       </div>
       <p className="text-xs text-ink-muted" data-catalog-grid-hint="">
         {t('catalog.grid_hint')}

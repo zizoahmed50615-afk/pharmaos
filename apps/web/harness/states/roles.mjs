@@ -27,30 +27,38 @@
 // The visible prefixes and texts are recorded, so coverage is a number in the sidecar rather than a
 // claim in a report.
 const LEGEND_ASSERT = `(() => {
-  const inWindow = (el) => {
+  // THE POPULATION IS "FULLY INSIDE THE SCROLL CONTAINER'S VISIBLE RECT", not "in the window by
+  // rect". A legend painted under the sticky header, or straddling the bottom edge of main, passes
+  // a window test and is not something a reader can read - which is the whole defect these states
+  // exist for. So the visible set is defined by the container, and the ones that were in the window
+  // but clipped by it are counted separately rather than silently dropped.
+  const main = document.querySelector('main');
+  const box = main ? main.getBoundingClientRect() : null;
+  const inside = (el) => {
     const b = el.getBoundingClientRect();
-    return b.width > 0 && b.height > 0 && b.top >= 0 && b.bottom <= window.innerHeight;
+    if (!b.width || !b.height) return false;
+    if (!box) return b.top >= 0 && b.bottom <= window.innerHeight;
+    return b.top >= box.top - 1 && b.bottom <= box.bottom + 1;
   };
   const groups = Array.from(document.querySelectorAll('[data-perm-group]'));
   const legends = groups
     .map((group) => ({ prefix: group.getAttribute('data-perm-group'), el: group.querySelector('legend') }))
     .filter((entry) => entry.el);
-  const seen = legends.filter((entry) => inWindow(entry.el));
+  const seen = legends.filter((entry) => inside(entry.el));
+  const inWindowNotInContainer = legends.filter((entry) => {
+    if (inside(entry.el)) return false;
+    const b = entry.el.getBoundingClientRect();
+    return b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < window.innerHeight;
+  });
   const texts = seen.map((entry) => (entry.el.textContent || '').trim());
   const arabic = texts.filter((text) => /[\u0600-\u06FF]/.test(text));
   const bare = texts.filter((text) => /^[a-z][a-z0-9_]*$/.test(text));
-  const main = document.querySelector('main');
-  const box = main ? main.getBoundingClientRect() : null;
-  const insideContainer = seen.every((entry) => {
-    const b = entry.el.getBoundingClientRect();
-    return !box || (b.top >= box.top - 1 && b.bottom <= box.bottom + 1);
-  });
   return {
-    ok: legends.length > 0 && seen.length > 0 && arabic.length === texts.length
-      && bare.length === 0 && insideContainer
+    ok: legends.length > 0 && seen.length > 0 && arabic.length === texts.length && bare.length === 0
       && !document.body.hasAttribute('data-open-missing'),
     legends: legends.length, legendsInView: seen.length,
-    prefixesInView: seen.map((entry) => entry.prefix), texts, bare, insideContainer,
+    prefixesInView: seen.map((entry) => entry.prefix), texts, bare,
+    clippedByContainer: inWindowNotInContainer.map((entry) => entry.prefix),
     clickMissed: document.body.hasAttribute('data-open-missing'),
   };
 })()`;

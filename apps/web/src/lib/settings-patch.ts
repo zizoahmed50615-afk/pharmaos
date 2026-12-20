@@ -20,6 +20,48 @@ import type { BranchSettings } from '@/lib/api';
  * rate arrives as a number and is edited in a text input, so the form keeps it as text and
  * converts on the way out - one field, two representations, one conversion.
  */
+/**
+ * The field labels this screen prints in front of a value, in both languages.
+ *
+ * A value that begins with its own label is the label committed into the field, not a value:
+ * the 13 December receipts print «اسم الصيدلية PharmaOS» above the branch name because the
+ * pharmacy-name field was saved holding the word «اسم الصيدلية» and then the name. The receipt
+ * path strips the same labels before printing (receipt_service.strip_field_label), so paper is
+ * already safe; this stops the screen from storing the label again.
+ */
+const LABEL_SEPARATORS = ' :-\t—–';
+
+const FIELD_LABELS: Partial<Record<keyof SettingsForm, string[]>> = {
+  pharmacy_name: ['اسم الصيدلية', 'Pharmacy name'],
+  address: ['العنوان', 'Address'],
+  license_number: ['ترخيص', 'Licence', 'License'],
+};
+
+/** A stored value with a leading field label removed. A value that is only its label becomes
+ *  empty; a name that merely starts with the same word («صيدلية العنوان») is left alone. */
+export function stripFieldLabel(key: keyof SettingsForm, value: string): string {
+  const labels = FIELD_LABELS[key];
+  if (!labels) return value;
+  const text = value.trim();
+  for (const label of labels) {
+    if (text === label) return '';
+    // The label alone, or the label and a separator. A name that merely begins with the same
+    // letters («اسم الصيدليةالحديثة») keeps every letter: this runs over names.
+    if (text.startsWith(label) && LABEL_SEPARATORS.includes(text.charAt(label.length))) {
+      return text.slice(label.length).replace(/^[\s:\-—–]+/, '').trim();
+    }
+  }
+  return text;
+}
+
+/** Fields whose whole content is their own label. The save refuses while any exist, because
+ *  the only alternatives are storing the label again or silently clearing a required field. */
+export function labelOnlyFields(form: SettingsForm): (keyof SettingsForm)[] {
+  return (Object.keys(FIELD_LABELS) as (keyof SettingsForm)[]).filter(
+    (key) => stripFieldLabel(key, String(form[key] ?? '')) === '' && String(form[key] ?? '').trim() !== '',
+  );
+}
+
 export type SettingsForm = Omit<BranchSettings, 'id' | 'branch_id' | 'max_discount_percent'> & {
   max_discount_percent: string;
 };
@@ -77,7 +119,8 @@ export function settingsPatch(form: SettingsForm, baseline: SettingsForm): Setti
       patch[key] = trimmed === '' ? 0 : trimmed;
       continue;
     }
-    const value = form[key];
+    const raw = form[key];
+    const value = typeof raw === 'string' ? stripFieldLabel(key, raw) : raw;
     const before = baseline[key];
     if (intent(value) === intent(before)) continue;
     // A field the person emptied means "clear", which the API spells as an explicit null.

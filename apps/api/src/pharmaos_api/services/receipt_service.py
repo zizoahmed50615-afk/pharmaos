@@ -414,7 +414,9 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
                 line_total=existing.line_total + item.line_total,
             )
 
-    pharmacy_name = settings.pharmacy_name if settings else branch.name
+    pharmacy_name = receipt_pharmacy_name(
+        settings.pharmacy_name if settings else None, branch.name
+    )
     thank_you = (settings.thank_you_message if settings else None) or DEFAULT_THANK_YOU
     show_qr = eta_enrolled
     qr_content, eta_uuid, ereceipt_state = select_receipt_qr(
@@ -437,7 +439,7 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
         change_due=invoice.change_amount,
         branch_name=branch.name,
         pharmacy_name=pharmacy_name,
-        address=settings.address if settings else None,
+        address=receipt_address(settings.address if settings else None),
         phone=settings.phone if settings else None,
         license_number=settings.license_number if settings else None,
         tax_registration_no=settings.tax_registration_no if settings else None,
@@ -453,6 +455,58 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
         tax_breakdown=sorted(tax_by_rate.items()),
         payment_lines=await load_payment_lines(session, invoice.id),
     )
+
+
+
+#: The field labels the settings screen puts in front of these values, in the two languages the
+#: product ships. A value that begins with its own label is not a value: it is a label that was
+#: committed into the field, and printing it puts the word «اسم الصيدلية» on a customer's receipt
+#: above the name they actually gave. Measured on three of his own PDFs (7 Dec 21:12 clean,
+#: 13 Dec «اسم الصيدلية PharmaOS» and «العنوان PharmaOS EGP»): the stored value carried the label.
+_FIELD_LABELS = {
+    "pharmacy_name": ("اسم الصيدلية", "Pharmacy name"),
+    "address": ("العنوان", "Address"),
+    "phone": ("هاتف", "Phone"),
+    "license_number": ("ترخيص", "Licence", "License"),
+}
+
+
+#: What may stand between a field's label and the value typed after it.
+_LABEL_SEPARATORS = " :-\t—–"
+
+
+def strip_field_label(value: str | None, field: str) -> str:
+    """Drop a leading field label from a stored value.
+
+    The guard is deliberately narrow, because this runs over names: the value must BE the label,
+    or the label followed by a separator character. A name that merely begins with the same
+    letters («اسم الصيدليةالحديثة») keeps every letter, and a label that appears in the middle
+    («صيدلية النور اسم الصيدلية») is part of the name and stays.
+    """
+    if not value:
+        return ""
+    text = value.strip()
+    for label in _FIELD_LABELS.get(field, ()):
+        if text == label:
+            return ""
+        if text.startswith(label) and text[len(label)] in _LABEL_SEPARATORS:
+            return text[len(label):].strip(_LABEL_SEPARATORS)
+    return text
+
+
+def receipt_pharmacy_name(stored: str | None, branch_name: str) -> str:
+    """The name the header prints: the stored pharmacy name without its own field label.
+
+    Falls back to the branch name - never to the label, and never to an empty line where the
+    name belongs. Measured: his 13 December receipt printed «اسم الصيدلية PharmaOS» because the
+    field was saved holding the label followed by the name.
+    """
+    return strip_field_label(stored, "pharmacy_name") or branch_name
+
+
+def receipt_address(stored: str | None) -> str | None:
+    """The address line, without its own field label; omitted when nothing is left."""
+    return strip_field_label(stored, "address") or None
 
 
 def to_receipt_data(receipt: InvoiceReceipt) -> ReceiptData:

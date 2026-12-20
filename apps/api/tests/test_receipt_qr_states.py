@@ -44,15 +44,17 @@ def test_no_reference_prints_the_band_and_does_not_raise():
         eta_enrolled=True, state=_state(eta_uuid=None)
     )
     assert (qr, eta_uuid) == (None, None)
-    assert state == receipt_service.ERECEIPT_STATE_MISSING
-    assert receipt_service._ereceipt_note(state) == receipt_service.ERECEIPT_NOTE_MISSING
+    # Not "missing": the branch is enrolled and its tax number is on file, so the sentence that
+    # names the number would be false. Two causes, two sentences (8d1447a).
+    assert state == receipt_service.ERECEIPT_STATE_NO_REFERENCE
+    assert receipt_service._ereceipt_note(state) == receipt_service.ERECEIPT_NOTE_NO_REFERENCE
 
 
 def test_an_enrolled_branch_with_no_queue_row_prints_the_band_too():
     """An older sale, or one that never reached the outbox: missing, not a reason to refuse."""
     qr, eta_uuid, state = receipt_service.select_receipt_qr(eta_enrolled=True, state=None)
     assert (qr, eta_uuid) == (None, None)
-    assert state == receipt_service.ERECEIPT_STATE_MISSING
+    assert state == receipt_service.ERECEIPT_STATE_NO_REFERENCE
 
 
 def test_a_pending_receipt_prints_its_qr_and_says_it_is_not_sent_yet():

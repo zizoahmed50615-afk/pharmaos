@@ -765,3 +765,101 @@ def test_capabilities_module_exposes_its_table_for_the_matrix_doc() -> None:
         "gp-u80300i",
     }
     assert capabilities.UNKNOWN.arabic is ArabicCapability.NONE
+
+
+# --------------------------------------------------------------------------
+# A field label saved as data must never reach the paper
+# --------------------------------------------------------------------------
+
+
+def test_a_stored_name_carrying_its_own_label_is_stripped() -> None:
+    """Measured on his 13 December receipt: the header printed «اسم الصيدلية PharmaOS».
+
+    The value in the row was the field's own label followed by the name. The receipt prints
+    the name the pharmacy was given, not the word for "pharmacy name".
+    """
+    from pharmaos_api.services.receipt_service import receipt_pharmacy_name
+
+    assert receipt_pharmacy_name("اسم الصيدلية PharmaOS", "PharmaOS") == "PharmaOS"
+    assert receipt_pharmacy_name("Pharmacy name PharmaOS", "PharmaOS") == "PharmaOS"
+
+
+def test_a_name_that_is_only_its_label_falls_back_to_the_branch() -> None:
+    """Never to the label, and never to an empty line where the name belongs."""
+    from pharmaos_api.services.receipt_service import receipt_pharmacy_name
+
+    assert receipt_pharmacy_name("اسم الصيدلية", "الفرع الرئيسي") == "الفرع الرئيسي"
+    assert receipt_pharmacy_name(None, "الفرع الرئيسي") == "الفرع الرئيسي"
+    assert receipt_pharmacy_name("   ", "الفرع الرئيسي") == "الفرع الرئيسي"
+
+
+def test_a_real_name_containing_the_same_words_is_left_alone() -> None:
+    """«صيدلية العنوان» is a name, not a label: only a LEADING label is removed."""
+    from pharmaos_api.services.receipt_service import receipt_address, receipt_pharmacy_name
+
+    assert receipt_pharmacy_name("صيدلية العنوان", "الفرع") == "صيدلية العنوان"
+    assert receipt_pharmacy_name("صيدلية النور", "الفرع") == "صيدلية النور"
+    assert receipt_address("العنوان PharmaOS EGP") == "PharmaOS EGP"
+    assert receipt_address("١٢ شارع الجمهورية، أسيوط") == "١٢ شارع الجمهورية، أسيوط"
+    assert receipt_address("العنوان") is None
+
+
+def test_a_name_that_only_shares_the_labels_letters_keeps_every_letter() -> None:
+    """The guard is the label alone, or the label and a separator - not a bare startswith.
+
+    A pharmacy genuinely called «اسم الصيدليةالحديثة» loses half its name the day someone
+    loosens this to `value.startswith(label)`, and a name carrying the words in the middle
+    («صيدلية النور اسم الصيدلية») is a name. This test is the one that fails if it is loosened.
+    """
+    from pharmaos_api.services.receipt_service import strip_field_label
+
+    assert strip_field_label("اسم الصيدليةالحديثة", "pharmacy_name") == "اسم الصيدليةالحديثة"
+    assert strip_field_label("صيدلية النور", "pharmacy_name") == "صيدلية النور"
+    assert strip_field_label("صيدلية النور اسم الصيدلية", "pharmacy_name") == "صيدلية النور اسم الصيدلية"
+    assert strip_field_label("اسم الصيدلية: PharmaOS", "pharmacy_name") == "PharmaOS"
+
+
+def test_the_stripped_header_still_renders_a_whole_receipt() -> None:
+    """The strip is not allowed to take the header down with it: name, branch, address, and a
+    receipt that still renders end to end with the signature and the tax row in place."""
+    from decimal import Decimal
+
+    from pharmaos_api.printing.capabilities import PROFILES
+    from pharmaos_api.printing.escpos import ReceiptData, ReceiptLine, render_receipt
+    from pharmaos_api.services.receipt_service import receipt_address, receipt_pharmacy_name
+
+    data = ReceiptData(
+        pharmacy_name=receipt_pharmacy_name("اسم الصيدلية PharmaOS", "PharmaOS"),
+        branch_name="PharmaOS",
+        invoice_number="INV-20261220-0002",
+        created_at_display="2026-12-20 02:59",
+        lines=[
+            ReceiptLine(
+                line_no=1,
+                name="كلوكوسول 20 مجم",
+                quantity=Decimal(2),
+                unit_name="علبة",
+                line_total=Decimal("105.50"),
+            )
+        ],
+        subtotal=Decimal("105.50"),
+        discount=Decimal("0.00"),
+        tax=Decimal("0.00"),
+        total=Decimal("105.50"),
+        currency_symbol="ج.م",
+        thank_you_message="شكراً لزيارتكم",
+        address=receipt_address("العنوان PharmaOS EGP"),
+        phone="0122202020020",
+        license_number="EG252525252",
+        tax_registration_no="74747474747",
+        payment_method_display="نقدي",
+        tendered=Decimal("105.50"),
+        change_due=Decimal("0.00"),
+        show_signature=True,
+        tax_breakdown=[(Decimal("0"), Decimal("0.00"))],
+    )
+    rendered = render_receipt(data, open_drawer=False, printer=PROFILES[0])
+    assert data.pharmacy_name == "PharmaOS"
+    assert data.address == "PharmaOS EGP"
+    assert rendered.payload[:2] == b"\x1b@"
+    assert rendered.payload.rstrip().endswith(b"\x1dV\x00") or b"\x1dV" in rendered.payload[-8:]

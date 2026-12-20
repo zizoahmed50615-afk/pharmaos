@@ -239,10 +239,10 @@ async def test_an_enrolled_branch_with_an_empty_seller_block_can_still_sell_and_
     assert printed.lines, "the receipt printed with no lines - the print did not actually happen"
     assert printed.qr_content is None
     assert printed.eta_uuid is None
-    assert printed.ereceipt_state == receipt_service.ERECEIPT_STATE_MISSING
+    assert printed.ereceipt_state == receipt_service.ERECEIPT_STATE_NO_REFERENCE
     assert (
         receipt_service._ereceipt_note(printed.ereceipt_state)
-        == receipt_service.ERECEIPT_NOTE_MISSING
+        == receipt_service.ERECEIPT_NOTE_NO_REFERENCE
     )
 
     # The row: failed, with the field that has to be filled in named, and no chain position taken

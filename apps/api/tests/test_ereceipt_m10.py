@@ -315,7 +315,9 @@ async def test_synthetic_enrolled_receipt_renders_the_eta_payload_qr(
     assert receipt.eta_uuid and receipt.eta_uuid in receipt.qr_content
 
     rendered = render_receipt(to_receipt_data(receipt))
-    printed = [line.text for line in rendered.lines]
+    # Stripped: an ASCII run is padded by the paper's inset cells (70c0cf7), so the line's text
+    # carries leading cells that are not part of the value.
+    printed = [line.text.strip() for line in rendered.lines]
     assert QR_PREFIX in rendered.payload
     assert receipt.qr_content.encode("utf-8") in rendered.payload
     assert receipt.eta_uuid[:32] in printed
@@ -450,7 +452,7 @@ async def test_missing_eta_reference_receipt_png_decodes_no_qr(
     from pharmaos_api.services.receipt_service import load_invoice_receipt, to_receipt_data
 
     receipt = await load_invoice_receipt(db_session, invoice.id)
-    assert receipt.ereceipt_state == "missing"
+    assert receipt.ereceipt_state == "no_reference"
     assert receipt.eta_uuid is None and receipt.qr_content is None
     rendered = render_receipt(to_receipt_data(receipt))
     assert QR_PREFIX not in rendered.payload

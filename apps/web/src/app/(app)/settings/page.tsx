@@ -43,7 +43,12 @@ import {
 import { useAuth } from '@/lib/auth-store';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
-import { hasChanges, settingsPatch, type SettingsForm } from '@/lib/settings-patch';
+import {
+  hasChanges,
+  labelOnlyFields,
+  settingsPatch,
+  type SettingsForm,
+} from '@/lib/settings-patch';
 import { toast } from '@/lib/toast-store';
 
 // The rate arrives as a number and is edited in a text input, so the FORM holds it as the string
@@ -272,6 +277,12 @@ export default function SettingsPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              // A field still holding its own label is not a value to save: the receipt path
+              // strips it, but storing it again would keep the row wrong for the next reader.
+              if (labelOnlyFields(form).length > 0) {
+                toast.error(t('settings.label_only_value'));
+                return;
+              }
               saveMut.mutate();
             }}
           >

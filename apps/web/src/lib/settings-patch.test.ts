@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { SettingsForm } from './settings-patch';
-import { hasChanges, settingsPatch } from './settings-patch';
+import { hasChanges, labelOnlyFields, settingsPatch, stripFieldLabel } from './settings-patch';
 
 /**
  * The regression these hold: a save used to post every field from a BLANK-seeded form, so a
@@ -95,5 +95,34 @@ describe('settingsPatch', () => {
 
   it('sends a ticked box as a boolean, and only when it moved', () => {
     expect(settingsPatch(form({ eta_enrolled: false }), form())).toEqual({ eta_enrolled: false });
+  });
+});
+
+describe('a field that was saved holding its own label', () => {
+  it('strips the label before the value is sent', () => {
+    expect(stripFieldLabel('pharmacy_name', 'اسم الصيدلية PharmaOS')).toBe('PharmaOS');
+    expect(stripFieldLabel('address', 'العنوان PharmaOS EGP')).toBe('PharmaOS EGP');
+    expect(stripFieldLabel('pharmacy_name', 'Pharmacy name PharmaOS')).toBe('PharmaOS');
+  });
+
+  it('keeps a name that only shares the labels letters', () => {
+    expect(stripFieldLabel('pharmacy_name', 'اسم الصيدليةالحديثة')).toBe('اسم الصيدليةالحديثة');
+    expect(stripFieldLabel('pharmacy_name', 'صيدلية النور')).toBe('صيدلية النور');
+    expect(stripFieldLabel('pharmacy_name', 'صيدلية النور اسم الصيدلية')).toBe('صيدلية النور اسم الصيدلية');
+  });
+
+  it('reports a field holding nothing but its label, so the save can refuse', () => {
+    expect(labelOnlyFields(form({ pharmacy_name: 'اسم الصيدلية' }))).toEqual(['pharmacy_name']);
+    expect(labelOnlyFields(form({ pharmacy_name: 'اسم الصيدلية PharmaOS' }))).toEqual([]);
+    expect(labelOnlyFields(form({ pharmacy_name: 'صيدلية النور' }))).toEqual([]);
+  });
+
+  it('sends the cleaned value even when the person changed nothing else', () => {
+    expect(
+      settingsPatch(
+        form({ pharmacy_name: 'اسم الصيدلية PharmaOS' }),
+        form({ pharmacy_name: 'اسم الصيدلية PharmaOS' }),
+      ),
+    ).toEqual({ pharmacy_name: 'PharmaOS' });
   });
 });

@@ -141,8 +141,8 @@ def test_enrolled_receipt_without_persisted_eta_reference_prints_the_band() -> N
     """
     qr, eta_uuid, state = receipt_service.select_receipt_qr(eta_enrolled=True, state=None)
     assert (qr, eta_uuid) == (None, None)
-    assert state == receipt_service.ERECEIPT_STATE_MISSING
-    assert receipt_service._ereceipt_note(state) == receipt_service.ERECEIPT_NOTE_MISSING
+    assert state == receipt_service.ERECEIPT_STATE_NO_REFERENCE
+    assert receipt_service._ereceipt_note(state) == receipt_service.ERECEIPT_NOTE_NO_REFERENCE
 
 
 def test_a_malformed_eta_reference_is_still_refused_loudly() -> None:

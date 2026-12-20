@@ -1601,7 +1601,9 @@ function SupplierLedgerPanel({
       <div className="rounded-md border border-border bg-surface-2 p-4">
         <p className="text-xs text-ink-muted">{t('supplier_ledger.balance')}</p>
         {balanceQuery.isError ? (
-          <p role="alert" className="mt-1 text-sm text-danger">{formatApiErrorMessage(balanceQuery.error)}</p>
+          <p role="alert" className="mt-1 text-sm text-danger">
+            {formatApiErrorMessage(balanceQuery.error)}
+          </p>
         ) : balanceQuery.isLoading || !balance ? (
           <div className="flex justify-center py-3">
             <Spinner />

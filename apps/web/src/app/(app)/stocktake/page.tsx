@@ -728,7 +728,9 @@ function HistoryScreen({
         <CardContent className="p-0">
           {sessionsQuery.isError ? (
             <div className="space-y-3 py-6 text-center">
-              <p role="alert" className="text-sm text-danger">{formatApiErrorMessage(sessionsQuery.error)}</p>
+              <p role="alert" className="text-sm text-danger">
+                {formatApiErrorMessage(sessionsQuery.error)}
+              </p>
               <Button variant="outline" size="sm" onClick={() => void sessionsQuery.refetch()}>
                 {t('common.retry')}
               </Button>

@@ -172,7 +172,9 @@ function ReconciliationView() {
           <CardContent className="overflow-x-auto pt-6">
             {query.isError ? (
               <div className="space-y-3 py-6 text-center">
-                <p role="alert" className="text-sm text-danger">{formatApiErrorMessage(query.error)}</p>
+                <p role="alert" className="text-sm text-danger">
+                  {formatApiErrorMessage(query.error)}
+                </p>
                 <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
                   {t('common.retry')}
                 </Button>

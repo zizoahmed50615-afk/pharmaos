@@ -37,6 +37,15 @@ export interface PosDrawerGateProps {
   error?: string | null;
   /** Open the session with the float the cashier typed. */
   onOpen: (openingFloat: string) => void;
+  /**
+   * HIDE THE CARD BELOW sm, AND ONLY THE CARD. At 390 with a cart the card sat entirely behind the
+   * sticky bar, so it was hidden - by a wrapper around this whole component, which took the dialog with
+   * it. The cashier pressed the bar's «افتح الوردية», the dialog mounted inside a `display:none`
+   * subtree, and the screen did nothing at all: no dialog, no sentence, no way out. The page still
+   * decides when the card is hidden (it knows the cart); the component decides what that hides, and
+   * the dialog is not it.
+   */
+  hideCardBelowSm?: boolean;
 }
 
 export function PosDrawerGate({
@@ -46,6 +55,7 @@ export function PosDrawerGate({
   onOpen,
   open: controlledOpen,
   onOpenChange,
+  hideCardBelowSm = false,
 }: PosDrawerGateProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const open = controlledOpen ?? uncontrolledOpen;
@@ -61,28 +71,30 @@ export function PosDrawerGate({
 
   return (
     <>
-      <div
-        className="mb-3 rounded-[var(--radius-md)] border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink"
-        data-pos-drawer-gate=""
-        role="status"
-      >
-        <p className="font-medium">{t('pos.drawer_closed_title')}</p>
-        <p className="mt-1 text-xs">{t('pos.drawer_closed_body')}</p>
-        {/* Round three, two seats: this button and the bar's primary control were the same
-            action twice, 60px apart. The card states the condition; the primary control in
-            the bar performs it, and the card no longer carries a second copy. The dialog
-            itself is unchanged - the bar opens it. */}
-        {!onOpenChange && (
-          <Button
-            type="button"
-            variant="outline"
-            className="mt-2"
-            data-drawer-open-action=""
-            onClick={() => setOpen(true)}
-          >
-            {t('pos.drawer_open_action')}
-          </Button>
-        )}
+      <div className={hideCardBelowSm ? 'max-sm:hidden' : undefined}>
+        <div
+          className="mb-3 rounded-[var(--radius-md)] border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+          data-pos-drawer-gate=""
+          role="status"
+        >
+          <p className="font-medium">{t('pos.drawer_closed_title')}</p>
+          <p className="mt-1 text-xs">{t('pos.drawer_closed_body')}</p>
+          {/* Round three, two seats: this button and the bar's primary control were the same
+              action twice, 60px apart. The card states the condition; the primary control in
+              the bar performs it, and the card no longer carries a second copy. The dialog
+              itself is unchanged - the bar opens it. */}
+          {!onOpenChange && (
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-2"
+              data-drawer-open-action=""
+              onClick={() => setOpen(true)}
+            >
+              {t('pos.drawer_open_action')}
+            </Button>
+          )}
+        </div>
       </div>
 
       {open && (
@@ -106,7 +118,11 @@ export function PosDrawerGate({
                 onChange={(e) => setOpeningFloat(e.target.value)}
               />
             </div>
-            {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 {t('pos.drawer_open_cancel')}

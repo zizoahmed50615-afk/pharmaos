@@ -4419,16 +4419,19 @@ export default function PosPage() {
           sticky bar, so its only function was to be hidden. The bar's own line carries the
           whole sentence there, and the card is drawn where it can be read: at sm and up, and
           at 390 when the cart is empty and the page has the room. */}
-            <div className={cart.length > 0 ? 'max-sm:hidden' : undefined}>
-              <PosDrawerGate
-                blocked={drawerClosed}
-                open={gateOpen}
-                onOpenChange={setGateOpen}
-                busy={openDrawerMut.isPending}
-                error={openDrawerMut.isError ? formatApiErrorMessage(openDrawerMut.error) : null}
-                onOpen={(openingFloat) => openDrawerMut.mutate(openingFloat)}
-              />
-            </div>
+            {/* THE WRAPPER HID THE DIALOG WITH THE CARD. `max-sm:hidden` sat on a div around the whole
+          component, so at 390 with a cart the dialog mounted inside a display:none subtree: the cashier
+          pressed «افتح الوردية» and the screen did nothing. The component now hides only its card, and
+          the page says when. */}
+            <PosDrawerGate
+              blocked={drawerClosed}
+              open={gateOpen}
+              onOpenChange={setGateOpen}
+              hideCardBelowSm={cart.length > 0}
+              busy={openDrawerMut.isPending}
+              error={openDrawerMut.isError ? formatApiErrorMessage(openDrawerMut.error) : null}
+              onOpen={(openingFloat) => openDrawerMut.mutate(openingFloat)}
+            />
             {/* THE SCRIM DOES NOT REACH THIS BAR AT 390. Below sm the bar is `fixed ... z-20` and the
           dialog's overlay is painted under it: in set B's pay frame at 390 the header, the search
           field and the cart were dimmed while the bar at 720..844 was not - a live «دفع» and a

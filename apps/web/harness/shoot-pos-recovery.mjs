@@ -83,10 +83,22 @@ if (build.status !== 0) throw new Error('Bundle build failed; see logs/build.log
   }
 }
 
+// THE MANIFEST ACCUMULATES. Rebuilding it per invocation meant a chunk that outlived the execution window
+// lost the states it had already written - a pipeline that punishes a lane for running longer than the
+// window, which is a property of the machine and not of the work. The existing manifest is read, the states
+// this run shoots replace their own entries, and everything else is kept. A verifier that finds an entry
+// naming no file is the right place to notice a half-written chunk; the shooter forgetting it existed is not.
+const previous = existsSync(join(dir, 'manifest.json'))
+  ? JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'))
+  : null;
+const keepStates = new Set();
 const manifest = {
   source:
     'Self-contained HTML capture of the real POS route with fixture endpoints; not an installed product or live API.',
   frames: [],
+  // THE PACK'S OWN COMMIT, BESIDE THE SIDECARS' OWN. A README that says "Commit (none)" over sidecars that
+  // each name one is a document whose population is narrower than its claim.
+  commit: null,
   // THE KEYS EACH STATE EXISTS TO MEASURE. A null or absent one is a finding rather than a gap, which is
   // what stops a frame whose own measurement came back empty from reading as a measured zero.
   state_fields: {
@@ -104,8 +116,14 @@ const manifest = {
     },
   ],
 };
+if (previous) {
+  manifest.commit = previous.commit ?? null;
+  manifest.state_fields = { ...(previous.state_fields ?? {}), ...manifest.state_fields };
+  manifest.coverageGaps = [...(previous.coverageGaps ?? []), ...manifest.coverageGaps];
+}
 for (const name of selected.length ? selected : Object.keys(keys)) {
   const key = keys[name];
+  keepStates.add(name);
   const definition = STATES[key];
   for (const theme of themes) {
     // ONE RUN PER THEME, FOUR ARMS IN IT. render.mjs refuses a run that omits a required arm, so a
@@ -194,5 +212,16 @@ for (const name of selected.length ? selected : Object.keys(keys)) {
     console.log(name, theme, shot.status === 0 ? 'ok' : 'render-failed');
   }
 }
+// MERGE THE CHUNKS. Everything the previous manifest carried for a state this run did not shoot is kept.
+if (previous) {
+  const carried = (previous.frames ?? []).filter((frame) => !keepStates.has(frame.state));
+  manifest.frames = [...carried, ...manifest.frames];
+  if (!manifest.commit) {
+    const withCommit = manifest.frames.find((frame) => frame.sourceCommit);
+    manifest.commit = withCommit?.sourceCommit ?? previous.commit ?? null;
+  }
+}
+writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+
 // A retained frame with a rejected pack is still evidence of its state, not a green run.
 if (manifest.frames.some(({ status }) => status !== 'captured')) process.exitCode = 1;

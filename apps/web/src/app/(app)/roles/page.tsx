@@ -432,7 +432,18 @@ export default function RolesPage() {
                       className="flex min-h-11 flex-wrap items-center gap-2 border-b border-[var(--border)] py-1 last:border-0"
                     >
                       <span className="text-sm text-[var(--text)]">{t(`perm.${entry.code}`)}</span>
-                      <code className="text-2xs text-ink-muted" dir="ltr">
+                      {/* THE SAME KIND OF THING GETS THE SAME TREATMENT. This code was plain muted
+                          text, so it read as a second, competing name in the same row - the row
+                          said «إدارة التنبيهات  alerts.manage  من الدور», which is a name, another
+                          name, then a source. The role chips on this same screen (below) put a code
+                          in its own island, and the codes here are the same kind of fact: an
+                          identifier a support call quotes, not a name. One screen, two treatments
+                          of one thing, is the defect. */}
+                      <code
+                        data-i18n-code={entry.code}
+                        className="rounded-[var(--radius-sm)] bg-surface-2 px-2 py-0.5 text-2xs text-ink-muted"
+                        dir="ltr"
+                      >
                         {entry.code}
                       </code>
                       {entry.source === 'grant' ? (

@@ -17,6 +17,7 @@ Everything in this module is read-only. No INSERT/UPDATE/DELETE exists here.
 """
 
 import datetime as dt
+import logging
 import uuid
 from decimal import Decimal
 from typing import Any
@@ -44,6 +45,8 @@ from pharmaos_api.services.stock_rules import (
 )
 from pharmaos_api.timeutil import pharmacy_today
 
+logger = logging.getLogger(__name__)
+
 LIMIT_DEFAULT = 25
 LIMIT_MAX = 100
 SKIP_MAX = 500
@@ -64,11 +67,17 @@ SHORTAGE_SEVERITIES = ("critical", "warning", "info")
 # bound parameters. S608 is suppressed per query.
 
 
-def _tz() -> ZoneInfo:
+def _tz() -> dt.tzinfo:
     try:
         return ZoneInfo(get_settings().device_timezone)
-    except (ZoneInfoNotFoundError, ValueError):  # pragma: no cover - host fallback
-        return ZoneInfo("UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        # A frozen Windows build without the IANA database. Fall back to the
+        # device's own clock, exactly like timeutil.pharmacy_today - NOT to UTC:
+        # a UTC fallback here is a second answer to "which day is it", and on a
+        # Cairo till it puts a sale rung up at 00:30 on the previous day, or (with
+        # no database at all) raises on every mobile read.
+        logger.warning("device timezone unavailable; mobile day windows use the OS clock")
+        return dt.datetime.now().astimezone().tzinfo or dt.UTC
 
 
 def day_bounds(day: dt.date) -> tuple[dt.datetime, dt.datetime]:
@@ -451,9 +460,7 @@ async def expiry(
     # by expiry_bucket(days_left), and a bucket filter is the date range that
     # function's own windows describe, so a row can never show one bucket and be
     # selected by another.
-    bucket_filter = (
-        "TRUE" if bucket is None else expiry_bucket_sql(bucket, column="mb.expiry_date")
-    )
+    bucket_filter = "TRUE" if bucket is None else expiry_bucket_sql(bucket, column="mb.expiry_date")
     rows = (
         (
             await session.execute(

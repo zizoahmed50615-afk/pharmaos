@@ -25,6 +25,10 @@ dependencies = [
     # first real command, and the catalogue tests could not even be collected.
     "pdfplumber==0.11.10",
     "psycopg2-binary==2.9.13",
+    # Windows has no IANA timezone database; zoneinfo needs this package there.
+    # Without it every ZoneInfo(...) raises on the device and the pharmacy day
+    # silently degrades to whatever the OS clock says (2026-12-21).
+    "tzdata==2026.6",
     "python-multipart==0.0.31",
 ]
 

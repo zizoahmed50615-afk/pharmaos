@@ -10,6 +10,8 @@
 import os
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_data_files
+
 REPO_ROOT = Path(SPECPATH).resolve().parent
 
 block_cipher = None
@@ -19,6 +21,9 @@ a = Analysis(
     pathex=[str(REPO_ROOT / "apps" / "api" / "src")],
     binaries=[],
     datas=[
+        # zoneinfo reads its database from package data; a frozen Windows build
+        # has no /usr/share/zoneinfo to fall back on.
+        *collect_data_files("tzdata"),
         # SQL migrations + RBAC seed ride inside the bundle; the API resolves
         # them via PHARMAOS_MIGRATIONS_DIR / PHARMAOS_SEEDS_DIR set by the
         # launcher (M4) or PHARMAOS_DATA_DIR-relative defaults.
@@ -32,6 +37,8 @@ a = Analysis(
         ),
     ],
     hiddenimports=[
+        "tzdata",
+        "tzdata.zoneinfo",
         # uvicorn's programmatic surface (uvicorn.run with an import string)
         "uvicorn.logging",
         "uvicorn.loops",

@@ -20,6 +20,7 @@ export { Drawer, type DrawerItem, type DrawerProps } from './drawer';
 export { Popover, type PopoverProps } from './popover';
 export { PageHeader } from './page-header';
 export { IconSlot } from './icon-slot';
+export { Stat, StatRow, setMoneyFormatter, type StatState } from './stat';
 export {
   DateFormatHint,
   DateInput,

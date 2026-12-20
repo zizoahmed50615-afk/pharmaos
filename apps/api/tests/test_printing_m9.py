@@ -288,14 +288,17 @@ def test_to_receipt_data_prints_missing_band_policy_and_rate_rows() -> None:
 
     rendered = render_receipt(data)
     printed = [line.text for line in rendered.lines]
-    notice = "لم يُسجَّل رقم التسجيل الضريبي لهذا الفرع بعد"
-    notice_index = printed.index(notice)
-    assert printed[notice_index - 1] == "-" * 42
-    assert printed[notice_index + 1] == "-" * 42
-    assert notice_index < next(
-        index for index, text in enumerate(printed) if text.startswith("فاتورة:")
+    # The paper is silent about enrolment: an unenrolled branch's customer is buying medicine,
+    # not reading the pharmacy's correspondence with the Tax Authority. The product says it
+    # instead, on the POS banner. So the band is gone and must stay gone (8d1447a).
+    assert "لم يُسجَّل رقم التسجيل الضريبي لهذا الفرع بعد" not in " ".join(printed)
+    # Every Arabic line on this receipt is raster, the header included: that is what makes the
+    # glyphs the printer burns the shaped ones rather than a code page guess.
+    assert all(
+        line.mode is TextMode.RASTER
+        for line in rendered.lines
+        if any("\u0600" <= ch <= "\u06ff" for ch in line.text)
     )
-    assert rendered.lines[notice_index].mode is TextMode.RASTER
     tax_lines = [text for text in printed if "معفى" in text or "ض.ق.م" in text]
     assert len(tax_lines) == 2
     assert any("معفى" in text and "0.00" in text for text in tax_lines)
@@ -347,11 +350,9 @@ async def test_receipt_aggregates_fefo_slices_and_merges_settings(
 
     rendered = render_receipt(receipt_service.to_receipt_data(receipt))
     printed = [line.text for line in rendered.lines]
-    notice = "لم يُسجَّل رقم التسجيل الضريبي لهذا الفرع بعد"
-    assert notice in printed
-    assert printed.index(notice) < next(
-        index for index, text in enumerate(printed) if text.startswith("فاتورة:")
-    )
+    # Silent on paper about enrolment; the settings merged into the receipt are what this test
+    # is about, and they still print.
+    assert "لم يُسجَّل رقم التسجيل الضريبي لهذا الفرع بعد" not in " ".join(printed)
     policy_lines = printed[printed.index("نتمنى لكم دوام الصحة") + 1 :]
     assert " ".join(policy_lines) == receipt.return_policy
     assert rendered.unsupported == frozenset()
@@ -375,7 +376,9 @@ async def test_receipt_defaults_without_settings_row(
     assert receipt.qr_content is None and not receipt.show_qr_code
     rendered = render_receipt(receipt_service.to_receipt_data(receipt))
     printed = [line.text for line in rendered.lines]
-    assert "لم يُسجَّل رقم التسجيل الضريبي لهذا الفرع بعد" in printed
+    # A branch with no settings row still prints a receipt, and still says nothing on paper
+    # about enrolment - the POS banner is where that belongs.
+    assert "لم يُسجَّل رقم التسجيل الضريبي لهذا الفرع بعد" not in " ".join(printed)
     assert QR_PREFIX not in rendered.payload
 
 

@@ -215,12 +215,9 @@ def test_the_stream_is_exactly_its_parts() -> None:
 def test_golden_receipt_prints_the_missing_tax_band_and_wrapped_return_policy() -> None:
     rendered = render_receipt(_receipt())
     texts = [line.text for line in rendered.lines]
-    notice = "لم يُسجَّل رقم التسجيل الضريبي لهذا الفرع بعد"
-    notice_index = texts.index(notice)
-    invoice_index = next(i for i, text in enumerate(texts) if text.startswith("فاتورة:"))
-    assert texts[notice_index - 1] == "-" * 42
-    assert texts[notice_index + 1] == "-" * 42
-    assert notice_index < invoice_index
+    # No band about enrolment on the customer's paper (8d1447a): the product carries that fact
+    # on the POS banner. What this golden still holds is the wrapped return policy below it.
+    assert "لم يُسجَّل رقم التسجيل الضريبي لهذا الفرع بعد" not in " ".join(texts)
 
     policy = "يُسمح بالاسترجاع خلال سبعة أيام من تاريخ الشراء مع الفاتورة الأصلية"
     policy_lines = texts[texts.index("شكراً لزيارتكم") + 1 :]

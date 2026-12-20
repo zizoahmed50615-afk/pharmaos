@@ -20,10 +20,10 @@
 // which is the failure that repeats; the value comparison needs a rendered frame and belongs to a gate that
 // has one.
 //
-// Usage: node tools/design-rules/check-hidden-facts.mjs [--inventory] [--self-test]
+// Usage: node tools/design-rules/check-hidden-facts.mjs [--inventory] [--self-test] [--plant]
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -247,6 +247,59 @@ if (refusal) {
   console.error(`NOT RUN  ${refusal}`);
   process.exit(2);
 }
+// THE PLANT. A gate that has only ever said "clean" cannot be told from a gate that is broken, and this one
+// had never been shown to fail before it was wired into the runner. `--plant` writes three rows into a temp
+// directory and requires: the row that hides a fact with no phone copy is CAUGHT, the row that reproduces it in
+// a `sm:hidden` sibling is NOT, and a `flex` cell holding two buttons with no flex-wrap is CAUGHT. If any arm
+// disagrees the gate exits 2 rather than claiming a pass it cannot prove.
+if (argv.includes('--plant')) {
+  const dir = mkdtempSync(join(tmpdir(), 'hidden-facts-plant-'));
+  try {
+    const bad = join(dir, 'planted-hidden-row.tsx');
+    writeFileSync(
+      bad,
+      ['export const P = () => (', '  <table><tbody><tr>',
+       '    <td className="max-sm:hidden">{row.on_hand}</td>',
+       '    <td>{row.name}</td>', '  </tr></tbody></table>', ');', ''].join('\n'),
+    );
+    const good = join(dir, 'planted-hidden-row-with-copy.tsx');
+    writeFileSync(
+      good,
+      ['export const P = () => (', '  <table><tbody><tr>',
+       '    <td className="max-sm:hidden">{row.on_hand}</td>',
+       '    <td className="sm:hidden">{row.on_hand}</td>', '  </tr></tbody></table>', ');', ''].join('\n'),
+    );
+    const actions = join(dir, 'planted-action-cell.tsx');
+    writeFileSync(
+      actions,
+      ['export const P = () => (', '  <table><tbody><tr>',
+       '    <td className="flex gap-2"><Button>a</Button><Button>b</Button></td>',
+       '  </tr></tbody></table>', ');', ''].join('\n'),
+    );
+    const badHits = scan(bad).filter((h) => h.tag === 'td' && !h.phoneCopy);
+    const goodHits = scan(good).filter((h) => h.tag === 'td' && !h.phoneCopy);
+    const actionHits = scanActionCells(actions);
+    const arms = [
+      ['a hidden fact with no phone copy is caught', badHits.length === 1],
+      ['the same row with a sm:hidden copy is not charged', goodHits.length === 0],
+      ['two actions in a flex cell with no wrap is caught', actionHits.length === 1],
+    ];
+    const blind = arms.filter(([, ok]) => !ok);
+    for (const [name, ok] of arms) console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name}`);
+    if (blind.length) {
+      console.error(
+        `\n✖ PLANT NOT CAUGHT: ${blind.map(([name]) => name).join('; ')}. A gate that cannot fail its own ` +
+          'plant reports clean on a tree with the defect in it, so this run exits 2 rather than 0.',
+      );
+      process.exit(2);
+    }
+    console.log('plant caught: 3 of 3 arms, the gate is not blind');
+    process.exit(0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const hits = all.flatMap(scan);
 const actionCells = all.flatMap(scanActionCells);
 if (inventory) {

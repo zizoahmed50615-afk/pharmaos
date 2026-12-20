@@ -410,7 +410,11 @@ export function LicenseRecoveryCard({
                 {/* THE DISCLOSURE IS A CONTROL. A <summary> is focusable and pressable and carries no tabindex, so it
                 was outside the target-size walk entirely until 115df0c7; measured 234x22 at 390 and 372x22 at
                 1440 against a 44 floor. min-h-11 with the row's own padding, so the word stays where it was. */}
-                <summary className="flex min-h-11 cursor-pointer items-center text-ink">
+                {/* min-h-11 WITH PADDING, NOT flex. A <summary>'s disclosure triangle is a ::marker, and ::marker only
+                  renders for display: list-item - `flex` silently removed it, so the disclosure became a bordered
+                  box with a label and no sign it opens. On the licence screen that box sits between the support
+                  paragraph and the two buttons, where an empty panel reads as a field somebody forgot to fill. */}
+                <summary className="min-h-11 cursor-pointer py-3 text-ink">
                   {t('shell.license_tech_summary')}
                 </summary>
                 <p className="mt-2">{t('shell.license_tech_body')}</p>

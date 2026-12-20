@@ -397,7 +397,8 @@ export function ComplianceServiceBanner({ branchId }: { branchId: string }) {
           the shape that was wrong at 390 was wrong at 1440 too - six lines before the first
           number. */}
       <details className="pt-1" data-compliance-details="">
-        <summary className="flex min-h-11 cursor-pointer items-center text-xs underline">
+        {/* min-h-11 WITH PADDING, NOT flex: flex removes the ::marker disclosure triangle. */}
+        <summary className="min-h-11 cursor-pointer py-3 text-xs underline">
           {t('compliance.banner_details')}
         </summary>
         {!unavailable && missing && missing.total > 0 && (

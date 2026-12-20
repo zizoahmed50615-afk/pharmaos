@@ -32,6 +32,8 @@ import {
   ENTITY_LABEL_KEYS,
   FAMILY_ORDER,
   familyLabelKey,
+  currencyDisplay,
+  isCurrencyMetaKey,
   isMoneyMetaKey,
   metaLabelKey,
   metaValueText,
@@ -1149,6 +1151,11 @@ function MetaPair({
 }) {
   const labelKey = metaLabelKey(name);
   const money = isMoneyMetaKey(name) && Boolean(currency);
+  // THE CURRENCY IS SAID IN THE READER'S LANGUAGE, the same one the amounts above are formatted
+  // in. A code the product has a symbol for prints as the symbol; a code it does not know prints
+  // as itself inside a literal island, so it is carried rather than swallowed or guessed at.
+  const currencyCode = isCurrencyMetaKey(name) && typeof value === 'string' ? value : null;
+  const shown = currencyCode ? currencyDisplay(currencyCode) : null;
   return (
     <>
       <dt className="text-ink-muted">{t(labelKey ?? META_UNKNOWN_LABEL_KEY)}</dt>
@@ -1165,9 +1172,24 @@ function MetaPair({
             {' = '}
           </>
         )}
-        <span data-audit-meta-value={money ? '' : undefined}>
-          {metaValueText(name, value, currency)}
-        </span>
+        {shown ? (
+          shown.literal ? (
+            <code
+              dir="ltr"
+              data-i18n-code={shown.text}
+              data-audit-meta-value=""
+              className="inline-block rounded-[var(--radius-sm)] border border-border bg-panel px-1 text-2xs text-ink-muted [unicode-bidi:isolate]"
+            >
+              {shown.text}
+            </code>
+          ) : (
+            <span data-audit-meta-value="">{shown.text}</span>
+          )
+        ) : (
+          <span data-audit-meta-value={money ? '' : undefined}>
+            {metaValueText(name, value, currency)}
+          </span>
+        )}
       </dd>
     </>
   );

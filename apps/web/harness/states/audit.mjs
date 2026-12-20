@@ -377,6 +377,15 @@ export const auditStates = {
       }
       const labels = Array.from(dl.querySelectorAll('dt')).map((el) => (el.textContent || '').trim());
       const rawLabels = labels.filter((label) => SNAKE.test(label));
+      // A CURRENCY CODE WHERE THE PRODUCT HAS A SYMBOL IS THE SAME DEFECT AS A STORED KEY IN A
+      // LABEL. The panel printed «العملة EGP» beside two amounts reading «37.50 ج.م»: one
+      // currency, two languages, and the reader shown the stored code. The codes below are the
+      // ones format.ts carries a symbol for in the frame's locale; a value that IS one of them
+      // means the symbol table was not used. A code with no symbol is allowed to print as itself
+      // in a literal island - that is the product saying "this is a stored code".
+      const ISO_WITH_SYMBOL = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'OMR', 'BHD', 'JOD', 'USD', 'EUR', 'GBP'];
+      const values = Array.from(dl.querySelectorAll('dd')).map((el) => (el.textContent || '').trim());
+      const bareCodes = values.filter((value) => ISO_WITH_SYMBOL.includes(value));
       const money = Array.from(dl.querySelectorAll('[data-audit-meta-value]')).map((el) => (el.textContent || '').trim());
       const moneyWithUnit = money.filter((value) => /ج\\.م/.test(value));
       const blockText = dl.innerText || '';
@@ -390,9 +399,11 @@ export const auditStates = {
           && money.length >= 2 && moneyWithUnit.length === money.length
           && blockText.includes('37.50') && blockText.includes('337.50')
           && rowAmount !== '' && money.includes(rowAmount)
+          && bareCodes.length === 0 && values.includes('ج.م')
           && !document.body.hasAttribute('data-open-missing'),
         detailsOpen: true,
         raw, rawLabels, labels, money, moneyWithUnit: moneyWithUnit.length, rowAmount,
+        bareCodes, currencyShown: values.includes('ج.م'),
         clickMissed: document.body.hasAttribute('data-open-missing'),
       };
     })()`,

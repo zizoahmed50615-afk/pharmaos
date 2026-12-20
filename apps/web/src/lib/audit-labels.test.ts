@@ -19,6 +19,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import {
+  currencyDisplay,
+  isCurrencyMetaKey,
   isMoneyMetaKey,
   META_UNKNOWN_LABEL_KEY,
   metaLabelKey,
@@ -66,6 +68,15 @@ describe('the audit details block', () => {
   it('names every money key in Arabic, so no money line can leak a raw key', () => {
     const unnamed = MONEY_META_KEYS.filter((key) => metaLabelKey(key) === null);
     expect(unnamed).toEqual([]);
+  });
+
+  it('says a currency in the reader\'s language, and keeps a code it has no symbol for', () => {
+    // The panel printed «العملة EGP» beside amounts reading «37.50 ج.م»: one currency, two
+    // languages. The same table the amounts use now decides, and a code with no entry prints as
+    // itself in a literal island rather than being guessed at.
+    expect(isCurrencyMetaKey('currency_code')).toBe(true);
+    expect(currencyDisplay('EGP')).toEqual({ text: 'ج.م', literal: false });
+    expect(currencyDisplay('XAF')).toEqual({ text: 'XAF', literal: true });
   });
 
   it('names an unknown key with a generic label instead of the key itself', () => {

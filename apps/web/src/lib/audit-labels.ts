@@ -13,7 +13,7 @@
  * a new action code has one place to be added instead of two.
  */
 
-import { formatMoney } from './format';
+import { currencySymbol, formatMoney } from './format';
 import { t } from './i18n';
 
 /** Every action code the API can write, to the dictionary key that names it. */
@@ -272,6 +272,30 @@ export const META_UNKNOWN_LABEL_KEY = 'audit.meta.unknown';
 /** The dictionary key that names a metadata key, or null when the product has no name for it. */
 export function metaLabelKey(name: string): string | null {
   return META_LABEL_KEYS[name] ?? null;
+}
+
+/** The metadata keys whose value is a currency code rather than a figure. */
+export function isCurrencyMetaKey(name: string): boolean {
+  return name === 'currency_code' || name === 'currency';
+}
+
+/**
+ * A CURRENCY CODE IS A FACT THE PRODUCT ALREADY HAS A WORD FOR.
+ *
+ * The details block printed «العملة EGP» beside two amounts reading «37.50 ج.م»: the same
+ * currency, twice, in two languages, one of them a stored code. That is the discriminator the
+ * screen is held to - a token the product has a word for, printed instead of the word, is the
+ * defect; a token that IS the data (an invoice number, an entity id) is not. A currency is not
+ * an opaque identifier: «ج.م» is the same fact said in the reader's language, through the same
+ * table the amounts are formatted with, so the block cannot disagree with them.
+ *
+ * A code the table has no entry for is not guessed at and not dropped: it prints as itself in a
+ * literal island, which says "this is a stored code" rather than pretending to be a symbol. The
+ * locale decides, because `currencySymbol` does: in English the ISO code IS the reader's word.
+ */
+export function currencyDisplay(code: string): { text: string; literal: boolean } {
+  const symbol = currencySymbol(code);
+  return symbol === code ? { text: code, literal: true } : { text: symbol, literal: false };
 }
 
 /**

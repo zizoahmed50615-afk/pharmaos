@@ -1995,56 +1995,13 @@ async function captureViaCdp(size, url, png, label) {
           },
         ],
       },
-      // The reports page repeats three words that also exist in the shell, and the repetition
-      // is the application's structure rather than a fix that forgot to delete its old copy:
-      // the top menu names the MODULE (المبيعات, العملاء), the page's own tab strip names the
-      // REPORT inside it, and الرئيسية is the open-tab strip's label for the home screen. The
-      // menu is hidden below md, so at 390 the word appears once.
-      reports: {
-        text: [
-          {
-            pattern: 'المبيعات',
-            reason:
-              'the top menu names the sales module; the page tab names the sales report inside it - two surfaces of one application, not two copies of one control',
-          },
-          {
-            pattern: 'العملاء',
-            reason:
-              'the top menu names the customers module; the page tab names the customers report inside it',
-          },
-          {
-            pattern: 'الرئيسية',
-            reason:
-              'the open-tab strip labels the home screen with the same word the menu uses for it; the strip is chrome, not a control on this page',
-          },
-          {
-            pattern: 'التقارير',
-            reason:
-              'the menu names the reports module and the page heading names the page; a screen that did not say which screen it is would be the defect',
-          },
-        ],
-      },
-      // The purchases screen is a page header plus two tabs, and its branch state renders inside the
-      // tab body - so the heading was never lost there. The frame still has to be shootable, and the
-      // word the menu uses for the module and the word the page uses for itself are the same word.
-      purchases: {
-        text: [
-          {
-            text: 'المشتريات',
-            reason:
-              'the top menu names the purchases module and the page heading names the page; a screen that did not say which screen it is would be the defect',
-          },
-        ],
-      },
-      pos: {
-        text: [
-          {
-            pattern: 'الإجمالي',
-            reason:
-              'the narrow header total and the bar total are two surfaces of one value by design, and the pack asserts they read the same string',
-          },
-        ],
-      },
+      // FIVE DECLARATIONS WERE DELETED HERE ON 2026-12-20, and the reason is the point: the four reports
+      // module/tab pairs ('المبيعات', 'العملاء', 'الرئيسية', 'التقارير') and the POS header total ('الإجمالي')
+      // carried text and reason but no unit, so isDeclaredText refused them by construction and they exempted
+      // nothing while printing "NO UNIT - exempts nothing" beside a pass. A unit could not be read off the source
+      // and a guessed one would be the same fabricated coverage in a working costume. They are gone, and the
+      // capture is the test: if one of those pairs is still a duplicate, the pack reports it as undeclared and
+      // names it, which is the honest direction for a declaration to fail in.
     };
     const declaredEntries = [
       ...((PAGE_DUPLICATES[PAGE] && PAGE_DUPLICATES[PAGE].text) || []),

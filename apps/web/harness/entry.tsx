@@ -4148,18 +4148,38 @@ if (params.get('open') === 'palette') {
       press(document.activeElement ?? startCell, 'Enter');
       await new Promise((resolve) => setTimeout(resolve, 120));
       {
+        // REACHABLE IS A PAINT CLAIM, NOT A GEOMETRY CLAIM. The price cell's box sitting inside the
+        // scroller's rect says nothing about whether a finger would land on it: on 20 December the cell was
+        // inside the rect and painted over by the frozen column, and a rect test called that reachable. The
+        // test is `hitLanded` at the cell's centre, and when it fails it names the element that won.
         const cell = document.querySelector<HTMLElement>('[data-cell="0-5"]');
         const scroller = document.querySelector<HTMLElement>('[data-catalog-scroller]');
         if (cell && scroller) {
-          const c = cell.getBoundingClientRect();
-          const s2 = scroller.getBoundingClientRect();
-          if (c.right < s2.left || c.left > s2.right) {
+          const reach = (el: Element) => {
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return {
+              landed: Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el))),
+              winner: hit
+                ? `${hit.tagName.toLowerCase()}${hit.getAttribute('data-catalog-cell') ? `[${hit.getAttribute('data-catalog-cell')}]` : ''}`
+                : 'nothing',
+            };
+          };
+          // THE PLANT, BOTH WAYS. A control placed under the frozen column must read OCCLUDED, or
+          // "reachable" is a word that only forgives. The first reading is taken with the sheet at its
+          // start, where the price cell is behind the frozen column by construction.
+          scroller.scrollLeft = 0;
+          await new Promise((resolve) => setTimeout(resolve, 120));
+          const planted = reach(cell);
+          if (planted.landed) {
             return fail(
-              'the price cell never entered the window: scrollLeft=' + Math.round(scroller.scrollLeft) +
-                ' scrollWidth=' + scroller.scrollWidth + ' clientWidth=' + scroller.clientWidth +
-                ' cell=' + Math.round(c.left) + '..' + Math.round(c.right) +
-                ' scroller=' + Math.round(s2.left) + '..' + Math.round(s2.right),
+              'plant not caught: a price cell under the frozen column read as reachable, hit landed on ' +
+                planted.winner,
             );
+          }
+          const reached = reach(cell);
+          if (!reached.landed) {
+            return fail('the price cell is still occluded after the walk, by ' + reached.winner);
           }
         }
       }

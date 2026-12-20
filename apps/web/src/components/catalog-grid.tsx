@@ -672,15 +672,25 @@ export function CatalogGrid({
     const table = gridRef.current;
     if (!scroller || !table) return undefined;
     const apply = () => {
-      const firstCol = table.querySelector('colgroup > col');
-      if (!(firstCol instanceof HTMLElement)) return;
+      const cols = table.querySelectorAll('colgroup > col');
+      const firstCol = cols[0];
+      const onHandCol = cols[4];
+      if (!(firstCol instanceof HTMLElement) || !(onHandCol instanceof HTMLElement)) return;
       const finger =
         window.matchMedia('(max-width: 1023px)').matches ||
         window.matchMedia('(pointer: coarse)').matches;
       if (finger && scroller.clientWidth > 0) {
-        firstCol.style.width = `${scroller.clientWidth}px`;
+        // THE FROZEN COLUMN DOES NOT TAKE THE WHOLE WINDOW. It took it once, and every other column then
+        // scrolled UNDERNEATH it - the sheet was one column wide in practice, and stock and price could not
+        // be seen at a phone width at all. The name keeps 60% and the on-hand column takes the remaining
+        // 40%, because those two are the counter's whole question: what is it, and can I sell it. Both are
+        // measured from the scroller, not guessed from a breakpoint.
+        const nameWidth = Math.round(scroller.clientWidth * 0.6);
+        firstCol.style.width = `${nameWidth}px`;
+        onHandCol.style.width = `${scroller.clientWidth - nameWidth}px`;
       } else {
         firstCol.style.removeProperty('width');
+        onHandCol.style.removeProperty('width');
       }
     };
     apply();

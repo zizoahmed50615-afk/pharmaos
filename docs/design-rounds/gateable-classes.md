@@ -761,3 +761,38 @@ checkbox or radio appearance has been deleted; `list-none` appears four times, t
 The rule: the floor is a minimum size, and an element reaches it by growing its box, not by changing its display
 mode. A sweep that does the second is editing the design. The cheap check is the frame: a summary with no marker
 looks like a paragraph, and that is visible in one screenshot and in no DOM assertion.
+
+## The plant must be as carefully built as the gate.
+
+2026-12-20, found by extending a plant and watching it fail for a reason that had nothing to do with the arm.
+
+The target-size plant put a 20px button and its 44px twin at the same `top` and the same inline-start. The twin
+is appended second, so it painted over the small one; the probe's centre test found the twin covering it and
+classified it COVERED rather than under the floor; the plant reported "too-small flagged 0" and refused its own
+verdict. A plant with a layout bug tests the layout.
+
+Measured rather than dated: with the day's change stashed, the plant fails at `9071aedc` (too-small 0, want 1)
+and passes at `152ff53b` after the two controls were moved to separate corners. When it broke is not something
+that run can say, and the report says so instead of guessing.
+
+**The rule.** A plant that places two elements in one container separates them on both axes. And when a gate
+behaves oddly, the plant's own verdict is the first thing to check, not the last: it is the only thing that
+proves the gate measures anything, and until tonight it was the only thing nobody had re-checked.
+
+## A re-check that can only excuse is worse than one that can only miss.
+
+2026-12-20, the clipped arm, same day.
+
+The clipped arm counted seven controls on the coarse arms, every one at or above the floor, and could not tell a
+control across the fold at rest from one stuck behind a fixed bar - the case the arm exists for. The fix
+re-measures each one after scrolling to it: fully visible afterwards means reachable and not a defect, still cut
+means the real thing. That turns seven "clipped" into seven "reachable", which is the right answer here and would
+also be the right answer for a control that is genuinely unreachable, because the re-check is the same test in
+both directions.
+
+So the arm carries two plants, and they are the point: `clip-wider` is fixed and wider than the viewport, so no
+scroll can ever make it whole and it must stay CLIPPED; `clip-fold` straddles the fold in the document flow and
+must come back REACHABLE. Both pass at 390 and 1440.
+
+**The rule.** A re-check that can only excuse is worse than one that can only miss, because the miss is visible
+and the excuse is not. Every arm whose job is to clear a population carries a control that must not be cleared.

@@ -12,6 +12,10 @@ const keys = {
   'parked-delete-confirm': 'parked-delete-confirm',
   rx: 'S8',
   'invalid-qty': 'invalid-qty',
+  // THE LIST THAT FOLLOWS THE BRANCH. Two frames, same driver, same term: the list on b1, then the
+  // same term after a switch to b2 whose fixture answers a different shelf.
+  'search-branch-a': 'pos-search-branch-a',
+  'search-branch-b': 'pos-search-branch-b',
 };
 const destination = process.argv[2];
 const selected = process.argv.slice(3);
@@ -30,8 +34,12 @@ const render = fileURLToPath(new URL('./render.mjs', import.meta.url));
 const env = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => !key.startsWith('HARNESS_')),
 );
+// FOUR ARMS, PER pack-arms.mjs. 390 and 768 are the finger widths; 1024 and 768-portrait are the
+// tablet and the back-office screen. A pack of two arms is unmeasured for targets whatever it shows.
 const widths = [
   [390, 844],
+  [768, 1024],
+  [1024, 768],
   [1440, 1000],
 ];
 const themes = ['light', 'dark'];
@@ -100,7 +108,7 @@ for (const name of selected.length ? selected : Object.keys(keys)) {
         route: definition.route,
         reachedBy: definition.reachedBy,
         assertion: definition.assertionText,
-        viewport: `${width}x${height}`,
+        viewport: { width, height },
         theme,
         status,
         file: hasEvidence ? basename(measured.capture) : null,

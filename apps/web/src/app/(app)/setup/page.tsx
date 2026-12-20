@@ -947,7 +947,10 @@ function ImportOutcome({
             wrapped in its own LTR run so a Latin code cannot reorder the Arabic around it. */}
         {job.error_detail && (
           <p className="text-xs text-ink-muted">
-            {t('setup.catalog.error_where')}{' '}
+            {/* THE IMPORT'S OWN DETAIL, not a location the API cannot promise: `error_detail` is
+                prose the importer wrote, which today may be a row and a trade name or may be the
+                reason the process stopped. A label that promised a row would lie half the time. */}
+            {t('setup.catalog.error_detail')}{' '}
             <span>{job.error_detail}</span>
           </p>
         )}

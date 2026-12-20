@@ -3460,7 +3460,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.catalog.deduped': 'أصناف مكررة لم تُضف: {count}',
     'setup.catalog.failed': 'لم يكتمل الاستيراد. أعد المحاولة، أو اختر الملف مرة أخرى.',
     'setup.catalog.error_code': 'رمز الخطأ:',
-    'setup.catalog.error_where': 'الموقع في الملف:',
+    'setup.catalog.error_detail': 'تفاصيل الاستيراد:',
     'setup.catalog.retry': 'أعد المحاولة',
     'setup.catalog.conflicts': 'حقول متعارضة لم تُحسم: {count}. تظهر في مراجعة الكتالوج',
     'setup.ready.title': 'الفحص الأخير',
@@ -7359,7 +7359,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.catalog.deduped': '{count} duplicate items were not added',
     'setup.catalog.failed': 'The import did not finish. Retry, or choose the file again.',
     'setup.catalog.error_code': 'Error code:',
-    'setup.catalog.error_where': 'Where in the file:',
+    'setup.catalog.error_detail': 'Import detail:',
     'setup.catalog.retry': 'Retry',
     'setup.catalog.conflicts':
       '{count} conflicting fields were left undecided — see catalog review',

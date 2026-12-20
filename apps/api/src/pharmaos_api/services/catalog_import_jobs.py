@@ -130,6 +130,13 @@ def view(job: CatalogImportJob) -> dict[str, Any]:
         "counts": job.counts or {},
         "batch_code": job.batch_code,
         "error_code": job.error_code,
+        # THE DETAIL WAS WRITTEN AND THROWN AWAY AT THE BOUNDARY. `error_detail` is a column on the
+        # model, populated by `_fail` on every failure path and by the CLI's crash handler, and this
+        # function did not emit it - so the screen could name a cause and never a place, and said
+        # «هذا الصف» instead. It is prose, not a structured row: whatever the importer records is what
+        # a reader gets, which is why the screen labels it as the import's own detail rather than as
+        # a location it cannot guarantee.
+        "error_detail": job.error_detail,
         "started_at": job.started_at.isoformat() if job.started_at else None,
         "finished_at": job.finished_at.isoformat() if job.finished_at else None,
         "created_at": job.created_at.isoformat() if job.created_at else None,

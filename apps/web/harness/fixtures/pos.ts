@@ -47,6 +47,7 @@ export const posFixtures: Record<string, unknown> = {
         id: 'm1',
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
+        requires_serial: false,
         on_hand: '12',
         selling_price: '35.00',
         primary_barcode: '6221034100112',
@@ -71,6 +72,7 @@ export const posFixtures: Record<string, unknown> = {
         id: 'm2',
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
+        requires_serial: false,
         on_hand: '5',
         selling_price: '98.50',
         primary_barcode: '6221034100228',
@@ -96,6 +98,7 @@ export const posFixtures: Record<string, unknown> = {
         // 168px tall at 390 before the clipping policy changed. A state matrix that
         // has no long name cannot test the cut.
         id: 'm4',
+        requires_serial: false,
         on_hand: '9',
         selling_price: '184.00',
         primary_barcode: '6221034100441',
@@ -121,6 +124,7 @@ export const posFixtures: Record<string, unknown> = {
         id: 'm3',
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
+        requires_serial: false,
         on_hand: '0',
         selling_price: '12.75',
         primary_barcode: '6221034100334',
@@ -145,6 +149,7 @@ export const posFixtures: Record<string, unknown> = {
         id: 'm4',
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
+        requires_serial: false,
         on_hand: '7',
         selling_price: '24.00',
         primary_barcode: '6221034100440',
@@ -169,6 +174,7 @@ export const posFixtures: Record<string, unknown> = {
         id: 'm5',
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
+        requires_serial: false,
         on_hand: '3',
         selling_price: '45.50',
         primary_barcode: '6221034100556',
@@ -193,6 +199,7 @@ export const posFixtures: Record<string, unknown> = {
         id: 'm6',
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
+        requires_serial: false,
         on_hand: '18',
         selling_price: '62.00',
         primary_barcode: '6221034100662',
@@ -217,6 +224,7 @@ export const posFixtures: Record<string, unknown> = {
         id: 'm7',
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
+        requires_serial: false,
         on_hand: '26',
         selling_price: '18.25',
         primary_barcode: '6221034100778',
@@ -241,6 +249,7 @@ export const posFixtures: Record<string, unknown> = {
         id: 'm8',
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
+        requires_serial: false,
         on_hand: '2',
         selling_price: '185.00',
         primary_barcode: '6221034100884',

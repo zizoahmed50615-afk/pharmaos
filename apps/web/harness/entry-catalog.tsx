@@ -15,6 +15,7 @@ const meds = [
     manufacturer: 'برفانات مستوردة',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
   {
@@ -25,6 +26,7 @@ const meds = [
     manufacturer: 'برفانات مستوردة',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
   {
@@ -35,6 +37,7 @@ const meds = [
     manufacturer: 'برفانات مستوردة',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
   {
@@ -45,6 +48,7 @@ const meds = [
     manufacturer: 'متنوع تجميل',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
   {
@@ -55,6 +59,7 @@ const meds = [
     manufacturer: 'متنوع تجميل',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
   {
@@ -65,6 +70,7 @@ const meds = [
     manufacturer: 'متنوع تجميل',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
   {
@@ -75,6 +81,7 @@ const meds = [
     manufacturer: 'متنوع تجميل',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
   {
@@ -85,6 +92,7 @@ const meds = [
     manufacturer: 'متنوع تجميل',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
   {
@@ -95,6 +103,7 @@ const meds = [
     manufacturer: 'قسمه والشبراويشى',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
   {
@@ -105,6 +114,7 @@ const meds = [
     manufacturer: 'غير معرفة',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
   {
@@ -115,6 +125,7 @@ const meds = [
     manufacturer: 'القاهرة للادوية',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
   {
@@ -125,6 +136,7 @@ const meds = [
     manufacturer: 'القاهرة للادوية',
     drug_class: null,
     is_active: true,
+    requires_serial: false,
     selling_price: '12.50',
   },
 ];

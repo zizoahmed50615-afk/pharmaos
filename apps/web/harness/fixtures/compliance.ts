@@ -255,6 +255,9 @@ export const complianceFixtures: Record<string, unknown> = {
       since: null,
       window_from: '2026-12-16',
       window_source: 'first_queue_row',
+      // The unenrolled-branch backlog the receipt lane added: null for an enrolled branch, so only one number
+      // can ever exist per branch and the two cannot disagree. This fixture is an enrolled branch.
+      unenrolled_backlog: null,
       excluded: {
         unenrolled_branch: 'no document is owed until the branch is enrolled on ETA',
         issued_outside_the_product: 'no invoice row exists, so it cannot be counted',

@@ -80,7 +80,7 @@ per-screen work for the lanes that own them, not a sweep.
 [CONTRACT.md](./CONTRACT.md) first.** It states how to invoke the harness, what the corner stamp
 guarantees, and what a pair must hold constant for a verdict to mean anything.
 
-## Three ways a state can render and prove nothing
+## Ways a state can render and prove nothing
 
 Learned building the POS branch-switch pair on 2026-12-20, each costing one run.
 
@@ -104,6 +104,17 @@ and at another the capture landed between the switch and the re-fetch and photog
 legitimately empty list. **Poll on the observable** (`waitFor(() => document.querySelector(sel))`)
 and fire each step when the previous step's result is actually there. A timeout is a guess
 about how long React takes, and it is wrong at a different width each time.
+
+**A text selector takes the first ENABLED match, and which one that is depends on the data.** On
+the users screen deactivate and delete are disabled on your own row while reset is not, so a
+state that meant "reset u2's password" clicked the signed-in person's reset, and the
+interception it was waiting for quietly never fired - the run reported nothing wrong. A state
+that means a specific row must name the row by something the page carries for that row, not by
+the first element whose text matches; the fix was to assert the path the click actually reaches
+(`/api/v1/users/u1/reset-password`) and say why. And the other half of the same state: the
+field was `required`, so pressing the confirm without typing measured a disabled submit and
+nothing else - pressing a control that cannot be pressed measures nothing, which is the row
+action hidden behind its own modal in a third shape.
 
 ## What a capture pass now also does
 
@@ -247,23 +258,3 @@ the first line.** `check:i18n` reported orphaned dictionary keys one at a time a
 forty of a hundred and three, so both manufacture the impression of a moving target: a lane fixes the reported
 one, re-runs, sees a new one, and concludes it is chasing a defect that moves rather than one cause it has not
 been told the whole of. A sample with a count is a report; a sample without one is a rumour.
-
-## States that look wired and prove nothing
-
-A state that renders, asserts and passes can still be proving nothing. Three ways it happens, all measured:
-
-- **A fixture must answer the path the app actually calls.** `/api/v1/inventory/branches` is the POS picker's
-  real path; `/api/v1/branches` is not. A fixture on the wrong path answers a question nobody asked, and the
-  state renders, asserts and proves nothing. Copy the path from the call site, never from memory.
-- **A state that depends on more than one async event is polled on the observable, never timed.** Fixed delays
-  lost the race in both directions: a scan box that was not mounted at 120ms, and a capture that landed
-  between a switch and its re-fetch and photographed a legitimately empty list. The second is the dangerous
-  one - the frame passed because the page really was empty, and the emptiness was the bug.
-- **A fixture with one instance of the thing under test cannot express the test.** The shared branch fixture
-  had a single branch, so there was nothing to switch to and the branch-switch defect had no frame at all.
-  If the defect is about changing something, the fixture needs at least two of it.
-
-And for the gates themselves: **a gate that finds N of a kind must print all N.** A gate that prints one
-orphaned key, or forty of a hundred and three, makes a lane fixing the reported one and re-running see a new
-one - and conclude it is chasing a moving defect rather than one cause. If a gate you own prints a sample and
-stops, that is a gate that manufactures the impression of a moving target.

@@ -413,6 +413,25 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // form's error branch. Both were unreachable by any capture, so the screen's confirmation dialog
   // and its failure text had never been photographed - and a screen nobody has looked at is the
   // screen that carried 32 controls under the target-size floor until tonight.
+  // TWO PEOPLE ON ONE ROLE. The case a naive implementation gets wrong twice over: the role drawn
+  // once per holder, or the second assignment overwriting the first. The screen has one card per
+  // role and a count of who holds it, and this variant is what proves the card is keyed on the role.
+  if (
+    path === '/api/v1/roles' &&
+    params.get('query') === 'two-holders' &&
+    (!init?.method || init.method === 'GET')
+  ) {
+    const base = fixtures['/api/v1/roles'] as { success: boolean; data: Record<string, unknown>[] };
+    const data = base.data.map((role) =>
+      role.code === 'cashier'
+        ? { ...role, user_count: 2, holders: ['سارة محمد', 'حسن محمود'] }
+        : role,
+    );
+    return new Response(JSON.stringify({ success: true, data }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   if (
     path === '/api/v1/roles' &&
     params.get('query') === 'deletable' &&

@@ -13,6 +13,40 @@
  */
 
 export const rolesStates = {
+  // TWO PEOPLE ON ONE ROLE. A role drawn once per holder would show the role twice; a second
+  // assignment overwriting the first would show a count of one. Both are what a naive list does, and
+  // this state asserts the card is keyed on the role: one card, a count of two, and the delete
+  // control disabled with that count in its reason.
+  R13duplicate: {
+    duplicates: {
+      text: [
+        {
+          pattern: 'الرئيسية',
+          unit: 'page',
+          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+        },
+      ],
+    },
+    page: 'roles',
+    query: 'two-holders',
+    assert: `(() => {
+      const cards = document.querySelectorAll('[data-role="cashier"]').length;
+      const card = document.querySelector('[data-role="cashier"]');
+      const text = card ? card.innerText : '';
+      const del = card ? Array.from(card.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'حذف الدور') : null;
+      return {
+        // A HELD ROLE HAS NO DELETE CONTROL AT ALL - the reason takes its place, with the count in
+        // it. The assertion is that the control is absent and the count is present, which is what
+        // "this role is held by two people" looks like on this screen.
+        ok: cards === 1 && text.includes('2') && !del,
+        cards,
+        counted: text.includes('2'),
+        deletePresent: Boolean(del),
+        deleteDisabled: del ? del.disabled : null,
+      };
+    })()`,
+  },
+
   // A SEARCH THAT MATCHED NOBODY, WHICH IS NOT AN EMPTY PHARMACY. The screen said «مفيش مستخدمين في
   // الصيدلية دي» for both, and an owner reads that as his staff having lost their permissions. This
   // state types a name nobody has and requires the box that names the term and offers the way back.

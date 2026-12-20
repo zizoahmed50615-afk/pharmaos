@@ -15,6 +15,7 @@ so it catches a dropped-index / seq-scan regression without ever flaking on
 timing. (Matches CLAUDE.md's "EXPLAIN ANALYZE any query > 50ms" guidance.)
 """
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -115,15 +116,80 @@ async def test_batch_status_report_is_index_backed(db_session: AsyncSession) -> 
     assert "idx_batches_branch_status" in plan, plan
 
 
+#: The trigram arm of the customer search, exactly as `customer_service.list_customers`
+#: writes it. The test below asserts this text is IN the statement the service builds, so
+#: the query it explains cannot drift away from the query the product runs.
+_CUSTOMER_NAME_ARM = "normalize_arabic(data_subjects.full_name) % normalize_arabic("
+
+
+class _StatementCapturedError(Exception):
+    """Stops the service once its statement has been captured."""
+
+
+class _StatementCapture:
+    """A session stand-in that answers the count and captures the page query."""
+
+    def __init__(self) -> None:
+        self.statements: list[object] = []
+
+    async def execute(self, statement: object, params: object = None) -> object:
+        self.statements.append(statement)
+        if len(self.statements) == 1:  # the COUNT(*) — answer it, keep going
+            class _Zero:
+                def scalar_one(self) -> int:
+                    return 0
+
+            return _Zero()
+        raise _StatementCapturedError
+
+
 async def test_customer_name_search_is_index_backed(db_session: AsyncSession) -> None:
-    """P2-M5 customer lookup by Arabic name (trigram) must hit the normalized-name
-    GIN index idx_customers_name_trgm."""
+    """P2-M5 / PDPL — the customer list's Arabic-name search must hit the trigram GIN
+    index on the normalised name, idx_data_subjects_name_trgm.
+
+    THE STATEMENT IS THE SERVICE'S, NOT A COPY OF IT. This test used to explain a
+    hand-written `SELECT id FROM customers WHERE normalize_arabic(name) % ...`. The name
+    moved to data_subjects in the PDPL split, so that query stopped being valid and the
+    test has been red - measuring nothing - ever since. Had `customers.name` survived as a
+    dead column instead of being dropped, the same query would have gone on being green
+    while covering a search the product no longer runs, which is the worse failure of the
+    two. So this compiles the statement `customer_service.list_customers` builds for a name
+    search, requires the indexed arm to be in it, and explains that arm.
+
+    The arm, not the whole statement: the search is three OR'd predicates, and only the
+    trigram one is served by this index (the GIN index is on normalize_arabic(full_name),
+    so the two ILIKE arms cannot use it and the planner takes a sequential scan for the
+    disjunction). Explaining the whole statement would measure the ILIKE arms.
+    """
+    from sqlalchemy.dialects import postgresql
+
+    from pharmaos_api.services import customer_service
+
+    capture = _StatementCapture()
+    with pytest.raises(_StatementCapturedError):
+        await customer_service.list_customers(
+            capture,  # type: ignore[arg-type]
+            search="محمد",
+            limit=5,
+        )
+    built = str(
+        capture.statements[-1].compile(  # type: ignore[attr-defined]
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+    # The pyformat dialect doubles a literal % for the driver; EXPLAIN wants the SQL.
+    built = built.replace("%%", "%")
+    assert _CUSTOMER_NAME_ARM in built, (
+        "the customer search no longer filters on the normalised subject name, so the "
+        f"index this test guards is not the one that serves it: {built}"
+    )
+
     plan = await _plan(
         db_session,
-        "EXPLAIN SELECT id FROM customers "
-        "WHERE normalize_arabic(name) % normalize_arabic('محمد')",
+        "EXPLAIN SELECT id FROM data_subjects "
+        "WHERE normalize_arabic(full_name) % normalize_arabic('محمد')",
     )
-    assert "idx_customers_name_trgm" in plan, plan
+    assert "idx_data_subjects_name_trgm" in plan, plan
 
 
 async def test_controlled_substance_log_medication_scan_is_index_backed(

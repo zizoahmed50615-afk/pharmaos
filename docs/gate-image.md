@@ -119,3 +119,48 @@ And treat the first build as the expected outcome of an unbuilt Dockerfile rathe
 regression: nothing has ever executed this file, so a missing package, a moved repository
 URL or a `COPY` that picks up the wrong directory is the normal first result. Fix it, then
 delete this paragraph with the one above.
+
+## When there is no container runtime and no root: the working substitute (2026-12-20)
+
+The `extract` path above is not just limited on such a machine, it is unusable, and the
+reason is worth writing down because the failure looks like a corrupt download:
+
+- the Debian `postgresql-17` binaries have `/usr/share/postgresql/17` **compiled in**, so
+  `initdb` refuses with `file "/usr/share/postgresql/17/postgres.bki" does not exist` and,
+  once past that with `-L`, the backend refuses with
+  `could not open directory "/usr/share/postgresql/17/timezonesets"`. Repointing the
+  `share` symlink does not help: the path is absolute in the binary, and a non-root user
+  cannot create it.
+
+What does work, and was used to run `test_hardening_m8.py`, `test_query_plans.py` and 200
+more tests on 2026-12-20:
+
+1. **Server**: the relocatable PostgreSQL 17 build that ships for the zonky embedded-postgres
+   project. It is ICU-capable and relocates cleanly, so `initdb --locale-provider=icu
+   --icu-locale=ar-EG` succeeds from any directory.
+
+   ```
+   curl -sL -o /tmp/zk.jar https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64/17.12.0/embedded-postgres-binaries-linux-amd64-17.12.0.jar
+   mkdir -p /tmp/zk && cd /tmp/zk && python3 -c "import zipfile;zipfile.ZipFile('/tmp/zk.jar').extractall('/tmp/zk')"
+   tar -xJf /tmp/zk/postgres-linux-x86_64.txz -C /tmp/zk
+   LD_LIBRARY_PATH=/tmp/zk/bin/../lib /tmp/zk/bin/initdb -D /tmp/pgdata_icu -U postgres -A trust -E UTF8 \
+     --locale-provider=icu --icu-locale=ar-EG
+   ```
+
+2. **Client tools**: the jar contains `initdb`, `pg_ctl` and `postgres` and nothing else, so
+   `psql`, `createdb`, `pg_dump` and `pg_restore` still have to come from somewhere. The
+   `extract` path above supplies exactly those and they run fine against this server
+   (`pg_dump` of the same major, which is what the backup tests require).
+
+3. **Database**: create it with the product's own locale contract, or `test_gate_environment`
+   and the Arabic search checks will not mean anything:
+   `createdb ... -T template0 -E UTF8 --locale-provider=icu --icu-locale=ar-EG --locale=C.UTF-8`.
+
+Then `PYTHONPATH=apps/api/src`, `PG_BIN_DIR=<client bin>`, and the usual
+`TEST_DATABASE_URL=postgresql://postgres:pass@127.0.0.1:55444/<name>_qa_<name>`. The QA guard
+accepts it as long as the port and the `_qa_` marker match.
+
+If `provision-gate-postgres.sh` grows a `zonky` mode, it should do 1 and 2 together and say
+that the client tools come from the packages while the server comes from the jar - a mixed
+provenance that is fine for a laptop and wrong for the image, which is why the image stays
+the supported path.

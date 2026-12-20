@@ -30,6 +30,7 @@ import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
+import { NoBranchState } from '@/components/no-branch-state';
 
 const CURRENCY = 'EGP';
 const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
@@ -64,7 +65,7 @@ export default function ReceivablesPage() {
     );
   }
   if (branches.length === 0) {
-    return <p className="py-10 text-center text-ink-muted">{t('inventory.no_branch')}</p>;
+    return <NoBranchState className="my-8" />;
   }
 
   const data = debtorsQuery.data;

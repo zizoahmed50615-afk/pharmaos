@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -41,6 +41,31 @@ export default function LoginPage() {
   const [challenge, setChallenge] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [verifying, setVerifying] = useState(false);
+
+  // HAS THE PAGE'S JAVASCRIPT ARRIVED? Until it has, this form has no React
+  // handler, and the control must not pretend otherwise: a press before
+  // hydration is the browser's own submit - now a real sign-in through
+  // `/login/submit`, but on a device whose bundle is still downloading it is a
+  // page that appears to do nothing while it navigates. Saying «جارٍ تجهيز
+  // الصفحة…» and keeping the control disabled is the honest pair: a press that
+  // cannot happen beats a press that silently goes somewhere else.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+
+  // THE NO-JAVASCRIPT PATH COMES BACK HERE. `/login/submit` answers a wrong
+  // password with a 303 to this screen carrying a code, because a form post
+  // cannot raise an error in a page it has navigated away from. Read it once,
+  // then take it out of the address bar so a refresh does not re-show a stale
+  // failure and a copied link does not carry it.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('error');
+    if (!code) return;
+    setErrorCode(code);
+    params.delete('error');
+    const query = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+  }, []);
 
   const onSubmit = async (values: LoginForm) => {
     setErrorCode(null);
@@ -213,7 +238,7 @@ export default function LoginPage() {
               <Button
                 type="submit"
                 className="w-full"
-                disabled={verifying || code.trim().length < 6}
+                disabled={!hydrated || verifying || code.trim().length < 6}
               >
                 {t('login.totp_submit')}
               </Button>
@@ -232,11 +257,20 @@ export default function LoginPage() {
           ) : (
             <form
               onSubmit={handleSubmit(onSubmit)}
-              action="/login"
+              action="/login/submit"
               method="post"
               className="space-y-4"
               noValidate
             >
+              {/* A FORM WITH NO `action` IS A GET, AND A GET PUTS THE PASSWORD IN THE URL.
+                  Before hydration this form has no React handler, so a press - or Enter in the
+                  username field - is the browser's own submit. With no `action` and no `method`
+                  the browser defaults to a GET to this same URL, serialising the two named fields
+                  into the query string: the password lands in the address bar, in history, in any
+                  proxy log, and in the Referer of whatever the page loads next. `method="post"`
+                  alone stops that: the credentials go in the request body, which is not recorded
+                  anywhere a URL is. `action` points at the handler that makes the same request a real
+                  sign-in on a device whose JavaScript never arrives. */}
               <div className="space-y-1.5">
                 <Label htmlFor="username">{t('login.username')}</Label>
                 <Input
@@ -288,9 +322,15 @@ export default function LoginPage() {
                 type="submit"
                 size="lg"
                 className="w-full"
-                disabled={isSubmitting || licenseBlocked}
+                disabled={!hydrated || isSubmitting || licenseBlocked}
+                aria-busy={!hydrated || isSubmitting}
               >
-                {isSubmitting ? (
+                {!hydrated ? (
+                  <>
+                    <Spinner className="size-4 border-[var(--on-primary)]/70" aria-hidden />
+                    {t('login.preparing')}
+                  </>
+                ) : isSubmitting ? (
                   <>
                     <Spinner className="size-4 border-[var(--on-primary)]/70" aria-hidden />
                     {t('login.submitting')}

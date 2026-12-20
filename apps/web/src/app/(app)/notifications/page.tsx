@@ -19,6 +19,7 @@ import { formatApiErrorMessage, formatLoadErrorMessage, t } from '@/lib/i18n';
 import { notificationDestination } from '@/lib/notification-destination';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { toast } from '@/lib/toast-store';
+import { NoBranchState } from '@/components/no-branch-state';
 
 /** Rows per page. The API caps a page at 100 and already returns `skip/limit/total`,
  * so the screen pages with what it is given: no second endpoint, and the total is the
@@ -137,7 +138,7 @@ export default function NotificationsPage() {
     );
   }
   if (branches.length === 0) {
-    return <p className="py-10 text-center text-ink-muted">{t('inventory.no_branch')}</p>;
+    return <NoBranchState className="my-8" />;
   }
 
   // Client-side guard too: older API builds ignore the channel param and

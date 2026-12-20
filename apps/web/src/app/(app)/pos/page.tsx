@@ -134,6 +134,7 @@ import { isEreceiptUnsent, needsAttention } from '@/lib/ereceipt-state';
 import { useFullscreenToggle } from '@/lib/use-fullscreen';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { toast } from '@/lib/toast-store';
+import { NoBranchState } from '@/components/no-branch-state';
 
 const errCode = (e: unknown) => (e instanceof ApiRequestError ? e.code : 'E-SYS-001');
 
@@ -1755,7 +1756,7 @@ export default function PosPage() {
     );
   }
   if (branches.length === 0) {
-    return <p className="py-10 text-center text-ink-muted">{t('inventory.no_branch')}</p>;
+    return <NoBranchState className="my-8" />;
   }
 
   // The menu is one object drawn in two places: the button row above the cart at sm and up,

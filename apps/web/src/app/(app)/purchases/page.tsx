@@ -43,6 +43,7 @@ import {
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { formatDate, formatMoney, formatQty } from '@/lib/format';
 import { RequirePermission } from '@/components/require-permission';
+import { NoBranchState } from '@/components/no-branch-state';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { useAuth } from '@/lib/auth-store';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -201,7 +202,7 @@ function OrdersTab() {
     );
   }
   if (branches.length === 0) {
-    return <p className="py-8 text-center text-sm text-ink-muted">{t('po.no_branch')}</p>;
+    return <NoBranchState className="my-8" />;
   }
 
   return (

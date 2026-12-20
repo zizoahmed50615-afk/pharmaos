@@ -352,6 +352,28 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'login.license_confined_hint':
       'ملف الترخيص لا يجتاز فحص السلامة. الدخول متاح، لكن البرنامج يعمل في وضع محدود حتى يُستبدل ملف الترخيص',
     'login.submitting': 'جارٍ الدخول…',
+    // Shown on the submit control until the page's JavaScript has arrived: a press
+    // before then would be the browser's own submit, and the control says so rather
+    // than looking ready.
+    'login.preparing': 'جارٍ تجهيز الصفحة…',
+    'login.totp_title': 'تحقق بخطوتين',
+    // First run: the strip on the home screen and the empty-branch state the seven
+    // screens show before a branch exists. One destination - the wizard - because a
+    // pharmacy with no branch has not finished first-run setup, and the wizard's till
+    // step creates the branch and the counter together.
+    'first_run.title': 'تجهيز الصيدلية لم يكتمل',
+    'first_run.next': 'الخطوة التالية:',
+    'first_run.action': 'متابعة التجهيز',
+    'first_run.shift_title': 'الوردية غير مفتوحة',
+    'first_run.shift_body': 'البيع يحتاج وردية مفتوحة. افتحها من شاشة الكاشير، والسلة كما هي.',
+    'first_run.shift_action': 'افتح الوردية',
+    'no_branch.title': 'لا يوجد فرع على هذا الجهاز بعد',
+    'no_branch.body': 'التجهيز يسمّي نقطة البيع وينشئ الفرع معها، ثم تعود هذه الشاشة.',
+    'no_branch.action': 'متابعة التجهيز',
+    'no_branch.ask_manager': 'اطلب من مدير النظام إنشاء فرع من شاشة التجهيز.',
+    'setup.action.create_branch': 'أنشئ الفرع',
+    'setup.action.create_owner': 'أنشئ حساب المالك',
+    'setup.ready.shift_first': 'أول ما ستفعله اليوم: افتح الوردية من شاشة البيع، ثم بِع.',
     'login.show_password': 'إظهار كلمة المرور',
     'login.hide_password': 'إخفاء كلمة المرور',
     'login.license_days_left': 'الأيام المتبقية على الانتهاء: {days}',
@@ -1310,7 +1332,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'po.qty_to_receive': 'كمية الاستلام',
     'po.do_receive': 'تأكيد الاستلام',
     'po.empty': 'لا أوامر شراء بعد',
-    'po.no_branch': 'لا يوجد فرع. أنشئ فرعاً أولاً',
     'po.no_lines': 'أضف صنفاً واحداً على الأقل',
     'po.qty_unit_note':
       'الكمية والتكلفة بمستوى التعبئة المختار. الاستلام يُحوِّل تلقائياً للوحدة الأصغر (قرص/وحدة)',
@@ -4308,6 +4329,21 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'login.license_confined_hint':
       'The licence file fails its integrity check. You can sign in, but the product runs in a limited mode until the licence is replaced',
     'login.submitting': 'Signing in…',
+    'login.preparing': 'Preparing the page…',
+    'login.totp_title': 'Two-step verification',
+    'first_run.title': 'Setup is not finished',
+    'first_run.next': 'Next step:',
+    'first_run.action': 'Continue setup',
+    'first_run.shift_title': 'No shift is open',
+    'first_run.shift_body': 'Selling needs an open shift. Open one from the cashier screen; the cart stays as it is.',
+    'first_run.shift_action': 'Open the shift',
+    'no_branch.title': 'This device has no branch yet',
+    'no_branch.body': 'Setup names the counter and creates the branch with it, then this screen comes back.',
+    'no_branch.action': 'Continue setup',
+    'no_branch.ask_manager': 'Ask the system manager to create a branch from the setup screen.',
+    'setup.action.create_branch': 'Create the branch',
+    'setup.action.create_owner': 'Create the owner account',
+    'setup.ready.shift_first': 'The first thing you will do today: open the shift from the POS, then sell.',
     'login.show_password': 'Show password',
     'login.hide_password': 'Hide password',
     'login.license_days_left': 'Days until expiry: {days}',
@@ -5249,7 +5285,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'po.qty_to_receive': 'Qty to receive',
     'po.do_receive': 'Confirm receipt',
     'po.empty': 'No purchase orders yet',
-    'po.no_branch': 'No branch — create one first',
     'po.no_lines': 'Add at least one item',
     'po.qty_unit_note':
       'Quantity & cost are per the selected packaging level — receiving converts to the smallest unit automatically',

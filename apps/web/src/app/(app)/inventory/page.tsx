@@ -24,6 +24,7 @@ import { canSeeFinancial } from '@pharmaos/shared';
 
 import { DateInput } from '@/components/date-input';
 import { ShelfImportModal } from '@/components/shelf-import-modal';
+import { NoBranchState } from '@/components/no-branch-state';
 import { SEARCH_PAUSE_MS, useDebouncedValue } from '@/lib/use-debounced-value';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -128,7 +129,7 @@ export default function InventoryPage() {
     );
   }
   if (branches.length === 0) {
-    return <p className="py-10 text-center text-ink-muted">{t('inventory.no_branch')}</p>;
+    return <NoBranchState className="my-8" />;
   }
 
   const currencyCode = branches.find((b) => b.id === branchId)?.currency_code ?? 'EGP';

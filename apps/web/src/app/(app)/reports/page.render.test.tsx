@@ -95,6 +95,15 @@ vi.mock('@/lib/auth-store', () => ({
 
 vi.mock('@/lib/toast-store', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+// The no-branch state is a shared component that offers the one control which fixes it
+// («متابعة التجهيز» -> /setup), so it reads the router. Outside the app router there is none:
+// the stub is the router, not the behaviour, and the assertion is about which state renders.
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => '/reports',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 const ReportsPage = (await import('@/app/(app)/reports/page')).default;
 
 let container: HTMLDivElement;
@@ -324,7 +333,7 @@ describe('reports screen: branch lookup status', () => {
   it('uses no-branch copy only for a successful empty branch lookup', async () => {
     plan.branchEmpty = true;
     await renderOnReports('inventory');
-    expect(container.textContent).toContain(t('inventory.no_branch'));
+    expect(container.textContent).toContain(t('no_branch.title'));
     expect(container.textContent).not.toContain(t('reports.branch_read_error'));
   });
 });

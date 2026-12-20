@@ -39,6 +39,7 @@ import { formatApiErrorMessage, getLocale, t } from '@/lib/i18n';
 import { NAV_ITEMS } from '@/lib/nav';
 import { useOnline } from '@/lib/use-online';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
+import { FirstRunStrip } from '@/components/first-run-strip';
 
 /** The permission a screen needs, read from the one navigation definition. */
 const PERMISSION_BY_HREF = new Map(NAV_ITEMS.map((item) => [item.href, item.permission]));
@@ -171,6 +172,10 @@ export default function DashboardHome() {
           full-width bar below - which is two components pretending to be one
           message. They are one stack now, critical first: low stock is today's
           work, the backup key is a setup task. */}
+      {/* WHAT THIS DEVICE STILL NEEDS, BEFORE ANYTHING ELSE ON THE SCREEN. A new
+          install that lands here has no branch and no open shift, and the launcher
+          below cannot say so: it is a grid of destinations, all of them closed. */}
+      <FirstRunStrip branchId={branchId} />
       <div className="space-y-2" data-home-alerts="">
         {canAlerts && urgent > 0 && (
           // One tappable row: what it is, how many, which one, then where to go.

@@ -70,6 +70,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { t } from '@/lib/i18n';
+import { NoBranchState } from '@/components/no-branch-state';
 
 // tidy up trailing zeros on the wire values (they arrive as e.g. "120.000")
 /**
@@ -261,7 +262,7 @@ export default function ReportsPage() {
     );
   }
   if (branches.length === 0) {
-    return <p className="py-10 text-center text-ink-muted">{t('inventory.no_branch')}</p>;
+    return <NoBranchState className="my-8" />;
   }
 
   // No report tier at all → actionable unauthorized state (not a blank body).

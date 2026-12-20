@@ -34,6 +34,7 @@ import { drawerIdentity } from '@/lib/cashier-drawer';
 import { currencySymbol, formatAmount, formatDateTime, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { TillZReport } from '@/components/till-z-report';
+import { NoBranchState } from '@/components/no-branch-state';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { toast } from '@/lib/toast-store';
 
@@ -126,7 +127,7 @@ export default function CashierPage() {
     );
   }
   if (branches.length === 0) {
-    return <p className="py-10 text-center text-ink-muted">{t('inventory.no_branch')}</p>;
+    return <NoBranchState className="my-8" />;
   }
 
   const tills = (tillsQuery.data?.items ?? []).filter((row) => row.branch_id === branchId);

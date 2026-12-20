@@ -832,14 +832,23 @@ export default function SetupPage() {
               // finished and giving no way to act on it, which is the same defect as a dead
               // control. The terminal state is the one screen where the next step is obvious.
               report.setup_complete ? (
-                // THE ANCHOR IS THE TARGET, so the anchor takes the floor: it measured 139x27 with a
-                // size="lg" button inside it, because the button's own box is not what the browser
-                // makes pressable. min-h-11 on the link makes the pressable box 44.
-                <Link href="/pos" className="inline-flex min-h-11 items-center">
-                  <Button size="lg">
-                    {t('setup.ready.open_pos')}
-                  </Button>
-                </Link>
+                <div className="space-y-2">
+                  {/* THE ANCHOR IS THE TARGET, so the anchor takes the floor: it measured 139x27 with a
+                      size="lg" button inside it, because the button's own box is not what the browser
+                      makes pressable. min-h-11 on the link makes the pressable box 44. */}
+                  <Link href="/pos" className="inline-flex min-h-11 items-center">
+                    <Button size="lg">
+                      {t('setup.ready.open_pos')}
+                    </Button>
+                  </Link>
+                  {/* «READY» IS TRUE AND INCOMPLETE, SO THE SCREEN SAYS BOTH. A sale
+                      answers E-CSH-005 until a drawer is open, and a shift is opened
+                      every morning rather than once - so it is not a readiness check
+                      (a pharmacy that went home for the night is not un-ready), but a
+                      green screen that stops at "you can sell now" leaves the first
+                      refusal to be discovered at the pay button. */}
+                  <p className="text-sm text-ink-muted">{t('setup.ready.shift_first')}</p>
+                </div>
               ) : (
                 <Button
                   size="lg"

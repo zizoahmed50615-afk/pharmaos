@@ -31,6 +31,7 @@ import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { formatDate, formatDateTime, formatPercent } from '@/lib/format';
 import { toast } from '@/lib/toast-store';
+import { NoBranchState } from '@/components/no-branch-state';
 import {
   ConfirmDialog,
   Badge,
@@ -150,7 +151,7 @@ export default function ShortagesPage() {
     );
   }
   if (branches.length === 0) {
-    return <p className="py-10 text-center text-ink-muted">{t('inventory.no_branch')}</p>;
+    return <NoBranchState className="my-8" />;
   }
 
   return (

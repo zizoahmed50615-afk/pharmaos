@@ -385,6 +385,14 @@ export const auditStates = {
       // in a literal island - that is the product saying "this is a stored code".
       const ISO_WITH_SYMBOL = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'OMR', 'BHD', 'JOD', 'USD', 'EUR', 'GBP'];
       const values = Array.from(dl.querySelectorAll('dd')).map((el) => (el.textContent || '').trim());
+      // THE TOTAL'S LABEL SAYS WHICH TOTAL, AND THE QUOTATION IS NOT TOUCHED. The panel prints the
+      // recorded total while the reason above it quotes the figure the person wrote («...على إجمالي
+      // 375 ج.م»), so one bare word was doing two jobs: 375 in the sentence, 337.50 in the field.
+      // The label now says «الإجمالي المسجّل» and the sentence keeps its own words - this asserts
+      // both halves, because the fix was a label and never a rewrite of metadata.reason. The match
+      // is a prefix rather than the exact string so the next wording change does not fail the state
+      // for copy, while the bare ambiguous word still does.
+      const totalLabel = labels.find((label) => label.startsWith('الإجمالي')) || null;
       const bareCodes = values.filter((value) => ISO_WITH_SYMBOL.includes(value));
       const money = Array.from(dl.querySelectorAll('[data-audit-meta-value]')).map((el) => (el.textContent || '').trim());
       const moneyWithUnit = money.filter((value) => /ج\\.م/.test(value));
@@ -394,7 +402,9 @@ export const auditStates = {
       const rowAmount = (vis('[data-audit-row] [data-audit-amount], [data-audit-row] [data-audit-amount-pinned]')[0] || { textContent: '' }).textContent.trim();
       return {
         ok: raw.length === 0 && rawLabels.length === 0
-          && labels.includes('الخصم') && labels.includes('الإجمالي') && labels.includes('نوع الكيان')
+          && labels.includes('الخصم') && labels.includes('نوع الكيان')
+          && !!totalLabel && totalLabel !== 'الإجمالي'
+          && blockText.includes('إجمالي 375')
           && blockText.includes('192.168.1.24') && blockText.includes('رقم الفاتورة')
           && money.length >= 2 && moneyWithUnit.length === money.length
           && blockText.includes('37.50') && blockText.includes('337.50')
@@ -403,7 +413,8 @@ export const auditStates = {
           && !document.body.hasAttribute('data-open-missing'),
         detailsOpen: true,
         raw, rawLabels, labels, money, moneyWithUnit: moneyWithUnit.length, rowAmount,
-        bareCodes, currencyShown: values.includes('ج.م'),
+        bareCodes, currencyShown: values.includes('ج.م'), totalLabel,
+        quotationIntact: blockText.includes('إجمالي 375'),
         clickMissed: document.body.hasAttribute('data-open-missing'),
       };
     })()`,

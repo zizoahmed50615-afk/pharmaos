@@ -820,7 +820,7 @@ function SortHeader({
         data-audit-sort={column}
         onClick={() => onSort(column)}
         aria-label={`${label} — ${active && sort.dir === 'asc' ? t('audit.sort_desc') : t('audit.sort_asc')}`}
-        className="inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-sm)] px-1 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-[var(--radius-sm)] px-2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
       >
         <span>{label}</span>
         <span aria-hidden className={`text-2xs ${active ? 'text-primary-600' : 'opacity-40'}`}>
@@ -990,7 +990,7 @@ function AuditGridRow({ row, broken }: { row: AuditRow; broken: boolean }) {
                 event.stopPropagation();
                 setOpen((v) => !v);
               }}
-              className="shrink-0 whitespace-nowrap text-primary-600 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--radius-sm)] px-2 text-primary-600 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             >
               {open ? t('audit.row_hide') : t('audit.row_show')}
             </button>

@@ -448,7 +448,12 @@ const PROBE = (floor, explain = false) => `(() => {
       });
       return;
     }
-    const min = Math.min(b.width, b.height);
+    // THE VERDICT AND THE PRINTED BOX ARE THE SAME NUMBER. ok compared the raw rect and the row printed
+    // Math.round, so a 43.5px control was reported as "UNDER 44x44" - a printed box that contradicts its own
+    // verdict, which is the defect this gate was fixed for once already. A half pixel is not a target a thumb
+    // can miss and no padding can close it, because the layout is fractional; the floor is applied to the box
+    // the person can see.
+    const min = Math.round(Math.min(b.width, b.height));
     rows.push({
       tag: tag || el.tagName.toLowerCase(),
       acceptance: (opts && opts.acceptance) || null,

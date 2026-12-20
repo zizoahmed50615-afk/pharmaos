@@ -679,3 +679,28 @@ first run is a test of the check.
 
 **What it cannot see:** it reads text, so it cannot follow a value through a helper function or a property chain,
 and it does not judge whether the rounding is the right precision - only that the print and the verdict agree.
+
+## A page is not a state, and "clean" is a claim about a sample.
+
+2026-12-20, found by two lanes disagreeing and both being right.
+
+The reports lane measured three controls at 36px on its R1 frame at 768 with a coarse pointer. This lane's
+target-size gate measured zero on the same page. The predicate was fine - `input` and `select` are both in it,
+and the three controls are an `input.bidi-date-input` and a `select`. The fixture was fine. The STATE was wrong:
+`--pages reports` opens `?page=reports`, which renders the inventory tab, and R1 is `tab: 'sales'`. The gate was
+measuring a different tab of the same page and reporting the page clean.
+
+Reproduced to the control with `--suffix '&tab=sales' --widths 768 --pointers coarse`: 32 targets, 3 under 44,
+the two date inputs at 313x36 and the granularity select at 148x36 - the same population and the same three
+controls as the frame's `hitAreas.count 32, underFloor 3`.
+
+**Until a gate walks the declared states, "reports is clean" means "reports' opening tab is clean".** That is
+not a fact about reports. It is a fact about every gate in the register: twelve render gates, three carry a state
+map, and the other nine measure an opening state and call it a page. A gate that reports clean over a state it
+never rendered is the same defect as an assertion that returns `ok:false` for a state it did not measure, and the
+same as a check that examined zero tokens.
+
+**And the number to keep beside it:** the fifty was the sum across sixteen states; the defect is three controls
+per report tab. A number that shrinks for a correct reason needs saying as loudly as one that grows, or the next
+reader will think the defect was overstated. Mine was the narrower number, in the instrument built to catch
+exactly that.

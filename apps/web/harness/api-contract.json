@@ -4,7 +4,7 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 217,
+      "object": 218,
       "list": 37,
       "map-of-records": 1
     }
@@ -145,6 +145,8 @@
         "cashier_full_name",
         "cashier_username",
         "closed_at",
+        "closed_by",
+        "closed_by_name",
         "closing_notes",
         "counted_cash",
         "discrepancy",
@@ -392,6 +394,7 @@
     "/api/v1/catalog/quarantine": {
       "kind": "object",
       "properties": [
+        "batch_notes",
         "counts",
         "items",
         "total"
@@ -545,6 +548,7 @@
         "owed_no_row",
         "since",
         "total",
+        "unenrolled_backlog",
         "window_from",
         "window_source"
       ]
@@ -792,6 +796,7 @@
       "properties": [
         "as_of",
         "buckets",
+        "last_sweep_at",
         "totals",
         "windows"
       ]
@@ -875,6 +880,12 @@
         "status"
       ]
     },
+    "/api/v1/license/device": {
+      "kind": "object",
+      "properties": [
+        "hwid"
+      ]
+    },
     "/api/v1/license/status": {
       "kind": "object",
       "properties": [
@@ -929,6 +940,7 @@
         "primary_barcode",
         "provenance",
         "requires_prescription",
+        "requires_serial",
         "route",
         "scientific_name",
         "selling_price",
@@ -1954,6 +1966,8 @@
         "branch_id",
         "cashier_id",
         "closed_at",
+        "closed_by",
+        "closed_by_name",
         "closing_notes",
         "counted_cash",
         "discrepancy",
@@ -1971,6 +1985,8 @@
         "branch_id",
         "cashier_id",
         "closed_at",
+        "closed_by",
+        "closed_by_name",
         "closing_notes",
         "counted_cash",
         "discrepancy",

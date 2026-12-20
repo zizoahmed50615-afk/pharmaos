@@ -179,6 +179,22 @@ def licensing_fresh(licensing_template: str, keystore_per_test: Path) -> Iterato
         db.dispose_and_drop()
 
 
+@pytest.fixture
+def licensing_second_db(licensing_template: str) -> Iterator[ClonedDb]:
+    """A SECOND migrated clone, for the tests whose subject is a fresh install.
+
+    One database shared by two data dirs invents incidents of its own (chain:1 from the
+    other key, statefile:wiped from the remembered store), and the result then depends on
+    which lands first. Created HERE, in a sync fixture, rather than inside the test:
+    ClonedDb opens its own event loop, which cannot nest inside the test's."""
+    db = ClonedDb(_base_url(), licensing_template)
+    db.create()
+    try:
+        yield db
+    finally:
+        db.dispose_and_drop()
+
+
 @pytest.fixture(scope="session")
 def chain_scratch() -> Iterator[ClonedDb]:
     """A dedicated session-scoped fresh (fully migrated) DB for the chain

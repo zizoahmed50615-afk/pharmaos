@@ -42,15 +42,22 @@ export default function LoginPage() {
   const [code, setCode] = useState('');
   const [verifying, setVerifying] = useState(false);
 
-  // HAS THE PAGE'S JAVASCRIPT ARRIVED? Until it has, this form has no React
-  // handler, and the control must not pretend otherwise: a press before
-  // hydration is the browser's own submit - now a real sign-in through
-  // `/login/submit`, but on a device whose bundle is still downloading it is a
-  // page that appears to do nothing while it navigates. Saying «جارٍ تجهيز
-  // الصفحة…» and keeping the control disabled is the honest pair: a press that
-  // cannot happen beats a press that silently goes somewhere else.
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
+  // A PRESS BEFORE THE BUNDLE ARRIVES IS A REAL SIGN-IN, NOT A DEAD ONE.
+  //
+  // This screen is a client component, so until its JavaScript has run the form
+  // has no React handler at all. It does not need one: `action="/login/submit"`
+  // with `method="post"` makes that press the browser's own POST to a server
+  // route that performs the same sign-in, and the moment the bundle arrives the
+  // React handler takes the press instead and upgrades it to the in-page flow,
+  // spinner and translated code and second factor included.
+  //
+  // There was a `hydrated` flag here that disabled this control and printed
+  // «جارٍ تجهيز الصفحة…» until React mounted. It removed the dead press by
+  // removing the press: on a device whose JavaScript never arrives the control
+  // stayed disabled for good, so the native POST, the one path built for exactly
+  // that device, could not be started from the only control that starts it. A
+  // sign-in that is slow is a wait; a sign-in that cannot be started is a locked
+  // door with a handle painted on it.
 
   // THE NO-JAVASCRIPT PATH COMES BACK HERE. `/login/submit` answers a wrong
   // password with a 303 to this screen carrying a code, because a form post
@@ -238,7 +245,7 @@ export default function LoginPage() {
               <Button
                 type="submit"
                 className="w-full"
-                disabled={!hydrated || verifying || code.trim().length < 6}
+                disabled={verifying || code.trim().length < 6}
               >
                 {t('login.totp_submit')}
               </Button>
@@ -270,7 +277,9 @@ export default function LoginPage() {
                   proxy log, and in the Referer of whatever the page loads next. `method="post"`
                   alone stops that: the credentials go in the request body, which is not recorded
                   anywhere a URL is. `action` points at the handler that makes the same request a real
-                  sign-in on a device whose JavaScript never arrives. */}
+                  sign-in on a device whose JavaScript never arrives, and the control below is enabled in
+                  the markup the server sends: that POST is the sign-in before hydration, not a fallback
+                  hiding behind a disabled button. */}
               <div className="space-y-1.5">
                 <Label htmlFor="username">{t('login.username')}</Label>
                 <Input
@@ -322,15 +331,10 @@ export default function LoginPage() {
                 type="submit"
                 size="lg"
                 className="w-full"
-                disabled={!hydrated || isSubmitting || licenseBlocked}
-                aria-busy={!hydrated || isSubmitting}
+                disabled={isSubmitting || licenseBlocked}
+                aria-busy={isSubmitting}
               >
-                {!hydrated ? (
-                  <>
-                    <Spinner className="size-4 border-[var(--on-primary)]/70" aria-hidden />
-                    {t('login.preparing')}
-                  </>
-                ) : isSubmitting ? (
+                {isSubmitting ? (
                   <>
                     <Spinner className="size-4 border-[var(--on-primary)]/70" aria-hidden />
                     {t('login.submitting')}

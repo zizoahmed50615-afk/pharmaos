@@ -352,10 +352,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'login.license_confined_hint':
       'ملف الترخيص لا يجتاز فحص السلامة. الدخول متاح، لكن البرنامج يعمل في وضع محدود حتى يُستبدل ملف الترخيص',
     'login.submitting': 'جارٍ الدخول…',
-    // Shown on the submit control until the page's JavaScript has arrived: a press
-    // before then would be the browser's own submit, and the control says so rather
-    // than looking ready.
-    'login.preparing': 'جارٍ تجهيز الصفحة…',
     'login.totp_title': 'تحقق بخطوتين',
     // First run: the strip on the home screen and the empty-branch state the seven
     // screens show before a branch exists. One destination - the wizard - because a
@@ -4481,7 +4477,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'login.license_confined_hint':
       'The licence file fails its integrity check. You can sign in, but the product runs in a limited mode until the licence is replaced',
     'login.submitting': 'Signing in…',
-    'login.preparing': 'Preparing the page…',
     'login.totp_title': 'Two-step verification',
     'first_run.title': 'Setup is not finished',
     'first_run.next': 'Next step:',

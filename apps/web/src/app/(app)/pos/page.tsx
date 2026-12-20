@@ -371,17 +371,7 @@ export default function PosPage() {
   // ONE PREDICATE, TWO USES. This list and the keydown handler's were different sets, in both
   // directions: F-keys stayed live behind the cancel confirmation and the invoices dialog, and the
   // bar stayed live behind the parked dialogs. See modal-keys.ts.
-  const modalOwnsScreen = modalOwnsScreenFor({
-    payOpen,
-    oversell: oversell !== null,
-    cancelSaleOpen,
-    ddiModalOpen,
-    rxPickerOpen: rxPickerFor !== null,
-    invoicesOpen,
-    parkOpen,
-    parkedOpen,
-    alternativesOpen: altLine !== null,
-  });
+
 
   // The draft this till was building, kept on the server (pos_draft_invoices). The
   // cart used to die with the page: a refresh, a walk to another screen and back, a
@@ -404,7 +394,7 @@ export default function PosPage() {
   // True while the server holds a draft this screen wrote or restored. It is what makes "the
   // cashier emptied the cart" a discard rather than nothing: autosave returns early on an empty
   // cart and used to leave the stored draft behind, so an emptied sale came back on reload.
-  const serverDraft = useRef(false);
+  const draftOnServer = useRef(false);
   // Set the moment a sale completes, is cancelled or is parked. Nothing may write a draft after it.
   const autosaveBlocked = useRef(false);
 
@@ -522,7 +512,7 @@ export default function PosPage() {
     let failed = false;
     try {
       await discardPosDraft();
-      serverDraft.current = false;
+      draftOnServer.current = false;
     } catch (e) {
       // A ROW THAT IS ALREADY GONE IS NOT A FAILURE; a server that did not answer is. This used to
       // swallow both, clear the device copy and say nothing - so a discard that never happened
@@ -532,7 +522,7 @@ export default function PosPage() {
       // The endpoint answers 200 with `discarded: false` when there was nothing to discard
       // (pos_draft.py:295), so anything thrown here is a real failure: no answer, or a refusal.
       failed = true;
-      serverDraft.current = true;
+      draftOnServer.current = true;
     }
     clearStoredDraft(draftStorage());
     draftEvaluated.current = 'discarded';
@@ -577,7 +567,7 @@ export default function PosPage() {
       // explicit choice, never an automatic union, because a union produces a cart
       // nobody built.
       draftEvaluated.current = serverDraft.id;
-      serverDraft.current = true;
+      draftOnServer.current = true;
       setDraftBanner({
         kind: 'offer',
         cashierName: serverDraft.cashier_name,
@@ -665,8 +655,8 @@ export default function PosPage() {
     // draft it had already stored, so removing the last line looked like a cancel and behaved like
     // a save: the cart was back on the next reload. Removing the lines is now the discard.
     if (cart.length === 0) {
-      if (!serverDraft.current || autosaveBlocked.current) return;
-      serverDraft.current = false;
+      if (!draftOnServer.current || autosaveBlocked.current) return;
+      draftOnServer.current = false;
       clearStoredDraft(draftStorage());
       void discardPosDraft().catch(() => {
         // The row may be gone already; there is nothing on screen to tell the cashier about,
@@ -684,7 +674,7 @@ export default function PosPage() {
       void savePosDraft({ branch_id: branchId, cart: { lines: payload }, currency_code: currency })
         .then((result) => {
           const saved = result.draft;
-          serverDraft.current = true;
+          draftOnServer.current = true;
           writeStoredDraft(draftStorage(), {
             draftId: saved.id,
             cashierName: saved.cashier_name,
@@ -1386,6 +1376,17 @@ export default function PosPage() {
     document.addEventListener('keydown', onEscape, true);
     return () => document.removeEventListener('keydown', onEscape, true);
   }, [altLine]);
+  const modalOwnsScreen = modalOwnsScreenFor({
+    payOpen,
+    oversell: oversell !== null,
+    cancelSaleOpen,
+    ddiModalOpen,
+    rxPickerOpen: rxPickerFor !== null,
+    invoicesOpen,
+    parkOpen,
+    parkedOpen,
+    alternativesOpen: altLine !== null,
+  });
   const altMedicationId = altLine === null ? null : (cart[altLine]?.medicationId ?? null);
   const altQuery = useQuery({
     queryKey: ['pos-alternatives', altMedicationId, branchId],
@@ -1579,7 +1580,7 @@ export default function PosPage() {
       autosaveTimer.current = null;
     }
     autosaveBlocked.current = false;
-    serverDraft.current = false;
+    draftOnServer.current = false;
     setCart([]);
     setSel(0);
     // THE NEXT CUSTOMER'S SALE STARTS WITH NOTHING FROM THIS ONE. A discount that survived a sale

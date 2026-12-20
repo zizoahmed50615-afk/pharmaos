@@ -31,7 +31,15 @@ export const shortagesStates = {
       }
       const w = window.innerWidth;
       const noteOk = w >= 640 ? unlinked === 1 : unlinked === 0;
-      return { ok: rows.length === 5 && noteOk && substitutes === 4 && link === 1 && linkedFromRequest === 1 && targetOk, rows: rows.length, unlinked, substitutes, link, linkedFromRequest, targetSize, targetOk, w };
+      // THE TABLE MUST FIT THE PHONE. Measured on 2026-12-20 at 390: the market table sat at x=-13,
+      // 13 px outside the viewport, and the act column - the one control the screen exists for - was
+      // cut. The number is the assertion now, at every width, so the defect cannot come back silently.
+      const main = document.querySelector('main');
+      const over = main ? main.scrollWidth - main.clientWidth : 99;
+      const tbl = document.querySelector('table');
+      const r = tbl ? tbl.getBoundingClientRect() : null;
+      const inside = !!r && r.left >= -0.5 && r.right <= innerWidth + 0.5;
+      return { ok: rows.length === 5 && noteOk && substitutes === 4 && link === 1 && linkedFromRequest === 1 && targetOk && over <= 0 && inside, rows: rows.length, unlinked, substitutes, link, linkedFromRequest, targetSize, targetOk, w, over, inside };
     })()`,
   },
   SHmarket: {
@@ -45,7 +53,15 @@ export const shortagesStates = {
       // THE CASE THAT MATTERS: the catalogue's name is not the customer's words. The row has to carry
       // the catalogue name it became, because the two are only the same string by accident.
       const became = (text.match(/مرتبط من الاسم المطلوب:/g) || []).length;
-      return { ok: rows.length === 4 && askHeader && became === 1, rows: rows.length, askHeader, became };
+      // THE TABLE MUST FIT THE PHONE. Measured on 2026-12-20 at 390: the market table sat at x=-13,
+      // 13 px outside the viewport, and the act column - the one control the screen exists for - was
+      // cut. The number is the assertion now, at every width, so the defect cannot come back silently.
+      const main = document.querySelector('main');
+      const over = main ? main.scrollWidth - main.clientWidth : 99;
+      const tbl = document.querySelector('table');
+      const r = tbl ? tbl.getBoundingClientRect() : null;
+      const inside = !!r && r.left >= -0.5 && r.right <= innerWidth + 0.5;
+      return { ok: rows.length === 4 && askHeader && became === 1 && over <= 0 && inside, rows: rows.length, askHeader, became, over, inside };
     })()`,
   },
   // 100 rows drawn, 240 in the answer: the screen has to say which window it is showing, or a pharmacist
@@ -75,17 +91,7 @@ export const shortagesStates = {
   // refusal and the override rather than linking quietly.
   SHlink: {
     page: 'shortages',
-    open: 'link',
-    duplicates: {
-      text: [
-        {
-          pattern: 'حقنة تيتانوس',
-          reason:
-            'the dialog repeats the requested name above the search because the pharmacist is choosing an item for THAT row; without it the picker is a search box with no subject, and a wrong link is one keystroke away',
-        },
-      ],
-    },
-    assert: `(() => {
+    open: 'link',    assert: `(() => {
       const dialog = document.querySelector('[role="dialog"]');
       if (!dialog) return { ok: false, dialog: false };
       const override = Array.from(dialog.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'ربط على أي حال');
@@ -158,26 +164,11 @@ export const shortagesStates = {
   SHadd: {
     page: 'shortages',
     clicks: 'text=إضافة صنف',
-    duplicates: {
-      text: [
-        {
-          pattern: 'إضافة صنف',
-          reason:
-            'the button that opens the form and the form\'s own submit carry the same name because they are the same act: open it, then do it. A pharmacist reading the open form needs the submit to say what it will do, not "حفظ"',
-        },
-        {
-          pattern: 'الكمية المطلوبة',
-          reason:
-            'the table column and the form field name the same number; the form is the one place a person types it, and renaming it there would make the field disagree with the column it feeds',
-        },
-      ],
-    },
-
     assert: `(() => {
       const dialog = document.querySelector('[role="dialog"]');
       if (!dialog) return { ok: false, dialog: false };
       const search = dialog.querySelector('input[aria-label="الصنف (ابحث في الكتالوج أو اكتب اسمًا حرًا)"]');
-      const qty = dialog.querySelector('input[aria-label="الكمية المطلوبة"]');
+      const qty = dialog.querySelector('input[aria-label="الكمية المطلوبة (عبوة)"]');
       const submit = Array.from(dialog.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'إضافة صنف');
       return { ok: !!search && !!qty && !!submit, search: !!search, qty: !!qty, submitDisabled: submit ? submit.disabled : null };
     })()`,
@@ -187,21 +178,6 @@ export const shortagesStates = {
   SHsubs: {
     page: 'shortages',
     clicks: 'text=البدائل',
-    duplicates: {
-      text: [
-        {
-          pattern: 'البدائل',
-          reason:
-            'the dialog is titled with the name of the button that opened it, so a pharmacist who looked away knows which row the list belongs to; the four row buttons are one per row and are not copies of each other',
-        },
-        {
-          pattern: 'أوجمنتين 1 جم 14 قرص',
-          reason:
-            'the requested medicine appears in its own row and again in the substitute list, and it must: the list answers "what do we have that matches this", so the thing asked for is the subject of the answer rather than a second copy of a fact',
-        },
-      ],
-    },
-
     assert: `(() => {
       const dialog = document.querySelector('[role="dialog"]');
       if (!dialog) return { ok: false, dialog: false };
@@ -216,16 +192,6 @@ export const shortagesStates = {
   SHpicker: {
     page: 'shortages',
     clicks: 'css=tbody input[type="checkbox"];text=تسجيل الطلب (اختر موردًا)',
-    duplicates: {
-      text: [
-        {
-          pattern: 'تسجيل الطلب (اختر موردًا)',
-          reason:
-            'the bulk bar button and the picker dialog it opens carry the same words: the dialog title says which action is being completed, and the bar button stays visible behind it so the person can see what they pressed',
-        },
-      ],
-    },
-
     assert: `(() => {
       const dialog = document.querySelector('[role="dialog"]');
       const bar = document.body.innerText.includes('المحدد: 1');
@@ -254,17 +220,7 @@ export const shortagesStates = {
   // they said into the catalogue and link it - instead of «لا نتائج» and a close button.
   SHlinkEmpty: {
     page: 'shortages',
-    open: 'link-empty',
-    duplicates: {
-      text: [
-        {
-          pattern: 'حقنة تيتانوس',
-          reason:
-            'the dialog repeats the requested name above the search and the action repeats it inside the button, because the button is a commitment to add THAT name to the catalogue - the pharmacist has to be able to read which name they are adding before they press it',
-        },
-      ],
-    },
-    assert: `(() => {
+    open: 'link-empty',    assert: `(() => {
       const dialog = document.querySelector('[role="dialog"]');
       if (!dialog) return { ok: false, dialog: false };
       const action = Array.from(dialog.querySelectorAll('button')).find((b) =>
@@ -285,6 +241,24 @@ export const shortagesStates = {
         centreHits,
         inViewport,
       };
+    })()`,
+  },
+
+  // A CONTROL THAT IS DISABLED BECAUSE OF THE LIST YOU ARE ON MUST SAY SO. On the market list a ticked
+  // row shows «تسجيل الطلب (اختر موردًا)» and «إنشاء أمر شراء» disabled - ordering is a pharmacy-list act -
+  // and nothing used to explain it. This state ticks a market row and asserts the sentence is on screen.
+  SHbulkMarket: {
+    page: 'shortages',
+    query: 'market',
+    clicks: 'text=نواقص السوق;css=tbody input[type="checkbox"]',
+    assert: `(() => {
+      const text = document.body.innerText;
+      const bar = text.includes('المحدد: 1');
+      const reason = text.includes('لنواقص الصيدلية فقط');
+      const disabled = Array.from(document.querySelectorAll('button')).filter(
+        (b) => b.disabled && (b.textContent || '').includes('تسجيل الطلب'),
+      ).length;
+      return { ok: bar && reason && disabled === 1, bar, reason, disabled };
     })()`,
   },
 };

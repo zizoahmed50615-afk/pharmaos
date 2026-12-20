@@ -261,6 +261,9 @@ export default function ShortagesPage() {
             >
               {t('shortages.cancel')}
             </Button>
+            {kind !== 'pharmacy' && (
+              <span className="basis-full text-xs text-ink-muted">{t('shortages.bulk_pharmacy_only')}</span>
+            )}
             <ConfirmDialog
               open={bulkConfirm !== null}
               onClose={() => setBulkConfirm(null)}
@@ -345,7 +348,7 @@ export default function ShortagesPage() {
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id} data-sh-row="" className="border-b border-border">
-                    <td className="p-2 align-middle">
+                    <td className="p-1.5 align-middle sm:p-2">
                       {/* THE BOX IS 13 PX; THE TARGET IS NOT. Hit-tested, the selection box measured
                           13x13 at both widths - the smallest control on the screen, on the one column
                           a person aims at with a thumb while holding a customer's request. The label
@@ -361,7 +364,7 @@ export default function ShortagesPage() {
                         />
                       </label>
                     </td>
-                    <td className="p-2">
+                    <td className="break-words p-1.5 sm:p-2">
                       {row.name_text}
 
                       {/* WHO TO CALL BACK, AND HOW MANY TIMES THEY ASKED. These two facts lived only in
@@ -419,7 +422,7 @@ export default function ShortagesPage() {
                           </span>
                         )}
                     </td>
-                    <td className="p-2">
+                    <td className="p-1.5 sm:p-2">
                       {/* TWO STATES, ONE PLACE. The auto-sync flag used to sit under the product name
                           while the row's status sat here, so one row stated two kinds of state in two
                           columns and a pharmacist reading down the status column saw half of them. */}
@@ -447,7 +450,7 @@ export default function ShortagesPage() {
                         three decimals is a storage type leaking onto a screen. Formatted for what
                         it is: a count prints as a count, and a fractional quantity (if partial
                         packs ever make one) prints trimmed, never padded. */}
-                    <td className="p-2 tabular-nums">{formatCount(row.qty_needed)}</td>
+                    <td className="p-1.5 tabular-nums sm:p-2">{formatCount(row.qty_needed)}</td>
                     {kind === 'market' && (
                       <td className="hidden p-2 tabular-nums sm:table-cell">{row.ask_count}</td>
                     )}
@@ -462,7 +465,7 @@ export default function ShortagesPage() {
                         here matters", which is the opposite of true for the row a customer is
                         standing behind - so the row says WHY it has no act instead of showing
                         nothing. Absence is never a result. */}
-                    <td className="p-2 align-top">
+                    <td className="p-1.5 align-top sm:p-2">
                       <div className="flex flex-wrap items-center gap-1">
                         {row.medication_id ? (
                           <Button
@@ -470,7 +473,7 @@ export default function ShortagesPage() {
                             variant="outline"
                             /* 44px on the phone: hit-tested, the row's acts measured 60x36 at 390 -
                                under the touch floor, on the controls the screen is for. */
-                            className="min-h-11 whitespace-nowrap sm:min-h-0"
+                            className="min-h-11 whitespace-normal sm:min-h-0 sm:whitespace-nowrap"
                             onClick={() => setSubsFor(row)}
                           >
                             {t('shortages.substitutes')}
@@ -479,7 +482,7 @@ export default function ShortagesPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="min-h-11 whitespace-nowrap sm:min-h-0"
+                            className="min-h-11 whitespace-normal sm:min-h-0 sm:whitespace-nowrap"
                             onClick={() => setLinkFor(row)}
                           >
                             {t('shortages.link_item')}
@@ -493,7 +496,7 @@ export default function ShortagesPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="min-h-11 whitespace-nowrap sm:min-h-0"
+                            className="min-h-11 whitespace-normal sm:min-h-0 sm:whitespace-nowrap"
                             onClick={async () => {
                               try {
                                 await shortageAskAgain(branchId, row.id);
@@ -1039,26 +1042,29 @@ function AddItemModal({
               onChange={(e) => setQty(e.target.value)}
             />
           </div>
-          {source === 'customer_request' && (
-            <div className="space-y-1">
-              <Label>{t('shortages.customer_name')}</Label>
-              <Input
-                aria-label={t('shortages.customer_name')}
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-              />
-            </div>
-          )}
-        </div>
-        {source === 'customer_request' && (
+          {/* WHO TO CALL BACK IS NOT BEHIND A SWITCH. These two fields used to render only when
+              المصدر was «طلب عميل», so the form a pharmacist opens from the pharmacy list had
+              nowhere to write the name and number of the person waiting - the two facts the row
+              exists for. They are always here now; a staff-noticed stockout leaves them empty. */}
           <div className="space-y-1">
-            <Label>{t('shortages.customer_phone')}</Label>
+            <Label>{t('shortages.customer_name')}</Label>
             <Input
-              aria-label={t('shortages.customer_phone')}
-              value={customerPhone}
-              onChange={(e) => setCustomerPhone(e.target.value)}
+              aria-label={t('shortages.customer_name')}
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
             />
           </div>
+        </div>
+        <div className="space-y-1">
+          <Label>{t('shortages.customer_phone')}</Label>
+          <Input
+            aria-label={t('shortages.customer_phone')}
+            value={customerPhone}
+            onChange={(e) => setCustomerPhone(e.target.value)}
+          />
+        </div>
+        {source === 'manual' && (
+          <p className="text-xs text-ink-faint">{t('shortages.customer_optional_hint')}</p>
         )}
         <div className="space-y-1">
           <Label>{t('shortages.notes')}</Label>

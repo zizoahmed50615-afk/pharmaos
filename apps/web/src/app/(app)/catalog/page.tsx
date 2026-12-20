@@ -461,10 +461,18 @@ export default function CatalogPage() {
             // sentence about the list that failed and the act that retries it.
             errorText={
               medsQuery.error
-                ? (medsQuery.error as { code?: unknown }).code === 'E-SYS-001' ||
-                  (medsQuery.error as { code?: unknown }).code === undefined
-                  ? t('catalog.load_error')
-                  : formatApiErrorMessage(medsQuery.error)
+                ? (() => {
+                    const code = (medsQuery.error as { code?: unknown }).code;
+                    // THE SENTENCE NAMES WHAT FAILED, WHICH IS THE LIST. A permission refusal keeps its own
+                    // message because it names a different cause and a different next step; everything else
+                    // that stopped the list gets the sentence about the list, whatever code the transport
+                    // happened to raise. The previous condition keyed on E-SYS-001 alone, so any other
+                    // transport code fell through to the generic «تعذر إتمام العملية» and a pharmacist read
+                    // that something failed without being told what.
+                    return typeof code === 'string' && code.startsWith('E-AUTH')
+                      ? formatApiErrorMessage(medsQuery.error)
+                      : t('catalog.load_error');
+                  })()
                 : ''
             }
             retryLabel={t('common.retry')}

@@ -3568,6 +3568,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.ready.not_ready': 'لم يكتمل التجهيز بعد',
     'setup.ready.finish': 'أنهيت التجهيز',
     'setup.ready.open_pos': 'افتح نقطة البيع',
+    'setup.catalog.error_detail': 'لم يُستكمل تجهيز الكتالوج من الملف المرفوع. راجع الملف، ثم أعد المحاولة، وإن تكرر الخطأ فأرسل اسم الملف ووقت المحاولة إلى المالك أو المدير.',
     'setup.ready.not_yet': 'لم يكتمل التجهيز بعد. الناقص: {items}. أكمل ما فوق ثم اضغط مرة أخرى.',
     'setup.ready.finishing': 'جارٍ الحفظ…',
     'setup.ready.finished': 'تم تجهيز نقطة البيع. يمكنك البيع الآن',
@@ -7547,6 +7548,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.ready.not_ready': 'Setup is not finished yet',
     'setup.ready.finish': 'Finish setup',
     'setup.ready.open_pos': 'Open the till',
+    'setup.catalog.error_detail': "The catalogue was not set up from the uploaded file. Check the file, try again, and if the error repeats send the owner or manager the file name and when you tried.",
     'setup.ready.not_yet':
       'Setup is not finished yet. Still missing: {items}. Finish those above, then press again.',
     'setup.ready.finishing': 'Saving…',

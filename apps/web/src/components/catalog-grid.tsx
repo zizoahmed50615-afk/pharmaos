@@ -1024,7 +1024,7 @@ export function CatalogGrid({
         <OverflowFades
           edges={{ ...edges, start: false }}
           from="var(--panel)"
-          className="pointer-events-none absolute inset-y-0 z-20 w-16 [inset-inline-end:0]"
+          className="pointer-events-none absolute inset-y-0 z-20 w-10 [inset-inline-end:0]"
         />
         {/*
           A FADE ALONE IS NOT A CUE WHEN THE SURFACE AND THE PAGE ARE THE SAME COLOUR. In light the panel is
@@ -1114,7 +1114,12 @@ function CellBody({
           // ON-HAND IS AN ANSWER, NOT A CAPTION. It sits beside the frozen name now - the column that
           // answers "can I sell it" - and it was drawing in muted grey, which is the weight this screen
           // uses for a detail nobody is reading. A pharmacist reads this number.
-          <span className="block truncate tabular-nums text-ink">{row.on_hand ?? '—'}</span>
+          //
+          // AND IT READS FROM THE NAME OUTWARDS. End-aligned, the count sat hard against the scroller's
+          // edge, under the overflow fade that says "more columns that way" - so the one number the second
+          // column exists for was drawn at the lowest contrast on the screen. The header above it starts at
+          // the same edge, so the value now starts there too.
+          <span className="block truncate text-start tabular-nums text-ink">{row.on_hand ?? '—'}</span>
         )}
       </div>
     );

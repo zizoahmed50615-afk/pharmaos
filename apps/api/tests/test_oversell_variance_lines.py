@@ -65,7 +65,7 @@ async def _oversell(
 
 
 async def test_the_reader_returns_the_sale_the_medicine_and_the_three_quantities(
-    db_session: AsyncSession, branch: Branch, cashier: User
+    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object
 ) -> None:
     """One row per oversold line, carrying what the count needs and nothing it must infer.
 
@@ -118,7 +118,7 @@ async def test_the_reader_returns_the_sale_the_medicine_and_the_three_quantities
 
 
 async def test_the_drug_filter_narrows_the_totals_and_the_rows_together(
-    db_session: AsyncSession, branch: Branch, cashier: User
+    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object
 ) -> None:
     """The summary must describe the list under it, which means one filter and one join.
 
@@ -156,7 +156,7 @@ async def test_the_drug_filter_narrows_the_totals_and_the_rows_together(
 
 
 async def test_money_is_omitted_for_a_caller_who_may_not_see_it_and_never_zeroed(
-    db_session: AsyncSession, branch: Branch, cashier: User
+    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object
 ) -> None:
     """The payload is BUILT without money rather than blanked afterwards.
 
@@ -190,7 +190,7 @@ async def test_money_is_omitted_for_a_caller_who_may_not_see_it_and_never_zeroed
 
 
 async def test_pagination_reports_the_filtered_total_not_the_page(
-    db_session: AsyncSession, branch: Branch, cashier: User
+    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object
 ) -> None:
     """`line_count` is every row the filter matches; `items` is the page. A pager that read
     the page length as the total would offer one page and hide the rest."""

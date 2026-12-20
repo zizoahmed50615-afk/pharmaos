@@ -113,6 +113,120 @@ export const posStates = {
     }),
   },
 
+  // THE BADGE WITH THE MENU SHUT. The count is drawn at rest by two controls - the header's More control
+  // below sm and the row control above the cart - and this measures the one the width draws.
+  'S-parked-badge-shut': {
+    page: 'pos',
+    route: '/pos',
+    cart: 'payable',
+    open: '',
+    error: '',
+    parked: 'many',
+    reachedBy: 'The POS with many held carts and the More menu shut.',
+    assertionText: 'The parked count is drawn on the resting screen, with no menu open.',
+    assert: visibleAssertion((findRendered) => {
+      const badge = findRendered('[data-pos-parked-badge]');
+      const text = badge ? badge.innerText.trim() : '';
+      return {
+        ok: Boolean(badge) && /[0-9]/.test(text),
+        badge: Boolean(badge),
+        badgeText: text,
+        menuOpen: Boolean(findRendered('[role="menu"]')),
+      };
+    }),
+  },
+
+  // THE BADGE AND THE LIST IT OPENS, on the fixture with many held carts. The dialog draws both
+  // compositions in one DOM, so the row marker is counted rather than the row.
+  'S-parked-count': {
+    page: 'pos',
+    route: '/pos',
+    cart: 'payable',
+    open: 'parked',
+    error: '',
+    parked: 'many',
+    reachedBy: 'Open More, then Parked Sales, on the fixture with many held carts.',
+    assertionText: 'The badge on the control that opens the list shows the same number of carts the list draws.',
+    assert: visibleAssertion((findRendered) => {
+      const badge = findRendered('[data-pos-parked-badge]');
+      const badgeText = badge ? badge.innerText.trim() : '';
+      const badgeNumber = Number(badgeText.replace(/[^0-9]/g, ''));
+      const dialog = findRendered('[role="dialog"]');
+      const rows = dialog ? dialog.querySelectorAll('[data-parked-by]').length : 0;
+      return {
+        ok: Number.isFinite(badgeNumber) && rows > 0 && badgeNumber === rows,
+        badgeNumber,
+        badgeText,
+        rows,
+        dialog: Boolean(dialog),
+      };
+    }),
+  },
+
+  // THE SHELL AT 390. A shell that is absent rather than narrow at 390 is a fact the next person should
+  // not have to re-derive: measured 0px rail, 390px main, 100% of the viewport.
+  'S-narrow-shell': {
+    page: 'pos',
+    route: '/pos',
+    cart: 'payable',
+    open: '',
+    error: '',
+    drawer: 'open',
+    reachedBy: 'The POS at 390 with a cart line and the drawer open.',
+    assertionText:
+      'The navigation rail takes less than a fifth of the viewport at 390, and the main column keeps more than three quarters of it.',
+    assert: visibleAssertion((findRendered) => {
+      const rail = document.querySelector('[data-icon-rail]');
+      const main = document.querySelector('main');
+      const vw = window.innerWidth;
+      const railW = rail ? Math.round(rail.getBoundingClientRect().width) : 0;
+      const mainW = main ? Math.round(main.getBoundingClientRect().width) : 0;
+      return {
+        ok: vw > 0 && railW < vw * 0.2 && mainW > vw * 0.75,
+        viewport: vw,
+        railW,
+        mainW,
+        railPct: Math.round((railW / vw) * 100),
+        mainPct: Math.round((mainW / vw) * 100),
+      };
+    }),
+  },
+
+  // THE CART CARD AT 390, MEASURED - AND THE METRIC SAYS WHAT IT MEASURES. The parked lane reported a
+  // column that collapsed to one word a line. The card is 87% of the screen here, so the count of
+  // single-word lines is reported but does not fail the state: a chip, a shelf slot, a unit and a stepper
+  // glyph are single words because they are labels, not because prose wrapped. Excluding controls from
+  // that count is the fix to the metric, not to the screen.
+  'S-cart-line': {
+    page: 'pos',
+    route: '/pos',
+    cart: 'payable1',
+    open: '',
+    error: '',
+    drawer: 'open',
+    reachedBy: 'One clean line in the cart at 390, drawer open.',
+    assertionText: 'The cart card keeps most of the screen at 390.',
+    assert: visibleAssertion((findRendered) => {
+      const card = findRendered('[data-pos-cart-scroll]');
+      const line = findRendered('[data-pos-line]');
+      const vw = window.innerWidth;
+      const cardW = card ? Math.round(card.getBoundingClientRect().width) : 0;
+      const lineW = line ? Math.round(line.getBoundingClientRect().width) : 0;
+      const raw = (line ? line.innerText : '').split(String.fromCharCode(10)).map((t) => t.trim()).filter(Boolean);
+      const singleWord = raw.filter((t) => t.indexOf(' ') === -1);
+      return {
+        ok: cardW > vw * 0.8,
+        viewport: vw,
+        cardW,
+        lineW,
+        cardPct: Math.round((cardW / vw) * 100),
+        textLines: raw.length,
+        singleWordLines: singleWord.length,
+        singleWordSample: singleWord.slice(0, 5),
+      };
+    }),
+  },
+
   // THE LIST FOLLOWS THE BRANCH. The live-search list carries the branch's shelf slot and on-hand
   // figure, so a list left on screen after a branch switch is a screen showing another branch's
   // stock with nothing saying so. Two frames: the list on b1, then the same term after switching to

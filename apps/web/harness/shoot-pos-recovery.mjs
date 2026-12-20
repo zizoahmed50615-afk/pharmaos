@@ -30,6 +30,10 @@ const keys = {
   's5-bottom': 'S5-bottom',
   payable: 'S-payable',
   oversell: 'S-oversell',
+  'parked-badge-shut': 'S-parked-badge-shut',
+  'parked-count': 'S-parked-count',
+  'narrow-shell': 'S-narrow-shell',
+  'cart-line': 'S-cart-line',
 };
 const destination = process.argv[2];
 const selected = process.argv.slice(3);

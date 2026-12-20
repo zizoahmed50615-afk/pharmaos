@@ -1,17 +1,25 @@
-# PharmaOS CI - the gates that run on the self-hosted Windows runner.
+# PharmaOS CI - the gates that run on GitHub-hosted ubuntu-latest.
 #
-#   js     - prettier format:check, eslint, tsc typecheck, turbo build, i18n check,
-#            the twelve ratcheted design gates and the two that need a rendered
-#            bundle (tile labels, icon side), and the JS unit tests (Node 22, pnpm 10)
-#   checks - the shipped wheel and its breach list, the SBOM (drift + document), the
-#            OSV advisory scan, RBAC seed freshness, and the migrations up/down/re-up
-#            plus idempotent double apply, the last three against a scratch PostgreSQL
-#            17 cluster created on a free port and deleted
+#   js         - prettier format:check, eslint, tsc typecheck, turbo build, i18n check,
+#                the twelve ratcheted design gates and the two that need a rendered
+#                bundle (tile labels, icon side), and the JS unit tests (Node 22, pnpm 10)
+#   lint       - the Python lint ratchet over src, tests and tools/catalog-egypt
+#   artifacts  - the shipped wheel and its breach list, the SBOM (drift + document), the
+#                OSV advisory scan
+#   migrations - RBAC seed freshness, migrations up/down/re-up and the idempotent double
+#                apply, against a scratch PostgreSQL 17 cluster created on a free port
+#                and deleted
 #
-# The five ubuntu-latest jobs that used to live here (js, python, wheel, sbom,
-# migrations) were assigned to hosted runners this account does not have and executed
-# zero steps on every push. Everything they uniquely checked now runs in the two jobs
-# above, proven one gate at a time on the runner before they were removed.
+# WHY THESE ARE ON HOSTED RUNNERS AND NOT ON HIS MACHINE. Every job in this file used to
+# declare the self-hosted label, and that label names a machine registered to
+# pharmaos-platform - the repository this one was snapshotted from, now closed. A
+# self-hosted runner on a personal account serves only the repository it was added to, so
+# no run in this repository's history ever executed a step: 40 jobs died in two seconds
+# with zero steps on windows-latest and 120 more queued until concurrency cancelled them.
+# A gate that cannot run is not a gate. These four jobs are Linux in everything they do,
+# they need no hardware, and the repository is public, so the minutes are free. The
+# Windows work - the real suite, the installer, the rehearsal - stays on the self-hosted
+# label in suite-windows.yml, installer-windows.yml and rehearsal-local.yml.
 #
 # The real Python suite is in suite-windows.yml: it takes about 24 minutes of the one
 # runner's time (measured, run 49408996655) and is dispatched when the runner is idle.
@@ -21,21 +29,20 @@ name: CI
 on:
   push:
     branches: [main]
-  # NO pull_request TRIGGER, AND THAT IS A SECURITY DECISION, NOT A CONVENIENCE ONE.
+  # A PULL REQUEST, BECAUSE THESE JOBS NOW RUN ON EPHEMERAL HOSTED RUNNERS.
   #
-  # This repository is public (allow_forking true). Both jobs below run on the maintainer's own
-  # Windows machine - `runs-on` defaults to ["self-hosted","Windows","X64"] - and GitHub runs the
-  # BASE repository's copy of a pull_request workflow for a fork's PR, on the base repository's
-  # runners. So a pull_request trigger here means any GitHub account can open a PR and have
-  # arbitrary code (a modified `pnpm install` script, a test, a postinstall) execute on the machine
-  # that also holds the pharmacy's build artifacts and licence keys. Removing the trigger removes
-  # the path; there is nothing left for a fork's PR to start.
+  # The trigger was removed when both jobs ran on the maintainer's own Windows machine:
+  # GitHub runs the BASE repository's copy of a pull_request workflow for a fork's PR, on
+  # the base repository's runners, so a PR would have executed arbitrary code (a modified
+  # `pnpm install` script, a test, a postinstall) on the machine that holds the pharmacy's
+  # build artifacts and licence keys. That reasoning does not apply to a GitHub-hosted
+  # runner, which exists for the run and is destroyed after it - the same reasoning
+  # gate-image.yml already uses to accept pull requests on ubuntu-latest.
   #
-  # What still runs, and who can start it: push to main (write access), and workflow_dispatch
-  # (write access - a fork's own copy of this file dispatches onto the FORK's runners, which are
-  # its own). The container gate on GitHub-hosted Linux keeps its pull_request trigger
-  # (gate-image.yml) because an ephemeral GitHub runner is the right place for untrusted code;
-  # this file's jobs need the maintainer's hardware, so they are push-only.
+  # What this restores is a gate that fires before a merge. Until today a PR got the
+  # container gate and nothing else; the lint, the JS gates and the migrations first ran
+  # after the commit was already on main.
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -47,24 +54,19 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # The two jobs that run on the self-hosted runner, which is the only runner this
-  # account has. They replace the five ubuntu-latest jobs that ran zero steps on every
-  # push since the hosted runners became unavailable; every check those jobs claimed
-  # is either here or in suite-windows.yml. Removed after each unique check was shown
-  # executing and passing here (ci.yml run 49423317726).
-  # ---------------------------------------------------------------------------
+  # Four jobs, all on ubuntu-latest, none of them needing the Windows machine.
+  #
+  # The lint job is red on arrival and that is deliberate and temporary: the tree carries
+  # 671 findings against a ratchet of 370 that was taken on a tree this repository never
+  # had (its _meta names a commit that is not an object here). Nothing has been
+  # rebaselined and nothing has been auto-fixed. The step is wired in to print the honest
+  # total from a real run, because the decision about which rules to keep gets made on
+  # that number and not on anyone's laptop.
   # ---------------------------------------------------------------------------
 
   js:
-    name: JS — format / lint / typecheck / build / i18n / tests (self-hosted)
-    # THE FALLBACK WAS A LABEL THIS REPO CANNOT SERVE. `windows-latest` is a GitHub-hosted runner, this
-    # repository is private with no hosted runner registered, and a job that asks for one dies in about two
-    # seconds with zero steps - which is why nothing in this file has ever executed a step. The label below
-    # is the one the machine that actually runs this product carries (DESKTOP-8LAOL7M, registered to
-    # pharmaos-platform as `self-hosted, Windows, X64`). WITH NO RUNNER REGISTERED HERE THE JOB NOW WAITS
-    # VISIBLY INSTEAD OF FAILING SILENTLY: a queued job is the intended state until a runner exists, not a
-    # hang. Set PHARMAOS_RUNNER_LABELS to override without editing this file.
-    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["self-hosted","Windows","X64"]') }}
+    name: JS — format / lint / typecheck / build / i18n / tests
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       # The desktop build is tsc-only; the Electron binary is never executed here.
@@ -72,58 +74,21 @@ jobs:
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v5
-      # actions/setup-node and pnpm/action-setup are suspended while the link cannot
-      # fetch their archives (2.0 MB and 2.2 MB against a 100-second timeout measured
-      # at 8-12 KB/s on 15 Dec 2026). They come back when the connection recovers; the
-      # one line that restores them is putting the two `uses:` steps back here.
-      #
-      # Meanwhile the job runs on the toolchain the repository actually names rather
-      # than on what happens to be on PATH: .nvmrc and this file ask for Node 22, the
-      # runner has 22.24.0 in its tool cache and a 24 on PATH, and package.json pins
-      # pnpm@10.34.3. Both are asserted from the tools' own answers.
-      - name: Use the runner's own Node 22 and pnpm 10.34.3
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $cache = $env:RUNNER_TOOL_CACHE
-          $found = @()
-          if ($cache -and (Test-Path -LiteralPath (Join-Path $cache 'node'))) {
-              $found = Get-ChildItem -LiteralPath (Join-Path $cache 'node') -Directory |
-                  Where-Object { $_.Name -like '22.*' } |
-                  ForEach-Object {
-                      foreach ($rel in @('x64\node.exe', 'node.exe', 'bin\node.exe')) {
-                          $exe = Join-Path $_.FullName $rel
-                          if (Test-Path -LiteralPath $exe) {
-                              [pscustomobject]@{ Version = $_.Name; Path = $exe }
-                              break
-                          }
-                      }
-                  } |
-                  Sort-Object Version -Descending
-          }
-          if (-not $found) {
-              throw ("no Node 22 under '{0}\node'. The runner's tool directory was cleaned, " -f $cache) +
-                  'or never had one. The one-line fix is to put actions/setup-node@v5 back ' +
-                  'in this workflow.'
-          }
-          $node = $found[0]
-          $reported = (& $node.Path --version) -join ' '
-          Write-Host "node: $reported"
-          Write-Host "path: $($node.Path)"
-          Write-Host "tool cache entry: $($node.Version)"
-          if ($reported -notmatch '^v22\.') {
-              throw "the node at $($node.Path) reports '$reported', not v22: refusing to build on it"
-          }
-          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path -Parent $node.Path)
-          $pnpmVersion = (& pnpm --version) -join ' '
-          Write-Host "pnpm: $pnpmVersion"
-          if ($pnpmVersion -ne '10.34.3') {
-              throw "pnpm reports '$pnpmVersion' but package.json pins pnpm@10.34.3: refusing to build with a different package manager"
-          }
-      # --prefer-offline: the pnpm store lives on this runner's disk, so a run that
-      # already has the packages does not re-download them. It still fetches what is
-      # genuinely missing, unlike --offline, which would fail on the first new dependency.
-      - run: pnpm install --frozen-lockfile --prefer-offline
+      # The toolchain the repository names, installed from the repository's own files:
+      # .nvmrc asks for Node 22 and package.json pins pnpm@10.34.3. The hand-rolled
+      # tool-cache resolution that stood here existed because this link could not fetch
+      # the setup actions' archives (2.0 and 2.2 MB against a 100-second timeout at
+      # 8-12 KB/s on 15 Dec 2026). A hosted runner has no such link, so the two `uses:`
+      # steps are back, and setup-node's pnpm cache does what --prefer-offline was
+      # doing against a local store.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
@@ -164,10 +129,10 @@ jobs:
       # catches - an icon on the wrong side of its label in Arabic - is invisible to
       # every other gate and was his first complaint of the night.
       - name: Icon side check (leading icons render on the inline start)
-        shell: pwsh
         working-directory: apps/web
         run: |
-          $env:HARNESS_BUILD_ONLY = '1'
+          set -euo pipefail
+          export HARNESS_BUILD_ONLY=1
           node harness/render.mjs
           # The tile-label gate reads the same rendered bundle and REFUSES a verdict
           # without one. Exit 2 from this step and from check:icons below means "no
@@ -175,127 +140,111 @@ jobs:
           # that never passes: they abstain rather than guess, which is the behaviour
           # their headers ask for.
           pnpm run check:labels
-          if ($LASTEXITCODE -ne 0) { throw "check:labels failed with exit $LASTEXITCODE" }
-          if (-not $env:CHROME) {
-            $candidates = @(
-              "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-              "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
-              "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
-            ) | Where-Object { Test-Path -LiteralPath $_ }
-            if (-not $candidates) {
-              throw "No Chrome found for the icon-side check. Set CHROME to chrome.exe; the check cannot run without a browser and a silent skip is how globals.css went unscanned."
-            }
-            $env:CHROME = $candidates[0]
-          }
+          # check-icons.mjs falls back to /usr/bin/google-chrome-stable, which is on the
+          # image; CHROME is resolved explicitly so the failure mode is "no browser"
+          # rather than a silent skip, which is how globals.css went unscanned.
+          if [ -z "${CHROME:-}" ]; then
+            if [ -x /usr/bin/google-chrome-stable ]; then
+              export CHROME=/usr/bin/google-chrome-stable
+            elif [ -x /usr/bin/google-chrome ]; then
+              export CHROME=/usr/bin/google-chrome
+            else
+              echo "No Chrome found for the icon-side check. Set CHROME to a browser; the check cannot run without one and a silent skip is how globals.css went unscanned." >&2
+              exit 1
+            fi
+          fi
           node harness/check-icons.mjs home 1440 900
 
-  checks:
-    name: Checks — wheel · SBOM · OSV · migrations up/down/re-up · seed freshness (self-hosted)
-    # THE FALLBACK WAS A LABEL THIS REPO CANNOT SERVE. `windows-latest` is a GitHub-hosted runner, this
-    # repository is private with no hosted runner registered, and a job that asks for one dies in about two
-    # seconds with zero steps - which is why nothing in this file has ever executed a step. The label below
-    # is the one the machine that actually runs this product carries (DESKTOP-8LAOL7M, registered to
-    # pharmaos-platform as `self-hosted, Windows, X64`). WITH NO RUNNER REGISTERED HERE THE JOB NOW WAITS
-    # VISIBLY INSTEAD OF FAILING SILENTLY: a queued job is the intended state until a runner exists, not a
-    # hang. Set PHARMAOS_RUNNER_LABELS to override without editing this file.
-    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["self-hosted","Windows","X64"]') }}
-    timeout-minutes: 45
-    env:
-      TZ: Africa/Cairo
+  lint:
+    name: Python lint ratchet (ruff 0.15.21)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      # actions/setup-python is suspended for the same reason as in the JS job above and
-      # in suite-windows.yml: its 1.53 MB archive cannot arrive inside the 100-second
-      # timeout on this link. The runner's own 3.12 is resolved and proven instead.
-      - name: Resolve the runner's own Python 3.12
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $toolCache = $env:RUNNER_TOOL_CACHE
-          $found = @()
-          if ($toolCache -and (Test-Path -LiteralPath (Join-Path $toolCache 'Python'))) {
-              $found = Get-ChildItem -LiteralPath (Join-Path $toolCache 'Python') -Directory |
-                  Where-Object { $_.Name -like '3.12.*' } |
-                  ForEach-Object {
-                      $exe = Join-Path $_.FullName 'x64\python.exe'
-                      if (Test-Path -LiteralPath $exe) {
-                          [pscustomobject]@{ Version = $_.Name; Path = $exe }
-                      }
-                  } |
-                  Sort-Object Version -Descending
-          }
-          if (-not $found) {
-              throw ("no Python 3.12 under '{0}\Python'. The runner's tool directory was " -f $toolCache) +
-                  'cleaned, or never had one. The one-line fix is to put ' +
-                  'actions/setup-python@v6 back in this workflow.'
-          }
-          $python = $found[0]
-          $reported = (& $python.Path --version) -join ' '
-          Write-Host "python: $reported"
-          Write-Host "path:   $($python.Path)"
-          if ($reported -notmatch '3\.12\.') {
-              throw "the interpreter at $($python.Path) reports '$reported', not 3.12: refusing to run the checks on it"
-          }
-          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path -Parent $python.Path)
-      - name: Python build tooling
-        run: python -m pip install --upgrade pip build
-
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       # The Python lint gate, ratcheted. `ruff check src tests ../../tools/catalog-egypt`
-      # is the project's own rule (pyproject [tool.ruff]) and no push path ran it: the
-      # shipping tree carried 370 findings on 2026-12-19, so the count is recorded in
-      # tools/lint-rules/ruff.ratchet.json and this step fails when the total rises. The
-      # number may only fall, and the file names the commit, the command and the ruff
-      # version it was taken with. 63 of the 370 are F811 - a name defined twice in one
-      # module, where the second definition silently wins - which is a defect rather than
-      # a style, and the report prints the codes by count so they are not buried.
+      # is the project's own rule (pyproject [tool.ruff]); the ratchet file records the
+      # count per file and the step fails when any file or the total rises.
+      #
+      # THE NUMBER IN THAT FILE IS NOT THIS TREE'S NUMBER. It was taken on 2026-12-19 at
+      # commit a6dfec7b9, which is not an object in this repository, and the tree this
+      # repository started from already carried 568 against it. Nothing has been
+      # rebaselined: the step is here to print the real total, and the decision about
+      # which rules to keep comes after it has printed one.
       - name: Python lint ratchet (ruff)
-        shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
+          set -euo pipefail
           python -m pip install "ruff==0.15.21"
           python tools/lint-rules/check_ruff.py --ratchet tools/lint-rules/ruff.ratchet.json
-          if ($LASTEXITCODE -ne 0) { throw "ruff ratchet failed with exit $LASTEXITCODE" }
 
-      # The wheel, the SBOM and the advisory scan. Each gate says PASS or FAIL by
-      # name; the step fails if any of them failed. The OSV scan stays report-only,
-      # exactly as it was in the python job above.
+  artifacts:
+    name: Wheel · SBOM · OSV
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python build tooling
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip build
+      # The wheel, the SBOM and the advisory scan. Each gate says PASS or FAIL by name;
+      # the step fails if any of them failed. The OSV scan stays report-only.
       - name: Artifact gates (wheel contents, SBOM drift, OSV)
-        shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools\check-artifacts.ps1
-
-      # RBAC seed freshness, up/down/re-up, idempotent double apply - against a
-      # scratch PostgreSQL 17 cluster this script creates on a free port and deletes,
-      # using the product's own bundled 17 binaries.
-      - name: Migration gates (up/down/re-up, seed freshness, double apply)
-        shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools\check-migrations.ps1
-
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-artifacts.ps1
       # actions/upload-artifact is suspended while the link cannot fetch its 2.32 MB
-      # archive; putting this `uses:` step back is what restores the upload. The file is
+      # archive; putting that `uses:` step back is what restores the upload. The file is
       # kept on the runner's disk instead, at a stable path printed in the run summary.
       # Nothing consumes this artifact by name - the only name-based pair in the
       # repository is pharmaos-installer inside installer-windows.yml, which is
       # untouched - so a copy loses the download link and no evidence of the file.
       - name: Keep the SBOM on the runner's disk (artifact upload suspended)
         if: always()
-        shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          $source = 'apps\api\pharmaos-sbom.cdx.json'
-          if (-not (Test-Path -LiteralPath $source)) {
-              Write-Host "no SBOM at $source: nothing to keep"
-              Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "SBOM: none produced at ``$source``"
-              return
-          }
-          $directory = Join-Path $env:RUNNER_WORKSPACE '_artifacts\pharmaos-sbom'
-          New-Item -ItemType Directory -Force -Path $directory | Out-Null
-          $target = Join-Path $directory 'pharmaos-sbom.cdx.json'
-          Copy-Item -LiteralPath $source -Destination $target -Force
-          $bytes = (Get-Item -LiteralPath $target).Length
-          Write-Host "SBOM kept at $target ($bytes bytes)"
-          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "SBOM kept at ``$target`` ($bytes bytes). The artifact upload is suspended while the link cannot fetch actions/upload-artifact; restoring that step restores the upload."
+          set -euo pipefail
+          source_file=apps/api/pharmaos-sbom.cdx.json
+          if [ ! -f "$source_file" ]; then
+            echo "no SBOM at $source_file: nothing to keep"
+            echo 'SBOM: none produced at `apps/api/pharmaos-sbom.cdx.json`' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir -p _artifacts/pharmaos-sbom
+          cp "$source_file" _artifacts/pharmaos-sbom/pharmaos-sbom.cdx.json
+          bytes=$(wc -c < _artifacts/pharmaos-sbom/pharmaos-sbom.cdx.json)
+          echo "SBOM kept at _artifacts/pharmaos-sbom/pharmaos-sbom.cdx.json ($bytes bytes)"
+          echo "SBOM kept at \`_artifacts/pharmaos-sbom/pharmaos-sbom.cdx.json\` ($bytes bytes). The artifact upload is suspended while the link cannot fetch actions/upload-artifact; restoring that step restores the upload." >> "$GITHUB_STEP_SUMMARY"
 
-# The real suite is not here. It lives in suite-windows.yml: this workflow runs on
-# every push with cancel-in-progress, and a push therefore killed a dispatched suite
-# run twice tonight (49383911644, 49384959551). One runner, one long job, its own
-# concurrency group.
+  migrations:
+    name: Migrations up/down/re-up · seed freshness · double apply
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # PostgreSQL 17, because the migrations and the backup tests assume it and
+      # ubuntu-latest ships 16. The PGDG repository is where 17 lives for this image;
+      # check-migrations.ps1 then creates its own scratch cluster on a free port from
+      # these binaries and deletes it.
+      - name: PostgreSQL 17 binaries
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL -o /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          sudo mv /tmp/pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends postgresql-17
+          /usr/lib/postgresql/17/bin/postgres --version
+      # RBAC seed freshness, up/down/re-up, idempotent double apply - against a scratch
+      # cluster this script creates on a free port and deletes, using the binaries above.
+      # The script already branches on $IsWindows for the .exe suffix and falls back to
+      # PATH's bash on POSIX; the PATH separator is the one place it assumed Windows.
+      - name: Migration gates (up/down/re-up, seed freshness, double apply)
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-migrations.ps1 -PgBin /usr/lib/postgresql/17/bin

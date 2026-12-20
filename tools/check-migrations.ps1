@@ -53,7 +53,10 @@ Write-Host "  postgres: $version ($PgBin)"
 if ($version -notmatch '\b17\.') { throw "PostgreSQL 17 is required (found: $version)" }
 
 # The bash gates call psql from PATH, so the product's own 17 client goes first.
-$env:PATH = "$PgBin;$env:PATH"
+# The separator is the platform's: ';' on Windows, ':' on POSIX. Hardcoding ';'
+# put the whole string into PATH as one entry on Linux, so the product's psql was never
+# found and the gate would have failed on a runner it can otherwise run on.
+$env:PATH = "$PgBin$([IO.Path]::PathSeparator)$env:PATH"
 # Git Bash, not the WSL stub. `Get-Command bash` on Windows resolves to
 # C:\Windows\System32\bash.exe, which is the WSL launcher: on a machine with no WSL
 # distribution it fails with "execvpe(/bin/bash) failed: No such file or directory",

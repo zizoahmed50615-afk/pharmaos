@@ -30,6 +30,7 @@ from pharmaos_api.models import (
 from pharmaos_api.services import cashier_service, inventory_service, receivables_service
 from pharmaos_api.timeutil import pharmacy_today
 from tests.test_pos_api import _login, _make_pos_med, _seed_role_user
+from tests.customer_support import new_customer
 
 
 @pytest.fixture
@@ -83,7 +84,7 @@ async def _env(client: httpx.AsyncClient, db: AsyncSession, branch: Branch) -> E
 async def _customer(
     db: AsyncSession, branch: Branch, *, limit: str | None, active: bool = True
 ) -> Customer:
-    c = Customer(name=f"عميل {uuid.uuid4().hex[:6]}", is_active=active)
+    c = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}", is_active=active)
     if limit is not None:
         c.credit_limit = Decimal(limit)
     db.add(c)

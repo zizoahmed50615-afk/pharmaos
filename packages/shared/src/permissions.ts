@@ -97,6 +97,16 @@ export const PERMISSIONS: Record<string, readonly SystemRoleCode[]> = {
   'customers.edit': ['super_admin', 'branch_manager', 'pharmacist'],
   'customers.delete': ['super_admin'],
 
+  // =================== الخصوصية وحقوق أصحاب البيانات (PDPL) ===================
+  // What we hold, why, and for how long. view is the read every pharmacist may make, because
+  // a patient asks the person behind the counter. erase is a manager's act: it destroys the
+  // identifiers on purpose and cannot be undone. retention is the owner's: the sweep deletes
+  // rows, and the periods it uses are the owner's policy.
+  'privacy.view': ['super_admin', 'branch_manager', 'pharmacist'],
+  'privacy.erase': ['super_admin', 'branch_manager'],
+  'privacy.consent': ['super_admin', 'branch_manager', 'pharmacist', 'cashier'],
+  'privacy.retention': ['super_admin'],
+
   // =================== الآجل والمدينون (WAVE 2 / D-03) ===================
   'receivables.view': ['super_admin', 'branch_manager', 'pharmacist', 'cashier'],
   'receivables.collect': ['super_admin', 'branch_manager', 'cashier'],

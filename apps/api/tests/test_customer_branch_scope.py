@@ -10,6 +10,7 @@ from pharmaos_api.services import sales_service
 from pharmaos_api.services.sales_service import SaleLine
 from tests.test_branch_isolation import World, _login
 from tests.test_pos_api import _make_pos_med, _stock_tablets
+from tests.customer_support import new_customer
 
 pytest_plugins = ("tests.test_branch_isolation",)
 
@@ -22,7 +23,7 @@ def customer_world(world: World) -> World:
 async def test_customer_detail_is_hidden_from_foreign_branch(
     client, db_session: AsyncSession, customer_world: World  # type: ignore[no-untyped-def]
 ) -> None:
-    customer = Customer(name="B-only", phone="01000000000")
+    customer = await new_customer(db_session, name="B-only", phone="01000000000")
     db_session.add(customer)
     await db_session.flush()
     db_session.add(CustomerBranch(customer_id=customer.id, branch_id=customer_world.branch_b))
@@ -36,8 +37,8 @@ async def test_customer_detail_is_hidden_from_foreign_branch(
 async def test_customer_list_is_limited_to_member_branches(
     client, db_session: AsyncSession, customer_world: World  # type: ignore[no-untyped-def]
 ) -> None:
-    customer_a = Customer(name="A-only", phone="01000000001")
-    customer_b = Customer(name="B-only", phone="01000000002")
+    customer_a = await new_customer(db_session, name="A-only", phone="01000000001")
+    customer_b = await new_customer(db_session, name="B-only", phone="01000000002")
     db_session.add_all([customer_a, customer_b])
     await db_session.flush()
     db_session.add_all(
@@ -62,7 +63,7 @@ async def test_direct_sale_service_rejects_foreign_customer(
     actor = (
         await db_session.execute(select(User).where(User.username == customer_world.member_a))
     ).scalar_one()
-    customer = Customer(name="B-only-sale", phone="01000000003")
+    customer = await new_customer(db_session, name="B-only-sale", phone="01000000003")
     db_session.add(customer)
     await db_session.flush()
     db_session.add(CustomerBranch(customer_id=customer.id, branch_id=customer_world.branch_b))

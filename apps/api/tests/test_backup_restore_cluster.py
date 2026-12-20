@@ -120,9 +120,13 @@ async def _seed_live(dsn: str) -> None:
             "VALUES ('restore-admin', 'مدير الاستعادة', 'x', $1)",
             role_id,
         )
+        # The identifiers live on the subject since PDPL (20261220000400); the customer is
+        # the account that points at it, and the restore proof follows the ciphertext there.
         await conn.execute(
-            "INSERT INTO customers (name, national_id_encrypted, is_active) "
-            "VALUES ('عميل الاستعادة', $1, TRUE)",
+            "WITH s AS ("
+            "  INSERT INTO data_subjects (full_name, national_id_encrypted) "
+            "  VALUES ('عميل الاستعادة', $1) RETURNING id"
+            ") INSERT INTO customers (subject_id, is_active) SELECT id, TRUE FROM s",
             crypto.encrypt_field("29801011234567", context="customers.national_id"),
         )
     finally:
@@ -134,7 +138,7 @@ async def _fetch_proof(dsn: str) -> tuple[int, str | None]:
     try:
         users = int(await conn.fetchval("SELECT COUNT(*) FROM users"))
         encrypted = await conn.fetchval(
-            "SELECT national_id_encrypted FROM customers "
+            "SELECT national_id_encrypted FROM data_subjects "
             "WHERE national_id_encrypted IS NOT NULL LIMIT 1"
         )
         plaintext = (

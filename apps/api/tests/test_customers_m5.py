@@ -97,9 +97,10 @@ async def test_pii_encrypted_at_rest_and_roundtrip(db_session: AsyncSession, act
     # The stored column is ciphertext bytes — never the plaintext.
     raw = (
         await db_session.execute(
-            text("SELECT national_id_encrypted FROM customers WHERE id = :i").bindparams(
-                i=customer.id
-            )
+            text(
+                "SELECT s.national_id_encrypted FROM data_subjects s "
+                "JOIN customers c ON c.subject_id = s.id WHERE c.id = :i"
+            ).bindparams(i=customer.id)
         )
     ).scalar_one()
     raw_bytes = bytes(raw)
@@ -126,7 +127,7 @@ async def test_update_reencrypts_and_can_clear(db_session: AsyncSession, actor: 
     await customer_service.update_customer(
         db_session, actor=actor, customer=customer, updates={"national_id": ""}
     )
-    assert customer.national_id_encrypted is None
+    assert customer.subject.national_id_encrypted is None
     assert customer_service.detail(customer)["national_id"] is None
 
 

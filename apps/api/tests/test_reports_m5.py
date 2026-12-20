@@ -52,6 +52,7 @@ from pharmaos_api.services import (
 from pharmaos_api.services.purchase_service import PurchaseLineIn, ReceiptLineIn
 from pharmaos_api.services.sales_service import SaleLine
 from pharmaos_api.timeutil import pharmacy_today
+from tests.customer_support import new_customer
 
 
 @pytest.fixture
@@ -408,8 +409,8 @@ async def test_customer_analytics_manual_top_spenders_and_loyalty(
     2 invoices, 1 refund, gross 120.00, refunds 30.00, net 90.00, avg 45.00.
     The loyalty balance comes from the real accrue-on-sale path (P2-M5)."""
     barcode, _, _ = await _make_med(db_session, branch.id)
-    cust_a = Customer(name=f"عميل {uuid.uuid4().hex[:6]}")
-    cust_b = Customer(name=f"عميل {uuid.uuid4().hex[:6]}")
+    cust_a = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}")
+    cust_b = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}")
     db_session.add_all([cust_a, cust_b])
     await db_session.commit()
 
@@ -478,8 +479,7 @@ async def test_customer_analytics_walkin_excluded_and_recency_backdated(
     days reports recency 40 in the wide range and vanishes from a today-only
     range (avg None on empty)."""
     barcode, _, _ = await _make_med(db_session, branch.id)
-    cust = Customer(name=f"عميل {uuid.uuid4().hex[:6]}")
-    db_session.add(cust)
+    cust = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}")
     await db_session.commit()
 
     await _sell(db_session, actor, branch, barcode, strips=1)  # walk-in: no customer
@@ -522,8 +522,7 @@ async def test_customer_analytics_refund_only_customer(
     net spend and NO recency (last_purchase None), keeping the per-customer rows
     consistent with the summary's refund totals."""
     barcode, _, _ = await _make_med(db_session, branch.id)
-    cust = Customer(name=f"عميل {uuid.uuid4().hex[:6]}")
-    db_session.add(cust)
+    cust = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}")
     await db_session.commit()
     invoice = await _sell(db_session, actor, branch, barcode, strips=3, customer_id=cust.id)
     await db_session.execute(
@@ -741,7 +740,7 @@ async def test_supplier_and_customer_csv_neutralize_formula_injection(
     await purchase_service.approve(db_session, actor=actor, po=po)  # type: ignore[arg-type]
     await _receive_lines(db_session, actor, po, items, receipts=[(0, "10")])
 
-    evil_customer = Customer(name="@cmd|calc", phone="+201000000000")
+    evil_customer = await new_customer(db_session, name="@cmd|calc", phone="+201000000000")
     db_session.add(evil_customer)
     await db_session.commit()
     await _sell(db_session, actor, branch, barcode, strips=1, customer_id=evil_customer.id)

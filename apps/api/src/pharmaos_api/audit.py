@@ -147,6 +147,14 @@ class AuditAction:
     ROLE_PERMISSIONS_CHANGED = "role.permissions_changed"
     ROLE_RENAMED = "role.renamed"
     ROLE_DELETED = "role.deleted"
+    # Subject rights (PDPL, 20261220000400). An erasure is the one act in the product that
+    # destroys data on purpose, so it is audited with the same weight as a licence event:
+    # who, when, on what request, and what was kept.
+    SUBJECT_ERASED = "subject.erased"
+    SUBJECT_DATA_EXPORTED = "subject.data_exported"
+    SUBJECT_CONSENT_RECORDED = "subject.consent_recorded"
+    SUBJECT_CONSENT_WITHDRAWN = "subject.consent_withdrawn"
+    RETENTION_PURGED = "privacy.retention_purged"
     # Sync
     SYNC_CONFLICT_RESOLVED = "sync.conflict_resolved"
     SYNC_FAILED = "sync.failed"

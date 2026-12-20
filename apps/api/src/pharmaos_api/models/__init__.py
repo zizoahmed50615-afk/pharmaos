@@ -69,6 +69,16 @@ from pharmaos_api.models.operations import (
     StocktakeSettings,
 )
 from pharmaos_api.models.prescription import ControlledSubstanceLog, Prescription, PrescriptionItem
+from pharmaos_api.models.privacy import (
+    DataSubject,
+    PrivacyNotice,
+    PrivacyRetentionRule,
+    PrivacyRetentionRun,
+    SubjectAccessExport,
+    SubjectConsent,
+    SubjectErasureEvent,
+    SubjectErasureRequest,
+)
 from pharmaos_api.models.purchasing import (
     PurchaseItem,
     PurchaseOrder,

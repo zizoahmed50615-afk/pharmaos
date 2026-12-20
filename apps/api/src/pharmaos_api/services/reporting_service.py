@@ -982,8 +982,9 @@ async def customer_analytics_report(
     customers: dict[str, tuple[object, object, object]] = {}
     if customer_ids:
         id_rows = (await session.execute(text("""
-                    SELECT id, name, phone, loyalty_points FROM customers
-                    WHERE id = ANY(:ids)
+                    SELECT c.id, s.full_name, s.phone, c.loyalty_points
+                    FROM customers c JOIN data_subjects s ON s.id = c.subject_id
+                    WHERE c.id = ANY(:ids)
                     """).bindparams(ids=list(customer_ids)))).all()
         customers = {str(r[0]): (r[1], r[2], r[3]) for r in id_rows}
 

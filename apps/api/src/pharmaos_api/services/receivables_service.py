@@ -33,6 +33,7 @@ from pharmaos_api.models import (
     Invoice,
     User,
 )
+from pharmaos_api.models.privacy import DataSubject
 from pharmaos_api.services import (
     audit_service,
     cashier_service,
@@ -448,7 +449,7 @@ async def statement(
     )
     return {
         "customer_id": str(customer.id),
-        "name": customer.name,
+        "name": customer.subject.full_name,
         "credit_limit": str(customer.credit_limit) if customer.credit_limit is not None else None,
         **position,
         "total": int(total),
@@ -475,7 +476,10 @@ async def debtors(
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
     bal = func.coalesce(func.sum(CustomerLedgerEntry.amount), 0).label("balance")
     base = (
-        select(Customer.id, Customer.name, Customer.phone, Customer.credit_limit, bal)
+        select(
+            Customer.id, DataSubject.full_name, DataSubject.phone, Customer.credit_limit, bal
+        )
+        .join(DataSubject, DataSubject.id == Customer.subject_id)
         .join(CustomerLedgerEntry, CustomerLedgerEntry.customer_id == Customer.id)
         .join(
             CustomerBranch,
@@ -484,7 +488,7 @@ async def debtors(
             & (CustomerBranch.is_deleted.is_(False)),
         )
         .where(Customer.is_deleted.is_(False), CustomerLedgerEntry.is_deleted.is_(False))
-        .group_by(Customer.id, Customer.name, Customer.phone, Customer.credit_limit)
+        .group_by(Customer.id, DataSubject.full_name, DataSubject.phone, Customer.credit_limit)
         .having(func.sum(CustomerLedgerEntry.amount) > 0)
     )
     count = (await session.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
@@ -493,7 +497,9 @@ async def debtors(
     ).scalar_one()
     rows = (
         await session.execute(
-            base.order_by(bal.desc(), Customer.name).offset(max(skip, 0)).limit(capped)
+            base.order_by(bal.desc(), DataSubject.full_name)
+            .offset(max(skip, 0))
+            .limit(capped)
         )
     ).all()
     return {

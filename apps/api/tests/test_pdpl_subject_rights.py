@@ -1,0 +1,561 @@
+"""PDPL subject rights: erasure, access, consent, retention (20261220000400).
+
+Five claims, one test each, and each one fails on the tree before this change:
+
+  1. the identifiers live on the subject, not on the row the invoice points at;
+  2. erasure scrubs every direct identifier and writes an event that says what was kept;
+  3. one export answers "what do you hold about me" in a document a pharmacist can hand over;
+  4. consent is a row naming the notice version, and withdrawal needs a reason;
+  5. the retention clock purges what has a period, refuses to invent one, and runs on boot.
+
+The two legal questions (is a dispensing record sensitive personal data; does tax or
+dispensing-record law give a basis independent of consent) are NOT answered here: the tests
+assert that the open question is carried into the erasure event rather than guessed.
+"""
+
+import uuid
+
+import httpx
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from pharmaos_api.errors import ApiError, ErrorCode
+from pharmaos_api.models import (
+    AuditLog,
+    Branch,
+    Customer,
+    DataSubject,
+    PrivacyRetentionRun,
+    Role,
+    ShortageItem,
+    SubjectAccessExport,
+    SubjectConsent,
+    SubjectErasureEvent,
+    User,
+)
+from pharmaos_api.security.passwords import hash_password
+from pharmaos_api.services import customer_service, privacy_service
+
+
+@pytest.fixture
+async def actor(db_session: AsyncSession, seeded_user: dict) -> User:
+    return (
+        await db_session.execute(select(User).where(User.username == seeded_user["username"]))
+    ).scalar_one()
+
+
+@pytest.fixture
+async def branch(db_session: AsyncSession) -> Branch:
+    b = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(b)
+    await db_session.commit()
+    return b
+
+
+async def _customer(
+    db_session: AsyncSession,
+    actor: User,
+    *,
+    name: str = "منى عبد الرحمن",
+    phone: str = "01000000123",
+    national_id: str = "29901011201234",
+    insurance_number: str = "INS-55120",
+    notes: str = "ابنة الجيران",
+) -> Customer:
+    return await customer_service.create_customer(
+        db_session,
+        actor=actor,
+        name=name,
+        phone=phone,
+        national_id=national_id,
+        insurance_number=insurance_number,
+        notes=notes,
+    )
+
+
+# 1 ---------------------------------------------------------------------------
+
+
+async def test_identifiers_live_on_the_subject_not_the_transaction_row(
+    db_session: AsyncSession, actor: User
+) -> None:
+    customer = await _customer(db_session, actor)
+
+    subject = customer.subject
+    assert subject.full_name == "منى عبد الرحمن"
+    assert subject.phone == "01000000123"
+    assert subject.status == "active" and subject.anonymised_at is None
+    assert len(subject.subject_token) == 32
+
+    # The transaction-facing table no longer holds a name, a phone or a ciphertext: there is
+    # one home for an identifier, and it is not the row an invoice points at.
+    columns = set(
+        (
+            await db_session.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'customers'"
+                )
+            )
+        ).scalars()
+    )
+    for gone in (
+        "name",
+        "phone",
+        "national_id_encrypted",
+        "insurance_number_encrypted",
+        "notes",
+    ):
+        assert gone not in columns, f"customers.{gone} still exists - two homes for a name"
+
+    # The API shape did not change: the detail read still answers with the name and the phone,
+    # decrypted, read through the subject.
+    view = customer_service.detail(customer)
+    assert view["name"] == "منى عبد الرحمن"
+    assert view["phone"] == "01000000123"
+    assert view["national_id"] == "29901011201234"
+    assert view["is_anonymised"] is False
+    assert view["subject_id"] == str(subject.id)
+
+
+# 2 ---------------------------------------------------------------------------
+
+
+async def test_erasure_scrubs_every_identifier_and_writes_the_event(
+    db_session: AsyncSession, actor: User
+) -> None:
+    customer = await _customer(db_session, actor)
+    subject_id = customer.subject_id
+    token = customer.subject.subject_token
+
+    result = await privacy_service.erase_subject(
+        db_session,
+        actor=actor,
+        subject=customer.subject,
+        channel="written",
+        reference="طلب موقع ٢٠/١٢",
+        note="asked at the counter",
+    )
+
+    subject = (
+        await db_session.execute(select(DataSubject).where(DataSubject.id == subject_id))
+    ).scalar_one()
+    assert subject.status == "anonymised" and subject.anonymised_at is not None
+    assert subject.full_name is None
+    assert subject.phone is None
+    assert subject.national_id_encrypted is None
+    assert subject.insurance_number_encrypted is None
+    assert subject.notes is None
+    assert subject.subject_token == token  # the reference survives the erasure
+
+    # The account is a closed shell, not a dangling reference.
+    account = (
+        await db_session.execute(select(Customer).where(Customer.id == customer.id))
+    ).scalar_one()
+    assert account.is_active is False
+    assert account.subject_id == subject_id
+
+    # The proof: when, by whom, on what request, what was cleared, what was kept and on what
+    # basis. The basis is the OPEN QUESTION, because no lawyer has answered it - the event
+    # records that honestly instead of inventing a period.
+    event = (
+        await db_session.execute(
+            select(SubjectErasureEvent).where(SubjectErasureEvent.subject_id == subject_id)
+        )
+    ).scalar_one()
+    assert event.subject_token == token
+    assert event.performed_by == actor.id
+    assert event.request_id is not None
+    assert event.identifiers_scrubbed["full_name"] is True
+    assert event.identifiers_scrubbed["national_id"] is True
+    assert event.legal_basis is None
+    assert event.legal_question is not None and "dispensing record" in event.legal_question
+    assert event.retention_until is None
+    retained = {row["code"]: row for row in event.retained}
+    assert "dispensing_record" in retained
+    assert retained["dispensing_record"]["basis"] is None
+    assert retained["dispensing_record"]["legal_question"] is not None
+
+    # It is audited, and the audit row carries the token rather than the name.
+    audit = (
+        await db_session.execute(
+            select(AuditLog).where(AuditLog.action == "subject.erased")
+        )
+    ).scalars()
+    audit_rows = list(audit)
+    assert len(audit_rows) == 1
+    assert audit_rows[0].metadata_["subject_token"] == token
+    assert "منى" not in str(audit_rows[0].metadata_)
+
+    # The result the screen shows is the same list the event carries.
+    assert result["legal_question"] == event.legal_question
+    assert {row["code"] for row in result["retained"]} >= {"dispensing_record"}
+
+    # Erasing twice is refused: the second call would rewrite the record of the first.
+    with pytest.raises(ApiError) as twice:
+        await privacy_service.erase_subject(
+            db_session, actor=actor, subject=subject, channel="phone"
+        )
+    assert twice.value.code == ErrorCode.SUBJECT_ALREADY_ERASED
+
+
+async def test_the_database_refuses_a_half_erased_subject(
+    db_session: AsyncSession, actor: User
+) -> None:
+    """The constraint, not the service, is the last line: an 'anonymised' row with a name in
+    it is a person everybody thinks was forgotten."""
+    customer = await _customer(db_session, actor)
+    with pytest.raises(IntegrityError):
+        await db_session.execute(
+            text(
+                "UPDATE data_subjects SET status = 'anonymised', anonymised_at = NOW(), "
+                "full_name = 'منى' WHERE id = :i"
+            ).bindparams(i=customer.subject_id)
+        )
+    await db_session.rollback()
+
+
+async def test_an_erased_person_cannot_be_edited_back(
+    db_session: AsyncSession, actor: User
+) -> None:
+    customer = await _customer(db_session, actor)
+    await privacy_service.erase_subject(
+        db_session, actor=actor, subject=customer.subject, channel="in_person"
+    )
+    with pytest.raises(ApiError) as refused:
+        await customer_service.update_customer(
+            db_session, actor=actor, customer=customer, updates={"name": "منى تاني"}
+        )
+    assert refused.value.code == ErrorCode.SUBJECT_ALREADY_ERASED
+    # Anything that is not an identifier still moves: the account is not frozen.
+    await customer_service.update_customer(
+        db_session, actor=actor, customer=customer, updates={"is_active": False}
+    )
+
+
+# 3 ---------------------------------------------------------------------------
+
+
+async def test_access_export_answers_what_we_hold_in_one_document(
+    db_session: AsyncSession, actor: User
+) -> None:
+    customer = await _customer(db_session, actor)
+    subject = customer.subject
+
+    await privacy_service.record_consent(
+        db_session,
+        actor=actor,
+        subject=subject,
+        purpose="processing",
+        notice_code="pharmacy_privacy_notice",
+        notice_version=1,
+        granted_via="counter",
+    )
+
+    document = await privacy_service.build_access_export(db_session, subject=subject)
+
+    assert document["subject"]["name"] == "منى عبد الرحمن"
+    assert document["subject"]["national_id"] == "29901011201234"
+    assert document["subject"]["insurance_number"] == "INS-55120"
+    assert len(document["accounts"]) == 1
+    assert document["consents"][0]["notice_version"] == 1
+    # Every class the pharmacy keeps is named, including the ones it has no period for.
+    codes = {row["code"] for row in document["retention"]}
+    assert {"dispensing_record", "prescription_record", "shortage_contact_details"} <= codes
+
+    csv_text = privacy_service.export_as_csv(document)
+    assert "section,item,field,value" in csv_text.splitlines()[0]
+    assert "منى عبد الرحمن" in csv_text
+
+    payload = csv_text.encode("utf-8")
+    record = await privacy_service.record_export(
+        db_session,
+        actor=actor,
+        subject=subject,
+        document=document,
+        export_format="csv",
+        payload=payload,
+    )
+    row = (
+        await db_session.execute(
+            select(SubjectAccessExport).where(SubjectAccessExport.id == uuid.UUID(record["id"]))
+        )
+    ).scalar_one()
+    assert row.byte_size == len(payload)
+    assert row.produced_by == actor.id
+    # A copy left the device, so the trail says so.
+    exported = list(
+        (
+            await db_session.execute(
+                select(AuditLog).where(AuditLog.action == "subject.data_exported")
+            )
+        ).scalars()
+    )
+    assert len(exported) == 1
+    assert exported[0].metadata_["sha256"] == record["sha256"]
+
+
+# 4 ---------------------------------------------------------------------------
+
+
+async def test_consent_names_the_notice_version_and_withdrawal_needs_a_reason(
+    db_session: AsyncSession, actor: User
+) -> None:
+    customer = await _customer(db_session, actor)
+    subject = customer.subject
+
+    consent = await privacy_service.record_consent(
+        db_session,
+        actor=actor,
+        subject=subject,
+        purpose="processing",
+        notice_code="pharmacy_privacy_notice",
+        notice_version=1,
+        granted_via="counter",
+        evidence_ref="توقيع على الإشعار الورقي",
+    )
+    assert consent["notice_version"] == 1
+
+    # A second live consent for the same purpose would overwrite the notice version the person
+    # actually accepted, so it is refused rather than silently replaced.
+    with pytest.raises(ApiError) as duplicate:
+        await privacy_service.record_consent(
+            db_session,
+            actor=actor,
+            subject=subject,
+            purpose="processing",
+            notice_code="pharmacy_privacy_notice",
+            notice_version=1,
+            granted_via="phone",
+        )
+    assert duplicate.value.code == ErrorCode.CONSENT_ALREADY_RECORDED
+
+    # An unknown notice version is refused: consent to words we cannot show is not consent.
+    with pytest.raises(ApiError) as unknown:
+        await privacy_service.record_consent(
+            db_session,
+            actor=actor,
+            subject=subject,
+            purpose="marketing",
+            notice_code="pharmacy_privacy_notice",
+            notice_version=99,
+            granted_via="phone",
+        )
+    assert unknown.value.code == ErrorCode.NOTICE_VERSION_UNKNOWN
+
+    with pytest.raises(ApiError):
+        await privacy_service.withdraw_consent(
+            db_session, actor=actor, subject=subject, purpose="processing", reason="   "
+        )
+
+    withdrawn = await privacy_service.withdraw_consent(
+        db_session, actor=actor, subject=subject, purpose="processing", reason="طلب شفهي"
+    )
+    assert withdrawn["withdrawn_at"] is not None
+
+    # The withdrawn consent is history, not an absence.
+    rows = list(
+        (
+            await db_session.execute(
+                select(SubjectConsent).where(SubjectConsent.subject_id == subject.id)
+            )
+        ).scalars()
+    )
+    assert len(rows) == 1
+    assert rows[0].withdrawn_at is not None
+    assert rows[0].withdrawal_reason == "طلب شفهي"
+
+
+# 5 ---------------------------------------------------------------------------
+
+
+async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    customer = await _customer(db_session, actor)
+
+    # A restock request: the name and phone exist only to make one phone call.
+    old_request = ShortageItem(
+        branch_id=branch.id,
+        kind="manual",
+        source="customer_request",
+        name_text="فيتامين د",
+        customer_name="منى عبد الرحمن",
+        customer_phone="01000000123",
+    )
+    fresh_request = ShortageItem(
+        branch_id=branch.id,
+        kind="manual",
+        source="customer_request",
+        name_text="حديد",
+        customer_name="سمير",
+        customer_phone="01000000999",
+    )
+    db_session.add_all([old_request, fresh_request])
+    await db_session.commit()
+    await db_session.execute(
+        text(
+            "UPDATE shortage_items SET created_at = NOW() - INTERVAL '120 days' WHERE id = :i"
+        ).bindparams(i=old_request.id)
+    )
+    await db_session.commit()
+
+    # An export record older than its 730-day period.
+    stale_export = SubjectAccessExport(
+        subject_id=customer.subject_id, format="json", byte_size=10
+    )
+    db_session.add(stale_export)
+    await db_session.commit()
+    await db_session.execute(
+        text(
+            "UPDATE subject_access_exports SET produced_at = NOW() - INTERVAL '800 days' "
+            "WHERE id = :i"
+        ).bindparams(i=stale_export.id)
+    )
+    await db_session.commit()
+
+    result = await privacy_service.run_retention_sweep(
+        db_session, trigger="manual", actor=actor
+    )
+    by_code = {row["code"]: row for row in result["rules"]}
+    assert by_code["shortage_contact_details"]["purged"] == 1
+    assert by_code["access_export_log"]["purged"] == 1
+    # The mandated classes are skipped BY NAME, with the question that keeps them waiting.
+    assert by_code["dispensing_record"]["skipped"] is True
+    assert "no retention period" in by_code["dispensing_record"]["reason"]
+
+    await db_session.refresh(old_request)
+    await db_session.refresh(fresh_request)
+    assert old_request.customer_name is None and old_request.customer_phone is None
+    assert fresh_request.customer_name == "سمير"  # inside its period, untouched
+
+    # Every rule that ran left a row, including the ones that purged nothing: "we looked and
+    # found nothing" is a different fact from "we never looked".
+    runs = list(
+        (
+            await db_session.execute(select(PrivacyRetentionRun))
+        ).scalars()
+    )
+    codes = {run.rule_code for run in runs}
+    assert {"shortage_contact_details", "dispensing_record", "consent_evidence"} <= codes
+    assert all(run.trigger == "manual" for run in runs)
+
+
+async def test_the_sweep_runs_at_boot(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The retention clock is not a document: something calls it, every time the device
+    starts. Without this hook the periods would be a paragraph in a policy."""
+    from pharmaos_api import main as api_main
+    from pharmaos_api.services import privacy_service as privacy
+
+    called: list[str] = []
+
+    async def _fake_sweep(session, *, trigger, actor=None):  # type: ignore[no-untyped-def]
+        called.append(trigger)
+        return {"trigger": trigger, "rows_purged": 0, "rules": []}
+
+    class _Settings:
+        pharmaos_env = "production"
+
+    class _Uow:
+        async def __aenter__(self) -> object:
+            return object()
+
+        async def __aexit__(self, *exc: object) -> None:
+            return None
+
+    monkeypatch.setattr(privacy, "run_retention_sweep", _fake_sweep)
+    monkeypatch.setattr("pharmaos_api.config.get_settings", lambda: _Settings())
+    monkeypatch.setattr("pharmaos_api.db.unit_of_work", lambda: _Uow())
+
+    await api_main._boot_retention_sweep()
+    assert called == ["boot"]
+
+
+# ---------------------------------- routes ----------------------------------
+
+
+async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+    role = (
+        await db_session.execute(select(Role).where(Role.code == role_code))
+    ).scalar_one_or_none()
+    if role is None:
+        role = Role(code=role_code, name_ar=f"دور {role_code}", is_system=True)
+        db_session.add(role)
+        await db_session.flush()
+    username = f"{role_code}_{uuid.uuid4().hex[:8]}"
+    db_session.add(
+        User(
+            username=username,
+            full_name=f"م {role_code}",
+            password_hash=hash_password("T3st@user!"),
+            role_id=role.id,
+        )
+    )
+    await db_session.commit()
+    return username
+
+
+async def _login(client: httpx.AsyncClient, username: str) -> str:
+    r = await client.post(
+        "/api/v1/auth/login", json={"username": username, "password": "T3st@user!"}
+    )
+    assert r.status_code == 200, r.text
+    return r.json()["data"]["csrf_token"]
+
+
+async def test_routes_erase_export_and_refuse_the_wrong_role(
+    client: httpx.AsyncClient, db_session: AsyncSession
+) -> None:
+    admin_csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+    created = await client.post(
+        "/api/v1/customers",
+        headers={"X-CSRF-Token": admin_csrf},
+        json={"name": "عميل الطريق", "phone": "01100000000"},
+    )
+    assert created.status_code == 200, created.text
+    customer_id = created.json()["data"]["id"]
+    subject_id = created.json()["data"]["subject_id"]
+
+    # A cashier may record a consent but may not erase anybody.
+    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier"))
+    refused = await client.post(
+        f"/api/v1/subjects/{subject_id}/erasure",
+        headers={"X-CSRF-Token": cashier_csrf},
+        json={"channel": "in_person"},
+    )
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "E-AUTH-002"
+
+    consent = await client.post(
+        f"/api/v1/subjects/{subject_id}/consents",
+        headers={"X-CSRF-Token": cashier_csrf},
+        json={
+            "purpose": "processing",
+            "notice_code": "pharmacy_privacy_notice",
+            "notice_version": 1,
+            "granted_via": "counter",
+        },
+    )
+    assert consent.status_code == 200, consent.text
+
+    export = await client.get(f"/api/v1/subjects/{subject_id}/access-export?format=csv")
+    assert export.status_code == 200
+    assert "text/csv" in export.headers["content-type"]
+    assert "attachment" in export.headers["content-disposition"]
+    assert "عميل الطريق" in export.text
+
+    erased = await client.post(
+        f"/api/v1/subjects/{subject_id}/erasure",
+        headers={"X-CSRF-Token": admin_csrf},
+        json={"channel": "written", "reference": "طلب ١٢"},
+    )
+    assert erased.status_code == 200, erased.text
+    assert erased.json()["data"]["identifiers_scrubbed"]["full_name"] is True
+
+    # The customer read still resolves, and says plainly that the person is gone.
+    detail = await client.get(f"/api/v1/customers/{customer_id}")
+    assert detail.status_code == 200
+    assert detail.json()["data"]["name"] is None
+    assert detail.json()["data"]["is_anonymised"] is True

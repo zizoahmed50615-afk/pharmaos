@@ -24,6 +24,7 @@ from pharmaos_api.models import (
     Prescription,
     User,
 )
+from pharmaos_api.models.privacy import DataSubject
 from pharmaos_api.services import audit_service
 
 MAX_PAGE_SIZE = 100
@@ -138,7 +139,7 @@ async def list_log(
                 Invoice,
                 MedicationBatch,
                 unit_name,
-                Customer.name,
+                DataSubject.full_name,
                 Prescription.doctor_name,
                 Prescription.prescription_date,
             )
@@ -148,6 +149,7 @@ async def list_log(
             .join(MedicationBatch, MedicationBatch.id == ControlledSubstanceLog.batch_id)
             .outerjoin(Prescription, Prescription.id == ControlledSubstanceLog.prescription_id)
             .outerjoin(Customer, Customer.id == Prescription.customer_id)
+            .outerjoin(DataSubject, DataSubject.id == Customer.subject_id)
             .where(*conditions)
             .order_by(ControlledSubstanceLog.created_at.desc(), ControlledSubstanceLog.id)
             .offset(max(skip, 0))

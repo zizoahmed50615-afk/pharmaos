@@ -28,6 +28,7 @@ from pharmaos_api.db import get_session
 from pharmaos_api.deps import get_current_user, require_permission, user_has_permission
 from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.models import Customer, Invoice, InvoiceItem, Medication, MedicationPackaging, User
+from pharmaos_api.models.privacy import DataSubject
 from pharmaos_api.printing.capabilities import resolve_printer
 from pharmaos_api.printing.escpos import render_receipt, send_raw
 from pharmaos_api.security.client_identity import client_address
@@ -1451,7 +1452,9 @@ async def list_invoices(
     customer_ids = [r.customer_id for r in rows if r.customer_id is not None]
     if customer_ids:
         found = await session.execute(
-            select(Customer.id, Customer.name).where(Customer.id.in_(customer_ids))
+            select(Customer.id, DataSubject.full_name)
+            .join(DataSubject, DataSubject.id == Customer.subject_id)
+            .where(Customer.id.in_(customer_ids))
         )
         names = {cid: name for cid, name in found.all()}
 

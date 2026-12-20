@@ -38,6 +38,7 @@ from pharmaos_api.services import (
     users_admin_service,
 )
 from pharmaos_api.services.sales_service import SaleLine
+from tests.customer_support import new_customer
 
 
 @pytest.fixture
@@ -304,7 +305,9 @@ async def test_full_return_of_every_slice_refunds_exactly_what_was_paid(
     for _ in range(3):
         await _receive(db_session, actor, branch, med_id, qty="1")
 
-    customer = Customer(name=f"cust {uuid.uuid4().hex[:6]}", loyalty_points=Decimal("50"))
+    customer = await new_customer(
+        db_session, name=f"cust {uuid.uuid4().hex[:6]}", loyalty_points=Decimal("50")
+    )
     db_session.add(customer)
     await db_session.commit()
 
@@ -590,7 +593,9 @@ async def test_loyalty_reversal_in_slices_returns_what_the_sale_granted(
     so 4 x 30.00 with a 10.00 redemption (110 points earned) reversed 27 four
     times and the customer kept 2 points per buy-and-return cycle."""
     actor = await _mk_user(db_session)
-    customer = Customer(name=f"عميل {uuid.uuid4().hex[:6]}", loyalty_points=110)
+    customer = await new_customer(
+        db_session, name=f"عميل {uuid.uuid4().hex[:6]}", loyalty_points=110
+    )
     db_session.add(customer)
     await db_session.commit()
 

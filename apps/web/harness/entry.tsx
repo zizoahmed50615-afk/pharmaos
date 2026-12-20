@@ -1701,6 +1701,28 @@ if (SETUP_STEP_VARIANT === 'tax') {
 
 // THE STATE AFTER «أنهيت التجهيز» IS PRESSED. Every owner ends here and no frame showed it: the
 // wizard's own success state, where the finish button has become the sentence that it is done.
+// A BLOCKING CONDITION WITH NO FRAME. `backup_key` in `open_blocking` is a first-run condition that
+// stops a fresh install, and no state reached it - so the screen that renders it, including the
+// «افتح الإعدادات» link that was a bare text-height target, has never been photographed.
+if (SETUP_STEP_VARIANT === 'backup-key') {
+  const base = fixtures['/api/v1/setup/readiness'] as {
+    success: true;
+    data: { checks: Array<Record<string, unknown>> } & Record<string, unknown>;
+  };
+  fixtures['/api/v1/setup/readiness'] = {
+    success: true,
+    data: {
+      ...base.data,
+      overall: 'not_ready',
+      ready: false,
+      setup_complete: false,
+      next_action: 'backup_key',
+      open_blocking: ['backup_key'],
+      checks: base.data.checks.map((c) => ({ ...c, status: 'verified' })),
+    },
+  };
+}
+
 if (SETUP_STEP_VARIANT === 'done') {
   const base = fixtures['/api/v1/setup/readiness'] as {
     success: true;

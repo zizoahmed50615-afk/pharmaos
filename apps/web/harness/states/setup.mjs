@@ -115,6 +115,22 @@ export const setupStates = {
     })()`,
   },
 
+  S9backupKeyBlocking: {
+    page: 'setup',
+    query: 'backup-key',
+    // A BLOCKING CONDITION NOBODY HAD LOOKED AT. `backup_key` stops a fresh install and no frame
+    // reached it, so the only control that resolves it - a link to /settings - had never been
+    // measured. It was a bare `text-sm underline`, which is a target the height of its text.
+    assert: `(() => {
+      const text = document.body.innerText;
+      const hint = text.includes('نسخة') || text.includes('مفتاح');
+      const link = Array.from(document.querySelectorAll('a[href="/settings"]')).find((a) => { const b = a.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
+      const box = link ? link.getBoundingClientRect() : null;
+      const floor = !!box && box.height >= 44;
+      return { ok: hint && !!link && floor, hint, link: !!link, height: box ? Math.round(box.height) : null, floor };
+    })()`,
+  },
+
   S8catalogFailedUnknownCode: {
     page: 'setup',
     query: 'catalog-failed-unknown',

@@ -26,10 +26,19 @@ export function QueryError({
   error,
   onRetry,
   size = 'sm',
+  fallbackKey,
 }: {
   error: unknown;
   onRetry: () => void;
   size?: 'sm' | 'md';
+  /**
+   * THE SCREEN KNOWS ITS SUBJECT, SO IT CAN SAY IT. Without this the component renders the dictionary's
+   * default - «تعذر إتمام العملية» - for every unmapped code, on every screen, and a reader cannot tell
+   * whether the page failed to load, a save failed, or the session expired: three different next actions,
+   * one sentence. A screen that knows which query it just asked passes its own sentence here, and the
+   * default stays the fallback for the case where nobody does.
+   */
+  fallbackKey?: string;
 }) {
   if (isPermissionDenial(error)) {
     return (
@@ -41,7 +50,7 @@ export function QueryError({
   }
   return (
     <div className="space-y-3 py-6 text-center">
-      <p className="text-sm font-medium text-danger">{formatApiErrorMessage(error)}</p>
+      <p className="text-sm font-medium text-danger">{formatApiErrorMessage(error, fallbackKey)}</p>
       <Button variant="outline" size={size} onClick={onRetry}>
         {t('common.retry')}
       </Button>

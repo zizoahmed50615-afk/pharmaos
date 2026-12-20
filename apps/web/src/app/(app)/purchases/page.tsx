@@ -557,7 +557,9 @@ function CreateOrderModal({
     onSuccess: (detail, m) => {
       const def = detail.packaging.find((p) => p.is_default_sale) ?? detail.packaging[0];
       if (!def) {
-        toast.error(t('po.no_results'));
+        // THE FAILURE IS THE DRUG'S MISSING SALE PACKAGING, NOT AN EMPTY SEARCH. «لا نتائج» told the buyer the
+        // search found nothing while the search had in fact found the drug and the drug had no unit to sell.
+        toast.error(t('pos.no_packaging'));
         return;
       }
       setLines((prev) => [

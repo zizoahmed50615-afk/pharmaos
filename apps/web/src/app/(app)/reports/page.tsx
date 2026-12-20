@@ -482,7 +482,7 @@ function SalesTab({ branchId, canExport }: { branchId: string; canExport: boolea
           isEmpty={!reportQuery.data || isSilentSalesReport(reportQuery.data)}
           emptyText={emptyRangeText(t, dateFrom, dateTo)}
           emptyDescription={t('reports.empty_range_hint')}
-          errorText={t('errors.E-SYS-001')}
+          errorText={t('reports.load_sales')}
           retryLabel={t('common.retry')}
         >
           {reportQuery.data ? (
@@ -862,7 +862,7 @@ function ProfitTab({ branchId, canExport }: { branchId: string; canExport: boole
         isEmpty={!reportQuery.data}
         emptyText={emptyRangeText(t, dateFrom, dateTo)}
         emptyDescription={t('reports.empty_range_hint')}
-        errorText={t('errors.E-SYS-001')}
+        errorText={t('reports.load_profit')}
         retryLabel={t('common.retry')}
       >
         {reportQuery.data ? <ProfitReportBody data={reportQuery.data} /> : null}
@@ -1145,7 +1145,7 @@ function SuppliersTab({ branchId, canExport }: { branchId: string; canExport: bo
         isEmpty={!reportQuery.data}
         emptyText={emptyRangeText(t, dateFrom, dateTo)}
         emptyDescription={t('reports.empty_range_hint')}
-        errorText={t('errors.E-SYS-001')}
+        errorText={t('reports.load_suppliers')}
         retryLabel={t('common.retry')}
       >
         {reportQuery.data ? <SuppliersReportBody data={reportQuery.data} /> : null}
@@ -1341,7 +1341,7 @@ function CustomersTab({ branchId, canExport }: { branchId: string; canExport: bo
         isEmpty={!reportQuery.data}
         emptyText={emptyRangeText(t, dateFrom, dateTo)}
         emptyDescription={t('reports.empty_range_hint')}
-        errorText={t('errors.E-SYS-001')}
+        errorText={t('reports.load_customers')}
         retryLabel={t('common.retry')}
       >
         {reportQuery.data ? <CustomersReportBody data={reportQuery.data} /> : null}
@@ -1541,7 +1541,7 @@ function StockLevelSubTab({ branchId, canExport }: { branchId: string; canExport
         isEmpty={!query.data}
         emptyText={t('reports.empty_range')}
         emptyDescription={t('reports.empty_range_hint')}
-        errorText={t('errors.E-SYS-001')}
+        errorText={t('reports.load_stock_level')}
         retryLabel={t('common.retry')}
       >
         {query.data ? (
@@ -1652,7 +1652,7 @@ function ValuationSubTab({ branchId }: { branchId: string }) {
       isEmpty={!data}
       emptyText={t('reports.empty_range')}
       emptyDescription={t('reports.empty_range_hint')}
-      errorText={t('errors.E-SYS-001')}
+      errorText={t('reports.load_valuation')}
       retryLabel={t('common.retry')}
     >
       {data ? (
@@ -1753,7 +1753,7 @@ function MovementSubTab({ branchId }: { branchId: string }) {
         isEmpty={!query.data}
         emptyText={emptyRangeText(t, dateFrom, dateTo)}
         emptyDescription={t('reports.empty_range_hint')}
-        errorText={t('errors.E-SYS-001')}
+        errorText={t('reports.load_movement')}
         retryLabel={t('common.retry')}
       >
         {query.data ? (
@@ -1870,7 +1870,7 @@ function ExpiryWasteSubTab({
         isEmpty={!query.data}
         emptyText={emptyRangeText(t, dateFrom, dateTo)}
         emptyDescription={t('reports.empty_range_hint')}
-        errorText={t('errors.E-SYS-001')}
+        errorText={t('reports.load_expiry')}
         retryLabel={t('common.retry')}
       >
         {query.data ? (

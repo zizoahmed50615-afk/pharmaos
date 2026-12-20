@@ -389,7 +389,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'require_permission.hint': 'لعرض هذه الشاشة صلاحية إضافية. تواصل مع مالك النظام.',
     'errors.E-AUTH-003': 'تم قفل الحساب مؤقتاً بعد محاولات متكررة. حاول بعد 15 دقيقة',
     'errors.E-AUTH-004': 'فشل التحقق الأمني. أعد تحميل الصفحة',
-    'errors.E-AUTH-005': 'محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة',
+    'errors.E-AUTH-005': 'محاولات دخول كثيرة على هذا الحساب. انتظر دقيقة ثم أعد المحاولة',
     'errors.E-AUTH-006':
       'هذا الحساب غير مُسنَد إلى أي فرع بعد. اطلب من المسؤول إسناد فرع له ثم أعد المحاولة.',
     'errors.E-VAL-001': 'بيانات غير صالحة، راجع الحقول',
@@ -1183,6 +1183,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       '3. بعد رفع ملف الترخيص الصحيح يُقرأ الترخيص ويُرفع الإيقاف تلقائيًا.',
     'common.copy': 'نسخ',
     'common.copied': 'تم النسخ',
+    'common.copy_failed': 'تعذر نسخ النص إلى الحافظة. انسخه يدويًا.',
     'shell.hwid_copy': 'نسخ كود الجهاز',
     'shell.license_copy_tool': 'نسخ اسم الأداة',
     'shell.license_copy_file': 'نسخ اسم الملف',
@@ -1380,6 +1381,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'account.password.too_long': 'كلمة المرور أطول من 128 حرف.',
     'account.password.breached': 'كلمة المرور هذه من أكثر الكلمات شيوعًا، اختر غيرها.',
     'settings.title': 'الإعدادات',
+    // The settings screen's own load failure. It rendered the generic sentence, so a manager could not tell
+    // "the settings did not load" from "the save did not go through" - the two acts this screen exists for.
+    'settings.load_error': 'تعذر تحميل إعدادات الفرع. أعد المحاولة.',
+    'settings.backup.copy_failed': 'تعذر نسخ مفتاح النسخ الاحتياطي إلى الحافظة. انسخه يدويًا.',
     'settings.diagnostics.title': 'تشخيص للدعم الفني',
     'settings.diagnostics.hint':
       'احفظ ملفًا منقّحًا في حساب ويندوز الحالي. لا يُرسل أي شيء تلقائيًا.',
@@ -3087,6 +3092,18 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'reports.granularity_week': 'أسبوعي (من السبت)',
     'reports.granularity_month': 'شهري',
     'reports.granularity_year': 'سنوي',
+    // A REPORT THAT FAILED TO LOAD SAYS WHICH REPORT. All eight of these were the generic
+    // «تعذر إتمام العملية», on a page with eight different queries, so a reader who saw it could not tell a
+    // sales report from a stock valuation - and the next step differs: one is a period to widen, one is a
+    // branch to pick, one is worth retrying as it is. The screen knows which query it is; the sentence says so.
+    'reports.load_sales': 'تعذر تحميل تقرير المبيعات لهذه الفترة. أعد المحاولة.',
+    'reports.load_profit': 'تعذر تحميل تقرير الأرباح والخسائر لهذه الفترة. أعد المحاولة.',
+    'reports.load_suppliers': 'تعذر تحميل تقرير الموردين لهذه الفترة. أعد المحاولة.',
+    'reports.load_customers': 'تعذر تحميل تقرير العملاء لهذه الفترة. أعد المحاولة.',
+    'reports.load_stock_level': 'تعذر تحميل تقرير مستويات المخزون. أعد المحاولة.',
+    'reports.load_valuation': 'تعذر تحميل تقرير تقييم المخزون. أعد المحاولة.',
+    'reports.load_movement': 'تعذر تحميل تقرير حركة المخزون. أعد المحاولة.',
+    'reports.load_expiry': 'تعذر تحميل تقرير الصلاحية والهالك. أعد المحاولة.',
     'reports.export_csv': 'تصدير CSV',
     'reports.gross_sales': 'إجمالي المبيعات (شامل الضريبة)',
     'reports.net_sales': 'صافي المبيعات (شامل الضريبة)',
@@ -3555,7 +3572,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.backup_key.open': 'افتح إعدادات النسخ الاحتياطي',
     'setup.errors.generic': 'لم يكتمل شيء. حاول مرة أخرى، وإن تكرر الخطأ اطلب المساعدة.',
     'errors.E-CAT-015': 'هناك استيراد أصناف آخر قيد التشغيل. انتظره حتى ينتهي',
-    'errors.E-CAT-016': 'لا يمكن إعادة هذه المحاولة. اختر الملف من جديد',
+    'errors.E-CAT-016': 'لا يمكن إعادة محاولة استيراد الكتالوج. اختر الملف من جديد',
     'errors.E-CAT-017': 'توقف الاستيراد قبل أن يكتمل، أعد المحاولة',
     'errors.E-CAT-018': 'لم يكتمل استيراد الأصناف. تأكد أن الملف ملف Excel سليم',
     'errors.E-SET-002': 'لم يكتمل التجهيز بعد. أكمل الخطوات المفتوحة أولاً',
@@ -3573,7 +3590,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CAT-008':
       'دفعة الاستيراد هذه مستوردة بالفعل من نفس الملف. افتح السابقة بدل استيرادها مرة أخرى',
     'errors.E-CAT-009':
-      'لا يمكن مراجعة هذه المعلومة في حالتها الحالية. حدّث دفعة الاستيراد أولًا ثم راجعها',
+      'لا يمكن مراجعة هذه المعلومة من الصنف في حالتها الحالية. حدّث دفعة الاستيراد أولًا ثم راجعها',
     'errors.E-CAT-010':
       'دفعة استيراد أحدث عدّلت نفس الأصناف. ارجع تلك الدفعة أولًا ثم أعد المحاولة',
     'errors.E-POS-001': 'الخصم يتجاوز الحد المسموح لك. اطلب اعتماد مدير للخصم',
@@ -4380,7 +4397,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'This screen requires an additional permission — contact the system owner.',
     'errors.E-AUTH-003': 'Account temporarily locked — try again in 15 minutes',
     'errors.E-AUTH-004': 'Security check failed — reload the page',
-    'errors.E-AUTH-005': 'Too many attempts — wait a minute and retry',
+    'errors.E-AUTH-005': 'Too many sign-in attempts on this account — wait a minute and retry',
     'errors.E-AUTH-006':
       'This account has no branch assigned yet. Ask an administrator to assign one, then try again.',
     'errors.E-VAL-001': 'Invalid data — review the fields',
@@ -5154,6 +5171,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       '3. Once the right licence file is uploaded the licence is read and the lock lifts on its own.',
     'common.copy': 'Copy',
     'common.copied': 'Copied',
+    'common.copy_failed': 'The text could not be copied to the clipboard. Copy it by hand.',
     'shell.hwid_copy': 'Copy the device code',
     'shell.license_copy_tool': 'Copy the tool name',
     'shell.license_copy_file': 'Copy the file name',
@@ -5353,6 +5371,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'account.password.too_long': 'The password is longer than 128 characters.',
     'account.password.breached': 'That password is one of the most common ones — pick another.',
     'settings.title': 'Settings',
+    'settings.load_error': "The branch's settings could not be loaded. Try again.",
+    'settings.backup.copy_failed': 'The backup key could not be copied to the clipboard. Copy it by hand.',
     'settings.diagnostics.title': 'Support diagnostics',
     'settings.diagnostics.hint':
       'Save a redacted file in your Windows profile. Nothing is sent automatically.',
@@ -7008,6 +7028,14 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'reports.granularity_week': 'Weekly (from Saturday)',
     'reports.granularity_month': 'Monthly',
     'reports.granularity_year': 'Yearly',
+    'reports.load_sales': 'The sales report could not be loaded for this period. Try again.',
+    'reports.load_profit': 'The profit and loss report could not be loaded for this period. Try again.',
+    'reports.load_suppliers': 'The suppliers report could not be loaded for this period. Try again.',
+    'reports.load_customers': 'The customers report could not be loaded for this period. Try again.',
+    'reports.load_stock_level': 'The stock levels report could not be loaded. Try again.',
+    'reports.load_valuation': 'The stock valuation report could not be loaded. Try again.',
+    'reports.load_movement': 'The stock movement report could not be loaded. Try again.',
+    'reports.load_expiry': 'The expiry and waste report could not be loaded. Try again.',
     'reports.export_csv': 'Export CSV',
     'reports.gross_sales': 'Gross sales',
     'reports.net_sales': 'Net sales',
@@ -7489,7 +7517,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.errors.generic':
       'That did not complete. Try again, and ask for help if it keeps failing.',
     'errors.E-CAT-015': 'Another item import is running — wait for it to finish',
-    'errors.E-CAT-016': 'This attempt cannot be retried — choose the file again',
+    'errors.E-CAT-016': 'The catalogue import cannot be retried — choose the file again',
     'errors.E-CAT-017': 'The import stopped before it finished — retry',
     'errors.E-CAT-018': 'The item import did not finish — check the file is a valid Excel workbook',
     'errors.E-SET-002': 'Setup is not finished yet — complete the open steps first',
@@ -7509,7 +7537,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CAT-008':
       'This batch was already imported from the same file. Open the earlier batch instead of importing it again',
     'errors.E-CAT-009':
-      'This fact cannot be reviewed in its current state. Refresh the batch first, then review it',
+      'This fact on the product cannot be reviewed in its current state. Refresh the batch first, then review it',
     'errors.E-CAT-010':
       'A newer batch changed the same products. Roll that batch back first, then try again',
     'errors.E-POS-001': 'The discount is over your limit. Ask a manager to approve it',

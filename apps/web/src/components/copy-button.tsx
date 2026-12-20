@@ -34,7 +34,7 @@ export function CopyButton({
       onClick={() => {
         void navigator.clipboard.writeText(value).then(
           () => toast.success(t('common.copied')),
-          () => toast.error(t('errors.E-SYS-001')),
+          () => toast.error(t('common.copy_failed')),
         );
       }}
     >

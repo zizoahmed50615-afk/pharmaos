@@ -168,6 +168,7 @@ export default function SettingsPage() {
           <QueryError
             error={branchesQuery.error}
             onRetry={() => void branchesQuery.refetch()}
+            fallbackKey="settings.load_error"
             size="md"
           />
         </div>
@@ -227,6 +228,7 @@ export default function SettingsPage() {
           <QueryError
             error={settingsQuery.error}
             onRetry={() => void settingsQuery.refetch()}
+            fallbackKey="settings.load_error"
             size="md"
           />
         </div>
@@ -637,7 +639,7 @@ function BackupManagementCard({
                     onClick={() => {
                       void navigator.clipboard.writeText(revealedKey).then(
                         () => toast.success(t('settings.backup.copied')),
-                        () => toast.error(t('errors.E-SYS-001')),
+                        () => toast.error(t('settings.backup.copy_failed')),
                       );
                     }}
                   >

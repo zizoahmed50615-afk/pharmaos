@@ -286,17 +286,35 @@ function run(i18nText, siteHits) {
 
   // A STALE EXEMPTION IS A HOLE WITH A REASON ATTACHED. An entry whose key no longer fails, or whose key is
   // no longer in the population at all, is a sentence somebody once had to excuse and nobody re-read.
-  const stale = Object.keys(exempt).filter((k) => !population.has(k) || !findings.some((f) => f.key === k));
+  // AN EXEMPTION IS STALE WHEN THE KEY NO LONGER NEEDS IT. Asking "is it still a finding" was wrong by
+  // construction: an exempted key is never in the findings, so every live exemption would have read as stale.
+  const stale = Object.keys(exempt).filter(
+    (k) => !population.has(k) || judge(k, ar.get(k), null).verdict !== 'no-subject',
+  );
+
+  // EVERY RENDER SITE OF AN EXEMPT KEY IS ITS OWN DECISION. Exempting the default sentence is right - it is the
+  // fallback for a code nobody mapped - but an exemption that covers the ten places a screen CHOSE to print it
+  // is a loophole: the screen that knows its subject and the one that does not become indistinguishable. So a
+  // site that still renders an exempt key must be named in the exemption file as `key@file:line` with its own
+  // reason, and the gate is green only when there are none left.
+  const siteExemptions = Object.fromEntries(Object.entries(exempt).filter(([k]) => k.includes('@')));
+  const undecided = [];
+  for (const key of Object.keys(exempt).filter((k) => !k.includes('@'))) {
+    for (const site of siteHits.get(key) ?? []) {
+      if (siteExemptions[`${key}@${site.where}`]) continue;
+      undecided.push({ key, where: site.where });
+    }
+  }
   const noReason = Object.entries(exempt)
     .filter(([, reason]) => typeof reason !== 'string' || reason.trim().length < 12)
     .map(([k]) => k);
 
-  return { ar, en, population, findings, pointers, accepted, namedLikeFailure, stale, noReason, exempt };
+  return { ar, en, population, findings, pointers, accepted, namedLikeFailure, stale, noReason, exempt, undecided, siteExemptions };
 }
 
 const { hits, scanned, calls } = errorSites();
 const result = run(source, hits);
-const { population, findings, pointers, accepted, namedLikeFailure, stale, noReason, exempt } = result;
+const { population, findings, pointers, accepted, namedLikeFailure, stale, noReason, exempt, undecided } = result;
 
 // ── plants: the check's first run is a test of the check ────────────────────────────────────────────
 if (PLANT) {
@@ -395,6 +413,16 @@ if (pointers.length) {
   for (const f of pointers) console.log(`  ${f.key} [${f.arm}] «${f.value.slice(0, 70)}»`);
 }
 
+if (undecided.length) {
+  console.error(
+    `\nFAIL: ${undecided.length} render site(s) of an exempt key are undecided. The exemption covers the ` +
+      'fallback for a code nobody mapped; it does not cover a screen that CHOSE to print the generic sentence ' +
+      'where it knew its subject. Give the screen its own sentence, or name the site here as ' +
+      '`key@file:line` with a reason of its own:',
+  );
+  for (const u of undecided) console.error(`  ${u.key}@${u.where}`);
+}
+
 if (stale.length) {
   console.error(`\nFAIL: ${stale.length} stale exemption(s) - the key no longer fails, or is no longer in the population:`);
   for (const k of stale) console.error(`  ${k}: ${exempt[k]}`);
@@ -422,6 +450,6 @@ if (!population.size) {
   process.exit(2);
 }
 
-const failed = findings.length > 0 || stale.length > 0 || noReason.length > 0;
+const failed = findings.length > 0 || undecided.length > 0 || stale.length > 0 || noReason.length > 0;
 if (!failed) console.log(`\nerror-subjects gate OK: ${population.size} failure message(s), every one names what failed`);
 process.exit(failed ? 1 : 0);

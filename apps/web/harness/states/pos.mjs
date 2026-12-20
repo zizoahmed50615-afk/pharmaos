@@ -98,10 +98,19 @@ export const posStates = {
       const results = findRendered('[data-pos-results]');
       const first = results ? results.querySelector('[data-pos-result]') : null;
       const text = (first?.textContent ?? '').replace(/\s+/g, ' ');
+      // BOTH SIDES IN ONE MEASURED BLOCK: what the fixture answered, and what the row drew. A row with
+      // no shelf is either the product dropping a field it was given or the answer never carrying it,
+      // and a frame cannot tell those apart.
+      const answered = (window as unknown as { __posSearchAnswered?: Record<string, unknown>[] })
+        .__posSearchAnswered;
+      const firstAnswered = answered?.[0] ?? null;
       return {
         ok: Boolean(results && first) && text.includes('A1'),
         results: Boolean(results),
         firstRow: text.slice(0, 60),
+        answeredCount: answered?.length ?? null,
+        answeredFirst: firstAnswered,
+        drawnShelfChip: Boolean(first?.querySelector('[data-pos-shelf]')),
       };
     }),
   },

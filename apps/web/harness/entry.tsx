@@ -225,6 +225,18 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         askedBranch === 'b2'
           ? base.map((row) => ({ ...row, available_quantity: '3', cached_quantity: '3', shelf_location: 'C9' }))
           : base;
+      // WHAT THE LIST WAS TOLD, KEPT WHERE A STATE CAN READ IT. A row that draws the no-location chip
+      // while the answer carried a shelf is either the product dropping it or the fixture never sending
+      // it, and no frame can tell those apart. The answered rows are recorded here so the assertion can
+      // report both sides in one measured block.
+      (window as unknown as { __posSearchAnswered?: unknown[] }).__posSearchAnswered = rows.map(
+        (row) => ({
+          id: (row as Record<string, unknown>).medication_id,
+          name: (row as Record<string, unknown>).trade_name_ar,
+          shelf: (row as Record<string, unknown>).shelf_location,
+          available: (row as Record<string, unknown>).available_quantity,
+        }),
+      );
       return jsonBody({ success: true, data: rows });
     }
   }

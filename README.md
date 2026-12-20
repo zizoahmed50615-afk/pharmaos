@@ -57,6 +57,14 @@ DATABASE_URL=postgresql://pharmaos:<password>@localhost:5432/pharmaos \
 #     in the keystore (DB_APP_PASSWORD).
 #     DATABASE_URL=postgresql://app_user:<DB_APP_PASSWORD>@localhost:5432/pharmaos
 
+# 2b) Runtime role. Migrations run as the OWNER; the API must connect as the
+#     least-privilege `app_user` role that 20260711000600 creates (NOLOGIN). Give
+#     it a password and point the API at it - readiness reports
+#     "degraded: runtime_role_owner" until you do, and an owner connection can
+#     edit the audit ledger the triggers exist to protect.
+#     psql "$DATABASE_URL" -c "ALTER ROLE app_user LOGIN PASSWORD '<password>'"
+#     DATABASE_URL=postgresql://app_user:<password>@localhost:5432/pharmaos
+
 # 3) Backend (Python 3.12)
 python3.12 -m pip install -e "apps/api[dev]"
 python3.12 -m pharmaos_api.cli bootstrap-admin --username admin --full-name "مالك النظام"

@@ -17,7 +17,6 @@
 -- Idempotent: codes are inserted only when absent, grants only when absent, and a
 -- soft-deleted grant is revived rather than duplicated. Nothing is soft-deleted here.
 
-BEGIN;
 
 INSERT INTO permissions (code)
 SELECT v.code
@@ -54,4 +53,3 @@ ON CONFLICT (role_id, permission_id) DO UPDATE
     SET is_deleted = FALSE
     WHERE role_permissions.is_deleted IS DISTINCT FROM FALSE;
 
-COMMIT;

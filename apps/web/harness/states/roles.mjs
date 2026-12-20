@@ -12,6 +12,75 @@
  * rather than trusting order.
  */
 
+// THE LEGENDS HAVE TO BE IN THE VIEWPORT, NOT MERELY IN THE DOM.
+//
+// The roles screen was failed at 8/10 for fifteen raw namespace keys standing in legend positions,
+// and the thing that let it survive two passes is that ZERO of the eighteen legends fell inside the
+// viewport in any of the ten arms: the defect was measured from the DOM, never once looked at. So
+// these states scroll to a run of groups and assert about what a person can see:
+//   - at least one legend is inside the viewport (a pack that photographs none fails here);
+//   - every visible legend's text contains Arabic;
+//   - no visible legend is a bare namespace (`catalog`, `controlled_substances`, ...);
+//   - every visible legend's own box sits inside the scroll container's visible rect, not just
+//     inside the window - a legend painted under the sticky header is in the DOM, in the viewport
+//     by rect and invisible to a reader.
+// The visible prefixes and texts are recorded, so coverage is a number in the sidecar rather than a
+// claim in a report.
+const LEGEND_ASSERT = `(() => {
+  const inWindow = (el) => {
+    const b = el.getBoundingClientRect();
+    return b.width > 0 && b.height > 0 && b.top >= 0 && b.bottom <= window.innerHeight;
+  };
+  const groups = Array.from(document.querySelectorAll('[data-perm-group]'));
+  const legends = groups
+    .map((group) => ({ prefix: group.getAttribute('data-perm-group'), el: group.querySelector('legend') }))
+    .filter((entry) => entry.el);
+  const seen = legends.filter((entry) => inWindow(entry.el));
+  const texts = seen.map((entry) => (entry.el.textContent || '').trim());
+  const arabic = texts.filter((text) => /[\u0600-\u06FF]/.test(text));
+  const bare = texts.filter((text) => /^[a-z][a-z0-9_]*$/.test(text));
+  const main = document.querySelector('main');
+  const box = main ? main.getBoundingClientRect() : null;
+  const insideContainer = seen.every((entry) => {
+    const b = entry.el.getBoundingClientRect();
+    return !box || (b.top >= box.top - 1 && b.bottom <= box.bottom + 1);
+  });
+  return {
+    ok: legends.length > 0 && seen.length > 0 && arabic.length === texts.length
+      && bare.length === 0 && insideContainer
+      && !document.body.hasAttribute('data-open-missing'),
+    legends: legends.length, legendsInView: seen.length,
+    prefixesInView: seen.map((entry) => entry.prefix), texts, bare, insideContainer,
+    clickMissed: document.body.hasAttribute('data-open-missing'),
+  };
+})()`;
+
+// ONE STATE PER RUN OF GROUPS. The matrix is eighteen groups tall, so no single viewport holds them
+// all: each state anchors on a group that was a raw key before 950deb9c, and between them every one
+// of the fifteen is in frame at both widths and both themes. Anchors are the page's own elements, so
+// the scroll lands where the group is rather than at an offset that happens to work at one width.
+const legendState = (anchorPrefix, why) => ({
+  page: 'roles',
+  query: 'all-permissions',
+  scroll: `to:[data-perm-group="${anchorPrefix}"]`,
+  duplicates: {
+    text: [
+      {
+        pattern: 'الرئيسية',
+        unit: 'page',
+        reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+      },
+      {
+        pattern: 'الأدوار والصلاحيات',
+        unit: 'page',
+        reason: 'the page heading and one permission whose own name is the same words. In the all-permissions state the person holds every code, and that code is named «الأدوار والصلاحيات» - the same sentence in the heading and in a chip far below it, in a different role',
+      },
+    ],
+  },
+  note: why,
+  assert: LEGEND_ASSERT,
+});
+
 export const rolesStates = {
   // TWO PEOPLE ON ONE ROLE. A role drawn once per holder would show the role twice; a second
   // assignment overwriting the first would show a count of one. Both are what a naive list does, and
@@ -508,4 +577,11 @@ export const rolesStates = {
       return { ok: Boolean(dialog) && named && buttons.length >= 2, dialog: Boolean(dialog), named, buttons: buttons.join('|') };
     })()`,
   },
+  // THE LEGENDS, IN FRAME. Anchored on the first group that was raw in each band of the matrix.
+  R14legendsA: legendState('catalog', 'the first raw legend: catalog, compliance, controlled_substances'),
+  R15legendsB: legendState('finance', 'the middle band: finance, inventory, mobile, notifications'),
+  R16legendsC: legendState('notifications', 'the second band: notifications, prescriptions, privacy, purchases'),
+  R17legendsD: legendState('purchases', 'the third band: purchases, receivables, reports, sales'),
+  R18legendsE: legendState('reports', 'the last band: reports, sales, settings - the tail of the matrix'),
+
 };

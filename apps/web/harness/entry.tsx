@@ -1480,6 +1480,29 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // ONE PATH, TWO ANSWERS: /api/v1/returns is the list on GET and the created credit note
   // on POST, and a fixture map keyed by path alone would answer the create with a list.
   // The create answer is the detail the service returns, which is what the screen renders.
+  // THE SERVER DECIDES WHO MAY DISCOUNT ALONE, AND THE FIXTURE HAS TO DECIDE TOO. `POST /api/v1/pos/sale`
+  // answered success for every discount, so the approval dialog could never be reached and the state that
+  // exists to photograph it was reported "never reached" against a screen that was behaving correctly for a
+  // cashier under the limit. Above 15% with no manager token, the answer is the one the real service gives.
+  if (path === '/api/v1/pos/sale' && (init?.method ?? 'GET').toUpperCase() === 'POST') {
+    let body: { discount_percent?: string; discount_approval_token?: string } = {};
+    try {
+      body = JSON.parse(String(init?.body ?? '{}'));
+    } catch {}
+    const percent = Number(body.discount_percent ?? 0);
+    if (Number.isFinite(percent) && percent >= 15 && !body.discount_approval_token) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: {
+            code: 'E-DSC-001',
+            message: 'خصم بهذه النسبة يحتاج موافقة مدير',
+          },
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+  }
   if (path === '/api/v1/returns' && (init?.method ?? 'GET').toUpperCase() === 'POST') {
     // ?returns=tender-blocked: the first submit is refused the way the API refuses a refund in
     // a tender the sale did not take (E-RET-001), and a submit that CARRIES a manager's reason

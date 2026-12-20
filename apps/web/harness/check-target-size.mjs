@@ -217,7 +217,12 @@ const EXPLAIN = process.argv.includes('--explain');
 // say whether the row around them still reads as one line.
 const SHOT = process.argv.includes('--shot');
 const STATE_SUFFIX = value('--suffix', '');
-const floorFor = (pointer) => (pointer === 'coarse' ? 44 : 32);
+// THE FLOOR IS THE POINTER, AND BOTH POINTERS ARE THE CUSTOMER'S MACHINE. 44 is a finger on a touchscreen till;
+// 36 is a mouse on the same till with no touchscreen. The old default was 32 - a number from nowhere, applied to
+// an arm whose pointer this Chrome did not even report ("pointer rule in effect: NONE"), so the 36 floor has
+// never been enforced anywhere in this product. Chrome's own headless default is `pointer: none`; the launch
+// flags below give it a mouse, which is what a desktop till has.
+const floorFor = (pointer) => (pointer === 'coarse' ? 44 : 36);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PORT = 9600 + Math.floor(Math.random() * 60);
@@ -230,6 +235,10 @@ const chrome = spawn(
     '--disable-dev-shm-usage',
     `--remote-debugging-port=${PORT}`,
     '--window-size=1440,1000',
+    // A BROWSER WITH NO POINTER MEASURES A MACHINE NOBODY USES. Headless Chrome reports pointer: none and
+    // hover: none, so the default arm matched neither pointer rule and fell to a floor of 32 that no product
+    // rule ever chose. primaryPointerType 4 = fine, primaryHoverType 2 = hover: this is a desktop with a mouse.
+    '--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2',
     'about:blank',
   ],
   { stdio: 'ignore' },

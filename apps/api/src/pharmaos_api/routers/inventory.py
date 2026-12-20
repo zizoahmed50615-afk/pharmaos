@@ -1249,7 +1249,11 @@ async def expiry_sweep(
     marked expired and removed from sellable stock (also runs at boot and via the
     CLI cron). Idempotent — a second run sweeps nothing. Returns the swept count."""
     enforce_csrf(request)
-    return success_envelope(await svc.expiry_sweep(session, allowed_branch_ids=scope))
+    # trigger="manual": a person pressed this, and the header's «آخر حجر تلقائي» is about what
+    # the product did on its own. Recorded either way - a run is a run.
+    return success_envelope(
+        await svc.expiry_sweep(session, allowed_branch_ids=scope, trigger="manual")
+    )
 
 
 # --------------------------------------------------------------------------- #

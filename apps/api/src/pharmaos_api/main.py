@@ -568,7 +568,7 @@ async def _expiry_sweep_periodic_task() -> None:
             from pharmaos_api.services import inventory_service
 
             async with unit_of_work() as session:
-                out = await inventory_service.expiry_sweep(session)
+                out = await inventory_service.expiry_sweep(session, trigger="auto")
             if out.get("swept"):
                 logger.info("expiry sweep on cadence: %s batch(es) quarantined", out["swept"])
         except asyncio.CancelledError:

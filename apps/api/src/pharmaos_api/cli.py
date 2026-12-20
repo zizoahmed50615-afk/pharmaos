@@ -1159,7 +1159,9 @@ async def _inventory_maintenance(command: str) -> int:
     async with unit_of_work() as session:
         out: dict[str, object] = {}
         if command == "expiry-sweep":
-            out["expiry_sweep"] = await inventory_service.expiry_sweep(session)
+            out["expiry_sweep"] = await inventory_service.expiry_sweep(
+                session, trigger="cli"
+            )
         else:
             branches = (
                 (await session.execute(select(Branch).where(Branch.is_deleted.is_(False))))

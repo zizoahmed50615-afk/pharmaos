@@ -20,7 +20,7 @@ import uuid
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from sqlalchemy import bindparam, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +30,7 @@ from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import (
     Branch,
+    MaintenanceRun,
     Medication,
     MedicationBatch,
     MedicationPackaging,
@@ -2513,19 +2514,23 @@ async def expiry_alerts(session: AsyncSession, *, branch_id: uuid.UUID) -> dict[
         total_qty += bucket_qty
         total_val += bucket_val
 
-    # WHEN THE SWEEP LAST RAN, AS A FACT RATHER THAN A GUESS. The sweep lowers the derived
-    # quantity, so a number on the stock screen can drop at a time nobody chose; a header that
-    # shows when it last happened turns that into the product working instead of a support call.
-    # Read from the ledger, which is the only place the event is recorded.
+    # WHEN THE SWEEP LAST RAN BY ITSELF, AS A FACT RATHER THAN A GUESS. The sweep lowers the
+    # derived quantity, so a number on the stock screen can drop at a time nobody chose; a header
+    # that says when it last happened turns that into the product working instead of a support
+    # call. Read from the RUN RECORD, not from the stock ledger, and that is the difference
+    # between a true line and a plausible one: the ledger holds one row per quarantined BATCH, so
+    # a person pressing the button wrote the same reason the cadence writes and moved a line that
+    # says "automatic", and a run that quarantined nothing wrote nothing at all - a shelf where
+    # nothing expires for a week read as a cadence that had stopped. Manual runs are recorded and
+    # excluded here: the label is about what the product did on its own.
     last_sweep = (
         await session.execute(
             text(
                 """
-                SELECT MAX(created_at) FROM stock_movements
-                WHERE branch_id = :b AND movement_type = 'expiry_writeoff'
-                  AND reason = 'expiry_sweep'
+                SELECT MAX(ran_at) FROM maintenance_runs
+                WHERE job = :job AND trigger <> 'manual'
                 """
-            ).bindparams(b=branch_id)
+            ).bindparams(job=EXPIRY_SWEEP_JOB)
         )
     ).scalar_one_or_none()
 
@@ -3442,8 +3447,16 @@ async def create_supplier(session: AsyncSession, *, actor: User, name: str) -> d
 # --------------------------- expiry sweep (M11) ---------------------------
 
 
+#: The job name the maintenance_runs rows carry for this sweep. Writer and reader share it
+#: so a rename cannot leave the label reading a job nobody writes.
+EXPIRY_SWEEP_JOB = "expiry_sweep"
+
+
 async def expiry_sweep(
-    session: AsyncSession, *, allowed_branch_ids: Collection[uuid.UUID] | None = None
+    session: AsyncSession,
+    *,
+    allowed_branch_ids: Collection[uuid.UUID] | None = None,
+    trigger: Literal["auto", "boot", "cli", "manual"] = "auto",
 ) -> dict[str, int]:
     """Mark past-expiry ACTIVE batches as 'expired' and remove their quantity
     from the derived cache — expired stock must never look sellable on any
@@ -3453,6 +3466,13 @@ async def expiry_sweep(
     physical quantity is unchanged; the SELLABLE stock changed, same convention
     as quarantine). The sale path already refuses expired batches by date; the
     sweep aligns statuses and the cache with that reality.
+
+    The RUN is recorded separately, one maintenance_runs row per invocation, because the
+    ledger can only record effects: a sweep that quarantined nothing has no batch to hang a
+    movement on, and a screen reading only the ledger cannot tell that sweep from one that
+    never happened. `trigger` is what started it - the cadence, the boot path, the CLI, or a
+    person pressing the button - so the header's «آخر حجر تلقائي» stops moving when a human
+    presses it.
     """
     today = pharmacy_today()
     batches = list(
@@ -3493,6 +3513,12 @@ async def expiry_sweep(
         await recompute_cached_quantity(session, batch.branch_id, batch.medication_id)
     if batches:
         await session.flush()
+    # Same transaction as the sweep: a run that rolled back did not happen, and a run
+    # recorded without its effects would be the lie this table exists to end.
+    session.add(
+        MaintenanceRun(job=EXPIRY_SWEEP_JOB, trigger=trigger, outcome={"swept": len(batches)})
+    )
+    await session.flush()
     return {"swept": len(batches)}
 
 
@@ -3504,7 +3530,7 @@ async def boot_check_and_heal(session: AsyncSession) -> dict[str, dict[str, obje
     cached_quantity == SUM(active batches) for every branch and self-heal any
     drift by rebuilding from batch truth (the cache is derived, so a rebuild is
     always safe). Returns a per-branch summary for the boot log."""
-    swept = await expiry_sweep(session)
+    swept = await expiry_sweep(session, trigger="boot")
     summary = await heal_cache_drift(session)
     summary["_expiry_sweep"] = {"swept": swept["swept"]}
     return summary

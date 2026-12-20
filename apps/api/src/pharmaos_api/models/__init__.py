@@ -34,6 +34,7 @@ from pharmaos_api.models.customer import (
     CustomerStoreCreditEntry,
     LoyaltyTransaction,
 )
+from pharmaos_api.models.maintenance import MaintenanceRun
 from pharmaos_api.models.ddi import (
     DdiAckToken,
     DdiAuditLog,

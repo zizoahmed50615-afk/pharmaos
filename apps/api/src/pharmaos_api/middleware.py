@@ -222,6 +222,33 @@ def _revoked_control_plane(method: str, path: str) -> bool:
 #: the confinement without a test going red. The licence routes are here because a
 #: flagged device has to be able to read its own state and take a new file; logout
 #: is here because ending a session removes reach and never adds it.
+#: THE ROUTES THAT ANSWER WITHOUT A LICENCE, AND THE REASON FOR EACH.
+#:
+#: The gate refuses every route while the device is unlicensed, so a route that has to
+#: answer before a licence exists must be named here. It is a mapping rather than an
+#: `or` chain because the list IS the decision: a route outside the gate that nobody
+#: wrote down is a hole, and the test beside it fails when one appears. Every entry
+#: names its reason, and the test also asserts each entry is a real route - an
+#: exemption for a route that no longer exists is a licence nobody checks.
+#:
+#: NOT A BYPASS - READ THIS BEFORE WIDENING THE LIST. The two tamper routes are here
+#: because tamper recovery has to be reachable WHILE the device is flagged, which is
+#: exactly when the gate would refuse it. They authenticate the user, require
+#: settings.edit and re-verify the password; this list only stops the licence state
+#: from blocking its own cure. Every other path here is unauthenticated by design -
+#: those two are not, which is why they answer 401 to an unauthenticated caller rather
+#: than being refused by the gate.
+LICENCE_GATE_EXEMPTIONS: dict[tuple[str, str], str] = {
+    ("GET", "/api/v1/health"): "liveness: the installer probes it before a licence exists",
+    ("GET", "/api/v1/health/ready"): "readiness: says unlicensed rather than refusing, so a device can be set up",
+    ("GET", "/api/v1/license/status"): "the device's own state, read to find out it has no licence",
+    ("GET", "/api/v1/license/device"): "the device code a support call opens with",
+    ("POST", "/api/v1/license/activate"): "the only way a licence gets onto a device",
+    ("POST", "/api/v1/license/revocation"): "vendor-signed, and it only ever removes capability",
+    ("GET", "/api/v1/license/tamper"): "tamper recovery: reports the flag that blocks it (authenticated)",
+    ("POST", "/api/v1/license/tamper/clear"): "tamper recovery: clears the flag that blocks it (authenticated)",
+}
+
 TAMPER_RECOVERY_PATHS: frozenset[tuple[str, str]] = frozenset(
     {
         ("POST", "/api/v1/auth/login"),
@@ -265,47 +292,21 @@ class LicenseGateMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # 2. Always allowed health check
-        if path in ("/api/v1/health", "/api/v1/health/ready"):
-            await self.app(scope, receive, send)
-            return
-
-        # 2b. License recovery allowlist (P4 §4/§6) — runs BEFORE any locked-state
-        # branch so a tamper/key_lost/clock_error/error device can still inspect
-        # its HWID (GET /license/status) and heal with a new file
-        # (POST /license/activate). Every other path stays fail-closed below.
-        # The 64 KiB cap still applies to /activate (enforced in step 8 via
-        # _activate_with_limit); status/activate never bypass it.
-        if (
-            (path == "/api/v1/license/status" and method == "GET")
-            # THE CODE OUTLIVES THE READ THAT CARRIES IT. The status read is the one whose failure
-            # produces the failed-read state, so a device that cannot read its licence would also
-            # lose the code a support call opens with. This route reads the snapshot only, and it
-            # is allowlisted here for the same reason status is: it is the device's own identity,
-            # sent to the same unauthenticated caller, with nothing about the licence in it.
-            or (path == "/api/v1/license/device" and method == "GET")
-            or (path == "/api/v1/license/activate" and method == "POST")
-            or (path == "/api/v1/license/revocation" and method == "POST")
-            # NOT A BYPASS - READ THIS BEFORE WIDENING THE LIST.
-            # Tamper recovery (20261218000400) has to be reachable WHILE the device
-            # is flagged, which is exactly when the gate would refuse it. The route
-            # authenticates the user, requires settings.edit, and re-verifies their
-            # password; this list only stops the licence state from blocking its own
-            # cure. Every other path here is unauthenticated by design - these two
-            # are not.
-            or (
-                path
-                in ("/api/v1/license/tamper", "/api/v1/license/tamper/clear")
-                and method in ("GET", "POST")
-            )
-        ):
+        # 2. Routes that answer WITHOUT a licence, and why each one does.
+        # ONE LOOKUP, ONE LIST. These were an `or` chain here, which is the same
+        # decision written where nothing can check it: two of its clauses named
+        # method/path pairs no route serves (POST /license/tamper, GET
+        # /license/tamper/clear), so the gate exempted combinations that do not
+        # exist while a reader had to trace the chain to know the real set.
+        # `LICENCE_GATE_EXEMPTIONS` is that set, with a reason on every entry, and
+        # test_licence_gate_exemptions.py fails if a route answers without a licence
+        # and is not named there - or if an entry names a route that no longer exists.
+        if (method, path) in LICENCE_GATE_EXEMPTIONS:
             if path == "/api/v1/license/activate":
+                # The 64 KiB cap still applies to /activate; status/activate never
+                # bypass it.
                 await self._activate_with_limit(scope, receive, send)
                 return
-            # A signed revocation notice shares this allowlist on purpose: it is
-            # vendor-signed (so it cannot be forged by the device owner) and it
-            # only ever REMOVES capability, and a locked device is exactly when
-            # applying it matters.
             await self.app(scope, receive, send)
             return
 

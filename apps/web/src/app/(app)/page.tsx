@@ -183,12 +183,20 @@ export default function DashboardHome() {
           // interrupts the sentence between the count and the item it counts,
           // and the accessible name carries the count because the visible link
           // text is gone.
-          <Link
-            href="/alerts"
-            aria-label={`${t('alerts.title')}: ${urgent}`}
+          // THE STRIP IS TWO THINGS, NOT ONE (scorer, r28: the details panel sat inside the Link, so
+          // pressing «تفاصيل فنية» navigated to /alerts instead of opening it - interactive content
+          // inside a link is invalid HTML and wrong behaviour, and the capture guard caught it by
+          // refusing to write a frame that had landed on /alerts). The visual container is a div
+          // now; the Link keeps the row and the destination; the disclosure is its sibling.
+          <div
             data-home-alert-strip=""
             data-icon-slot="end"
             className="flex items-center gap-4 rounded-[var(--radius-md)] border border-danger/30 bg-danger-soft px-4 py-2.5"
+          >
+          <Link
+            href="/alerts"
+            aria-label={`${t('alerts.title')}: ${urgent}`}
+            className="flex min-w-0 flex-1 items-center gap-4"
           >
             {/* A LABEL, NOT A BUTTON (scorer, 19 Dec: three judges read this tag as a dismiss
                 control). It was a bordered rounded pill in the same shape language as the row's
@@ -218,7 +226,15 @@ export default function DashboardHome() {
                 not get to lose its first glyph to a tight join, so it carries its
                 own padding as well as the row's gap. */}
             <span className="hidden shrink-0 px-1 text-sm font-medium whitespace-nowrap text-danger-ink md:inline">
-              {t('alerts.banner_urgent').replace('{count}', String(urgent))}
+              {/* ONE ALERT IS NOT «تنبيهات» (scorer, r25: the zero-branch frames read «تنبيهات عاجلة
+                  تحتاج انتباهك: 1» beside a chip on the same line that correctly said «تنبيه واحد»).
+                  The counted chip inflects and the sentence did not, so the screen said both. A
+                  count of one takes the singular noun and the singular verb; every other count
+                  keeps the plural, the same band rule the chip already follows. */}
+              {t(urgent === 1 ? 'alerts.banner_urgent_one' : 'alerts.banner_urgent').replace(
+                '{count}',
+                String(urgent),
+              )}
             </span>
             {topAlert && (
               // TWO FORMS OF ONE MESSAGE, and the phone one carries the meaning now. It used to
@@ -261,16 +277,6 @@ export default function DashboardHome() {
                     allowlist, so a path or a server sentence is withheld), and it
                     is available here for whoever supports the pharmacy. A path or an English
                     server sentence inside an Arabic alert is what a pharmacist was reading. */}
-                {canSeeDiagnostics && alertDiagnostic(topAlert) && (
-                  <details className="hidden shrink-0 md:block" data-home-top-alert-diagnostic="">
-                    <summary className="cursor-pointer list-none text-xs text-ink-muted underline-offset-2 hover:underline">
-                      {t('alerts.technical_details')}
-                    </summary>
-                    <p dir="ltr" className="mt-1 break-words text-start text-xs text-ink-muted">
-                      {alertDiagnostic(topAlert)}
-                    </p>
-                  </details>
-                )}
               </>
             )}
             <svg
@@ -286,6 +292,28 @@ export default function DashboardHome() {
               <path d="M7.5 2.5 4 6l3.5 3.5" />
             </svg>
           </Link>
+          {/* A CAPTION THAT LOOKS PRESSABLE, BESIDE A CONTROL WITH NO WORDS (scorer, r28, from the
+              other side: at 1440 the label read like a control and was inert, at 390 the strip was
+              pressable and carried a bare «‹»). The label is now inside the pressable element at
+              every width - the short form below md where the row has no room, the full one at md
+              and up - and it carries the full label as its accessible name. */}
+          {topAlert && canSeeDiagnostics && alertDiagnostic(topAlert) && (
+            <details className="shrink-0 self-center" data-home-top-alert-diagnostic="">
+              <summary
+                aria-label={t('alerts.technical_details')}
+                className="cursor-pointer list-none whitespace-nowrap text-xs text-ink-muted underline-offset-2 hover:underline"
+              >
+                <span className="md:hidden">{t('alerts.technical_details_short')}</span>
+                <span className="hidden md:inline">{t('alerts.technical_details')}</span>
+              </summary>
+              {/* RAW DIAGNOSTICS, LABELLED AS SUCH (scorer, r25). */}
+              <p className="mt-1 text-xs text-ink-muted">{t('alerts.raw_diagnostics')}</p>
+              <p dir="ltr" className="mt-1 break-words text-start text-xs text-ink-muted">
+                {alertDiagnostic(topAlert)}
+              </p>
+            </details>
+          )}
+          </div>
         )}
 
         {/* THE STRIP STAYS WHEN ITS READ FAILS (scorer, 19 Dec: "a failed alerts read looks

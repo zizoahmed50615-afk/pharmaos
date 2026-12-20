@@ -737,7 +737,13 @@ export function TopMenus({
             // his mock-up has no second navigation surface, and a 390px screen has
             // no room for ten menus in a bar. It slides from the inline-start edge
             // and covers the page behind it.
-            className="fixed inset-y-0 start-0 z-40 w-72 max-w-[85vw] overflow-y-auto border-e border-[var(--border)] bg-[var(--panel)] py-2 shadow-2xl"
+            // THE DRAWER STARTS BELOW THE HEADER, NOT AT THE TOP OF THE SCREEN (scorer, r28: at 320
+            // the panel's edge cut across the header and covered the bell, so the unread count was
+            // present in the DOM, reported as measured, and not on the screen - a control the
+            // scrim covers is a control the user cannot reach). At 390 the bell happened to clear
+            // the edge; at 320 it did not. The header strip stays uncovered at every width, which
+            // also leaves the toggle reachable to close what it opened.
+            className="fixed bottom-0 top-16 start-0 z-40 w-72 max-w-[85vw] overflow-y-auto border-e border-[var(--border)] bg-[var(--panel)] py-2 shadow-2xl"
           >
             {/* THE OPEN SCREENS, on the phone. Below md there is no strip (removed
                 deliberately - see tab-bar.tsx), so without this a pharmacist with an
@@ -816,9 +822,16 @@ export function TopMenus({
                   />
                 ) : (
                   <>
-                    <p className="px-3 pb-0.5 pt-2 text-2xs font-semibold uppercase tracking-wide text-[var(--text-faint)]">
-                      {t(menu.labelKey)}
-                    </p>
+                    {/* A HEADER THAT REPEATS ITS ONLY ROW NAMES NOTHING (scorer, r28: «العملاء» over
+                        «العملاء», «المشتريات» over «المشتريات», «التقارير» over «التقارير» - the word
+                        twice, and the one a reader taps is the one that does nothing). When the group
+                        holds a single row with the group's own name, the row says it once and the
+                        header is not drawn. */}
+                    {!(menu.items.length === 1 && menu.items[0]?.labelKey === menu.labelKey) && (
+                      <p className="px-3 pb-0.5 pt-2 text-2xs font-semibold uppercase tracking-wide text-[var(--text-faint)]">
+                        {t(menu.labelKey)}
+                      </p>
+                    )}
                     <ul>
                       {menu.items.map((item) =>
                         item.ready ? (

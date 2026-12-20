@@ -3252,6 +3252,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'alerts.last_seen': 'آخر رصد',
     'alerts.first_seen': 'أول رصد',
     'alerts.banner_urgent': 'تنبيهات عاجلة تحتاج انتباهك: {count}',
+    'alerts.banner_urgent_one': 'تنبيه عاجل يحتاج انتباهك: {count}',
     'alerts.tab_active': 'نشط',
     'alerts.tab_acknowledged': 'مُقرّ به',
     'alerts.tab_resolved': 'مُعالَجة',
@@ -3289,6 +3290,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'alerts.msg.authz_denied_burst':
       '{username}: محاولات مرفوضة لصلاحية خلال {window_minutes}: {denials}',
     'alerts.technical_details': 'تفاصيل فنية',
+    'alerts.technical_details_short': 'تفاصيل',
+    'alerts.raw_diagnostics': 'بيانات خام للدعم الفني - أسماء الحقول كما يسجلها النظام.',
     'alerts.msg.auth_recovery_code_used':
       '{username}: استُخدم رمز استرجاع ({used_at})، المتبقي: {remaining_codes}',
     'alerts.msg.auth_role_changed': '{username}: الدور تغيّر من {from_role} إلى {to_role}',
@@ -4621,6 +4624,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shell.new_tab': 'New tab',
     'shell.tab_limit_reached': 'The tab limit has been reached',
     'alerts.technical_details': 'Technical details',
+    'alerts.technical_details_short': 'Details',
+    'alerts.raw_diagnostics': 'Raw diagnostics for support - field names as the system records them.',
     'common.dismiss': 'Dismiss',
     'common.ok': 'OK',
     'design.title': 'Design system',
@@ -7213,6 +7218,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'alerts.last_seen': 'Last seen',
     'alerts.first_seen': 'First seen',
     'alerts.banner_urgent': '{count} urgent alert(s) need your attention',
+    'alerts.banner_urgent_one': '{count} urgent alert needs your attention',
     'alerts.tab_active': 'Active',
     'alerts.tab_acknowledged': 'Acknowledged',
     'alerts.tab_resolved': 'Resolved',

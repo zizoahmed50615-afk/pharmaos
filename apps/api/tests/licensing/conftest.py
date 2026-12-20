@@ -179,19 +179,53 @@ def licensing_fresh(licensing_template: str, keystore_per_test: Path) -> Iterato
         db.dispose_and_drop()
 
 
-@pytest.fixture
-def licensing_second_db(licensing_template: str) -> Iterator[ClonedDb]:
-    """A SECOND migrated clone, for the tests whose subject is a fresh install.
+def _switch_chain_writer(url: str | None) -> None:
+    """Point the clock-chain append at one installation's database."""
+    from pharmaos_api import db as db_mod
+    from pharmaos_api.config import get_settings
 
-    One database shared by two data dirs invents incidents of its own (chain:1 from the
-    other key, statefile:wiped from the remembered store), and the result then depends on
-    which lands first. Created HERE, in a sync fixture, rather than inside the test:
-    ClonedDb opens its own event loop, which cannot nest inside the test's."""
+    if url is None:
+        os.environ.pop("PHARMAOS_CHAIN_WRITER_URL", None)
+    else:
+        os.environ["PHARMAOS_CHAIN_WRITER_URL"] = url
+    get_settings.cache_clear()
+    db_mod._chain_writer_factory = None
+
+
+class SecondInstallation:
+    """A second installation's database, and the switch that makes appends its own."""
+
+    def __init__(self, db: ClonedDb, first_url: str | None, second_url: str) -> None:
+        self._db = db
+        self._first_url = first_url
+        self._second_url = second_url
+
+    def session_factory(self) -> Any:
+        return self._db.session_factory()
+
+    def use(self) -> Any:
+        _switch_chain_writer(self._second_url)
+        return self._db.session_factory()
+
+    def use_first(self) -> None:
+        _switch_chain_writer(self._first_url)
+
+
+@pytest.fixture
+def licensing_second_db(
+    licensing_template: str, licensing_fresh: Any
+) -> Iterator[SecondInstallation]:
+    """A SECOND migrated clone, provisioned as its own chain writer on demand."""
+    first_url = os.environ.get("PHARMAOS_CHAIN_WRITER_URL")
     db = ClonedDb(_base_url(), licensing_template)
     db.create()
     try:
-        yield db
+        _provision_chain_writer(db.url)
+        second_url = os.environ["PHARMAOS_CHAIN_WRITER_URL"]
+        _switch_chain_writer(first_url)
+        yield SecondInstallation(db, first_url, second_url)
     finally:
+        _deprovision_chain_writer()
         db.dispose_and_drop()
 
 

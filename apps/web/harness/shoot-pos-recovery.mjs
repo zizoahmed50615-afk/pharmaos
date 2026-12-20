@@ -133,6 +133,10 @@ const manifest = {
 };
 if (previous) {
   manifest.commit = previous.commit ?? null;
+  // DROPPED ENTRIES SURVIVE A CHUNK. The list was rebuilt per run, so a state dropped in an earlier chunk
+  // and not re-shot in this one fell out of the manifest entirely - and the verifier's new rule reported it
+  // as a state that disappeared, which is exactly what it had done.
+  manifest.dropped = [...(previous.dropped ?? [])];
   manifest.state_fields = { ...(previous.state_fields ?? {}), ...manifest.state_fields };
   manifest.coverageGaps = [...(previous.coverageGaps ?? []), ...manifest.coverageGaps];
 }

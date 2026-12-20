@@ -90,7 +90,7 @@ export default function CustomersPage() {
           onChange={(e) => setSearch(e.target.value)}
           placeholder={t('customers.search')}
         />
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-muted">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-sm text-ink-muted">
           <input
             type="checkbox"
             checked={activeOnly}

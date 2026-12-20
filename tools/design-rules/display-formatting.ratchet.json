@@ -1,6 +1,5 @@
 {
-  "apps/web/src/app/(app)/inventory/page.tsx": 11,
-  "apps/web/src/app/(app)/prescriptions/page.tsx": 2,
+  "apps/web/src/app/(app)/inventory/page.tsx": 8,
   "apps/web/src/app/(app)/purchases/returns/page.tsx": 1,
   "apps/web/src/components/catalog-import-modal.tsx": 2,
   "apps/web/src/components/discount-approval-modal.tsx": 1

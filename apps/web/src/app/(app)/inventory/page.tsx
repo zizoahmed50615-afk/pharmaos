@@ -64,7 +64,14 @@ import {
 import { shelfContents, shelfHistory, type ShelfContentRow } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
-import { currencySymbol, formatAmount, formatMoney, formatUnitCost } from '@/lib/format';
+import {
+  currencySymbol,
+  formatAmount,
+  formatDate,
+  formatMoney,
+  formatPercent,
+  formatUnitCost,
+} from '@/lib/format';
 import { suggestedOrder } from '@/lib/stock-suggestion';
 import { formatApiErrorMessage, formatLoadErrorMessage, t } from '@/lib/i18n';
 import { applyScan, applyScanForReplacement, type ReceiveFields } from './gs1-replace';
@@ -1113,7 +1120,7 @@ function BatchesModal({
                     </span>
                   </td>
                   <td className="whitespace-nowrap p-2 tabular-nums text-ink-muted">
-                    <Ltr>{b.expiry_date}</Ltr>
+                    <Ltr>{formatDate(b.expiry_date)}</Ltr>
                   </td>
                   <td className="whitespace-nowrap p-2 tabular-nums text-ink">
                     {fmt(b.quantity)}
@@ -1142,7 +1149,7 @@ function BatchesModal({
                       <span className="text-ink">
                         {b.price_check?.margin_percent == null
                           ? '—'
-                          : `${b.price_check.margin_percent.toFixed(1)}%`}
+                          : formatPercent(b.price_check.margin_percent, 1)}
                       </span>
                       {b.price_check?.verdict === 'above_approved' && (
                         <Badge tone="danger" className="ms-2">
@@ -1812,7 +1819,7 @@ function PriceCheckPanel({
         {margin !== null && (
           <>
             <dt className="text-ink-muted">{t('inventory.price_check_margin')}</dt>
-            <dd className="numeric text-end font-medium text-ink">{`${margin.toFixed(1)}%`}</dd>
+            <dd className="numeric text-end font-medium text-ink">{formatPercent(margin, 1)}</dd>
           </>
         )}
         {check.cost_per_sale_unit !== null && (
@@ -2793,7 +2800,7 @@ function ExpiryAlertsTab({
                               two shapes for one fact on one screen, and the second only correct by
                               the accident of bidi reordering. Same rule as the signed number two
                               cells below: a value that must read as written gets Ltr. */}
-                          <Ltr>{b.expiry_date}</Ltr>
+                          <Ltr>{formatDate(b.expiry_date)}</Ltr>
                         </td>
                         {/* A VALUE NEVER BREAKS INSIDE ITSELF, and a sign is part of the value.
                             The string is "-45" and it renders "45-" in an RTL cell: the bidi
@@ -2877,7 +2884,7 @@ function ExpiryAlertsTab({
                         <div>
                           <dt>{t('inventory.expiry')}</dt>
                           <dd className="tabular-nums text-ink">
-                            <Ltr>{b.expiry_date}</Ltr>
+                            <Ltr>{formatDate(b.expiry_date)}</Ltr>
                           </dd>
                         </div>
                         <div>

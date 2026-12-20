@@ -108,6 +108,14 @@ const EXEMPT = [
     pattern: /^apps\/web\/src\/app\/\(app\)\/pos\/stock-issues\.ts$/,
     why: 'milli-unit arithmetic: the result is an integer count of thousandths used for stock maths, never shown to a person',
   },
+  {
+    pattern: /^apps\/web\/src\/app\/\(app\)\/system-health\/page\.tsx$/,
+    why: 'sizeAr is a formatter that lives in the screen because its unit words are translated keys (health.unit_b, unit_kb...), which lib/format cannot call: toFixed is the primitive that picks 0 or 1 decimals for a byte count, and the number it produces is Latin by decision while the unit is an Arabic word',
+  },
+  {
+    pattern: /^apps\/web\/src\/components\/backup-key-notice\.tsx$/,
+    why: 'the two toISOString calls write an acknowledgement timestamp into localStorage and read it back for an age comparison; neither value is ever rendered, so there is no display format to apply',
+  },
 ];
 
 /** Where a file sits, for the inventory. */

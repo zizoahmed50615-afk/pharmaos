@@ -3567,6 +3567,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.ready.with_warnings': 'الجهاز جاهز، مع تنبيهات',
     'setup.ready.not_ready': 'لم يكتمل التجهيز بعد',
     'setup.ready.finish': 'أنهيت التجهيز',
+    'setup.ready.open_pos': 'افتح نقطة البيع',
     'setup.ready.not_yet': 'لم يكتمل التجهيز بعد. الناقص: {items}. أكمل ما فوق ثم اضغط مرة أخرى.',
     'setup.ready.finishing': 'جارٍ الحفظ…',
     'setup.ready.finished': 'تم تجهيز نقطة البيع. يمكنك البيع الآن',
@@ -7545,6 +7546,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.ready.with_warnings': 'Ready, with warnings',
     'setup.ready.not_ready': 'Setup is not finished yet',
     'setup.ready.finish': 'Finish setup',
+    'setup.ready.open_pos': 'Open the till',
     'setup.ready.not_yet':
       'Setup is not finished yet. Still missing: {items}. Finish those above, then press again.',
     'setup.ready.finishing': 'Saving…',

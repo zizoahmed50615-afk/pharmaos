@@ -97,7 +97,9 @@ export const tillsStates = {
       const line = Array.from(sheet.querySelectorAll('p')).find((n) => /لا حركة بعد الإغلاق، حتى/.test(n.textContent || '')) || null;
       const b = line ? line.getBoundingClientRect() : null;
       const cs = line ? getComputedStyle(line) : null;
-      const marked = !!cs && cs.fontWeight === '600' && cs.borderTopStyle === 'dashed';
+      // The boundary marks the section in BOTH arms; only the arm that asks for a review is
+      // weighted, which is the distinction the screen makes too.
+      const marked = !!cs && cs.borderTopStyle === 'dashed' && cs.fontWeight === '400';
       const inView = !!b && b.top < window.innerHeight && b.bottom > 0;
       const dated = /23:04|11:04/.test(sheet.innerText);
       return { ok: !!line && marked && inView && dated, marked, inView, dated, weight: cs && cs.fontWeight, border: cs && cs.borderTopStyle, top: b ? Math.round(b.top) : null };

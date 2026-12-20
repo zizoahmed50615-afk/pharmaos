@@ -897,6 +897,11 @@ input[type='date']::-webkit-calendar-picker-indicator {
   margin: 2mm 0 0;
   padding-top: 1.5mm;
   border-top: 1px dashed currentColor;
+}
+/* The arm that asks the reader to do something. "Nothing moved after the close, as of 11:04"
+ * is a reassurance with a timestamp and stays at the sheet's own weight; the screen makes the
+ * same distinction (a warning card against a muted line), and the paper must not flatten it. */
+.till-z-print .till-z-post-close[data-post-close='moved'] {
   font-weight: 600;
 }
 .till-z-print .till-z-seal {

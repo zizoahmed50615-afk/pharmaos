@@ -312,10 +312,16 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
             {t('cashier.card_sales')}: {report ? formatMoney(report.card_total, currency) : ''} (
             {t('cashier.till_z_not_in_drawer')})
           </p>
-          {postClose.kind === 'moved' ? (
-            <p className="till-z-post-close">{t('cashier.post_close_alert', postClose.params)}</p>
-          ) : postClose.kind === 'still' ? (
-            <p className="till-z-post-close">{t('cashier.post_close_none', postClose.params)}</p>
+          {postClose.kind === 'moved' || postClose.kind === 'still' ? (
+            // The section is the same section in both arms and the boundary marks it either way;
+            // only the arm that asks for a review carries the weight. The kind travels as an
+            // attribute because the stylesheet is the wrong place to decide which sentence this is.
+            <p className="till-z-post-close" data-post-close={postClose.kind}>
+              {t(
+                postClose.kind === 'moved' ? 'cashier.post_close_alert' : 'cashier.post_close_none',
+                postClose.params,
+              )}
+            </p>
           ) : null}
           <p className="till-z-seal" dir="ltr">
             {seal ? `#${seal.chain_seq} ${seal.row_hash}` : t('cashier.till_z_no_seal')}

@@ -29,13 +29,18 @@ const SHEET = `(() => {
   }).length;
   const scroller = document.querySelector('[data-catalog-scroller]');
   const docScroll = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  // MONEY WITH ITS UNIT AND ITS GROUPING. A catalogue meets four figures on its first day, and a formatter
+  // that groups on screen is a different claim from one that does not - so the frame has to contain a
+  // grouped price, not merely a correct small one.
+  const grouped = (document.body.innerText || '').includes('1,250.00');
   return {
-    ok: missing.length === 0 && rows.length >= 8 && sticky && clipped === 0 && docScroll <= 1,
+    ok: missing.length === 0 && rows.length >= 8 && sticky && clipped === 0 && docScroll <= 1 && grouped,
     missing,
     rows: rows.length,
     sticky,
     clipped,
     docScroll,
+    grouped,
     headers,
   };
 })()`;

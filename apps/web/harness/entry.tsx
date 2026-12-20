@@ -1464,6 +1464,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         { id: 'm16', trade_name: 'Omez 20 mg 14 caps', trade_name_ar: 'أوميبرازول 20 مجم', scientific_name: 'Omeprazole', manufacturer: 'إيفا فارما', primary_barcode: '6221034101768', on_hand: '6', selling_price: '41.00', selling_packaging_id: 'pk16', shelf_location: 'E2', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
         { id: 'm17', trade_name: 'Sterile water for injection 10 mL', trade_name_ar: 'ماء معقم للحقن 10 مل', scientific_name: null, manufacturer: 'النصر للكيماويات', primary_barcode: '6221034101874', on_hand: '60', selling_price: null, selling_packaging_id: null, shelf_location: 'G1', provenance: 'manual', requires_prescription: false, controlled_substance: false, is_active: true },
         { id: 'm18', trade_name: 'Voltaren Emulgel 100 g', trade_name_ar: 'فولتارين جل 100 جم', scientific_name: 'Diclofenac sodium', manufacturer: 'نوفارتس', primary_barcode: '6221034101980', on_hand: '22', selling_price: '52.25', selling_packaging_id: 'pk18', shelf_location: '', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
+        { id: 'm20', trade_name: 'Insulin glargine pen 3 mL', trade_name_ar: 'إنسولين لانتوس أقلام 3 مل', scientific_name: 'Insulin glargine', manufacturer: 'سانوفي', primary_barcode: '6221034102202', on_hand: '6', selling_price: '1250.00', selling_packaging_id: 'pk20', shelf_location: 'F4', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
         { id: 'm19', trade_name: 'Old Ampicillin 250 mg', trade_name_ar: 'أمبيسيلين 250 مجم (موقوف)', scientific_name: 'Ampicillin', manufacturer: 'مصر للمستحضرات الطبية', primary_barcode: '6221034102096', on_hand: '4', selling_price: '16.00', selling_packaging_id: 'pk19', shelf_location: 'H1', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: false },
       ].map((row) => {
         const arabic = patched.get(`${row.id}:trade_name_ar`);
@@ -4260,25 +4261,10 @@ if (params.get('open') === 'palette') {
       // the node it typed into was replaced under it. A flake with no name costs a whole round.
       input.setAttribute('data-harness-typed', '1');
       input.setAttribute('data-harness-typed-value', input.value);
-      // WHAT HAPPENED AFTER THE TYPING: whether the node survived, what holds focus, and how many cells
-      // claim the same address. A failure that names these costs one run instead of three.
-      await new Promise((resolve) => setTimeout(resolve, 160));
-      const after = document.querySelector<HTMLInputElement>('[data-cell="0-5"] input');
-      const probe = document.createElement('div');
-      probe.setAttribute('data-harness-edit-probe', '');
-      probe.style.cssText = 'position:fixed;left:-9999px;top:0';
-      probe.textContent = JSON.stringify({
-        typedConnected: input.isConnected,
-        afterIsTyped: after === input,
-        afterValue: after ? after.value : null,
-        inputsInCell: document.querySelectorAll('[data-cell="0-5"] input').length,
-        cellsAt05: document.querySelectorAll('[data-cell="0-5"]').length,
-        grids: document.querySelectorAll('[role="grid"]').length,
-        active: document.activeElement
-          ? `${document.activeElement.tagName.toLowerCase()}${document.activeElement.getAttribute('data-cell') ? ':' + document.activeElement.getAttribute('data-cell') : ''}`
-          : 'none',
-      });
-      document.body.appendChild(probe);
+      // The diagnostic probe that lived here found the occlusion bug and then stayed behind, printing the
+      // previous state's `inputsInCell` into every later frame's bodyText. A instrument that outlives its
+      // question is a fact somebody will read wrong.
+
       if (SHEET_OPEN === 'grid-edit') return;
       press(input, 'Enter');
       if (SHEET_OPEN === 'grid-edit-saved') {

@@ -411,21 +411,20 @@ export function CatalogGrid({
         const parsed = Number(value.replace(/,/g, ''));
         if (!Number.isFinite(parsed) || parsed < 0) {
           committed.current = false;
+          // ANNOUNCED BY THE ALERT, NOT TWICE. The banner carries field and reason; the status region
+          // carried the same rule in a second voice, so a screen reader read the refusal out twice.
           setEdit({ ...state, error: t('catalog.grid_price_invalid') });
-          setAnnouncement(t('catalog.grid_price_invalid'));
           return;
         }
         if (Math.round(parsed * 100) !== parsed * 100) {
           committed.current = false;
           setEdit({ ...state, error: t('catalog.grid_price_piastres') });
-          setAnnouncement(t('catalog.grid_price_piastres'));
           return;
         }
         if (!row.selling_packaging_id) {
           const message = t('catalog.grid_no_price_level');
           committed.current = false;
           setEdit({ ...state, error: message });
-          setAnnouncement(message);
           return;
         }
       }
@@ -1033,7 +1032,10 @@ export function CatalogGrid({
                         {savedFlash && savedFlash.rowId === row.id && savedFlash.column === column.key && (
                           <span
                             data-catalog-saved=""
-                            className="pointer-events-none absolute -top-1.5 end-1 z-10 rounded-sm border border-success-border bg-success-soft px-1 text-[10px] leading-4 text-success-ink"
+                            // INSIDE THE CELL. Straddling the top border put the chip on the header's
+                            // padding and made a 36px row look like a 42px one. The end side of a numeric
+                            // cell is empty space, so the chip lives there without covering the value.
+                            className="pointer-events-none absolute top-0.5 end-1 z-10 rounded-sm border border-success-border bg-success-soft px-1 text-[9px] leading-3 text-success-ink"
                           >
                             {t('catalog.grid_saved_short')}
                           </span>

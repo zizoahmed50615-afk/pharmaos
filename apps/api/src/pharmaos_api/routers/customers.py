@@ -113,6 +113,13 @@ class CustomerSummaryData(BaseModel):
     """
 
     id: str
+    # THE TWO FIELDS THE SERVICE HAS ALWAYS RETURNED AND THE SCHEMA DID NOT DECLARE.
+    # FastAPI's response_model strips what it does not know, so both were computed on every
+    # read and thrown away: a caller could not address the subject to erase it, and a screen
+    # could not say that an erased person is gone rather than broken. A change that adds an
+    # operation and not the way to see it leaves the feature unreachable.
+    subject_id: str
+    is_anonymised: bool
     # NULL AFTER ERASURE, and the read has to be able to say so. A person who asked to be
     # forgotten has no name on their subject any more, so a customer read that requires a
     # string here answers 500 to the one request the feature exists to make possible. The

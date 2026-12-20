@@ -1019,15 +1019,25 @@ async def run_retention_sweep(
     purged_total = 0
     for rule in rules:
         if not rule.enforced or rule.retention_days is None or rule.enforced_by is None:
+            reason = (
+                "no retention period has been decided" if rule.legal_question else "not enforced"
+            )
             results.append(
-                {
-                    "code": rule.code,
-                    "purged": 0,
-                    "skipped": True,
-                    "reason": "no retention period has been decided"
-                    if rule.legal_question
-                    else "not enforced",
-                }
+                {"code": rule.code, "purged": 0, "skipped": True, "reason": reason}
+            )
+            # A SKIPPED RULE STILL LEAVES A ROW. "We looked and there is no period to apply"
+            # is a different fact from "this rule was never reached", and a sweep whose record
+            # only contains the rules that did something cannot tell the two apart. The row
+            # carries the reason, so the question that keeps the rule waiting is readable from
+            # the table rather than from a document.
+            session.add(
+                PrivacyRetentionRun(
+                    rule_code=rule.code,
+                    trigger=trigger,
+                    rows_purged=0,
+                    detail={"skipped": True, "reason": reason, "enforced_by": None},
+                    actor_user_id=actor.id if actor is not None else None,
+                )
             )
             continue
         cutoff = dt.datetime.now(dt.UTC) - dt.timedelta(days=rule.retention_days)

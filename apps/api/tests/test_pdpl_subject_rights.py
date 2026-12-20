@@ -403,7 +403,7 @@ async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
             # UPDATE, so a row cannot be aged by updating it. The trigger is disabled for the
             # one statement that manufactures the past, and re-enabled in the same breath.
             "ALTER TABLE shortage_items DISABLE TRIGGER trg_shortage_items_touch"
-        ).bindparams(i=old_request.id)
+        )
     )
     await db_session.execute(
         text(
@@ -531,15 +531,17 @@ async def test_routes_erase_export_and_refuse_the_wrong_role(
     )
     assert created.status_code == 200, created.text
     customer_id = created.json()["data"]["id"]
-    # THE RESPONSE DOES NOT CARRY subject_id, and this patch does not change the customers
-    # router to add it. The endpoint returns what it always returned; the subject is read
-    # from the row the create produced. Asserting a field nobody promised would be the same
-    # defect as asserting a response body instead of the row.
-    subject_id = (
+    # subject_id is part of the response now that the schema declares it - it was computed
+    # on every read and stripped by response_model, so the erase route had no way to be
+    # addressed from a create. Read from the response AND held against the row, so a schema
+    # that declares it while the service returns something else still fails.
+    subject_id = created.json()["data"]["subject_id"]
+    row_subject_id = (
         await db_session.execute(
             text("SELECT subject_id FROM customers WHERE id = :id"), {"id": customer_id}
         )
     ).scalar_one()
+    assert str(row_subject_id) == subject_id
 
     # A cashier may record a consent but may not erase anybody.
     cashier_csrf = await _login(client, await _seed_user(db_session, "cashier"))

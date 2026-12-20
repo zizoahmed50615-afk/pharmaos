@@ -41,8 +41,11 @@ export function QueryError({
   fallbackKey?: string;
 }) {
   if (isPermissionDenial(error)) {
+    // A REFUSAL IS AN ANSWER, SO IT IS ANNOUNCED. Both sentences are one announcement - the title says
+    // what happened, the body says the next step - and the alert is the pair, not the paragraph, so a
+    // screen reader gets the whole answer instead of half of it.
     return (
-      <div className="space-y-2 py-6 text-center">
+      <div role="alert" className="space-y-2 py-6 text-center">
         <p className="text-sm font-medium text-ink">{t('common.no_permission_title')}</p>
         <p className="mx-auto max-w-sm text-sm text-ink-muted">{t('common.no_permission_body')}</p>
       </div>
@@ -50,7 +53,12 @@ export function QueryError({
   }
   return (
     <div className="space-y-3 py-6 text-center">
-      <p className="text-sm font-medium text-danger">{formatApiErrorMessage(error, fallbackKey)}</p>
+      {/* THE FAILURE IS ANNOUNCED, NOT ONLY PAINTED. The sentence was text-danger in a plain <p>: visible,
+          and silent to a screen reader, on every screen that renders this component. role="alert" sits on
+          the sentence and not on the wrapper, so the announcement is the message and not the retry label. */}
+      <p role="alert" className="text-sm font-medium text-danger">
+        {formatApiErrorMessage(error, fallbackKey)}
+      </p>
       <Button variant="outline" size={size} onClick={onRetry}>
         {t('common.retry')}
       </Button>

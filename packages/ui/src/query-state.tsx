@@ -60,13 +60,23 @@ export function QueryState({
     // instead of floating above a void.
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-10 text-center max-sm:min-h-[var(--empty-min-h)]">
-        <p className="text-sm font-medium text-danger">{errorText}</p>
+        {/* THE FAILURE IS ANNOUNCED, NOT ONLY PAINTED. This <p> carried the sentence in text-danger and
+            no live region carried it, so a screen reader heard nothing from the one state that exists to
+            say the screen failed: the only live region on a failed list was the toaster host, empty because
+            nothing had been toasted. role="alert" is the message element itself, not the panel, so the
+            announcement is the sentence and not the retry control's label; it fires when the error branch
+            mounts or when the sentence changes, and a plain re-render does not repeat it. */}
+        <p role="alert" className="text-sm font-medium text-danger">
+          {errorText}
+        </p>
         {/* C2-2: this is the control a person reaches for when the screen has already failed,
             and it was 36 tall on a phone while every other control on the page was 44. */}
-        // THE FLOOR FOLLOWS THE FINGER, NOT THE VIEWPORT'S NAME. This was `max-sm:h-11`: the
-        // compact 36px control came back at 640, so a tablet at 768 - a finger device - was handed
-        // a mouse-sized retry. The floor holds up to 1024, where the arms are desktop widths and
-        // target size is recorded rather than failed. Fixed here, in the rule, not per screen.
+        {/* THE FLOOR FOLLOWS THE FINGER, NOT THE VIEWPORT'S NAME. This was `max-sm:h-11`: the
+            compact 36px control came back at 640, so a tablet at 768 - a finger device - was handed
+            a mouse-sized retry. The floor holds up to 1024, where the arms are desktop widths and
+            target size is recorded rather than failed. Fixed here, in the rule, not per screen.
+            These four lines were written as a `//` comment in this children position, so JSX read them
+            as literal text and every failed list in the product printed them above the retry button. */}
         <Button variant="outline" size="sm" className="max-lg:h-11" onClick={onRetry}>
           {retryLabel}
         </Button>

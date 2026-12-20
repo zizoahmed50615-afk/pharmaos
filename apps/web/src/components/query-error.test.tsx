@@ -69,6 +69,11 @@ describe('QueryError', () => {
     // The body may SAY the word "retry" - what it must not do is offer the control.
     expect(container.querySelector('button')).toBeNull();
     expect(container.querySelector('[role="button"]')).toBeNull();
+    // A REFUSAL IS ANNOUNCED. Both sentences travel in one alert, so a screen reader gets the answer
+    // rather than a silence beside it.
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).toContain(t('common.no_permission_body'));
   });
 
   it('keeps the retry for an error a second attempt can change', () => {
@@ -77,6 +82,11 @@ describe('QueryError', () => {
     const button = container.querySelector('button');
     expect(button).not.toBeNull();
     expect(button?.textContent).toContain(t('common.retry'));
+    // THE FAILURE IS ANNOUNCED, NOT ONLY PAINTED: the sentence is the live region, and it is not empty.
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect((alert?.textContent ?? '').length).toBeGreaterThan(0);
+    expect(alert?.querySelector('button')).toBeNull();
     act(() => button?.click());
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

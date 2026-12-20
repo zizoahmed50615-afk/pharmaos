@@ -24,7 +24,7 @@ describe('QueryState', () => {
 
   it('renders the error text + retry button on failure — never the empty copy', () => {
     const onRetry = vi.fn();
-    render(
+    const { container } = render(
       <QueryState
         isLoading={false}
         isError
@@ -40,6 +40,12 @@ describe('QueryState', () => {
     expect(screen.getByText('فشل الاتصال')).toBeInTheDocument();
     expect(screen.queryByText('empty')).toBeNull();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    // THE FAILURE IS ANNOUNCED, NOT ONLY PAINTED. role="alert" sits on the sentence rather than on the
+    // panel, so the announcement is the message and not the retry control's label.
+    expect(screen.getByRole('alert').textContent).toBe('فشل الاتصال');
+    // AND NOTHING ELSE IS PAINTED. Four `//` lines in this branch's children position were read by JSX as
+    // literal text and rendered as body copy above the retry button on every failed list in the product.
+    expect(container.textContent).not.toMatch(/THE FLOOR FOLLOWS|max-sm:h-11|C2-2|C2-4/);
   });
 
   it('renders the empty message when loaded empty', () => {

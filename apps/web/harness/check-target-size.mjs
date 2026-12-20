@@ -647,6 +647,15 @@ const planDirty = execSync('git status --porcelain', { encoding: 'utf8' }).trim(
 console.log(
   `target size plan: ${PAGES.length} page(s) x ${WIDTHS.length} width(s) x ${POINTER_MODES.length} pointer mode(s) = ${PAGES.length * WIDTHS.length * POINTER_MODES.length} row(s) to measure, on ${planBranch} at ${planCommit}${planDirty ? '+dirty' : ''}`,
 );
+// REFUSED BEFORE THE SWEEP, NOT AFTER IT. The write step refuses a dirty tree, and a refusal that arrives after
+// ninety-two rows have been measured wastes the one thing the run costs: the time it takes to measure them.
+if (writeBaseline && planDirty) {
+  console.error(
+    '\nREFUSING to write a baseline: the working tree has uncommitted changes, so the sha this file would carry ' +
+      'does not contain the code that was measured. Commit first, then measure.',
+  );
+  process.exit(2);
+}
 const refusedModes = [];
 const worst = [];
 // PER PAGE, because a total can hold still while one screen regresses and another improves. A ratchet
@@ -911,6 +920,16 @@ if (plant) process.exit(0);
 const head = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
 
 if (writeBaseline) {
+  // A BASELINE FROM A DIRTY TREE RECORDS A SHA THAT DOES NOT CONTAIN THE CODE IT MEASURED. The file would name
+  // a commit and describe a working tree, and every later comparison would be against a number nobody can
+  // reproduce from that commit. Measured is not the same as reproducible, and a ratchet has to be both.
+  if (planDirty) {
+    console.error(
+      '\nREFUSING to write a baseline: the working tree has uncommitted changes, so the sha this file would ' +
+        'carry does not contain the code that was measured. Commit first, then measure.',
+    );
+    process.exit(2);
+  }
   const body = {
     generated_by: 'node harness/check-target-size.mjs --write-baseline',
     measured_at_commit: head,
@@ -920,6 +939,12 @@ if (writeBaseline) {
     pages: PAGES,
     pointer_modes: POINTER_MODES,
     under_floor: offenders,
+    // WHAT THE NUMBER IS MADE OF. `under_floor` is presses plus accepted labels, because that is the population
+    // the previous baseline measured and the ratchet compares like with like; these two fields say how much of it
+    // is which, so a reader never has to guess how many of the N are words beside a field.
+    under_floor_presses: offenders - labelCount,
+    under_floor_labels_accepted: labelCount,
+    clipped_by_viewport_edge: clippedCount,
     measured_rows: measuredRows,
     per_page: Object.fromEntries(
       [...perPage.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),

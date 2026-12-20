@@ -314,7 +314,7 @@ class EreceiptBacklogInvoice(BaseModel):
     total: str
 
 
-class EreceiptBacklogData(BaseModel):
+class EreceiptUnenrolledBacklogData(BaseModel):
     """Sales issued before the branch was enrolled - a record, not a defect count.
 
     Nothing is owed until enrolment, so these sales are excluded from `total` above. They are
@@ -349,7 +349,7 @@ class EreceiptMissingData(BaseModel):
     window_source: str
     excluded: EreceiptExcludedData
     #: Present only for a branch that is not enrolled on ETA; None once it is.
-    unenrolled_backlog: EreceiptBacklogData | None = None
+    unenrolled_backlog: EreceiptUnenrolledBacklogData | None = None
 
 
 class EreceiptMissingOut(BaseModel):

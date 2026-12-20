@@ -2529,17 +2529,30 @@ if (posOpen === 'discount-approval') {
     el.dispatchEvent(new Event('input', { bubbles: true }));
   };
   setTimeout(async () => {
-    const trigger = await waitForRendered('[data-pos-discount-open]');
-    if (!trigger) return markOpenMissing('discount-approval: no discount control on the cart');
-    (trigger as HTMLButtonElement).click();
-    const panel = await waitForRendered('[role="dialog"]');
-    const field = panel?.querySelector('input[inputmode="decimal"]') as HTMLInputElement | null;
-    if (!field) return markOpenMissing('discount-approval: the panel opened without its percent field');
-    setValue(field, '25');
-    if (field.value !== '25') return markOpenMissing(`discount-approval: the percent field holds "${field.value}" after typing 25`);
-    const close = [...(panel?.querySelectorAll('button') ?? [])][0] as HTMLButtonElement | undefined;
-    close?.click();
-    await new Promise((r) => setTimeout(r, 400));
+    // TWO SHAPES, ONE FACT. Below lg the discount field lives in a panel behind a control; at lg and
+    // above the field is inline on the card and there is no control to click - the control is
+    // `lg:hidden` and the panel's own button is `sm:hidden`, so a driver that insists on the control
+    // reports "no discount control" against a screen that draws the field itself. The state is about
+    // whether approval is DEMANDED, and the field is where the percent is set at every width.
+    const trigger = renderedNode('[data-pos-discount-open]');
+    if (trigger) {
+      (trigger as HTMLButtonElement).click();
+      const panel = await waitForRendered('[role="dialog"]');
+      const field = panel?.querySelector('input[inputmode="decimal"]') as HTMLInputElement | null;
+      if (!field) return markOpenMissing('discount-approval: the panel opened without its percent field');
+      setValue(field, '25');
+      if (field.value !== '25') return markOpenMissing(`discount-approval: the percent field holds "${field.value}" after typing 25`);
+      const close = [...(panel?.querySelectorAll('button') ?? [])][0] as HTMLButtonElement | undefined;
+      close?.click();
+      await new Promise((r) => setTimeout(r, 400));
+    } else {
+      const inline = await waitForRendered('[data-pos-discount-input]');
+      if (!inline) return markOpenMissing('discount-approval: no discount field inline either');
+      setValue(inline as HTMLInputElement, '25');
+      if ((inline as HTMLInputElement).value !== '25')
+        return markOpenMissing('discount-approval: the inline percent field did not take 25');
+      await new Promise((r) => setTimeout(r, 300));
+    }
     const pay = await waitForRendered('[data-pos-pay]');
     if (!pay) return markOpenMissing('discount-approval: no pay control');
     (pay as HTMLButtonElement).click();

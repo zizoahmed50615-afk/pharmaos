@@ -4885,6 +4885,7 @@ export default function PosPage() {
                 )}
                 <div className="relative">
                   <Input
+                    data-pos-discount-input=""
                     className="h-11 w-24 pe-7 text-center tabular-nums"
                     inputMode="decimal"
                     value={discountPct}

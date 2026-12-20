@@ -31,6 +31,26 @@ const ALLOWED = [
     what: 'leading-none',
     reason: 'the × close glyph, one character, never wraps',
   },
+  // THE FIVE BELOW ARE THE RULE MEETING TEXT IT WAS NOT WRITTEN FOR (20 Dec). The rule is about Arabic
+  // BODY ink: a sentence at 1.25 can lose a diacritic between its own lines. None of these can wrap, so
+  // none of them has a second line to lose anything between. The alternative - changing five classes -
+  // would have tightened nothing and made the product worse to satisfy a rule that does not apply.
+  {
+    file: 'src/app/(app)/page.tsx',
+    what: 'leading-tight',
+    reason: 'the keyboard chip: font-mono, dir=ltr, aria-hidden, a shortcut glyph and never a sentence',
+  },
+  {
+    file: 'src/components/catalog-grid.tsx',
+    what: 'leading-tight',
+    reason:
+      'the three single-line labels on this grid: two column headers (a sort button and a static th) and the one-word «مرفوض» refusal marker; each is one line by construction, and the marker was moved out of the 124px cell for exactly that reason',
+  },
+  {
+    file: 'src/components/top-menus.tsx',
+    what: 'leading-tight',
+    reason: 'the unread-count badge: tabular digits only, no prose, never wraps',
+  },
 ];
 
 const UTILITY = {

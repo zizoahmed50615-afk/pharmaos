@@ -23,6 +23,7 @@
  *   node tools/design-rules/check-error-chrome.mjs            the rule
  *   node tools/design-rules/check-error-chrome.mjs --inventory  every page and the error returns it has
  *   node tools/design-rules/check-error-chrome.mjs --self-test  prove the detector in both directions
+ *   node tools/design-rules/check-error-chrome.mjs --no-plant   skip the in-invocation plant; a zero then abstains
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
@@ -174,9 +175,54 @@ function selfTest() {
   );
 }
 
+/** The plant, run in the same invocation as the scan: two sources that must produce two different answers.
+ *  A zero population with no plant is not a verdict - the detector would report "0" whether it works or not -
+ *  so the row abstains (exit 2) unless it has watched itself find one case and clear the other here. */
+export function plant() {
+  const cases = [
+    [
+      'a bare return in the default export',
+      'export default function Page() {\n  if (!branch) return <NoBranchState />;\n  return <main/>;\n}\n',
+      'NoBranchState',
+    ],
+    [
+      'a return inside a tab component, which the page header survives',
+      'export default function Page() {\n  return <main><h1>t</h1><Tab/></main>;\n}\nfunction Tab() {\n  if (!branch) return <NoBranchState />;\n  return <div/>;\n}\n',
+      null,
+    ],
+  ];
+  const failures = [];
+  for (const [name, source, expected] of cases) {
+    const span = defaultComponentSpan(source);
+    if (!span) {
+      failures.push(`${name}: no default-exported component found`);
+      continue;
+    }
+    const got =
+      returnsIn(source)
+        .filter((r) => r.index >= span.start && r.index <= span.end)
+        .map((r) => bareErrorReturn(r.jsx))
+        .filter(Boolean)[0] ?? null;
+    if (got !== expected) failures.push(`${name}: expected ${expected ?? 'no finding'}, got ${got ?? 'no finding'}`);
+  }
+  return failures;
+}
+
 function main(argv) {
   if (argv.includes('--self-test')) return selfTest();
   const inventory = argv.includes('--inventory');
+  const skipPlant = argv.includes('--no-plant');
+  let planted = false;
+  let plantCases = 0;
+  if (!skipPlant) {
+    const failures = plant();
+    if (failures.length) {
+      console.error(`✖ plant: ${failures.join('; ')} - the detector is broken, so its zero is not a verdict`);
+      return 1;
+    }
+    planted = true;
+    plantCases = 2;
+  }
   const files = pages(resolve(ROOT, PAGES)).sort();
   if (!files.length) {
     console.error(`✖ scanned no pages under ${PAGES} - a pass would mean nothing`);
@@ -214,6 +260,21 @@ function main(argv) {
       `error-chrome: 0 whole-return error branches in ${files.length} page(s) - nothing was compared, so this is NOT a pass.\n` +
         '  Every page now renders its error state inside its own JSX, which is the good shape; keep this row so the\n' +
         '  next bare return is caught, and read the zero as a population of zero rather than as coverage.',
+    );
+    // A ZERO IS A VERDICT ONLY IF THE DETECTOR WAS WATCHED FINDING SOMETHING IN THIS RUN. Without the plant the
+    // row abstains - exit 2, the same way a gate with no bundle abstains - because "0 findings" from a detector
+    // nobody exercised is indistinguishable from a detector that reads nothing at all.
+    if (!planted) {
+      console.error(
+        'error-chrome: ABSTAINS (exit 2) - the population is zero and the plant was skipped (--no-plant), so\n' +
+          '  nothing in this invocation proves the detector would have found a bare return. Re-run without\n' +
+          '  --no-plant, or read this row as NOT MEASURED rather than as green.',
+      );
+      return 2;
+    }
+    console.log(
+      `  the plant ran in this invocation and both cases answered as declared (${plantCases}), so the zero is a\n` +
+        '  verdict about the population rather than a detector that read nothing.',
     );
     return 0;
   }

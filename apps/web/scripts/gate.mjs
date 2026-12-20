@@ -75,7 +75,7 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 98 gates in this array, 16 of them named by a workflow step, 82 named by no workflow at all; and 3 more a workflow runs that this array does not describe (lint, test, typecheck).
+ * 99 gates in this array, 16 of them named by a workflow step, 83 named by no workflow at all; and 3 more a workflow runs that this array does not describe (lint, test, typecheck).
  *
  *   - wired from this array: check:api-types, check:colour, check:contrast, check:design, check:direction, check:fields, check:format, check:i18n, check:icons, check:labels, check:leading, check:money, check:numeral-system, check:states, check:tables, check:tokens.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
@@ -219,6 +219,13 @@ const GATES = [
   // pass line.
   'check:gate-subjects',
   'check:perm-coverage',
+  // A PAGE THAT RETURNS AN ERROR ELEMENT AS ITS WHOLE RENDER LOSES ITS TITLE AND NAV AT THE MOMENT THE
+  // READ FAILS - the ten screens that did it were fixed on 20 Dec and this row is what keeps the next one
+  // from arriving. Its population after those fixes is ZERO whole-return branches, so a green would mean
+  // nothing on its own; the gate runs its own two-case plant in the same invocation and refuses (exit 2,
+  // NOT MEASURED) with --no-plant, so a green here means the detector looked and found nothing rather than
+  // that it read nothing. It reads source, not pixels: the heading's visibility is the harness's half.
+  'check:error-chrome',
   // DOES THIS TREE BUILD. Every check in this programme is a test or a harness and neither compiles the app:
   // lane/roles at e4d23fc7 shot 26 frames, was scored 6/8/7/7 by four seats and sat in the release queue while
   // `next build` failed on harness/entry.tsx with TS2345. A suite passing on a tree the compiler refuses is a

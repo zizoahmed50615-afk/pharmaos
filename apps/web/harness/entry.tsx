@@ -1758,7 +1758,15 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     (window as unknown as { __unhandled: unknown[] }).__unhandled ??= [];
     (window as unknown as { __unhandled: unknown[] }).__unhandled.push(path);
   }
-  const entry = (fixtures[path] ?? { success: true, data: null }) as Record<string, unknown>;
+  // ?drawer=closed IS THE CASHIER WITH NO OPEN SHIFT, and it is the only state in which the drawer gate
+  // renders at all: `drawerClosed` is `isSuccess && session == null`, so a FAILED request cannot reach it
+  // and the shared fixture always answers an open session. Without this axis the screen that blocks a
+  // cashier from selling - and the sentence that says why the open attempt was refused - has no frame.
+  // It answers through the table rather than returning early, so ?fail= on the same path still wins.
+  const DRAWER_CLOSED = path === '/api/v1/cashier/sessions/current' && params.get('drawer') === 'closed';
+  const entry = (DRAWER_CLOSED
+    ? { success: true, data: { session: null, summary: null } }
+    : (fixtures[path] ?? { success: true, data: null })) as Record<string, unknown>;
   const status = typeof entry.__status === 'number' ? entry.__status : 200;
   let body = entry;
   if (status !== 200) {
@@ -3802,6 +3810,39 @@ if (params.get('open') === 'sale') {
       }, 700);
     }, 500);
   }, 1200);
+}
+
+// ?open=drawer-gate-error IS THE CASHIER WHOSE OPEN ATTEMPT WAS REFUSED. Two async events stand between the
+// load and the sentence: the dialog has to mount from the bar's control, and the form's submit has to come
+// back refused. Both are polled on the observable - a fixed delay photographed a closed dialog the first
+// time this state was attempted, which is the same race that lost twice on the branch-switch pair.
+if (params.get('open') === 'drawer-gate-error') {
+  const poll = async (find: () => Element | null, ms = 8000) => {
+    const started = Date.now();
+    for (;;) {
+      const found = find();
+      if (found) return found;
+      if (Date.now() - started > ms) return null;
+      await new Promise((r) => setTimeout(r, 60));
+    }
+  };
+  void (async () => {
+    const opener = (await poll(() => document.querySelector('[data-pos-pay]'))) as HTMLButtonElement | null;
+    opener?.click();
+    const input = (await poll(() =>
+      document.querySelector('[data-drawer-opening-float]'),
+    )) as HTMLInputElement | null;
+    if (!input) return;
+    // REACT LISTENS TO THE EVENT, NOT TO THE PROPERTY. Assigning .value leaves the component's own state at
+    // '0' and the form submits a float nobody typed.
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setValue?.call(input, '100');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const submit = (await poll(
+      () => input.closest('form')?.querySelector('button[type="submit"]') ?? null,
+    )) as HTMLButtonElement | null;
+    submit?.click();
+  })();
 }
 
 // ?open=drawer opens the narrow screen's drawer, so a 390px capture shows the

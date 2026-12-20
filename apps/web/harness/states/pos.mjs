@@ -1,6 +1,32 @@
 import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
 
 export const posStates = {
+  // THE SCREEN THAT BLOCKS A CASHIER FROM SELLING, IN THE STATE WHERE THE OPEN ATTEMPT IS REFUSED. It had no
+  // frame at all until 2026-12-20: `drawerClosed` needs a SUCCESSFUL session read that carries no session, and
+  // every fixture answered an open drawer, so the gate never rendered. `?drawer=closed` is that axis and
+  // `?open=drawer-gate-error` drives the two interactions (open the dialog, submit the float) that produce the
+  // refusal. The assertion is the sentence in a live region, because the defect this state exists for was a
+  // sentence painted in a plain <p>: visible, and silence to a screen reader.
+  'S-drawer-gate-error': {
+    page: 'pos',
+    route: '/pos',
+    cart: 'payable1',
+    open: 'drawer-gate-error',
+    error: '/api/v1/cashier/sessions/open',
+    drawer: 'closed',
+    settle_ms: '2500',
+    reachedBy:
+      'The shift is closed, the cashier opens the drawer dialog from the bar and submits a float, and the open-session request comes back refused.',
+    assertionText:
+      'The refusal is painted inside the dialog AND carried by a live region, so a screen reader hears why the drawer did not open.',
+    assert: `(() => {
+      const alert = document.querySelector('[role="alert"]');
+      const text = (alert?.innerText || '').replace(/\\s+/g, ' ').trim();
+      const dialog = document.querySelector('[role="dialog"]');
+      const input = document.querySelector('[data-drawer-opening-float]');
+      return { ok: Boolean(alert) && text.length > 10 && Boolean(dialog) && Boolean(input), len: text.length, inDialog: Boolean(dialog?.contains(alert)), sample: text.slice(0, 60) };
+    })()`,
+  },
   // THE FRAME THE SCREEN HAS NEVER HAD: A CART THAT CAN BE PAID. Every populated-cart state in this file carries
   // a cart that is correctly unpayable - S8 has an expired line and an unfilled prescription, S10 has lines
   // needing review - so «دفع» is drawn disabled in every frame the pack contains, and no reader has ever seen

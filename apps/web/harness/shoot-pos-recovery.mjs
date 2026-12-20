@@ -254,10 +254,66 @@ for (const name of selected.length ? selected : Object.keys(keys)) {
       if (!existsSync(png)) continue;
       copyFileSync(join(packDir, report), join(dir, report.replace(/\.pack\.json$/, '.json')));
     }
-    writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     console.log(name, theme, shot.status === 0 ? 'ok' : 'render-failed');
   }
 }
+// THE MANIFEST IS DERIVED FROM WHAT IS ON DISK, NOT ACCUMULATED IN A FILE. Twice tonight a record
+// forgot what the artefact already knew: an entry written before its picture existed, and a manifest
+// written after every theme and merged only from itself, so a killed run truncated it and the next run
+// merged from the truncated copy. The disk had 92 frames and the record had 24. The frames are the
+// source of truth now: this run's states are rebuilt from their sidecars, and a frame reaches the
+// manifest only if its file is on disk.
+const derived = [];
+for (const report of readdirSync(packDir).filter((f) => f.endsWith('.pack.json'))) {
+  let measured;
+  try {
+    measured = JSON.parse(readFileSync(join(packDir, report), 'utf8'));
+  } catch {
+    continue;
+  }
+  const key = measured?.assertion?.state;
+  if (!key || !keepStates.has(key)) continue;
+  if (!measured?.capture || !existsSync(join(dir, basename(measured.capture)))) continue;
+  if (measured?.assertion?.measured?.ok !== true) continue;
+  const name = [...keepStates].find((n) => keys[n] === key);
+  const definition = STATES[key] ?? {};
+  const viewport = measured?.viewport ?? null;
+  derived.push({
+    state: name,
+    harnessState: key,
+    route: definition.route,
+    reachedBy: definition.reachedBy,
+    assertion: definition.assertionText,
+    viewport: { width: viewport?.width ?? 0, height: viewport?.height ?? 0 },
+    theme: measured?.theme ?? null,
+    status: 'captured',
+    file: basename(measured.capture),
+    pack: `measured/${report}`,
+    sourceCommit: measured?.provenance?.bundle?.sourceCommit ?? null,
+    measured: measured?.assertion?.measured ?? null,
+    hitAreas: measured?.hitAreas
+      ? {
+          floor: measured.hitAreas.floor,
+          floorApplies: measured.hitAreas.floorApplies,
+          count: measured.hitAreas.count,
+          underFloor: measured.hitAreas.underFloor,
+        }
+      : null,
+    payButton: measured?.payButton ?? null,
+    targets: measured?.targets ? { count: measured.targets.length } : null,
+    issue: null,
+    log: `logs/${name}-${measured?.theme ?? 'light'}.log`,
+  });
+}
+// ONE ROW PER FRAME FILE: a state shot twice in one night (a re-shoot) must not appear twice.
+const byFile = new Map();
+for (const frame of [...derived, ...manifest.frames]) {
+  if (!frame.file) continue;
+  if (!existsSync(join(dir, frame.file))) continue;
+  byFile.set(frame.file, frame);
+}
+manifest.frames = [...byFile.values()];
+
 // A STATE THIS RUN FAILED TO SHOOT IS RECORDED AS DROPPED, WITH THE REASON. Silence is what the verifier
 // refuses; a reason is what makes the pack readable six hours later.
 for (const name of keepStates) {

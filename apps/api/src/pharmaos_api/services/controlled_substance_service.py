@@ -16,9 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.audit import AuditAction
 from pharmaos_api.models import (
     ControlledSubstanceLog,
+    Customer,
     Invoice,
     Medication,
     MedicationBatch,
+    MedicationPackaging,
+    Prescription,
     User,
 )
 from pharmaos_api.services import audit_service
@@ -111,13 +114,40 @@ async def list_log(
     total = (
         await session.execute(select(func.count(ControlledSubstanceLog.id)).where(*conditions))
     ).scalar_one()
+    # THE UNIT, THE PATIENT AND THE PRESCRIPTION'S OWNER, because a register row that says «10»
+    # and «linked prescription» answers none of the questions an inspector asks. `quantity_dispensed`
+    # is counted in the smallest unit the product can be split into, so the unit's name travels with
+    # it; the patient and the prescribing doctor come from the linked prescription, which is null for
+    # a dispense that has none - and that null is the fact the register exists to record.
+    unit_name = (
+        select(MedicationPackaging.name_ar)
+        .where(
+            MedicationPackaging.medication_id == ControlledSubstanceLog.medication_id,
+            MedicationPackaging.is_deleted.is_(False),
+        )
+        .order_by(MedicationPackaging.level.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
     rows = (
         await session.execute(
-            select(ControlledSubstanceLog, Medication, User, Invoice, MedicationBatch)
+            select(
+                ControlledSubstanceLog,
+                Medication,
+                User,
+                Invoice,
+                MedicationBatch,
+                unit_name,
+                Customer.name,
+                Prescription.doctor_name,
+                Prescription.prescription_date,
+            )
             .join(Medication, Medication.id == ControlledSubstanceLog.medication_id)
             .join(User, User.id == ControlledSubstanceLog.dispensed_by)
             .join(Invoice, Invoice.id == ControlledSubstanceLog.invoice_id)
             .join(MedicationBatch, MedicationBatch.id == ControlledSubstanceLog.batch_id)
+            .outerjoin(Prescription, Prescription.id == ControlledSubstanceLog.prescription_id)
+            .outerjoin(Customer, Customer.id == Prescription.customer_id)
             .where(*conditions)
             .order_by(ControlledSubstanceLog.created_at.desc(), ControlledSubstanceLog.id)
             .offset(max(skip, 0))
@@ -136,9 +166,13 @@ async def list_log(
             "invoice_number": invoice.invoice_number,
             "prescription_id": str(log.prescription_id) if log.prescription_id else None,
             "quantity_dispensed": str(log.quantity_dispensed),
+            "unit_name": unit,
             "dispensed_by": str(log.dispensed_by),
             "dispensed_by_name": user.full_name,
+            "customer_name": customer_name,
+            "prescription_doctor_name": doctor_name,
+            "prescription_date": prescription_date.isoformat() if prescription_date else None,
             "created_at": log.created_at.isoformat(),
         }
-        for log, medication, user, invoice, batch in rows
+        for log, medication, user, invoice, batch, unit, customer_name, doctor_name, prescription_date in rows
     ], int(total)

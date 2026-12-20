@@ -2574,6 +2574,9 @@ export interface PrescriptionItemOut {
   trade_name_ar: string | null;
   packaging_id: string;
   packaging_name_ar: string;
+  /** The name of the smallest unit the product splits into (tablet, capsule). `prescribed_qty` is
+   *  counted in the packaging; `dispensed` and `remaining` are counted in this. */
+  smallest_unit_name: string | null;
   prescribed_qty: string;
   prescribed_qty_smallest: string;
   dispensed_qty_smallest: string;
@@ -2668,6 +2671,13 @@ export interface ControlledLogRow {
   quantity_dispensed: string;
   dispensed_by: string;
   dispensed_by_name: string;
+  /** The smallest unit the quantity is counted in. A register row that says «10» without it is a
+   *  number a reader has to guess the unit of. */
+  unit_name: string | null;
+  /** From the linked prescription; all three are null when the dispense had none. */
+  customer_name: string | null;
+  prescription_doctor_name: string | null;
+  prescription_date: string | null;
   created_at: string;
 }
 

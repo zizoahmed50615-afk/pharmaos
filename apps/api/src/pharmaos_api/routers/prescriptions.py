@@ -73,6 +73,7 @@ class PrescriptionItemOut(BaseModel):
     prescribed_qty_smallest: str
     dispensed_qty_smallest: str
     remaining_qty_smallest: str
+    smallest_unit_name: str | None
 
 
 class PrescriptionOut(BaseModel):
@@ -219,8 +220,12 @@ class ControlledSubstanceLogData(BaseModel):
     invoice_number: str
     prescription_id: str | None
     quantity_dispensed: str
+    unit_name: str | None
     dispensed_by: str
     dispensed_by_name: str
+    customer_name: str | None
+    prescription_doctor_name: str | None
+    prescription_date: str | None
     created_at: str
 
 

@@ -53,8 +53,20 @@ def _decrypt_notes(payload: bytes | None) -> str | None:
 
 
 def _item_out(
-    item: PrescriptionItem, medication: Medication, packaging: MedicationPackaging
+    item: PrescriptionItem,
+    medication: Medication,
+    packaging: MedicationPackaging,
+    smallest_unit_name: str | None = None,
 ) -> dict[str, object]:
+    """One prescribed line.
+
+    THREE QUANTITIES, TWO UNITS. `prescribed_qty` is counted in the packaging the doctor wrote
+    (two strips), while `dispensed` and `remaining` are counted in the smallest unit the product
+    can be split into (twenty tablets). The screen is the only place that can say which is which,
+    so the smallest unit's own name travels with the line rather than being left for the reader to
+    infer from a factor they cannot see. It is null when the catalogue has no packaging row to
+    name, and a null name is a fact about the catalogue, not a zero.
+    """
     return {
         "id": str(item.id),
         "medication_id": str(item.medication_id),
@@ -62,6 +74,7 @@ def _item_out(
         "trade_name_ar": medication.trade_name_ar,
         "packaging_id": str(item.packaging_id),
         "packaging_name_ar": packaging.name_ar,
+        "smallest_unit_name": smallest_unit_name,
         "prescribed_qty": str(item.prescribed_qty),
         "prescribed_qty_smallest": str(item.prescribed_qty_smallest),
         "dispensed_qty_smallest": str(item.dispensed_qty_smallest),
@@ -79,6 +92,24 @@ async def _serialize(session: AsyncSession, p: Prescription) -> dict[str, object
             .order_by(PrescriptionItem.created_at, PrescriptionItem.id)
         )
     ).all()
+    # THE SMALLEST UNIT'S NAME, in one query for the whole prescription. The level column runs
+    # 1=box, 2=strip, 3=tablet (models/catalog.py), so the smallest unit a product can be split
+    # into is the highest level it declares - the same ordering catalog_service.smallest_unit_factor
+    # uses when it converts a prescribed quantity.
+    smallest: dict[uuid.UUID, str] = {}
+    medication_ids = {m.id for _, m, _ in rows}
+    if medication_ids:
+        for medication_id, name_ar in (
+            await session.execute(
+                select(MedicationPackaging.medication_id, MedicationPackaging.name_ar)
+                .where(
+                    MedicationPackaging.medication_id.in_(medication_ids),
+                    MedicationPackaging.is_deleted.is_(False),
+                )
+                .order_by(MedicationPackaging.medication_id, MedicationPackaging.level.desc())
+            )
+        ).all():
+            smallest.setdefault(medication_id, name_ar)
     return {
         "id": str(p.id),
         "branch_id": str(p.branch_id),
@@ -89,7 +120,7 @@ async def _serialize(session: AsyncSession, p: Prescription) -> dict[str, object
         "notes": _decrypt_notes(p.notes_encrypted),
         "status": p.status,
         "created_at": p.created_at.isoformat(),
-        "items": [_item_out(i, m, pk) for i, m, pk in rows],
+        "items": [_item_out(i, m, pk, smallest.get(m.id)) for i, m, pk in rows],
     }
 
 

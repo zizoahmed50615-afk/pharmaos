@@ -238,17 +238,30 @@ export const prescriptionStates = {
   // screen did not offer and, for most roles, could not. The shared NoBranchState names the way
   // out and, for a reader without `settings.edit`, names the person who can take it instead.
   RX15: {
+    duplicates: {
+      text: [
+        {
+          pattern: 'الوصفات الطبية',
+          reason:
+            'the shell names the current page in the tab strip and the page prints its own heading - shell, not this screen',
+        },
+      ],
+    },
     page: 'prescriptions',
     query: 'nobranch',
     assert: `(() => {
       const vis = document.body.innerText;
       const action = document.querySelector('[data-no-branch-action]');
+      const h1 = document.querySelector('h1');
       return {
         ok:
           vis.includes('لا يوجد فرع على هذا الجهاز بعد') &&
           !!action &&
+          !!h1 &&
+          (h1.textContent || '').includes('الوصفات الطبية') &&
           !vis.includes('أنشئ فرعاً أولاً'),
         hasAction: !!action,
+        hasHeading: !!h1,
         bareInstruction: vis.includes('أنشئ فرعاً أولاً'),
       };
     })()`,

@@ -1283,6 +1283,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'common.saved': 'تم الحفظ',
     'common.more': 'المزيد',
     'common.retry': 'إعادة المحاولة',
+    'common.actions': 'إجراءات',
     // A refusal is not a retry-able failure: the same permission answers the same way
     // however many times it is asked, so the refusal names the next step instead of a
     // button whose only outcome is the same sentence again (components/query-error.tsx).
@@ -5393,6 +5394,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'common.saved': 'Saved',
     'common.more': 'More',
     'common.retry': 'Retry',
+    'common.actions': 'Actions',
     // A refusal is not a retry-able failure: the same permission answers the same way
     // however many times it is asked, so the refusal names the next step instead of a
     // button whose only outcome is the same sentence again (components/query-error.tsx).

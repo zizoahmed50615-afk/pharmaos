@@ -116,7 +116,12 @@ export default function PrescriptionsPage() {
     // control told the reader to go and find out where; `NoBranchState` is the shared answer the
     // rest of the product already gives, and it names the person who can act when this reader
     // cannot.
-    return <NoBranchState className="my-8" />;
+    return (
+      <div className="mx-auto max-w-content space-y-6">
+        <h1 className="text-2xl font-bold text-ink">{t('prescriptions.title')}</h1>
+        <NoBranchState className="my-8" />
+      </div>
+    );
   }
 
   return (
@@ -277,16 +282,25 @@ function PrescriptionsTab({
             <ul className="space-y-2 sm:hidden" data-rx-cards="">
               {rows.map((p) => (
                 <li key={p.id} className="rounded-[var(--radius-md)] border border-border p-3">
+                  {/* FOUR LABELLED FACTS, THE SAME FOUR THE TABLE HEADS. The card carried the
+                      doctor and the date bare while the patient and the remaining count were
+                      labelled, so a reader could not tell whether a bare value was a different kind
+                      of fact or just an unlabelled one. */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
+                      <p className="text-xs text-ink-muted">{t('prescriptions.doctor_name')}</p>
                       <p className="break-words font-medium text-ink">{p.doctor_name}</p>
-                      <p className="mt-0.5 text-xs text-ink-muted">
-                        {formatDate(p.prescription_date)}
+                      <p className="mt-1 text-xs text-ink-muted">
+                        {t('prescriptions.date')}:{' '}
+                        <span className="text-ink">{formatDate(p.prescription_date)}</span>
                       </p>
                     </div>
-                    <Badge tone={STATUS_TONE[p.status] ?? 'neutral'}>
-                      {t(`prescriptions.status_${p.status}`)}
-                    </Badge>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span className="text-xs text-ink-muted">{t('prescriptions.status')}</span>
+                      <Badge tone={STATUS_TONE[p.status] ?? 'neutral'}>
+                        {t(`prescriptions.status_${p.status}`)}
+                      </Badge>
+                    </div>
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <span className="text-xs text-ink-muted">
@@ -322,7 +336,9 @@ function PrescriptionsTab({
                     <th className="p-2 text-start">{t('prescriptions.patient')}</th>
                     <th className="p-2 text-start">{t('prescriptions.status')}</th>
                     <th className="p-2 text-start">{t('prescriptions.remaining_lines')}</th>
-                    <th className="p-2 text-start"></th>
+                    <th className="p-2 text-start">
+                      <span className="sr-only">{t('common.actions')}</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>

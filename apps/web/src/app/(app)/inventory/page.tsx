@@ -1725,7 +1725,7 @@ function StockSettingsModal({
               <button
                 type="button"
                 data-inv-shelf-history-toggle=""
-                className="mt-2 inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-xs font-medium text-brand underline underline-offset-2"
+                className="mt-2 inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-xs font-medium text-primary-700 underline underline-offset-2"
                 aria-expanded={allMoves}
                 onClick={() => setAllMoves((v) => !v)}
               >

@@ -637,7 +637,7 @@ export default function RolesPage() {
                   {role.permissions.map((code) => (
                     <span
                       key={code}
-                      className="rounded-[var(--radius-sm)] bg-panel-2 px-2 py-0.5 text-2xs text-ink-muted"
+                      className="rounded-[var(--radius-sm)] bg-surface-2 px-2 py-0.5 text-2xs text-ink-muted"
                       dir="ltr"
                     >
                       {code}

@@ -78,9 +78,28 @@ const walk = (dir) =>
  */
 function literalsIn(body) {
   const out = [];
+  // Which parentheses we are inside, and whether each one opened a CALL's argument list. A literal that is
+  // an argument to a call is not a class: `${payBlocker === t('pos.pay_blocked_checking') ? 'a' : 'b'}` inside
+  // a className is a comparison against a translated sentence, and reading the sentence as a class token
+  // reported an "unresolved token" that no stylesheet could ever contain - a blind spot of this reader
+  // wearing the clothes of a defect in the page. cn/clsx/twMerge are exempt because their arguments ARE
+  // classes.
+  const CLASS_HELPERS = /^(?:cn|clsx|twMerge|classNames)$/;
+  const calls = [];
   let i = 0;
   while (i < body.length) {
     const ch = body[i];
+    if (ch === '(') {
+      const named = /([A-Za-z_$][\w$]*)\s*$/.exec(body.slice(0, i).trimEnd());
+      calls.push(Boolean(named) && !CLASS_HELPERS.test(named[1]));
+      i++;
+      continue;
+    }
+    if (ch === ')') {
+      calls.pop();
+      i++;
+      continue;
+    }
     if (ch === '/' && body[i + 1] === '/') {
       const nl = body.indexOf('\n', i);
       i = nl === -1 ? body.length : nl + 1;
@@ -111,6 +130,7 @@ function literalsIn(body) {
       // reported a token that no stylesheet could ever contain.
       const before = body.slice(0, start).trimEnd();
       if (/(?:===|!==|==|!=)$/.test(before)) continue;
+      if (calls.includes(true)) continue;
       if (quote === '`') {
         // Classes outside the expressions, then the literals inside them.
         out.push(value.replace(/\$\{[^}]*\}/g, ' '));
@@ -175,7 +195,14 @@ const NOT_CLASSES = new Set(['ar', 'en', 'grace']);
 // reporting a number about something else.
 const PLANT = process.argv.includes('--plant');
 const PLANT_TOKEN = 'plant-token-not-in-the-stylesheet-xyz';
-const PLANT_SOURCE = `export const planted = <div className="flex ${PLANT_TOKEN}" />;\n`;
+// The second half of the plant is the other direction: a translation key passed to t() inside a className
+// expression must NOT come back as a class token. Without it the plant only proves the reader reads
+// something, and this gate once reported a sentence as a lost class.
+const PLANT_KEY = 'plant-translation-key-not-a-class';
+const PLANT_SOURCE = [
+  `export const planted = <div className="flex ${PLANT_TOKEN}" />;`,
+  "export const planted2 = <div className={`p-2 ${cond === t('" + PLANT_KEY + "') ? 'a' : 'b'}`} />;",
+].join('\n');
 
 const used = new Map();
 const FILES = walk(SRC);
@@ -226,7 +253,12 @@ if (PLANT) {
     console.error(`class tokens: PLANT NOT CAUGHT - ${PLANT_TOKEN} was written in a source and not reported as dead, so this gate is not reading class names.`);
     process.exit(2);
   }
-  console.log(`class tokens: plant caught - ${PLANT_TOKEN} reported dead (${dead.length} dead token(s) in this run)`);
+  const leaked = [...used.keys()].some((token) => token === PLANT_KEY);
+  if (leaked) {
+    console.error(`class tokens: PLANT LEAKED - the translation key ${PLANT_KEY} inside a className expression was read as a class token, so a t() call in a className is being reported as a lost class.`);
+    process.exit(2);
+  }
+  console.log(`class tokens: plant caught - ${PLANT_TOKEN} reported dead; the t('${PLANT_KEY}') argument inside a className was not read as a class (${dead.length} dead token(s) in this run)`);
   process.exit(0);
 }
 

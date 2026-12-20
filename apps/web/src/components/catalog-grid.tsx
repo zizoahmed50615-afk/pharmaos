@@ -920,7 +920,10 @@ export function CatalogGrid({
                               aria-invalid={edit.error ? true : undefined}
                               disabled={edit.saving}
                               className={[
-                                'h-10 w-full min-w-0 rounded-sm border bg-panel px-1.5 text-sm lg:h-7',
+                                // THE CELL A PHARMACIST TYPES A PRICE INTO IS 44 TALL WHERE THE FINGER IS. It was 40 at 390 and 768 -
+                                // the two arms where a thumb does the typing - and a missed digit on a money field is a
+                                // wrong price on the shelf. 28 with a pointer at 1024 and up, where the grid is dense.
+                                'h-11 w-full min-w-0 rounded-sm border bg-panel px-1.5 text-sm lg:h-7',
                                 edit.error ? 'border-danger text-ink' : 'border-border-control text-ink',
                                 column.numeric ? 'text-end tabular-nums' : '',
                               ].join(' ')}

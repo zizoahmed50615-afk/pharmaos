@@ -123,6 +123,17 @@ describe('pos drawer gate', () => {
     expect(container.textContent).not.toContain('الدرج غير مفتوح');
   });
 
+  it('drawer.announces-the-failed-open: the sentence is a live region, not only painted', () => {
+    // The card is role="status" because a closed drawer is a condition, not an error. The sentence that
+    // comes back when the open attempt is refused is a different thing: it is a failure, it lands after an
+    // action, and it used to be a plain <p> inside the dialog, so a screen-reader user got silence from the
+    // one line that says why the drawer did not open.
+    render({ open: true, error: 'تعذر فتح الوردية' });
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).toContain('تعذر فتح الوردية');
+  });
+
   it('drawer.is-a-status-not-an-alert: it does not read as an error dialog', () => {
     render();
     expect(container.querySelector('[role="status"]')).not.toBeNull();

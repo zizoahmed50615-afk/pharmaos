@@ -4121,11 +4121,12 @@ if (params.get('open') === 'palette') {
       if (!priceCell) return fail('the first row has no price cell');
       if (SHEET_OPEN === 'grid-paste') {
         priceCell.focus();
+        await new Promise((resolve) => setTimeout(resolve, 120));
         const data = new DataTransfer();
         data.setData('text/plain', '41.00\tD5\n42.50\tD6\n43.00\tD7');
         const event = new Event('paste', { bubbles: true, cancelable: true });
         Object.defineProperty(event, 'clipboardData', { value: data });
-        table.dispatchEvent(event);
+        priceCell.dispatchEvent(event);
         const preview = await waitFor('[data-catalog-paste-preview]');
         if (!preview) return fail('the paste produced no preview');
         return;

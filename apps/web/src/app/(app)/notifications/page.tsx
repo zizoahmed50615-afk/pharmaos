@@ -190,6 +190,18 @@ export default function NotificationsPage() {
               {t('notifications.unread').replace('{count}', String(unreadCount))}
             </span>
           )}
+          {/* A COUNT THAT COULD NOT BE READ SAYS SO, IN WORDS, AT EVERY WIDTH. The rail's unread pill
+              used to render «؟» for this state - a riddle for a sighted touch user and, because the pill
+              was aria-hidden, silence for a screen reader. The pill now shows a count or nothing, and
+              this sentence is where a person finds out why the number is missing. */}
+          {branchUnreadQuery.isError && (
+            <span
+              className="ms-3 align-middle text-sm font-medium text-ink-muted"
+              data-notif-unread-unknown=""
+            >
+              {t('notifications.unread_unknown')}
+            </span>
+          )}
           {elsewhere > 0 && (
             <span
               className="ms-2 align-middle text-sm font-medium text-ink-muted tabular-nums"

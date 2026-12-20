@@ -3232,7 +3232,6 @@ export default function PosPage() {
                                           <span
                                             className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border bg-surface-2 px-2 py-0.5 text-sm font-medium text-ink-muted"
                                             data-pos-stock-assumed={i}
-                                            title={t('pos.stock_assumed_hint')}
                                           >
                                             {t('pos.stock_assumed')}
                                           </span>
@@ -3264,10 +3263,7 @@ export default function PosPage() {
                                     A line with a single level states its unit; only a line
                                     with a real choice gets a control. */}
                                   {l.levels.length < 2 ? (
-                                    <span
-                                      className="inline-flex h-8 items-center text-sm text-ink"
-                                      title={t('pos.unit')}
-                                    >
+                                    <span className="inline-flex h-8 items-center text-sm text-ink">
                                       {l.unitName}
                                     </span>
                                   ) : (
@@ -3675,7 +3671,6 @@ export default function PosPage() {
                                         {Number(ledgerByMed[l.medicationId] ?? 0) < 0 && (
                                           <span
                                             data-pos-ledger-negative={i}
-                                            title={t('pos.ledger_negative_hint')}
                                             className="whitespace-nowrap rounded-full border border-danger-border bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger-ink"
                                           >
                                             <span dir="ltr">
@@ -3883,7 +3878,7 @@ export default function PosPage() {
                             const line = cart[altLine];
                             const issue = stockIssues[altLine];
                             const total = formatMoney(lineTotal(line), currency);
-                            return issue?.smallestUnit && issue.smallestUnit !== line.unitName
+                            const facts = issue?.smallestUnit && issue.smallestUnit !== line.unitName
                               ? t('pos.alternatives_line_facts_small', {
                                   qty: countedUnit(Number(line.qty), line.unitName, getLocale()),
                                   qtySmallest: countedUnit(
@@ -3907,6 +3902,21 @@ export default function PosPage() {
                                   qty: countedUnit(Number(line.qty), line.unitName, getLocale()),
                                   total,
                                 });
+                            // THE CHIPS' EXPLANATIONS LIVE HERE, NOT ON HOVER. «افتراضي» and a negative
+                            // balance each carried a `title` that was the only copy of WHY - unreachable on
+                            // a touch screen at any width. The sheet already restates the line's facts, so
+                            // one more sentence costs the sheet nothing and costs the cart no height.
+                            const hints = [
+                              issue?.entry?.state === 'counted' && issue.entry.countedAt === null
+                                ? t('pos.stock_assumed_hint')
+                                : '',
+                              Number(ledgerByMed[line.medicationId] ?? 0) < 0
+                                ? t('pos.ledger_negative_hint')
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ');
+                            return hints ? `${facts} ${hints}` : facts;
                           })()}
                         </p>
                       )}
@@ -4232,13 +4242,12 @@ export default function PosPage() {
                     pay, payment does not open until it passes, an incomplete result is not proof of
                     no interaction - belongs to the card, which is on screen at every width beside
                     the totals it governs. The row's caveat is a state word and stops there. */}
-                <div className="text-xs text-ink-muted max-sm:hidden" title={t('pos.ddi_hint')}>
-                  {/* THE BUTTON BESIDE THIS ALREADY SAYS IT. While the check is out this div printed the
-                      same sentence as the disabled check button, and the pack's duplicate gate caught it
-                      at 768 - two copies of one fact, four pixels apart. The control names what it is
-                      waiting for; the muted line has nothing to add until there is a result. */}
-                  {ddiChecking ? '' : ddiResult ? '' : t('pos.ddi_not_checked')}
-                </div>
+                {/* THE DIV THAT STOOD HERE IS GONE, AND ITS SENTENCE WAS NOT THE ONLY COPY. It was
+                    max-sm:hidden, so a phone never drew it; the paragraph further down this card carries
+                    the same words plus the reason and the next step in visible text at every width. What
+                    the div still carried was a `title` - the only copy of `pos.ddi_hint` on a desktop and
+                    nothing at all on a phone. A fact that exists on one input method at one width is not
+                    a fact; it is a hover. */}
                 {/* THE ANSWER STAYS WHERE THE CONTROL IS. The result card mounts below the sticky
             totals bar, inside the shell's scroll container: measured at 390 it sat at top 937
             in an 844 viewport, so the check ran, wrote a correct sentence, and drew it 93px

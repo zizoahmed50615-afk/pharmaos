@@ -178,16 +178,12 @@ export function IconRail({ role }: { role: string | null | undefined }) {
                     {unread > 99 ? '99+' : unread}
                   </span>
                 )}
-                {showUnreadUnknown && (
-                  <span
-                    aria-hidden
-                    data-rail-unread="unknown"
-                    title={t('notifications.unread_unknown')}
-                    className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-[var(--text-faint)] bg-[var(--panel)] px-1 text-2xs font-bold text-[var(--text-muted)]"
-                  >
-                    ؟
-                  </span>
-                )}
+                {/* A QUESTION MARK IN A BADGE IS A RIDDLE. The pill shows a count when there is a
+                    count and renders nothing when there is not: «؟» told a sighted touch user nothing,
+                    and aria-hidden meant a screen reader got nothing either. The state is still in the
+                    link's own name above (unreadState), so assistive tech hears that the read failed; the
+                    explanation a person can read lives on the notifications screen, in visible text at
+                    every width. */}
               </Link>
             </li>
           );

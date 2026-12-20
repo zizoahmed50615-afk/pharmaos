@@ -529,12 +529,16 @@ export function TopMenus({
                           <li key={item.href}>
                             <span
                               aria-disabled
-                              title={t('dashboard.coming_soon')}
                               data-menu-item-disabled={item.href}
                               className="flex cursor-not-allowed items-center gap-2 px-3 py-1.5 text-sm text-[var(--text-faint)]"
                             >
                               {t(item.labelKey)}
-                              <span data-menu-soon="" className="sr-only">
+                              {/* THE WORD IS VISIBLE, NOT ANNOUNCED. It was sr-only here while the
+                                  first menu's copy drew it on the row - so a screen reader heard the
+                                  reason and a sighted person saw a dimmed item with none. One word,
+                                  one treatment, both audiences. The title that said the same thing
+                                  on hover is gone with it. */}
+                              <span data-menu-soon="" className="text-2xs">
                                 {t('menu.soon')}
                               </span>
                             </span>
@@ -689,16 +693,10 @@ export function TopMenus({
               <path d="M8 2a4 4 0 0 0-4 4v3l-1 2h10l-1-2V6a4 4 0 0 0-4-4Z" />
               <path d="M6.5 13a1.5 1.5 0 0 0 3 0" />
             </svg>
-            {unreadUnknown ? (
-              <span
-                aria-hidden
-                data-unread-badge=""
-                data-phone-unread="unknown"
-                className="absolute end-1 bottom-1 rounded-full border border-[var(--text-faint)] bg-[var(--panel)] px-1 text-2xs leading-tight font-semibold text-[var(--text-muted)]"
-              >
-                ؟
-              </span>
-            ) : unread > 0 ? (
+            {/* AN UNKNOWN COUNT RENDERS NOTHING. It drew «؟» - a riddle for a sighted touch user and
+                silence for a screen reader (aria-hidden). The count shows when there is one; the reason a
+                count could not be read is a sentence on the notifications screen, in visible text. */}
+            {unread > 0 ? (
               <span
                 aria-hidden
                 data-unread-badge=""
@@ -853,18 +851,9 @@ export function TopMenus({
                               className="flex min-h-11 items-center gap-2 px-3 py-1.5 text-sm text-[var(--text)] hover:bg-surface"
                             >
                               <span className="min-w-0 flex-1">{t(item.labelKey)}</span>
-                              {item.href === '/notifications' && unreadUnknown && (
-                                <span
-                                  data-mobile-unread-unknown=""
-                                  title={t('notifications.unread_unknown')}
-                                  className="shrink-0 rounded-full border border-[var(--text-faint)] px-1.5 text-2xs font-semibold text-[var(--text-muted)]"
-                                >
-                                  ؟
-                                  <span className="sr-only">
-                                    {t('notifications.unread_unknown')}
-                                  </span>
-                                </span>
-                              )}
+                              {/* The drawer's unread badge shows a count or nothing - see the phone
+                                  badge above: «؟» is not information. */}
+
                             </Link>
                           </li>
                         ) : (

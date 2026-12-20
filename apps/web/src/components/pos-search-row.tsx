@@ -77,7 +77,6 @@ export function PosSearchRow({
         </span>
         <span
           className="whitespace-nowrap text-sm font-medium tabular-nums"
-          title={t('pos.unit_price')}
           data-pos-result-price=""
         >
           {/* An em dash, not a blank and not a zero: no packaging row exists to

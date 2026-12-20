@@ -18,6 +18,7 @@ import {
 import { useAuth } from '@/lib/auth-store';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { t, formatApiErrorMessage } from '@/lib/i18n';
+import { parkedAge } from '@/lib/parked-age';
 import { toast } from '@/lib/toast-store';
 
 // The page size listParkedSales asks for (lib/api.ts). The panel does not paginate: when the answer
@@ -314,7 +315,12 @@ export function ParkedSalesModal({
           {/* 44 AT EVERY WIDTH. The floor was the stores lane's, applied where a mouse is the
               pointer; a till's counter is a touchscreen as often as not, and these two sit side by
               side with one of them throwing the sale away. */}
-          <Button size="sm" className="h-11" disabled={active || resumeMut.isPending} onClick={() => pick(row)}>
+          <Button
+            size="sm"
+            className="h-11"
+            disabled={active || resumeMut.isPending}
+            onClick={() => pick(row)}
+          >
             {t('parked.resume')}
           </Button>
           <span aria-hidden className="mx-1 h-6 w-px bg-border" />
@@ -355,7 +361,10 @@ export function ParkedSalesModal({
             </Button>
           </div>
         ) : rows.length === 0 ? (
-          <p className="py-8 text-center text-sm text-ink-muted">{t('parked.empty')}</p>
+          <div className="space-y-1 py-8 text-center">
+            <p className="text-sm text-ink-muted">{t('parked.empty')}</p>
+            <p className="text-xs text-ink-muted">{t('parked.empty_hint')}</p>
+          </div>
         ) : (
           <>
             {/* THE PRICE IS A SNAPSHOT AND THE SCREEN SAYS SO. A cart parked at 68.00 that rings up at
@@ -466,7 +475,11 @@ export function ParkedSalesModal({
                       ) : null}
                       <div className="flex gap-1">
                         <dt>{t('parked.col_time')}:</dt>
-                        <dd>{formatDateTime(row.parked_at)}</dd>
+                        <dd>
+                          {formatDateTime(row.parked_at)}
+                          {' · '}
+                          <span className="tabular-nums">{parkedAge(row.parked_at)}</span>
+                        </dd>
                       </div>
                       {/* SINCE WHEN SOMEBODY ELSE HAS HAD IT. A manager deciding whether to release a
                           cart needs to know whether it was claimed a minute ago or last night. */}
@@ -558,7 +571,10 @@ export function ParkedSalesModal({
                             ? formatMoney(row.expected_total, row.currency_code ?? currency)
                             : t('parked.total_unknown')}
                           {priceMoved(row) ? (
-                            <p className="text-xs font-semibold text-warning-ink" data-parked-current-total="">
+                            <p
+                              className="text-xs font-semibold text-warning-ink"
+                              data-parked-current-total=""
+                            >
                               {t('parked.current_total')}:{' '}
                               {formatMoney(currentOf(row), row.currency_code ?? currency)}
                             </p>
@@ -570,7 +586,8 @@ export function ParkedSalesModal({
                           ) : null}
                         </td>
                         <td className="whitespace-nowrap p-2 text-xs text-ink-muted">
-                          {formatDateTime(row.parked_at)}
+                          <span className="block">{formatDateTime(row.parked_at)}</span>
+                          <span className="block tabular-nums">{parkedAge(row.parked_at)}</span>
                         </td>
                         <td className="whitespace-nowrap p-2">
                           {renderActions(row, active, claim, true)}

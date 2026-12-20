@@ -2636,45 +2636,48 @@ function ExpiryAlertsTab({
           {t('inventory.expiry_rule')}
           {canSeeCost ? ` ${t('inventory.rule_value_at_cost')}` : ''}
         </p>
-        {canAdjust && (
-          <div className="flex items-center gap-3">
-            {/* WHEN THE SWEEP LAST RAN, BESIDE THE BUTTON THAT RUNS IT - and in the same box, so no
-                `basis-full` sibling can push them to opposite ends of the row. The sweep now runs on
-                a cadence as well as by hand and it lowers the derived quantity, so a number on the
-                stock screen can drop at a time nobody chose; a header that says when that last
-                happened turns a surprise into the product working, and one that says nothing is
-                indistinguishable from one where it just ran. With no record it says so. */}
-            <span className="text-xs text-ink-muted">
-              {data.last_sweep_at
-                ? t('inventory.last_sweep').replace(
-                    '{date}',
-                    new Date(data.last_sweep_at).toLocaleDateString('en-GB'),
-                  )
-                : t('inventory.no_sweep_record')}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirmSweep(true)}
-              disabled={sweep.isPending}
-            >
-              {t('inventory.run_sweep')}
-            </Button>
-            <ConfirmDialog
-              open={confirmSweep}
-              onClose={() => setConfirmSweep(false)}
-              onConfirm={() => {
-                sweep.mutate();
-                setConfirmSweep(false);
-              }}
-              pending={sweep.isPending}
-              title={t('inventory.run_sweep')}
-              message={t('confirm.expiry_sweep.body')}
-              confirmLabel={t('inventory.run_sweep')}
-              cancelLabel={t('users.cancel')}
-            />
-          </div>
-        )}
+        {/* WHEN THE SWEEP LAST RAN, FOR EVERYONE WHO READS THE NUMBER IT MOVES. This line used to
+            sit inside `canAdjust`, beside the button that runs the sweep, so only a user who could
+            press the button could see when the cadence last ran - and the person who notices a
+            stock figure drop is usually the cashier, who cannot press it. A quantity that falls
+            with no visible cause is reported as a bug or, worse, not reported: the whole point of
+            the line is that a number dropping at a time nobody chose reads as the product working.
+            The button stays behind the permission; the fact does not. With no record it says so. */}
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-ink-muted">
+            {data.last_sweep_at
+              ? t('inventory.last_sweep').replace(
+                  '{date}',
+                  new Date(data.last_sweep_at).toLocaleDateString('en-GB'),
+                )
+              : t('inventory.no_sweep_record')}
+          </span>
+          {canAdjust && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setConfirmSweep(true)}
+                disabled={sweep.isPending}
+              >
+                {t('inventory.run_sweep')}
+              </Button>
+              <ConfirmDialog
+                open={confirmSweep}
+                onClose={() => setConfirmSweep(false)}
+                onConfirm={() => {
+                  sweep.mutate();
+                  setConfirmSweep(false);
+                }}
+                pending={sweep.isPending}
+                title={t('inventory.run_sweep')}
+                message={t('confirm.expiry_sweep.body')}
+                confirmLabel={t('inventory.run_sweep')}
+                cancelLabel={t('users.cancel')}
+              />
+            </>
+          )}
+        </div>
       </div>
 
       {windowKey !== null && (

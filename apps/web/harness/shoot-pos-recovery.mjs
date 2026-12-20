@@ -29,6 +29,7 @@ const keys = {
   // tell. The expectation list is read from the states file next; this is the missing name.
   's5-bottom': 'S5-bottom',
   payable: 'S-payable',
+  oversell: 'S-oversell',
 };
 const destination = process.argv[2];
 const selected = process.argv.slice(3);

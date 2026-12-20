@@ -74,6 +74,45 @@ export const posStates = {
     }),
   },
 
+  // THE DIALOG NO FRAME HAS EVER SHOWN. The oversell confirmation is the one sheet where the cashier
+  // signs a variance under their own name, and it had no state at all: every earlier pack photographed
+  // the till around it. The guards lane is about to change its words, so this is the before frame -
+  // shot before that landing, kept as the only picture of the dialog as it stands today.
+  //
+  // BLOCKED ON A HARNESS GAP, NOT ON THE PRODUCT: the dialog opens only after the stock refresh
+  // resolves, and the assertion runs in the same tick as the click, so the frame is taken before the
+  // dialog exists. The driver takes ONE selector, so the dialog's own list cannot be used as a wait.
+  // The fix is a settle/await field in render.mjs, which the queue owns.
+  'S-oversell': {
+    page: 'pos',
+    route: '/pos',
+    cart: 'tight',
+    open: '',
+    error: '',
+    drawer: 'open',
+    clicks: 'css=[data-pos-pay]',
+    reachedBy:
+      'A line ordered above its recorded stock, the drawer open, press Pay: the screen refuses to open payment and asks about the variance.',
+    assertionText:
+      'The oversell confirmation is on screen, it names at least one line with the asked and the available figure, and both ways through are named controls.',
+    assert: visibleAssertion((findRendered) => {
+      const lines = findRendered('[data-pos-oversell-lines]');
+      const dialog = lines?.closest('[role="dialog"]') ?? null;
+      const text = (dialog?.innerText || '').replace(/\s+/g, ' ');
+      const buttons = dialog ? [...dialog.querySelectorAll('button')] : [];
+      const labels = buttons.map((b) => (b.innerText || '').replace(/\s+/g, ' ').trim());
+      const hasNumbers = /\d/.test(text);
+      return {
+        ok: Boolean(dialog && lines) && lines.children.length > 0 && hasNumbers && buttons.length >= 2,
+        dialog: Boolean(dialog),
+        lineCount: lines ? lines.children.length : 0,
+        buttons: labels.slice(0, 6),
+        hasNumbers,
+        text: text.slice(0, 120),
+      };
+    }),
+  },
+
   // THE LIST FOLLOWS THE BRANCH. The live-search list carries the branch's shelf slot and on-hand
   // figure, so a list left on screen after a branch switch is a screen showing another branch's
   // stock with nothing saying so. Two frames: the list on b1, then the same term after switching to

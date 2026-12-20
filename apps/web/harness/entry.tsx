@@ -2560,6 +2560,11 @@ if (
     // in - a sheet was sent and did not arrive - and a failed workbook import is what a first-run
     // owner hits with a bad file. Both are reachable in the product and neither had a frame, so
     // neither had been seen. They are step variants plus one fixture each, below.
+    // THE CHECK NOBODY HAD PHOTOGRAPHED. It renders only when the database itself fails, and every
+    // frame of this screen was taken on a healthy one - which is how «setup.action.repair_database»
+    // sat on the screen as Latin text in an Arabic sentence. The action is the API's own constant
+    // (first_run_readiness.py: ACTION_REPAIR_DATABASE).
+    'database-failed': { key: 'database', action: 'repair_database', status: 'failed' },
     'printer-failed': { key: 'printer', action: 'test_print', status: 'failed' },
     'catalog-failed': { key: 'catalog', action: 'import_catalog', status: 'failed' },
     // A code this build has no words for. The step must fall back to its own sentence and print the

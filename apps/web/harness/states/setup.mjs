@@ -11,6 +11,22 @@
  * sheet that never arrived, and a failed import vanished on reload.
  */
 export const setupStates = {
+  S0databaseFailed: {
+    page: 'setup',
+    query: 'database-failed',
+    // THE STATE THAT FOUND THE RAW KEY, 20 DECEMBER 2026. This check renders only when the database
+    // itself fails, so every frame of this screen was a picture of its good state and the action
+    // paragraph printed «setup.action.repair_database» in Latin inside an Arabic sentence.
+    // Asserted structurally: the row is there, it carries words rather than an i18n key, and no key
+    // shape appears anywhere in the frame. The copy itself is the product's to change.
+    assert: `(() => {
+      const row = document.querySelector('[data-setup-action="repair_database"]');
+      const words = row ? (row.textContent || '').trim() : '';
+      const rawKey = /setup\.[a-z_]+\.[a-z_]+/.test(document.body.innerText);
+      return { ok: !!row && words.length > 0 && !words.includes('setup.') && !rawKey, row: !!row, words, rawKey };
+    })()`,
+  },
+
   S1license: {
     page: 'setup',
     query: 'license',

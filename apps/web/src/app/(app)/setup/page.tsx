@@ -37,6 +37,7 @@ import {
   testPrinter,
   type DiscoveredPrinter,
   type PrinterTestState,
+  type ReadinessAction,
   type ReadinessCheck,
   type WorkbookImportJob,
 } from '@/lib/api';
@@ -70,6 +71,31 @@ import { toast } from '@/lib/toast-store';
  * real Arabic sheet and asks the person holding it. That answer is recorded, and
  * a new test clears it, because a confirmation is about the paper it was given.
  */
+
+/* THE ACTION IS A KEY, AND THE MAP IS TOTAL OVER THE API'S OWN UNION.
+ *
+ * This was `t(`setup.action.${check.action}`)`, and `t()` returns its own key when the dictionary
+ * has no entry - so when the server grew `repair_database`, the check that only appears when the
+ * database itself fails printed «setup.action.repair_database» where a sentence belongs. No pack
+ * saw it because that row needs a failing database to render, and every frame of this screen was
+ * taken on a healthy one.
+ *
+ * A `Record<ReadinessAction, string>` makes the same omission a compile error instead of a Latin
+ * key in Arabic: the next action the server adds fails typecheck here until it has words. The
+ * strings are literal, so check:i18n can prove each one exists in both dictionaries.
+ */
+const SETUP_ACTION_COPY: Record<ReadinessAction, string> = {
+  activate_license: 'setup.action.activate_license',
+  repair_database: 'setup.action.repair_database',
+  create_owner: 'setup.action.create_owner',
+  create_branch: 'setup.action.create_branch',
+  create_till: 'setup.action.create_till',
+  set_printer: 'setup.action.set_printer',
+  test_print: 'setup.action.test_print',
+  import_catalog: 'setup.action.import_catalog',
+  export_backup_key: 'setup.action.export_backup_key',
+  contact_supplier: 'setup.action.contact_supplier',
+};
 
 function errorText(error: unknown): string {
   if (error instanceof ApiRequestError) {
@@ -765,7 +791,7 @@ export default function SetupPage() {
                       : typeof facts.branches === 'number'
                         ? t('setup.facts.branches', { count: String(facts.branches) })
                         : null;
-                const action = check.action ? t(`setup.action.${check.action}`) : null;
+                const action = check.action ? t(SETUP_ACTION_COPY[check.action]) : null;
                 const open = check.status !== 'verified';
                 return (
                   <li key={check.key} className="py-2 text-sm">
@@ -775,7 +801,13 @@ export default function SetupPage() {
                     </div>
                     {count && <p className="mt-1 text-xs text-ink-muted">{count}</p>}
                     {open && action && (
-                      <p className="mt-1 text-xs font-semibold text-ink">{action}</p>
+                      // A HOOK FOR THE FRAME THAT FOUND THE RAW KEY. The row only exists when a
+                      // check is open, and no pack had ever photographed one with the database
+                      // failing - so `data-setup-action` lets a state assert the sentence it
+                      // carries rather than search the whole page for Latin.
+                      <p className="mt-1 text-xs font-semibold text-ink" data-setup-action={check.action}>
+                        {action}
+                      </p>
                     )}
                   </li>
                 );

@@ -23,6 +23,17 @@ export type DynamicKeySource = {
 };
 
 export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
+  // The setup screen's action paragraph. The key is chosen by `SETUP_ACTION_COPY`, a
+  // `Record<ReadinessAction, string>` total over the API's own union, so the call site carries no
+  // literal - and that is the point: when the server grew `repair_database`, this line printed the
+  // raw key on the one check nobody had a frame of. The map makes the next server action a
+  // typecheck failure until it has words; this declaration is what lets check:i18n verify that
+  // every key in the map exists in both dictionaries.
+  {
+    file: 'app/(app)/setup/page.tsx',
+    expr: 'SETUP_ACTION_COPY[check.action]',
+    namespace: 'setup.action',
+  },
   // The backup card names a job's state from the API's enum through a fixed table, so the call
   // site carries no literal. The table deliberately omits a status this build does not know
   // rather than printing it raw in the middle of an Arabic sentence, which is why the argument

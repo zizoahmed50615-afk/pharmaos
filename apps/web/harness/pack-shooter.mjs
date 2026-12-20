@@ -263,7 +263,34 @@ for (const f of frames) {
             box,
           };
         }).filter(Boolean);
-        return JSON.stringify({ dom_bytes: document.documentElement.outerHTML.length, notRendered, controls });
+        // A MESSAGE THAT IS PAINTED MUST BE ANNOUNCED. The control walk measures what a finger can
+        // hit; this measures what a screen reader is told. A region can be perfectly visible and
+        // carry nothing (visible: true, textLength: 0), or carry a sentence and be hidden from the
+        // accessibility tree - both read as "the product told the user" to anyone looking at pixels.
+        // Four facts per region, and the inherited case is named rather than assumed.
+        const isLive = (el) => el.hasAttribute('aria-live') || ['status', 'alert', 'log'].includes(el.getAttribute('role') || '');
+        const liveRegions = [...document.querySelectorAll('[role="status"],[role="alert"],[role="log"],[aria-live],[aria-atomic]')].map((el) => {
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          const role = el.getAttribute('role') || null;
+          const declared = el.getAttribute('aria-live');
+          const politeness = declared || (role === 'alert' ? 'assertive' : role === 'status' ? 'polite' : null);
+          const visible = r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
+          let inheritedFrom = null;
+          let p = el.parentElement;
+          while (p) { if (isLive(p)) { inheritedFrom = p.tagName.toLowerCase() + (p.getAttribute('role') ? '[role=' + p.getAttribute('role') + ']' : '[aria-live]'); break; } p = p.parentElement; }
+          return {
+            tag: el.tagName.toLowerCase(),
+            role,
+            politeness,
+            visible,
+            textLength: (el.textContent || '').trim().length,
+            atomic: el.getAttribute('aria-atomic'),
+            inheritedFrom,
+            box: { w: Math.round(r.width), h: Math.round(r.height) },
+          };
+        });
+        return JSON.stringify({ dom_bytes: document.documentElement.outerHTML.length, notRendered, controls, liveRegions });
       })()
     });
   })()` });
@@ -305,11 +332,42 @@ for (const f of frames) {
     const tail = buf.subarray(iendAt);
     fs2.writeFileSync(png, Buffer.concat([head, ...chunks.map(([k, v]) => mk(k, String(v))), tail]));
   }
+  // THE WALK IS A FIELD, NOT A STRING INSIDE A FIELD. The control inventory used to exist only as
+  // JSON inside measured.html, so a reader who opened the sidecar saw document metrics and had to be
+  // told twice to parse a nested string before the controls appeared - and a pack whose numbers live
+  // in prose is a pack that asks to be believed. The controls and their counts are top-level fields
+  // beside measured now; measured.html stays for readers that already use it.
+  const walk = (() => { try { return JSON.parse(measured.html); } catch { return { dom_bytes: null, controls: [], notRendered: null }; } })();
+  const controls = walk.controls ?? [];
+  const liveRegions = walk.liveRegions ?? [];
+  const liveRegionCounts = {
+    total: liveRegions.length,
+    visible: liveRegions.filter((r) => r.visible).length,
+    visibleButEmpty: liveRegions.filter((r) => r.visible && r.textLength === 0).length,
+    hiddenButNotEmpty: liveRegions.filter((r) => !r.visible && r.textLength > 0).length,
+    assertive: liveRegions.filter((r) => r.politeness === 'assertive').length,
+    polite: liveRegions.filter((r) => r.politeness === 'polite').length,
+  };
+  const floor = controls.length ? controls[0].floor : Number(process.env.FLOOR_PX ?? 44);
+  const controlCounts = {
+    floor,
+    painted: controls.length,
+    notRendered: walk.notRendered ?? null,
+    underFloor: controls.filter((c) => c.underFloor).length,
+    underFloorCoveredByRow: controls.filter((c) => c.underFloor && c.coveredByRow).length,
+    underFloorUncovered: controls.filter((c) => c.underFloor && !c.coveredByRow).length,
+    underHardStop: controls.filter((c) => !c.coveredByRow && (c.box.w < 36 || c.box.h < 36)).length,
+    domBytes: walk.dom_bytes ?? null,
+  };
   writeFileSync(`${outDir}/${f.name}.pack.json`, JSON.stringify({
     stamp: new Date().toISOString(),
     commit, port, serverPid, build_disk: diskBuild, build_served: measured.scripts.join(','),
     width: f.width, height: f.height, capture_mode: 'production build (next build + next start), CDP viewport capture',
     api: process.env.API_LABEL ?? 'real FastAPI on 127.0.0.1:8000 against a PostgreSQL 17 rehearsal database',
+    controlCounts,
+    controls,
+    liveRegionCounts,
+    liveRegions,
     measured,
   }, null, 1));
   results.push({ name: f.name, width: f.width, rows: measured.rows.length, heads: measured.heads.length, hmr: measured.hasHmr, guard: 'pass' });

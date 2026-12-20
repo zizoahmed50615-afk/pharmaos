@@ -1,22 +1,25 @@
-// OVERFLOW GATE: does the page keep every fact inside its box at a small width?
+// OVERFLOW GATE: does the page keep every fact inside its box, and can a person reach the last one?
 //
-// WHY THIS AXIS EXISTS. `small_screen` measured only whether things shrink - the target size of
-// the controls, the height of the page. It never asked whether a piece of text sits outside the
-// container that is supposed to hold it, whether it is cut mid-word with no ellipsis, or whether
-// the part that is out of the box can be reached at all. `check-x-scroll.mjs` looks at declared
-// horizontal scrollers and refuses to pass when it finds none, which on a page whose defect is
-// clipping without any scroller is a vacuous pass. This gate asks the question per element.
+// WHY THIS AXIS EXISTS. `small_screen` measured only whether things shrink. It never asked whether
+// a piece of text sits outside the container that holds it, whether it is cut with no way to reach
+// the rest, or whether the list ends before its last row does. The last one is the case a cashier
+// actually hits: the bottom of a long list.
 //
-// THE THREE ANSWERS, PER ELEMENT THAT CARRIES A FACT:
-//   outside    the element's own box extends past its container's box by more than a pixel
-//   clipped    its content is wider than its box while overflow hides it, so the tail is
-//              unreachable - no scroll, no ellipsis, no second line
-//   reachable  it overflows but a scrollable ancestor can bring it into view, which is a design
-//              decision and not a defect
-// Anything else is `ok`. The gate fails on `outside` and on `clipped`, and names each one.
+// THE VERDICTS, PER ELEMENT THAT CARRIES A FACT:
+//   ok         inside its container, inside the document
+//   sr-only    a 1x1 absolutely-positioned screen-reader label: clipped on purpose, counted, named
+//   reachable  overflows its box or the document, and a scrollable ancestor can bring it into view
+//   outside    its box leaves its container's box, and nothing can scroll to it
+//   clipped    its content is wider than its box while overflow hides it, with no scroll and no
+//              ellipsis, so the tail is unreachable
+//   past-doc   it ends after the document does, and no scrollable ancestor reaches it
+// The gate fails on outside, clipped and past-doc.
 //
-// AN ELEMENT IS A FACT IF A PERSON READS IT: a table cell, a control, or a leaf element with text.
-// Wrappers and layout divs are skipped - their boxes are the container, not the content.
+// AND IT TESTS THE BOTTOM OF THE LIST BY GOING THERE. A document height and a last row's bottom are
+// two numbers; whether the last row becomes visible is one fact. So the gate scrolls the list's own
+// scroller (or the document, when there is none) to its end, waits for the paint, and measures the
+// last row again inside the viewport. That is the check whose absence let 111px of the last card go
+// missing at 390 and 1,671px at 320 while every element read ok against its own container.
 //
 // usage: node check-overflow.mjs <cookieHeader> <url> <width> [<url> <width> ...]
 // env: REPO, CHROME, WEB_PORT, SETTLE_MS
@@ -34,27 +37,29 @@ if (!targets.length) {
 }
 const commit = execSync('git rev-parse --short HEAD', { cwd: REPO }).toString().trim();
 
-const MEASURE = `(() => {
+const MEASURE = `(async () => {
+  const scrollableAncestor = (el, axis) => {
+    let p = el.parentElement;
+    while (p && p !== document.documentElement) {
+      const cs = getComputedStyle(p);
+      const ov = axis === 'x' ? cs.overflowX : cs.overflowY;
+      const over = axis === 'x' ? p.scrollWidth > p.clientWidth + 1 : p.scrollHeight > p.clientHeight + 1;
+      if (/(auto|scroll)/.test(ov) && over) return p;
+      p = p.parentElement;
+    }
+    return null;
+  };
   const facts = [...document.querySelectorAll('td,th,button,a,input,select,textarea,label,p,span,li,h1,h2,h3,dd,dt')]
     .filter((el) => {
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) return false;
       const cs = getComputedStyle(el);
       if (cs.visibility === 'hidden' || cs.display === 'none') return false;
-      const own = (el.textContent || '').trim();
-      if (!own) return false;
-      // a wrapper is not a fact: if a child element also carries text, the child is the fact
+      if (!(el.textContent || '').trim()) return false;
       return ![...el.children].some((c) => (c.textContent || '').trim().length > 0);
     });
-  const scrollableAncestor = (el) => {
-    let p = el.parentElement;
-    while (p && p !== document.body) {
-      const cs = getComputedStyle(p);
-      if (/(auto|scroll)/.test(cs.overflowX) && p.scrollWidth > p.clientWidth + 1) return p;
-      p = p.parentElement;
-    }
-    return null;
-  };
+  const docH = document.documentElement.scrollHeight;
+  const docW = document.documentElement.scrollWidth;
   const out = [];
   for (const el of facts) {
     const r = el.getBoundingClientRect();
@@ -64,30 +69,42 @@ const MEASURE = `(() => {
     const cs = getComputedStyle(el);
     const pcs = getComputedStyle(p);
     const label = ((el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\\s+/g, ' ')).slice(0, 40);
-    const rec = { tag: el.tagName.toLowerCase(), label, w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), container: { w: Math.round(pr.width), left: Math.round(pr.left), right: Math.round(pr.right) } };
-    // OUTSIDE: the element's painted box leaves its container's box. The container clips when it
-    // declares hidden/clip, and that is the case that loses the text; an unclipped parent lets the
-    // element paint over its neighbour, which is the other way a fact goes missing.
+    const rec = { tag: el.tagName.toLowerCase(), label, w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom + window.scrollY), container: { left: Math.round(pr.left), right: Math.round(pr.right) } };
     const beyondRight = Math.round(r.right - pr.right);
     const beyondLeft = Math.round(pr.left - r.left);
-    const overflowsBox = r.width > pr.width + 1;
     const clips = /(hidden|clip)/.test(pcs.overflowX);
     const selfClips = /(hidden|clip)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
-    const scroller = scrollableAncestor(el);
-    let verdict = 'ok';
-    // A LABEL FOR A SCREEN READER IS CLIPPED ON PURPOSE, AND IT IS NAMED, NOT EXCUSED. The sr-only
-    // technique is a 1x1 absolutely-positioned box with the text hidden inside it; counted as a
-    // defect it would fail every page in the product, and dropped silently it would be the
-    // inferred exemption this programme has already been burned by. So it is its own verdict and
-    // its own count on every arm.
+    const scrollX = scrollableAncestor(el, 'x');
+    const scrollY = scrollableAncestor(el, 'y');
     const srOnly = r.width <= 2 && r.height <= 2 && cs.position === 'absolute';
+    let verdict = 'ok';
     if (srOnly) verdict = 'sr-only';
-    else if (selfClips && !scroller) verdict = 'clipped';
-    else if (clips && (beyondRight > 1 || beyondLeft > 1) && !scroller) verdict = 'outside';
-    else if ((beyondRight > 1 || beyondLeft > 1 || overflowsBox) && scroller) verdict = 'reachable';
-    if (verdict !== 'ok') out.push({ ...rec, verdict, beyondRight, beyondLeft, overflowsBox, parentOverflowX: pcs.overflowX, selfScroll: [el.scrollWidth, el.clientWidth] });
+    else if (selfClips && !scrollX) verdict = 'clipped';
+    else if (clips && (beyondRight > 1 || beyondLeft > 1)) verdict = scrollX ? 'reachable' : 'outside';
+    else if (rec.bottom > docH + 1) verdict = scrollY ? 'reachable' : 'past-doc';
+    if (verdict !== 'ok') out.push({ ...rec, verdict, beyondRight, beyondLeft, parentOverflowX: pcs.overflowX, scrollX: !!scrollX, scrollY: !!scrollY });
   }
-  return JSON.stringify({ facts: facts.length, findings: out, docScroll: [document.documentElement.scrollWidth, window.innerWidth] });
+  // THE BOTTOM OF THE LIST, TESTED BY GOING THERE.
+  const rows = [...document.querySelectorAll('tbody tr')];
+  const lastRow = rows.length ? rows[rows.length - 1] : [...document.querySelectorAll('main li, main article, [data-row]')].pop() ?? null;
+  let bottom = null;
+  if (lastRow) {
+    const before = lastRow.getBoundingClientRect();
+    const sc = scrollableAncestor(lastRow, 'y');
+    if (sc) sc.scrollTop = sc.scrollHeight;
+    else window.scrollTo(0, document.documentElement.scrollHeight);
+    await new Promise((r) => setTimeout(r, 350));
+    const after = lastRow.getBoundingClientRect();
+    bottom = {
+      rowBottomBefore: Math.round(before.bottom + window.scrollY),
+      docH,
+      pastBy: Math.round(before.bottom + window.scrollY) - docH,
+      scroller: sc ? { tag: sc.tagName.toLowerCase(), clientH: sc.clientHeight, scrollH: sc.scrollHeight, overflowY: getComputedStyle(sc).overflowY } : null,
+      afterScroll: { top: Math.round(after.top), bottom: Math.round(after.bottom), viewportH: window.innerHeight },
+      visibleAfterScroll: after.bottom <= window.innerHeight + 1 && after.bottom > 0,
+    };
+  }
+  return JSON.stringify({ facts: facts.length, findings: out, bottom, doc: { w: docW, viewportW: window.innerWidth, h: docH } });
 })()`;
 
 let failed = 0;
@@ -114,31 +131,34 @@ for (const t of targets) {
     const m = JSON.parse(ev.data);
     if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
   });
-  const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+  const send = (method, params = {}, sessionId) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, sessionId, method, params })); });
   const page = await send('Target.createTarget', { url: 'about:blank' });
   const attached = await send('Target.attachToTarget', { targetId: page.result.targetId, flatten: true });
-  const sessionId = attached.result.sessionId;
-  const sendS = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, sessionId, method, params })); });
+  const sid = attached.result.sessionId;
+  const sendS = (method, params = {}) => send(method, params, sid);
   await sendS('Page.enable');
   await sendS('Network.enable');
   await sendS('Network.setExtraHTTPHeaders', { headers: { Cookie: cookieHeader } });
   await sendS('Emulation.setDeviceMetricsOverride', { width: t.width, height: 900, deviceScaleFactor: 1, mobile: t.width < 700 });
   await sendS('Page.navigate', { url: t.url });
   await new Promise((r) => setTimeout(r, Number(process.env.SETTLE_MS ?? '5000')));
-  const res = await sendS('Runtime.evaluate', { returnByValue: true, expression: MEASURE });
+  const res = await sendS('Runtime.evaluate', { returnByValue: true, awaitPromise: true, expression: MEASURE });
   let data;
-  try { data = JSON.parse(res.result.result.value); } catch { console.log(`  ${t.url} @${t.width}: MEASURE FAILED - ${JSON.stringify(res.result).slice(0, 200)}`); failed += 1; ws.close(); chrome.kill(); continue; }
-  const clipped = data.findings.filter((f) => f.verdict === 'clipped');
-  const outside = data.findings.filter((f) => f.verdict === 'outside');
-  const reach = data.findings.filter((f) => f.verdict === 'reachable');
-  const srOnly = data.findings.filter((f) => f.verdict === 'sr-only');
-  console.log(`  ${t.url} @${t.width} [${commit}]: ${data.facts} facts, ${outside.length} outside, ${clipped.length} clipped, ${reach.length} reachable by scroll, ${srOnly.length} screen-reader-only, doc ${data.docScroll[0]}px in ${data.docScroll[1]}px`);
-  for (const f of [...outside, ...clipped].slice(0, 12)) {
-    console.log(`     ${f.verdict.toUpperCase()} ${f.tag} "${f.label}" ${f.w}x${f.h} at ${f.left}..${f.right} in container ${f.container.left}..${f.container.right} (overflow-x ${f.parentOverflowX})`);
+  try { data = JSON.parse(res.result.result.value); } catch {
+    console.log(`  ${t.url} @${t.width}: MEASURE FAILED - ${JSON.stringify(res.result).slice(0, 240)}`);
+    failed += 1; ws.close(); chrome.kill(); continue;
   }
-  if (outside.length || clipped.length) failed += 1;
+  const by = (v) => data.findings.filter((f) => f.verdict === v);
+  const bad = [...by('outside'), ...by('clipped'), ...by('past-doc')];
+  console.log(`  ${t.url} @${t.width} [${commit}]: ${data.facts} facts - ${bad.length} lost (${by('outside').length} outside, ${by('clipped').length} clipped, ${by('past-doc').length} past-doc), ${by('reachable').length} reachable by scroll, ${by('sr-only').length} screen-reader-only; doc ${data.doc.w}x${data.doc.h} in ${data.doc.viewportW}px`);
+  if (data.bottom) {
+    const b = data.bottom;
+    console.log(`     last row ends ${b.rowBottomBefore}px, document ${b.docH}px (${b.pastBy > 0 ? '+' + b.pastBy + 'px past' : 'inside'}), scroller ${b.scroller ? b.scroller.tag + ' ' + b.scroller.clientH + '/' + b.scroller.scrollH + ' ' + b.scroller.overflowY : 'none'}, after scrolling to the end the row is ${b.visibleAfterScroll ? 'VISIBLE' : 'NOT VISIBLE'} (top ${b.afterScroll.top}, bottom ${b.afterScroll.bottom} in ${b.afterScroll.viewportH}px)`);
+  }
+  for (const f of bad.slice(0, 10)) console.log(`     ${f.verdict.toUpperCase()} ${f.tag} "${f.label}" ${f.w}x${f.h} at ${f.left}..${f.right}, ends ${f.bottom}px`);
+  if (bad.length || (data.bottom && !data.bottom.visibleAfterScroll)) failed += 1;
   ws.close();
   chrome.kill();
 }
-if (failed) { console.log(`FAIL ${failed} arm(s) lose a fact outside its box`); process.exit(1); }
-console.log('PASS every fact stays inside its container at every arm measured');
+if (failed) { console.log(`FAIL ${failed} arm(s) lose a fact`); process.exit(1); }
+console.log('PASS every fact stays inside its box, and the last row is visible at the bottom of the scroll');

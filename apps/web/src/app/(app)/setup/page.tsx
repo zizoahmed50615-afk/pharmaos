@@ -820,7 +820,7 @@ export default function SetupPage() {
             {(report.open_blocking ?? []).includes('backup_key') && (
               <div className="space-y-2">
                 <p className="text-sm text-ink-muted">{t('setup.backup_key.hint')}</p>
-                <Link href="/settings" className="text-sm font-semibold text-primary-700 underline">
+                <Link href="/settings" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary-700 underline">
                   {t('setup.backup_key.open')}
                 </Link>
               </div>

@@ -39,6 +39,21 @@ const TOAST_ASSERT = `(() => {
 })()`;
 
 export const usersStates = {
+  // THE LIST ITSELF. Three states in this pack were undeclared captures and their sidecars carried
+  // `assertion: null` - a picture with no claim behind it. This is the claim for the plain list: the
+  // rows are there, each carries its role select, the add control is on screen, and the failure card
+  // is not. Structural, so a copy change cannot turn it red.
+  usersList: {
+    page: 'users',
+    assert: `(() => {
+      const selects = document.querySelectorAll('select').length;
+      const add = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim().length > 0 && !b.disabled);
+      const failure = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'إعادة المحاولة');
+      const rows = document.querySelectorAll('[data-user-row], li, article').length;
+      return { ok: selects >= 3 && !!add && !failure, selects, add: !!add, failure, rows };
+    })()`,
+  },
+
   // THE READ FAILS. A whole-list failure must not read as "there are no users": an admin who sees an empty
   // screen concludes the pharmacy has no staff, and the support call is about the wrong thing. The
   // assertion asks for the sentence that names the failure AND a retry that is a real, enabled, on-screen

@@ -372,6 +372,26 @@ for (const frame of manifest.frames) {
   const packAt = String(manifest.commit ?? '');
   frame.olderHead = Boolean(shotAt && packAt && !packAt.startsWith(shotAt) && !shotAt.startsWith(packAt));
 }
+// ONE FRAME PER CELL, LAST THING BEFORE THE WRITE. The merge with `previous` re-adds carried entries
+// after the derivation, so a dedupe that ran before it would be undone by it - which is exactly what
+// happened: three frames in every cell. The cell is state x arm x theme; the newest file wins.
+{
+  const cells = new Map();
+  const mtimeOf = (file) => {
+    try {
+      return statSync(join(dir, file)).mtimeMs;
+    } catch {
+      return 0;
+    }
+  };
+  for (const frame of manifest.frames) {
+    if (!frame.file || !existsSync(join(dir, frame.file))) continue;
+    const cell = `${frame.state}/${frame.viewport?.width}x${frame.viewport?.height}/${frame.theme}`;
+    const held = cells.get(cell);
+    if (!held || mtimeOf(frame.file) >= mtimeOf(held.file)) cells.set(cell, frame);
+  }
+  manifest.frames = [...cells.values()];
+}
 writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
 // A retained frame with a rejected pack is still evidence of its state, not a green run.

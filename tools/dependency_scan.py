@@ -123,6 +123,16 @@ def npm_runtime_packages() -> list[tuple[str, str]]:
     return sorted(seen)
 
 
+def _severity(vuln: dict) -> str:
+    """The advisory's severity as the feed states it, or UNKNOWN.
+
+    OSV carries this in database_specific.severity for the ecosystems we scan; the CVSS
+    vector is not parsed because a score without a band is a number nobody agreed on.
+    """
+    severity = (vuln.get("database_specific") or {}).get("severity")
+    return str(severity).upper() if severity else "UNKNOWN"
+
+
 SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 
 
@@ -155,13 +165,22 @@ def main(argv: list[str]) -> int:
     failing: list[str] = []
     reported = 0
     for label, result in zip(labels, results, strict=True):
-        ids = [vuln["id"] for vuln in result.get("vulns", [])]
-        if not ids:
+        vulns = result.get("vulns", [])
+        if not vulns:
             continue
         reported += 1
-        print(f"{label}: {', '.join(ids)}")
-        if label.startswith("PyPI"):
-            failing.extend(f"{label} {vid}" for vid in ids)
+        ids = [vuln["id"] for vuln in vulns]
+        severities = [_severity(vuln) for vuln in vulns]
+        print(f"{label}: {', '.join(ids)} ({', '.join(severities)})")
+        # BOTH ECOSYSTEMS FAIL, AND ONLY THE SHIPPING ONES ARE ASKED. npm_pkgs is already the
+        # RUNTIME closure of the workspaces (npm_runtime_packages walks dependencies, never
+        # devDependencies), so an advisory here is on a package that ships. Until 2026-12-20
+        # this loop added only PyPI to `failing`: an npm HIGH printed a line and exited 0,
+        # which is the same as not scanning npm at all. A severity the feed does not state is
+        # treated as failing rather than clean - an unknown is not a pass.
+        for vuln, severity in zip(vulns, severities, strict=True):
+            if severity in FAILING or severity == "UNKNOWN":
+                failing.append(f"{label} {vuln['id']} ({severity})")
     print(
         f"dependency-scan: {len(queries)} packages, {reported} with advisories "
         f"({len(python_pkgs)} Python pins, {len(npm_pkgs)} runtime npm packages)"

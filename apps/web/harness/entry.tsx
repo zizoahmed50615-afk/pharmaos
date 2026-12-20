@@ -3988,10 +3988,20 @@ if (params.get('open') === 'import') {
   }, 1600);
 }
 
+// THE SHELL IS FOR SIGNED-IN SCREENS, AND LOGIN IS NOT ONE. The real /login route sits outside the (app) group
+// and gets no navigation, no notification bell and no menu; this harness wrapped EVERY page in AppLayout, so the
+// first frame of the login arm showed a bell with unread items on a screen nobody has logged into. That is a
+// fixture artefact, not a product defect - and it was the only picture of the first screen a pharmacy sees, so
+// it would have misled the next reader. A page that declares itself shell-free is rendered bare.
+const SHELL_FREE = new Set(['login']);
 createRoot(document.getElementById('root') as HTMLElement).render(
   <QueryClientProvider client={client}>
-    <AppLayout>
+    {SHELL_FREE.has(REQUESTED_PAGE) ? (
       <Page />
-    </AppLayout>
+    ) : (
+      <AppLayout>
+        <Page />
+      </AppLayout>
+    )}
   </QueryClientProvider>,
 );

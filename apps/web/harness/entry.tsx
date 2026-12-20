@@ -1562,6 +1562,14 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       isRequest: Boolean(saleRequest),
     });
   }
+  // AN ANSWER NOBODY WROTE IS NOT A FIXTURE. The default below answers `{success:true,data:null}` for every path
+  // without a handler, which means a request the harness never modelled looks exactly like one that succeeded -
+  // and a fixture that can only succeed makes every refusal state unreachable by construction. Every unhandled
+  // path is recorded here so the pack can name what it answered blind.
+  if (!fixtures[path]) {
+    (window as unknown as { __unhandled: unknown[] }).__unhandled ??= [];
+    (window as unknown as { __unhandled: unknown[] }).__unhandled.push(path);
+  }
   const entry = (fixtures[path] ?? { success: true, data: null }) as Record<string, unknown>;
   const status = typeof entry.__status === 'number' ? entry.__status : 200;
   let body = entry;

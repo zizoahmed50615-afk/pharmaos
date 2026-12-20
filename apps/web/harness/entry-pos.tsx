@@ -162,6 +162,11 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       },
     };
   }
+  // THE POS STUB'S OWN DEFAULT, RECORDED THE SAME WAY. Every branch above is a request somebody modelled; a
+  // path that reaches this line is one nobody did, and it answered `{success:true,data:null}` - which is how a
+  // sale at a discount the server would refuse came back 200 for three runs.
+  (window as unknown as { __unhandled: unknown[] }).__unhandled ??= [];
+  (window as unknown as { __unhandled: unknown[] }).__unhandled.push(path);
   return new Response(JSON.stringify(body), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },

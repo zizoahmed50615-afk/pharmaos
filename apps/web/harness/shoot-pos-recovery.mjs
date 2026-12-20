@@ -216,11 +216,11 @@ for (const name of selected.length ? selected : Object.keys(keys)) {
 if (previous) {
   const carried = (previous.frames ?? []).filter((frame) => !keepStates.has(frame.state));
   manifest.frames = [...carried, ...manifest.frames];
-  if (!manifest.commit) {
-    const withCommit = manifest.frames.find((frame) => frame.sourceCommit);
-    manifest.commit = withCommit?.sourceCommit ?? previous.commit ?? null;
-  }
 }
+// THE COMMIT IS READ FROM THE FRAMES THEMSELVES, on every run. A first chunk has no previous manifest to
+// inherit it from, and a manifest whose commit is null while its sidecars each name one is the exact defect
+// the README generator prints as "Commit (none)".
+manifest.commit ??= manifest.frames.find((frame) => frame.sourceCommit)?.sourceCommit ?? null;
 writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
 // A retained frame with a rejected pack is still evidence of its state, not a green run.

@@ -157,6 +157,39 @@ if (process.argv.includes('--self-test')) {
 // fails the run.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules'];
 const declaredManual = {
+  'tools/design-rules/check-error-chrome.mjs':
+    'node tools/design-rules/check-error-chrome.mjs [--self-test] [--inventory] - NOT IN THE RUNNER YET, and the wiring is the ' +
+    'release queue\'s. The rule is the harness README\'s: a screen that returns an error branch still renders its own h1. It ' +
+    'flags a return that replaces the PAGE with an error element and carries no heading; an error branch inside the page\'s ' +
+    'JSX is not a subject, because the heading is already outside it. Population: the 34 page files under ' +
+    'apps/web/src/app/(app)/**, of which 10 replace their whole render with a bare NoBranchState - alerts:83, cashier:130, ' +
+    'inventory:132, notifications:141, pos:1842, purchases:205, receivables:68, reports:265, shortages:154, stocktake:88 - ' +
+    'and it exits 1 on them. It reads source, not pixels: it cannot prove the heading is visible, that it says the page\'s ' +
+    'title, or that the branch is reachable. That half needs the harness states and is a separate instrument. ' +
+    '`--self-test` proves four cases in both directions.',
+  'tools/design-rules/check-compliance-adapters.mjs':
+    'node tools/design-rules/check-compliance-adapters.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue\'s: ' +
+    'GATES and the check:all step list are the queue\'s alone. It fails when a class declared as a compliance adapter answers ' +
+    'a constant from every method, because the annotation then certifies a stub as the production adapter and nothing calls ' +
+    'it. Green on fe0af095: "no undeclared stub adapter", 10 compliance modules, 20 classes. It needs no bundle and no ' +
+    'database, so its home is the runner rather than this list.',
+  'tools/design-rules/check-numeric-isolation.mjs':
+    'node tools/design-rules/check-numeric-isolation.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue\'s. It ' +
+    'fails when a multi-part number sits in right-to-left text with no direction of its own, which is how `0 / 64` rendered ' +
+    'as `64 / 0` on the recovery page. Green on fe0af095: every multi-part number isolated, 678 files scanned. Source only, ' +
+    'so its home is the runner rather than this list.',
+  'tools/design-rules/check-null-on-error.mjs':
+    'node tools/design-rules/check-null-on-error.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue\'s. It fails ' +
+    'when a component returns null because its query ERRORED, because a surface that disappears when its answer is unknown ' +
+    'is indistinguishable from one that was never meant to be there. RED on fe0af095 and not baselined: 2 undeclared ' +
+    'null-on-error returns in 195 component files, with 2 lines declared - one of them marked DEFECT in its own declaration ' +
+    '(apps/web/src/components/ereceipt-setup-notice.tsx:89). Declaring the check here records that it exists; it does not ' +
+    'excuse the two returns.',
+  'tools/design-rules/check-ratchet-hygiene.mjs':
+    'node tools/design-rules/check-ratchet-hygiene.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue\'s. It ' +
+    'fails when a ratchet entry names something that no longer exists, which is an allowance nobody can spend down. RED on ' +
+    'fe0af095: the ratchets manifest has drifted from the tree - 18 ratchet files, 5 with a zero-hit check - and the repair ' +
+    'is to run generate-ratchets-manifest.mjs --write in the same commit as the ratchet change.',
   'tools/design-rules/check-hidden-overlay.mjs':
     'node tools/design-rules/check-hidden-overlay.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
     'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. It walks every `.tsx` for ' +

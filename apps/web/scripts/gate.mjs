@@ -78,7 +78,10 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * 97 gates in this array, 16 of them named by a workflow step, 81 named by no workflow at all; and 3 more a workflow runs that this array does not describe (lint, test, typecheck).
  *
  *   - wired from this array: check:api-types, check:colour, check:contrast, check:design, check:direction, check:fields, check:format, check:i18n, check:icons, check:labels, check:leading, check:money, check:numeral-system, check:states, check:tables, check:tokens.
- *   - NOT MEASURED: no register-measurement.json. Run `node scripts/register-header.mjs --measure` on the tree you want described.
+ *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
+ *   - green: check:fields, check:i18n, check:states, check:tables, check:tokens.
+ *   - abstained (exit 78, its designed answer when there is no bundle): check:api-types, check:icons, check:labels.
+ *   - NOT MEASURED, left out by --skip and counted as neither red nor green: test, typecheck.
  * register-header:end
  *
  * A gate in this array is a command, not an enforcement. Read those numbers before treating a green run as

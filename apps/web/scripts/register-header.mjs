@@ -68,7 +68,12 @@ export function wiredGates(dir = WORKFLOWS) {
   return wired;
 }
 
-function measure() {
+function measure(argv = []) {
+  // A GATE A RUN DELIBERATELY LEFT OUT IS RECORDED AS SKIPPED, NOT OMITTED. The full suite outlives a single
+  // command window on a slow box, and a measurement that never finishes produces no header at all; naming the
+  // two gates it left out keeps the header's numbers measured while saying exactly what they exclude.
+  const skipAt = argv.indexOf('--skip');
+  const skipped = skipAt === -1 ? new Set() : new Set((argv[skipAt + 1] ?? '').split(',').map((g) => g.trim()).filter(Boolean));
   const sha = execSync('git rev-parse --short HEAD', { cwd: WEB, encoding: 'utf8' }).trim();
   const wired = [...wiredGates()].sort();
   // A MEASUREMENT THAT CANNOT FINISH IS NOT A MEASUREMENT. This runs the full test suite, so on a slow box it
@@ -88,6 +93,11 @@ function measure() {
     writeFileSync(PARTIAL, JSON.stringify({ measured_at_commit: sha, results }, null, 2) + '\n', 'utf8');
   for (const gate of wired) {
     if (results[gate]) continue;
+    if (skipped.has(gate)) {
+      results[gate] = { status: 'skipped', reason: 'left out by --skip; the suite outlives one command window on this box' };
+      save();
+      continue;
+    }
     if (!scripts[gate] && !['lint', 'typecheck', 'test'].includes(gate)) {
       results[gate] = { status: 'not-a-script' };
       continue;
@@ -138,7 +148,11 @@ function headerLines() {
   const unmeasured = Object.entries(measurement.results).filter(([, r]) => r.status === 'not-a-script').map(([g]) => g).sort();
   lines.push(`  - measured on ${measurement.measured_at_commit}: ${red.length} of ${Object.keys(measurement.results).length} wired gates RED${red.length ? ` - ${red.join(', ')}` : ''}.`);
   if (green.length) lines.push(`  - green: ${green.join(', ')}.`);
+  const skipped = Object.entries(measurement.results).filter(([, r]) => r.status === 'skipped').map(([g]) => g).sort();
+  const absent = [...wired].filter((g) => !(g in measurement.results)).sort();
   if (abstained.length) lines.push(`  - abstained (exit 78, its designed answer when there is no bundle): ${abstained.join(', ')}.`);
+  if (skipped.length) lines.push(`  - NOT MEASURED, left out by --skip and counted as neither red nor green: ${skipped.join(', ')}.`);
+  if (absent.length) lines.push(`  - NOT IN THIS MEASUREMENT AT ALL: ${absent.join(', ')}.`);
   if (unmeasured.length) lines.push(`  - not measurable here: ${unmeasured.join(', ')}.`);
   return lines;
 }
@@ -153,7 +167,7 @@ function render(source, lines) {
 
 const mode = process.argv[2];
 if (mode === '--measure') {
-  measure();
+  measure(process.argv.slice(2));
 } else if (mode === '--check') {
   const source = readFileSync(RUNNER, 'utf8');
   const expected = render(source, headerLines());

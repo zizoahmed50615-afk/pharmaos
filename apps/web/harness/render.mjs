@@ -1671,7 +1671,13 @@ async function captureViaCdp(size, url, png, label) {
     // at. An exception that matches no control is reported as unmatched: a declaration with nothing to apply
     // to is the same defect as a population sentence nobody prints.
     const stateExceptions = Array.isArray(STATE_DEF?.exceptions) ? STATE_DEF.exceptions : [];
-    const packExpression = `window.__harnessExceptions = ${JSON.stringify(stateExceptions)};\n${PACK_EXPR}`;
+    // THE SIDECAR CONTRACT'S THREE MISSING FIELDS COME FROM HERE, NOT FROM THE PAGE. `tree` is the
+    // source tree this bundle was compiled from and the arm's `name` is the width's own label; neither is
+    // visible in the DOM, and a sidecar without them is a finding under pack-schema.mjs rather than a zero.
+    const packExpression =
+      `window.__harnessExceptions = ${JSON.stringify(stateExceptions)};\n` +
+      `window.__harnessTree = ${JSON.stringify(SOURCE_TREE)};\n` +
+      `window.__harnessArm = ${JSON.stringify(name)};\n${PACK_EXPR}`;
     const dumped = await tSend('Runtime.evaluate', { expression: packExpression, returnByValue: true });
 
     // HARNESS_TABWALK=N walks the real tab order: N Tab key events through CDP's

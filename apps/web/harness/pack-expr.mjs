@@ -274,6 +274,10 @@ export const PACK_EXPR = `(() => {
     //   targets     - per control: its label, its painted rect, whether its centre was in the viewport, whether
     //                 elementFromPoint at that centre landed on it, and its height. The same hit test
     //                 check:target-size runs, written where the frame lives.
+    // THE THREE FIELDS pack-schema.mjs REQUIRES AND THE PAGE DOES NOT KNOW: the source tree the bundle came
+    // from, the arm's own label, and the theme the capture ran under. Injected by render.mjs.
+    tree: window.__harnessTree ?? null,
+    theme: document.documentElement.getAttribute('data-theme') ?? null,
     pointerRule: (() => {
       if (matchMedia('(pointer: coarse)').matches) return 'coarse';
       if (matchMedia('(pointer: fine)').matches) return 'fine';
@@ -308,7 +312,14 @@ export const PACK_EXPR = `(() => {
     })(),
     url: location.href,
     capturedAt: new Date().toISOString(),
-    viewport: { width: window.innerWidth, height: window.innerHeight },
+    // THE ARM'S NAME, BECAUSE TWO FRAMES OF THE SAME STATE AT TWO WIDTHS ARE ONLY DISTINGUISHABLE BY IT.
+    // pack-schema.mjs requires `name`, `width` and `height`; a reader that rebuilds a path from state and
+    // arm finds nothing if the arm is not in the record.
+    viewport: {
+      name: window.__harnessArm ?? null,
+      width: window.innerWidth,
+      height: window.innerHeight,
+    },
     document: {
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,

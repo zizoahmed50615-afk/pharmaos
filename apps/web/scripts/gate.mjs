@@ -270,6 +270,11 @@ const GATES = [
   // stock table, merged, put in check:all - and in no GATES list, so nothing had ever run it and the
   // manifest could not see it either. Measured before wiring on 313db659: 33 hidden cells and 17 hidden
   // headers in 95 modules, every one with a phone copy in its row, exit 0.
+  // A COMMENT IN A JSX CHILDREN POSITION IS PAINTED TEXT. Four `//` lines in query-state.tsx rendered as body
+  // text on every failed list, pushed the retry control to 875 in an 844 viewport on the reports error state,
+  // and looked like a screen defect in a file nobody had touched. Measured before wiring: 0 findings in 222
+  // files here, and 1 finding (4 painted lines) at f0969cc with --root.
+  'check:jsx-comment-text',
   'check:hidden-facts',
   'check:fixture-money',
   'check:contrast-rendered',

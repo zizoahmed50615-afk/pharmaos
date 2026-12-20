@@ -113,7 +113,7 @@ describe('Popover', () => {
     const buttons = container.querySelectorAll('button');
     expect(buttons).toHaveLength(1);
     expect(container.querySelector('button button')).toBeNull();
-    const trigger = buttons[0];
+    const trigger = buttons[0]!;
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
     expect(trigger.textContent).toContain('المبيعات المعلّقة');

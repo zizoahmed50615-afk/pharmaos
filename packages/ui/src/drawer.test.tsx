@@ -279,8 +279,8 @@ describe('Drawer', () => {
     const focusables = Array.from(
       panel.querySelectorAll<HTMLElement>('a[href], button'),
     ) as HTMLElement[];
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
+    const first = focusables[0]!;
+    const last = focusables[focusables.length - 1]!;
     last.focus();
     fireEvent.keyDown(document, { key: 'Tab' });
     expect(document.activeElement).toBe(first);

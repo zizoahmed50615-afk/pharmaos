@@ -194,7 +194,13 @@ export function Popover({
   // strictly better than portalling: a portal would have made this silent again the moment someone
   // wrapped a card in an animation.
   React.useEffect(() => {
-    if (!open || process.env.NODE_ENV === 'production') return;
+    // `process` is not typed here: this package is consumed by both the Next.js app and the Vite
+    // build, and @types/node is not a dependency of either surface it compiles under. Reading it
+    // off globalThis keeps the production check without claiming a Node type this package does not
+    // have, and the optional chain is what makes it safe in a browser where `process` is absent.
+    const nodeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } })
+      .process?.env?.NODE_ENV;
+    if (!open || nodeEnv === 'production') return;
     let node: HTMLElement | null = triggerRef.current;
     while (node && node !== document.documentElement) {
       const style = getComputedStyle(node);

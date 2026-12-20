@@ -92,8 +92,10 @@ describe('DataTable', () => {
       <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} />,
     );
     const cells = Array.from(container.querySelectorAll('tbody tr:first-child td'));
-    const price = cells[1];
-    const name = cells[0];
+    // `noUncheckedIndexedAccess` is on: an index read is `T | undefined`, so the cell the test is
+    // about is asserted once here rather than at every use below.
+    const price = cells[1]!;
+    const name = cells[0]!;
     expect(price.className).toContain('tabular-nums');
     expect(name.className).not.toContain('tabular-nums');
   });
@@ -120,11 +122,11 @@ describe('DataTable', () => {
       />,
     );
     const first = container.querySelector('tbody tr') as HTMLElement;
-    expect(first.getAttribute('tabindex')).toBe('0');
-    expect(first.getAttribute('role')).toBe('button');
-    expect(first.getAttribute('aria-label')).toBe(`افتح ${rows[0].name}`);
-    fireEvent.keyDown(first, { key: 'Enter' });
-    fireEvent.keyDown(first, { key: ' ' });
+    expect(first!.getAttribute('tabindex')).toBe('0');
+    expect(first!.getAttribute('role')).toBe('button');
+    expect(first!.getAttribute('aria-label')).toBe(`افتح ${rows[0]!.name}`);
+    fireEvent.keyDown(first!, { key: 'Enter' });
+    fireEvent.keyDown(first!, { key: ' ' });
     fireEvent.click(first);
     expect(activated).toEqual(['a', 'a', 'a']);
   });

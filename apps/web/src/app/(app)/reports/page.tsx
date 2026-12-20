@@ -262,7 +262,15 @@ export default function ReportsPage() {
     );
   }
   if (branches.length === 0) {
-    return <NoBranchState className="my-8" />;
+    // THE SCREEN KEEPS ITS NAME WHEN IT HAS NO BRANCH. Returning the state on its own left a centred
+    // box with no title, and the shell's tab was the only thing naming the page; the heading stays in
+    // the frame, the shape the prescriptions page uses on its failed-read path.
+    return (
+      <div className="mx-auto max-w-6xl space-y-6">
+        <h1 className="text-2xl font-bold text-ink">{t('reports.title')}</h1>
+        <NoBranchState className="my-8" />
+      </div>
+    );
   }
 
   // No report tier at all → actionable unauthorized state (not a blank body).

@@ -2024,6 +2024,18 @@ async function captureViaCdp(size, url, png, label) {
           },
         ],
       },
+      // The purchases screen is a page header plus two tabs, and its branch state renders inside the
+      // tab body - so the heading was never lost there. The frame still has to be shootable, and the
+      // word the menu uses for the module and the word the page uses for itself are the same word.
+      purchases: {
+        text: [
+          {
+            text: 'المشتريات',
+            reason:
+              'the top menu names the purchases module and the page heading names the page; a screen that did not say which screen it is would be the defect',
+          },
+        ],
+      },
       pos: {
         text: [
           {

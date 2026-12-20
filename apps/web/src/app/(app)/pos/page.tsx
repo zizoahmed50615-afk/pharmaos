@@ -1851,7 +1851,15 @@ export default function PosPage() {
     );
   }
   if (branches.length === 0) {
-    return <NoBranchState className="my-8" />;
+    // THE SCREEN KEEPS ITS NAME WHEN IT HAS NO BRANCH. Returning the state on its own left a centred
+    // box with no title, and the shell's tab was the only thing naming the page; the heading stays in
+    // the frame, the shape the prescriptions page uses on its failed-read path.
+    return (
+      <div className="mx-auto flex max-w-content flex-col gap-4">
+        <PageHeader title={t('pos.title')} />
+        <NoBranchState className="my-8" />
+      </div>
+    );
   }
 
   // The menu is one object drawn in two places: the button row above the cart at sm and up,

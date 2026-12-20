@@ -15,7 +15,9 @@ import { createRoot } from 'react-dom/client';
 // looked exactly like a page with no reason at all. This runs in the bundle, before React mounts, so
 // there is no question about which realm or which document it belongs to.
 (() => {
-  const w = window as unknown as { __consoleLog?: Array<{ level: string; at: number; text: string }> };
+  const w = window as unknown as {
+    __consoleLog?: Array<{ level: string; at: number; text: string }>;
+  };
   w.__consoleLog = [];
   const fmt = (a: unknown) => {
     if (typeof a === 'string') return a;
@@ -33,7 +35,11 @@ import { createRoot } from 'react-dom/client';
     const original = console[level].bind(console);
     console[level] = (...args: unknown[]) => {
       try {
-        w.__consoleLog?.push({ level, at: Date.now(), text: args.map(fmt).join(' ').slice(0, 400) });
+        w.__consoleLog?.push({
+          level,
+          at: Date.now(),
+          text: args.map(fmt).join(' ').slice(0, 400),
+        });
       } catch {
         /* the log is evidence, never a reason to break the screen it is recording */
       }
@@ -78,6 +84,7 @@ import NotificationsPage from '@/app/(app)/notifications/page';
 import CustomersPage from '@/app/(app)/customers/page';
 import PurchasesPage from '@/app/(app)/purchases/page';
 import ShortagesPage from '@/app/(app)/shortages/page';
+import StocktakePage from '@/app/(app)/stocktake/page';
 import AuditLogPage from '@/app/(app)/audit/page';
 import LoginPage from '@/app/login/page';
 import { usePathname } from 'next/navigation';
@@ -162,7 +169,9 @@ window.addEventListener('error', (e) => {
 });
 window.addEventListener('unhandledrejection', (e) => {
   (window as unknown as { __thrown: string[] }).__thrown ??= [];
-  (window as unknown as { __thrown: string[] }).__thrown.push(String((e as PromiseRejectionEvent).reason));
+  (window as unknown as { __thrown: string[] }).__thrown.push(
+    String((e as PromiseRejectionEvent).reason),
+  );
 });
 
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -213,8 +222,20 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       return jsonBody({
         success: true,
         data: [
-          { id: 'b1', name: 'صيدلية النور', country_code: 'EG', currency_code: 'EGP', is_active: true },
-          { id: 'b2', name: 'فرع وسط البلد', country_code: 'EG', currency_code: 'EGP', is_active: true },
+          {
+            id: 'b1',
+            name: 'صيدلية النور',
+            country_code: 'EG',
+            currency_code: 'EGP',
+            is_active: true,
+          },
+          {
+            id: 'b2',
+            name: 'فرع وسط البلد',
+            country_code: 'EG',
+            currency_code: 'EGP',
+            is_active: true,
+          },
         ],
       });
     }
@@ -223,7 +244,12 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const base = (fixtures['/api/v1/pos/search'] as { data: Record<string, unknown>[] }).data;
       const rows =
         askedBranch === 'b2'
-          ? base.map((row) => ({ ...row, available_quantity: '3', cached_quantity: '3', shelf_location: 'C9' }))
+          ? base.map((row) => ({
+              ...row,
+              available_quantity: '3',
+              cached_quantity: '3',
+              shelf_location: 'C9',
+            }))
           : base;
       // WHAT THE LIST WAS TOLD, KEPT WHERE A STATE CAN READ IT. A row that draws the no-location chip
       // while the answer carried a shelf is either the product dropping it or the fixture never sending
@@ -490,7 +516,11 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // is only reachable with an empty answer and the shared plant no longer expresses one: its value is
   // now written into `&fail=` as well as `&plant=`, and a path there is a 500. An empty list is an answer,
   // not a failure, and the failure branch already has a state of its own.
-  if (path === '/api/v1/users' && params.get('page') === 'roles' && params.get('query') === 'no-people') {
+  if (
+    path === '/api/v1/users' &&
+    params.get('page') === 'roles' &&
+    params.get('query') === 'no-people'
+  ) {
     return new Response(JSON.stringify({ success: true, data: [] }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
@@ -630,7 +660,11 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       { status: 422, headers: { 'Content-Type': 'application/json' } },
     );
   }
-  if (path === '/api/v1/roles' && init?.method === 'POST' && params.get('query') === 'create-fails') {
+  if (
+    path === '/api/v1/roles' &&
+    init?.method === 'POST' &&
+    params.get('query') === 'create-fails'
+  ) {
     return new Response(
       JSON.stringify({
         success: false,
@@ -659,11 +693,15 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (
     VARIANT === 'pending-write' &&
     (init?.method ?? 'GET').toUpperCase() === 'POST' &&
-    (path === '/api/v1/notifications/read-all' || /^\/api\/v1\/notifications\/[^/]+\/read$/.test(path))
+    (path === '/api/v1/notifications/read-all' ||
+      /^\/api\/v1\/notifications\/[^/]+\/read$/.test(path))
   ) {
     const b = document.body;
     b.setAttribute('data-notif-write-start', String(Date.now()));
-    b.setAttribute('data-notif-write-posts', String(Number(b.getAttribute('data-notif-write-posts') || '0') + 1));
+    b.setAttribute(
+      'data-notif-write-posts',
+      String(Number(b.getAttribute('data-notif-write-posts') || '0') + 1),
+    );
     await new Promise((resolve) => setTimeout(resolve, 6000));
     b.setAttribute('data-notif-write-end', String(Date.now()));
     return new Response(
@@ -700,10 +738,10 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const asked = new URL(url, 'http://harness.local/').searchParams.get('branch_id');
     const twoBranches = VARIANT === 'branches-many';
     const unread = twoBranches ? (asked ? 3 : 5) : 3;
-    return new Response(
-      JSON.stringify({ success: true, data: { branch_id: asked, unread } }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } },
-    );
+    return new Response(JSON.stringify({ success: true, data: { branch_id: asked, unread } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
   // ?notifications=truncated answers the same rows with a total of 240: the API caps a
   // page at 100, so a centre with more history than a page is the ordinary state of a
@@ -1009,10 +1047,24 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       success: true,
       data: {
         ...data,
-        database: { ...(data.database as Record<string, unknown>), status: 'unavailable', reason: 'database_ahead_of_code' },
+        database: {
+          ...(data.database as Record<string, unknown>),
+          status: 'unavailable',
+          reason: 'database_ahead_of_code',
+        },
         services: {
-          eta: { mode: 'simulator', state: 'ready', fail_closed_active: false, detail: 'Real ETA credentials are configured.' },
-          eda: { mode: 'simulator', state: 'ready', fail_closed_active: false, detail: 'The EDA reporting channel is configured.' },
+          eta: {
+            mode: 'simulator',
+            state: 'ready',
+            fail_closed_active: false,
+            detail: 'Real ETA credentials are configured.',
+          },
+          eda: {
+            mode: 'simulator',
+            state: 'ready',
+            fail_closed_active: false,
+            detail: 'The EDA reporting channel is configured.',
+          },
         },
         external_operations: {
           ...external,
@@ -1045,13 +1097,24 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         { status: 500, headers: { 'Content-Type': 'application/json' } },
       );
     }
-    if ((mode as string) !== 'oversell-many' && (mode as string) !== 'oversell-nomoney-many' && (mode as string) !== 'oversell-all' && (mode as string) !== 'oversell-rounding' && mode !== 'oversell-loading' && mode !== 'oversell-error') {
+    if (
+      (mode as string) !== 'oversell-many' &&
+      (mode as string) !== 'oversell-nomoney-many' &&
+      (mode as string) !== 'oversell-all' &&
+      (mode as string) !== 'oversell-rounding' &&
+      mode !== 'oversell-loading' &&
+      mode !== 'oversell-error'
+    ) {
       return new Response(JSON.stringify(oversellPayload(mode !== 'oversell-nomoney')), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
     }
-    if ((mode as string) === 'oversell-many' || (mode as string) === 'oversell-nomoney-many' || (mode as string) === 'oversell-all') {
+    if (
+      (mode as string) === 'oversell-many' ||
+      (mode as string) === 'oversell-nomoney-many' ||
+      (mode as string) === 'oversell-all'
+    ) {
       // 26 rows so the pager is reviewed at its own boundary: page one holds 25 and the
       // second page holds the rest. A fixture that answered the whole set to one page would
       // photograph a screen that cannot exist.
@@ -1141,7 +1204,9 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         );
       }
       const many = Array.from({ length: 26 }, (_, i) => {
-        const base = BASELINE_FIXTURE ? OVERSELL_ROWS.filter((r) => r.variance_id !== 'ov4') : OVERSELL_ROWS;
+        const base = BASELINE_FIXTURE
+          ? OVERSELL_ROWS.filter((r) => r.variance_id !== 'ov4')
+          : OVERSELL_ROWS;
         const template = base[i % base.length]!;
         const shortfall = (i % 7) + 1;
         const returned = i % 3 === 0 ? 1 : 0;
@@ -1182,9 +1247,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
             returned_quantity: many
               .reduce((n, r) => n + Number(r.shortfall_returned), 0)
               .toFixed(3),
-            outstanding_quantity: many
-              .reduce((n, r) => n + Number(r.outstanding), 0)
-              .toFixed(3),
+            outstanding_quantity: many.reduce((n, r) => n + Number(r.outstanding), 0).toFixed(3),
             // THE TOTALS ARE THE SUM OF THE CELLS ABOVE THEM. These two were typed in - 3000.00 and
             // 2800.00 - against rows whose own values came from a different template, so the summary
             // was a number nobody could reproduce from the screen. A total that cannot be re-added is
@@ -1192,9 +1255,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
             ...(nomoney
               ? {}
               : {
-                  value: many
-                    .reduce((n, r) => n + Number(r.shortfall_value), 0)
-                    .toFixed(2),
+                  value: many.reduce((n, r) => n + Number(r.shortfall_value), 0).toFixed(2),
                   outstanding_value: many
                     .reduce((n, r) => n + Number(r.outstanding_value), 0)
                     .toFixed(2),
@@ -1311,7 +1372,11 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           collections_cash: zero,
           collections_card: zero,
           total_refunds: '84.50',
-          net_total_sales: (Number(sumMoney('cash_total')) + Number(sumMoney('card_total')) - 84.5).toFixed(2),
+          net_total_sales: (
+            Number(sumMoney('cash_total')) +
+            Number(sumMoney('card_total')) -
+            84.5
+          ).toFixed(2),
           expenses_cash: { count: 1, total: '150.00' },
           expenses_card: zero,
           expenses_bank_transfer: zero,
@@ -1368,7 +1433,9 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       let total = items.length;
       if (state === 'many') {
         items = Array.from({ length: 100 }, (_, i) => ({
-          ...(kind === 'market' ? marketRows[i % marketRows.length]! : pharmacyRows[i % pharmacyRows.length]!),
+          ...(kind === 'market'
+            ? marketRows[i % marketRows.length]!
+            : pharmacyRows[i % pharmacyRows.length]!),
           id: `many-${i}`,
           name_text: `${pharmacyRows[i % pharmacyRows.length]!.name_text} ${i + 1}`,
         }));
@@ -1389,18 +1456,23 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (params.get('page') === 'catalog') {
     const method = (init?.method ?? 'GET').toUpperCase();
     const store = window as unknown as { __catalogPatched?: Map<string, string> };
-    const patched: Map<string, string> = store.__catalogPatched ?? (store.__catalogPatched = new Map());
+    const patched: Map<string, string> =
+      store.__catalogPatched ?? (store.__catalogPatched = new Map());
     const medPatch = /^\/api\/v1\/medications\/([^/]+)$/.exec(path);
     const pricePost = /^\/api\/v1\/catalog\/packaging\/([^/]+)\/prices$/.exec(path);
     if (method === 'PATCH' && medPatch) {
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, string>;
       if (params.get('open') === 'grid-edit-refused') {
         return json(
-          { success: false, error: { code: 'E-CAT-002', message: 'الاسم العربي مستخدم لصنف آخر.' } },
+          {
+            success: false,
+            error: { code: 'E-CAT-002', message: 'الاسم العربي مستخدم لصنف آخر.' },
+          },
           422,
         );
       }
-      for (const [field, value] of Object.entries(body)) patched.set(`${medPatch[1]}:${field}`, value);
+      for (const [field, value] of Object.entries(body))
+        patched.set(`${medPatch[1]}:${field}`, value);
       return json({ success: true, data: { id: medPatch[1] } });
     }
     if (method === 'POST' && pricePost) {
@@ -1436,36 +1508,343 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         );
       }
       patched.set(`pkg:${pricePost[1]}:selling_price`, String(body.selling_price ?? ''));
-      return json({ success: true, data: { id: 'v1', version_no: 2, selling_price: body.selling_price } });
+      return json({
+        success: true,
+        data: { id: 'v1', version_no: 2, selling_price: body.selling_price },
+      });
     }
     if (method === 'PATCH' && path === '/api/v1/inventory/settings') {
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, string | null>;
-      patched.set(`${String(body.medication_id)}:shelf_location`, String(body.shelf_location ?? ''));
+      patched.set(
+        `${String(body.medication_id)}:shelf_location`,
+        String(body.shelf_location ?? ''),
+      );
       return json({ success: true, data: { ok: true } });
     }
     if (path === '/api/v1/medications' && method === 'GET') {
       const state = params.get('query') ?? '';
       const rows = [
-        { id: 'm1', trade_name: 'Amoxicillin 500 mg 20 caps', trade_name_ar: 'أموكسيسيلين 500 مجم', scientific_name: 'Amoxicillin', manufacturer: 'مصر للمستحضرات الطبية', primary_barcode: '6221034100112', on_hand: '12', selling_price: '35.00', selling_packaging_id: 'pk1', shelf_location: 'A3', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
-        { id: 'm2', trade_name: 'Augmentin 1 g 14 tabs', trade_name_ar: 'أوجمنتين 1 جم', scientific_name: 'Amoxicillin + Clavulanic acid', manufacturer: 'جلاكسو سميث كلاين', primary_barcode: '6221034100228', on_hand: '5', selling_price: '98.50', selling_packaging_id: 'pk2', shelf_location: 'B7', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
-        { id: 'm4', trade_name: 'Ventolin inhaler 100 mcg', trade_name_ar: 'فنتولين بخاخ 100 ميكروجرام للاستنشاق عن طريق الفم مع غطاء واقٍ للاستخدام اليومي', scientific_name: 'Salbutamol', manufacturer: 'جلاكسو سميث كلاين', primary_barcode: '6221034100441', on_hand: '9', selling_price: '184.00', selling_packaging_id: 'pk4', shelf_location: 'C12', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
-        { id: 'm3', trade_name: 'Paracetamol 500 mg 20 tabs', trade_name_ar: 'باراسيتامول 500 مجم', scientific_name: 'Paracetamol', manufacturer: 'الإسكندرية للصناعات الدوائية', primary_barcode: '6221034100334', on_hand: '0', selling_price: '12.75', selling_packaging_id: 'pk3', shelf_location: 'A1', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
-        { id: 'm5', trade_name: 'Congestal 20 caps', trade_name_ar: 'كونجستال', scientific_name: 'Paracetamol + Pseudoephedrine', manufacturer: 'سيجما للصناعات الدوائية', primary_barcode: '6221034100556', on_hand: '7', selling_price: '24.00', selling_packaging_id: 'pk5', shelf_location: 'A2', provenance: 'manual', requires_prescription: false, controlled_substance: false, is_active: true },
-        { id: 'm6', trade_name: 'Tramal 50 mg 20 caps', trade_name_ar: 'ترامادول 50 مجم', scientific_name: 'Tramadol', manufacturer: 'أكتوبر فارما', primary_barcode: '6221034100663', on_hand: '3', selling_price: '45.50', selling_packaging_id: 'pk6', shelf_location: 'D4', provenance: 'manual', requires_prescription: true, controlled_substance: true, is_active: true },
-        { id: 'm7', trade_name: 'Vidrop 5000 IU 30 caps', trade_name_ar: 'فيتامين د 5000 وحدة', scientific_name: 'Cholecalciferol', manufacturer: 'إيفا فارما', primary_barcode: '6221034100770', on_hand: '18', selling_price: '62.00', selling_packaging_id: 'pk7', shelf_location: 'E1', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
-        { id: 'm8', trade_name: 'Glucophage 850 mg 30 tabs', trade_name_ar: 'ميتفورمين 850 مجم', scientific_name: 'Metformin', manufacturer: 'مينا فارم للأدوية', primary_barcode: '6221034100887', on_hand: '26', selling_price: '18.25', selling_packaging_id: 'pk8', shelf_location: 'B2', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
-        { id: 'm9', trade_name: 'Lantus SoloStar 100 IU/mL', trade_name_ar: 'إنسولين لانتوس', scientific_name: 'Insulin glargine', manufacturer: 'سانوفي', primary_barcode: '6221034100994', on_hand: '2', selling_price: '185.00', selling_packaging_id: 'pk9', shelf_location: 'F3', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
-        { id: 'm10', trade_name: 'Zantac 150 mg 20 tabs', trade_name_ar: 'زنتاك 150 مجم', scientific_name: 'Ranitidine', manufacturer: 'جلاكسو سميث كلاين', primary_barcode: '6221034101100', on_hand: '0', selling_price: '30.00', selling_packaging_id: 'pk10', shelf_location: 'A4', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
-        { id: 'm11', trade_name: 'Ketofan 50 mg 20 tabs', trade_name_ar: 'كيتوفان 50 مجم', scientific_name: 'Ketoprofen', manufacturer: 'أمون للصناعات الدوائية', primary_barcode: '6221034101216', on_hand: '40', selling_price: '21.50', selling_packaging_id: 'pk11', shelf_location: 'C1', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
-        { id: 'm12', trade_name: 'Augmentin 642 mg 14 tabs', trade_name_ar: 'أوجمنتين 642 مجم', scientific_name: 'Amoxicillin + Clavulanic acid', manufacturer: 'جلاكسو سميث كلاين', primary_barcode: '6221034101322', on_hand: '14', selling_price: '87.00', selling_packaging_id: 'pk12', shelf_location: 'B8', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
-        { id: 'm13', trade_name: 'Panadol Extra 24 tabs', trade_name_ar: null, scientific_name: 'Paracetamol + Caffeine', manufacturer: 'جلاكسو سميث كلاين', primary_barcode: '6221034101439', on_hand: '9', selling_price: '33.00', selling_packaging_id: 'pk13', shelf_location: 'A5', provenance: 'manual', requires_prescription: false, controlled_substance: false, is_active: true },
-        { id: 'm14', trade_name: 'Revo 20 mg 10 tabs', trade_name_ar: 'ريفو 20 مجم', scientific_name: 'Tenoxicam', manufacturer: 'أكتوبر فارما', primary_barcode: '6221034101545', on_hand: '0', selling_price: '27.50', selling_packaging_id: 'pk14', shelf_location: 'D2', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
-        { id: 'm15', trade_name: 'Salbutamol syrup 120 mL', trade_name_ar: 'سالبوتامول شراب 120 مل', scientific_name: 'Salbutamol', manufacturer: 'الإسكندرية للصناعات الدوائية', primary_barcode: '6221034101651', on_hand: '11', selling_price: '19.75', selling_packaging_id: 'pk15', shelf_location: 'C2', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
-        { id: 'm16', trade_name: 'Omez 20 mg 14 caps', trade_name_ar: 'أوميبرازول 20 مجم', scientific_name: 'Omeprazole', manufacturer: 'إيفا فارما', primary_barcode: '6221034101768', on_hand: '6', selling_price: '41.00', selling_packaging_id: 'pk16', shelf_location: 'E2', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
-        { id: 'm17', trade_name: 'Sterile water for injection 10 mL', trade_name_ar: 'ماء معقم للحقن 10 مل', scientific_name: null, manufacturer: 'النصر للكيماويات', primary_barcode: '6221034101874', on_hand: '60', selling_price: null, selling_packaging_id: null, shelf_location: 'G1', provenance: 'manual', requires_prescription: false, controlled_substance: false, is_active: true },
-        { id: 'm18', trade_name: 'Voltaren Emulgel 100 g', trade_name_ar: 'فولتارين جل 100 جم', scientific_name: 'Diclofenac sodium', manufacturer: 'نوفارتس', primary_barcode: '6221034101980', on_hand: '22', selling_price: '52.25', selling_packaging_id: 'pk18', shelf_location: '', provenance: 'imported', requires_prescription: false, controlled_substance: false, is_active: true },
-        { id: 'm20', trade_name: 'Insulin glargine pen 3 mL', trade_name_ar: 'إنسولين لانتوس أقلام 3 مل', scientific_name: 'Insulin glargine', manufacturer: 'سانوفي', primary_barcode: '6221034102202', on_hand: '6', selling_price: '1250.00', selling_packaging_id: 'pk20', shelf_location: 'F4', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: true },
-        { id: 'm19', trade_name: 'Old Ampicillin 250 mg', trade_name_ar: 'أمبيسيلين 250 مجم (موقوف)', scientific_name: 'Ampicillin', manufacturer: 'مصر للمستحضرات الطبية', primary_barcode: '6221034102096', on_hand: '4', selling_price: '16.00', selling_packaging_id: 'pk19', shelf_location: 'H1', provenance: 'imported', requires_prescription: true, controlled_substance: false, is_active: false },
+        {
+          id: 'm1',
+          trade_name: 'Amoxicillin 500 mg 20 caps',
+          trade_name_ar: 'أموكسيسيلين 500 مجم',
+          scientific_name: 'Amoxicillin',
+          manufacturer: 'مصر للمستحضرات الطبية',
+          primary_barcode: '6221034100112',
+          on_hand: '12',
+          selling_price: '35.00',
+          selling_packaging_id: 'pk1',
+          shelf_location: 'A3',
+          provenance: 'imported',
+          requires_prescription: true,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm2',
+          trade_name: 'Augmentin 1 g 14 tabs',
+          trade_name_ar: 'أوجمنتين 1 جم',
+          scientific_name: 'Amoxicillin + Clavulanic acid',
+          manufacturer: 'جلاكسو سميث كلاين',
+          primary_barcode: '6221034100228',
+          on_hand: '5',
+          selling_price: '98.50',
+          selling_packaging_id: 'pk2',
+          shelf_location: 'B7',
+          provenance: 'imported',
+          requires_prescription: true,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm4',
+          trade_name: 'Ventolin inhaler 100 mcg',
+          trade_name_ar:
+            'فنتولين بخاخ 100 ميكروجرام للاستنشاق عن طريق الفم مع غطاء واقٍ للاستخدام اليومي',
+          scientific_name: 'Salbutamol',
+          manufacturer: 'جلاكسو سميث كلاين',
+          primary_barcode: '6221034100441',
+          on_hand: '9',
+          selling_price: '184.00',
+          selling_packaging_id: 'pk4',
+          shelf_location: 'C12',
+          provenance: 'imported',
+          requires_prescription: true,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm3',
+          trade_name: 'Paracetamol 500 mg 20 tabs',
+          trade_name_ar: 'باراسيتامول 500 مجم',
+          scientific_name: 'Paracetamol',
+          manufacturer: 'الإسكندرية للصناعات الدوائية',
+          primary_barcode: '6221034100334',
+          on_hand: '0',
+          selling_price: '12.75',
+          selling_packaging_id: 'pk3',
+          shelf_location: 'A1',
+          provenance: 'imported',
+          requires_prescription: false,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm5',
+          trade_name: 'Congestal 20 caps',
+          trade_name_ar: 'كونجستال',
+          scientific_name: 'Paracetamol + Pseudoephedrine',
+          manufacturer: 'سيجما للصناعات الدوائية',
+          primary_barcode: '6221034100556',
+          on_hand: '7',
+          selling_price: '24.00',
+          selling_packaging_id: 'pk5',
+          shelf_location: 'A2',
+          provenance: 'manual',
+          requires_prescription: false,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm6',
+          trade_name: 'Tramal 50 mg 20 caps',
+          trade_name_ar: 'ترامادول 50 مجم',
+          scientific_name: 'Tramadol',
+          manufacturer: 'أكتوبر فارما',
+          primary_barcode: '6221034100663',
+          on_hand: '3',
+          selling_price: '45.50',
+          selling_packaging_id: 'pk6',
+          shelf_location: 'D4',
+          provenance: 'manual',
+          requires_prescription: true,
+          controlled_substance: true,
+          is_active: true,
+        },
+        {
+          id: 'm7',
+          trade_name: 'Vidrop 5000 IU 30 caps',
+          trade_name_ar: 'فيتامين د 5000 وحدة',
+          scientific_name: 'Cholecalciferol',
+          manufacturer: 'إيفا فارما',
+          primary_barcode: '6221034100770',
+          on_hand: '18',
+          selling_price: '62.00',
+          selling_packaging_id: 'pk7',
+          shelf_location: 'E1',
+          provenance: 'imported',
+          requires_prescription: false,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm8',
+          trade_name: 'Glucophage 850 mg 30 tabs',
+          trade_name_ar: 'ميتفورمين 850 مجم',
+          scientific_name: 'Metformin',
+          manufacturer: 'مينا فارم للأدوية',
+          primary_barcode: '6221034100887',
+          on_hand: '26',
+          selling_price: '18.25',
+          selling_packaging_id: 'pk8',
+          shelf_location: 'B2',
+          provenance: 'imported',
+          requires_prescription: true,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm9',
+          trade_name: 'Lantus SoloStar 100 IU/mL',
+          trade_name_ar: 'إنسولين لانتوس',
+          scientific_name: 'Insulin glargine',
+          manufacturer: 'سانوفي',
+          primary_barcode: '6221034100994',
+          on_hand: '2',
+          selling_price: '185.00',
+          selling_packaging_id: 'pk9',
+          shelf_location: 'F3',
+          provenance: 'imported',
+          requires_prescription: true,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm10',
+          trade_name: 'Zantac 150 mg 20 tabs',
+          trade_name_ar: 'زنتاك 150 مجم',
+          scientific_name: 'Ranitidine',
+          manufacturer: 'جلاكسو سميث كلاين',
+          primary_barcode: '6221034101100',
+          on_hand: '0',
+          selling_price: '30.00',
+          selling_packaging_id: 'pk10',
+          shelf_location: 'A4',
+          provenance: 'imported',
+          requires_prescription: false,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm11',
+          trade_name: 'Ketofan 50 mg 20 tabs',
+          trade_name_ar: 'كيتوفان 50 مجم',
+          scientific_name: 'Ketoprofen',
+          manufacturer: 'أمون للصناعات الدوائية',
+          primary_barcode: '6221034101216',
+          on_hand: '40',
+          selling_price: '21.50',
+          selling_packaging_id: 'pk11',
+          shelf_location: 'C1',
+          provenance: 'imported',
+          requires_prescription: false,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm12',
+          trade_name: 'Augmentin 642 mg 14 tabs',
+          trade_name_ar: 'أوجمنتين 642 مجم',
+          scientific_name: 'Amoxicillin + Clavulanic acid',
+          manufacturer: 'جلاكسو سميث كلاين',
+          primary_barcode: '6221034101322',
+          on_hand: '14',
+          selling_price: '87.00',
+          selling_packaging_id: 'pk12',
+          shelf_location: 'B8',
+          provenance: 'imported',
+          requires_prescription: true,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm13',
+          trade_name: 'Panadol Extra 24 tabs',
+          trade_name_ar: null,
+          scientific_name: 'Paracetamol + Caffeine',
+          manufacturer: 'جلاكسو سميث كلاين',
+          primary_barcode: '6221034101439',
+          on_hand: '9',
+          selling_price: '33.00',
+          selling_packaging_id: 'pk13',
+          shelf_location: 'A5',
+          provenance: 'manual',
+          requires_prescription: false,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm14',
+          trade_name: 'Revo 20 mg 10 tabs',
+          trade_name_ar: 'ريفو 20 مجم',
+          scientific_name: 'Tenoxicam',
+          manufacturer: 'أكتوبر فارما',
+          primary_barcode: '6221034101545',
+          on_hand: '0',
+          selling_price: '27.50',
+          selling_packaging_id: 'pk14',
+          shelf_location: 'D2',
+          provenance: 'imported',
+          requires_prescription: false,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm15',
+          trade_name: 'Salbutamol syrup 120 mL',
+          trade_name_ar: 'سالبوتامول شراب 120 مل',
+          scientific_name: 'Salbutamol',
+          manufacturer: 'الإسكندرية للصناعات الدوائية',
+          primary_barcode: '6221034101651',
+          on_hand: '11',
+          selling_price: '19.75',
+          selling_packaging_id: 'pk15',
+          shelf_location: 'C2',
+          provenance: 'imported',
+          requires_prescription: true,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm16',
+          trade_name: 'Omez 20 mg 14 caps',
+          trade_name_ar: 'أوميبرازول 20 مجم',
+          scientific_name: 'Omeprazole',
+          manufacturer: 'إيفا فارما',
+          primary_barcode: '6221034101768',
+          on_hand: '6',
+          selling_price: '41.00',
+          selling_packaging_id: 'pk16',
+          shelf_location: 'E2',
+          provenance: 'imported',
+          requires_prescription: false,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm17',
+          trade_name: 'Sterile water for injection 10 mL',
+          trade_name_ar: 'ماء معقم للحقن 10 مل',
+          scientific_name: null,
+          manufacturer: 'النصر للكيماويات',
+          primary_barcode: '6221034101874',
+          on_hand: '60',
+          selling_price: null,
+          selling_packaging_id: null,
+          shelf_location: 'G1',
+          provenance: 'manual',
+          requires_prescription: false,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm18',
+          trade_name: 'Voltaren Emulgel 100 g',
+          trade_name_ar: 'فولتارين جل 100 جم',
+          scientific_name: 'Diclofenac sodium',
+          manufacturer: 'نوفارتس',
+          primary_barcode: '6221034101980',
+          on_hand: '22',
+          selling_price: '52.25',
+          selling_packaging_id: 'pk18',
+          shelf_location: '',
+          provenance: 'imported',
+          requires_prescription: false,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm20',
+          trade_name: 'Insulin glargine pen 3 mL',
+          trade_name_ar: 'إنسولين لانتوس أقلام 3 مل',
+          scientific_name: 'Insulin glargine',
+          manufacturer: 'سانوفي',
+          primary_barcode: '6221034102202',
+          on_hand: '6',
+          selling_price: '1250.00',
+          selling_packaging_id: 'pk20',
+          shelf_location: 'F4',
+          provenance: 'imported',
+          requires_prescription: true,
+          controlled_substance: false,
+          is_active: true,
+        },
+        {
+          id: 'm19',
+          trade_name: 'Old Ampicillin 250 mg',
+          trade_name_ar: 'أمبيسيلين 250 مجم (موقوف)',
+          scientific_name: 'Ampicillin',
+          manufacturer: 'مصر للمستحضرات الطبية',
+          primary_barcode: '6221034102096',
+          on_hand: '4',
+          selling_price: '16.00',
+          selling_packaging_id: 'pk19',
+          shelf_location: 'H1',
+          provenance: 'imported',
+          requires_prescription: true,
+          controlled_substance: false,
+          is_active: false,
+        },
       ].map((row) => {
         const arabic = patched.get(`${row.id}:trade_name_ar`);
         const maker = patched.get(`${row.id}:manufacturer`);
@@ -1544,19 +1923,20 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     params.get('open') === 'link-empty' &&
     /^\/api\/v1\/shortages\/[^/]+\/create-item$/.test(path)
   ) {
-    const rows = (fixtures['/api/v1/shortages?branch_id=b1&limit=100'] as { data?: unknown } | undefined)
-      ?.data as unknown[] | undefined;
+    const rows = (
+      fixtures['/api/v1/shortages?branch_id=b1&limit=100'] as { data?: unknown } | undefined
+    )?.data as unknown[] | undefined;
     const first = (Array.isArray(rows) ? rows[0] : {}) as Record<string, unknown>;
     return new Response(
       JSON.stringify({
-      success: true,
-      data: {
-        row: { ...first, medication_id: 'm11' },
-        created: true,
-        linked_existing: false,
-        medication_id: 'm11',
-        medication_name: String(first.name_text ?? ''),
-      },
+        success: true,
+        data: {
+          row: { ...first, medication_id: 'm11' },
+          created: true,
+          linked_existing: false,
+          medication_id: 'm11',
+          medication_name: String(first.name_text ?? ''),
+        },
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
@@ -1725,9 +2105,12 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const altMatch = /^\/api\/v1\/catalog\/medications\/([^/]+)\/alternatives$/.exec(path);
   if (altMatch && !fixtures[path]) {
     const id = altMatch[1];
-    const base = (fixtures['/api/v1/catalog/medications/m1/alternatives'] as { data?: unknown } | undefined)?.data;
+    const base = (
+      fixtures['/api/v1/catalog/medications/m1/alternatives'] as { data?: unknown } | undefined
+    )?.data;
     const shape = base && typeof base === 'object' ? (base as Record<string, unknown>) : null;
-    const items = shape && Array.isArray(shape.items) ? (shape.items as Record<string, unknown>[]) : [];
+    const items =
+      shape && Array.isArray(shape.items) ? (shape.items as Record<string, unknown>[]) : [];
     const data = {
       ...(shape ?? { basis: 'scientific_name' }),
       source: { ...((shape?.source as Record<string, unknown>) ?? {}), medication_id: id },
@@ -1799,10 +2182,10 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/api/v1/license/device' && ABOUT_VARIANT) {
     const deviceVariant = LICENCE_VARIANTS[ABOUT_VARIANT];
     if (deviceVariant) {
-      return new Response(
-        JSON.stringify({ success: true, data: { hwid: deviceVariant.hwid } }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+      return new Response(JSON.stringify({ success: true, data: { hwid: deviceVariant.hwid } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
   }
   if (path === '/api/v1/license/status' && ABOUT_VARIANT) {
@@ -1832,7 +2215,12 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/api/v1/pos/sale' && saleMethod === 'POST') {
     let body: { discount_percent?: string; discount_approval_token?: string } = {};
     try {
-      const raw = typeof init?.body === 'string' ? init.body : saleRequest ? await saleRequest.clone().text() : '{}';
+      const raw =
+        typeof init?.body === 'string'
+          ? init.body
+          : saleRequest
+            ? await saleRequest.clone().text()
+            : '{}';
       body = JSON.parse(raw);
     } catch {}
     const percent = Number(body.discount_percent ?? 0);
@@ -1914,7 +2302,8 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // and the shared fixture always answers an open session. Without this axis the screen that blocks a
   // cashier from selling - and the sentence that says why the open attempt was refused - has no frame.
   // It answers through the table rather than returning early, so ?fail= on the same path still wins.
-  const DRAWER_CLOSED = path === '/api/v1/cashier/sessions/current' && params.get('drawer') === 'closed';
+  const DRAWER_CLOSED =
+    path === '/api/v1/cashier/sessions/current' && params.get('drawer') === 'closed';
   // ?session=closed IS A DIFFERENT STATE FROM ?drawer=closed, AND THE TWO ARE NOT INTERCHANGEABLE.
   // `drawer=closed` means "this cashier has no open shift" and answers session: null - the state
   // the drawer gate renders. This one answers a session that exists and is CLOSED, which is the
@@ -1924,51 +2313,53 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // check has nothing to complain about.
   const SESSION_CLOSED =
     path === '/api/v1/cashier/sessions/current' && params.get('query') === 'shift-closed';
-  const entry = (DRAWER_CLOSED
-    ? { success: true, data: { session: null, summary: null } }
-    : SESSION_CLOSED
-      ? {
-          success: true,
-          data: {
-            session: {
-              id: 's1',
-              branch_id: 'b1',
-              cashier_id: 'u1',
-              till_id: 'till-1',
-              status: 'closed',
-              opening_float: '500.00',
-              opened_at: '2026-12-16T08:00:00+02:00',
-              closed_at: '2026-12-16T16:05:00+02:00',
-              expected_cash: '1610.00',
-              counted_cash: '1600.00',
-              discrepancy: '-10.00',
-              closing_notes: null,
+  const entry = (
+    DRAWER_CLOSED
+      ? { success: true, data: { session: null, summary: null } }
+      : SESSION_CLOSED
+        ? {
+            success: true,
+            data: {
+              session: {
+                id: 's1',
+                branch_id: 'b1',
+                cashier_id: 'u1',
+                till_id: 'till-1',
+                status: 'closed',
+                opening_float: '500.00',
+                opened_at: '2026-12-16T08:00:00+02:00',
+                closed_at: '2026-12-16T16:05:00+02:00',
+                expected_cash: '1610.00',
+                counted_cash: '1600.00',
+                discrepancy: '-10.00',
+                closing_notes: null,
+              },
+              summary: {
+                cash_count: 18,
+                cash_total: '1240.00',
+                cash_refund_count: 1,
+                cash_refunded: '60.00',
+                card_count: 6,
+                card_total: '1290.00',
+                card_refund_count: 0,
+                card_refunded: '0.00',
+                cash_collections: '120.00',
+                card_collections: '0.00',
+                store_credit_refunded: '0.00',
+                cash_expense_count: 2,
+                cash_expenses: '180.00',
+                cash_in_count: 1,
+                cash_in_total: '100.00',
+                cash_out_count: 1,
+                cash_out_total: '50.00',
+                tendered_total: '1350.00',
+                change_total: '50.00',
+                expected_cash: '1610.00',
+              },
             },
-            summary: {
-              cash_count: 18,
-              cash_total: '1240.00',
-              cash_refund_count: 1,
-              cash_refunded: '60.00',
-              card_count: 6,
-              card_total: '1290.00',
-              card_refund_count: 0,
-              card_refunded: '0.00',
-              cash_collections: '120.00',
-              card_collections: '0.00',
-              store_credit_refunded: '0.00',
-              cash_expense_count: 2,
-              cash_expenses: '180.00',
-              cash_in_count: 1,
-              cash_in_total: '100.00',
-              cash_out_count: 1,
-              cash_out_total: '50.00',
-              tendered_total: '1350.00',
-              change_total: '50.00',
-              expected_cash: '1610.00',
-            },
-          },
-        }
-      : (fixtures[path] ?? { success: true, data: null })) as Record<string, unknown>;
+          }
+        : (fixtures[path] ?? { success: true, data: null })
+  ) as Record<string, unknown>;
   const status = typeof entry.__status === 'number' ? entry.__status : 200;
   let body = entry;
   if (status !== 200) {
@@ -2042,7 +2433,8 @@ useAuth.setState({
 // the screen picks its step (lib/setup-steps.ts: the report names the one missing action). A variant
 // that changes nothing writes no frame, so the value is checked against this table rather than
 // passed through.
-const SETUP_STEP_VARIANT = (params.get('page') ?? 'home') === 'setup' ? (params.get('query') ?? '') : '';
+const SETUP_STEP_VARIANT =
+  (params.get('page') ?? 'home') === 'setup' ? (params.get('query') ?? '') : '';
 
 // THE WARNING THAT SURVIVES "DONE" HAD NO FRAME. The fixture's standing warning is the printer; the
 // tax-credentials warning - the one whose API action is `contact_supplier`
@@ -2308,6 +2700,10 @@ const PAGES: Record<string, () => React.ReactElement> = {
   // النواقص: the shortage list. ?query= rows|market|empty|filtered|error|loading|nobranch
   // selects the state, ?open=add|subs|picker opens a dialog.
   shortages: () => <ShortagesPage />,
+  // THE STOCKTAKE SCREEN HAD NO ARM, so the one thing it does when the branch read answers empty - return
+  // the no-branch state - had never been photographed. It is the same first read as every other screen, so
+  // ?query=nobranch reaches it the same way.
+  stocktake: () => <StocktakePage />,
   // The records section's own screen: the audit trail. It had no page and no frame
   // until tonight, which is why every audited operation in the product was write-only.
   //   ?page=audit&audit=week|empty  and the chain check is a click, so a state that
@@ -2363,9 +2759,7 @@ const PAGES: Record<string, () => React.ReactElement> = {
       detail={RX_DETAIL as never}
       pharmacy="صيدلية النور"
       patient="سعاد إبراهيم"
-      paper={
-        params.get('query') === 'a5' ? 'a5' : params.get('query') === '58mm' ? '58mm' : '80mm'
-      }
+      paper={params.get('query') === 'a5' ? 'a5' : params.get('query') === '58mm' ? '58mm' : '80mm'}
     />
   ),
   // ONE COUNTER'S 80mm Z REPORT, ON ITS OWN PAGE. The sheet lives inside the cashier screen
@@ -2858,7 +3252,14 @@ type ParkedFixtureRow = {
     Array.from({ length: n }, (_, i) => ({
       ...(parkedRow.cart.lines[0] as Record<string, unknown>),
       medicationId: `m${i + 10}`,
-      name: ['باراسيتامول 500 مجم 20 قرص', 'أموكسيسيلين 500 مجم 12 كبسولة', 'أوميبرازول 20 مجم 14 كبسولة', 'ميتفورمين 500 مجم 30 قرص', 'لوراتادين 10 مجم 10 أقراص', 'سالبيوتامول بخاخ 100 ميكروجرام'][i % 6],
+      name: [
+        'باراسيتامول 500 مجم 20 قرص',
+        'أموكسيسيلين 500 مجم 12 كبسولة',
+        'أوميبرازول 20 مجم 14 كبسولة',
+        'ميتفورمين 500 مجم 30 قرص',
+        'لوراتادين 10 مجم 10 أقراص',
+        'سالبيوتامول بخاخ 100 ميكروجرام',
+      ][i % 6],
     }));
   const variant = params.get('parked') ?? 'default';
   const rows: ParkedFixtureRow[] =
@@ -2874,7 +3275,11 @@ type ParkedFixtureRow = {
               status: 'resumed',
               label: 'سلة أم أحمد',
               customer_id: 'c3',
-              cart: { ...parkedRow.cart, lines: lines(3), customer: { id: 'c3', name: 'هدى سيد', phone: '01222222222' } },
+              cart: {
+                ...parkedRow.cart,
+                lines: lines(3),
+                customer: { id: 'c3', name: 'هدى سيد', phone: '01222222222' },
+              },
               line_count: 3,
               expected_total: '96.50',
               parked_at: '2026-12-19T18:40:00+02:00',
@@ -2889,7 +3294,11 @@ type ParkedFixtureRow = {
               status: 'resumed',
               label: 'فاتورة شركة النور',
               customer_id: 'c4',
-              cart: { ...parkedRow.cart, lines: lines(2), customer: { id: 'c4', name: 'شركة النور', phone: '0223333333' } },
+              cart: {
+                ...parkedRow.cart,
+                lines: lines(2),
+                customer: { id: 'c4', name: 'شركة النور', phone: '0223333333' },
+              },
               line_count: 2,
               expected_total: '210.00',
               parked_at: '2026-12-19T16:05:00+02:00',
@@ -2925,7 +3334,15 @@ type ParkedFixtureRow = {
                 id: 'pk7',
                 label: 'طلب الوصفة الشهرية لأم محمد عبد الرحمن السيد إبراهيم',
                 customer_id: 'c7',
-                cart: { ...parkedRow.cart, lines: lines(6), customer: { id: 'c7', name: 'محمد عبد الرحمن السيد إبراهيم', phone: '01033333333' } },
+                cart: {
+                  ...parkedRow.cart,
+                  lines: lines(6),
+                  customer: {
+                    id: 'c7',
+                    name: 'محمد عبد الرحمن السيد إبراهيم',
+                    phone: '01033333333',
+                  },
+                },
                 line_count: 6,
                 expected_total: '1240.75',
                 parked_at: '2026-12-18T09:05:00+02:00',
@@ -2936,7 +3353,11 @@ type ParkedFixtureRow = {
                 id: 'pk8',
                 label: 'طلب تليفون',
                 customer_id: 'c8',
-                cart: { ...parkedRow.cart, lines: lines(4), customer: { id: 'c8', name: 'سيد رجب', phone: '01044444444' } },
+                cart: {
+                  ...parkedRow.cart,
+                  lines: lines(4),
+                  customer: { id: 'c8', name: 'سيد رجب', phone: '01044444444' },
+                },
                 line_count: 4,
                 expected_total: '310.00',
                 parked_at: '2026-12-19T19:10:00+02:00',
@@ -2958,17 +3379,21 @@ type ParkedFixtureRow = {
                 }),
               ]
             : variant === 'many'
-            ? Array.from({ length: 12 }, (_, i) =>
-                row({
-                  id: `pkm${i + 1}`,
-                  label: `طلب رقم ${i + 1}`,
-                  cart: { ...parkedRow.cart, lines: lines(1 + (i % 4)), customer: { id: `cm${i}`, name: `عميل ${i + 1}`, phone: '0100000000' } },
-                  line_count: 1 + (i % 4),
-                  expected_total: String(12 + i * 7),
-                  parked_at: `2026-12-19T${String(8 + i).padStart(2, '0')}:20:00+02:00`,
-                }),
-              )
-            : base;
+              ? Array.from({ length: 12 }, (_, i) =>
+                  row({
+                    id: `pkm${i + 1}`,
+                    label: `طلب رقم ${i + 1}`,
+                    cart: {
+                      ...parkedRow.cart,
+                      lines: lines(1 + (i % 4)),
+                      customer: { id: `cm${i}`, name: `عميل ${i + 1}`, phone: '0100000000' },
+                    },
+                    line_count: 1 + (i % 4),
+                    expected_total: String(12 + i * 7),
+                    parked_at: `2026-12-19T${String(8 + i).padStart(2, '0')}:20:00+02:00`,
+                  }),
+                )
+              : base;
   // THE SERVER SENDS THE NAMES BESIDE THE IDS (parked_sale_service.display_names), because a till
   // cannot read the users table. The fixture has to carry them too or the row's «علقها» line is
   // measured against a payload the product never receives.
@@ -3045,7 +3470,10 @@ if (posOpen === 'parked' || posOpen === 'parked-delete-confirm') {
 // driver that clicks a hidden node reports a state it never reached.
 if (posOpen === 'park') {
   setTimeout(async () => {
-    let park = renderedNode('button', (el) => (el as HTMLElement).innerText.trim() === 'تعليق البيع');
+    let park = renderedNode(
+      'button',
+      (el) => (el as HTMLElement).innerText.trim() === 'تعليق البيع',
+    );
     if (!park) {
       const more = renderedNode('button[aria-haspopup="menu"][aria-label="المزيد"]');
       if (!more)
@@ -3082,9 +3510,13 @@ if (posOpen === 'discount-approval') {
       (trigger as HTMLButtonElement).click();
       const panel = await waitForRendered('[role="dialog"]');
       const field = panel?.querySelector('input[inputmode="decimal"]') as HTMLInputElement | null;
-      if (!field) return markOpenMissing('discount-approval: the panel opened without its percent field');
+      if (!field)
+        return markOpenMissing('discount-approval: the panel opened without its percent field');
       setValue(field, '25');
-      if (field.value !== '25') return markOpenMissing(`discount-approval: the percent field holds "${field.value}" after typing 25`);
+      if (field.value !== '25')
+        return markOpenMissing(
+          `discount-approval: the percent field holds "${field.value}" after typing 25`,
+        );
       // ESCAPE, NOT "THE FIRST BUTTON". The panel's first button is not its close control, so the panel stayed
       // open and every later step in this driver targeted the panel while calling it the tender dialog - which
       // is how the assertion ended up reading a discount panel and reporting "no approval" about a sale that
@@ -3110,7 +3542,9 @@ if (posOpen === 'discount-approval') {
     let tender: Element | undefined;
     for (let attempt = 0; attempt < 40; attempt += 1) {
       tender = [...document.querySelectorAll('[role="dialog"]')].find((d) =>
-        [...d.querySelectorAll('button')].some((b) => (b.textContent || '').includes('إتمام البيع')),
+        [...d.querySelectorAll('button')].some((b) =>
+          (b.textContent || '').includes('إتمام البيع'),
+        ),
       );
       if (tender) break;
       await new Promise((r) => setTimeout(r, 100));
@@ -3131,7 +3565,8 @@ if (posOpen === 'discount-approval') {
     const submit = [...(tender.querySelectorAll('button') ?? [])].find(
       (b) => (b as HTMLButtonElement).type === 'submit' && !(b as HTMLButtonElement).disabled,
     ) as HTMLButtonElement | undefined;
-    if (!submit) return markOpenMissing('discount-approval: the tender dialog has no enabled submit');
+    if (!submit)
+      return markOpenMissing('discount-approval: the tender dialog has no enabled submit');
     // A SYNTHETIC CLICK ON A SUBMIT BUTTON IS NOT A SUBMIT. React attaches the handler to the form, and a
     // `.click()` on the button can be swallowed before the form ever sees it - so the sale was never sent and
     // the state photographed a tender dialog that nothing had been submitted from. `requestSubmit` goes
@@ -3274,7 +3709,10 @@ if (params.get('query') === 'branch-keep' || params.get('query') === 'branch-swi
   waitFor(
     () => document.querySelector('[data-pos-scan]'),
     (el) => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value',
+      )?.set;
       setter?.call(el, 'باراسيتامول');
       el.dispatchEvent(new Event('input', { bubbles: true }));
       if (params.get('query') !== 'branch-switch') return;
@@ -3386,7 +3824,9 @@ if (params.get('dialog')) {
           }
           if (Date.now() - started > 15_000) {
             document.body.setAttribute('data-open-done', `dialog:auto|0`);
-            markOpenMissing(`dialog=auto: no dialog appeared within 15s (waited ${Date.now() - started}ms)`);
+            markOpenMissing(
+              `dialog=auto: no dialog appeared within 15s (waited ${Date.now() - started}ms)`,
+            );
             return;
           }
           await new Promise((r) => setTimeout(r, 250));
@@ -3406,7 +3846,9 @@ if (params.get('dialog')) {
       return;
     }
     if (!usable(trigger as HTMLElement)) {
-      markOpenMissing(`dialog=${spec}: the trigger is disabled, so clicking it would prove nothing`);
+      markOpenMissing(
+        `dialog=${spec}: the trigger is disabled, so clicking it would prove nothing`,
+      );
       document.body.setAttribute('data-open-done', `dialog:${spec}|0`);
       return;
     }
@@ -3659,10 +4101,34 @@ fixtures['/api/v1/inventory/expiry-alerts'] = {
     as_of: '2026-12-19',
     windows: { critical_days: 30, mid_days: 60, warning_days: 90 },
     buckets: {
-      expired: { severity: 'danger', count: 1, total_quantity: '12.000', total_value: '240.00', batches: [expiryBatch(1, -19)] },
-      within_30: { severity: 'critical', count: 1, total_quantity: '12.000', total_value: '240.00', batches: [expiryBatch(2, 12)] },
-      within_60: { severity: 'warning', count: 1, total_quantity: '12.000', total_value: '240.00', batches: [expiryBatch(3, 45)] },
-      within_90: { severity: 'warning', count: 1, total_quantity: '12.000', total_value: '240.00', batches: [expiryBatch(4, 80)] },
+      expired: {
+        severity: 'danger',
+        count: 1,
+        total_quantity: '12.000',
+        total_value: '240.00',
+        batches: [expiryBatch(1, -19)],
+      },
+      within_30: {
+        severity: 'critical',
+        count: 1,
+        total_quantity: '12.000',
+        total_value: '240.00',
+        batches: [expiryBatch(2, 12)],
+      },
+      within_60: {
+        severity: 'warning',
+        count: 1,
+        total_quantity: '12.000',
+        total_value: '240.00',
+        batches: [expiryBatch(3, 45)],
+      },
+      within_90: {
+        severity: 'warning',
+        count: 1,
+        total_quantity: '12.000',
+        total_value: '240.00',
+        batches: [expiryBatch(4, 80)],
+      },
     },
     totals: { count: 4, total_quantity: '48.000', total_value: '960.00' },
   },
@@ -3713,7 +4179,8 @@ if (params.get('returns')) {
     await wait(120);
     box.closest('form')?.requestSubmit();
     // The looked-up table has to be there before the next step touches it.
-    for (let i = 0; i < 30 && !document.querySelector('[data-returns-line]'); i += 1) await wait(100);
+    for (let i = 0; i < 30 && !document.querySelector('[data-returns-line]'); i += 1)
+      await wait(100);
     if (step === 'lookup') return;
     const qty = document.querySelector('[data-returns-qty="it1"]') as HTMLInputElement | null;
     if (qty) typeInto(qty, '1');
@@ -3824,8 +4291,11 @@ fixtures['/api/v1/inventory/opening'] = {
 // invoice up, take one line back, sell one replacement, read the three figures, complete it.
 // The selector travels on `returns=`, the key the registry already carries, so a new state
 // selector does not need another entry in the shared allowlist: `?returns=exchange-lookup`.
-const EXCHANGE_STEP = params.get('exchange')
-  ?? (params.get('returns')?.startsWith('exchange-') ? params.get('returns')!.slice('exchange-'.length) : null);
+const EXCHANGE_STEP =
+  params.get('exchange') ??
+  (params.get('returns')?.startsWith('exchange-')
+    ? params.get('returns')!.slice('exchange-'.length)
+    : null);
 if (EXCHANGE_STEP) {
   const step = EXCHANGE_STEP;
   const typeInto = (el: HTMLInputElement, value: string) => {
@@ -3850,7 +4320,8 @@ if (EXCHANGE_STEP) {
     typeInto(box, 'INV-20261219-0042');
     await wait(120);
     box.closest('form')?.requestSubmit();
-    for (let i = 0; i < 40 && !document.querySelector('[data-exchange-return-qty]'); i += 1) await wait(100);
+    for (let i = 0; i < 40 && !document.querySelector('[data-exchange-return-qty]'); i += 1)
+      await wait(100);
     if (step === 'lookup') return;
     const qty = document.querySelector('[data-exchange-return-qty]') as HTMLInputElement | null;
     if (qty) typeInto(qty, '1');
@@ -3863,14 +4334,18 @@ if (EXCHANGE_STEP) {
     }
     typeInto(search, 'أوجمنتين');
     // The box searches as you type, on a 250ms debounce: wait for the list, not for a sleep.
-    for (let i = 0; i < 40 && !document.querySelector('[data-exchange-results] button'); i += 1) await wait(100);
-    const first = document.querySelector('[data-exchange-results] button') as HTMLButtonElement | null;
+    for (let i = 0; i < 40 && !document.querySelector('[data-exchange-results] button'); i += 1)
+      await wait(100);
+    const first = document.querySelector(
+      '[data-exchange-results] button',
+    ) as HTMLButtonElement | null;
     if (!first) {
       document.body.setAttribute('data-open-missing', 'exchange-results');
       return;
     }
     first.click();
-    for (let i = 0; i < 40 && !document.querySelector('[data-exchange-credit]'); i += 1) await wait(100);
+    for (let i = 0; i < 40 && !document.querySelector('[data-exchange-credit]'); i += 1)
+      await wait(100);
     await wait(300);
     if (step === 'replacement') return;
     if (step === 'settled') return;
@@ -3880,7 +4355,8 @@ if (EXCHANGE_STEP) {
       return;
     }
     go.click();
-    for (let i = 0; i < 40 && !/تم الاستبدال/.test(document.body.innerText); i += 1) await wait(100);
+    for (let i = 0; i < 40 && !/تم الاستبدال/.test(document.body.innerText); i += 1)
+      await wait(100);
   })();
 }
 
@@ -3924,8 +4400,9 @@ if (params.get('open') === 'link') {
     );
     if (!result) return markOpenMissing('open=link: the search returned no catalogue item');
     (result as HTMLButtonElement).click();
-    const panel = await waitForRendered('button', (el) =>
-      (el.textContent || '').trim() === 'ربط على أي حال',
+    const panel = await waitForRendered(
+      'button',
+      (el) => (el.textContent || '').trim() === 'ربط على أي حال',
     );
     if (!panel) markOpenMissing('open=link: the refusal was not followed by the override control');
   }, 1600);
@@ -3941,7 +4418,8 @@ if (params.get('open') === 'link-empty') {
     if (!open) return markOpenMissing('open=link-empty: no «ربط بصنف» button in any row');
     open.click();
     const dialog = await waitForRendered('[role="dialog"]');
-    if (!dialog) return markOpenMissing('open=link-empty: the button was pressed and no dialog opened');
+    if (!dialog)
+      return markOpenMissing('open=link-empty: the button was pressed and no dialog opened');
     const field = dialog.querySelector('input') as HTMLInputElement | null;
     if (!field) return markOpenMissing('open=link-empty: the dialog has no search field');
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
@@ -3965,12 +4443,12 @@ if (params.get('query') === 'filtered') {
     const select = Array.from(document.querySelectorAll('select')).find((s) =>
       Array.from(s.options).some((o) => o.value === 'ordered'),
     ) as HTMLSelectElement | undefined;
-    if (!select) return markOpenMissing('query=filtered: no status select with an «ordered» option');
+    if (!select)
+      return markOpenMissing('query=filtered: no status select with an «ordered» option');
     select.value = 'ordered';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   }, 1600);
 }
-
 
 // ?range=<days> sets the reports page's own two date inputs, so a capture can show the
 // window a person would actually choose. The page defaults to today..today - correct, and a
@@ -4086,7 +4564,9 @@ if (params.get('open') === 'drawer-gate-error') {
     // card renders only when `drawerClosed` is true, so it is the observable that says this click will land on
     // the control that opens the drawer.
     await poll(() => document.querySelector('[data-pos-drawer-gate]'));
-    const opener = (await poll(() => document.querySelector('[data-pos-pay]'))) as HTMLButtonElement | null;
+    const opener = (await poll(() =>
+      document.querySelector('[data-pos-pay]'),
+    )) as HTMLButtonElement | null;
     opener?.click();
     const input = (await poll(() =>
       document.querySelector('[data-drawer-opening-float]'),
@@ -4202,7 +4682,10 @@ if (params.get('open') === 'palette') {
         'position:fixed;inset:auto 0 0 0;z-index:2147483647;background:#b91c1c;color:#fff;padding:10px;font:14px system-ui';
       document.body.appendChild(note);
     };
-    const waitFor = async <T extends Element,>(selector: string, timeout = 8000): Promise<T | null> => {
+    const waitFor = async <T extends Element>(
+      selector: string,
+      timeout = 8000,
+    ): Promise<T | null> => {
       const started = Date.now();
       while (Date.now() - started < timeout) {
         const found = document.querySelector<T>(selector);
@@ -4223,7 +4706,9 @@ if (params.get('open') === 'palette') {
       const table = await waitFor<HTMLTableElement>('[role="grid"]');
       if (!table) return fail('the sheet never rendered');
       if (SHEET_OPEN === 'grid-filter') {
-        const button = document.querySelector<HTMLButtonElement>('[aria-label="تصفية عمود الشركة"]');
+        const button = document.querySelector<HTMLButtonElement>(
+          '[aria-label="تصفية عمود الشركة"]',
+        );
         if (!button) return fail('the maker column has no filter control');
         button.click();
         const input = await waitFor<HTMLInputElement>('#catalog-filter-manufacturer');
@@ -4236,7 +4721,9 @@ if (params.get('open') === 'palette') {
         // THE SEARCH IS THE PAGE'S OWN: the term comes from the state's `query`, is typed into the field the
         // pharmacist types into, and is submitted the way Enter submits it. A fixture that filtered its own
         // rows would photograph a list the page never asked for.
-        const field = document.querySelector<HTMLInputElement>('input[placeholder="اسم أو باركود"]');
+        const field = document.querySelector<HTMLInputElement>(
+          'input[placeholder="اسم أو باركود"]',
+        );
         if (!field) return fail('the search field is not on the page');
         const term = params.get('query') ?? '';
         typeInto(field, term);
@@ -4264,7 +4751,8 @@ if (params.get('open') === 'palette') {
       if (SHEET_OPEN === 'grid-scroll') {
         const scroller = document.querySelector<HTMLElement>('[data-catalog-scroller]');
         if (!scroller) return fail('the sheet has no scroller');
-        scroller.scrollLeft = scroller.scrollWidth * (document.documentElement.dir === 'rtl' ? -1 : 1);
+        scroller.scrollLeft =
+          scroller.scrollWidth * (document.documentElement.dir === 'rtl' ? -1 : 1);
         await new Promise((resolve) => setTimeout(resolve, 120));
         return;
       }
@@ -4340,7 +4828,10 @@ if (params.get('open') === 'palette') {
             const planted = reach(marker);
             marker.remove();
             if (planted.landed) {
-              return fail('plant not caught: a control under the frozen column read as reachable, hit landed on ' + planted.winner);
+              return fail(
+                'plant not caught: a control under the frozen column read as reachable, hit landed on ' +
+                  planted.winner,
+              );
             }
           }
           const reached = reach(cell);

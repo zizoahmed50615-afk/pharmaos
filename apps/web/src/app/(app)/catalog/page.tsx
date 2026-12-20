@@ -18,6 +18,7 @@ import { CatalogGrid } from '@/components/catalog-grid';
 import { CatalogImportModal } from '@/components/catalog-import-modal';
 import { counted, ITEMS, RESULTS } from '@/lib/arabic-count';
 import { MedicationEditor } from '@/components/medication-editor';
+import { QueryError } from '@/components/query-error';
 import {
   apiFetch,
   apiFetchWithMeta,
@@ -449,9 +450,22 @@ export default function CatalogPage() {
 
       <Card>
         <CardContent className="pt-3 sm:pt-6">
+          {medsQuery.isError ? (
+            // THE SUBJECT, NOT THE SENTENCE. The primitive owns the words and this screen owns the noun,
+            // so a failed catalogue list says which list failed and cannot drift from the other screens.
+            <QueryError
+              error={medsQuery.error}
+              onRetry={() => void medsQuery.refetch()}
+              subject="catalog.list"
+            />
+          ) : (
           <QueryState
             isLoading={medsQuery.isLoading}
             isError={medsQuery.isError}
+            // Unused on this screen now that the failure branch is QueryError with a subject; the primitive
+            // still requires the pair, and a caller that passed nothing would render an empty red sentence.
+            errorText=""
+            retryLabel={t('common.retry')}
             onRetry={() => void medsQuery.refetch()}
             // THE ERROR SENTENCE HAS TO NAME WHAT FAILED, IN WORDS THIS READER CAN ACT ON.
             // Measured on the round-one error frame: the generic system copy told a pharmacist
@@ -459,23 +473,6 @@ export default function CatalogPage() {
             // for a desktop install, shown in a browser, about a device they are already using.
             // A specific API code still speaks for itself; the generic one is replaced with a
             // sentence about the list that failed and the act that retries it.
-            errorText={
-              medsQuery.error
-                ? (() => {
-                    const code = (medsQuery.error as { code?: unknown }).code;
-                    // THE SENTENCE NAMES WHAT FAILED, WHICH IS THE LIST. A permission refusal keeps its own
-                    // message because it names a different cause and a different next step; everything else
-                    // that stopped the list gets the sentence about the list, whatever code the transport
-                    // happened to raise. The previous condition keyed on E-SYS-001 alone, so any other
-                    // transport code fell through to the generic «تعذر إتمام العملية» and a pharmacist read
-                    // that something failed without being told what.
-                    return typeof code === 'string' && code.startsWith('E-AUTH')
-                      ? formatApiErrorMessage(medsQuery.error)
-                      : t('catalog.load_error');
-                  })()
-                : ''
-            }
-            retryLabel={t('common.retry')}
             isEmpty={meds.length === 0}
             // AN EMPTY RESULT AND AN EMPTY SET ARE DIFFERENT SCREENS. This box used to say one
             // thing - "لا نتائج لهذا البحث" - whether the catalogue held nothing or the search
@@ -548,6 +545,7 @@ export default function CatalogPage() {
               onSaved={() => void qc.invalidateQueries({ queryKey: ['medications'] })}
             />
           </QueryState>
+          )}
           {/* NO FOOTER OVER AN EMPTY LIST. The empty state already says the search matched
               nothing and that clearing it shows the catalogue; a second sentence under it
               ("no results to show, try a broader search") and two disabled page controls said

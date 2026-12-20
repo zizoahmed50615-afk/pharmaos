@@ -27,10 +27,22 @@ export function QueryError({
   onRetry,
   size = 'sm',
   fallbackKey,
+  subject,
 }: {
   error: unknown;
   onRetry: () => void;
   size?: 'sm' | 'md';
+  /**
+   * THE THING THAT FAILED, AS A NOUN THE SCREEN NAMES - not a finished sentence.
+   *
+   * `fallbackKey` was the first shape of this and it is the wrong one: a screen that passes a whole
+   * sentence cannot be made consistent with any other screen, because every screen writes its own words
+   * for the same failure and the primitive has nothing to compose with. A subject composes: the primitive
+   * owns the sentence («تعذر تحميل … أعد المحاولة …») and the screen owns the noun («قائمة الأدوية»). On
+   * 20 December the catalogue passed a sentence, the primitive rendered its own generic subject instead,
+   * and a failed list told a pharmacist that "the operation" had failed without saying which one.
+   */
+  subject?: string;
   /**
    * THE SCREEN KNOWS ITS SUBJECT, SO IT CAN SAY IT. Without this the component renders the dictionary's
    * default - «تعذر إتمام العملية» - for every unmapped code, on every screen, and a reader cannot tell
@@ -57,7 +69,9 @@ export function QueryError({
           and silent to a screen reader, on every screen that renders this component. role="alert" sits on
           the sentence and not on the wrapper, so the announcement is the message and not the retry label. */}
       <p role="alert" className="text-sm font-medium text-danger">
-        {formatApiErrorMessage(error, fallbackKey)}
+        {subject
+          ? t('common.load_failed_subject', { subject: t(subject) })
+          : formatApiErrorMessage(error, fallbackKey)}
       </p>
       <Button variant="outline" size={size} onClick={onRetry}>
         {t('common.retry')}

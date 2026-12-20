@@ -2470,7 +2470,11 @@ if (params.get('open') === 'menu') {
 const posOpen = params.get('open');
 if (posOpen === 'parked' || posOpen === 'parked-delete-confirm') {
   setTimeout(async () => {
-    const more = renderedNode('button[aria-haspopup="menu"][aria-label="المزيد"]');
+    // BY PREFIX, NOT BY EXACT NAME. The trigger's accessible name now carries the count and its noun -
+    // «المزيد - المبيعات المعلّقة (2)» - because a bare «المزيد (2)» named a menu and then a number with
+    // nothing saying what it counted. An exact match on «المزيد» stopped finding the control, and the state
+    // reported "never reached" against a screen that was drawing it.
+    const more = renderedNode('button[aria-haspopup="menu"][aria-label^="المزيد"]');
     if (!more) return markOpenMissing('parked driver: no visible More menu trigger');
     (more as HTMLButtonElement).click();
     const item = await waitForRendered('[data-pos-menu-parked]');

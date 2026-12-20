@@ -1539,6 +1539,8 @@ async def missing_receipts(
         no_row = no_row.where(func.date(Invoice.created_at) >= window_from)
         not_landed = not_landed.where(func.date(EReceiptQueue.created_at) >= window_from)
 
+    backlog = await unenrolled_backlog(session, branch_id=branch_id) if branch_id else None
+
     owed = int(await session.scalar(no_row) or 0)
     landed_short = int(await session.scalar(not_landed) or 0)
     return {
@@ -1558,4 +1560,79 @@ async def missing_receipts(
             "unenrolled_branch": "no document is owed until the branch is enrolled on ETA",
             "issued_outside_the_product": "no invoice row exists, so it cannot be counted",
         },
+        "unenrolled_backlog": backlog,
+    }
+
+
+#: How many of the pre-enrolment sales the record lists before it says the list is cut. The count
+#: is always the whole population; only the list is capped, and `list_truncated` says so.
+_BACKLOG_LIST_LIMIT = 50
+
+
+async def unenrolled_backlog(
+    session: AsyncSession, *, branch_id: uuid.UUID
+) -> dict[str, object] | None:
+    """Every sale this branch issued without an e-invoice, for a branch not enrolled yet.
+
+    NOT A DEFECT COUNT. Nothing is owed before the branch enrols, and the defect count above
+    excludes these sales for exactly that reason. This is the RECORD: the day the pharmacy enrols,
+    every sale it has ever made has no queue row, and "how much did we issue before we were on
+    the system" has to be answerable or the first number a pharmacist sees on the readiness screen
+    is a red they cannot explain and cannot clear.
+
+    Returns None for a branch that IS enrolled: there, an invoice with no queue row is a real gap
+    and `owed_no_row` already counts it. Two numbers for one population is how they drift apart.
+    """
+    from pharmaos_api.models import Invoice
+    from pharmaos_api.models.settings import Settings
+
+    enrolled = await session.scalar(
+        select(Settings.eta_enrolled).where(Settings.branch_id == branch_id)
+    )
+    if enrolled:
+        return None
+
+    has_row = (
+        select(EReceiptQueue.id)
+        .where(
+            EReceiptQueue.invoice_id == Invoice.id,
+            EReceiptQueue.document_type == DOCUMENT_RECEIPT,
+            EReceiptQueue.is_deleted.is_(False),
+        )
+        .exists()
+    )
+    scope = (
+        Invoice.is_deleted.is_(False),
+        Invoice.branch_id == branch_id,
+        ~has_row,
+    )
+    count = int(await session.scalar(select(func.count()).select_from(Invoice).where(*scope)) or 0)
+    if not count:
+        return {
+            "count": 0,
+            "since": None,
+            "invoices": [],
+            "list_truncated": False,
+        }
+    first = await session.scalar(select(func.min(Invoice.created_at)).where(*scope))
+    rows = (
+        await session.execute(
+            select(Invoice.invoice_number, Invoice.created_at, Invoice.total)
+            .where(*scope)
+            .order_by(Invoice.created_at.desc())
+            .limit(_BACKLOG_LIST_LIMIT)
+        )
+    ).all()
+    return {
+        "count": count,
+        "since": first.date().isoformat() if first is not None and hasattr(first, "date") else None,
+        "invoices": [
+            {
+                "invoice_number": number,
+                "created_at": created.isoformat() if hasattr(created, "isoformat") else str(created),
+                "total": str(total),
+            }
+            for number, created, total in rows
+        ],
+        "list_truncated": count > len(rows),
     }

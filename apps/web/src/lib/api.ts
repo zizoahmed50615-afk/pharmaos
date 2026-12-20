@@ -3845,6 +3845,14 @@ export interface MissingEreceiptsReport {
   window_source: 'explicit' | 'first_queue_row' | 'none';
   /** The two populations the number does not cover, in the server's own words. */
   excluded: { unenrolled_branch: string; issued_outside_the_product: string };
+  /** Sales issued before the branch enrolled - a record, not a defect count. Null once enrolled:
+   *  there the gap is `owed_no_row`, and two numbers for one population drift apart. */
+  unenrolled_backlog: {
+    count: number;
+    since: string | null;
+    invoices: { invoice_number: string; created_at: string; total: string }[];
+    list_truncated: boolean;
+  } | null;
 }
 
 export function getMissingEreceipts(branchId?: string): Promise<MissingEreceiptsReport> {

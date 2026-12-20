@@ -126,3 +126,55 @@ async def test_a_row_that_never_landed_is_counted_and_a_landed_one_is_not(
     assert counts["not_landed"] == 1, "the failed row is the one the operator has to act on"
     assert counts["owed_no_row"] == 0, "both sales have a row now"
     assert counts["total"] == 1
+
+
+async def test_an_unenrolled_branch_records_the_sales_it_issued_without_a_document(
+    db_session: AsyncSession, user: User
+) -> None:
+    """Not a defect count - the RECORD, so the day the branch enrols it can see the backlog.
+
+    Two sales, two numbers, and a `since` that is the first of them: "how many did we issue
+    before we were on the system, and since when" has to be answerable without a migration.
+    """
+    branch = await _branch_with_settings(db_session, enrolled=False)
+    first = await _sale(db_session, branch, user)
+    second = await _sale(db_session, branch, user)
+
+    counts = await ereceipt_service.missing_receipts(db_session, branch_id=branch.id)
+    backlog = counts["unenrolled_backlog"]
+    assert backlog is not None
+    assert backlog["count"] == 2
+    assert backlog["list_truncated"] is False
+    numbers = [row["invoice_number"] for row in backlog["invoices"]]
+    assert numbers == [second.invoice_number, first.invoice_number], "newest first"
+    assert backlog["since"] == min(
+        first.created_at, second.created_at
+    ).date().isoformat(), "since when the record starts"
+    # And it is still not a defect: the owed count stays zero for a branch that owes nothing.
+    assert counts["total"] == 0
+
+
+async def test_an_enrolled_branch_has_no_backlog_record(
+    db_session: AsyncSession, user: User
+) -> None:
+    """Two numbers for one population is how they drift apart: enrolled branches use owed_no_row."""
+    branch = await _branch_with_settings(db_session, enrolled=True)
+    await _sale(db_session, branch, user)
+
+    counts = await ereceipt_service.missing_receipts(db_session, branch_id=branch.id)
+    assert counts["unenrolled_backlog"] is None
+    assert counts["owed_no_row"] == 1
+
+
+async def test_the_backlog_list_is_capped_and_says_so(db_session: AsyncSession, user: User) -> None:
+    """The count is the whole population; only the list is cut, and it says which it is."""
+    branch = await _branch_with_settings(db_session, enrolled=False)
+    for _ in range(ereceipt_service._BACKLOG_LIST_LIMIT + 2):
+        await _sale(db_session, branch, user)
+
+    backlog = (await ereceipt_service.missing_receipts(db_session, branch_id=branch.id))[
+        "unenrolled_backlog"
+    ]
+    assert backlog["count"] == ereceipt_service._BACKLOG_LIST_LIMIT + 2
+    assert len(backlog["invoices"]) == ereceipt_service._BACKLOG_LIST_LIMIT
+    assert backlog["list_truncated"] is True

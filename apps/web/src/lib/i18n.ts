@@ -2811,6 +2811,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.title': 'الامتثال المصري',
     'compliance.no_branch': 'لا يوجد فرع. أنشئ فرعاً أولاً',
     'compliance.tab_ereceipts': 'الفاتورة الإلكترونية (ETA)',
+    'compliance.ereceipt_backlog_count': 'مبيعات صدرت بدون إيصال إلكتروني: {count} — منذ {date}',
+    'compliance.ereceipt_backlog_note':
+      'لم يكن هناك التزام بإيصال إلكتروني قبل التسجيل في المنظومة؛ هذا سجل للرجوع إليه بعد التفعيل.',
+    'compliance.ereceipt_backlog_open': 'اعرض القائمة',
+    'compliance.ereceipt_backlog_truncated': 'تظهر أحدث {shown} من {count}.',
     'compliance.tab_tt': 'تتبّع الدواء (EDA)',
     'compliance.simulator_note':
       'بيئة محاكاة محلية. لا يعني هذا قبولًا رسميًا قبل تركيب الاعتمادات الحقيقية.',
@@ -6753,6 +6758,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.title': 'Egyptian compliance',
     'compliance.no_branch': 'No branch — create one first',
     'compliance.tab_ereceipts': 'E-receipt (ETA)',
+    'compliance.ereceipt_backlog_count': 'Sales issued without an e-invoice: {count} — since {date}',
+    'compliance.ereceipt_backlog_note':
+      'No e-invoice was owed before enrolment. This is the record to look back at once you are on the system.',
+    'compliance.ereceipt_backlog_open': 'Show the list',
+    'compliance.ereceipt_backlog_truncated': 'Showing the newest {shown} of {count}.',
     'compliance.tab_tt': 'Track & trace (EDA)',
     'compliance.simulator_note':
       'Local simulator — no official acceptance is claimed until real credentials are provisioned.',

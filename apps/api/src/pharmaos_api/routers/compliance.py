@@ -308,6 +308,27 @@ class EreceiptExcludedData(BaseModel):
     issued_outside_the_product: str
 
 
+class EreceiptBacklogInvoice(BaseModel):
+    invoice_number: str
+    created_at: str
+    total: str
+
+
+class EreceiptBacklogData(BaseModel):
+    """Sales issued before the branch was enrolled - a record, not a defect count.
+
+    Nothing is owed until enrolment, so these sales are excluded from `total` above. They are
+    listed here because the day the pharmacy enrols it needs to see what it issued beforehand.
+    """
+
+    count: int
+    #: The date of the branch's earliest sale with no e-invoice - the "since when" of the record.
+    since: str | None
+    invoices: list[EreceiptBacklogInvoice]
+    #: True when the count is larger than the list. The count is always the whole population.
+    list_truncated: bool
+
+
 class EreceiptMissingData(BaseModel):
     """Sales whose e-receipt the product owes and does not have.
 
@@ -327,6 +348,8 @@ class EreceiptMissingData(BaseModel):
     window_from: str | None
     window_source: str
     excluded: EreceiptExcludedData
+    #: Present only for a branch that is not enrolled on ETA; None once it is.
+    unenrolled_backlog: EreceiptBacklogData | None = None
 
 
 class EreceiptMissingOut(BaseModel):

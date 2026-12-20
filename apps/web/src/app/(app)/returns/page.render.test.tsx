@@ -46,7 +46,13 @@ vi.mock('@/lib/auth-store', () => ({
     selector({ hasPermission: () => true }),
 }));
 
-vi.mock('@/lib/toast-store', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+// `useToasts` IS THE SCREEN'S OWN SELECTOR over the toast store: the page reserves the toaster's measured
+// height only while a toast is up, so the mock has to answer the hook as well as the two calls. A mock that
+// omits it fails the render before the test can assert anything about the screen.
+vi.mock('@/lib/toast-store', () => ({
+  toast: { success: vi.fn(), error: vi.fn() },
+  useToasts: (selector: (s: { toasts: unknown[] }) => unknown) => selector({ toasts: [] }),
+}));
 
 vi.mock('@/lib/use-selected-branch', () => ({
   useSelectedBranch: () => ({ branchId: 'b1', selectBranch: vi.fn() }),

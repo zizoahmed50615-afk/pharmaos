@@ -1,5 +1,5 @@
 {
-  "note": "EVERY ROUTE IN src/app, AND WHAT THE HARNESS CAN RENDER FOR IT. check:target-size refuses to run when a route is missing from this file, because a page the gate cannot see must say so rather than pass. A route mapped to a harness page is measured; a route mapped to {unreachable} is printed as NOT COVERED with its reason and is never counted as clean.",
+  "note": "EVERY ROUTE IN src/app, AND WHAT THE HARNESS CAN RENDER FOR IT. check:target-size refuses to run when a route is missing from this file, because a page the gate cannot see must say so rather than pass. A route mapped to a harness page is measured; a route mapped to {unreachable} is printed as NOT COVERED with its reason and is never counted as clean. /login was listed as unreachable and measured by nothing after the harness learned to render it without the shell, so the verdict printed a NOT COVERED line for a screen it was sweeping; it is mapped now. It is still rendered shell-free, because it has no shell: no rail, no tabs, one form.",
   "mapping": {
     "/": "home",
     "/about": "about",
@@ -25,9 +25,7 @@
     "/inventory/opening": {
       "unreachable": "no harness page."
     },
-    "/login": {
-      "unreachable": "outside the shell: no rail, no tabs, one form. Measured by nothing."
-    },
+    "/login": "login",
     "/login/code": {
       "unreachable": "outside the shell, like /login: the code-entry step is reached from the sign-in form, and no harness page renders either. Landed with the first-run path, which is why this gate refused to run at cbabf2cd."
     },
@@ -65,8 +63,7 @@
     "designStage",
     "designGrid",
     "license",
-    "card",
-    "login"
+    "card"
   ],
   "harness_only_note": "Pages the harness renders that are NOT routes: the printed 80mm receipt, the exchange panel on its own, the counter Z sheet, the design stage and grid, the licence recovery card. They are measured because a capture can reach them and a person can print them; they are listed here rather than in the route mapping so the route check stays a route check. login: the one page with no auth in front of it, and the one a pharmacy meets every morning on the till with a thumb. It has no server data of its own; its licence-status query answers through the harness fetch shim.",
   "print_only": [

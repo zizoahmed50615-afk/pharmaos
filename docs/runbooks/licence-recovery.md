@@ -9,7 +9,7 @@ proving it on 19 Dec 2026 in the design sandbox.
 
 ## What is wrong
 - API `/api/v1/license/status` -> status tamper, diagnostic `rollback_detected:stored_payload`.
-- Store: `~/.local/state/pharmaos/license-store.json`
+- Store: /home/sandbox/.local/state/pharmaos/license-store.json
   high_water 2026-12-19T10:52:09Z, last_activation_issued_at 2026-12-19T09:39:03Z, head_seq 3.
 - The sandbox restart restored an older /tmp/pgdata18, so the DB's licence payload is older than the
   store's high-water. The detector is correct: the DB rolled back under the store.

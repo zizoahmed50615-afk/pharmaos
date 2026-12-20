@@ -26,10 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _api import client, rows_of  # noqa: E402
 
 BATCH = "ONLY-EXP-1"
-# The rehearsal PostgreSQL data directory. The default below is the sandbox path the capture
-# harness has always used; on any other machine set PHARMAOS_REHEARSAL_PGDATA to that machine's
-# data directory instead of editing this file.
-SOCK = os.environ.get("PHARMAOS_REHEARSAL_PGDATA", "/home/sandbox/pharmaos-rehearsal/pgdata")
+SOCK = "/home/sandbox/pharmaos-rehearsal/pgdata"
 # A name that appears nowhere else, so the POS live search returns exactly this drug and the
 # cashier's Enter picks it and nothing else.
 NAME_AR = "كلاريثروميسين اختبار الانتهاء فقط ٢٥٠"

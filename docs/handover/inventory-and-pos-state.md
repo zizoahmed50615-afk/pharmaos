@@ -126,7 +126,7 @@ with it. This is the sequence that brought it back, in order, each step verified
 /tmp/api-venv/bin/python -e apps/api pgserver`; then `-e tools/license-cli`. Node deps:
    `pnpm install --frozen-lockfile` at the repo root (18s).
 2. **Postgres 16.2 without root.** The box has the PostgreSQL _client_ only. `pgserver` ships a
-   full server binary. Data dir: the rehearsal data directory.
+   full server binary. Data dir `/home/sandbox/pharmaos-rehearsal/pgdata`.
 3. **The three extensions, compiled from the PG 16.2 source** (`/tmp/postgresql-16.2`) against
    pgserver's own `pg_config` (`<venv>/lib/python3.12/site-packages/pgserver/pginstall/bin/pg_config`):
    `pg_trgm`, `fuzzystrmatch`, `pgcrypto`. pgcrypto is the one that fights: it needs OpenSSL

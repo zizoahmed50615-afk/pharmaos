@@ -118,16 +118,3 @@ apps/api/license-state/
 # else's clock, and the tamper check can then fire on a device that did nothing.
 license-state/
 # Design council: briefs, blind evidence and judge artifacts stay out of version control.
-
-# Run artefacts and generated runtime data: not source, never tracked.
-# (.hillclimb/ and evidence/ were previously partially tracked; the whole
-# directory is out now, including the scripts the old negations allowed.)
-.hillclimb/
-evidence/
-receipt.escpos.bin
-installer/runtime-manifest.json
-
-# Smoke-test logs and local run output. The log below predated the *.log rule,
-# and a 0-byte file named "backup-recovery-key" says a key is stored there.
-*.log
-tools/output/backup-recovery-key.txt

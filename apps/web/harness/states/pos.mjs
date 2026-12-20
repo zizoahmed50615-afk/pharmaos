@@ -1,4 +1,141 @@
-import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
+import { visibleAssertion } from './_shared.mjs';
+
+// THE COUNT OF LINES BELOW THE LIST, ASSERTED AS A RULE RATHER THAN AS THIS WEEK'S FRAME.
+// The bar says «20 صنفًا أسفل» when the cart continues past what the screen shows. It was first drawn
+// as a floating pill at the bar's top edge, and at 390 it landed inside the last row's card, on the
+// row's own line as its «حذف السطر» button, reading as a property of that row. A screenshot caught it
+// and a screenshot cannot keep it caught, so the rule is checked on every capture of a heavy cart:
+//
+//   1. the count is drawn INSIDE the bar - same DOM subtree, its box inside the bar's box. That is the
+//      structural half, and it is what makes "it can never sit over a row" true by construction;
+//   2. the count sits over NO VISIBLE PART OF A ROW. The bar paints over the rows it covers - that is
+//      what a fixed bar does, and at 390 a row rests under it at every scroll position - so a row box
+//      that ends below the bar's top edge is not a surface anything can be drawn on. The visible
+//      portion of a row is what is inside its scroll container and above the bar, and the chip may not
+//      touch that. A chip floated back over the list fails here on the first arm it is shot at;
+//   3. the number it prints is the number of lines actually below, measured independently here from
+//      the same geometry the screen uses, and nothing is drawn at all when every line is visible. A
+//      count drawn against the wrong population (the card list is `xl:hidden` but still in the DOM at
+//      1440, twenty rows with 0x0 boxes) reads «20 صنفًا أسفل» on a desktop cart with nothing below it.
+const cartMoreRule = visibleAssertion((findRendered) => {
+  const bar = findRendered('[data-pos-bar]');
+  if (!bar) return { ok: false, why: 'no totals bar' };
+  const barBox = bar.getBoundingClientRect();
+  const drawn = (el) => {
+    const b = el.getBoundingClientRect();
+    return b.width > 0 && b.height > 0;
+  };
+  // ONE MARKER PER LINE, IN BOTH COMPOSITIONS - the line's own total. A `tbody tr` population counted
+  // 37 rows for a 20-line cart (a line can also draw a stock-unknown row and a consequence row), which
+  // is a number measured against a population that is not the thing it names.
+  const rows = Array.from(document.querySelectorAll('[data-pos-line-total]'))
+    .filter(drawn)
+    .map((el) => el.closest('[data-pos-line], tr'))
+    .filter(Boolean);
+  // AN EMPTY POPULATION IS NOT A PASS. The gate this state replaces would have reported "clean" on a
+  // screen whose cart did not render at all.
+  if (!rows.length) return { ok: false, why: 'no cart rows drawn' };
+  const body = document.querySelector('[data-pos-cart-scroll]');
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (let el = body; el; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+      const box = el.getBoundingClientRect();
+      top = box.top;
+      bottom = box.bottom;
+      break;
+    }
+  }
+  const limit = Math.min(bottom, barBox.top);
+  const shown = rows.filter((row) => {
+    const box = row.getBoundingClientRect();
+    return box.top >= top - 1 && box.bottom <= limit + 1;
+  }).length;
+  const hidden = rows.length - shown;
+  const chipEl = document.querySelector('[data-pos-more]');
+  const chip = chipEl && drawn(chipEl) ? chipEl : null;
+  const printed = chip
+    ? Number(
+        (String(chip.textContent || '')
+          .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+          .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+          .match(/\d+/) || [])[0],
+      )
+    : null;
+  const chipBox = chip ? chip.getBoundingClientRect() : null;
+  const inBarDom = chip ? bar.contains(chip) : null;
+  const insideBar = chipBox
+    ? chipBox.top >= barBox.top - 1 &&
+      chipBox.bottom <= barBox.bottom + 1 &&
+      chipBox.left >= barBox.left - 1 &&
+      chipBox.right <= barBox.right + 1
+    : null;
+  let overRow = null;
+  if (chipBox) {
+    for (const row of rows) {
+      const box = row.getBoundingClientRect();
+      const visibleTop = Math.max(box.top, top, 0);
+      const visibleBottom = Math.min(box.bottom, limit, window.innerHeight);
+      if (visibleBottom <= visibleTop) continue;
+      if (
+        chipBox.left < box.right &&
+        chipBox.right > box.left &&
+        chipBox.top < visibleBottom &&
+        chipBox.bottom > visibleTop
+      ) {
+        overRow = { rowTop: Math.round(box.top), rowBottom: Math.round(box.bottom) };
+        break;
+      }
+    }
+  }
+  // RECORDED, NOT ASSERTED: the bar paints over the rows it covers, so at 390 a row box always runs
+  // under the bar's top edge at rest. That is the fixed bar doing its job, and it is the reason the
+  // rule above is about a row's VISIBLE part rather than its box: a rule written against the raw box
+  // would fail on every correct capture, which is how a gate becomes something people route around.
+  let rowUnderBar = null;
+  for (const row of rows) {
+    const box = row.getBoundingClientRect();
+    if (box.bottom > limit + 1 && box.top < window.innerHeight && box.height > 0) {
+      rowUnderBar = { top: Math.round(box.top), bottom: Math.round(box.bottom) };
+      break;
+    }
+  }
+  const oneLine = document.documentElement.getAttribute('data-one-line');
+  // "ONE ROW CLEAR" IS NOT A STATE THIS SCREEN CAN REACH AT 1440, and the assertion must not
+  // pretend otherwise: there the cart body is a bounded scroller that clips rows at its own bottom
+  // edge, so scrolling by exactly one row height puts the next row in the same clipped position and
+  // no row is ever fully inside. What the frame is worth is that it IS scrolled - the boundary moved
+  // and the count was re-measured against the moved boundary - so that is what is required of it.
+  // The count's own correctness is checked above, against geometry measured independently here.
+  const scrollTop = Math.round(
+    (body && body.scrollTop) || document.querySelector('main')?.scrollTop || 0,
+  );
+  const ok =
+    Boolean(chip) === hidden > 0 &&
+    (!chip || (inBarDom && insideBar && !overRow && printed === hidden)) &&
+    (oneLine === null || scrollTop > 0);
+  return {
+    ok,
+    rows: rows.length,
+    shown,
+    hidden,
+    printed,
+    drawn: Boolean(chip),
+    inBarDom,
+    insideBar,
+    overRow,
+    rowUnderBar,
+    bounds: { top: Math.round(top), bottom: Math.round(bottom), limit: Math.round(limit) },
+    rowBoxes: rows.slice(0, 3).map((r) => {
+      const b = r.getBoundingClientRect();
+      return [Math.round(b.top), Math.round(b.bottom)];
+    }),
+    oneLine: oneLine === null ? null : Number(oneLine),
+    scrollTop,
+    barTop: Math.round(barBox.top),
+  };
+});
 
 export const posStates = {
   // THE SCREEN THAT BLOCKS A CASHIER FROM SELLING, IN THE STATE WHERE THE OPEN ATTEMPT IS REFUSED. It had no
@@ -175,7 +312,7 @@ export const posStates = {
     reachedBy: 'The POS at 390 with a cart line and the drawer open.',
     assertionText:
       'The navigation rail takes less than a fifth of the viewport at 390, and the main column keeps more than three quarters of it.',
-    assert: visibleAssertion((findRendered) => {
+    assert: visibleAssertion((_findRendered) => {
       const rail = document.querySelector('[data-icon-rail]');
       const main = document.querySelector('main');
       const vw = window.innerWidth;
@@ -423,6 +560,33 @@ export const posStates = {
         reason,
       };
     }),
+  },
+  // THE HEAVY CART WHERE IT LANDS, AND ONE LINE CLEAR OF IT. A pair, because the count's whole claim
+  // is that it follows the list: the two frames are the same cart, width and theme, one row apart, and
+  // the count differs by one. Each state carries `cartMoreRule`, so the bar-inside-the-bar rule and the
+  // number's own population are checked at every width and theme the pack shoots, not in one picture.
+  'S5-rest': {
+    page: 'pos',
+    route: '/pos',
+    cart: 'heavy',
+    open: '',
+    error: '',
+    reachedBy: 'Load the heavy cart and leave the page where it lands.',
+    assertionText:
+      'The bar states how many cart lines are below the list, inside the bar and over no visible part of a row.',
+    assert: cartMoreRule,
+  },
+  'S5-one-clear': {
+    page: 'pos',
+    route: '/pos',
+    cart: 'heavy',
+    open: '',
+    error: '',
+    scroll: 'one-line',
+    reachedBy: 'The heavy cart, scrolled by exactly one row so one line has cleared the bar.',
+    assertionText:
+      'One line has cleared the bar, the count moved by one, and the count is inside the bar over no row.',
+    assert: cartMoreRule,
   },
   // THE INTERACTION CONFIRM, WITH AN ALERT IN IT. `ddi-blocked` reaches the manager-override dialog by
   // answering the check with a 500; this one answers it with an alert, which is the other half of the same

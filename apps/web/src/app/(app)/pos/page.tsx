@@ -249,15 +249,24 @@ export default function PosPage() {
 
   useEffect(() => {
     const measure = () => {
-      const list = document.querySelector('[data-pos-line-list]');
-      if (!list) {
+      // THE POPULATION IS THE ROWS THE SCREEN DRAWS, NOT THE ONES THE DOM HOLDS. The cart is a card
+      // list below xl and a table at xl and up, and BOTH are always in the DOM: the card list is
+      // `xl:hidden`, so at 1440 its twenty rows exist with a 0x0 box. Counting them measured a
+      // number against a population that is not on the screen - «20 صنفًا أسفل» on a desktop cart
+      // with nothing below it. Every row with a box, from whichever composition is drawn.
+      const drawn = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        return box.width > 0 && box.height > 0;
+      };
+      const body = document.querySelector('[data-pos-cart-scroll]');
+      if (!body) {
         setHiddenLines(0);
         return;
       }
       // THE BOUNDARY IS THE SCROLL CONTAINER'S RECT AND THE BAR'S TOP, WHICHEVER IS NEARER.
       let top = 0;
       let bottom = window.innerHeight;
-      for (let el = list.parentElement; el; el = el.parentElement) {
+      for (let el: Element | null = body; el; el = el.parentElement) {
         const style = getComputedStyle(el);
         if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1) {
           const box = el.getBoundingClientRect();
@@ -266,12 +275,32 @@ export default function PosPage() {
           break;
         }
       }
-      const barTop = barHeight > 0 ? window.innerHeight - barHeight : window.innerHeight;
+      // THE BAR'S OWN EDGE, not its height subtracted from the viewport: the two agree only while the
+      // bar is pinned to the bottom, and a measurement that assumes where a fixed element sits is the
+      // mistake this whole strip already made once.
+      const barEl = document.querySelector('[data-pos-bar]');
+      const barTop = barEl
+        ? barEl.getBoundingClientRect().top
+        : barHeight > 0
+          ? window.innerHeight - barHeight
+          : window.innerHeight;
       const limit = Math.min(bottom, barTop);
-      const rows = Array.from(list.querySelectorAll('[data-pos-line]'));
+      // ONE MARKER PER LINE, IN BOTH COMPOSITIONS. The line's own total is drawn exactly once per
+      // line whether the cart is the phone's card list or the till's table, so it is the row counter
+      // that does not need a second hook: the row is whatever contains it. Counting `tbody tr` instead
+      // reported 37 lines for a 20-line cart, because a line may also draw a stock-unknown row and a
+      // consequence row - the number was measured against rows that are not lines.
+      const rows = Array.from(document.querySelectorAll('[data-pos-line-total]'))
+        .filter(drawn)
+        .map((el) => el.closest('[data-pos-line], tr'))
+        .filter((el): el is Element => Boolean(el));
+      if (rows.length === 0) {
+        setHiddenLines(0);
+        return;
+      }
       const shown = rows.filter((row) => {
         const box = row.getBoundingClientRect();
-        return box.height > 0 && box.top >= top - 1 && box.bottom <= limit + 1;
+        return box.top >= top - 1 && box.bottom <= limit + 1;
       }).length;
       setHiddenLines(Math.max(0, rows.length - shown));
     };
@@ -4595,24 +4624,14 @@ export default function PosPage() {
             {/* A ROW UNDER THE BAR READS AS CONTINUING, NOT AS ENDING. With the list padded clear, the
           bar's top edge was a hard line where a row could be cut mid-glyph with nothing saying so.
           A short gradient in the page colour above the bar makes the cut read as "there is more". */}
-            {/* THE LIST SAYS WHEN IT CONTINUES. At 390 the sticky bar sits over the cart and a row
-                rests under it with nothing on screen saying more exist; the parked-sales lane measured
-                that as an affordance gap, not a clip (172px of clearance at max scroll). A gradient
-                alone reads as a shadow, so this counts the lines below the boundary - the list's own
-                scroll container or the bar's top edge, whichever is nearer - and states it. Nothing is
-                drawn when every line is visible, so it is a fact rather than furniture. */}
-            {hiddenLines > 0 && (
-              <div
-                aria-hidden="true"
-                data-pos-more=""
-                className="pointer-events-none fixed inset-x-0 z-20 flex justify-center sm:hidden"
-                style={{ bottom: barHeight > 0 ? barHeight : 224 }}
-              >
-                <span className="mb-1 rounded-full border border-border bg-panel px-2 py-0.5 text-2xs text-ink-muted shadow-sm">
-                  {counted(hiddenLines, LINES)} {t('pos.cart_more_below')}
-                </span>
-              </div>
-            )}
+            {/* THE LIST SAYS WHEN IT CONTINUES - AND IT SAYS IT INSIDE THE BAR, NOT OVER THE LIST.
+                This started as a floating pill pinned above the bar's top edge, and at 390 it landed
+                inside the last row's card, on the same line as that row's «حذف السطر», with the row's
+                own border running behind it: it read as a property of the amoxicillin line - "twenty
+                items under this one" - which is the same defect the bar itself had, drawn by its own
+                fix. Anything floating over a list sits over a row at some scroll position. The count
+                belongs to the bar (the bar already carries a count sentence) and is drawn there, one
+                line above the total, so it cannot overlap a row at any width or scroll. */}
             <div
               aria-hidden="true"
               className="pointer-events-none fixed inset-x-0 z-20 h-4 bg-gradient-to-t from-page to-transparent sm:hidden"
@@ -4736,6 +4755,22 @@ export default function PosPage() {
                     className="text-end whitespace-nowrap max-sm:order-1 max-sm:w-auto max-sm:min-w-0 max-sm:max-w-full"
                     data-pos-total-surface=""
                   >
+                    {/* HOW MANY LINES ARE BELOW, ON ITS OWN LINE ABOVE THE TOTAL. A fact about the
+                        list, drawn inside the bar: the bar is the one thing on this screen that is
+                        always on screen, and a count drawn inside it cannot sit over a row at any
+                        scroll position or width. It reads «20 صنفًا أسفل» and then the total beneath
+                        it, on the same edge, so the bar states its two facts in one column. Nothing
+                        is drawn when every line is visible. aria-hidden because it changes on every
+                        scroll and the cart list already announces itself; this copy is for the eye. */}
+                    {hiddenLines > 0 && (
+                      <div
+                        aria-hidden="true"
+                        data-pos-more=""
+                        className="text-2xs font-normal leading-normal text-ink-muted"
+                      >
+                        {counted(hiddenLines, LINES)} {t('pos.cart_more_below')}
+                      </div>
+                    )}
                     {/* ONE DISCOUNT, ONE LINE. Measured on the discount state at 390 and at 1440
                   (discount-390-light and discount-1440-light, tree 1ed48319): this surface
                   printed the manual discount here as «الخصم: −21.00 ج.م» and the breakdown

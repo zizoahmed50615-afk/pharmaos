@@ -133,6 +133,38 @@ if (SCROLL_TO === 'bottom') {
   };
   setTimeout(scrollToBottom, 300);
 }
+// ONE LINE CLEAR, NOT THE END OF THE LIST. The cart's count of lines below the bar is only proven by
+// a frame that differs from the rest frame by exactly one line: same cart, same width, same theme,
+// scrolled by one row's own measured height, so one row has cleared the bar and the count has moved by
+// one. A pixel offset typed for one width and one font would photograph a different cart. The height
+// comes from the row the layout drew - the card below xl, the table row at xl and up.
+if (SCROLL_TO === 'one-line') {
+  let lineTries = 0;
+  const clearOneLine = () => {
+    const rows = Array.from(document.querySelectorAll('[data-pos-line-total]'))
+      .filter((el) => el.getBoundingClientRect().height > 0)
+      .map((el) => el.closest('[data-pos-line], tr'))
+      .filter((el): el is Element => Boolean(el));
+    if (!rows.length) {
+      lineTries += 1;
+      if (lineTries < 30) setTimeout(clearOneLine, 100);
+      return;
+    }
+    const first = rows[0];
+    if (!first) return;
+    const height = first.getBoundingClientRect().height;
+    const cartBody = document.querySelector('[data-pos-cart-scroll]');
+    const scroller =
+      cartBody && cartBody.scrollHeight > cartBody.clientHeight + 1
+        ? cartBody
+        : document.querySelector('main');
+    if (scroller) scroller.scrollTop = Math.round(scroller.scrollTop + height);
+    // RECORDED, so the state's assertion can tell this frame from the rest frame instead of assuming
+    // which one it is holding.
+    document.documentElement.setAttribute('data-one-line', String(Math.round(height)));
+  };
+  setTimeout(clearOneLine, 600);
+}
 // `scroll=to:<css selector>` is the same idea with the target named instead of guessed: a state whose
 // evidence is a form at the bottom of a page cannot be framed by a pixel offset typed for one width and
 // one font, and `rows`/`last` only know the variance screen's hooks. The element is found by the layout's

@@ -113,7 +113,12 @@ class CustomerSummaryData(BaseModel):
     """
 
     id: str
-    name: str
+    # NULL AFTER ERASURE, and the read has to be able to say so. A person who asked to be
+    # forgotten has no name on their subject any more, so a customer read that requires a
+    # string here answers 500 to the one request the feature exists to make possible. The
+    # same decision as the tax profile's einvoice_system: a legal absence must be renderable
+    # rather than forced into a fake value.
+    name: str | None
     phone: str | None
     loyalty_points: int
     is_active: bool

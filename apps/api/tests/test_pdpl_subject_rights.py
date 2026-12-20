@@ -397,8 +397,22 @@ async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
     await db_session.commit()
     await db_session.execute(
         text(
-            "UPDATE shortage_items SET created_at = NOW() - INTERVAL '120 days' WHERE id = :i"
+            # BOTH COLUMNS, AND THE TOUCH TRIGGER OFF. The sweep requires created_at AND
+            # updated_at to be past the period, so a pharmacist who re-entered a phone number
+            # this morning keeps it - but trg_shortage_items_touch rewrites updated_at on every
+            # UPDATE, so a row cannot be aged by updating it. The trigger is disabled for the
+            # one statement that manufactures the past, and re-enabled in the same breath.
+            "ALTER TABLE shortage_items DISABLE TRIGGER trg_shortage_items_touch"
         ).bindparams(i=old_request.id)
+    )
+    await db_session.execute(
+        text(
+            "UPDATE shortage_items SET created_at = NOW() - INTERVAL '120 days',"
+            " updated_at = NOW() - INTERVAL '120 days' WHERE id = :i"
+        ).bindparams(i=old_request.id)
+    )
+    await db_session.execute(
+        text("ALTER TABLE shortage_items ENABLE TRIGGER trg_shortage_items_touch")
     )
     await db_session.commit()
 
@@ -508,7 +522,8 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 async def test_routes_erase_export_and_refuse_the_wrong_role(
     client: httpx.AsyncClient, db_session: AsyncSession
 ) -> None:
-    admin_csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+    admin_username = await _seed_user(db_session, "super_admin")
+    admin_csrf = await _login(client, admin_username)
     created = await client.post(
         "/api/v1/customers",
         headers={"X-CSRF-Token": admin_csrf},
@@ -547,6 +562,12 @@ async def test_routes_erase_export_and_refuse_the_wrong_role(
         },
     )
     assert consent.status_code == 200, consent.text
+
+    # THE EXPORT IS NOT THE CASHIER'S TO MAKE. privacy.view is held by super_admin,
+    # branch_manager and pharmacist, and by nobody else, so the session goes back to the
+    # admin before asking for it - a cashier reading a person's whole file is the thing the
+    # permission exists to prevent, and the client holds one session at a time.
+    admin_csrf = await _login(client, admin_username)
 
     export = await client.get(f"/api/v1/subjects/{subject_id}/access-export?format=csv")
     assert export.status_code == 200

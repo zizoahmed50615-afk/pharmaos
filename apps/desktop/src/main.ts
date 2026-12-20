@@ -350,7 +350,12 @@ async function runSetupWizard(): Promise<'done' | 'recovery'> {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      // SANDBOX ON, LIKE THE MAIN WINDOW. The setup window loads a local file and its preload
+      // imports nothing but contextBridge and ipcRenderer from electron, which is exactly the
+      // subset a sandboxed preload may use - so the flag was off for no reason the code shows.
+      // A setup wizard is the window that handles the recovery key and the daily password, which
+      // makes it the last window that should run without the renderer sandbox.
+      sandbox: true,
       preload: path.join(__dirname, 'setup-preload.js'),
     },
   });
@@ -591,7 +596,9 @@ async function runRecoveryWindow(info: RecoveryInfo): Promise<'relaunched' | 'cl
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      // SANDBOX ON, for the same reason as setup: recovery-preload.ts imports only
+      // contextBridge and ipcRenderer, and this window handles the recovery key itself.
+      sandbox: true,
       preload: path.join(__dirname, 'recovery-preload.js'),
     },
   });

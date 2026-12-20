@@ -1,7 +1,10 @@
 -- line_no: the position of a document's line, as the document was built.
 --
--- PENDING NUMBER. The receiver assigns this migration's number and renames this file;
--- it is additive and order-independent, which is why it can wait for that decision.
+-- NUMBERED 20261220000600 on 2026-12-20. It was 20991231000000 (a sentinel that sorted
+-- last forever, so any later migration sorted before a change that had already been applied
+-- on real databases). The DDL below is idempotent: it ran under the sentinel name in every
+-- existing database, so re-applying it as a renumbered migration adds nothing and fails at
+-- nothing.
 --
 -- The defect: invoice_items, return_items and purchase_items carried no position, so
 -- the order of the lines on a printed receipt came from created_at - and a sale writes
@@ -24,15 +27,18 @@
 -- none. NULL means "this line's place was not recorded"; the read paths sort those rows
 -- last, by (created_at, id), which is exactly what they did before.
 
-ALTER TABLE invoice_items ADD COLUMN line_no INTEGER;
-ALTER TABLE return_items ADD COLUMN line_no INTEGER;
-ALTER TABLE purchase_items ADD COLUMN line_no INTEGER;
+ALTER TABLE invoice_items ADD COLUMN IF NOT EXISTS line_no INTEGER;
+ALTER TABLE return_items ADD COLUMN IF NOT EXISTS line_no INTEGER;
+ALTER TABLE purchase_items ADD COLUMN IF NOT EXISTS line_no INTEGER;
 
 -- A position is 1 or more. NULL is the "not recorded" above, not a zero.
+ALTER TABLE invoice_items DROP CONSTRAINT IF EXISTS invoice_items_line_no_positive;
 ALTER TABLE invoice_items ADD CONSTRAINT invoice_items_line_no_positive
     CHECK (line_no IS NULL OR line_no >= 1);
+ALTER TABLE return_items DROP CONSTRAINT IF EXISTS return_items_line_no_positive;
 ALTER TABLE return_items ADD CONSTRAINT return_items_line_no_positive
     CHECK (line_no IS NULL OR line_no >= 1);
+ALTER TABLE purchase_items DROP CONSTRAINT IF EXISTS purchase_items_line_no_positive;
 ALTER TABLE purchase_items ADD CONSTRAINT purchase_items_line_no_positive
     CHECK (line_no IS NULL OR line_no >= 1);
 

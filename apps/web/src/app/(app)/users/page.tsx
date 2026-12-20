@@ -274,7 +274,7 @@ export default function UsersPage() {
             // A failed request is not an empty table: the reader has to know the
             // list did not arrive, and has to be able to ask again.
             <div className="space-y-3 py-8 text-center">
-              <p className="text-sm font-medium text-danger">
+              <p role="alert" className="text-sm font-medium text-danger">
                 {formatApiErrorMessage(usersQuery.error)}
               </p>
               <Button variant="outline" size="sm" onClick={() => void usersQuery.refetch()}>
@@ -486,7 +486,7 @@ export default function UsersPage() {
               <p className="text-xs text-ink-muted">{t('common.loading')}</p>
             ) : branchesQuery.isError || editBranchesQuery.isError ? (
               <div className="space-y-2">
-                <p className="text-xs text-danger">
+                <p role="alert" className="text-xs text-danger">
                   {formatApiErrorMessage(branchesQuery.error ?? editBranchesQuery.error)}
                 </p>
                 <Button

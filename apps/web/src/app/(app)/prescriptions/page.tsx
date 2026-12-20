@@ -622,7 +622,7 @@ function CreatePrescriptionModal({
           </table>
         )}
 
-        {error && <p className="text-sm text-danger">{formatApiErrorMessage({ code: error })}</p>}
+        {error && <p role="alert" className="text-sm text-danger">{formatApiErrorMessage({ code: error })}</p>}
         <div className="flex justify-end gap-2 border-t border-border pt-4">
           <Button type="button" variant="outline" onClick={onClose}>
             {t('users.cancel')}

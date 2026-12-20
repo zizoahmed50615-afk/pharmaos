@@ -231,7 +231,7 @@ function OrdersTab() {
       <Card>
         <CardContent className="pt-6">
           {ordersQuery.isError ? (
-            <p className="py-6 text-center text-sm text-danger">
+            <p role="alert" className="py-6 text-center text-sm text-danger">
               {formatApiErrorMessage(ordersQuery.error)}
             </p>
           ) : ordersQuery.isLoading ? (
@@ -1325,7 +1325,7 @@ function SuppliersTab() {
       <Card>
         <CardContent className="pt-6">
           {suppliersQuery.isError ? (
-            <p className="py-6 text-center text-sm text-danger">
+            <p role="alert" className="py-6 text-center text-sm text-danger">
               {formatApiErrorMessage(suppliersQuery.error)}
             </p>
           ) : suppliersQuery.isLoading ? (
@@ -1601,7 +1601,7 @@ function SupplierLedgerPanel({
       <div className="rounded-md border border-border bg-surface-2 p-4">
         <p className="text-xs text-ink-muted">{t('supplier_ledger.balance')}</p>
         {balanceQuery.isError ? (
-          <p className="mt-1 text-sm text-danger">{formatApiErrorMessage(balanceQuery.error)}</p>
+          <p role="alert" className="mt-1 text-sm text-danger">{formatApiErrorMessage(balanceQuery.error)}</p>
         ) : balanceQuery.isLoading || !balance ? (
           <div className="flex justify-center py-3">
             <Spinner />

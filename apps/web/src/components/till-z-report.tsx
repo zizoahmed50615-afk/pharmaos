@@ -179,7 +179,7 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
             is a different sentence from a failure). */}
         {reportQuery.isError ? (
           <div className="space-y-3 py-4 text-center">
-            <p className="text-sm font-medium text-danger">
+            <p role="alert" className="text-sm font-medium text-danger">
               {formatApiErrorMessage(reportQuery.error)}
             </p>
             <Button variant="outline" size="sm" onClick={() => void reportQuery.refetch()}>

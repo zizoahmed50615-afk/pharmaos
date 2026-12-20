@@ -932,7 +932,7 @@ function SoftwareLicenseCard() {
             <Spinner />
           </div>
         ) : query.isError || !query.data ? (
-          <p className="text-sm text-danger">{formatApiErrorMessage(query.error)}</p>
+          <p role="alert" className="text-sm text-danger">{formatApiErrorMessage(query.error)}</p>
         ) : (
           <>
             {(status !== 'active' || showExpiring) && (

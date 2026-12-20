@@ -281,7 +281,7 @@ export default function ShortagesPage() {
         <CardContent className="p-0">
           {listQuery.isError ? (
             <div className="flex flex-col items-center gap-3 py-6">
-              <p className="text-center text-sm text-danger">
+              <p role="alert" className="text-center text-sm text-danger">
                 {formatApiErrorMessage(listQuery.error)}
               </p>
               {/* AN INSTRUCTION WITH NOTHING TO PRESS IS WORSE THAN A BARE ERROR: the sentence tells a

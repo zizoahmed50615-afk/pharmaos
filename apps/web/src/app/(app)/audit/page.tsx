@@ -633,7 +633,7 @@ export default function AuditLogPage() {
               })()
             ) : null}
             {integrity.isError ? (
-              <p className="mt-1 text-xs text-danger">
+              <p role="alert" className="mt-1 text-xs text-danger">
                 {t('audit.chain_check_failed')}
                 {formatApiErrorMessage(integrity.error) ? ` — ${formatApiErrorMessage(integrity.error)}` : ''}
               </p>

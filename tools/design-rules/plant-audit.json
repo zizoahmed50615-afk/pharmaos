@@ -1,4 +1,8 @@
 {
+  "check:announced-errors": {
+    "script": "node tools/design-rules/check-announced-errors.mjs",
+    "plant": "PROVEN 2026-12-20 on fix/announced-errors. `node tools/design-rules/check-announced-errors.mjs --self-test` runs four in-memory fixtures and exits 0: an unannounced message is caught, the same message inside role=\"alert\" is cleared, a prop to QueryState is cleared, and a message beside a live region in a SIBLING is still caught - so the reader follows ancestors, not proximity. Proven on a real tree both ways: `--root` at e8c8fff reports 19 unannounced messages in 15 files and exits 1; the same tree after the sweep reports 0 of 37 painted messages and exits 0."
+  },
   "check:jsx-comment-text": {
     "script": "node tools/design-rules/check-jsx-comment-text.mjs",
     "plant": "PROVEN 2026-12-20 on fix/query-state-announce. `node tools/design-rules/check-jsx-comment-text.mjs --self-test` parses two fixtures in memory holding the same words in two positions: the `//` in a JSX children position is caught (1 finding, 1 painted line) and the same words inside `{/* */}` are cleared (0 findings), exit 0. Proven on the real tree both ways as well: `--root` pointed at f0969cc reports 1 finding - packages/ui/src/query-state.tsx:66, 4 painted lines - and exits 1, while e5df183 reports 0 findings in 216 files and exits 0."

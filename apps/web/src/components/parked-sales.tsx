@@ -347,7 +347,7 @@ export function ParkedSalesModal({
           </div>
         ) : listQuery.isError ? (
           <div className="space-y-3 py-6 text-center">
-            <p className="text-sm font-medium text-danger">
+            <p role="alert" className="text-sm font-medium text-danger">
               {formatApiErrorMessage(listQuery.error)}
             </p>
             <Button variant="outline" size="sm" onClick={() => void listQuery.refetch()}>

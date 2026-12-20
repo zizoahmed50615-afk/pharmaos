@@ -106,7 +106,7 @@ export function PosDrawerGate({
                 onChange={(e) => setOpeningFloat(e.target.value)}
               />
             </div>
-            {error && <p className="text-sm text-danger">{error}</p>}
+            {error && <p role="alert" className="text-sm text-danger">{error}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 {t('pos.drawer_open_cancel')}

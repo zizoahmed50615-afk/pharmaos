@@ -50,6 +50,12 @@ const NOT_IN_RUNNER = {
     'regex for a sentence it only printed with --state, and would have failed NO POPULATION SENTENCE the first ' +
     'time anyone ran it, which nobody had. Invoked as `npm run check:manifest -- --populations` at push time; ' +
     'its own --self-test proves the matcher both ways.',
+  'check:announced-errors':
+    'node tools/design-rules/check-announced-errors.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
+    'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. A rendered error message ' +
+    'outside a live region is silence beside a painted failure; the population, the proof both ways and the clean run ' +
+    'are written in the declaredManual entry for the same file below. Its plant-audit entry is already written, so ' +
+    'wiring it into GATES is a one-line change and needs no audit work.',
   'check:upgrade-path': 'needs a PostgreSQL cluster to build two databases, so it is a push-time gate like gate:api rather than a save-time one - and it is named here rather than silently absent',
 };
 
@@ -139,6 +145,15 @@ if (process.argv.includes('--self-test')) {
 // fails the run.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules'];
 const declaredManual = {
+  'tools/design-rules/check-announced-errors.mjs':
+    'node tools/design-rules/check-announced-errors.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
+    'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. It parses every `.tsx` ' +
+    'with the TypeScript compiler, finds each rendered `formatApiErrorMessage(` / `formatLoadErrorMessage(` and fails ' +
+    'when no ancestor element carries role=alert, role=status or aria-live. Nineteen such messages in fifteen files on ' +
+    'e8c8fff; a prop to QueryState, QueryError or Field is announced by the component and printed OK, any other prop is ' +
+    'printed NOT MEASURED rather than passed, and calls in plain code (toast, setState, return) are printed as a ' +
+    'population. Clean after the sweep (0 of 37 painted messages), `--root` at e8c8fff reports the nineteen and exits 1, ' +
+    'and `--self-test` proves the reader follows ancestors rather than proximity.',
   'apps/web/harness/check-live-region.mjs':
     'node harness/check-live-region.mjs [--pages a,b] [--widths 390,1440] [--plant] [--no-fail-pass] - NOT IN THE ' +
     'RUNNER YET; GATES and the check:all list are the release queue\'s. It reads every rendered role=status / ' +

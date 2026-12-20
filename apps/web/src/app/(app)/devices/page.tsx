@@ -171,7 +171,7 @@ export default function DevicesPage() {
           {pending.isPending ? <Spinner /> : null}
           {pending.isError ? (
             <div className="space-y-2 py-2 text-center">
-              <p className="text-sm font-medium text-danger">
+              <p role="alert" className="text-sm font-medium text-danger">
                 {formatApiErrorMessage(pending.error)}
               </p>
               <Button variant="outline" size="sm" onClick={() => void pending.refetch()}>
@@ -230,7 +230,7 @@ export default function DevicesPage() {
           {devices.isPending ? <Spinner /> : null}
           {devices.isError ? (
             <div className="space-y-2 py-2 text-center">
-              <p className="text-sm font-medium text-danger">
+              <p role="alert" className="text-sm font-medium text-danger">
                 {formatApiErrorMessage(devices.error)}
               </p>
               <Button variant="outline" size="sm" onClick={() => void devices.refetch()}>

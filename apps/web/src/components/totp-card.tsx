@@ -85,7 +85,7 @@ export function TotpCard() {
             <Spinner />
           </div>
         ) : status.isError ? (
-          <p className="text-sm text-danger">{formatApiErrorMessage(status.error)}</p>
+          <p role="alert" className="text-sm text-danger">{formatApiErrorMessage(status.error)}</p>
         ) : (
           <>
             <div className="flex items-center gap-2">

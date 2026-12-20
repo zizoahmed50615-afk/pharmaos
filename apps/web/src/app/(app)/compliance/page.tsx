@@ -624,7 +624,7 @@ function EreceiptsTab({ branchId }: { branchId: string }) {
       <Card>
         <CardContent className="pt-6">
           {listQuery.isError ? (
-            <p className="py-6 text-center text-sm text-danger">
+            <p role="alert" className="py-6 text-center text-sm text-danger">
               {formatApiErrorMessage(listQuery.error)}
             </p>
           ) : listQuery.isLoading ? (
@@ -792,7 +792,7 @@ function TtEventsTab({ branchId }: { branchId: string }) {
       <Card>
         <CardContent className="pt-6">
           {listQuery.isError ? (
-            <p className="py-6 text-center text-sm text-danger">
+            <p role="alert" className="py-6 text-center text-sm text-danger">
               {formatApiErrorMessage(listQuery.error)}
             </p>
           ) : listQuery.isLoading ? (

@@ -379,7 +379,7 @@ async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
     # A restock request: the name and phone exist only to make one phone call.
     old_request = ShortageItem(
         branch_id=branch.id,
-        kind="manual",
+        kind="pharmacy",
         source="customer_request",
         name_text="فيتامين د",
         customer_name="منى عبد الرحمن",
@@ -387,7 +387,7 @@ async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
     )
     fresh_request = ShortageItem(
         branch_id=branch.id,
-        kind="manual",
+        kind="pharmacy",
         source="customer_request",
         name_text="حديد",
         customer_name="سمير",
@@ -516,7 +516,15 @@ async def test_routes_erase_export_and_refuse_the_wrong_role(
     )
     assert created.status_code == 200, created.text
     customer_id = created.json()["data"]["id"]
-    subject_id = created.json()["data"]["subject_id"]
+    # THE RESPONSE DOES NOT CARRY subject_id, and this patch does not change the customers
+    # router to add it. The endpoint returns what it always returned; the subject is read
+    # from the row the create produced. Asserting a field nobody promised would be the same
+    # defect as asserting a response body instead of the row.
+    subject_id = (
+        await db_session.execute(
+            text("SELECT subject_id FROM customers WHERE id = :id"), {"id": customer_id}
+        )
+    ).scalar_one()
 
     # A cashier may record a consent but may not erase anybody.
     cashier_csrf = await _login(client, await _seed_user(db_session, "cashier"))

@@ -49,9 +49,7 @@
     },
     "/setup": "setup",
     "/shortages": "shortages",
-    "/stocktake": {
-      "unreachable": "no harness page."
-    },
+    "/stocktake": "stocktake",
     "/system-health": "health",
     "/tills": "tills",
     "/users": "users"

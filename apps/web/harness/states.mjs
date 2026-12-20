@@ -17,6 +17,7 @@ import { rolesStates } from './states/roles.mjs';
 import { settingsStates } from './states/settings.mjs';
 import { setupStates } from './states/setup.mjs';
 import { shortagesStates } from './states/shortages.mjs';
+import { stocktakeStates } from './states/stocktake.mjs';
 import { tillsStates } from './states/tills.mjs';
 import { usersStates } from './states/users.mjs';
 
@@ -40,6 +41,7 @@ export const STATES = {
   ...settingsStates,
   ...setupStates,
   ...shortagesStates,
+  ...stocktakeStates,
   ...tillsStates,
   ...usersStates,
 };

@@ -91,6 +91,67 @@ export function parseExpiry(text: string): { ok: true; iso: string | null } | { 
  * The role cards are still here, subordinate, because "why does Sara have this" is answered by what
  * her role grants. They are the reference, not the subject.
  */
+/**
+ * THE GROUP HEADING, AND WHY IT IS A MAP RATHER THAN A TERNARY CHAIN.
+ *
+ * The permission matrix's eighteen group headings are legends inside fieldsets, and this was
+ * `prefix === 'inventory' ? ... : prefix === 'sales' ? ... : prefix === 'settings' ? ... : prefix`
+ * - so the fifteen namespaces nobody had written a branch for printed themselves: «alerts»,
+ * «cashier», «controlled_substances» and twelve more, in Latin, at 12px, in an Arabic interface.
+ * The dictionary held all eighteen the whole time; the screen simply never asked it.
+ *
+ * A map makes the omission visible here rather than on the screen: every namespace the API can
+ * send has a line, and an unknown one gets a word rather than a key. check:raw-keys fails a
+ * heading or legend that renders a bare namespace, so the next group added on the server cannot
+ * reach a frame as `foo_bar`.
+ */
+function permGroupLabel(prefix: string): string {
+  // STATIC CALLS, NOT `t(SOME_MAP[prefix])`. A key chosen at runtime is a key no author can see
+  // fail (check:dynamic-keys counts them), and the whole point of this function is that a
+  // namespace without words is a build failure rather than a Latin word on an Arabic screen.
+  // An unknown prefix answers with the generic group instead of itself.
+  switch (prefix) {
+    case 'alerts':
+      return t('perm.group.alerts');
+    case 'cashier':
+      return t('perm.group.cashier');
+    case 'catalog':
+      return t('perm.group.catalog');
+    case 'compliance':
+      return t('perm.group.compliance');
+    case 'controlled_substances':
+      return t('perm.group.controlled_substances');
+    case 'customers':
+      return t('perm.group.customers');
+    case 'ddi':
+      return t('perm.group.ddi');
+    case 'finance':
+      return t('perm.group.finance');
+    case 'inventory':
+      return t('perm.group.inventory');
+    case 'mobile':
+      return t('perm.group.mobile');
+    case 'notifications':
+      return t('perm.group.notifications');
+    case 'prescriptions':
+      return t('perm.group.prescriptions');
+    case 'privacy':
+      return t('perm.group.privacy');
+    case 'purchases':
+      return t('perm.group.purchases');
+    case 'receivables':
+      return t('perm.group.receivables');
+    case 'reports':
+      return t('perm.group.reports');
+    case 'sales':
+      return t('perm.group.sales');
+    case 'settings':
+      return t('perm.group.settings');
+    default:
+      return t('perm.group.other');
+  }
+}
+
 export default function RolesPage() {
   const qc = useQueryClient();
   const canManage = useAuth((s) => s.hasPermission('settings.users'));
@@ -677,13 +738,7 @@ export default function RolesPage() {
                         className="min-w-0 space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
                       >
                         <legend className="px-1 text-xs font-medium text-ink-muted">
-                          {prefix === 'inventory'
-                            ? t('perm.group.inventory')
-                            : prefix === 'sales'
-                              ? t('perm.group.sales')
-                              : prefix === 'settings'
-                                ? t('perm.group.settings')
-                                : prefix}
+                          {permGroupLabel(prefix)}
                         </legend>
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
                           {codes.map((code) => (
@@ -821,13 +876,7 @@ export default function RolesPage() {
                     className="min-w-0 space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
                   >
                     <legend className="px-1 text-xs font-medium text-ink-muted">
-                          {prefix === 'inventory'
-                            ? t('perm.group.inventory')
-                            : prefix === 'sales'
-                              ? t('perm.group.sales')
-                              : prefix === 'settings'
-                                ? t('perm.group.settings')
-                                : prefix}
+                          {permGroupLabel(prefix)}
                     </legend>
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                       {codes.map((code) => (

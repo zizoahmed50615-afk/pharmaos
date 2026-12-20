@@ -1,0 +1,117 @@
+import { visibleAssertion } from './_shared.mjs';
+
+/**
+ * THE CATALOGUE AS A SHEET, 20 December 2026.
+ *
+ * The owner's instruction was «خلي الكتالوج زي شيت اكسيل», and the states below are the ones a sheet has to
+ * answer for: it at rest, a search that matches, a search that matches nothing, a fetch that failed, a
+ * column filter, a cell in edit, a paste preview, a refused write, and the import dialog the old pack was
+ * scored on (import_is_safe is a criterion this screen must not lose, so it is shot in the same pack).
+ *
+ * EVERY ASSERTION NAMES THE FACT IT IS ABOUT, not the pixel it lands on: a header that exists, a column
+ * that is sticky, a name that is not clipped, a sentence that is present. The frame is the evidence for
+ * what a person sees; the assertion is the evidence that the frame is the state it claims.
+ */
+const SHEET = `(() => {
+  const grid = document.querySelector('[role="grid"]');
+  if (!grid) return { ok: false, why: 'no grid' };
+  const headers = [...grid.querySelectorAll('thead th')].map((th) => (th.textContent || '').replace(/\\s+/g, ' ').trim());
+  const wanted = ['الدواء', 'المادة الفعالة', 'الشركة', 'الباركود', 'المتوفر (عبوة)', 'سعر البيع', 'الرف', 'الحالة'];
+  const missing = wanted.filter((label) => !headers.some((h) => h.includes(label)));
+  const rows = [...grid.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('[role="gridcell"]'));
+  const firstCell = rows[0]?.querySelector('[role="gridcell"]');
+  const sticky = firstCell ? getComputedStyle(firstCell).position === 'sticky' : false;
+  // NO DRUG NAME IS CUT: every name cell's own text box must fit its content.
+  const nameCells = [...grid.querySelectorAll('[data-catalog-cell="name"]')];
+  const clipped = nameCells.filter((td) => {
+    const inner = td.querySelector('span');
+    return inner ? inner.scrollWidth > inner.clientWidth + 1 : false;
+  }).length;
+  const scroller = document.querySelector('[data-catalog-scroller]');
+  const docScroll = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  return {
+    ok: missing.length === 0 && rows.length >= 8 && sticky && clipped === 0 && docScroll <= 1,
+    missing,
+    rows: rows.length,
+    sticky,
+    clipped,
+    docScroll,
+    headers,
+  };
+})()`;
+
+const SEARCH_ROWS = `(() => {
+  const grid = document.querySelector('[role="grid"]');
+  const rows = grid ? [...grid.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('[role="gridcell"]')).length : 0;
+  const body = document.body.innerText || '';
+  const note = body.includes('الترتيب') || body.includes('مرتب');
+  return { ok: rows > 0 && rows < 19, rows };
+})()`;
+
+const EMPTY_SEARCH = `(() => {
+  const body = document.body.innerText || '';
+  const sentence = body.includes('لا يوجد صنف مطابق');
+  const clear = [...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('أزل البحث'));
+  const grid = document.querySelector('[role="grid"]');
+  return { ok: sentence && clear && !grid, sentence, clear, grid: !!grid };
+})()`;
+
+const FAILED = `(() => {
+  const body = document.body.innerText || '';
+  const names = body.includes('تعذر تحميل') || body.includes('تعذّر تحميل');
+  const retry = [...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('إعادة'));
+  return { ok: names && retry, names, retry };
+})()`;
+
+const FILTERED = `(() => {
+  const body = document.body.innerText || '';
+  const note = body.includes('التصفية على الصفوف المحمّلة');
+  const grid = document.querySelector('[role="grid"]');
+  const rows = grid ? [...grid.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('[role="gridcell"]')).length : 0;
+  const input = document.querySelector('#catalog-filter-manufacturer');
+  const typed = input ? input.value : '';
+  return { ok: note && rows > 0 && rows < 19 && typed.length > 0, note, rows, typed };
+})()`;
+
+const EDITING = `(() => {
+  const cell = document.querySelector('[data-cell="0-5"]');
+  const input = cell ? cell.querySelector('input') : null;
+  const value = input ? input.value : '';
+  const dialog = document.querySelector('[role="dialog"]');
+  return { ok: !!input && value === '40.00' && !dialog, value, dialog: !!dialog };
+})()`;
+
+const REFUSED = `(() => {
+  const live = document.querySelector('[data-catalog-live]');
+  const text = live ? (live.textContent || '').trim() : '';
+  const cell = document.querySelector('[data-cell="0-5"]');
+  const input = cell ? cell.querySelector('input') : null;
+  const marked = input ? input.getAttribute('aria-invalid') === 'true' : false;
+  return { ok: text.length > 0 && !!input && marked, text, marked };
+})()`;
+
+const PASTE = `(() => {
+  const panel = document.querySelector('[data-catalog-paste-preview]');
+  const text = panel ? (panel.textContent || '') : '';
+  const changes = (text.match(/←/g) || []).length;
+  const apply = [...document.querySelectorAll('button')].some((b) => (b.textContent || '').trim() === 'طبّق');
+  return { ok: !!panel && changes === 3 && apply, changes, apply };
+})()`;
+
+const IMPORT = `(() => {
+  const dialog = document.querySelector('[role="dialog"]');
+  const body = document.body.innerText || '';
+  return { ok: !!dialog && body.includes('استيراد'), dialog: !!dialog };
+})()`;
+
+export const catalogSheetStates = {
+  Csheet: { page: 'catalog', assert: SHEET },
+  Csearch: { page: 'catalog', query: 'أوجمنتين', open: 'grid-search', settle_ms: 400, assert: SEARCH_ROWS },
+  CsearchNone: { page: 'catalog', query: 'zzzz', open: 'grid-search', settle_ms: 400, assert: EMPTY_SEARCH },
+  Cfailed: { page: 'catalog', error: '/api/v1/medications', assert: FAILED },
+  Cfilter: { page: 'catalog', open: 'grid-filter', assert: FILTERED },
+  Cedit: { page: 'catalog', open: 'grid-edit', assert: EDITING },
+  CeditRefused: { page: 'catalog', open: 'grid-edit-refused', assert: REFUSED },
+  Cpaste: { page: 'catalog', open: 'grid-paste', assert: PASTE },
+  Cimport: { page: 'catalog', open: 'import', assert: IMPORT },
+};

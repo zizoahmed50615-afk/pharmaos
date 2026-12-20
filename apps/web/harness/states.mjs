@@ -1,5 +1,6 @@
 import { aboutStates } from './states/about.mjs';
 import { auditStates } from './states/audit.mjs';
+import { catalogSheetStates } from './states/catalog.mjs';
 import { cashierStates } from './states/cashier.mjs';
 import { complianceStates } from './states/compliance.mjs';
 import { financeStates } from './states/finance.mjs';
@@ -22,6 +23,7 @@ import { usersStates } from './states/users.mjs';
 export const STATES = {
   ...aboutStates,
   ...auditStates,
+  ...catalogSheetStates,
   ...cashierStates,
   ...complianceStates,
   ...financeStates,

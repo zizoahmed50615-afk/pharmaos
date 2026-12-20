@@ -4057,7 +4057,7 @@ if (params.get('open') === 'palette') {
 // driver that cannot reach its state paints a red bar so the frame cannot pass as the state it is not.
 {
   const SHEET_OPEN = params.get('open') ?? '';
-  const SHEET_STATES = ['grid-filter', 'grid-edit', 'grid-edit-refused', 'grid-saved', 'grid-paste', 'grid-scroll'];
+  const SHEET_STATES = ['grid-filter', 'grid-edit', 'grid-edit-refused', 'grid-saved', 'grid-paste', 'grid-scroll', 'grid-search'];
   if (SHEET_STATES.includes(SHEET_OPEN)) {
     const fail = (why: string) => {
       const note = document.createElement('div');
@@ -4096,6 +4096,18 @@ if (params.get('open') === 'palette') {
         if (!input) return fail('the filter input did not open under the header');
         typeInto(input, 'جلاكسو');
         await new Promise((resolve) => setTimeout(resolve, 120));
+        return;
+      }
+      if (SHEET_OPEN === 'grid-search') {
+        // THE SEARCH IS THE PAGE'S OWN: the term comes from the state's `query`, is typed into the field the
+        // pharmacist types into, and is submitted the way Enter submits it. A fixture that filtered its own
+        // rows would photograph a list the page never asked for.
+        const field = document.querySelector<HTMLInputElement>('input[placeholder="اسم أو باركود"]');
+        if (!field) return fail('the search field is not on the page');
+        const term = params.get('query') ?? '';
+        typeInto(field, term);
+        field.form?.requestSubmit();
+        await new Promise((resolve) => setTimeout(resolve, 500));
         return;
       }
       if (SHEET_OPEN === 'grid-scroll') {

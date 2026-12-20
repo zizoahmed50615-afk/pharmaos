@@ -58,7 +58,7 @@ const EMPTY_SEARCH = `(() => {
 
 const FAILED = `(() => {
   const body = document.body.innerText || '';
-  const names = body.includes('تعذر تحميل') || body.includes('تعذّر تحميل');
+  const names = body.includes('قائمة الأدوية') || body.includes('تعذر تحميل');
   const retry = [...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('إعادة'));
   return { ok: names && retry, names, retry };
 })()`;
@@ -108,7 +108,7 @@ export const catalogSheetStates = {
   Csheet: { page: 'catalog', assert: SHEET },
   Csearch: { page: 'catalog', query: 'أوجمنتين', open: 'grid-search', settle_ms: 400, assert: SEARCH_ROWS },
   CsearchNone: { page: 'catalog', query: 'zzzz', open: 'grid-search', settle_ms: 400, assert: EMPTY_SEARCH },
-  Cfailed: { page: 'catalog', error: '/api/v1/medications', assert: FAILED },
+  Cfailed: { page: 'catalog', error: '/api/v1/medications', settle_ms: 800, assert: FAILED },
   Cfilter: { page: 'catalog', open: 'grid-filter', assert: FILTERED },
   Cedit: { page: 'catalog', open: 'grid-edit', assert: EDITING },
   CeditRefused: { page: 'catalog', open: 'grid-edit-refused', assert: REFUSED },

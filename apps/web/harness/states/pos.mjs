@@ -47,7 +47,8 @@ const cartMoreRule = visibleAssertion((findRendered) => {
       break;
     }
   }
-  const limit = Math.min(bottom, barBox.top);
+  // THE BAR'S TOP EDGE IS THE BOTTOM BOUNDARY - the card's own padding edge is not (see the page).
+  const limit = barBox.top;
   const shown = rows.filter((row) => {
     const box = row.getBoundingClientRect();
     return box.top >= top - 1 && box.bottom <= limit + 1;
@@ -101,6 +102,23 @@ const cartMoreRule = visibleAssertion((findRendered) => {
       break;
     }
   }
+  // THE THREE NUMBERS MUST RECONCILE. The bar prints how many lines the cart has; the chip prints how
+  // many are below; the rows above the bar are the rest. A chip can be inside the bar's box, over no
+  // row, and still lie - at 1440 it read «20 صنفًا أسفل» on a cart of 20 with one line in plain sight,
+  // because the population it counted against was not the population the bar names. This is the check
+  // that catches that, and it uses only numbers the screen already prints.
+  const itemsEl = document.querySelector('[data-pos-items-count]');
+  const digitsOf = (el) =>
+    el
+      ? Number(
+          (String(el.textContent || '')
+            .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+            .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+            .match(/\d+/) || [])[0],
+        )
+      : null;
+  const cartItems = digitsOf(itemsEl);
+  const reconciles = cartItems !== null && (chip ? printed : 0) + shown === cartItems;
   const oneLine = document.documentElement.getAttribute('data-one-line');
   // "ONE ROW CLEAR" IS NOT A STATE THIS SCREEN CAN REACH AT 1440, and the assertion must not
   // pretend otherwise: there the cart body is a bounded scroller that clips rows at its own bottom
@@ -112,6 +130,7 @@ const cartMoreRule = visibleAssertion((findRendered) => {
     (body && body.scrollTop) || document.querySelector('main')?.scrollTop || 0,
   );
   const ok =
+    reconciles &&
     Boolean(chip) === hidden > 0 &&
     (!chip || (inBarDom && insideBar && !overRow && printed === hidden)) &&
     (oneLine === null || scrollTop > 0);
@@ -121,6 +140,8 @@ const cartMoreRule = visibleAssertion((findRendered) => {
     shown,
     hidden,
     printed,
+    cartItems,
+    reconciles,
     drawn: Boolean(chip),
     inBarDom,
     insideBar,

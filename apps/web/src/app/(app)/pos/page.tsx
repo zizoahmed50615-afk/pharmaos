@@ -284,7 +284,14 @@ export default function PosPage() {
         : barHeight > 0
           ? window.innerHeight - barHeight
           : window.innerHeight;
-      const limit = Math.min(bottom, barTop);
+      // THE BOUNDARY IS THE BAR'S TOP EDGE, NOT THE CARD'S PADDING EDGE. Measured at 1440: the cart
+      // card's own box ends at 611 while the bar starts at 780, so a row at 516-630 counted as hidden
+      // even though the whole row is above the bar and the cashier can read it - the chip said
+      // «20 صنفًا أسفل» on a cart of 20 with a line in plain sight, which is 21 lines. The card's
+      // bottom edge is where its padding ends, not where the cashier stops seeing rows; the bar's top
+      // edge is. The container still supplies the TOP boundary, because that is where a scrolled row
+      // disappears.
+      const limit = barTop;
       // ONE MARKER PER LINE, IN BOTH COMPOSITIONS. The line's own total is drawn exactly once per
       // line whether the cart is the phone's card list or the till's table, so it is the row counter
       // that does not need a second hook: the row is whatever contains it. Counting `tbody tr` instead
@@ -4735,7 +4742,10 @@ export default function PosPage() {
               </p>
               <div className="flex flex-1 flex-wrap items-end justify-between gap-3 max-sm:contents">
                 <div className="text-sm text-ink-muted max-sm:order-1 max-sm:me-auto max-sm:w-auto max-sm:text-xs">
-                  {t('pos.items_count')}: <span className="tabular-nums">{cart.length}</span>
+                  {t('pos.items_count')}:{' '}
+                  <span className="tabular-nums" data-pos-items-count="">
+                    {cart.length}
+                  </span>
                   {/* THE KEY MAP AT 390 IS ONE CONTROL. A phone has no F-keys and the bar has no
                       room for eleven of them, but the map is not optional: a cashier on a tablet
                       with a keyboard case is exactly who needs it, and four seats found it absent

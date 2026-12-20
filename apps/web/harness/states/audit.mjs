@@ -288,9 +288,23 @@ export const auditStates = {
       const moved = JSON.parse(after);
       const pinnedBox = pinned.getBoundingClientRect();
       const columnBox = columnAmount ? columnAmount.getBoundingClientRect() : null;
-      const columnShown = !!columnBox && columnBox.width > 0;
-      const text = (pinned.textContent || '').replace(/\\s+/g, ' ').trim();
-      const money = /ج\\.م/.test(text);
+      // THE SLOT THE MONEY RIDES IN IS A PROPERTY OF THE ARM, NOT OF THE SCREEN. Above sm the amount
+      // has its own column and the pinned cell carries the time alone; at 390 the column is gone and
+      // the pinned cell carries both. The old assertion required the narrow shape at every width, so
+      // it refused the desktop frame for being the desktop. What holds at every width is that the
+      // money is printed ONCE, with its unit, in whichever slot the arm uses.
+      const shown = (el) => {
+        if (!el) return false;
+        const b = el.getBoundingClientRect();
+        return b.width > 0 && b.height > 0;
+      };
+      const columnShown = shown(columnAmount);
+      const pinnedAmountShown = shown(pinnedAmount);
+      const pinnedMoneyText = pinnedAmountShown ? (pinnedAmount.textContent || '').trim() : '';
+      const columnMoneyText = columnShown ? (columnAmount.textContent || '').trim() : '';
+      const moneyText = pinnedMoneyText || columnMoneyText;
+      const money = /ج\\.م/.test(moneyText);
+      const printedOnce = pinnedAmountShown !== columnShown;
       const onScreen = pinnedBox.top >= 0 && pinnedBox.bottom <= window.innerHeight;
       return {
         // A SHEET THAT FITS HAS NOTHING TO SCROLL, AND THAT IS NOT A FAILED CLAIM. Measured at
@@ -300,12 +314,13 @@ export const auditStates = {
         ok: (moved.max > 50
             ? Math.abs(moved.left) > 50 && Math.round(pinnedBox.left) === before.time
             : true)
-          && !!pinnedAmount && money && !columnShown && onScreen
+          && printedOnce && money && onScreen
           && !document.body.hasAttribute('data-open-missing'),
         sheetFits: moved.max <= 50,
         scrolledBy: moved.left, maxScroll: moved.max,
         pinnedBefore: before.time, pinnedAfter: Math.round(pinnedBox.left),
-        pinnedCarriesMoney: money, pinnedText: text.slice(0, 40),
+        moneySlot: pinnedAmountShown ? 'pinned' : columnShown ? 'column' : 'none',
+        moneyText: moneyText.slice(0, 20),
         columnAmountVisible: columnShown, pinnedOnScreen: onScreen,
       };
     })()`,

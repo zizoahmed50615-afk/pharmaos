@@ -9,47 +9,13 @@ import { renderedNode } from '../rendered-node.mjs';
  * state's declaration and its assertion - it only carries what the harness was asked for.
  */
 export const params = new URLSearchParams(window.location.search);
-// THE AUDIT SCREEN'S TWO DRIVEN EMPTIES, declared here because each one is two interactions
-// and the general `type=` path takes one. Both set the page's own state rather than the
-// fixture's answer, so a frame cannot show a filtered headline over an unfiltered query.
-//   audit-filtered    a search with no match in a window that has entries
-//   audit-past-window a week with no activity in a ledger whose entries are all in December
-// A missing field or form marks data-open-missing: a state that did not happen must fail the
-// run rather than write a frame of the resting screen.
-if (params.get('query') === 'audit-filtered' || params.get('query') === 'audit-past-window') {
-  const setInput = (selector: string, text: string): boolean => {
-    const el = document.querySelector(selector) as HTMLInputElement | null;
-    if (!el) return false;
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
-    setter?.call(el, text);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    return true;
-  };
-  setTimeout(() => {
-    if (params.get('query') === 'audit-filtered') {
-      const field = document.querySelector('#audit-search') as HTMLInputElement | null;
-      const form = field?.closest('form') as HTMLFormElement | null;
-      if (!field || !form) {
-        markOpenMissing('#audit-search');
-        return;
-      }
-      setInput('#audit-search', 'INV-9999-000000');
-      setTimeout(() => form.requestSubmit(), 150);
-      return;
-    }
-    if (!setInput('#audit-from', '01/11/2026')) {
-      markOpenMissing('#audit-from');
-      return;
-    }
-    document.body.setAttribute('data-drive', 'from-set');
-    setTimeout(() => {
-      if (!setInput('#audit-to', '07/11/2026')) markOpenMissing('#audit-to');
-    }, 200);
-  }, 1600);
-}
-
-
-
+// THE AUDIT SCREEN'S TWO DRIVEN EMPTIES LIVE IN THEIR STATES NOW. This file carried a driver for
+// them: it set the field's value through the prototype setter and dispatched an input event, which
+// is the path the harness already documents as a lie for a React controlled field - the page's own
+// state never changed, so `audit-filtered` submitted an empty search and photographed the PERIOD
+// empty state under a filtered state's name, and the assert caught it. Both states declare their
+// own `clicks` (CDP's real text path), so there is nothing left for a URL-time driver to do, and a
+// driver that duplicates a state's driving is a second way for the two to disagree.
 // ?router=1 mounts the shell with a real in-memory router (shims/next-navigation.ts)
 // and routes by pathname, so the tab strip's own push() moves between screens the
 // way it does in the product: leaving POS unmounts it, coming back mounts it again.

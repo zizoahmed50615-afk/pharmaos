@@ -54,7 +54,11 @@ async def test_unit_cost_is_absent_for_a_caller_without_the_financial_permission
     items = without.json()["data"]["items"]
     assert items, "the work list still has to reach the person who walks to the shelf"
     for item in items:
-        assert "unit_cost" not in item, "a pharmacist without reports.financial received a cost"
+        # THE CONTRACT'S SHAPE, not mine: a response model emits every key it declares
+        # (test_response_model_keys forbids a model that drops a key its handler produces), so the
+        # cost travels as null - "not for you" - and never as a number. Asserting absence here is
+        # what a first version of this test did, and it failed the ratchet that owns this rule.
+        assert item["unit_cost"] is None, item.get("unit_cost")
         # Provenance is not money: it says where the frozen cost came from, and the reader who
         # counts the shelf needs to know the row HAS a cost basis even when he may not see it.
         assert item["unit_cost_source"]

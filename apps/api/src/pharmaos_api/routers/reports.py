@@ -848,7 +848,6 @@ class OversellLinesOut(BaseModel):
 @router.get(
     "/reports/inventory/oversell/lines",
     response_model=OversellLinesOut,
-    response_model_exclude_none=True,
 )
 async def oversell_variance_lines(
     branch_id: uuid.UUID = Query(),
@@ -928,7 +927,6 @@ async def inventory_movement_report(
 @router.get(
     "/reports/inventory/expiry-waste",
     response_model=ExpiryWasteReportOut,
-    response_model_exclude_none=True,
 )
 async def inventory_expiry_waste_report(
     branch_id: uuid.UUID = Query(),

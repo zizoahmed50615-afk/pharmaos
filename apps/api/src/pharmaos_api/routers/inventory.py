@@ -665,7 +665,6 @@ class ShelfImportOut(BaseModel):
 @router.get(
     "/inventory/price-checks",
     response_model=PriceCheckListOut,
-    response_model_exclude_none=True,
 )
 async def list_price_checks(
     branch_id: uuid.UUID = Query(),
@@ -819,7 +818,6 @@ async def update_batch_purchase_price(
 @router.post(
     "/inventory/batches/{batch_id}/adjust",
     response_model=BatchOut,
-    response_model_exclude_none=True,
 )
 async def adjust_batch(
     batch_id: uuid.UUID,
@@ -846,7 +844,6 @@ async def adjust_batch(
 @router.post(
     "/inventory/batches/{batch_id}/status",
     response_model=BatchOut,
-    response_model_exclude_none=True,
 )
 async def set_batch_status(
     batch_id: uuid.UUID,
@@ -871,7 +868,6 @@ async def set_batch_status(
 @router.post(
     "/inventory/batches/{batch_id}/release-hold",
     response_model=BatchOut,
-    response_model_exclude_none=True,
 )
 async def release_batch_hold(
     batch_id: uuid.UUID,
@@ -1113,7 +1109,6 @@ async def rebuild_cache(
 @router.get(
     "/inventory/expiry-alerts",
     response_model=InventoryExpiryAlertsOut,
-    response_model_exclude_none=True,
 )
 async def expiry_alerts(
     branch_id: uuid.UUID = Query(),

@@ -70,10 +70,9 @@ export const auditStates = {
     page: 'audit',
     query: 'audit-past-window',
     // THE WINDOW IS THE FIELDS', NOT THE FIXTURE'S. The sentence names the period the reader
-    // chose, so the state drives the two date fields to the past week the fixture answers for.
-    // Typed, not planted: a state that leaves the fields at today's default week while the
-    // fixture answers for November shoots a sentence about a window nobody selected.
-    clicks: 'type=#audit-from::01/11/2026;type=#audit-to::07/11/2026',
+    // chose, so the page's two date fields are driven to the past week the fixture answers for
+    // (harness/entry/params.ts). A state that left them at today's default week while the fixture
+    // answered for November would shoot a sentence about a window nobody selected.
     assert: `(() => {
       const text = document.body.innerText;
       const empty = document.querySelector('[data-empty-state]');

@@ -16,6 +16,33 @@ export const params = new URLSearchParams(window.location.search);
 // empty state under a filtered state's name, and the assert caught it. Both states declare their
 // own `clicks` (CDP's real text path), so there is nothing left for a URL-time driver to do, and a
 // driver that duplicates a state's driving is a second way for the two to disagree.
+// THE PERIOD-EMPTY STATE SETS THE PAGE'S OWN TWO DATE FIELDS. It is two interactions, and the
+// general `type=` path is one field: the state cannot express "from, then to". The field is a
+// controlled text box that formats DD/MM/YYYY, and this path was proved on it - the earlier
+// `audit-filtered` driver beside it was NOT, because a search field's value set through the
+// prototype setter never reached the page's state and the frame showed the period empty state
+// under a filtered state's name. That state now types through CDP and submits itself.
+if (params.get('query') === 'audit-past-window') {
+  const setInput = (selector: string, text: string): boolean => {
+    const el = document.querySelector(selector) as HTMLInputElement | null;
+    if (!el) return false;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, text);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  };
+  setTimeout(() => {
+    if (!setInput('#audit-from', '01/11/2026')) {
+      markOpenMissing('#audit-from');
+      return;
+    }
+    document.body.setAttribute('data-drive', 'from-set');
+    setTimeout(() => {
+      if (!setInput('#audit-to', '07/11/2026')) markOpenMissing('#audit-to');
+    }, 200);
+  }, 1600);
+}
+
 // ?router=1 mounts the shell with a real in-memory router (shims/next-navigation.ts)
 // and routes by pathname, so the tab strip's own push() moves between screens the
 // way it does in the product: leaving POS unmounts it, coming back mounts it again.

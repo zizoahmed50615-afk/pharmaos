@@ -2060,7 +2060,54 @@ if (SETUP_STEP_VARIANT === 'done') {
   };
 }
 
-if (SETUP_STEP_VARIANT && SETUP_STEP_VARIANT !== 'tax' && SETUP_STEP_VARIANT !== 'done') {
+// THE STATE THE SCREEN DECLARES AND THIS FIXTURE COULD NOT RENDER. `states/setup.mjs` has carried
+// `S9backupKeyBlocking` (`query: 'backup-key'`) since the night the backup link was measured, and the
+// variant table below had no such row - so the fixture threw «?query=backup-key is not a setup step»
+// and the frame was a blank card. A DECLARED STATE THAT CANNOT RENDER IS WORSE THAN AN UNDECLARED ONE:
+// the pack claims coverage it does not have. This is the state a first install is in when the recovery
+// key was never exported - every blocking step done, `backup_key` still open - and the report's next
+// action is `export_backup_key`, which `lib/setup-steps.ts` maps to the verdict step, where the screen
+// draws the hint and the link to /settings.
+if (SETUP_STEP_VARIANT === 'backup-key') {
+  const base = fixtures['/api/v1/setup/readiness'] as {
+    success: true;
+    data: { checks: Array<Record<string, unknown>> } & Record<string, unknown>;
+  };
+  fixtures['/api/v1/setup/readiness'] = {
+    success: true,
+    data: {
+      ...base.data,
+      // `backup_key` blocks a fresh install, so the report is not ready while it is open. Saying
+      // `ready: true` here would be the fixture inventing a combination the API cannot produce.
+      overall: 'not_ready',
+      ready: false,
+      setup_complete: false,
+      // THE CHECK IS APPENDED, NOT MAPPED. The base fixture carries six of the API's ten checks and
+      // `backup_key` is not one of them, so the `.map`-over-existing-rows shape the step variants use
+      // would write no row at all and the screen would draw a verdict card with no backup line in it.
+      checks: [
+        ...base.data.checks.filter((c) => c.key !== 'tax_credentials'),
+        {
+          key: 'backup_key',
+          status: 'pending',
+          blocking: true,
+          action: 'export_backup_key',
+          facts: { exported: false },
+        },
+      ],
+      open_blocking: ['backup_key'],
+      warnings: [],
+      next_action: 'export_backup_key',
+    },
+  };
+}
+
+if (
+  SETUP_STEP_VARIANT &&
+  SETUP_STEP_VARIANT !== 'tax' &&
+  SETUP_STEP_VARIANT !== 'done' &&
+  SETUP_STEP_VARIANT !== 'backup-key'
+) {
   const STEP_CHECKS: Record<string, { key: string; action: string; status: string }> = {
     license: { key: 'license', action: 'activate_license', status: 'pending' },
     till: { key: 'till', action: 'create_till', status: 'pending' },

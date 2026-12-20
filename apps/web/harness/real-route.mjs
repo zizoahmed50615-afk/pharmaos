@@ -15,6 +15,7 @@
 // Usage:
 //   node harness/real-route.mjs /pos --widths 390x844:phone,1440x1000:desktop [--themes light,dark]
 //        [--out /downloads] [--settle 1500] [--scroll-end] [--tag NAME]
+//        [--assert '<js expression that must be true in the page for this state>']
 //
 // Output: <out>/real-<tag?-><path>-<width>-<theme>[-end].png, plus a JSON line per frame
 // on stdout carrying the path, the sha256 and the document height, so a report can cite
@@ -80,6 +81,105 @@ if (!up) {
 console.log(`server up on ${PORT}`);
 
 // ---------------- one frame ----------------
+
+
+// THE PACK THE SEAT CAN MEASURE, not one it has to read by eye.
+//
+// A sidecar that carries a file name, a commit and a viewport is a picture with a receipt. The
+// audit pack proved the difference: a frame whose sidecar carries the page's own text, a count of
+// controls under the 44px floor and a count of clipped text can be scanned mechanically, and one
+// that carries none of them is scored by eye - which is how two packs tonight passed with raw
+// keys printed in label positions and one passed with a hit-area failure nobody could see.
+//
+// Four facts, all read from the page rather than inferred:
+//   bodyText  what the page says, so a key-shaped token in a label position is findable
+//   controls  how many interactive elements there are, and how many are under the 44px floor
+//   clipped   how many text-bearing boxes cut their own content off
+//   assertion the caller's own claim about this state, evaluated in the page and recorded
+// The last one is a SLOT, not a policy: a frame with no assertion says so ("none") rather than
+// implying the state was verified.
+async function auditPage(send, assertExpr) {
+  const res = await send('Runtime.evaluate', {
+    expression: `(() => {
+      const name = (el) => (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || el.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
+      const visible = (el) => {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return false;
+        const cs = getComputedStyle(el);
+        return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0;
+      };
+      const SEL = 'a[href], button, input, select, textarea, [role="button"], [role="tab"], [role="link"], [role="switch"], [role="checkbox"], [tabindex]:not([tabindex="-1"])';
+      // A CHECKBOX IS NOT A 16px TAP TARGET. The control a finger aims at is the label around
+      // it, so the hit area of a checkbox or radio is the union of the box and its label. Without
+      // this the first run reported 62 of 96 controls under the floor on a screen whose only
+      // small boxes were checkboxes inside 44px rows - a number that makes every screen look
+      // broken, and a seat that learns to ignore it.
+      const hitBox = (el) => {
+        let r = el.getBoundingClientRect();
+        const type = (el.getAttribute('type') || '').toLowerCase();
+        if (el.tagName === 'INPUT' && (type === 'checkbox' || type === 'radio')) {
+          const label = el.closest('label');
+          if (label) {
+            const lr = label.getBoundingClientRect();
+            if (lr.width && lr.height) r = lr;
+          }
+        }
+        return r;
+      };
+      const controls = [...document.querySelectorAll(SEL)].filter(visible).map((el) => {
+        const r = hitBox(el);
+        return { tag: el.tagName.toLowerCase(), name: name(el), w: Math.round(r.width), h: Math.round(r.height) };
+      });
+      const under = controls.filter((c) => c.w < 44 || c.h < 44);
+      // CLIPPED TEXT. An element that scrolls by design (overflow auto/scroll) is not clipping,
+      // it is scrolling; anything else whose scroll box exceeds its client box is cutting words.
+      const clipped = [];
+      for (const el of document.querySelectorAll('body *')) {
+        if (!el.textContent || !el.textContent.trim()) continue;
+        if (el.children.length > 0 && [...el.children].some((c) => (c.textContent || '').trim())) continue;
+        const cs = getComputedStyle(el);
+        if (/(auto|scroll)/.test(cs.overflowX + cs.overflowY)) continue;
+        // CLIPPED means CUT, not merely overflowing. Content that spills visibly is overflow, and
+        // a heading whose glyph box is 3px taller than its line box is a rounding artefact, not a
+        // word a reader cannot see. Only an element that hides or clips its own content can cut
+        // text off, so only those are counted.
+        if (!/(hidden|clip)/.test(cs.overflowX + cs.overflowY)) continue;
+        if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+        // A 1x1 client box is the visually-hidden idiom (clip-path or text-indent), not a word
+        // being cut off. The first run counted five of those on /roles and every one was a
+        // tooltip label nobody can see.
+        if (el.clientWidth <= 1 || el.clientHeight <= 1) continue;
+        const rect = el.getBoundingClientRect();
+        if (!rect.width || !rect.height) continue;
+        const over = el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
+        if (!over) continue;
+        clipped.push({ tag: el.tagName.toLowerCase(), text: (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 60), sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight });
+      }
+      return JSON.stringify({
+        bodyText: (document.body.innerText || '').slice(0, 40000),
+        controls: { count: controls.length, under44: under.length, examples: under.slice(0, 12) },
+        clipped: { count: clipped.length, examples: clipped.slice(0, 12) },
+      });
+    })()`,
+    returnByValue: true,
+  });
+  const audit = JSON.parse(res.result.value);
+  audit.assertion = { expr: null, value: null, passed: null };
+  if (assertExpr) {
+    const a = await send('Runtime.evaluate', {
+      expression: `(() => { try { return { value: (${assertExpr}) }; } catch (e) { return { error: String(e) }; } })()`,
+      returnByValue: true,
+    });
+    const out = a.result.value ?? {};
+    audit.assertion = {
+      expr: assertExpr,
+      value: out.value === undefined ? null : out.value,
+      passed: out.error ? false : out.value === true,
+      ...(out.error ? { error: out.error } : {}),
+    };
+  }
+  return audit;
+}
 
 async function frame({ w, h, name }, theme, scrollEnd) {
   const profile = `/tmp/chrome-real-${name}-${theme}-${scrollEnd ? 'end' : 'top'}`;
@@ -268,6 +368,8 @@ async function frame({ w, h, name }, theme, scrollEnd) {
     await sleep(2200);
   }
 
+  const audit = await auditPage(send, opt('assert', process.env.REAL_ASSERT ?? ''));
+
   const metrics = await send('Runtime.evaluate', {
     expression: `JSON.stringify({
       theme: document.documentElement.getAttribute('data-theme'),
@@ -452,8 +554,7 @@ async function frame({ w, h, name }, theme, scrollEnd) {
   // the whole run; the frame is already written by this point.
   chrome.kill(process.env.REAL_HEADED === '1' ? 'SIGKILL' : 'SIGTERM');
 
-  console.log(
-    JSON.stringify({
+  const sidecar = {
       file,
       sha256: sha(file),
       width: w,
@@ -473,8 +574,16 @@ async function frame({ w, h, name }, theme, scrollEnd) {
       commit: process.env.REAL_COMMIT ?? null,
       port: process.env.REAL_PORT ?? null,
       serverPid: process.env.REAL_SERVER_PID ?? null,
-    }),
-  );
+      // The measurable half of the pack: see auditPage above for what each one answers.
+      bodyText: audit.bodyText,
+      controls: audit.controls,
+      clipped: audit.clipped,
+      assertion: audit.assertion,
+  };
+  // THE SIDECAR IS A FILE, not only a line of stdout. A pack whose facts exist only in the
+  // terminal scrollback is a pack that cannot be scanned later; the seat reads files.
+  writeFileSync(file.replace(/\.png$/, '.json'), JSON.stringify(sidecar, null, 1));
+  console.log(JSON.stringify(sidecar));
 }
 
 for (const theme of THEMES) {

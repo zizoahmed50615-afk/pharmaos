@@ -174,10 +174,20 @@ jobs:
       # rebaselined: the step is here to print the real total, and the decision about
       # which rules to keep comes after it has printed one.
       - name: Python lint ratchet (ruff)
+        # THE NUMBER IS ANNOTATED, NOT ONLY PRINTED. The first run of this job failed
+        # with "Process completed with exit code 1" and nothing else - the count was in
+        # the log, the log needs a token, so the one number the job exists to produce
+        # could not be read from the run. An `::error::` annotation is in the API, so
+        # the run's own record carries the count and nobody has to ask a laptop.
         run: |
-          set -euo pipefail
+          set +e
           python -m pip install "ruff==0.15.21"
-          python tools/lint-rules/check_ruff.py --ratchet tools/lint-rules/ruff.ratchet.json
+          python tools/lint-rules/check_ruff.py --ratchet tools/lint-rules/ruff.ratchet.json > /tmp/ratchet.txt 2>&1
+          status=$?
+          cat /tmp/ratchet.txt
+          total=$(grep -oE 'total [0-9]+' /tmp/ratchet.txt | tail -1 | grep -oE '[0-9]+')
+          echo "::error title=ruff ratchet::${total:-unknown} finding(s) against the recorded ratchet on this commit"
+          exit $status
 
   artifacts:
     name: Wheel · SBOM · OSV

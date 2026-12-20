@@ -102,7 +102,23 @@ jobs:
         # tools/catalog-egypt is the catalogue build toolchain. It ships nothing,
         # but it is Python in this repository, so it answers to the same linter and
         # the same formatter as the API rather than to none.
-        run: python -m ruff check src tests ../../tools/catalog-egypt
+        #
+        # THE COUNT IS ANNOTATED, NOT ONLY PRINTED. The first real run of this job
+        # failed with "Process completed with exit code 1" and nothing else: the
+        # number was in the log, and the log needs a token, so the one thing the
+        # run exists to produce - how many findings - could not be read from the
+        # run. An `::error::` annotation is in the API, so the number is now part
+        # of the run's own record and a laptop is not the source of truth for it.
+        run: |
+          set +e
+          python -m ruff check src tests ../../tools/catalog-egypt --output-format=concise > /tmp/ruff.txt 2>&1
+          status=$?
+          findings=$(grep -cE '^[^:]+\.py:[0-9]+:[0-9]+:' /tmp/ruff.txt)
+          echo "::error title=ruff findings::ruff reports ${findings} finding(s) on this commit"
+          echo "ruff findings: ${findings}"
+          grep -E '^Found [0-9]+ error' /tmp/ruff.txt || true
+          head -5 /tmp/ruff.txt || true
+          exit $status
       - name: black, the same command ci.yml runs
         working-directory: apps/api
         run: python -m black --check src tests

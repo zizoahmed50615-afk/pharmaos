@@ -178,6 +178,10 @@ export const inventoryFixtures: Record<string, unknown> = {
   },
   // No drift on this branch: the banner stays away, which is the normal state.
   '/api/v1/inventory/drift': { success: true, data: { drift: [], ok: true } },
+  // THE STOCK-SETTINGS DIALOG IS OPENED BY THE LABEL «ضبط الحدود والرف», not by the key
+  // `inventory.stock_settings`. A driver written from the key finds no trigger and asserts against a
+  // page with no dialog on it - and the history box below is the panel that has never been on a
+  // frame, which is why two classes it carried were defined nowhere for as long as they were.
   // THE SHELF HISTORY. Nothing answered this path before 2026-12-20, so the stock-settings
   // dialog's history box had never been on a frame - and it was the box carrying two classes that
   // were defined nowhere (`border-line`, `text-brand`). Five moves, because the panel shows three

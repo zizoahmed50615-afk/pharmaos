@@ -97,6 +97,12 @@ in the harness, a gap in the fixture. A fixture that cannot express the transiti
 prove anything about it, and the fix is an axis (`branch-keep` / `branch-switch`), not a new
 screenshot.
 
+**A state that looks for the key's name.** The stock-settings dialog's trigger is
+`inventory.stock_settings` to a developer and «ضبط الحدود والرف» on the screen; a state written
+from the key finds no button and then asserts against a page with no dialog on it, which reads
+as a product defect and is not one. The label a driver must click is the rendered one - read it
+off a probe, or put it beside the fixture, and never from the key.
+
 **A state driven by `setTimeout`.** The branch-switch state depends on three async events -
 the scan box mounting, the debounced search answering, the list rendering - and fixed delays
 lost the race twice in opposite directions: at 120ms the input was not mounted at one width,

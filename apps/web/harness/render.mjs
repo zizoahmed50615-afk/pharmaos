@@ -722,7 +722,7 @@ process.on('uncaughtException', (err) => {
  * finger widths; 1024 and 1440 are pointer screens. Each launch sets Blink's own pointer enums and the
  * tab is asked afterwards, because a flag that silently did not take is a frame with the wrong label.
  */
-const FINGER_ARMS = new Set(['narrow', 'small', 'tablet']);
+const FINGER_ARMS = new Set(['narrow', 'small', 'tablet', 'desktop-coarse']);
 function pointerModeFor(label) {
   if (process.env.HARNESS_COARSE_POINTER === '1') return 'coarse';
   if (process.env.HARNESS_HOVER_MEDIA === '1') return 'fine';

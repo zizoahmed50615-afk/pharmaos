@@ -307,6 +307,11 @@ export function CatalogGrid({
   // "what is it" and "can I sell it", so at finger widths the on-hand column comes straight after the name
   // and the identity columns follow. At 1024 and up the sheet keeps one order, because there is room for it.
   const [fingerLayout, setFingerLayout] = useState(false);
+  // THE COMPACT SIZES FOLLOW THE POINTER, NOT THE WINDOW. `lg:group-data-[pointer=fine]:h-9` keys on width, so a 1440 screen with a
+  // touchscreen on the counter drew 36px rows and the 44px rule failed it - 77 controls at 1440 and 48 at
+  // 1024 in the target-size gate, on a device the pack never shot because the pack decided 1440 was a
+  // pointer screen. The kind is measured here and the dense sizes are scoped to it.
+  const [pointerKind, setPointerKind] = useState<'fine' | 'coarse'>('fine');
 
   // The order the sheet draws: at finger widths the on-hand column rides directly after the name, so what
   // shows beside the frozen column is a whole column of numbers, not the tail of a Latin ingredient.
@@ -751,6 +756,11 @@ export function CatalogGrid({
       // worse than 1440. The window is the thing the arm names, so the window decides.
       const finger = window.matchMedia('(max-width: 1023px)').matches;
       setFingerLayout(finger);
+      setPointerKind(
+        window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: coarse)').matches
+          ? 'coarse'
+          : 'fine',
+      );
       if (finger && scroller.clientWidth > 0) {
         // THE FROZEN COLUMN DOES NOT TAKE THE WHOLE WINDOW. It took it once, and every other column then
         // scrolled UNDERNEATH it - the sheet was one column wide in practice, and stock and price could not
@@ -800,7 +810,7 @@ export function CatalogGrid({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-11 lg:h-9"
+            className="h-11 lg:group-data-[pointer=fine]:h-9"
             onClick={() => {
               setFilters({});
               setOpenFilter(null);
@@ -837,14 +847,14 @@ export function CatalogGrid({
             )}
           </ul>
           <div className="mt-2 flex gap-2">
-            <Button type="button" size="sm" className="h-11 lg:h-9" disabled={pasteBusy} onClick={() => void applyPaste()}>
+            <Button type="button" size="sm" className="h-11 lg:group-data-[pointer=fine]:h-9" disabled={pasteBusy} onClick={() => void applyPaste()}>
               {pasteBusy ? t('catalog.grid_paste_applying') : t('catalog.grid_paste_apply')}
             </Button>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="h-11 lg:h-9"
+              className="h-11 lg:group-data-[pointer=fine]:h-9"
               disabled={pasteBusy}
               onClick={() => {
                 setPendingPaste(null);
@@ -882,9 +892,10 @@ export function CatalogGrid({
         // A SHEET KEEPS ITS HEADINGS WHILE THE ROWS MOVE. The header row is sticky to the sheet's own
         // scroller, and the scroller had no height - so nothing ever scrolled inside it and the heading
         // could not pin anywhere. It is a pane at every width now, with the filter row riding under it.
-        className="relative max-h-[calc(100dvh-15rem)] overflow-auto rounded-md border border-border lg:max-h-[calc(100vh-17rem)]"
+        className="group relative max-h-[calc(100dvh-15rem)] overflow-auto rounded-md border border-border lg:max-h-[calc(100vh-17rem)]"
         data-hscroll="intended"
         data-catalog-scroller=""
+        data-pointer={pointerKind}
       >
         <table
           ref={gridRef}
@@ -943,7 +954,7 @@ export function CatalogGrid({
                       <button
                         type="button"
                         className={[
-                          'flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-50 lg:h-12 lg:w-9',
+                          'flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-50 lg:group-data-[pointer=fine]:h-12 lg:group-data-[pointer=fine]:w-9',
                           filterValue ? 'text-primary-600' : '',
                         ].join(' ')}
                         aria-label={t('catalog.grid_filter_column', { column: column.label })}
@@ -959,7 +970,7 @@ export function CatalogGrid({
               })}
             </tr>
             {openFilter && (
-              <tr className="h-11 lg:h-9" data-catalog-filter-row="">
+              <tr className="h-11 lg:group-data-[pointer=fine]:h-9" data-catalog-filter-row="">
                 {orderedColumns.map((column, c) => (
                   <th
                     key={column.key}
@@ -972,7 +983,7 @@ export function CatalogGrid({
                         value={filters[column.key] ?? ''}
                         aria-label={t('catalog.grid_filter_column', { column: column.label })}
                         placeholder={t('catalog.grid_filter_placeholder')}
-                        className="h-11 px-2 text-xs lg:h-9"
+                        className="h-11 px-2 text-xs lg:group-data-[pointer=fine]:h-9"
                         onChange={(event) =>
                           setFilters((current) => ({ ...current, [column.key]: event.target.value }))
                         }
@@ -994,7 +1005,7 @@ export function CatalogGrid({
             {visible.map((row, r) => {
               const editingHere = edit && edit.rowId === row.id ? edit : null;
               return (
-                <tr key={row.id} className="group h-11 border-b border-border last:border-b-0 hover:bg-primary-50 lg:h-9">
+                <tr key={row.id} className="group h-11 border-b border-border last:border-b-0 hover:bg-primary-50 lg:group-data-[pointer=fine]:h-9">
                   {orderedColumns.map((column, c) => {
                     const isActive = active.r === r && active.c === c;
                     const editing = editingHere && editingHere.column === column.key;
@@ -1054,7 +1065,7 @@ export function CatalogGrid({
                                 // THE CELL A PHARMACIST TYPES A PRICE INTO IS 44 TALL WHERE THE FINGER IS. It was 40 at 390 and 768 -
                                 // the two arms where a thumb does the typing - and a missed digit on a money field is a
                                 // wrong price on the shelf. 28 with a pointer at 1024 and up, where the grid is dense.
-                                'h-11 w-full min-w-0 rounded-sm border bg-panel px-1.5 text-sm lg:h-9',
+                                'h-11 w-full min-w-0 rounded-sm border bg-panel px-1.5 text-sm lg:group-data-[pointer=fine]:h-9',
                                 edit.error ? 'border-danger text-ink' : 'border-border-control text-ink',
                                 column.numeric ? 'text-end tabular-nums' : '',
                               ].join(' ')}
@@ -1103,14 +1114,14 @@ export function CatalogGrid({
               );
             })}
             {visible.length === 0 && (
-              <tr className="h-11 lg:h-9">
+              <tr className="h-11 lg:group-data-[pointer=fine]:h-9">
                 <td colSpan={orderedColumns.length} className="p-3 text-sm text-ink-muted">
                   <span className="me-2">{t('catalog.grid_filter_empty')}</span>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-11 lg:h-9"
+                    className="h-11 lg:group-data-[pointer=fine]:h-9"
                     onClick={() => {
                       setFilters({});
                       setOpenFilter(null);
@@ -1201,7 +1212,7 @@ function CellBody({
         </div>
         <button
           type="button"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-100 hover:text-primary-700 lg:h-9 lg:w-9"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-100 hover:text-primary-700 lg:group-data-[pointer=fine]:h-9 lg:group-data-[pointer=fine]:w-9"
           aria-label={t('catalog.grid_open_row', { row: rowLabel(row) })}
           onClick={() => onOpenRow(row.id)}
         >

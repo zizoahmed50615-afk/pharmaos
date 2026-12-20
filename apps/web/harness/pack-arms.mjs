@@ -18,17 +18,23 @@
  * records and what every reader already parses. A pack that does not cover a required arm is not a pack of
  * the screen - it is a pack of the part of the screen somebody happened to look at.
  */
-export const ARM_WIDTHS = { small: 320, narrow: 390, tablet: 768, mid: 1024, desktop: 1440 };
+// THE HYBRID TILL IS ITS OWN ARM. `desktop` is a 1440 screen with a mouse; `desktop-coarse` is the same
+// screen with a touchscreen on the counter, and it is the arm that hid 77 controls under the 44 floor for a
+// whole night because the pack had decided 1440 was a pointer screen. A width is not a device class.
+export const ARM_WIDTHS = { small: 320, narrow: 390, tablet: 768, mid: 1024, desktop: 1440, 'desktop-coarse': 1440 };
 
 /** The arms every pack must cover, in the order a reader expects them. */
 export const REQUIRED_ARMS = ['desktop', 'mid', 'tablet', 'narrow'];
 
 /** Arms a pack may cover without being incomplete. */
-export const OPTIONAL_ARMS = ['small'];
+export const OPTIONAL_ARMS = ['small', 'desktop-coarse'];
 
 /** The `HARNESS_WIDTHS` value that covers every required arm. tablet is 768 wide and 1024 tall - portrait,
  * because the counter tablet stands up and a landscape 1024 is the width a back-office screen gets. */
-export const DEFAULT_WIDTHS = '1440:1000:desktop,1024:768:mid,768:1024:tablet,390:844:narrow';
+// desktop-coarse is IN the default set: an optional arm nobody shoots is an arm nobody has. It is the
+// same 1440 viewport with a coarse pointer, so the pair reads as one screen measured two ways.
+export const DEFAULT_WIDTHS =
+  '1440:1000:desktop,1440:1000:desktop-coarse,1024:768:mid,768:1024:tablet,390:844:narrow';
 
 /**
  * The required arms a set of labels does not cover. Empty means the set is complete.

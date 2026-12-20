@@ -58,4 +58,11 @@ jobs:
         run: docker run --rm pharmaos-gate python -m pharmaos_api.services.gate_environment
 
       - name: Run the gate inside the image
-        run: docker run --rm pharmaos-gate bash apps/api/scripts/gate-api.sh
+        # THE IMAGE'S OWN COMMAND, NOT A PATH TYPED HERE. This step said
+        # `bash apps/api/scripts/gate-api.sh`, which resolves against the image's final WORKDIR
+        # (/app/apps/api, set in Dockerfile.gate:81) and does not exist there - so the container
+        # gate has never run a single chunk. It failed in 0.16 seconds with "No such file or
+        # directory" and the job went red for the right reason with the wrong message: a path,
+        # not a test. The image's CMD is `bash scripts/gate-api.sh` from that workdir, so the
+        # workflow asks the image to do what it was built to do and cannot drift from it again.
+        run: docker run --rm pharmaos-gate

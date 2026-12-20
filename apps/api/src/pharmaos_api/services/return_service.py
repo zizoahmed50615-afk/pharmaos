@@ -50,6 +50,7 @@ from pharmaos_api.models import (
     StockMovement,
     User,
 )
+from pharmaos_api.models.privacy import DataSubject
 from pharmaos_api.services import (
     audit_service,
     cashier_service,
@@ -975,12 +976,13 @@ async def get_return(session: AsyncSession, return_id: uuid.UUID) -> dict[str, o
             select(
                 Return,
                 Invoice.invoice_number,
-                Customer.name,
+                DataSubject.full_name,
                 EReceiptQueue.eta_uuid,
                 EReceiptQueue.original_eta_uuid,
             )
             .join(Invoice, Invoice.id == Return.original_invoice_id)
             .outerjoin(Customer, Customer.id == Return.customer_id)
+            .outerjoin(DataSubject, DataSubject.id == Customer.subject_id)
             .outerjoin(
                 EReceiptQueue,
                 (EReceiptQueue.return_id == Return.id)
@@ -1027,12 +1029,13 @@ async def list_returns(
             select(
                 Return,
                 Invoice.invoice_number,
-                Customer.name,
+                DataSubject.full_name,
                 EReceiptQueue.eta_uuid,
                 EReceiptQueue.original_eta_uuid,
             )
             .join(Invoice, Invoice.id == Return.original_invoice_id)
             .outerjoin(Customer, Customer.id == Return.customer_id)
+            .outerjoin(DataSubject, DataSubject.id == Customer.subject_id)
             # One queue row per document: the credit note's own, keyed by the return it settles.
             .outerjoin(
                 EReceiptQueue,

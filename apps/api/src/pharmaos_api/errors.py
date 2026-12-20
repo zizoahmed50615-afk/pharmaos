@@ -55,6 +55,13 @@ class ErrorCode:
     # the truth was "nobody has assigned you a branch". One code for two problems sends whoever
     # reads it to the wrong place, so this one names the missing assignment and the remedy.
     NO_BRANCH_ASSIGNED = "E-AUTH-006"
+    # Subject rights (PDPL). Each one is a state a pharmacist can hit at the counter, so each
+    # one says which state it is rather than falling back to "invalid data".
+    SUBJECT_NOT_FOUND = "E-PRV-001"
+    SUBJECT_ALREADY_ERASED = "E-PRV-002"
+    CONSENT_ALREADY_RECORDED = "E-PRV-003"
+    CONSENT_NOT_FOUND = "E-PRV-004"
+    NOTICE_VERSION_UNKNOWN = "E-PRV-005"
     USERNAME_TAKEN = "E-USR-001"
     BARCODE_TAKEN = "E-CAT-001"
     TRADE_NAME_TAKEN = "E-CAT-002"

@@ -58,6 +58,7 @@ from pharmaos_api.routers import (
     preferences,
     parked,
     pos,
+    privacy,
     pos_draft,
     prescriptions,
     printer_setup,
@@ -282,15 +283,45 @@ async def _boot_ddi_sync() -> None:
         logger.exception("DDI boot sync skipped (non-fatal)")
 
 
+async def _boot_retention_sweep() -> None:
+    """Run the privacy retention clock at boot.
+
+    A retention period that nothing enforces is a sentence in a document. The device has no
+    scheduler of its own for this (celery is the cloud path), so the sweep rides the same
+    background boot maintenance that heals the inventory cache: every start is a tick. It
+    writes a run row per rule, including the rules it had no period for, so "we looked" is
+    provable and "we never looked" cannot hide behind it.
+
+    It cannot purge what it has no period for: the mandated classes carry an open legal
+    question and are reported as skipped.
+    """
+    from pharmaos_api.config import get_settings
+
+    if get_settings().pharmaos_env == "test":
+        return  # tests run the sweep explicitly, against their own data
+    try:
+        from pharmaos_api.db import unit_of_work
+        from pharmaos_api.services import privacy_service
+
+        async with unit_of_work() as session:
+            result = await privacy_service.run_retention_sweep(session, trigger="boot")
+        if result["rows_purged"]:
+            logger.info("privacy retention sweep: %s", result)
+    except Exception:  # boot maintenance is best-effort - never stop the API
+        logger.exception("privacy retention sweep skipped (non-fatal)")
+
+
 async def _run_background_boot_maintenance() -> None:
     """Non-blocking background boot maintenance.
 
-    Performs DDI catalog sync, inventory healing, alert evaluation, and email drain.
+    Performs DDI catalog sync, inventory healing, alert evaluation, email drain and the
+    privacy retention sweep.
     """
     await _boot_ddi_sync()
     await _boot_inventory_maintenance()
     await _boot_alert_evaluation()
     await _boot_email_drain()
+    await _boot_retention_sweep()
 
 
 async def _boot_license_evaluation() -> None:
@@ -786,6 +817,7 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
     app.include_router(cashier.router)
     app.include_router(purchases.router)
     app.include_router(customers.router)
+    app.include_router(privacy.router)
     app.include_router(receivables.router)
     app.include_router(returns.router)
     app.include_router(prescriptions.router)

@@ -1215,6 +1215,7 @@ async def apply_customer_opening_balances(
     from sqlalchemy import text
 
     from pharmaos_api.models import Customer
+    from pharmaos_api.models.privacy import DataSubject
 
     snapshot = (
         await _lock_opening_pass(session, import_job_id, branch_id, "customer_debt")
@@ -1249,7 +1250,9 @@ async def apply_customer_opening_balances(
             customer = (
                 await session.execute(  # type: ignore[attr-defined]
                     text(
-                        "SELECT id FROM customers WHERE phone = :p AND NOT is_deleted LIMIT 1"
+                        "SELECT c.id FROM customers c "
+                        "JOIN data_subjects s ON s.id = c.subject_id "
+                        "WHERE s.phone = :p AND NOT c.is_deleted LIMIT 1"
                     ).bindparams(p=phone)
                 )
             ).scalar_one_or_none()
@@ -1257,12 +1260,19 @@ async def apply_customer_opening_balances(
             customer = (
                 await session.execute(  # type: ignore[attr-defined]
                     text(
-                        "SELECT id FROM customers WHERE name = :n AND NOT is_deleted LIMIT 1"
+                        "SELECT c.id FROM customers c "
+                        "JOIN data_subjects s ON s.id = c.subject_id "
+                        "WHERE s.full_name = :n AND NOT c.is_deleted LIMIT 1"
                     ).bindparams(n=name)
                 )
             ).scalar_one_or_none()
         if customer is None:
-            created = Customer(name=name[:160], phone=phone[:32] or None, is_active=True)
+            # A customer is an account on a person (PDPL, 20261220000400): the name and
+            # phone go on the subject, the account row only points at it.
+            subject = DataSubject(full_name=name[:160], phone=phone[:32] or None)
+            session.add(subject)  # type: ignore[attr-defined]
+            await session.flush()  # type: ignore[attr-defined]
+            created = Customer(subject_id=subject.id, is_active=True)
             session.add(created)  # type: ignore[attr-defined]
             await session.flush()  # type: ignore[attr-defined]
             customer = created.id

@@ -1435,7 +1435,7 @@ async def _verify_staging_async(
         # decrypt with the RESTORED field key + the exact column context.
         encrypted_checked = False
         row = await conn.fetchrow(
-            "SELECT national_id_encrypted FROM customers "
+            "SELECT national_id_encrypted FROM data_subjects "
             "WHERE national_id_encrypted IS NOT NULL LIMIT 1"
         )
         decrypted_sample: str | None = None

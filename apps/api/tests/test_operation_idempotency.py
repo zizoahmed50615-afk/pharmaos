@@ -51,6 +51,7 @@ from pharmaos_api.services import (
 )
 from pharmaos_api.services.sales_service import SaleLine
 from tests.drawer_support import open_drawer
+from tests.customer_support import new_customer
 
 
 @pytest.fixture
@@ -695,7 +696,7 @@ async def _indebted_customer(
     db_session: AsyncSession, actor: User, branch: Branch
 ) -> tuple[Customer, uuid.UUID]:
     """A customer who owes 40.00 on a credit sale."""
-    customer = Customer(name=f"عميل {uuid.uuid4().hex[:6]}", is_active=True)
+    customer = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}", is_active=True)
     customer.credit_limit = Decimal("500.00")
     db_session.add(customer)
     await db_session.commit()

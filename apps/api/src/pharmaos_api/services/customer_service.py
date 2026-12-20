@@ -21,7 +21,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
-from pharmaos_api.models import Branch, Customer, CustomerBranch, Invoice, LoyaltyTransaction, User
+from pharmaos_api.models import (
+    Branch,
+    Customer,
+    CustomerBranch,
+    DataSubject,
+    Invoice,
+    LoyaltyTransaction,
+    User,
+)
 from pharmaos_api.security.crypto import DecryptionError, decrypt_field, encrypt_field
 from pharmaos_api.services import audit_service
 
@@ -73,25 +81,39 @@ def _safe_decrypt(payload: bytes | None, *, context: str) -> str | None:
 
 
 def summary(c: Customer) -> dict[str, object]:
-    """List view — NO PII (only presence flags)."""
+    """List view — the identifiers come from the subject, the account facts from here.
+
+    `name` and `phone` keep their keys and their meaning, so every screen and every client
+    that already reads them keeps working; what changed is where they are stored.
+
+    `is_anonymised` is the one new fact a caller needs: an erased person has no name to
+    show, and a screen that printed an empty string instead of a placeholder would look like
+    a broken row rather than a person who asked to be forgotten.
+    """
+    subject = c.subject
     return {
         "id": str(c.id),
-        "name": c.name,
-        "phone": c.phone,
+        "subject_id": str(subject.id),
+        "name": subject.full_name,
+        "phone": subject.phone,
         "loyalty_points": int(c.loyalty_points),
         "is_active": c.is_active,
-        "has_national_id": c.national_id_encrypted is not None,
-        "has_insurance_number": c.insurance_number_encrypted is not None,
+        "is_anonymised": subject.is_anonymised,
+        "has_national_id": subject.national_id_encrypted is not None,
+        "has_insurance_number": subject.insurance_number_encrypted is not None,
     }
 
 
 def detail(c: Customer) -> dict[str, object]:
-    """Single-customer authorized read — decrypts PII."""
+    """Single-customer authorized read — decrypts PII from the subject."""
+    subject = c.subject
     return {
         **summary(c),
-        "national_id": _safe_decrypt(c.national_id_encrypted, context=NATIONAL_ID_CONTEXT),
-        "insurance_number": _safe_decrypt(c.insurance_number_encrypted, context=INSURANCE_CONTEXT),
-        "notes": c.notes,
+        "national_id": _safe_decrypt(subject.national_id_encrypted, context=NATIONAL_ID_CONTEXT),
+        "insurance_number": _safe_decrypt(
+            subject.insurance_number_encrypted, context=INSURANCE_CONTEXT
+        ),
+        "notes": subject.notes,
         "created_at": c.created_at.isoformat(),
     }
 
@@ -124,14 +146,22 @@ async def create_customer(
     clean_name = name.strip()
     if not clean_name:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Customer name is required.")
-    customer = Customer(
-        name=clean_name,
+    # The person first, then the account that points at them. Two rows in one transaction:
+    # a customer without a subject is a row the database now refuses (subject_id NOT NULL).
+    subject = DataSubject(
+        full_name=clean_name,
         phone=(phone.strip() or None) if phone else None,
         national_id_encrypted=_encrypt(national_id, context=NATIONAL_ID_CONTEXT),
         insurance_number_encrypted=_encrypt(insurance_number, context=INSURANCE_CONTEXT),
         notes=(notes.strip() or None) if notes else None,
         created_by=actor.id,
     )
+    session.add(subject)
+    await session.flush()
+    # The relationship is assigned, not just the id: `session.refresh` below expires it, and a
+    # lazy load inside an async request is a MissingGreenlet at the worst possible moment - the
+    # response that reads the name back to the pharmacist who just typed it.
+    customer = Customer(subject=subject, created_by=actor.id)
     session.add(customer)
     await session.flush()
     if branch_ids:
@@ -151,6 +181,7 @@ async def create_customer(
         )
     await session.flush()
     await session.refresh(customer)
+    customer.subject = subject
     return customer
 
 
@@ -159,27 +190,41 @@ async def update_customer(
 ) -> Customer:
     """Apply only the fields present in `updates` (PATCH semantics). PII fields
     are re-encrypted; an empty/None value clears the field."""
+    subject = customer.subject
+    # AN ERASED PERSON IS NOT EDITED BACK INTO EXISTENCE. Writing a name onto an anonymised
+    # subject would either fail the database's own constraint or, worse, half-succeed and
+    # leave an "anonymised" row that holds a name. Refused here with a reason the screen can
+    # show, before any column is touched.
+    if subject.is_anonymised and any(
+        field in updates for field in ("name", "phone", "national_id", "insurance_number", "notes")
+    ):
+        raise ApiError(
+            ErrorCode.SUBJECT_ALREADY_ERASED,
+            409,
+            message="This person's identity was erased; it cannot be edited back.",
+        )
     if "name" in updates:
         clean = str(updates["name"] or "").strip()
         if not clean:
             raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Customer name is required.")
-        customer.name = clean
+        subject.full_name = clean
     if "phone" in updates:
         phone = updates["phone"]
-        customer.phone = str(phone).strip() or None if phone else None
+        subject.phone = str(phone).strip() or None if phone else None
     if "national_id" in updates:
-        customer.national_id_encrypted = _encrypt(
+        subject.national_id_encrypted = _encrypt(
             updates["national_id"], context=NATIONAL_ID_CONTEXT
         )
     if "insurance_number" in updates:
-        customer.insurance_number_encrypted = _encrypt(
+        subject.insurance_number_encrypted = _encrypt(
             updates["insurance_number"], context=INSURANCE_CONTEXT
         )
     if "notes" in updates:
         notes = updates["notes"]
-        customer.notes = str(notes).strip() or None if notes else None
+        subject.notes = str(notes).strip() or None if notes else None
     if "is_active" in updates:
         customer.is_active = bool(updates["is_active"])
+    subject.updated_by = actor.id
     customer.updated_by = actor.id
     await session.flush()
     await session.refresh(customer)
@@ -222,20 +267,28 @@ async def list_customers(
     if active_only:
         conditions.append(Customer.is_active.is_(True))
     if search and search.strip():
+        # The name and the phone live on the subject now; the search follows them there.
         conditions.append(
             text(
-                "(normalize_arabic(customers.name) % normalize_arabic(:q) "
-                "OR customers.name ILIKE '%' || :q || '%' "
-                "OR customers.phone ILIKE '%' || :q || '%')"
+                "(normalize_arabic(data_subjects.full_name) % normalize_arabic(:q) "
+                "OR data_subjects.full_name ILIKE '%' || :q || '%' "
+                "OR data_subjects.phone ILIKE '%' || :q || '%')"
             ).bindparams(q=search.strip())
         )
-    total = (await session.execute(select(func.count(Customer.id)).where(*conditions))).scalar_one()
+    total = (
+        await session.execute(
+            select(func.count(Customer.id)).join(DataSubject).where(*conditions)
+        )
+    ).scalar_one()
     rows = (
         (
             await session.execute(
                 select(Customer)
+                .join(DataSubject)
                 .where(*conditions)
-                .order_by(Customer.name)
+                # A person with no name (an erased one) sorts last rather than first: the list
+                # is a place to find somebody, and "no name" is not somebody to find.
+                .order_by(DataSubject.full_name.nulls_last(), Customer.id)
                 .offset(max(skip, 0))
                 .limit(capped)
             )

@@ -38,6 +38,7 @@ from pharmaos_api.services import (
 )
 from pharmaos_api.services.sales_service import SaleLine
 from pharmaos_api.timeutil import pharmacy_today
+from tests.customer_support import new_customer
 
 
 @pytest.fixture
@@ -722,7 +723,7 @@ async def test_store_credit_refund_does_not_touch_cash_or_card(
     )
     barcode = await _make_med(db_session, branch.id)
     # WAVE 2 / D-04: store credit needs an owner, so the sale has a customer.
-    customer = Customer(name="عميل رصيد")
+    customer = await new_customer(db_session, name="عميل رصيد")
     db_session.add(customer)
     await db_session.commit()
     invoice = await sales_service.create_sale(

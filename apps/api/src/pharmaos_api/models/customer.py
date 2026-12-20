@@ -1,32 +1,39 @@
 """Customer + loyalty models (P2-M5).
 
-PII (national_id, insurance_number) is AES-256-GCM field-encrypted in the
-service layer -> LargeBinary/BYTEA; name and phone are plaintext (the pharmacy's
-primary search/lookup keys). loyalty_points is the derived balance; the
-append-only loyalty_transactions ledger is the truth.
+A `Customer` is the pharmacy's ACCOUNT for a person: loyalty balance, credit limit, branch
+scope. The person's identifiers - name, phone, address, national ID, insurance number,
+free-text notes - live on `data_subjects` (models/privacy.py) and this row points at them
+through `subject_id`. Erasure scrubs the subject; the account, and every invoice that points
+at it, survives.
+
+loyalty_points is the derived balance; the append-only loyalty_transactions ledger is the truth.
 """
 
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, LargeBinary, Numeric, String, text
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Numeric, String, text
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from pharmaos_api.models.base import Base, IdempotentMovementMixin, MandatoryColumnsMixin
+from pharmaos_api.models.privacy import DataSubject
 
 
 class Customer(MandatoryColumnsMixin, Base):
     __tablename__ = "customers"
 
-    name: Mapped[str] = mapped_column(String(160), nullable=False)
-    phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    national_id_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
-    insurance_number_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    # The person this account belongs to. Joined eagerly: every read of a customer is a read of
+    # their name and phone, and a lazy load inside an async request is a MissingGreenlet waiting
+    # to happen.
+    subject_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("data_subjects.id"), nullable=False, unique=True
+    )
+    subject: Mapped[DataSubject] = relationship(lazy="joined", innerjoin=True)
+
     loyalty_points: Mapped[int] = mapped_column(
         BigInteger, nullable=False, server_default=text("0")
     )
-    notes: Mapped[str | None] = mapped_column(String, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
     # WAVE 2 / D-03: NULL = credit sales not allowed for this customer.
     credit_limit: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)

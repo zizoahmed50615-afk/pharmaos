@@ -26,6 +26,7 @@ from pharmaos_api.models import (
     PrescriptionItem,
     User,
 )
+from pharmaos_api.models.privacy import DataSubject
 from pharmaos_api.security.crypto import DecryptionError, decrypt_field, encrypt_field
 from pharmaos_api.services import catalog_service
 
@@ -282,8 +283,10 @@ async def list_prescriptions(
     )
     rows = (
         await session.execute(
-            select(Prescription, Customer.name, remaining_lines)
+            select(Prescription, DataSubject.full_name, remaining_lines)
             .outerjoin(Customer, Customer.id == Prescription.customer_id)
+            # The name lives on the subject now, so the register reads it there.
+            .outerjoin(DataSubject, DataSubject.id == Customer.subject_id)
             .where(*conditions)
             .order_by(Prescription.created_at.desc(), Prescription.id)
             .offset(max(skip, 0))

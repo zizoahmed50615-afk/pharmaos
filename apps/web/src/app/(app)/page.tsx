@@ -191,12 +191,12 @@ export default function DashboardHome() {
           <div
             data-home-alert-strip=""
             data-icon-slot="end"
-            className="flex items-center gap-4 rounded-[var(--radius-md)] border border-danger/30 bg-danger-soft px-4 py-2.5"
+            className="flex items-center gap-4 rounded-[var(--radius-md)] border border-danger/30 bg-danger-soft px-4 py-0"
           >
           <Link
             href="/alerts"
             aria-label={`${t('alerts.title')}: ${urgent}`}
-            className="flex min-w-0 flex-1 items-center gap-4"
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-4"
           >
             {/* A LABEL, NOT A BUTTON (scorer, 19 Dec: three judges read this tag as a dismiss
                 control). It was a bordered rounded pill in the same shape language as the row's

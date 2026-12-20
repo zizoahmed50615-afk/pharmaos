@@ -300,8 +300,8 @@ export const PACK_EXPR = `(() => {
       const SEL = 'button, a[href], input, select, textarea, [role="button"], [role="menuitem"], [role="option"], [tabindex]';
       // THE FLOOR IS 44 WHERE A FINGER IS THE INPUT AND 32 WHERE A POINTER IS, and the answer travels with
       // every control instead of being left for a reader to derive. On 20 December a reader found
-      // `underFloor` absent from all 193 targets of a pack and read the absence as zero - the fourth
-      // vanishing field of the night after `dirty`, `viewport` and `liveRegions`. A record that leaves the
+      // underFloor absent from all 193 targets of a pack and read the absence as zero - the fourth
+      // vanishing field of the night after dirty, viewport and liveRegions. A record that leaves the
       // verdict to arithmetic performed elsewhere is a record two readers can disagree about.
       const floor = window.innerWidth < 640 || matchMedia('(pointer: coarse)').matches ? 44 : 32;
       const out = [];
@@ -333,20 +333,15 @@ export const PACK_EXPR = `(() => {
           inViewport,
           hitLanded: Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el))),
           height: Math.round(b.height),
-          // THE THREE FIELDS THE GUARDS AND STORES PACKS CARRY, so every pack answers the same questions
-          // the same way: is this control under the floor (computed here, not by the reader), what measured
-          // it, and - for a glyph inside a label row - the row's own box, which is the target when the row
-          // is what a finger lands on.
-          underFloor: b.width < floor || b.height < floor,
-          measuredBy: 'getBoundingClientRect of the control itself, both edges inside the viewport',
-          labelRow: (() => {
-            const row = el.closest('label, tr, [role="row"], li');
-            if (!row) return null;
-            const rb = row.getBoundingClientRect();
-            return { w: Math.round(rb.width), h: Math.round(rb.height) };
-          })(),
-          floor,
         });
+        // THE THREE FIELDS THE GUARDS AND STORES PACKS CARRY, written onto the record after it is built so
+        // the measurement itself is untouched: is this control under the floor (computed here, not left for
+        // a reader), what measured it, and the row's own box for a glyph that sits inside one.
+        const recorded = out[out.length - 1];
+        recorded.underFloor = recorded.rect.w < floor || recorded.rect.h < floor;
+        recorded.measuredBy = 'getBoundingClientRect of the control itself, both edges inside the viewport';
+        recorded.labelRow = recorded.row ?? null;
+        recorded.floor = floor;
         if (out.length >= 400) break;
       }
       return out;

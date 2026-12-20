@@ -296,6 +296,19 @@ export function CatalogGrid({
   // The cursor. One cell is the grid's tab stop; everything else is reached with the arrows.
   // ---------------------------------------------------------------------------------------------
   const [active, setActive] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
+  // WHICH COLUMN SITS BESIDE THE NAME IS A FINGER-WIDTH DECISION. The two questions at a counter are
+  // "what is it" and "can I sell it", so at finger widths the on-hand column comes straight after the name
+  // and the identity columns follow. At 1024 and up the sheet keeps one order, because there is room for it.
+  const [fingerLayout, setFingerLayout] = useState(false);
+
+  // The order the sheet draws: at finger widths the on-hand column rides directly after the name, so what
+  // shows beside the frozen column is a whole column of numbers, not the tail of a Latin ingredient.
+  const orderedColumns: ColumnDef[] = useMemo(() => {
+    if (!fingerLayout) return columns;
+    const onHand = columns.find((column) => column.key === 'on_hand');
+    if (!onHand) return columns;
+    return [columns[0]!, onHand, ...columns.slice(1).filter((column) => column.key !== 'on_hand')];
+  }, [columns, fingerLayout]);
   const gridRef = useRef<HTMLTableElement | null>(null);
   const [edit, setEdit] = useState<EditState | null>(null);
   // A COMMIT IS ONE WRITE. Enter commits and unmounts the input, which fires blur; without this the
@@ -308,10 +321,10 @@ export function CatalogGrid({
   const clampActive = useCallback(
     (next: { r: number; c: number }) => {
       const r = Math.max(0, Math.min(next.r, Math.max(visible.length - 1, 0)));
-      const c = Math.max(0, Math.min(next.c, columns.length - 1));
+      const c = Math.max(0, Math.min(next.c, orderedColumns.length - 1));
       return { r, c };
     },
-    [visible.length, columns.length],
+    [visible.length, orderedColumns.length],
   );
 
   const focusCell = useCallback((r: number, c: number) => {
@@ -679,6 +692,7 @@ export function CatalogGrid({
       const finger =
         window.matchMedia('(max-width: 1023px)').matches ||
         window.matchMedia('(pointer: coarse)').matches;
+      setFingerLayout(finger);
       if (finger && scroller.clientWidth > 0) {
         // THE FROZEN COLUMN DOES NOT TAKE THE WHOLE WINDOW. It took it once, and every other column then
         // scrolled UNDERNEATH it - the sheet was one column wide in practice, and stock and price could not
@@ -687,7 +701,11 @@ export function CatalogGrid({
         // measured from the scroller, not guessed from a breakpoint.
         const nameWidth = Math.round(scroller.clientWidth * 0.6);
         firstCol.style.width = `${nameWidth}px`;
-        onHandCol.style.width = `${scroller.clientWidth - nameWidth}px`;
+        const secondCol = cols[1];
+        if (secondCol instanceof HTMLElement) {
+          secondCol.style.width = `${scroller.clientWidth - nameWidth}px`;
+        }
+        onHandCol.style.removeProperty('width');
       } else {
         firstCol.style.removeProperty('width');
         onHandCol.style.removeProperty('width');
@@ -791,13 +809,13 @@ export function CatalogGrid({
           onPaste={onPaste}
         >
           <colgroup>
-            {columns.map((column) => (
+            {orderedColumns.map((column) => (
               <col key={column.key} className={column.width} />
             ))}
           </colgroup>
           <thead>
             <tr className="h-11 lg:h-12">
-              {columns.map((column, c) => {
+              {orderedColumns.map((column, c) => {
                 const sorted = column.sortKey && sort.column === column.sortKey;
                 const filterValue = filters[column.key] ?? '';
                 return (
@@ -854,7 +872,7 @@ export function CatalogGrid({
             </tr>
             {openFilter && (
               <tr className="h-11 lg:h-8" data-catalog-filter-row="">
-                {columns.map((column, c) => (
+                {orderedColumns.map((column, c) => (
                   <th
                     key={column.key}
                     className={['sticky top-11 z-20 border-b border-border bg-surface p-1 lg:top-12', c === 0 ? 'start-0 z-30 border-e' : ''].join(' ')}
@@ -889,7 +907,7 @@ export function CatalogGrid({
               const editingHere = edit && edit.rowId === row.id ? edit : null;
               return (
                 <tr key={row.id} className="group h-11 border-b border-border last:border-b-0 hover:bg-primary-50 lg:h-8">
-                  {columns.map((column, c) => {
+                  {orderedColumns.map((column, c) => {
                     const isActive = active.r === r && active.c === c;
                     const editing = editingHere && editingHere.column === column.key;
                     const common = [
@@ -977,7 +995,7 @@ export function CatalogGrid({
             })}
             {visible.length === 0 && (
               <tr className="h-11 lg:h-8">
-                <td colSpan={columns.length} className="p-3 text-sm text-ink-muted">
+                <td colSpan={orderedColumns.length} className="p-3 text-sm text-ink-muted">
                   <span className="me-2">{t('catalog.grid_filter_empty')}</span>
                   <Button
                     type="button"

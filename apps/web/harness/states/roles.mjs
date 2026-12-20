@@ -254,6 +254,11 @@ export const rolesStates = {
           unit: 'page',
           reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
+        {
+          pattern: 'الأدوار والصلاحيات',
+          unit: 'page',
+          reason: 'the page heading and one permission whose own name is the same words. In the all-permissions state the person holds every code, and that code is named «الأدوار والصلاحيات» - the same sentence in the heading and in a chip 5700px below it, in a different role',
+        },
       ],
     },
     page: 'roles',

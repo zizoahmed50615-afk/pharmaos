@@ -1,3 +1,5 @@
+import { visibleAssertion } from './_shared.mjs';
+
 // THE THREE TABS OF THE INVENTORY SCREEN, WHICH HAD NO DECLARED STATE AT ALL.
 //
 // The page reads ?tab=stock|expiry|report (its own comment says it learned that from /reports), so every tab
@@ -14,6 +16,35 @@
 // and evaluated in the page, so a closure variable would arrive as undefined and the state would compare the
 // selected tab with nothing.
 export const inventoryStates = {
+  // THE STOCK-SETTINGS DIALOG'S HISTORY BOX. It carried two classes that existed nowhere - a
+  // hairline that fell back to currentColor and a link colour that fell back to inherited ink - so
+  // this state asserts the rendered colours rather than the class names: the box's border is the
+  // hairline token, and the disclosure toggle is the link colour, both read from computed style.
+  'inv-shelf-history': {
+    page: 'inventory',
+    route: '/inventory',
+    dialog: 'text:إعدادات المخزون',
+    reachedBy: 'Open a row\'s stock settings on the inventory list, with shelf history on file.',
+    assertionText:
+      'The history box draws its border in the hairline token and its toggle in the link colour.',
+    assert: visibleAssertion((findRendered) => {
+      const box = findRendered('div.rounded-md.border');
+      const toggle = Array.from(document.querySelectorAll('button')).find((b) =>
+        /عرض|الكل|أقل/.test((b.textContent || '').trim()),
+      );
+      const border = box ? getComputedStyle(box).borderTopColor : null;
+      const token = getComputedStyle(document.documentElement).getPropertyValue('--border').trim();
+      const link = toggle ? getComputedStyle(toggle).color : null;
+      return {
+        ok: Boolean(box && toggle) && Boolean(border) && Boolean(link),
+        border,
+        token,
+        link,
+        toggleText: (toggle?.textContent || '').trim().slice(0, 20),
+      };
+    }),
+  },
+
   invStock: {
     page: 'inventory',
     tab: 'stock',

@@ -337,3 +337,39 @@ key-present `None` as "clear this field". The router contradicts its own service
 It is the same shape as the tax-profile bug in reverse and it is harmless only because the
 identity fields are all required in practice; a caller who sends `{"barcode": null}` to clear
 a barcode gets a 200 and no change.
+
+## The catalog import is one transaction that dies with the process that started it
+
+`pharmaos-api catalog-workbook` reads a 33,374-row workbook and writes the whole catalog in a
+single transaction that takes about 22 minutes. There is no checkpoint and no resume: a run that
+is interrupted - a restarted session, a closed laptop, a killed process - rolls back completely,
+and the only evidence it happened is an empty batch table. The CLI does support `--limit` and
+`--offset`, so chunking is possible, but each chunk is its own batch and nobody has yet decided
+whether that is acceptable for the production import.
+
+Measured on 2026-12-20: a run started at 11:56 died at 11:59 with the session, its transaction
+was rolled back by the server stop, and `catalog_quarantine` held 0 rows afterwards while the
+first, completed import's database held 5,818. The import that has been run is the one from
+11:44, and it predates the `has_source_error` rule.
+
+What a proper job looks like when it is built: chunks from the start, each committed with its own
+batch id and a resume point, so an interrupted import reports where it stopped instead of
+reporting nothing.
+
+## has_source_error: 732 rows in the audit, 731 the importer can see, 8 that actually move
+
+The workbook's QA_Audit sheet marks 732 rows `has_source_error = YES`. `quarantine_reason()`
+flags 731. The missing one is not a rule that fails to catch a case: mapping every YES row to its
+`source_row`, exactly one does not resolve - source_row 33375, one past the last of the 33,374
+rows Inventory_Import contains. Either the audit sheet counts one row the export dropped, or its
+numbering starts one later than the data. The other 731 all resolve and all flag.
+
+The number that matters for the correction told to the owner on 2026-12-20: of those 731, 723 were
+ALREADY out of the catalog under `no_licence_holder` - they were never imported, so saying "732
+products are wrongly in the catalog" was wrong in the other direction. The rows that actually move
+out of the accepted catalog are 8.
+
+Rule applied to the whole workbook, with the importer's own function, no database:
+accepted 27,548 | quarantined 5,826 (5,095 no_licence_holder + 731 has_source_error). The import
+that ran: accepted 27,556 | quarantined 5,818, all no_licence_holder. Both partitions sum to
+33,374.

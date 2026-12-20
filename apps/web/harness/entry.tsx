@@ -4142,8 +4142,15 @@ if (params.get('open') === 'palette') {
         if (!field) return fail('the search field is not on the page');
         const term = params.get('query') ?? '';
         typeInto(field, term);
+        // THE CONTROL IS A SearchField IN SUBMIT MODE NOW, NOT A BARE INPUT IN A FORM. requestSubmit() was
+        // the way in and the form no longer exists, so Enter is what submits - and the state that was
+        // photographed as "a search that matches" was the unfiltered sheet until the assertion caught it.
+        field.focus();
+        field.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+        );
         field.form?.requestSubmit();
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await new Promise((resolve) => setTimeout(resolve, 600));
         return;
       }
       if (SHEET_OPEN === 'grid-pinned') {

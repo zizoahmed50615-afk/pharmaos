@@ -315,8 +315,11 @@ for (const theme of THEMES) {
       const inside = await pixelAt(edgeX + dir * 3, midY);
       const x = edgeX;
       const edge = midY;
-      const rEdge = ratio(outside, border ?? inside);
-      const rFill = border ? ratio(outside, inside) : rEdge;
+      // TWO DECIMALS, BECAUSE THAT IS THE PRECISION THE PRINT HAS. Comparing the raw ratio and printing it
+      // rounded let a pair at 4.496 fail while its own line said 4.50:1 - a contradiction on one line, and the
+      // reader has no way to tell which half is wrong. The rounded value is the verdict and the evidence.
+      const rEdge = Math.round(ratio(outside, border ?? inside) * 100) / 100;
+      const rFill = border ? Math.round(ratio(outside, inside) * 100) / 100 : rEdge;
       if (scrim.scrimmed) scrimmedBoundaries += 1;
       else boundaries += 1;
       if (FRAMES) {

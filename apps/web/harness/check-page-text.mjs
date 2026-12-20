@@ -238,7 +238,12 @@ for (const page of PAGES) {
     const markers = (d.text.match(/\/\*|\*\//g) ?? []).length;
     const arabicChars = (d.text.match(/[\u0600-\u06FF]/g) ?? []).length;
     const latinLetters = (d.text.match(/[A-Za-z]/g) ?? []).length;
-    const arabicRatio = arabicChars + latinLetters === 0 ? 0 : arabicChars / (arabicChars + latinLetters);
+    // Printed as a whole percent, so it is compared as a whole percent: a page at 0.804 and one at 0.796 both
+    // print "80%", and a note that fires for one and not the other is a note the reader cannot reconcile.
+    const arabicRatio =
+      arabicChars + latinLetters === 0
+        ? 0
+        : Math.round((arabicChars / (arabicChars + latinLetters)) * 100) / 100;
     const longRuns =
       arabicRatio > 0.8
         ? (d.text.match(/[A-Za-z][A-Za-z'’-]*(?:[ ,.]+[A-Za-z][A-Za-z'’-]*){6,}/g) ?? [])
@@ -249,7 +254,7 @@ for (const page of PAGES) {
     }
     if (longRuns.length) {
       console.log(
-        `  Latin runs over six words on a page that is ${(arabicRatio * 100).toFixed(0)}% Arabic by codepoint: ${longRuns.length}`,
+        `  Latin runs over six words on a page that is ${Math.round(arabicRatio * 100)}% Arabic by codepoint: ${longRuns.length}`,
       );
       for (const run of longRuns.slice(0, 4)) console.log(`    ${run.slice(0, 120)}`);
       failures += 1;

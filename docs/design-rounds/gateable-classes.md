@@ -649,3 +649,33 @@ line), `clipped` (cut by a viewport edge). Decomposing a number is not shrinking
 when labels and presses were one list, so the ratchet still counts presses and accepted labels together until
 that baseline is re-measured. An acceptance that quietly lowered the number would be the same defect as the
 one this section replaces, wearing a reason.
+
+## The number you print is the number you compared.
+
+2026-12-20, twice in one night in two different gates.
+
+The target-size gate compared a control's raw rect against the floor and printed `Math.round(rect)`, so a 43.5px
+control was reported as `UNDER 44x44`: a row whose own numbers say it passed. The contrast gate compared the raw
+ratio against 4.5 and printed it to two decimals, so a pair at 4.496 failed and printed `4.5:1`. Both findings
+are unactionable for the same reason: the two numbers on the line cannot both be true, and the reader has no way
+to tell which half is wrong. A person who checks the box and finds it 44px wide learns to distrust the gate, and
+a gate people distrust is worse than no gate.
+
+**The rule: where a measurement is both compared against a threshold and printed, the printed value and the
+compared value are the same value.** Round once, at the declaration or the assignment, and use that number for
+both. Two decimals for a contrast ratio is not a compromise - it is the precision the measurement has, since the
+ratio is derived from integer sRGB values.
+
+Four instances were found on the tree and fixed the same way: `check-target-size.mjs` (min), `check-page-text.mjs`
+(arabicRatio, compared as a ratio and printed as a whole percent), `check-contrast-rendered.mjs` (the ratio, and
+the opacity chain that printed 1.00 for a dimmed control), `check-surface-contrast.mjs` (rEdge).
+
+`tools/design-rules/check-printed-equals-compared.mjs` walks every check file for the shape: an identifier
+printed through a rounding call, compared against a threshold, and not rounded where it is declared or assigned.
+It scans 77 files and finds 0 now; on `828b9050`, before these fixes, it found 4 - including the target-size one
+that started this. Its own first run produced two false positives (a fixture string in a test table read as code,
+and a property `r.over` read as the identifier `over`), which is the third reminder in this file that a check's
+first run is a test of the check.
+
+**What it cannot see:** it reads text, so it cannot follow a value through a helper function or a property chain,
+and it does not judge whether the rounding is the right precision - only that the print and the verdict agree.

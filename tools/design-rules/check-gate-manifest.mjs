@@ -139,6 +139,12 @@ if (process.argv.includes('--self-test')) {
 // fails the run.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules'];
 const declaredManual = {
+  'tools/design-rules/check-printed-equals-compared.mjs':
+    'node tools/design-rules/check-printed-equals-compared.mjs [--list] [--plant] - NOT IN THE RUNNER YET; GATES ' +
+    'and the check:all list are the release queue\'s. It walks every check file for a measurement that is ' +
+    'printed rounded and compared raw - the target-size gate reported a 43.5px control as "UNDER 44x44", and the ' +
+    'contrast gate failed a pair at 4.496 and printed "4.5:1". Written 2026-12-20; it is green on this tree and ' +
+    'found 4 on 828b9050, so it is a ratchet that starts at zero rather than a gate waiting for its first fix.',
   'tools/design-rules/check-error-subjects.mjs':
     'node tools/design-rules/check-error-subjects.mjs [--list] [--plant] - NOT IN THE RUNNER YET, and the wiring '
  + 'is the release queue own: GATES and the check:all step list are the queue alone. It walks the i18n '

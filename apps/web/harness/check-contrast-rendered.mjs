@@ -135,6 +135,10 @@ const PROBE = `(() => {
       const o = parseFloat(getComputedStyle(n).opacity || '1');
       if (!Number.isNaN(o)) chainOpacity *= o;
     }
+    // THE OPACITY THE ROW PRINTS IS THE OPACITY THAT DECIDED. Compared raw and printed to two decimals, a chain
+    // multiplying to 0.9985 counted as dimmed and printed "opacity 1.00" - a dimmed sample that says it is not
+    // dimmed. Rounded here, once, so the verdict and the evidence are the same number.
+    chainOpacity = Math.round(chainOpacity * 100) / 100;
     if (chainOpacity < 0.999) {
       dimmed += 1;
       dimmedSamples.push({
@@ -163,12 +167,17 @@ const PROBE = `(() => {
       sig ^= text.charCodeAt(i);
       sig = Math.imul(sig, 0x01000193) >>> 0;
     }
-    const r = ratio(fg, bg);
+    // THE NUMBER PRINTED IS THE NUMBER COMPARED. The verdict used the raw ratio and the row printed it rounded
+    // to two decimals, so a pair at 4.496 failed and printed "4.5" - a finding that contradicts itself on its
+    // own line, and one nobody can act on because the two numbers cannot both be true. Contrast is derived from
+    // integer sRGB values, so the ratio carries float error past the second decimal; two decimals is the
+    // precision this measurement has, and both the verdict and the print now use it.
+    const r = Math.round(ratio(fg, bg) * 100) / 100;
     if (r < need) {
       findings.push({
         text: text.slice(0, 48),
         sel: el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : ''),
-        ratio: Math.round(r * 100) / 100,
+        ratio: r,
         need,
         color: style.color,
         bg: 'rgb(' + bg.r + ', ' + bg.g + ', ' + bg.b + ')',

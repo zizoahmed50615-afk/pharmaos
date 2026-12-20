@@ -1036,8 +1036,8 @@ async def day_report(
     # count: how many of the day's invoices the authority has NOT accepted. A flag
     # tells the owner there is a problem; the count tells them how much work
     # registering will create, which is the number they need for their accountant.
-    from pharmaos_api.services import receipt_service
     from pharmaos_api.services import config_service as _config
+    from pharmaos_api.services import receipt_service
 
     _branch = await _config.get_branch(session, branch_id)
     _settings = await _config.get_settings(session, branch_id)

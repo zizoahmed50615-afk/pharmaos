@@ -1,11 +1,11 @@
 {
   "_meta": {
     "taken_at": "2026-12-21",
-    "commit": "f64a4745",
+    "commit": "d34265f2",
     "command": "python -m ruff check src tests ../../tools/catalog-egypt (cwd apps/api)",
     "ruff": "ruff 0.15.21",
-    "total": 666,
-    "note": "REBASELINED ONCE, TO THE TRUTH, 2026-12-21. The previous record (370 at a6dfec7b9) was measured on a different repository: that commit is not an object in this one, and the tree this repository started from already carried 568 against it, so the ratchet has never been a number this repository met - it was red on the day it started running, for reasons that predate everyone working here. This number is what ruff 0.15.21 reports on f64a4745 with the command above, and the CI runner printed the same count for the tree it saw (\"ruff reports 648 finding(s)\" on 53b034f9, before two further landings added Python). From here the original rule holds and the number may only fall: a file above its recorded count fails the gate, and a fix writes the new number in the same commit."
+    "total": 660,
+    "note": "REBASELINED ONCE, TO THE TRUTH, 2026-12-21. The previous record (370 at a6dfec7b9) was measured on a different repository: that commit is not an object in this one, and the tree this repository started from already carried 568 against it, so the ratchet has never been a number this repository met - it was red on the day it started running, for reasons that predate everyone working here. 666 is what ruff 0.15.21 reported on f64a4745 with the command above. From here the number may only fall: a file above its recorded count fails the gate, and a fix writes the new number in the same commit. LOWERED 666 -> 660 ON 2026-12-21 AT d34265f2, never raised. Measured on that commit: purchase_return_service.py 1 -> 0, test_purchase_return_cost_redaction.py 3 -> 1, test_purchase_returns.py 1 -> 0, test_receipt_missing_tax_no_wording.py 2 -> 0, all findings that were already in this record and were removed by the purchase-return and receipt landings after f64a4745. The one finding the landings ADDED was an un-sorted local import block in cashier_service.py (I001, from 78c6e8bd), which took that file to 4 against a recorded 3 and turned the CI gate red on 992d7b3e; the block is sorted, the file is back to its recorded 3, and the fix is in this commit with the new number. A file absent from the list has no findings."
   },
   "files": {
     "apps/api/src/pharmaos_api/branch_access.py": 1,
@@ -63,7 +63,6 @@
     "apps/api/src/pharmaos_api/services/pilot_import.py": 2,
     "apps/api/src/pharmaos_api/services/pos_draft_service.py": 5,
     "apps/api/src/pharmaos_api/services/prescription_service.py": 1,
-    "apps/api/src/pharmaos_api/services/purchase_return_service.py": 1,
     "apps/api/src/pharmaos_api/services/purchase_service.py": 1,
     "apps/api/src/pharmaos_api/services/receipt_price_service.py": 1,
     "apps/api/src/pharmaos_api/services/receipt_service.py": 1,
@@ -140,9 +139,7 @@
     "apps/api/tests/test_pos_api.py": 3,
     "apps/api/tests/test_pos_draft_api.py": 4,
     "apps/api/tests/test_printing_arabic.py": 5,
-    "apps/api/tests/test_purchase_return_cost_redaction.py": 3,
-    "apps/api/tests/test_purchase_returns.py": 1,
-    "apps/api/tests/test_receipt_missing_tax_no_wording.py": 2,
+    "apps/api/tests/test_purchase_return_cost_redaction.py": 1,
     "apps/api/tests/test_receipt_price_check.py": 1,
     "apps/api/tests/test_receipt_tax_rows.py": 1,
     "apps/api/tests/test_receivables_w2.py": 1,

@@ -1,0 +1,672 @@
+{
+  "commit": "cdec5f1",
+  "tree": "f72e3c3f593dad829653e946003b8c7324c3f641",
+  "build": "prod",
+  "capturedAt": {
+    "first": "2026-12-20T09:33:04.020Z",
+    "last": "2026-12-20T09:35:09.403Z"
+  },
+  "arms": [
+    "desktop",
+    "desktop-coarse",
+    "mid",
+    "narrow",
+    "tablet"
+  ],
+  "frames": [
+    {
+      "frame": "S1set-settings-settings-cleared-desktop-coarse-dark.png",
+      "sha256": "919c67faafcc719d6e2e67cb14f9572ef8155642b8833792ea8d653750e94cc5",
+      "bytes": 64522,
+      "state": "S1set",
+      "arm": "desktop-coarse",
+      "viewport": {
+        "name": "desktop-coarse",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S1set-settings-settings-cleared-desktop-coarse-light.png",
+      "sha256": "b9440e39f04e10ba0b7789028e0f4132552e2f5fcdc2d6a98129c78365615042",
+      "bytes": 64247,
+      "state": "S1set",
+      "arm": "desktop-coarse",
+      "viewport": {
+        "name": "desktop-coarse",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S1set-settings-settings-cleared-desktop-dark.png",
+      "sha256": "43e3f11e8b7f19382872c77d8c156b95e24d5c0dacda003c9ec06b7d6aa959e0",
+      "bytes": 64515,
+      "state": "S1set",
+      "arm": "desktop",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "dark",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S1set-settings-settings-cleared-desktop-light.png",
+      "sha256": "f46e143371be974c813578224d50b28e9ee99b5957382c1f5fd9f8c2869c75b0",
+      "bytes": 64240,
+      "state": "S1set",
+      "arm": "desktop",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "light",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S1set-settings-settings-cleared-mid-dark.png",
+      "sha256": "369cfabea9830bf7243fdb8b897d8426690e626c69abd84c942e5a2778b18dc7",
+      "bytes": 48682,
+      "state": "S1set",
+      "arm": "mid",
+      "viewport": {
+        "name": "mid",
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "dark",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S1set-settings-settings-cleared-mid-light.png",
+      "sha256": "ca79f4029024b9130ab50025b5de80ffb9c8a8d646f7e7599442abc77e9a0c47",
+      "bytes": 48285,
+      "state": "S1set",
+      "arm": "mid",
+      "viewport": {
+        "name": "mid",
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "light",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S1set-settings-settings-cleared-narrow-dark.png",
+      "sha256": "b13714292dc811eb6a546faebdbc76c60484d09c209b928ff24d69d7bb2270da",
+      "bytes": 29389,
+      "state": "S1set",
+      "arm": "narrow",
+      "viewport": {
+        "name": "narrow",
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S1set-settings-settings-cleared-narrow-light.png",
+      "sha256": "d9091b28fc3cbae45212cb8b341238b79ca1a3ce342e33df5d8091f4c3d693a2",
+      "bytes": 29011,
+      "state": "S1set",
+      "arm": "narrow",
+      "viewport": {
+        "name": "narrow",
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S1set-settings-settings-cleared-tablet-dark.png",
+      "sha256": "7ff479ce06bdf742ad565e103477678a580b01cf7565b3e3a2e7229ed36fb200",
+      "bytes": 61228,
+      "state": "S1set",
+      "arm": "tablet",
+      "viewport": {
+        "name": "tablet",
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S1set-settings-settings-cleared-tablet-light.png",
+      "sha256": "f189f5a04beb991713384c61f51cc6c7f584608c1c3f8afc277a358c29071ac9",
+      "bytes": 60194,
+      "state": "S1set",
+      "arm": "tablet",
+      "viewport": {
+        "name": "tablet",
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S3set-settings-desktop-coarse-dark.png",
+      "sha256": "8221666b469eb2592d5c39d8c719adf1ac20a8f9a035960a3fd83f19c1216e8d",
+      "bytes": 72391,
+      "state": "S3set",
+      "arm": "desktop-coarse",
+      "viewport": {
+        "name": "desktop-coarse",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S3set-settings-desktop-coarse-light.png",
+      "sha256": "6c6d7d69d571f4c29559cfb4530e384a76de08ade0e76b696e9d67a57f731d0f",
+      "bytes": 72009,
+      "state": "S3set",
+      "arm": "desktop-coarse",
+      "viewport": {
+        "name": "desktop-coarse",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S3set-settings-desktop-dark.png",
+      "sha256": "21408657cdc4258a48ee3a406bdc7bce5dd3c108848df386a9e7129f5d1f66a9",
+      "bytes": 72384,
+      "state": "S3set",
+      "arm": "desktop",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "dark",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S3set-settings-desktop-light.png",
+      "sha256": "0d04c49612fabb773efa3414277e82d34b881d275b4cc8966fa772e7bcbb4f15",
+      "bytes": 72002,
+      "state": "S3set",
+      "arm": "desktop",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "light",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S3set-settings-mid-dark.png",
+      "sha256": "7a3bc9377cfcf6460d4db747a1d513569ddc65173932d24a90858397a7698d64",
+      "bytes": 55671,
+      "state": "S3set",
+      "arm": "mid",
+      "viewport": {
+        "name": "mid",
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "dark",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S3set-settings-mid-light.png",
+      "sha256": "5176b643d300785f8947c4b9f732a7c6eae5c38279aeed50a68e04b19baab8b8",
+      "bytes": 55153,
+      "state": "S3set",
+      "arm": "mid",
+      "viewport": {
+        "name": "mid",
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "light",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S3set-settings-narrow-dark.png",
+      "sha256": "671e09acf340206205e2e579c69d935164532e6ba0a118d8f03369f2f4524fc4",
+      "bytes": 33942,
+      "state": "S3set",
+      "arm": "narrow",
+      "viewport": {
+        "name": "narrow",
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S3set-settings-narrow-light.png",
+      "sha256": "0420ff02bc3c038ad3db1f8b6d52459646d022eeeb39df9aee609f057a7fada4",
+      "bytes": 33274,
+      "state": "S3set",
+      "arm": "narrow",
+      "viewport": {
+        "name": "narrow",
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S3set-settings-tablet-dark.png",
+      "sha256": "ddc5bfbcfc62398c105862e35067a83d70eb587d51cfa5ad3c7e3e0278893c9d",
+      "bytes": 68825,
+      "state": "S3set",
+      "arm": "tablet",
+      "viewport": {
+        "name": "tablet",
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S3set-settings-tablet-light.png",
+      "sha256": "e56da7fa235b95c669e01508bb838e124a68ed899c69478ac11a94610885b3f0",
+      "bytes": 67664,
+      "state": "S3set",
+      "arm": "tablet",
+      "viewport": {
+        "name": "tablet",
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S8setError-settings-settings-error-desktop-coarse-dark.png",
+      "sha256": "3bc315d86d8ae25dab984b8f3e67d189706b5fbd027f17917bfac83494a02ddf",
+      "bytes": 39950,
+      "state": "S8setError",
+      "arm": "desktop-coarse",
+      "viewport": {
+        "name": "desktop-coarse",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S8setError-settings-settings-error-desktop-coarse-light.png",
+      "sha256": "70b55dc4a17e7602a225c2ea4509dbe623a207453daf3c7301694e44498f2e8c",
+      "bytes": 39293,
+      "state": "S8setError",
+      "arm": "desktop-coarse",
+      "viewport": {
+        "name": "desktop-coarse",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S8setError-settings-settings-error-desktop-dark.png",
+      "sha256": "2862f4436864b17959d4882af2e0994a386cc6b1e94f5ae65463b140571e8b0d",
+      "bytes": 39943,
+      "state": "S8setError",
+      "arm": "desktop",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "dark",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S8setError-settings-settings-error-desktop-light.png",
+      "sha256": "b98fb00c7e46ea167a5f799b359ab3bcb177f5e9a68b2b4c2e4f624d98cf12fb",
+      "bytes": 39286,
+      "state": "S8setError",
+      "arm": "desktop",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "light",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S8setError-settings-settings-error-mid-dark.png",
+      "sha256": "1c22a64797d75161715a54b1e84ac9e31950658b13297cc20ed582c410174d7a",
+      "bytes": 33733,
+      "state": "S8setError",
+      "arm": "mid",
+      "viewport": {
+        "name": "mid",
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "dark",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S8setError-settings-settings-error-mid-light.png",
+      "sha256": "08ae6bf36dfc5f7576dd7bcee3f456b1b169d0429f32396353b63de80127e628",
+      "bytes": 33004,
+      "state": "S8setError",
+      "arm": "mid",
+      "viewport": {
+        "name": "mid",
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "light",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S8setError-settings-settings-error-narrow-dark.png",
+      "sha256": "bc0ecfa3ecf2e1878349867bb387dc231af0bf65ef4e6f6af9d835335fe28e2c",
+      "bytes": 17940,
+      "state": "S8setError",
+      "arm": "narrow",
+      "viewport": {
+        "name": "narrow",
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S8setError-settings-settings-error-narrow-light.png",
+      "sha256": "03328b2cc88db6b253961446077cc314e8a23d5869f450069d4cd04c7e9f32d0",
+      "bytes": 17396,
+      "state": "S8setError",
+      "arm": "narrow",
+      "viewport": {
+        "name": "narrow",
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S8setError-settings-settings-error-tablet-dark.png",
+      "sha256": "4647ba7b4724718635d69896974dc4bb51978c9d9b439161b9db406f6602eebd",
+      "bytes": 34038,
+      "state": "S8setError",
+      "arm": "tablet",
+      "viewport": {
+        "name": "tablet",
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S8setError-settings-settings-error-tablet-light.png",
+      "sha256": "49c065188d352214e69bf97aed5e822ae8e741dea710b135da08b574635559a3",
+      "bytes": 33260,
+      "state": "S8setError",
+      "arm": "tablet",
+      "viewport": {
+        "name": "tablet",
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S9set-settings-settings-loading-desktop-coarse-dark.png",
+      "sha256": "8d92e5882be3745697c5be408ac17fdeb327a1981ee78e786eeafd63ed65200a",
+      "bytes": 31818,
+      "state": "S9set",
+      "arm": "desktop-coarse",
+      "viewport": {
+        "name": "desktop-coarse",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S9set-settings-settings-loading-desktop-coarse-light.png",
+      "sha256": "fb4348e20b3744379173762a544cdb62ee866535c40faa0da37b93c5c44444f9",
+      "bytes": 31439,
+      "state": "S9set",
+      "arm": "desktop-coarse",
+      "viewport": {
+        "name": "desktop-coarse",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S9set-settings-settings-loading-desktop-dark.png",
+      "sha256": "f814478ca4cbaa54db437d6666d11ec463953cd1cc4715f6296a7c1fc31ca906",
+      "bytes": 31815,
+      "state": "S9set",
+      "arm": "desktop",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "dark",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S9set-settings-settings-loading-desktop-light.png",
+      "sha256": "c164d8e6e8e1ab67cfee69154e2d06ba49d45a95f3e8e62058f6e7a581fe31bd",
+      "bytes": 31408,
+      "state": "S9set",
+      "arm": "desktop",
+      "viewport": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "light",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S9set-settings-settings-loading-mid-dark.png",
+      "sha256": "b73f5fff2d5b796cea4749ad40e9af2eff09d0aae8d907e8166d6b43856e2148",
+      "bytes": 25441,
+      "state": "S9set",
+      "arm": "mid",
+      "viewport": {
+        "name": "mid",
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "dark",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S9set-settings-settings-loading-mid-light.png",
+      "sha256": "c38d608b10c03afa0f5d7ea243341391c1f45ea4906a0b40b7d5c4af84a64647",
+      "bytes": 25099,
+      "state": "S9set",
+      "arm": "mid",
+      "viewport": {
+        "name": "mid",
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "light",
+      "pointerRule": "fine"
+    },
+    {
+      "frame": "S9set-settings-settings-loading-narrow-dark.png",
+      "sha256": "6b45746410d0b5ebd71495623189005826fda1612d78ca6fd70bb1c6b9c87cc1",
+      "bytes": 9350,
+      "state": "S9set",
+      "arm": "narrow",
+      "viewport": {
+        "name": "narrow",
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S9set-settings-settings-loading-narrow-light.png",
+      "sha256": "32f6bac4b5c95e2722f380a803615c994eec60bfd202b09e8ba2b8237a61c900",
+      "bytes": 9305,
+      "state": "S9set",
+      "arm": "narrow",
+      "viewport": {
+        "name": "narrow",
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S9set-settings-settings-loading-tablet-dark.png",
+      "sha256": "aa41248b46eff37183b6169b79508b93889644d8265a1c0afab788b6ed383fe7",
+      "bytes": 25801,
+      "state": "S9set",
+      "arm": "tablet",
+      "viewport": {
+        "name": "tablet",
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "dark",
+      "pointerRule": "coarse"
+    },
+    {
+      "frame": "S9set-settings-settings-loading-tablet-light.png",
+      "sha256": "cc3c47c2269e426eb8c516136da03bd3a19fd56edd78267bea9e6caef8bd9a63",
+      "bytes": 25412,
+      "state": "S9set",
+      "arm": "tablet",
+      "viewport": {
+        "name": "tablet",
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "light",
+      "pointerRule": "coarse"
+    }
+  ],
+  "state_matrix": {
+    "S1set": {
+      "desktop-coarse": {
+        "dark": 1,
+        "light": 1
+      },
+      "desktop": {
+        "dark": 1,
+        "light": 1
+      },
+      "mid": {
+        "dark": 1,
+        "light": 1
+      },
+      "narrow": {
+        "dark": 1,
+        "light": 1
+      },
+      "tablet": {
+        "dark": 1,
+        "light": 1
+      }
+    },
+    "S3set": {
+      "desktop-coarse": {
+        "dark": 1,
+        "light": 1
+      },
+      "desktop": {
+        "dark": 1,
+        "light": 1
+      },
+      "mid": {
+        "dark": 1,
+        "light": 1
+      },
+      "narrow": {
+        "dark": 1,
+        "light": 1
+      },
+      "tablet": {
+        "dark": 1,
+        "light": 1
+      }
+    },
+    "S8setError": {
+      "desktop-coarse": {
+        "dark": 1,
+        "light": 1
+      },
+      "desktop": {
+        "dark": 1,
+        "light": 1
+      },
+      "mid": {
+        "dark": 1,
+        "light": 1
+      },
+      "narrow": {
+        "dark": 1,
+        "light": 1
+      },
+      "tablet": {
+        "dark": 1,
+        "light": 1
+      }
+    },
+    "S9set": {
+      "desktop-coarse": {
+        "dark": 1,
+        "light": 1
+      },
+      "desktop": {
+        "dark": 1,
+        "light": 1
+      },
+      "mid": {
+        "dark": 1,
+        "light": 1
+      },
+      "narrow": {
+        "dark": 1,
+        "light": 1
+      },
+      "tablet": {
+        "dark": 1,
+        "light": 1
+      }
+    }
+  },
+  "aggregate": "edee4344",
+  "note": "40 frame(s) from commit cdec5f1 tree f72e3c3f593dad829653e946003b8c7324c3f641, 4 state(s) across arms desktop/desktop-coarse/mid/narrow/tablet, themes dark/light, pointers coarse/fine.",
+  "build_note": "captured 2026-12-20T09:33:04.020Z .. 2026-12-20T09:35:09.403Z",
+  "generated_by": "node harness/pack-manifest.mjs"
+}

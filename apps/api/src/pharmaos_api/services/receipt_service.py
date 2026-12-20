@@ -90,6 +90,11 @@ ERECEIPT_NOTE_PROFILE = (
 )
 
 
+def ereceipt_note(state: str | None) -> str | None:
+    """Public name for the compliance sentence the SCREEN shows (never the paper)."""
+    return _ereceipt_note(state)
+
+
 def _ereceipt_note(state: str | None) -> str | None:
     """The sentence the paper carries about the e-receipt, given the selector's state.
 
@@ -555,7 +560,13 @@ def to_receipt_data(receipt: InvoiceReceipt) -> ReceiptData:
         change_due=receipt.change_due,
         qr_content=receipt.qr_content,
         eta_uuid=receipt.eta_uuid,
-        ereceipt_note=_ereceipt_note(receipt.ereceipt_state),
+        # THE CUSTOMER'S COPY CARRIES WHAT THE CUSTOMER BOUGHT. A sentence about the
+        # branch's own tax registration is the pharmacy's problem, printed on the
+        # document the customer takes home - at a busy counter that is an argument at
+        # the till. The same sentence is returned with the sale response
+        # (`ereceipt_note` in POST /pos/sale) so the pharmacist sees it, and the
+        # receipt data keeps the field (empty) because the ESC/POS renderer reads it.
+        ereceipt_note=None,
         show_signature=receipt.show_pharmacist_signature,
     )
 

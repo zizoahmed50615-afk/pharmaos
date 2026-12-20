@@ -362,6 +362,9 @@ class SaleData(BaseModel):
     tendered_amount: str | None
     change_amount: str | None
     cash_session_id: str | None
+    #: The compliance sentence about this branch's e-receipt status, for the SCREEN.
+    #: The customer's receipt does not print it (receipt_service.to_receipt_data).
+    ereceipt_note: str | None = None
     cashier_id: str | None
     customer_id: str | None
     points_earned: int | None
@@ -1308,6 +1311,12 @@ async def create_sale(
             ),
             "cash_session_id": (
                 str(invoice.cash_session_id) if invoice.cash_session_id is not None else None
+            ),
+            # The compliance sentence the customer's receipt no longer prints: it is
+            # the pharmacy's registration status, so it belongs on the screen of the
+            # person who can act on it, not on the paper the customer takes home.
+            "ereceipt_note": receipt_service.ereceipt_note(
+                (await receipt_service.load_invoice_receipt(session, invoice.id)).ereceipt_state
             ),
             # Who rang it up. The session names the drawer; this names the person
             # the drawer is counted against, so a receipt can be traced to both

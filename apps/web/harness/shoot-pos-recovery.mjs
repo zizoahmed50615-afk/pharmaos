@@ -25,11 +25,13 @@ if (!destination || selected.some((state) => !Object.hasOwn(keys, state))) {
   );
 }
 const dir = resolve(destination);
-mkdirSync(dir);
+// RECURSIVE, BECAUSE A SECOND CHUNK LANDS IN THE SAME DIRECTORY. A plain mkdir threw EEXIST and killed the
+// run before a single frame: the accumulation this file exists for could never happen.
+mkdirSync(dir, { recursive: true });
 const packDir = join(dir, 'measured');
 const logs = join(dir, 'logs');
-mkdirSync(packDir);
-mkdirSync(logs);
+mkdirSync(packDir, { recursive: true });
+mkdirSync(logs, { recursive: true });
 const render = fileURLToPath(new URL('./render.mjs', import.meta.url));
 const env = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => !key.startsWith('HARNESS_')),

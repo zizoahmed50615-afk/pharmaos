@@ -131,9 +131,7 @@ def _merge_lines(lines: list[ReturnLine]) -> list[ReturnLine]:
             )
         key = (line.invoice_item_id, line.condition)
         merged[key] = merged.get(key, Decimal(0)) + line.quantity
-    return [
-        ReturnLine(invoice_item_id=i, quantity=q, condition=c) for (i, c), q in merged.items()
-    ]
+    return [ReturnLine(invoice_item_id=i, quantity=q, condition=c) for (i, c), q in merged.items()]
 
 
 async def _paid_ratio(session: AsyncSession, invoice: Invoice) -> Decimal:
@@ -182,9 +180,7 @@ async def _next_return_number(session: AsyncSession, branch_id: uuid.UUID) -> st
     does not get its own count, its own lock key or its own idea of what "next"
     means.
     """
-    return await numbering.next_number(
-        session, branch_id=branch_id, doc_type=numbering.RETURN
-    )
+    return await numbering.next_number(session, branch_id=branch_id, doc_type=numbering.RETURN)
 
 
 async def _returned_qty(session: AsyncSession, invoice_item_id: uuid.UUID) -> Decimal:
@@ -308,7 +304,11 @@ async def get_returnable(session: AsyncSession, invoice_id: uuid.UUID) -> dict[s
         "currency_code": invoice.currency_code,
         # Fraction of each line's price actually paid after a loyalty redemption
         # discount (1 when none) — lets the UI preview the refund.
-        "paid_ratio": float((await _paid_ratio(session, invoice)).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)),
+        "paid_ratio": float(
+            (await _paid_ratio(session, invoice)).quantize(
+                Decimal("0.000001"), rounding=ROUND_HALF_UP
+            )
+        ),
         "lines": lines,
     }
 
@@ -443,7 +443,9 @@ async def create_return(
                 ErrorCode.VALIDATION_FAILED, 422, message="Return exceeds the sold quantity."
             )
         # Multiply before dividing so whole-unit splits stay exact (70 x 1 / 7 = 10).
-        qty_smallest = (item.qty_smallest * line.quantity / item.quantity).quantize(_QTY, rounding=ROUND_HALF_UP)
+        qty_smallest = (item.qty_smallest * line.quantity / item.quantity).quantize(
+            _QTY, rounding=ROUND_HALF_UP
+        )
         # This slice's own recorded total is the amount it was charged before the
         # invoice-level discount; a FULL slice takes it verbatim, a partial slice
         # takes its share of it.
@@ -555,6 +557,46 @@ async def create_return(
                 403,
                 message="Only a manager may refund in a tender the sale did not take.",
             )
+
+    # WHAT THIS REFUND WAS ACTUALLY PAID WITH. Store credit the sale spent is not
+    # money the pharmacy took: it is a balance it issued earlier. That part of a
+    # refund goes back as credit, and only the rest leaves the drawer. The split is
+    # proportional to what the sale took in each tender, rounded to the piastre,
+    # and the residue always goes to the money tender - the customer gets the odd
+    # piastre in cash rather than the pharmacy quietly keeping it.
+    store_credit_share = Decimal("0.00")
+    if total > 0 and refund_method in {"cash", "card"}:
+        tenders = (
+            await session.execute(
+                select(Payment.method, func.sum(Payment.amount))
+                .where(
+                    Payment.invoice_id == invoice.id,
+                    Payment.is_deleted.is_(False),
+                    Payment.amount > 0,
+                )
+                .group_by(Payment.method)
+            )
+        ).all()
+        paid_total = sum((Decimal(str(v)) for _, v in tenders), Decimal("0.00"))
+        credit_spent = next(
+            (Decimal(str(v)) for m, v in tenders if m == "store_credit"), Decimal("0.00")
+        )
+        if credit_spent > 0 and paid_total > 0:
+            share = (total * credit_spent / paid_total).quantize(_CENTS, rounding=ROUND_HALF_UP)
+            store_credit_share = min(share, total, credit_spent)
+            if store_credit_share > 0 and invoice.customer_id is None:
+                # A balance cannot be re-issued to nobody, and paying it in cash is
+                # the defect this split exists to stop.
+                raise ApiError(
+                    ErrorCode.STORE_CREDIT_CUSTOMER_REQUIRED,
+                    422,
+                    message=(
+                        f"{store_credit_share} of this refund was store credit, and the "
+                        "sale carries no customer to re-issue it to. Refund it to the "
+                        "customer's account, or have a manager settle it."
+                    ),
+                    details={"store_credit_share": str(store_credit_share)},
+                )
 
     open_session = await cashier_service.get_open_session(
         session, branch_id=invoice.branch_id, cashier_id=actor.id
@@ -689,8 +731,7 @@ async def create_return(
                 .where(
                     MedicationBatch.id == item.batch_id,
                     MedicationBatch.is_deleted.is_(False),
-                )
-                .with_for_update()
+                ).with_for_update()
             )
         ).scalar_one_or_none()
         if origin is None:
@@ -834,6 +875,7 @@ async def create_return(
             invoice=invoice,
             refund_method=refund_method,
             relief=relief,
+            store_credit_amount=store_credit_share,
         )
 
     # Slice A of the legal-receipt wave: a return is its own ETA document (a
@@ -864,12 +906,7 @@ async def create_return(
         "debt_relief": str(relief),
         "line_count": len(computed),
     }
-    if (
-        tender_override_reason
-        and total > 0
-        and sale_tenders
-        and refund_method not in sale_tenders
-    ):
+    if tender_override_reason and total > 0 and sale_tenders and refund_method not in sale_tenders:
         audit_metadata["tender_override"] = {
             "sale_tenders": sorted(sale_tenders),
             "requested": refund_method,
@@ -902,6 +939,7 @@ async def settle_refund(
     refund_method: str,
     relief: Decimal = Decimal("0.00"),
     exchange_credit: Decimal = Decimal("0.00"),
+    store_credit_amount: Decimal = Decimal("0.00"),
 ) -> Decimal:
     """Book how a credit note's value leaves the pharmacy (NO commit).
 
@@ -935,15 +973,43 @@ async def settle_refund(
             cash_session_id=credit_note.cash_session_id,
         )
     if remainder > 0:
+        # HOW MUCH OF THIS REFUND WAS NEVER CASH. A sale can be paid partly with
+        # store credit - a balance the pharmacy issued on an earlier return - and
+        # that part must go back as credit, never out of the drawer. Paying it in
+        # cash hands over money the pharmacy never received, and the cashier has no
+        # reason to look at how the sale was paid. The split is decided in
+        # create_return (proportional to what the sale took in each tender) and
+        # arrives here as store_credit_amount.
+        credit_back = Decimal("0.00")
         if refund_method == "store_credit":
+            credit_back = remainder
+        elif store_credit_amount and store_credit_amount > 0:
+            credit_back = min(
+                Decimal(store_credit_amount).quantize(_CENTS, rounding=ROUND_HALF_UP), remainder
+            )
+        cash_back = (remainder - credit_back).quantize(_CENTS, rounding=ROUND_HALF_UP)
+        if credit_back > 0:
             await store_credit_service.issue_for_return(
                 session,
                 actor=actor,
                 invoice=invoice,
                 return_id=credit_note.id,
                 branch_id=credit_note.branch_id,
-                amount=remainder,
+                amount=credit_back,
             )
+            # Its own ledger line, so the credit note's payments still sum to the
+            # refund and the day report can tell a balance from a payout.
+            await payment_service.record(
+                session,
+                actor=actor,
+                branch_id=credit_note.branch_id,
+                amount=-credit_back,
+                method="store_credit",
+                return_id=credit_note.id,
+                cash_session_id=credit_note.cash_session_id,
+            )
+        if cash_back <= 0:
+            return applied
         if refund_method == "cash" and credit_note.cash_session_id is not None:
             # Cash leaving the drawer goes through the SAME choke point as a
             # pay-out: lock the session row, then check the live balance under
@@ -953,13 +1019,13 @@ async def settle_refund(
             drawer = await cashier_service.lock_session(session, credit_note.cash_session_id)
             if drawer is not None and drawer.status == "open":
                 await cashier_service.require_drawer_covers(
-                    session, drawer=drawer, amount=remainder, outflow="refund"
+                    session, drawer=drawer, amount=cash_back, outflow="refund"
                 )
         await payment_service.record(
             session,
             actor=actor,
             branch_id=credit_note.branch_id,
-            amount=-remainder,
+            amount=-cash_back,
             method=refund_method,
             return_id=credit_note.id,
             cash_session_id=credit_note.cash_session_id,
@@ -1006,6 +1072,17 @@ async def get_return(session: AsyncSession, return_id: uuid.UUID) -> dict[str, o
             .order_by(ReturnItem.line_no, ReturnItem.created_at, ReturnItem.id)
         )
     ).all()
+    # WHAT WENT BACK WHERE. A refund can leave by more than one route - cash and a
+    # re-issued store-credit balance - and the counter has to be able to say which
+    # is which: a cashier handing over less cash than the customer expected needs
+    # the receipt to explain it.
+    parts = (
+        await session.execute(
+            select(Payment.method, func.sum(Payment.amount))
+            .where(Payment.return_id == return_id, Payment.is_deleted.is_(False))
+            .group_by(Payment.method)
+        )
+    ).all()
     return {
         **_summary(
             credit_note,
@@ -1015,6 +1092,10 @@ async def get_return(session: AsyncSession, return_id: uuid.UUID) -> dict[str, o
             original_eta_uuid=original_eta_uuid,
         ),
         "items": [_item(i, m, p, b) for i, m, p, b in rows],
+        "refund_parts": {
+            method: str((-Decimal(str(amount))).quantize(_CENTS, rounding=ROUND_HALF_UP))
+            for method, amount in parts
+        },
     }
 
 

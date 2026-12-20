@@ -105,6 +105,10 @@ class ReturnItemData(BaseModel):
 
 class ReturnDetailData(ReturnSummaryData):
     items: list[ReturnItemData]
+    # Where the refund went: a sale paid partly with store credit sends that part
+    # back to the customer's balance, so the receipt has to say which is which
+    # ({"cash": "30.00", "store_credit": "30.00"}).
+    refund_parts: dict[str, str] = {}
 
 
 class ReturnableLineData(BaseModel):

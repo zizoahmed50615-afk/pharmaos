@@ -907,8 +907,16 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'trust.err.check_fields': 'راجع البيانات المكتوبة ثم أعد المحاولة.',
     'errors.E-CAT-011':
       'هذا الصف محسوم بالفعل. لتغيير بيانات الصنف افتح الصنف نفسه وعدّله من هناك.',
+    // NO PRONOUN WITHOUT AN IDENTIFIER - THE RULE, and it applies to every message in this file:
+    // a message that points at something without naming it is the same defect as a gate that prints
+    // a number it cannot mean. This sentence said «هذا الصف» - "this row" - to a pharmacist holding a
+    // 27,617-row sheet, which is not a location. The test for a legitimate «هذا» is whether the same
+    // sentence carries its subject: «هذا نقطة البيع مسجّل باسم «{label}»» names the till, «هذه طابعة
+    // نقطة البيع» names the printer, and «هذا الصف» named a row nobody could see. What the reader
+    // gets here is the cause; the location comes from the import's own record (`error_detail`), which
+    // the API emits, and the screen prints beside this sentence when there is one.
     'errors.E-CAT-012':
-      'هذا الصف محجوز لأن اسم الشركة المصنعة غير مكتوب. اكتب الاسم أولًا ثم أضف الصنف.',
+      'صف في الملف محجوز لأن اسم الشركة المصنعة غير مكتوب. اكتب الاسم أولًا ثم أضف الصنف.',
     'errors.E-CAT-013':
       'هذا الصنف موجود بالفعل في كتالوجك، ولم يُضف صنف ثانٍ. اختر «هو الصنف الموجود»، أو صحّح الاسم إن كان صنفًا مختلفًا.',
     'errors.E-CAT-014': 'لا يوجد صنف بهذا الاسم في كتالوجك، فلا شيء لتعريف هذا الصف عليه.',

@@ -50,6 +50,12 @@ const NOT_IN_RUNNER = {
     'regex for a sentence it only printed with --state, and would have failed NO POPULATION SENTENCE the first ' +
     'time anyone ran it, which nobody had. Invoked as `npm run check:manifest -- --populations` at push time; ' +
     'its own --self-test proves the matcher both ways.',
+  'check:jsx-comment-text':
+    'node tools/design-rules/check-jsx-comment-text.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
+    'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. A comment in a JSX ' +
+    'children position is painted text; the instance, the proof both ways and the clean run are written in the ' +
+    'declaredManual entry for the same file below. Its plant-audit entry is already written, so wiring it into ' +
+    'GATES is a one-line change and needs no audit work.',
   'check:upgrade-path': 'needs a PostgreSQL cluster to build two databases, so it is a push-time gate like gate:api rather than a save-time one - and it is named here rather than silently absent',
 };
 
@@ -139,6 +145,17 @@ if (process.argv.includes('--self-test')) {
 // fails the run.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules'];
 const declaredManual = {
+  'tools/design-rules/check-jsx-comment-text.mjs':
+    'node tools/design-rules/check-jsx-comment-text.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
+    'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. It parses every ' +
+    '`.tsx`/`.jsx` with the TypeScript compiler and reports each `JsxText` node holding a line that starts `//` or ' +
+    '`/*` - a comment in a JSX children position, which the browser paints as body text. The instance: four such ' +
+    'lines in query-state.tsx\'s error branch printed as English body copy above the retry control on every failed ' +
+    'list, and at 390 on /reports they pushed the retry\'s bottom edge to 875 against an 844 viewport with ' +
+    '`scrollHeight` 844, so the recovery control was off the screen with nothing to scroll to. Clean on e5df183 ' +
+    '(0 findings, 216 files); `--root` at f0969cc reports the one finding and exits 1, and `--self-test` proves the ' +
+    'reader both ways. Its plant-audit entry is already written, so wiring it into GATES is a one-line change and ' +
+    'needs no audit work.',
   'tools/design-rules/check-error-subjects.mjs':
     'node tools/design-rules/check-error-subjects.mjs [--list] [--plant] - NOT IN THE RUNNER YET, and the wiring '
  + 'is the release queue own: GATES and the check:all step list are the queue alone. It walks the i18n '

@@ -111,7 +111,8 @@
     "check:pack-verifier": "node harness/check-pack-verifier.mjs",
     "check:calc-spacing": "node ../../tools/design-rules/check-calc-spacing.mjs",
     "inventory:surfaces": "node ../../tools/design-rules/inventory-surfaces.mjs",
-    "check:hidden-facts": "node ../../tools/design-rules/check-hidden-facts.mjs"
+    "check:hidden-facts": "node ../../tools/design-rules/check-hidden-facts.mjs",
+    "check:jsx-comment-text": "node ../../tools/design-rules/check-jsx-comment-text.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "5.9.2",

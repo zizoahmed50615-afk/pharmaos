@@ -2648,7 +2648,19 @@ if (posOpen === 'discount-approval') {
       (b) => (b as HTMLButtonElement).type === 'submit' && !(b as HTMLButtonElement).disabled,
     ) as HTMLButtonElement | undefined;
     if (!submit) return markOpenMissing('discount-approval: the tender dialog has no enabled submit');
-    submit.click();
+    // A SYNTHETIC CLICK ON A SUBMIT BUTTON IS NOT A SUBMIT. React attaches the handler to the form, and a
+    // `.click()` on the button can be swallowed before the form ever sees it - so the sale was never sent and
+    // the state photographed a tender dialog that nothing had been submitted from. `requestSubmit` goes
+    // through the browser's real submit path, and a listener on the form records whether it fired at all: a
+    // submit that fires with no request means the handler bailed, a submit that never fires means the control
+    // was never pressed.
+    const form = submit.closest('form');
+    (window as unknown as { __submitFired: string[] }).__submitFired ??= [];
+    form?.addEventListener('submit', () => {
+      (window as unknown as { __submitFired: string[] }).__submitFired.push('submit');
+    });
+    if (form) form.requestSubmit(submit);
+    else submit.click();
     // POLL ON THE OBSERVABLE. A fixed wait lost this race at every width: the sale has to be sent, refused,
     // and the modal rendered, and the shutter does not wait for any of it. Waiting for the refusal itself is
     // the only version that cannot be early - and the recorded 409 is what the assertion reads.

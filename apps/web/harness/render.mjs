@@ -1677,7 +1677,7 @@ async function captureViaCdp(size, url, png, label) {
     const packExpression =
       `window.__harnessExceptions = ${JSON.stringify(stateExceptions)};\n` +
       `window.__harnessTree = ${JSON.stringify(SOURCE_TREE)};\n` +
-      `window.__harnessArm = ${JSON.stringify(name)};\n${PACK_EXPR}`;
+      `window.__harnessArm = ${JSON.stringify(CURRENT_ARM)};\n${PACK_EXPR}`;
     const dumped = await tSend('Runtime.evaluate', { expression: packExpression, returnByValue: true });
 
     // HARNESS_TABWALK=N walks the real tab order: N Tab key events through CDP's
@@ -2261,9 +2261,14 @@ async function captureViaCdp(size, url, png, label) {
   chrome.kill();
 }
 
+// THE ARM'S LABEL, FOR THE SIDECAR. It lives at module scope because the pack expression is built inside
+// the capture function, which never received the width's own name - and a `name` referenced there is a
+// ReferenceError after the frame is already written, which is the worst order to fail in.
+let CURRENT_ARM = '';
 const THEMES = (process.env.HARNESS_THEMES ?? 'light,dark').split(',');
 for (const theme of THEMES) {
   for (const [name, size] of WIDTHS) {
+    CURRENT_ARM = name;
     stamp(`capture start ${name}/${theme}`);
     // Router mode: the page is mounted under the harness's in-memory router and
     // starts on HARNESS_ROUTE, so the tab strip's own push() moves between screens.

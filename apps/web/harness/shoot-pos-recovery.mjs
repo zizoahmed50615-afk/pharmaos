@@ -272,10 +272,13 @@ for (const report of readdirSync(packDir).filter((f) => f.endsWith('.pack.json')
     continue;
   }
   const key = measured?.assertion?.state;
-  if (!key || !keepStates.has(key)) continue;
+  // EVERY STATE THE PACK DECLARES, not only this run's: the sidecars on disk are the record of every
+  // frame the pack has ever written, and a run that shot one state should not be able to shrink the
+  // pack to that state. This is the recovery path for a truncated manifest as well as the writer.
+  if (!key || !Object.values(keys).includes(key)) continue;
   if (!measured?.capture || !existsSync(join(dir, basename(measured.capture)))) continue;
   if (measured?.assertion?.measured?.ok !== true) continue;
-  const name = [...keepStates].find((n) => keys[n] === key);
+  const name = Object.keys(keys).find((n) => keys[n] === key);
   const definition = STATES[key] ?? {};
   const viewport = measured?.viewport ?? null;
   derived.push({

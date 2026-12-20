@@ -330,37 +330,7 @@ export const reportsFixtures: Record<string, unknown> = {
       },
     ],
   },
-  '/api/v1/purchases/suppliers/s1/balance': {
-    success: true,
-    data: { supplier_id: 's1', balance: '4,830.00', payments_recorded: 2 },
-  },
-  '/api/v1/purchases/suppliers': {
-    success: true,
-    data: [
-      {
-        id: 's1',
-        name: 'شركة النيل للأدوية',
-        contact_name: 'أحمد سمير',
-        phone: '0223456789',
-        email: null,
-        address: 'القاهرة',
-        tax_registration_no: '123-456-789',
-        payment_terms: '30 يوم',
-        notes: null,
-        is_active: true,
-      },
-      {
-        id: 's2',
-        name: 'مخازن الشفاء',
-        contact_name: null,
-        phone: null,
-        email: null,
-        address: null,
-        tax_registration_no: null,
-        payment_terms: null,
-        notes: null,
-        is_active: true,
-      },
-    ],
-  },
+  // THE SUPPLIER LIST IS NOT DECLARED HERE. It lives in fixtures/purchases.ts, the family that
+  // owns suppliers; this file declared it a second time as well, and which copy a screen got was
+  // decided by the spread order. Removed 20 December 2026, with check:fixtures-queue red.
 };

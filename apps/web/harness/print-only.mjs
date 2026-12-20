@@ -13,7 +13,7 @@
  * printer sees. A page added to this set is a page whose content is not on the display, and it must
  * still be measured, not skipped.
  */
-export const PRINT_ONLY = new Set(['receipt', 'rxprint']);
+export const PRINT_ONLY = new Set(['receipt', 'rxprint', 'zreport']);
 
 /**
  * Put the browser in the media the page is meant to be read in, before it is loaded.

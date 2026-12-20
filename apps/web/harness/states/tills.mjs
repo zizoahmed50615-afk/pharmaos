@@ -59,8 +59,48 @@ export const tillsStates = {
     })()`,
   },
 
-  // Money that moved through a CLOSED drawer after it closed. The two sentences that replaced
-  // silence in 0c8cd131, photographed: one with a figure beside its timestamp, one saying nothing
-  // moved and dating that too. Both planted - the fixture carries no post_close - so a frame of
-  // them is a frame of the sentence, not of the pharmacy's own day.
+  // MONEY THAT MOVED THROUGH A CLOSED DRAWER, ON THE PAPER THE CASHIER HANDS OVER.
+  //
+  // The two sentences are already photographed on the SCREEN (cashier.mjs ACCcPostClose and
+  // ACCcPostCloseZero, both planted). What had no frame is the same sentence where this screen
+  // actually ends - inside the 80mm sheet, styled by .till-z-post-close, which was a class with no
+  // rule in any commit until 404a9cf3 gave it one. A frame of the screen's warning card says
+  // nothing about what comes out of the printer.
+  //
+  // Planted, and the plant is the real fixture: entry.tsx answers
+  // /api/v1/cashier/sessions/s1/report under ?plant=postclose|postclose-zero, and the till Z
+  // component asks that path for the newest closed drawer. The assertion requires the boundary the
+  // rule draws (a dashed top border and 600 weight), so a frame cannot pass on the sentence alone.
+  TZPostCloseMoved: {
+    page: 'zreport',
+    plant: 'postclose',
+    assert: `(() => {
+      const sheet = document.querySelector('.till-z-print');
+      if (!sheet) return { ok: false, sheet: false };
+      const line = Array.from(sheet.querySelectorAll('p')).find((n) => /بعد إغلاق هذا الدرج/.test(n.textContent || '')) || null;
+      const b = line ? line.getBoundingClientRect() : null;
+      const cs = line ? getComputedStyle(line) : null;
+      const marked = !!cs && cs.fontWeight === '600' && cs.borderTopStyle === 'dashed';
+      const inView = !!b && b.top < window.innerHeight && b.bottom > 0;
+      const amount = /150\.00/.test(sheet.innerText);
+      const dated = /23:04|11:04/.test(sheet.innerText);
+      return { ok: !!line && marked && inView && amount && dated, marked, inView, amount, dated, weight: cs && cs.fontWeight, border: cs && cs.borderTopStyle, top: b ? Math.round(b.top) : null };
+    })()`,
+  },
+
+  TZPostCloseStill: {
+    page: 'zreport',
+    plant: 'postclose-zero',
+    assert: `(() => {
+      const sheet = document.querySelector('.till-z-print');
+      if (!sheet) return { ok: false, sheet: false };
+      const line = Array.from(sheet.querySelectorAll('p')).find((n) => /لا حركة بعد الإغلاق، حتى/.test(n.textContent || '')) || null;
+      const b = line ? line.getBoundingClientRect() : null;
+      const cs = line ? getComputedStyle(line) : null;
+      const marked = !!cs && cs.fontWeight === '600' && cs.borderTopStyle === 'dashed';
+      const inView = !!b && b.top < window.innerHeight && b.bottom > 0;
+      const dated = /23:04|11:04/.test(sheet.innerText);
+      return { ok: !!line && marked && inView && dated, marked, inView, dated, weight: cs && cs.fontWeight, border: cs && cs.borderTopStyle, top: b ? Math.round(b.top) : null };
+    })()`,
+  },
 };

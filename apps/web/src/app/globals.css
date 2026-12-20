@@ -886,6 +886,19 @@ input[type='date']::-webkit-calendar-picker-indicator {
   margin: 1.5mm 0 0;
   font-size: 8pt;
 }
+/* MONEY THAT MOVED AFTER THE DRAWER WAS COUNTED. This is the one line on the sheet that asks
+ * the reader to do something - the figures above it are frozen and this is what happened to
+ * them since - and it printed as four lines of plain body text wedged between the card line and
+ * the seal, with no rule, no gap and nothing to stop it reading as one more term in the
+ * equation. The class existed and no rule ever did; the class-token gate is what said so.
+ * A dashed rule is the sheet's own idiom for "this is not one of the terms" (see
+ * .till-z-total), so the boundary is drawn in the vocabulary the paper already uses. */
+.till-z-print .till-z-post-close {
+  margin: 2mm 0 0;
+  padding-top: 1.5mm;
+  border-top: 1px dashed currentColor;
+  font-weight: 600;
+}
 .till-z-print .till-z-seal {
   margin-top: 2mm;
   font-size: 8pt;

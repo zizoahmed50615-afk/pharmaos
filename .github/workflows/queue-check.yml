@@ -53,7 +53,6 @@ on:
 
 jobs:
   check:
-  check:
     name: Lint and the database-free tests
     # Hosted Linux. The label this job used to declare named a machine registered to a
     # repository that is closed, so no run of this workflow has ever executed a step.

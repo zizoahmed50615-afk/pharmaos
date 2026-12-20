@@ -108,8 +108,20 @@ export const usersStates = {
 
   usersResetRefused: {
     page: 'users',
-    clicks: 'text=إعادة تعيين كلمة المرور; css=[role="dialog"] button:last-of-type',
-    error: '/api/v1/users/u2/reset-password',
+    // THE RESET DIALOG IS A FORM and its confirm is the form's submit button: `button:last-of-type` is
+    // the cancel on this modal, which is why the earlier attempt sent no request. The field is
+    // `required`, so the state types into it first - pressing a disabled submit measures nothing.
+    // The click takes the FIRST ENABLED match, and on this screen the first enabled reset button is
+    // u1's own row - deactivate and delete are disabled for yourself, reset is not. So the path names
+    // u1: the state is about a refused reset, and naming the row the click actually reaches is the
+    // difference between an interception that fires and one that quietly does not.
+    clicks: 'text=إعادة تعيين كلمة المرور; type=#new-pw::Reset-Passw0rd-1; css=[role="dialog"] form button[type="submit"]',
+    error: '/api/v1/users/u1/reset-password',
+    // THE DIALOG'S OWN FIELD, DECLARED. The harness refuses a frame carrying an undeclared password
+    // field, because a session that expires mid-run lands on a login screen and the frame would be a
+    // photograph of it filed as a state. This one is the reset dialog's new-password field: the state
+    // draws it on purpose, and the reason travels with the declaration.
+    passwordField: 'the reset dialog new-password field (#new-pw) - the state exists to show the refusal after a reset attempt',
     assert: TOAST_ASSERT,
   },
 

@@ -272,7 +272,15 @@ await send('Runtime.enable');
 await send('Page.enable');
 
 const PROBE = (floor, explain = false) => `(() => {
-  const SEL = 'button, a[href], input, select, textarea, [role="button"], [role="menuitem"], [role="option"], [tabindex]';
+  // THE POPULATION WAS "BUTTONS AND LINKS", NOT "CONTROLS". A <summary> is focusable and pressable by the
+  // browser, carries no tabindex attribute and is not a button, so the e-invoice backlog's «اعرض القائمة»
+  // disclosure - 308x19 at 390 and 1246x19 at 1440 - was invisible to every run of this gate. The same hole
+  // held [role=link], [role=tab], [role=switch], [role=checkbox] and contenteditable. A gate whose predicate is
+  // narrower than its name reports a smaller number that reads like a bigger one.
+  const SEL =
+    'button, a[href], input, select, textarea, summary, [role="button"], [role="menuitem"], [role="option"], ' +
+    '[role="link"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitemcheckbox"], [tabindex], ' +
+    '[contenteditable="true"], [contenteditable=""]';
   const FLOOR = ${floor};
   const seen = new Set();
   const rows = [];

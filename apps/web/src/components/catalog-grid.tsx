@@ -414,7 +414,7 @@ export function CatalogGrid({
   // money change with no preview is a change nobody agreed to.
   // ---------------------------------------------------------------------------------------------
   const buildPaste = useCallback(
-    (text: string): { changes: PasteChange[]; refused: string[] } => {
+    (text: string, anchor: { r: number; c: number }): { changes: PasteChange[]; refused: string[] } => {
       const lines = text.replace(/\r/g, '').split('\n');
       if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
       const matrix = lines.map((line) => line.split('\t'));
@@ -422,8 +422,8 @@ export function CatalogGrid({
       const refused: string[] = [];
       matrix.forEach((line, dr) => {
         line.forEach((raw, dc) => {
-          const row = visible[active.r + dr];
-          const column = columns[active.c + dc];
+          const row = visible[anchor.r + dr];
+          const column = columns[anchor.c + dc];
           if (!row || !column) return;
           if (!isEditable(column.key) || !canEdit) {
             if (!refused.includes(column.label)) refused.push(column.label);
@@ -437,7 +437,7 @@ export function CatalogGrid({
       });
       return { changes, refused };
     },
-    [visible, active, columns, canEdit, currency],
+    [visible, columns, canEdit, currency],
   );
 
   const onPaste = useCallback(
@@ -445,13 +445,24 @@ export function CatalogGrid({
       if (edit) return;
       const text = event.clipboardData.getData('text/plain');
       if (!text) return;
+      // THE PASTE LANDS WHERE THE CARET IS, NOT WHERE THE LAST STATE WRITE LEFT IT. `onFocus` sets the active
+      // cell through React state, and a paste that arrives in the same tick still sees the previous cell - so
+      // a block pasted into the price column was mapped from the name column and refused. The focused cell is
+      // in the DOM; read it there, the same rule the key handler follows.
+      const focused = (event.target as HTMLElement | null)?.closest?.('[data-cell]') as HTMLElement | null;
+      const anchor = focused?.dataset.cell
+        ? (() => {
+            const [r, c] = focused.dataset.cell.split('-').map(Number);
+            return { r: r ?? 0, c: c ?? 0 };
+          })()
+        : active;
       const single = !text.includes('\t') && !text.trim().includes('\n');
       event.preventDefault();
       if (single) {
-        startEdit(active.r, active.c, text.trim());
+        startEdit(anchor.r, anchor.c, text.trim());
         return;
       }
-      const { changes, refused } = buildPaste(text);
+      const { changes, refused } = buildPaste(text, anchor);
       if (refused.length > 0) {
         const message = t('catalog.grid_paste_refused', { columns: refused.join('، ') });
         setAnnouncement(message);

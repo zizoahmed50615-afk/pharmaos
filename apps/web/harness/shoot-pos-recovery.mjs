@@ -36,6 +36,7 @@ const env = Object.fromEntries(
 );
 // FOUR ARMS, PER pack-arms.mjs. 390 and 768 are the finger widths; 1024 and 768-portrait are the
 // tablet and the back-office screen. A pack of two arms is unmeasured for targets whatever it shows.
+const ARM_LABELS = ['narrow', 'tablet', 'mid', 'desktop'];
 const widths = [
   [390, 844],
   [768, 1024],
@@ -77,57 +78,70 @@ const manifest = {
 for (const name of selected.length ? selected : Object.keys(keys)) {
   const key = keys[name];
   const definition = STATES[key];
-  for (const [width, height] of widths) {
-    for (const theme of themes) {
-      const suffix = `-${width}-${theme}.pack.json`;
-      const log = `${name}-${width}-${theme}.log`;
-      const shot = run({
-        HARNESS_SKIP_BUILD: '1',
-        HARNESS_STATE: key,
-        HARNESS_WIDTHS: `${width}:${height}:${width}`,
-        HARNESS_THEMES: theme,
-      });
-      writeFileSync(join(logs, log), `${shot.stdout ?? ''}${shot.stderr ?? ''}`);
-      const report = readdirSync(packDir).find(
-        (file) => file.startsWith(`${key}-`) && file.endsWith(suffix),
-      );
-      const measured = report ? JSON.parse(readFileSync(join(packDir, report), 'utf8')) : null;
+  for (const theme of themes) {
+    // ONE RUN PER THEME, FOUR ARMS IN IT. render.mjs refuses a run that omits a required arm, so a
+    // per-width loop cannot work any more: the arms travel together and each frame's own sidecar says
+    // which viewport it is.
+    const log = `${name}-${theme}.log`;
+    const shot = run({
+      HARNESS_SKIP_BUILD: '1',
+      HARNESS_STATE: key,
+      HARNESS_WIDTHS: widths.map(([w, h], i) => `${w}:${h}:${ARM_LABELS[i]}`).join(','),
+      HARNESS_THEMES: theme,
+    });
+    writeFileSync(join(logs, log), `${shot.stdout ?? ''}${shot.stderr ?? ''}`);
+    const reports = readdirSync(packDir).filter(
+      (file) => file.startsWith(`${key}-`) && file.endsWith(`-${theme}.pack.json`),
+    );
+    const error = shot.stderr?.split('\n').find((line) => line.startsWith('Error:'));
+    for (const report of reports) {
+      const measured = JSON.parse(readFileSync(join(packDir, report), 'utf8'));
       const hasEvidence =
         measured?.assertion?.state === key &&
         measured.assertion.measured?.ok === true &&
         readdirSync(dir).includes(basename(measured.capture));
-      const error = shot.stderr?.split('\n').find((line) => line.startsWith('Error:'));
-      const status = hasEvidence
-        ? shot.status === 0
-          ? 'captured'
-          : 'captured-pack-failed'
-        : 'not-captured';
+      const viewport = measured?.viewport ?? null;
       manifest.frames.push({
         state: name,
         harnessState: key,
         route: definition.route,
         reachedBy: definition.reachedBy,
         assertion: definition.assertionText,
-        viewport: { width, height },
+        viewport: { width: viewport?.width ?? 0, height: viewport?.height ?? 0 },
         theme,
-        status,
+        status: hasEvidence ? (shot.status === 0 ? 'captured' : 'captured-pack-failed') : 'not-captured',
         file: hasEvidence ? basename(measured.capture) : null,
-        pack: measured ? `measured/${report}` : null,
+        pack: `measured/${report}`,
         sourceCommit: measured?.provenance?.bundle?.sourceCommit ?? null,
         measured: measured?.assertion?.measured ?? null,
         issue:
-          shot.status === 0 && hasEvidence
+          hasEvidence && shot.status === 0
             ? null
-            : error?.includes('duplicate rendering')
-              ? 'Post-shutter pack gate rejected duplicate rendering; see measurement pack and log.'
-              : error ||
-                shot.error?.message ||
-                `Renderer exited with status ${shot.status}; see log.`,
+            : error ||
+              (shot.status === 0 ? null : `Renderer exited with status ${shot.status}; see log.`),
         log: `logs/${log}`,
       });
-      writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-      console.log(name, width, theme, status);
     }
+    if (reports.length === 0) {
+      manifest.frames.push({
+        state: name,
+        harnessState: key,
+        route: definition.route,
+        reachedBy: definition.reachedBy,
+        assertion: definition.assertionText,
+        viewport: { width: 0, height: 0 },
+        theme,
+        status: 'not-captured',
+        file: null,
+        pack: null,
+        sourceCommit: null,
+        measured: null,
+        issue: error || 'no sidecar written',
+        log: `logs/${log}`,
+      });
+    }
+    writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    console.log(name, theme, shot.status === 0 ? 'ok' : 'render-failed');
   }
 }
 // A retained frame with a rejected pack is still evidence of its state, not a green run.

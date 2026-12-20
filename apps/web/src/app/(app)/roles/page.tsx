@@ -644,6 +644,11 @@ export default function RolesPage() {
                   {role.permissions.map((code) => (
                     <span
                       key={code}
+                      // THE PRODUCT SAYING "THIS IS A LITERAL". A permission code is shown beside the
+                      // role it belongs to so a support conversation is possible; it is content, not a
+                      // missing translation. check:rawkeys skips <code> and this marker, and this chip
+                      // is a span, so it carries the marker rather than a list of values in the gate.
+                      data-i18n-code={code}
                       className="rounded-[var(--radius-sm)] bg-surface-2 px-2 py-0.5 text-2xs text-ink-muted"
                       dir="ltr"
                     >

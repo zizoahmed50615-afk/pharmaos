@@ -80,14 +80,6 @@ export const prescriptionStates = {
   // asks - could not be put to the screen. The filter is a checkbox and the fixture answers the
   // query, so a frame that claims the filter shows the filtered rows or the assertion refuses it.
   RX14: {
-    duplicates: {
-      text: [
-        {
-          pattern: 'الوصفات الطبية',
-          reason: 'the shell names the current page and the page prints its own heading',
-        },
-      ],
-    },
     page: 'prescriptions',
     clicks: 'text=سجل المواد الخاضعة للرقابة;css=input[aria-label="بدون وصفة فقط"]',
     assert: `(() => {

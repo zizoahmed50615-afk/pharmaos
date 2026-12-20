@@ -59,6 +59,9 @@ const run = spawnSync(next, ['build'], {
   timeout: 600000,
 });
 const seconds = Math.round((Date.now() - started) / 100) / 10;
+// The control character is the point: this strips the ANSI colour escapes a child process
+// writes, so the tail the message prints is the sentence and not its formatting.
+// eslint-disable-next-line no-control-regex
 const plain = `${run.stdout ?? ''}${run.stderr ?? ''}`.replace(/\u001b\[[0-9;]*m/g, '');
 const tail = plain.trim().split('\n').slice(-3).join(' | ');
 

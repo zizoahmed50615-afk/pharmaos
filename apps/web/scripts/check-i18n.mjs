@@ -64,8 +64,8 @@ const registryPath = path.join(srcDir, 'lib/i18n-dynamic-keys.ts');
 const PLANT = process.argv.includes('--plant');
 if (PLANT) {
   source = source
-    .replace(/\n  ar: \{/, "\n  ar: {\n    'planted.dead_key_probe': 'مفتاح مزروع',")
-    .replace(/\n  en: \{/, "\n  en: {\n    'planted.dead_key_probe': 'planted key',");
+    .replace(/\n {2}ar: \{/, "\n  ar: {\n    'planted.dead_key_probe': 'مفتاح مزروع',")
+    .replace(/\n {2}en: \{/, "\n  en: {\n    'planted.dead_key_probe': 'planted key',");
 }
 
 /** Where each key sits in the file, so a finding can print the line a person edits. */

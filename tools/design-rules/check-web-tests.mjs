@@ -59,6 +59,9 @@ const run = spawnSync(vitest, ['run'], {
   env: { ...process.env, CI: '1' },
 });
 const output = `${run.stdout ?? ''}${run.stderr ?? ''}`;
+// The control character is the point: this strips the ANSI colour escapes a child process
+// writes, so the text the message prints is the sentence and not its formatting.
+// eslint-disable-next-line no-control-regex
 const strip = (text) => text.replace(/\u001b\[[0-9;]*m/g, '');
 const plain = strip(output);
 const files = plain.match(/Test Files\s+(?:(\d+)\s+failed\s*\|\s*)?(\d+)\s+passed/);

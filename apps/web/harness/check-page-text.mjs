@@ -42,7 +42,9 @@ const DERIVED = [
 // was written for. The page list names the print-only pages now, each sweep subtracts them, and the run
 // says so rather than counting an empty page as clean. render.mjs measures them under print emulation.
 const PRINT_ONLY = new Set(book.print_only ?? []);
-const SWEEP_PAGES = ALL_PAGES.filter((page) => !PRINT_ONLY.has(page));
+// `ALL_PAGES` was never defined: this line threw the moment the script loaded, so the sweep the
+// comment above describes never ran. The list it means is DERIVED, the one built two lines up.
+const SWEEP_PAGES = DERIVED.filter((page) => !PRINT_ONLY.has(page));
 if (PRINT_ONLY.size) {
   console.log(
     `  print-only page(s) not swept here: ${[...PRINT_ONLY].join(', ')} - their content is not on the display; render.mjs measures them under print emulation`,

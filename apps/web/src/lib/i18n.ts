@@ -8086,6 +8086,18 @@ export function roleTextFor(code: string): string | null {
   return text === undefined ? null : text;
 }
 
+/**
+ * A key built from a value the API sent -> the sentence, or null when the dictionary has nothing.
+ *
+ * This exists because `t()` is the wrong probe for an interpolated key: it returns the key itself, so
+ * the key ships and nobody sees it fail. A caller gets null here and decides what to say instead -
+ * the same contract errorTextForCode gives the error path.
+ */
+export function textForKey(key: string): string | null {
+  const text = dictionaries[getLocale()][key] ?? dictionaries[i18nConfig.defaultLocale][key];
+  return text === undefined ? null : text;
+}
+
 export function errorTextForCode(code: string): string | null {
   const normalized = code.startsWith('errors.') ? code.slice('errors.'.length) : code;
   const key = `errors.${normalized}`;

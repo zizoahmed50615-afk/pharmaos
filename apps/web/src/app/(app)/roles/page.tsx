@@ -211,7 +211,7 @@ export default function RolesPage() {
               screen with nothing to press. */}
           <Link
             href="/users"
-            className="mt-2 inline-block text-sm font-semibold text-primary-700 underline"
+            className="mt-2 inline-block min-h-11 py-3 text-sm font-semibold text-primary-700 underline"
           >
             {t('roles.open_users')}
           </Link>
@@ -255,7 +255,7 @@ export default function RolesPage() {
             it leaves an admin need ending on a page with nothing to press. */}
         <Link
           href="/users"
-          className="mt-2 inline-block text-sm font-semibold text-primary-700 underline"
+          className="mt-2 inline-block min-h-11 py-3 text-sm font-semibold text-primary-700 underline"
         >
           {t('roles.open_users')}
         </Link>

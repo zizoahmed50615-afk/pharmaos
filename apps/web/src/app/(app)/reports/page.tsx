@@ -1512,7 +1512,10 @@ function StockLevelSubTab({ branchId, canExport }: { branchId: string; canExport
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm text-ink">
+        {/* THE ROW IS THE TARGET, and it was 123x22: a checkbox and a word on one 22px line. The box inside is
+            the glyph; the row is what a thumb hits, so the row takes the product's own floor (min-h-11) and the
+            word stays where it was. */}
+        <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
           <input
             type="checkbox"
             checked={lowStockOnly}

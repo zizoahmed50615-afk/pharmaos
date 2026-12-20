@@ -29,7 +29,13 @@ export function ExportLink({
       href={href}
       className={
         'inline-flex min-h-11 items-center justify-center rounded-md border border-border px-3 py-2 ' +
-        'text-sm font-medium text-primary-600 hover:bg-primary-50 sm:min-h-0 ' +
+        // THE FLOOR KEYS TO THE POINTER, NOT TO THE WINDOW. `sm:min-h-0` dropped the 44px minimum at 640px and
+        // up, which is a statement about a laptop and not about the thing in front of the person: a tablet held
+        // in two hands, or a touch screen on a counter, is 1024px wide and has a finger. The gate measured the
+        // reports export at 90x40 on a 1440px viewport with a coarse pointer - the size the class was supposed
+        // to prevent, in the configuration it never considered. `pointer-fine` says what the rule meant: the
+        // minimum drops when the thing pressing is a mouse.
+        'text-sm font-medium text-primary-600 hover:bg-primary-50 pointer-fine:min-h-0 ' +
         (className ?? '')
       }
     >

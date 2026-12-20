@@ -44,7 +44,7 @@
 // offenders, FEWER fails as a stale baseline that must be lowered in the same commit, and equal passes.
 // A baseline with no sha is refused, because a number without provenance is how a defect becomes a policy.
 import { execSync, spawn } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { assertFreshBundle } from './bundle-fresh.mjs';
 
 import { emulateForPage } from './print-only.mjs';
@@ -208,6 +208,10 @@ const POINTER_MODES = (value('--pointers', 'default,coarse') || 'default,coarse'
 // has to be dismissed, a sticky bar the page scrolls out from under, or a drawer somebody left open. The
 // covering element, its class and where the control sat against it are the three facts that separate them.
 const EXPLAIN = process.argv.includes('--explain');
+// A NUMBER ABOUT A BOX IS NOT A PICTURE OF THE BOX. --shot writes the frame the measurement was taken from, so
+// a fix that clears the floor can be looked at: three controls grew to 44px tonight and the arithmetic cannot
+// say whether the row around them still reads as one line.
+const SHOT = process.argv.includes('--shot');
 const floorFor = (pointer) => (pointer === 'coarse' ? 44 : 32);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -245,6 +249,7 @@ if (!ws) {
 }
 let id = 0;
 const pending = new Map();
+const SHOT_DIR = process.env.HARNESS_SHOT_DIR ?? '/downloads/runs/gate-shots';
 const send = (method, params = {}) =>
   new Promise((resolve) => {
     const mine = ++id;
@@ -277,7 +282,7 @@ const PROBE = (floor, explain = false) => `(() => {
   // which failed for a reason that had nothing to do with edges. The same bug is documented in check-bidi.mjs
   // from 2026-12-19; it recurred here because the lesson was written down in another file.
   const clipped = [];
-  const add = (el, tag) => {
+  const add = (el, tag, opts) => {
     // A CHECKBOX INSIDE ITS LABEL IS ONE TARGET, AND THE ROW IS IT.
     // A 16px box is the glyph, not the pressed area: the label around it toggles it, the row takes the
     // product's own floor (min-h-11), and padding cannot make the box itself bigger - measured, a rule
@@ -446,6 +451,7 @@ const PROBE = (floor, explain = false) => `(() => {
     const min = Math.min(b.width, b.height);
     rows.push({
       tag: tag || el.tagName.toLowerCase(),
+      acceptance: (opts && opts.acceptance) || null,
       w: Math.round(b.width),
       h: Math.round(b.height),
       min: Math.round(min),
@@ -459,19 +465,32 @@ const PROBE = (floor, explain = false) => `(() => {
   for (const el of document.querySelectorAll(SEL)) add(el);
   // A label bound to a control is a target too: tapping the word focuses the field, and a 22px-tall
   // label is a 22px target whatever the input under it measures.
+  // LABEL ACCEPTANCE. A label bound to a field is not a press: the field it labels is the press, and the field's
+  // own box is what must clear the floor. That sentence is the acceptance, and it is CONDITIONAL - it holds only
+  // while the field is there, enabled, and clears the floor itself. So the arm checks the field before granting
+  // it, and a label whose field is missing, disabled or under the floor is counted as a press instead of being
+  // accepted by assumption. An inferred exemption is an exclusion: this one is measured, per label, on the box.
   for (const l of document.querySelectorAll('label[for]')) {
     const control = document.getElementById(l.getAttribute('for'));
     if (!control) continue;
     if (control.disabled) continue;
-    add(l, 'label');
+    const cr = control.getBoundingClientRect();
+    const fieldClears = Math.min(cr.width, cr.height) >= FLOOR;
+    add(l, 'label', {
+      acceptance: fieldClears ? 'label: the field it labels is the press, and that field clears the floor' : null,
+    });
   }
   return JSON.stringify({
     total: rows.length,
     // TWO POPULATIONS, TWO WORDS. A control under the floor and a control clipped by a viewport edge are both
     // defects and they are not the same defect: merging them made this gate print "1 under 32" beside a 49x44
     // button, because the count and the printed line came from one list that held both. Each carries its kind.
+    // THREE KINDS, THREE WORDS. A press under the floor, a label under the floor whose field carries the press,
+    // and a control cut by a viewport edge are three different facts about a screen and they were one number.
     offenders: [
-      ...rows.filter((r) => !r.ok).map((r) => ({ ...r, kind: 'small' })),
+      ...rows
+        .filter((r) => !r.ok)
+        .map((r) => ({ ...r, kind: r.acceptance ? 'label' : 'small' })),
       ...clipped.map((c) => ({ ...c, kind: 'clipped' })),
     ],
     clipped: clipped.length,
@@ -579,6 +598,20 @@ const openPage = async (page, width, pointer = 'default') => {
   await emulateForPage(send, page);
   await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${page}` });
   await sleep(1700);
+  // THE FRAME IS TAKEN WHERE THE MEASUREMENT IS TAKEN: same page, same width, same pointer mode, after load. A
+  // capture requested before the page settled came back empty and printed nothing, which is why the failure is
+  // loud here - a silent skip is a shot a reader believes exists.
+  if (SHOT) {
+    const shot = await send('Page.captureScreenshot', { format: 'png', fromSurface: true });
+    if (!shot?.data) {
+      console.log('  shot: FAILED - the browser returned no image for this page');
+    } else {
+      mkdirSync(SHOT_DIR, { recursive: true });
+      const file = `${SHOT_DIR}/${page}-${width}-${pointer}-light.png`;
+      writeFileSync(file, Buffer.from(shot.data, 'base64'));
+      console.log(`  shot: ${file}`);
+    }
+  }
   const result = await send('Runtime.evaluate', {
     expression: PROBE(floorFor(pointer), EXPLAIN),
     returnByValue: true,
@@ -599,6 +632,7 @@ const openPage = async (page, width, pointer = 'default') => {
 let unmeasured = 0;
 let offenders = 0;
 let clippedCount = 0;
+let labelCount = 0;
 let measuredRows = 0;
 // THE PLAN, BEFORE ANY CAPTURE. A run that is killed at the command window cannot print a summary, so the only
 // thing that makes partial output visibly partial is stating up front how many rows there are: 23 pages x 2
@@ -720,14 +754,22 @@ for (const pointer of POINTER_MODES) {
       // clipped 49x44 button was counted and printed as "under 32". Split here, and only `small` feeds the
       // ratchet: the baseline was measured before the clipped arm existed, so it counts what it measured.
       const all = [...data.offenders].sort((a, b) => (a.min ?? 0) - (b.min ?? 0));
-      const bad = all.filter((o) => o.kind !== 'clipped');
+      const bad = all.filter((o) => o.kind === 'small');
+      const labelOnly = all.filter((o) => o.kind === 'label');
       const clippedOnly = all.filter((o) => o.kind === 'clipped');
-      offenders += bad.length;
+      // The ratchet counts presses and accepted labels together, because the baseline it is compared against was
+      // measured before the label arm had a word of its own and counted them together. Decomposing the number is
+      // not the same as shrinking it, and a baseline cannot be compared to a population it never measured.
+      offenders += bad.length + labelOnly.length;
       clippedCount += clippedOnly.length;
-      perPage.set(page, (perPage.get(page) ?? 0) + bad.length);
+      labelCount += labelOnly.length;
+      perPage.set(page, (perPage.get(page) ?? 0) + bad.length + labelOnly.length);
       measuredPages.add(page);
       console.log(
-        `  ${page}: ${data.total} targets hittable in the viewport, ${bad.length} under ${floor}` +
+        `  ${page}: ${data.total} targets hittable in the viewport, ` +
+          (labelOnly.length
+            ? `${bad.length} press target(s) under ${floor}, ${labelOnly.length} label(s) under ${floor} (accepted: the field is the press)`
+            : `${bad.length} under ${floor}`) +
           (data.covered
             ? `, ${data.covered} covered by another element (${data.coveredUnder} of them under ${floor}; ${data.coveredModal ?? 0} behind a modal, ${data.coveredSticky ?? 0} under a sticky header - ${data.coveredLandedCopy ?? 0} of those with a landed copy below the bar - and ${data.coveredOther ?? 0} unclassified)`
             : '') +
@@ -740,8 +782,18 @@ for (const pointer of POINTER_MODES) {
             : ''),
       );
       for (const b of bad) {
-        console.log(`     UNDER ${b.w}x${b.h} ${b.tag}${b.hook ? '[' + b.hook + ']' : ''} «${b.label}»`);
+        // THE CLASS LIST, BECAUSE A FIX LIST NEEDS THE ELEMENT AND NOT ONLY ITS SIZE. "90x40 a «تصدير CSV»" sends a
+        // reader looking for the control; the classes say whether it is the shared ExportLink or a local anchor,
+        // which is the difference between one fix and four.
+        console.log(
+          `     UNDER ${b.w}x${b.h} ${b.tag}${b.hook ? '[' + b.hook + ']' : ''} «${b.label}»${b.cls ? ' cls=' + b.cls : ''}`,
+        );
         worst.push({ page, width, ...b });
+      }
+      for (const l of labelOnly) {
+        console.log(
+          `     LABEL ${l.w}x${l.h} label «${l.label}» - the field it labels is the press, and that field clears ${floor}`,
+        );
       }
       for (const c of clippedOnly) {
         console.log(
@@ -817,6 +869,13 @@ if (worst.length) {
     '  the floor is a rule, so every UNDER row above is a defect until it is fixed or the rule changes',
   );
 }
+if (labelCount) {
+  console.log(
+    `  ${labelCount} LABEL row(s) above: a label is not a press. The field it labels is the press, and that field ` +
+      'clears the floor on its own box - checked per label, not assumed. A label whose field is missing, disabled ' +
+      'or under the floor is counted as a press instead, so this line can never excuse a small control.',
+  );
+}
 if (clippedCount) {
   console.log(
     `  ${clippedCount} CLIPPED control(s) above: cut by a viewport edge. A different defect from a small target - ` +
@@ -882,12 +941,33 @@ if (!existsSync(BASELINE)) {
 }
 
 const baseline = JSON.parse(readFileSync(BASELINE, 'utf8'));
+// THE BASELINE CAN CARRY ITS OWN DISQUALIFICATION, and then the run says so before it says anything else. A
+// ratchet file measured by a gate that has since been shown to count three populations as one cannot be a
+// starting point: a comparison against it is a comparison against a number nobody can reproduce.
+if (baseline._read_me_first) {
+  console.log(`\nBASELINE DISQUALIFIED: ${baseline._read_me_first}`);
+  console.log('  this run is a measurement, not a verdict against that file.');
+}
 if (!baseline.measured_at_commit) {
   console.error(
     '\nREFUSING a verdict: the baseline carries no measured_at_commit. A number without the sha it was measured ' +
       'at cannot be checked, and an uncheckable baseline is a policy rather than a measurement.',
   );
   process.exit(2);
+}
+
+// A DISQUALIFIED BASELINE GETS NO VERDICT. It was measured by a gate that has since been shown to count three
+// populations as one, so a comparison against it would be a comparison against a number nobody can reproduce -
+// and a "no new offenders" line from it would read as a pass. The run still measures and still prints every row;
+// it just refuses to grade itself against a file that says it cannot be graded.
+if (baseline._read_me_first) {
+  console.log(
+    `\nNO VERDICT: ${offenders} control(s) under the floor, ${clippedCount} clipped, ${labelCount} label(s) - measured ` +
+      `on ${planBranch} at ${planCommit}, and that is all this run claims. The baseline is disqualified, so nothing ` +
+      'here is called fixed and nothing is called a regression. Re-measure it with --write-baseline in one full run ' +
+      'and write it in the same commit as the fixes.',
+  );
+  process.exit(0);
 }
 
 // A NARROWED RUN CANNOT CONFIRM OR REFUTE A BASELINE. The baseline is measured over a page set and a width

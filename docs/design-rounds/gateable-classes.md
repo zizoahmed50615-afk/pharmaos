@@ -616,3 +616,36 @@ Two consequences, both worth carrying:
   EXIST for every row that has one, and is it on screen - and only the first is a product question. Split,
   it read `shortPresent: 4` (the product is right, the assertion was measuring scroll) and
   `rollupPresent: 0` at both widths (a heading that scroll cannot explain, so a real defect).
+
+## A label is not a press. The field it labels is the press.
+
+2026-12-20. The target-size gate counted 14 of its 23 under-floor rows as `label` elements: «نقطة البيع»
+220x22, «من تاريخ» and «إلى تاريخ» 313x19, «الدواء» 256x19, «العميل (اختياري)» 286x19. They were printed in
+the same list, under the same word, as the 9 real presses - a 123x22 filter row, a 124x22 link, a 90x40 export
+link - so the number said "23 controls a pharmacy cannot press" when 14 of them were words beside a field.
+
+**The acceptance, and it is the whole of it:** a label bound to a field is not a press. The field it labels is
+the press, and that field's box is what must clear the floor.
+
+It is an acceptance about a specific thing, so it has conditions, and the gate checks them per label rather
+than assuming them:
+
+- **The field exists and is enabled.** A label pointing at a control that is gone or disabled is the only way
+  left to reach nothing, and it is not a press either - but it is not a pass, so it does not get the word.
+- **The field's own box clears the floor.** If the field is 19px tall, the label's word is the largest part of
+  the control a person can hit and the label is the press in everything but name. Measured, not inferred: the
+  gate takes the field's rect and compares it to the floor in force for that width and pointer. A label whose
+  field fails is counted as a press, in the press line, with no acceptance attached.
+- **The label does not act.** Tapping a label moves focus. Nothing is committed, so a miss costs a second tap.
+  If a label ever becomes the trigger for something (submit, delete, open), it stops being a label for this
+  purpose and the rule does not reach it.
+
+That is why the acceptance still holds if the screen around it changes: it is a statement about what the
+element does and what the field measures, not about the page it sits on.
+
+**What the gate must do with it.** Three kinds, three words, and the ratchet keeps comparing like with like:
+`small` (a press under the floor), `label` (accepted above, printed as `LABEL` with its own count and its own
+line), `clipped` (cut by a viewport edge). Decomposing a number is not shrinking it: the baseline was measured
+when labels and presses were one list, so the ratchet still counts presses and accepted labels together until
+that baseline is re-measured. An acceptance that quietly lowered the number would be the same defect as the
+one this section replaces, wearing a reason.

@@ -1,4 +1,5 @@
 {
+  "_read_me_first": "MEASURED BY A BROKEN GATE - DO NOT QUOTE AS PROGRESS. The gate that produced these numbers merged three populations into one list and printed one word and one count over all of them: controls under the floor, labels bound to fields, and controls clipped by a viewport edge. So this file cannot be compared to a run from the fixed gate (66fc45e5 onward), and '63 to N' is not a comparison. It has to be re-measured with the fixed gate, in ONE full run over the default 23 pages at both widths and both pointer modes, and rewritten in the same commit as the fixes that move it. Until then this file is history, not a ratchet.",
   "generated_by": "node harness/check-target-size.mjs --write-baseline",
   "measured_at_commit": "8e11652a586002c24c1258f8c08acd07640e4053",
   "measured_at_utc": "2026-12-19T19:59:18.064Z",

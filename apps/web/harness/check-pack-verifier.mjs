@@ -108,6 +108,26 @@ function checkPack(dir) {
   const stateFields = manifest.state_fields && typeof manifest.state_fields === 'object' ? manifest.state_fields : null;
   const statesDeclared = stateFields ? Object.keys(stateFields).length : 0;
 
+  // A STATE THAT VANISHES BETWEEN CHUNKS IS A FINDING UNLESS THE PACK SAYS WHY. The manifest names the states
+  // it intends to cover and the ones it dropped with a reason; a state in neither list was lost by a run that
+  // died, and a pack that silently shrinks is a pack whose coverage claim cannot be checked.
+  const expectedStates = Array.isArray(manifest.expected_states) ? manifest.expected_states : null;
+  const droppedStates = new Map(
+    (Array.isArray(manifest.dropped) ? manifest.dropped : []).map((entry) => [entry.state, entry.because]),
+  );
+  if (expectedStates) {
+    const present = new Set(frames.map((frame) => frame.state));
+    for (const state of expectedStates) {
+      if (present.has(state) || droppedStates.has(state)) continue;
+      findings.push(
+        `state ${state} is declared expected and appears in no frame and in no dropped entry - a state that disappears is not a state nobody asked for`,
+      );
+    }
+    for (const [state, because] of droppedStates) {
+      if (!because) findings.push(`state ${state} is dropped with no reason`);
+    }
+  }
+
   const seenHash = new Map();
   const seenKey = new Map();
   let missing = 0;

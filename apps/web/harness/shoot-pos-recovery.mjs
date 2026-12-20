@@ -109,6 +109,11 @@ const manifest = {
   // THE PACK'S OWN COMMIT, BESIDE THE SIDECARS' OWN. A README that says "Commit (none)" over sidecars that
   // each name one is a document whose population is narrower than its claim.
   commit: null,
+  // THE STATES THIS PACK INTENDS TO COVER, AND ANY IT DOES NOT. A state that disappears between chunks is
+  // otherwise indistinguishable from one nobody ever asked for: the previous manifest had it, this one does
+  // not, and nothing in the artefact says whether it was dropped on purpose or lost by a run that died.
+  expected_states: Object.keys(keys),
+  dropped: [],
   // THE KEYS EACH STATE EXISTS TO MEASURE. A null or absent one is a finding rather than a gap, which is
   // what stops a frame whose own measurement came back empty from reading as a measured zero.
   state_fields: {
@@ -222,6 +227,16 @@ for (const name of selected.length ? selected : Object.keys(keys)) {
     console.log(name, theme, shot.status === 0 ? 'ok' : 'render-failed');
   }
 }
+// A STATE THIS RUN FAILED TO SHOOT IS RECORDED AS DROPPED, WITH THE REASON. Silence is what the verifier
+// refuses; a reason is what makes the pack readable six hours later.
+for (const name of keepStates) {
+  const shot = manifest.frames.some((frame) => frame.state === name && frame.file);
+  if (shot) continue;
+  if (manifest.dropped.some((entry) => entry.state === name)) continue;
+  const failure = manifest.frames.find((frame) => frame.state === name)?.issue ?? 'not reached';
+  manifest.dropped.push({ state: name, because: failure });
+}
+
 // MERGE THE CHUNKS. Everything the previous manifest carried for a state this run did not shoot is kept.
 if (previous) {
   const carried = (previous.frames ?? []).filter((frame) => !keepStates.has(frame.state));

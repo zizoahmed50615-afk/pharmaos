@@ -533,6 +533,17 @@ export function CatalogGrid({
       const target = event.target as HTMLElement;
       const inEditor = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT';
       if (inEditor) return;
+      // THE CELL THE EVENT CAME FROM DECIDES, NOT THE ONE STATE THINKS IS ACTIVE. `onFocus` sets the active
+      // cell through React state, and a key that arrives in the same tick as the focus still sees the previous
+      // cell - so a person who tabs into a cell and presses Enter at once edited the cell before it. The
+      // focused cell is in the DOM; read it there and let the state catch up.
+      const focusedCell = target.closest?.('[data-cell]') as HTMLElement | null;
+      const pos = focusedCell?.dataset.cell
+        ? (() => {
+            const [r, c] = focusedCell.dataset.cell.split('-').map(Number);
+            return { r: r ?? 0, c: c ?? 0 };
+          })()
+        : active;
       const rtl = (document.documentElement.getAttribute('dir') ?? 'rtl') === 'rtl';
       const step = (delta: number) => (rtl ? -delta : delta);
       switch (event.key) {
@@ -590,11 +601,11 @@ export function CatalogGrid({
         case 'Enter':
         case 'F2': {
           event.preventDefault();
-          const row = visible[active.r];
-          const column = columns[active.c];
+          const row = visible[pos.r];
+          const column = columns[pos.c];
           if (!row || !column) return;
           if (isEditable(column.key) && canEdit) {
-            startEdit(active.r, active.c);
+            startEdit(pos.r, pos.c);
           } else {
             // THE READ-ONLY CELL IS NOT A DEAD END. Its value comes from somewhere this grid does not
             // own - a batch sum, a packaging price, an ingredient link - so Enter takes the person to
@@ -610,7 +621,7 @@ export function CatalogGrid({
           break;
       }
       if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (startEdit(active.r, active.c, event.key)) event.preventDefault();
+        if (startEdit(pos.r, pos.c, event.key)) event.preventDefault();
       }
     },
     [active, visible, columns, canEdit, startEdit, clampActive, focusCell, onOpenRow],

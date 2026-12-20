@@ -4119,6 +4119,7 @@ if (params.get('open') === 'palette') {
         return;
       }
       priceCell.focus();
+      await new Promise((resolve) => setTimeout(resolve, 120));
       press(priceCell, 'Enter');
       const input = await waitFor<HTMLInputElement>('[data-cell="0-5"] input');
       if (!input) return fail('Enter did not open an editor in the price cell');

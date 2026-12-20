@@ -54,7 +54,10 @@ describe('dark tokens', () => {
     // stops the roll's blank area being tinted. Giving it a dark value would either change nothing (the print rule
     // is the only reader) or make a printed receipt dark, so the rule this test enforces - every colour that
     // describes the SCREEN is defined in both blocks - is right and this token is outside it.
-    const NOT_A_SCREEN_COLOUR = new Set(['--paper']);
+    // --print-ink is the same exemption for the same reason: it is the ink that goes ON that paper, declared
+    // beside it as deliberately theme-invariant. The only rule that reads it is the print utility, and a dark
+    // value would print a white-on-white sheet, not change the screen.
+    const NOT_A_SCREEN_COLOUR = new Set(['--paper', '--print-ink']);
     const light = colourTokens(':root');
     const dark = colourTokens("[data-theme='dark']");
     const missing = [...light.keys()].filter(

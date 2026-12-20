@@ -873,7 +873,12 @@ function SortHeader({
         data-audit-sort={column}
         onClick={() => onSort(column)}
         aria-label={`${label} — ${active && sort.dir === 'asc' ? t('audit.sort_desc') : t('audit.sort_asc')}`}
-        className="inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-sm)] px-1 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        // THE BOX IS 44 IN BOTH DIMENSIONS, NOT ONLY TALL. min-h-11 gave the height and left the
+        // width to the label: measured on the audit screen at subpixel, the four sort controls came
+        // out 43.98x44, 40.19, 40.44 and 60.48 - three of them under the floor on width while the
+        // gate printed the rounded value it had just failed, so a sidecar read "44x44 under a floor
+        // of 44". min-w-11 is the width half; the gate's print is fixed in the same commit.
+        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-[var(--radius-sm)] px-1 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
       >
         <span>{label}</span>
         <span aria-hidden className={`text-2xs ${active ? 'text-primary-600' : 'opacity-40'}`}>

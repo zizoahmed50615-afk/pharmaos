@@ -311,6 +311,12 @@ const PROBE = (floor, explain = false) => `(() => {
     '[role="link"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitemcheckbox"], [tabindex], ' +
     '[contenteditable="true"], [contenteditable=""]';
   const FLOOR = ${floor};
+  // ONE DECIMAL IN EVERY REPORTED DIMENSION. The comparison is on the raw rect; the print was
+  // Math.round, so a control measured at 43.984375x44 was reported as "44x44 under a floor of 44" -
+  // a verdict that reads as its own contradiction, which is how a gate teaches everyone to ignore
+  // it. The audit screen's four sort buttons were exactly that shape: three under the floor on
+  // width, and every one of them printed as 44.
+  const dim = (v) => Math.round(v * 10) / 10;
   const seen = new Set();
   const rows = [];
   const covered = [];
@@ -409,9 +415,9 @@ const PROBE = (floor, explain = false) => `(() => {
     if (closedDetails) {
       hiddenInDisclosure.push({
         label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
-        w: Math.round(b.width),
-        h: Math.round(b.height),
-        min: Math.round(Math.min(b.width, b.height)),
+        w: dim(b.width),
+        h: dim(b.height),
+        min: dim(Math.min(b.width, b.height)),
         tag: tag || el.tagName.toLowerCase(),
         disclosure: (closedDetails.querySelector('summary')?.textContent ?? '')
           .replace(/\\s+/g, ' ')
@@ -425,8 +431,8 @@ const PROBE = (floor, explain = false) => `(() => {
     if (!intersects) {
       offscreen.push({
         label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
-        w: Math.round(b.width),
-        h: Math.round(b.height),
+        w: dim(b.width),
+        h: dim(b.height),
         under: Math.min(b.width, b.height) < FLOOR,
       });
       return;
@@ -437,15 +443,15 @@ const PROBE = (floor, explain = false) => `(() => {
       clippedEls.push(el);
       clipped.push({
         label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
-        w: Math.round(b.width),
-        h: Math.round(b.height),
-        min: Math.round(Math.min(b.width, b.height)),
+        w: dim(b.width),
+        h: dim(b.height),
+        min: dim(Math.min(b.width, b.height)),
         ok: false,
         clipped: true,
         top: Math.round(b.top),
         left: Math.round(b.left),
         visible:
-          Math.round(visibleW) + 'x' + Math.round(visibleH) + ' of ' + Math.round(b.width) + 'x' + Math.round(b.height),
+          dim(visibleW) + 'x' + dim(visibleH) + ' of ' + dim(b.width) + 'x' + dim(b.height),
         tag: tag || el.tagName.toLowerCase(),
         cls: String(el.className || '').slice(0, 60),
       });
@@ -513,8 +519,8 @@ const PROBE = (floor, explain = false) => `(() => {
       const boxRect = box ? box.getBoundingClientRect() : null;
       covered.push({
         label: labelText.slice(0, 32),
-        w: Math.round(b.width),
-        h: Math.round(b.height),
+        w: dim(b.width),
+        h: dim(b.height),
         under: Math.min(b.width, b.height) < FLOOR,
         reason,
         top: Math.round(b.top),
@@ -535,8 +541,8 @@ const PROBE = (floor, explain = false) => `(() => {
     rows.push({
       tag: tag || el.tagName.toLowerCase(),
       acceptance: (opts && opts.acceptance) || null,
-      w: Math.round(b.width),
-      h: Math.round(b.height),
+      w: dim(b.width),
+      h: dim(b.height),
       min: Math.round(min),
       ok: min >= FLOOR,
       label: (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || '')
@@ -594,7 +600,7 @@ const PROBE = (floor, explain = false) => `(() => {
     } else {
       stillClipped.push({
         ...c,
-        afterScroll: Math.round(r.width) + 'x' + Math.round(r.height),
+        afterScroll: dim(r.width) + 'x' + dim(r.height),
         top: Math.round(r.top),
         left: Math.round(r.left),
       });

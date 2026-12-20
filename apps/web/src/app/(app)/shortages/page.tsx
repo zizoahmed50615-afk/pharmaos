@@ -124,15 +124,22 @@ export default function ShortagesPage() {
     action: 'mark_unavailable' | 'cancel';
     count: number;
   } | null>(null);
+  // A WRITE THAT FAILED HAS TO SAY SO WHERE THE WRITE WAS. A toast is gone in three seconds and the
+  // pharmacist is left with a list that looks unchanged; the bar keeps the sentence until the next act.
+  const [bulkError, setBulkError] = useState<string | null>(null);
   const bulkMut = useMutation({
     mutationFn: (input: { ids: string[]; action: string; supplierId?: string }) =>
       bulkShortages(branchId, input.ids, input.action, input.supplierId),
     onSuccess: (r) => {
       toast.success(`${t('shortages.bulk_done')}: ${r.updated}`);
+      setBulkError(null);
       setSelected(new Set());
       queryClient.invalidateQueries({ queryKey: ['shortages', branchId] });
     },
-    onError: onErr,
+    onError: (e: unknown) => {
+      setBulkError(formatApiErrorMessage(e, 'shortages.bulk_failed'));
+      onErr(e);
+    },
   });
 
   function toggle(id: string) {
@@ -272,6 +279,11 @@ export default function ShortagesPage() {
             {kind !== 'pharmacy' && (
               <span className="basis-full text-xs text-ink-muted">{t('shortages.bulk_pharmacy_only')}</span>
             )}
+            {bulkError && (
+              <p role="alert" className="basis-full text-sm text-danger">
+                {bulkError}
+              </p>
+            )}
             <ConfirmDialog
               open={bulkConfirm !== null}
               onClose={() => setBulkConfirm(null)}
@@ -305,7 +317,7 @@ export default function ShortagesPage() {
           {listQuery.isError ? (
             <div className="flex flex-col items-center gap-3 py-6">
               <p role="alert" className="text-center text-sm text-danger">
-                {formatApiErrorMessage(listQuery.error)}
+                {formatApiErrorMessage(listQuery.error, 'shortages.load_failed')}
               </p>
               {/* AN INSTRUCTION WITH NOTHING TO PRESS IS WORSE THAN A BARE ERROR: the sentence tells a
                   pharmacist to try again and the screen gave them no way to. */}
@@ -930,6 +942,7 @@ function AddItemModal({
   const results = searchQuery.data ?? [];
   const freeName = picked === null ? term.trim() : '';
 
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const mut = useMutation({
     mutationFn: () =>
       createShortage({
@@ -948,7 +961,10 @@ function AddItemModal({
       queryClient.invalidateQueries({ queryKey: ['shortages', branchId] });
       onClose();
     },
-    onError: onErr,
+    onError: (e: unknown) => {
+      setSubmitError(formatApiErrorMessage(e, 'shortages.add_failed'));
+      onErr(e);
+    },
   });
 
   const needsPhone = customerName.trim() !== '' && customerPhone.trim() === '';
@@ -1094,11 +1110,16 @@ function AddItemModal({
           />
         </div>
 
+        {submitError && (
+          <p role="alert" className="text-sm text-danger">
+            {submitError}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
             {t('common.close')}
           </Button>
-          <Button disabled={!canSubmit || mut.isPending} onClick={() => mut.mutate()}>
+          <Button data-sh-add-submit="" disabled={!canSubmit || mut.isPending} onClick={() => mut.mutate()}>
             {mut.isPending ? <Spinner /> : t('shortages.add_item')}
           </Button>
         </div>

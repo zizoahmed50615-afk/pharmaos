@@ -1443,6 +1443,34 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       }
       return json({ success: true, data: { items, total } });
     }
+    // THE WRITE PATHS FAIL TOO. A screen that can add and can order has two writes whose refusal
+    // nobody has photographed; `?query=create-fails` answers the add with the API's envelope.
+    if (state === 'create-fails') {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: { code: 'E-SH-409', message: 'هذا الصنف مسجّل في النواقص بالفعل.' },
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return json({ success: true, data: { id: 'sh-new' } });
+  }
+  if (path === '/api/v1/shortages/bulk') {
+    const state = params.get('query') ?? '';
+    if (state === 'bulk-fails') {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: { code: 'E-SH-410', message: 'تعذّر تثبيت الطلب: المورّد غير متاح.' },
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response(JSON.stringify({ success: true, data: { updated: 1 } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
   // ------------------------------- the catalogue sheet (20 Dec 2026) -------------------------------
   // THE OWNER ASKED FOR THE CATALOGUE AS A SHEET. This fixture is the sheet's own data, not the POS's

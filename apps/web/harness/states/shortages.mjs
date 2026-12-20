@@ -293,4 +293,35 @@ export const shortagesStates = {
       };
     })()`,
   },
+
+  // THE ADD FORM'S WRITE FAILING. A pharmacist presses «إضافة صنف» and the API refuses; the refusal has
+  // to appear in the form, where the person is, rather than only in a toast that is gone in three seconds.
+  SHaddFail: {
+    page: 'shortages',
+    query: 'create-fails',
+    clicks:
+      'text=إضافة صنف;type=input[aria-label="الصنف (ابحث في الكتالوج أو اكتب اسمًا حرًا)"]::أوجمنتين 1 جم;type=input[aria-label="اسم العميل"]::منى عبد الرحمن;type=input[aria-label="هاتف العميل"]::01001234567;css=[data-sh-add-submit]',
+    assert: `(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) return { ok: false, dialog: false };
+      const alert = dialog.querySelector('[role="alert"]');
+      const sentence = alert ? (alert.textContent || '').trim() : '';
+      return { ok: sentence.length > 10, sentence: sentence.slice(0, 80) };
+    })()`,
+  },
+  // THE BULK WRITE FAILING. «تسجيل الطلب» reaches the API through the supplier picker; when it refuses,
+  // the bar has to keep the sentence - a medicine that was not ordered must not look ordered.
+  SHbulkFail: {
+    page: 'shortages',
+    query: 'bulk-fails',
+    clicks:
+      'css=tbody input[type="checkbox"];text=تسجيل الطلب (اختر موردًا);select=select[aria-label="المورد"]::s1;css=[role="dialog"] button:last-child',
+    assert: `(() => {
+      const text = document.body.innerText;
+      const bar = text.includes('المحدد: 1');
+      const alert = document.querySelector('[role="alert"]');
+      const sentence = alert ? (alert.textContent || '').trim() : '';
+      return { ok: bar && sentence.length > 10, bar, sentence: sentence.slice(0, 80) };
+    })()`,
+  },
 };

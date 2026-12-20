@@ -766,7 +766,7 @@ export function CatalogGrid({
           the page's, because a fade in another surface's colour is a stripe that reads as a defect. */}
       <div
         ref={scrollRef}
-        className="relative overflow-auto rounded-md border border-border max-lg:snap-x max-lg:snap-mandatory"
+        className="relative overflow-auto rounded-md border border-border max-lg:snap-x max-lg:snap-proximity"
         data-hscroll="intended"
         data-catalog-scroller=""
       >

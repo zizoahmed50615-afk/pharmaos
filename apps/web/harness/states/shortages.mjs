@@ -300,13 +300,21 @@ export const shortagesStates = {
     page: 'shortages',
     query: 'create-fails',
     clicks:
-      'text=إضافة صنف;type=input[aria-label="الصنف (ابحث في الكتالوج أو اكتب اسمًا حرًا)"]::أوجمنتين 1 جم;type=input[aria-label="اسم العميل"]::منى عبد الرحمن;type=input[aria-label="هاتف العميل"]::01001234567;css=[data-sh-add-submit]',
+      'text=إضافة صنف;type=input[aria-label="الصنف (ابحث في الكتالوج أو اكتب اسمًا حرًا)"]::أوجمنتين;css=div.absolute.z-10 button:first-child;type=input[aria-label="اسم العميل"]::منى عبد الرحمن;type=input[aria-label="هاتف العميل"]::01001234567;css=[data-sh-add-submit]',
     assert: `(() => {
       const dialog = document.querySelector('[role="dialog"]');
       if (!dialog) return { ok: false, dialog: false };
       const alert = dialog.querySelector('[role="alert"]');
       const sentence = alert ? (alert.textContent || '').trim() : '';
-      return { ok: sentence.length > 10, sentence: sentence.slice(0, 80) };
+      // VISIBLE, NOT MERELY PRESENT. The first version of this state passed while the item-search
+      // dropdown covered the sentence, so the frame showed a list of medicines and no refusal.
+      let uncovered = false;
+      if (alert) {
+        const b = alert.getBoundingClientRect();
+        const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        uncovered = !!hit && (hit === alert || alert.contains(hit)) && b.top >= 0 && b.bottom <= innerHeight;
+      }
+      return { ok: sentence.length > 10 && uncovered, sentence: sentence.slice(0, 80), uncovered };
     })()`,
   },
   // THE BULK WRITE FAILING. «تسجيل الطلب» reaches the API through the supplier picker; when it refuses,

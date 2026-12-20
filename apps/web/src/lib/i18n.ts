@@ -887,8 +887,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'trust.err.check_fields': 'راجع البيانات المكتوبة ثم أعد المحاولة.',
     'errors.E-CAT-011':
       'هذا الصف محسوم بالفعل. لتغيير بيانات الصنف افتح الصنف نفسه وعدّله من هناك.',
+    // NO PRONOUN WITHOUT AN IDENTIFIER. This sentence said «هذا الصف» - "this row" - to a pharmacist
+    // holding a 27,617-row sheet, which is not a location. The row and the trade name come from the
+    // import's own record (`error_detail`); this sentence is the cause, and the screen prints the
+    // location beside it when the API sends one.
     'errors.E-CAT-012':
-      'هذا الصف محجوز لأن اسم الشركة المصنعة غير مكتوب. اكتب الاسم أولًا ثم أضف الصنف.',
+      'صف في الملف محجوز لأن اسم الشركة المصنعة غير مكتوب. اكتب الاسم أولًا ثم أضف الصنف.',
     'errors.E-CAT-013':
       'هذا الصنف موجود بالفعل في كتالوجك، ولم يُضف صنف ثانٍ. اختر «هو الصنف الموجود»، أو صحّح الاسم إن كان صنفًا مختلفًا.',
     'errors.E-CAT-014': 'لا يوجد صنف بهذا الاسم في كتالوجك، فلا شيء لتعريف هذا الصف عليه.',
@@ -3456,6 +3460,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.catalog.deduped': 'أصناف مكررة لم تُضف: {count}',
     'setup.catalog.failed': 'لم يكتمل الاستيراد. أعد المحاولة، أو اختر الملف مرة أخرى.',
     'setup.catalog.error_code': 'رمز الخطأ:',
+    'setup.catalog.error_where': 'الموقع في الملف:',
     'setup.catalog.retry': 'أعد المحاولة',
     'setup.catalog.conflicts': 'حقول متعارضة لم تُحسم: {count}. تظهر في مراجعة الكتالوج',
     'setup.ready.title': 'الفحص الأخير',
@@ -4823,7 +4828,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'trust.err.decided':
       'This row was already decided. To change the product, open the product itself and edit it there.',
     'trust.err.still_held':
-      'This row is held because the manufacturer is not written. Type it first, then add the product.',
+      'A row in the file is held because the manufacturer is not written. Type it first, then add the product.',
     'trust.err.already_in_catalog':
       'This product is already in your catalog and nothing was added. Choose "It is the product I already have", or correct the name if it is a different product.',
     'trust.err.no_match':
@@ -7354,6 +7359,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.catalog.deduped': '{count} duplicate items were not added',
     'setup.catalog.failed': 'The import did not finish. Retry, or choose the file again.',
     'setup.catalog.error_code': 'Error code:',
+    'setup.catalog.error_where': 'Where in the file:',
     'setup.catalog.retry': 'Retry',
     'setup.catalog.conflicts':
       '{count} conflicting fields were left undecided — see catalog review',

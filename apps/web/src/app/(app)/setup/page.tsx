@@ -945,6 +945,12 @@ function ImportOutcome({
             manufacturer-name error"; the person at the other end needs the code. It is a detail
             line rather than part of the sentence so the sentence stays a sentence, and it is
             wrapped in its own LTR run so a Latin code cannot reorder the Arabic around it. */}
+        {job.error_detail && (
+          <p className="text-xs text-ink-muted">
+            {t('setup.catalog.error_where')}{' '}
+            <span>{job.error_detail}</span>
+          </p>
+        )}
         {job.error_code && (
           <p className="text-xs text-ink-muted">
             {t('setup.catalog.error_code')}{' '}

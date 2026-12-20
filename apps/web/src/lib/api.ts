@@ -4670,6 +4670,11 @@ export interface WorkbookImportJob {
   counts: WorkbookImportCounts;
   batch_code: string | null;
   error_code: string | null;
+  /** WHERE IN THE FILE the failure is: the row index and the trade name, as the import recorded them.
+   *  The API model has carried this column from the start and the serializer did not emit it, so the
+   *  screen had no location to print and said «هذا الصف» instead. Optional here for the same reason:
+   *  a build talking to an older API gets null and prints the cause without a location. */
+  error_detail?: string | null;
   started_at: string | null;
   finished_at: string | null;
   created_at: string | null;

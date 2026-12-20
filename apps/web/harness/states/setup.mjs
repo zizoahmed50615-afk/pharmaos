@@ -108,10 +108,12 @@ export const setupStates = {
       const text = document.body.innerText;
       const generic = text.includes('لم يكتمل الاستيراد');
       const code = text.includes('E-CAT-012');
+      // THE LOCATION, not a pronoun: the row and the trade name the import recorded.
+      const where = text.includes('412') && text.includes('أموكسيسيلين');
       const paragraphs = Array.from(document.querySelectorAll('p'));
       const failure = paragraphs.filter((p) => /E-CAT-/.test(p.textContent || '')).length;
       const retry = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'أعد المحاولة');
-      return { ok: !generic && code && failure > 0 && retry, generic, code, failure, retry };
+      return { ok: !generic && code && where && failure > 0 && retry, generic, code, where, failure, retry };
     })()`,
   },
 

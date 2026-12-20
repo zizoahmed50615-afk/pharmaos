@@ -1850,6 +1850,11 @@ if (SETUP_STEP_VARIANT && SETUP_STEP_VARIANT !== 'tax' && SETUP_STEP_VARIANT !==
           // A CODE THAT NAMES A CAUSE, not the generic 'stopped before completing': the
           // state's whole job is to tell a pharmacist what was wrong with the file.
           error_code: SETUP_STEP_VARIANT === 'catalog-failed-unknown' ? 'E-CAT-999' : 'E-CAT-012',
+          // THE LOCATION THE SENTENCE USED TO PRONOUN. The import records the row and the trade name;
+          // the API model carries it in `error_detail` and the serializer dropped it, which is why the
+          // sentence said «هذا الصف» to a pharmacist holding 27,617 rows. The fixture sends it so the
+          // screen's location line has a frame, and a null here is what an older API looks like.
+          error_detail: 'الصف 412 — أموكسيسيلين 500',
           started_at: '2026-12-19T20:50:00Z',
           finished_at: '2026-12-19T20:51:00Z',
           created_at: '2026-12-19T20:50:00Z',

@@ -28,6 +28,9 @@
     "/login": {
       "unreachable": "outside the shell: no rail, no tabs, one form. Measured by nothing."
     },
+    "/login/code": {
+      "unreachable": "outside the shell, like /login: the code-entry step is reached from the sign-in form, and no harness page renders either. Landed with the first-run path, which is why this gate refused to run at cbabf2cd."
+    },
     "/my-settings": {
       "unreachable": "no harness page."
     },

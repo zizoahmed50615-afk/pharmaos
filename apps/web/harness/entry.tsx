@@ -1754,7 +1754,7 @@ if (SETUP_STEP_VARIANT === 'backup-key') {
   };
 }
 
-if (SETUP_STEP_VARIANT && SETUP_STEP_VARIANT !== 'tax' && SETUP_STEP_VARIANT !== 'done') {
+if (SETUP_STEP_VARIANT && SETUP_STEP_VARIANT !== 'tax' && SETUP_STEP_VARIANT !== 'done' && SETUP_STEP_VARIANT !== 'backup-key') {
   const STEP_CHECKS: Record<string, { key: string; action: string; status: string }> = {
     license: { key: 'license', action: 'activate_license', status: 'pending' },
     till: { key: 'till', action: 'create_till', status: 'pending' },

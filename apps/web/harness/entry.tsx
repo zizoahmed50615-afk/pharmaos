@@ -4161,7 +4161,10 @@ if (params.get('open') === 'palette') {
             return {
               landed: Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el))),
               winner: hit
-                ? `${hit.tagName.toLowerCase()}${hit.getAttribute('data-catalog-cell') ? `[${hit.getAttribute('data-catalog-cell')}]` : ''}`
+                ? `${hit.tagName.toLowerCase()}${hit.getAttribute('data-catalog-cell') ? `[${hit.getAttribute('data-catalog-cell')}]` : ''}` +
+                  `${hit.getAttribute('aria-label') ? `{${hit.getAttribute('aria-label')}}` : ''}` +
+                  `${(hit.textContent ?? '').replace(/\s+/g, ' ').trim() ? `"${(hit.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 24)}"` : ''}` +
+                  `@${Math.round(hit.getBoundingClientRect().top)}`
                 : 'nothing',
             };
           };

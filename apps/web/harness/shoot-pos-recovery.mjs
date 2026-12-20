@@ -1,7 +1,7 @@
 // Run each frame separately: one assertion or pack failure must not stop the rest.
 // Usage: node harness/shoot-pos-recovery.mjs /path/to/new/pack [public-state ...]
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATES } from './states.mjs';
@@ -309,13 +309,26 @@ for (const report of readdirSync(packDir).filter((f) => f.endsWith('.pack.json')
   });
 }
 // ONE ROW PER FRAME FILE: a state shot twice in one night (a re-shoot) must not appear twice.
-const byFile = new Map();
+// ONE FRAME PER CELL, AND THE NEWEST FILE WINS. A state re-shot with a different fixture writes a
+// different filename into the same cell (state x arm x theme), so keying by filename left two frames
+// in one cell - the matrix stops adding up and a reader cannot tell which picture the pack means.
+// The cell is the identity; the file mtime decides which of them is the current one.
+const byCell = new Map();
+const mtime = (file) => {
+  try {
+    return statSync(join(dir, file)).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
 for (const frame of [...derived, ...manifest.frames]) {
   if (!frame.file) continue;
   if (!existsSync(join(dir, frame.file))) continue;
-  byFile.set(frame.file, frame);
+  const cell = `${frame.state}/${frame.viewport?.width}x${frame.viewport?.height}/${frame.theme}`;
+  const held = byCell.get(cell);
+  if (!held || mtime(frame.file) >= mtime(held.file)) byCell.set(cell, frame);
 }
-manifest.frames = [...byFile.values()];
+manifest.frames = [...byCell.values()];
 
 // A STATE THIS RUN FAILED TO SHOOT IS RECORDED AS DROPPED, WITH THE REASON. Silence is what the verifier
 // refuses; a reason is what makes the pack readable six hours later.

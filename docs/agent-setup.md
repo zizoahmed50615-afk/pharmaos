@@ -32,13 +32,17 @@ The repository is private, so the clone needs the token:
 3. Clone, and set the identity for commits:
    ```sh
    GIT_ASKPASS=/tmp/askpass.sh GIT_TERMINAL_PROMPT=0 \
-     git clone https://github.com/zizoahmed50615-afk/pharmaos-platform.git /tmp/work
+     git clone https://github.com/zizoahmed50615-afk/pharmaos.git /tmp/work
    cd /tmp/work
    git config user.name  'Mostafa'
    git config user.email 'mi9092921-alt@users.noreply.github.com'
    ```
 4. Push the same way:
    `GIT_ASKPASS=/tmp/askpass.sh GIT_TERMINAL_PROMPT=0 git push origin <branch>`
+
+   A branch is temporary. It lands through the release queue and is deleted as part of landing, so
+   `main` stays the only branch that persists. Never push to `pharmaos-platform`: it is closed, and
+   nothing that lands there is read by anyone.
 
 ## What the clone cannot do
 

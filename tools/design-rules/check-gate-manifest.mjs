@@ -56,6 +56,12 @@ const NOT_IN_RUNNER = {
     'outside a live region is silence beside a painted failure; the population, the proof both ways and the clean run ' +
     'are written in the declaredManual entry for the same file below. Its plant-audit entry is already written, so ' +
     'wiring it into GATES is a one-line change and needs no audit work.',
+  'check:hidden-overlay':
+    'node tools/design-rules/check-hidden-overlay.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
+    'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. A hidden wrapper around an ' +
+    'overlay whose trigger lives outside it is a press that does nothing; the rule, the cross-file arm and the clean run ' +
+    'are written in the declaredManual entry for the same file below. Its plant-audit entry is already written, so ' +
+    'wiring it into GATES is a one-line change and needs no audit work.',
   'check:upgrade-path': 'needs a PostgreSQL cluster to build two databases, so it is a push-time gate like gate:api rather than a save-time one - and it is named here rather than silently absent',
 };
 
@@ -145,6 +151,14 @@ if (process.argv.includes('--self-test')) {
 // fails the run.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules'];
 const declaredManual = {
+  'tools/design-rules/check-hidden-overlay.mjs':
+    'node tools/design-rules/check-hidden-overlay.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
+    'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. It walks every `.tsx` for ' +
+    'an element carrying a hiding utility class whose subtree holds an overlay - directly, or through a component indexed ' +
+    'as rendering one in another file - and fails when the overlay\'s open state is passed in from outside the wrapper, ' +
+    'because then the control that opens it survives and the thing it opens does not. On e8c8fff it reports the POS ' +
+    'drawer gate at pos/page.tsx:4422 and exits 1; after the fix it reports 0 and prints the six wrappers it cleared, ' +
+    'each with the reason. `--self-test` proves five arms, including the cross-file one.',
   'tools/design-rules/check-announced-errors.mjs':
     'node tools/design-rules/check-announced-errors.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
     'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. It parses every `.tsx` ' +

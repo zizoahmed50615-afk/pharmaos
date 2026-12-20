@@ -1,4 +1,8 @@
 {
+  "check:hidden-overlay": {
+    "script": "node tools/design-rules/check-hidden-overlay.mjs",
+    "plant": "PROVEN 2026-12-20 on fix/announced-errors. `node tools/design-rules/check-hidden-overlay.mjs --self-test` runs five in-memory fixtures and exits 0: an open state passed in from outside is caught, a `trigger` prop inside the same wrapper is cleared, a hidden wrapper holding an always-open Modal with nothing inside to open it is caught, a hidden wrapper with no overlay is cleared, and - the arm that matters - a wrapper holding a component that renders the Modal in ANOTHER FILE and takes its open state as a prop is caught. Proven on a real tree too: `--root` at e8c8fff reports the POS drawer gate at pos/page.tsx:4422 and exits 1; after the fix it reports 0 and prints the six wrappers it cleared with the reason for each."
+  },
   "check:announced-errors": {
     "script": "node tools/design-rules/check-announced-errors.mjs",
     "plant": "PROVEN 2026-12-20 on fix/announced-errors. `node tools/design-rules/check-announced-errors.mjs --self-test` runs four in-memory fixtures and exits 0: an unannounced message is caught, the same message inside role=\"alert\" is cleared, a prop to QueryState is cleared, and a message beside a live region in a SIBLING is still caught - so the reader follows ancestors, not proximity. Proven on a real tree both ways: `--root` at e8c8fff reports 19 unannounced messages in 15 files and exits 1; the same tree after the sweep reports 0 of 37 painted messages and exits 0."

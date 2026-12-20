@@ -114,6 +114,7 @@
     "check:hidden-facts": "node ../../tools/design-rules/check-hidden-facts.mjs",
     "check:jsx-comment-text": "node ../../tools/design-rules/check-jsx-comment-text.mjs",
     "check:announced-errors": "node ../../tools/design-rules/check-announced-errors.mjs",
+    "check:hidden-overlay": "node ../../tools/design-rules/check-hidden-overlay.mjs",
     "check:printed-equals-compared": "node ../../tools/design-rules/check-printed-equals-compared.mjs"
   },
   "dependencies": {

@@ -1484,10 +1484,17 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // answered success for every discount, so the approval dialog could never be reached and the state that
   // exists to photograph it was reported "never reached" against a screen that was behaving correctly for a
   // cashier under the limit. Above 15% with no manager token, the answer is the one the real service gives.
-  if (path === '/api/v1/pos/sale' && (init?.method ?? 'GET').toUpperCase() === 'POST') {
+  // THE METHOD AND THE BODY CAN LIVE ON THE REQUEST, NOT ON `init`. A client that calls `fetch(new
+  // Request(...))` leaves both undefined here, and a refusal written against `init` alone never fires - which
+  // is exactly what happened: the sale reached the generic fallback and answered 200 while this block looked
+  // at an empty body and a GET. Both are read from either shape now.
+  const saleRequest = input instanceof Request ? input : null;
+  const saleMethod = (init?.method ?? saleRequest?.method ?? 'GET').toUpperCase();
+  if (path === '/api/v1/pos/sale' && saleMethod === 'POST') {
     let body: { discount_percent?: string; discount_approval_token?: string } = {};
     try {
-      body = JSON.parse(String(init?.body ?? '{}'));
+      const raw = typeof init?.body === 'string' ? init.body : saleRequest ? await saleRequest.clone().text() : '{}';
+      body = JSON.parse(raw);
     } catch {}
     const percent = Number(body.discount_percent ?? 0);
     if (Number.isFinite(percent) && percent >= 15 && !body.discount_approval_token) {

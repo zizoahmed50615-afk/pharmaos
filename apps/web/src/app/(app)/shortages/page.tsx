@@ -315,8 +315,14 @@ export default function ShortagesPage() {
         <CardContent className="p-0">
           {listQuery.isError ? (
             <div className="flex flex-col items-center gap-3 py-6">
+              {/* THE SENTENCE NAMES ITS SUBJECT. The API's own code for a failed read is E-SYS-001,
+                  whose message is the same generic line every screen uses, so the subject has to be
+                  the page's - and the API's detail is worth showing only when it is not that generic. */}
               <p role="alert" className="text-center text-sm text-danger">
-                {formatApiErrorMessage(listQuery.error, 'shortages.load_failed')}
+                <span className="block font-semibold">{t('shortages.load_failed')}</span>
+                {formatApiErrorMessage(listQuery.error) !== t('errors.E-SYS-001') && (
+                  <span className="mt-1 block text-xs">{formatApiErrorMessage(listQuery.error)}</span>
+                )}
               </p>
               {/* AN INSTRUCTION WITH NOTHING TO PRESS IS WORSE THAN A BARE ERROR: the sentence tells a
                   pharmacist to try again and the screen gave them no way to. */}

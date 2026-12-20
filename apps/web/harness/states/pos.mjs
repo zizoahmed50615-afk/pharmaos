@@ -90,8 +90,13 @@ export const posStates = {
     reachedBy: 'Type «باراسيتامول» in the scan box on a two-branch fixture, leaving the list on b1.',
     assertionText: 'The live-search list is on screen and carries the shelf of the branch it was fetched for (A1).',
     assert: visibleAssertion((findRendered) => {
+      // THE ROW INSIDE THE LIST, NOT THE FIRST THING WEARING THE ATTRIBUTE. `[data-pos-result]` alone
+      // matched a row from another surface that now sits where this list used to be: the fixture's m2
+      // is 'أوجمنتين 1 جم' with an ASCII 1 and the row on screen said «أوجمنتين ١ جم» with an
+      // Arabic-Indic one, which is how the wrong surface announced itself. A selector that matches by
+      // attribute alone is the same defect as a count whose population is wider than its name.
       const results = findRendered('[data-pos-results]');
-      const first = findRendered('[data-pos-result]');
+      const first = results ? results.querySelector('[data-pos-result]') : null;
       const text = (first?.textContent ?? '').replace(/\s+/g, ' ');
       return {
         ok: Boolean(results && first) && text.includes('A1'),
@@ -113,8 +118,13 @@ export const posStates = {
     assertionText:
       'The list on screen after the switch is b2\'s: its shelf slot is C9, not the A1 the previous branch answered.',
     assert: visibleAssertion((findRendered) => {
+      // THE ROW INSIDE THE LIST, NOT THE FIRST THING WEARING THE ATTRIBUTE. `[data-pos-result]` alone
+      // matched a row from another surface that now sits where this list used to be: the fixture's m2
+      // is 'أوجمنتين 1 جم' with an ASCII 1 and the row on screen said «أوجمنتين ١ جم» with an
+      // Arabic-Indic one, which is how the wrong surface announced itself. A selector that matches by
+      // attribute alone is the same defect as a count whose population is wider than its name.
       const results = findRendered('[data-pos-results]');
-      const first = findRendered('[data-pos-result]');
+      const first = results ? results.querySelector('[data-pos-result]') : null;
       const text = (first?.textContent ?? '').replace(/\s+/g, ' ');
       const branch = document.querySelector('select');
       return {

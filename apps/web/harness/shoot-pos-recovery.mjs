@@ -28,6 +28,7 @@ const keys = {
   // so it was absent from every pack and from the drops - a state nobody asked for, as far as the artefact could
   // tell. The expectation list is read from the states file next; this is the missing name.
   's5-bottom': 'S5-bottom',
+  payable: 'S-payable',
 };
 const destination = process.argv[2];
 const selected = process.argv.slice(3);

@@ -1,6 +1,41 @@
 import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
 
 export const posStates = {
+  // THE FRAME THE SCREEN HAS NEVER HAD: A CART THAT CAN BE PAID. Every populated-cart state in this file carries
+  // a cart that is correctly unpayable - S8 has an expired line and an unfilled prescription, S10 has lines
+  // needing review - so «دفع» is drawn disabled in every frame the pack contains, and no reader has ever seen
+  // the control that ends the sale in the state it exists for. Reach cannot be judged from a disabled button.
+  'S-payable': {
+    page: 'pos',
+    route: '/pos',
+    cart: '1',
+    open: '',
+    error: '',
+    drawer: 'open',
+    reachedBy: 'One clean line in the cart, the shift and drawer open, nothing expired and nothing to review.',
+    assertionText:
+      '«دفع» is enabled, and it is the largest control in the row that holds it - the sale-ending action is the dominant thing where it sits.',
+    assert: visibleAssertion((findRendered) => {
+      const pay = findRendered('[data-pos-pay]');
+      const row = pay?.parentElement ?? null;
+      const siblings = row ? [...row.querySelectorAll('button, a[href]')] : [];
+      const area = (el) => {
+        const b = el.getBoundingClientRect();
+        return Math.round(b.width * b.height);
+      };
+      const payArea = pay ? area(pay) : 0;
+      const biggest = siblings.reduce((max, el) => Math.max(max, area(el)), 0);
+      return {
+        ok: Boolean(pay) && pay.disabled === false && payArea > 0 && payArea >= biggest,
+        disabled: pay ? pay.disabled : null,
+        payArea,
+        biggestSiblingArea: biggest,
+        rowControls: siblings.length,
+        label: (pay?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24),
+      };
+    }),
+  },
+
   // THE LIST FOLLOWS THE BRANCH. The live-search list carries the branch's shelf slot and on-hand
   // figure, so a list left on screen after a branch switch is a screen showing another branch's
   // stock with nothing saying so. Two frames: the list on b1, then the same term after switching to

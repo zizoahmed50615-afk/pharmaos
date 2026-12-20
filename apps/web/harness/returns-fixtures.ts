@@ -430,6 +430,13 @@ export function installReturnsFixtures(
   // has to open: a modal that only works for three hard-coded ids is a modal no state
   // can drive. It answers with the first real detail under the requested id.
   fixtures['__returns_detail_any'] = { success: true, data: v.details.rt1 ?? v.created };
+
+  // ADDITIVE, AND THE REASON IS A STATE THAT COULD NOT REACH ITS OWN SUBJECT. The tree answers
+  // /api/v1/pos/search from its own fixture and those rows carry medication_id 'm1'; the exchange
+  // panel then prices that id, and a detail with no sellable packaging level leaves the
+  // replacement unaddable - EX3, EX4 and EX5 stopped one click after the search with a toast and
+  // no line. This adds one sellable level for that id. No existing level is changed, so no other
+  // lane's frame moves.
   // ---- the exchange tab (الاستبدال) ----
   // The panel is on this page and had no frames at all: it asks four endpoints of its own, and a
   // screen nobody can reach with a fixture is a screen nobody photographs. These are the shapes
@@ -506,6 +513,24 @@ export function installReturnsFixtures(
       settlement_method: 'cash',
       currency_code: CURRENCY,
       customer_id: null,
+    },
+  };
+  fixtures['/api/v1/medications/m1'] = {
+    success: true,
+    data: {
+      id: 'm1',
+      trade_name: 'Augmentin 1g',
+      trade_name_ar: 'أوجمنتين ١ جم',
+      packaging: [
+        {
+          id: 'pk-aug',
+          level: 1,
+          name_ar: 'علبة ١٤ قرص',
+          selling_price: '102.00',
+          is_sellable: true,
+          is_default_sale: true,
+        },
+      ],
     },
   };
 }

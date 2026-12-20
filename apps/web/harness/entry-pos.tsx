@@ -65,11 +65,51 @@ const results = [
   },
 ];
 
-window.fetch = (async (input: RequestInfo | URL) => {
+window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const path = url.split('?')[0] ?? url;
   const query = url.split('?')[1] ?? '';
   let body: unknown = { success: true, data: null };
+  // THE SALE IS THE ONE REQUEST THIS SCREEN MAKES THAT CAN BE REFUSED, AND THIS STUB HAD NO OPINION ABOUT IT.
+  // It answered `{success:true,data:null}` for every sale at every discount, so the approval dialog could
+  // never appear and a state that exists to photograph a refusal was reported "never reached" against a
+  // screen behaving correctly for a cashier under the limit. The service refuses a discount above what the
+  // caller may give alone; so does this, with the same code, and it records the body it judged so a frame can
+  // say what was sent rather than what was concluded.
+  if (path === '/api/v1/pos/sale') {
+    const raw =
+      typeof init?.body === 'string'
+        ? init.body
+        : input instanceof Request
+          ? await input.clone().text()
+          : '{}';
+    let payload: { discount_percent?: string; discount_approval_token?: string } = {};
+    try {
+      payload = JSON.parse(raw);
+    } catch {}
+    const percent = Number(payload.discount_percent ?? 0);
+    (window as unknown as { __saleBody: unknown[] }).__saleBody ??= [];
+    (window as unknown as { __saleBody: unknown[] }).__saleBody.push({
+      discount_percent: payload.discount_percent ?? null,
+      has_token: Boolean(payload.discount_approval_token),
+    });
+    if (Number.isFinite(percent) && percent >= 15 && !payload.discount_approval_token) {
+      (window as unknown as { __requests: unknown[] }).__requests ??= [];
+      (window as unknown as { __requests: unknown[] }).__requests.push({
+        path,
+        status: 409,
+        code: 'E-DSC-001',
+        discount_percent: payload.discount_percent,
+      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: { code: 'E-DSC-001', message: 'خصم بهذه النسبة يحتاج موافقة مدير' },
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+  }
   if (path === '/api/v1/inventory/branches' || path === '/api/v1/branches') {
     body = { success: true, data: [BRANCH] };
   } else if (path === '/api/v1/cashier/sessions/current') {

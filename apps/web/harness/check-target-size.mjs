@@ -467,7 +467,13 @@ const PROBE = (floor, explain = false) => `(() => {
   }
   return JSON.stringify({
     total: rows.length,
-    offenders: [...rows.filter((r) => !r.ok), ...clipped],
+    // TWO POPULATIONS, TWO WORDS. A control under the floor and a control clipped by a viewport edge are both
+    // defects and they are not the same defect: merging them made this gate print "1 under 32" beside a 49x44
+    // button, because the count and the printed line came from one list that held both. Each carries its kind.
+    offenders: [
+      ...rows.filter((r) => !r.ok).map((r) => ({ ...r, kind: 'small' })),
+      ...clipped.map((c) => ({ ...c, kind: 'clipped' })),
+    ],
     clipped: clipped.length,
     covered: covered.length,
     coveredUnder: covered.filter((c) => c.under).length,
@@ -592,6 +598,7 @@ const openPage = async (page, width, pointer = 'default') => {
 
 let unmeasured = 0;
 let offenders = 0;
+let clippedCount = 0;
 let measuredRows = 0;
 // THE PLAN, BEFORE ANY CAPTURE. A run that is killed at the command window cannot print a summary, so the only
 // thing that makes partial output visibly partial is stating up front how many rows there are: 23 pages x 2
@@ -709,8 +716,14 @@ for (const pointer of POINTER_MODES) {
         continue;
       }
       measuredRows += 1;
-      const bad = data.offenders.sort((a, b) => a.min - b.min);
+      // THE COUNT AND THE PRINTED ROW MUST BE THE SAME POPULATION. They were one list with two kinds in it, so a
+      // clipped 49x44 button was counted and printed as "under 32". Split here, and only `small` feeds the
+      // ratchet: the baseline was measured before the clipped arm existed, so it counts what it measured.
+      const all = [...data.offenders].sort((a, b) => (a.min ?? 0) - (b.min ?? 0));
+      const bad = all.filter((o) => o.kind !== 'clipped');
+      const clippedOnly = all.filter((o) => o.kind === 'clipped');
       offenders += bad.length;
+      clippedCount += clippedOnly.length;
       perPage.set(page, (perPage.get(page) ?? 0) + bad.length);
       measuredPages.add(page);
       console.log(
@@ -727,8 +740,13 @@ for (const pointer of POINTER_MODES) {
             : ''),
       );
       for (const b of bad) {
-        console.log(`     ${b.w}x${b.h} ${b.tag}${b.hook ? '[' + b.hook + ']' : ''} «${b.label}»`);
+        console.log(`     UNDER ${b.w}x${b.h} ${b.tag}${b.hook ? '[' + b.hook + ']' : ''} «${b.label}»`);
         worst.push({ page, width, ...b });
+      }
+      for (const c of clippedOnly) {
+        console.log(
+          `     CLIPPED ${c.w}x${c.h} ${c.tag}${c.hook ? '[' + c.hook + ']' : ''} «${c.label}» - cut by a viewport edge, not under the floor`,
+        );
       }
       if (EXPLAIN && Array.isArray(data.coveredAll)) {
         for (const c of data.coveredAll) {
@@ -796,7 +814,14 @@ if (refusedModes.length) {
 }
 if (worst.length) {
   console.log(
-    '  the floor is a rule, so every row above is a defect until it is fixed or the rule changes',
+    '  the floor is a rule, so every UNDER row above is a defect until it is fixed or the rule changes',
+  );
+}
+if (clippedCount) {
+  console.log(
+    `  ${clippedCount} CLIPPED control(s) above: cut by a viewport edge. A different defect from a small target - ` +
+      'a 72px row clipped by the fold is not a control that is hard to press - so it is counted separately and ' +
+      'never folded into the floor number.',
   );
 }
 // THE POPULATION, NAMED. A gate that measures a sample and reports it as the product is the defect this list

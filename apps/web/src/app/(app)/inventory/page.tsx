@@ -1469,6 +1469,10 @@ function StockSettingsModal({
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['inventory', branchId] });
+      // THE HISTORY KEY IS NOT UNDER ['inventory']. Saving a shelf change and watching the
+      // block keep the old list is the same lie as a stale count: the move just happened and
+      // the screen says it did not.
+      qc.invalidateQueries({ queryKey: ['shelf-history', branchId, row.medication_id] });
       toast.success(t('inventory.settings_saved_ok'));
       onClose();
     },
@@ -1570,6 +1574,13 @@ function StockSettingsModal({
             )}
           </Field>
         </div>
+        {shelfMoves.isError && (
+          // A FAILED READ IS NOT A SLOT THAT NEVER MOVED. Rendering nothing here would put the
+          // two states in the same clothes, and the quiet one is the one that misleads.
+          <p className="text-xs text-ink-muted" role="status">
+            {t('inventory.shelf_history_failed')}
+          </p>
+        )}
         {shelfMoves.data && shelfMoves.data.length > 0 && (
           <div data-inv-shelf-history="" className="rounded-md border border-border bg-surface-2 p-3 text-xs text-ink-muted">
             <p className="mb-1 font-medium text-ink">{t('inventory.shelf_history')}</p>

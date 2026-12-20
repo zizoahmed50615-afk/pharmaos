@@ -2601,9 +2601,13 @@ if (posOpen === 'discount-approval') {
       if (!field) return markOpenMissing('discount-approval: the panel opened without its percent field');
       setValue(field, '25');
       if (field.value !== '25') return markOpenMissing(`discount-approval: the percent field holds "${field.value}" after typing 25`);
-      const close = [...(panel?.querySelectorAll('button') ?? [])][0] as HTMLButtonElement | undefined;
-      close?.click();
-      await new Promise((r) => setTimeout(r, 400));
+      // ESCAPE, NOT "THE FIRST BUTTON". The panel's first button is not its close control, so the panel stayed
+      // open and every later step in this driver targeted the panel while calling it the tender dialog - which
+      // is how the assertion ended up reading a discount panel and reporting "no approval" about a sale that
+      // was never attempted. Escape is the panel's own dismissal and cannot be the wrong button.
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      panel?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await new Promise((r) => setTimeout(r, 500));
     } else {
       const inline = await waitForRendered('[data-pos-discount-input]');
       if (!inline) return markOpenMissing('discount-approval: no discount field inline either');
@@ -2618,7 +2622,15 @@ if (posOpen === 'discount-approval') {
     // THE PAY CONTROL OPENS THE TENDER DIALOG; THE SALE IS SENT BY ITS SUBMIT. The first version stopped at
     // the click, so the frame showed a payment dialog and the assertion reported "no approval" against a
     // sale that had never been attempted - the state was photographing the wrong moment.
-    const tender = await waitForRendered('[role="dialog"]');
+    // THE TENDER DIALOG IS THE ONE WITH THE COMPLETE-SALE CONTROL, NOT MERELY THE NEXT DIALOG ON SCREEN.
+    let tender: Element | undefined;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      tender = [...document.querySelectorAll('[role="dialog"]')].find((d) =>
+        [...d.querySelectorAll('button')].some((b) => (b.textContent || '').includes('إتمام البيع')),
+      );
+      if (tender) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
     if (!tender) return markOpenMissing('discount-approval: the tender dialog did not open');
     // THE TENDER NEEDS AN AMOUNT BEFORE IT WILL SEND. The submit is disabled while the cash amount is
     // empty, so a driver that clicks it without filling the field records "no approval" about a sale

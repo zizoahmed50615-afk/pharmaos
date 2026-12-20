@@ -139,6 +139,13 @@ if (process.argv.includes('--self-test')) {
 // fails the run.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules'];
 const declaredManual = {
+  'tools/design-rules/check-error-subjects.mjs':
+    'node tools/design-rules/check-error-subjects.mjs [--list] [--plant] - NOT IN THE RUNNER YET, and the wiring ' +
+    'is the release queue\'s: GATES and the check:all step list are the queue\'s alone. It walks the i18n ' +
+    'dictionary and the error sites in apps/web/src and fails on a failure message that names no subject - ' +
+    '«تعذر إتمام العملية» on a page whose only operation is loading that branch\'s settings. Written 2026-12-20; ' +
+    'it currently exits 1 with 6 findings, so it is declared here with its command rather than left looking ' +
+    'like coverage it is not.',
   'apps/web/harness/check-real-route.mjs':
     'node harness/check-real-route.mjs /pos --widths 390x844:phone,1440x1000:desktop [--themes light,dark] - NOT IN ' +
     'THE RUNNER, and it cannot be: it serves the real route from `next start` on a clean build against a real ' +

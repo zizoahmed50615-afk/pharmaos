@@ -212,7 +212,18 @@ def main() -> int:
         for node in own.values():
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 params |= {a.arg for a in node.args.args + node.args.kwonlyargs}
-        if any((path, p) in opening or (TESTS / "conftest.py", p) in opening for p in params):
+        # A fixture the file IMPORTS from a sibling test module is a fixture it takes: the
+        # suite's own idiom imports the sale builders and the drawer fixture from
+        # test_skeleton_sale rather than copying them, and this check named two files by that
+        # shape. Resolve the parameter name the same way a called name is resolved, so the
+        # fixture is found where it is defined.
+        def _fixture_opens(p: str) -> bool:
+            if (path, p) in opening or (TESTS / "conftest.py", p) in opening:
+                return True
+            r = resolve(path, p)
+            return r is not None and r in opening
+
+        if any(_fixture_opens(p) for p in params):
             continue
         offenders.append(str(path.relative_to(TESTS)))
 

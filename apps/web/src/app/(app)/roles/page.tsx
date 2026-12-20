@@ -632,7 +632,18 @@ export default function RolesPage() {
                           className="flex min-h-11 flex-wrap items-center gap-2 border-b border-[var(--border)] py-1 last:border-0"
                         >
                           <span className="text-sm text-[var(--text)]">{t(`perm.${row.code}`)}</span>
-                          <code className="text-2xs text-ink-muted" dir="ltr">
+                          {/* THE SAME ISLAND AS EVERY OTHER CODE ON THIS SCREEN. These three printed
+                              flat - 11px mono, no border, no fill - while four other codes in the same
+                              frame were islands, in the list where a manager decides which extra
+                              permission to grant. The seat held the screen at 9 for exactly this: the
+                              Arabic name is present and primary on every line, so it was inconsistent
+                              rather than unreadable, which is the difference from the legends where the
+                              word was missing entirely. */}
+                          <code
+                            data-i18n-code={row.code}
+                            className="rounded-[var(--radius-sm)] bg-surface-2 px-2 py-0.5 text-2xs text-ink-muted"
+                            dir="ltr"
+                          >
                             {row.code}
                           </code>
                           <span className="text-xs text-ink-muted">

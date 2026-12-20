@@ -27,9 +27,10 @@ describe('permission group headings', () => {
     for (const key of keys) {
       if (!key.startsWith('perm.')) continue;
       const parts = key.split('.');
+      const ns = parts[1];
       // perm.group.x is the heading itself; perm.<ns>.<leaf> is a permission.
-      if (parts.length >= 3 && parts[1] !== 'group') found.add(parts[1]);
-      if (parts.length === 2 && parts[1] !== 'group') found.add(parts[1]);
+      if (!ns || ns === 'group') continue;
+      if (parts.length >= 2) found.add(ns);
     }
     return [...found].sort();
   };

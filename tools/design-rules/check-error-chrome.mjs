@@ -170,7 +170,7 @@ function selfTest() {
     process.exit(1);
   }
   console.log(
-    `✓ self-test: ${cases.length} cases - a bare error return and a wrapped one are found, one that keeps the heading and an inline branch are not`,
+    `✓ self-test: ${cases.length} cases plus 2 scoping cases - a bare error return and a wrapped one are found, one that keeps the heading and an inline branch are not, a return in a tab component is cleared, and a bare return in the default export is still found`,
   );
 }
 

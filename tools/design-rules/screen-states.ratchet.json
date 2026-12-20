@@ -1,0 +1,7 @@
+{
+  "apps/web/src/app/(app)/inventory/opening/page.tsx": 2,
+  "apps/web/src/app/(app)/purchases/page.tsx": 4,
+  "apps/web/src/app/(app)/purchases/returns/page.tsx": 1,
+  "apps/web/src/app/(app)/returns/page.tsx": 2,
+  "apps/web/src/app/(app)/shortages/page.tsx": 1
+}

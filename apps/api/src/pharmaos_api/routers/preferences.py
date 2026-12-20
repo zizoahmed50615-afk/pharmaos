@@ -1,0 +1,102 @@
+"""The person's own preferences: theme, text size, language.
+
+WHY THIS ROUTER EXISTS SEPARATELY FROM /settings. The settings screen holds the pharmacy's data -
+branch, tax registration, the licence - and is gated at settings.view. These three values are not
+the pharmacy's: they are the person's, every role has them, and a cashier who cannot open /settings
+must still be able to make the screen readable. So the boundary is a route, not a filter: this
+endpoint has no system field in it, and there is nothing here for a later edit to leak.
+
+AUTHENTICATED, NOT PERMISSION-GATED, and deliberately so: there is no code to grant. Every signed-in
+user may read and write their own row and nobody else's - the user id comes from the session, never
+from the body, so a request cannot name another person.
+
+The vocabulary is validated here and constrained again in the database (20261219000400). A theme of
+'purple' is not a preference, it is a value no screen can draw.
+"""
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from pharmaos_api.db import get_session
+from pharmaos_api.deps import get_current_user
+from pharmaos_api.errors import success_envelope
+from pharmaos_api.models import User, UserPreferences
+from pharmaos_api.security.csrf import enforce_csrf
+
+router = APIRouter(prefix="/api/v1", tags=["preferences"])
+
+Theme = Literal["light", "dark", "system"]
+FontSize = Literal["normal", "large", "larger"]
+Locale = Literal["ar", "en"]
+
+DEFAULTS = {"theme": "system", "font_size": "normal", "locale": "ar"}
+
+
+class PreferencesIn(BaseModel):
+    theme: Theme
+    font_size: FontSize
+    locale: Locale
+
+
+def _payload(row: UserPreferences | None) -> dict[str, object]:
+    """Absent means the defaults, and the answer says which it is.
+
+    A person who has never opened the screen has no row. Returning the defaults with `stored:
+    false` lets the client tell "you chose system" from "nobody has chosen yet" - which is what
+    decides whether the device's local value may seed the row on first load.
+    """
+    if row is None:
+        return {**DEFAULTS, "stored": False}
+    return {"theme": row.theme, "font_size": row.font_size, "locale": row.locale, "stored": True}
+
+
+@router.get("/me/preferences")
+async def get_preferences(
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, object]:
+    row = (
+        await session.execute(
+            select(UserPreferences).where(UserPreferences.user_id == current_user.id)
+        )
+    ).scalars().first()
+    return success_envelope(_payload(row))
+
+
+@router.put("/me/preferences")
+async def put_preferences(
+    body: PreferencesIn,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, object]:
+    enforce_csrf(request)
+    row = (
+        await session.execute(
+            select(UserPreferences).where(UserPreferences.user_id == current_user.id)
+        )
+    ).scalars().first()
+    if row is None:
+        row = UserPreferences(
+            user_id=current_user.id,
+            theme=body.theme,
+            font_size=body.font_size,
+            locale=body.locale,
+            created_by=current_user.id,
+            updated_by=current_user.id,
+        )
+        session.add(row)
+    else:
+        row.theme = body.theme
+        row.font_size = body.font_size
+        row.locale = body.locale
+        row.updated_by = current_user.id
+    # The request owns the transaction and commits it once when the route returns
+    # (db.CommitOutsideBoundaryError). flush() makes the row visible and surfaces a constraint
+    # violation here, where the error can still name the field.
+    await session.flush()
+    return success_envelope(_payload(row))

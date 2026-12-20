@@ -1,0 +1,39 @@
+import type { ReactNode } from 'react';
+
+/**
+ * The app's export control: one bordered target, defined once.
+ *
+ * Export used to be a bare text link on the reports page and a bordered control on the
+ * catalogue page. The owner's ruling of 18 Dec 2026 is that the bordered control wins, and
+ * the reason is not visual: a bare link is a hit target the size of its glyphs, and a
+ * pharmacist exporting a report is a thumb on a phone. The minimum height is 44px at touch
+ * sizes and drops back to the control's own padding from `sm` up, where the pointer is.
+ *
+ * The catalogue draws its own bordered anchor with the same shape (`catalog/page.tsx:181-190`);
+ * it should adopt this component, which is a one-line change for that page's owner. A shared
+ * primitive in `@pharmaos/ui` is the design lane's file, so this stays in the app until that
+ * move happens - one component, not two that happen to match.
+ */
+export function ExportLink({
+  href,
+  className,
+  children,
+}: {
+  href: string;
+  /** Layout only: where the control sits in its own row. Shape belongs to the component. */
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <a
+      href={href}
+      className={
+        'inline-flex min-h-11 items-center justify-center rounded-md border border-border px-3 py-2 ' +
+        'text-sm font-medium text-primary-600 hover:bg-primary-50 sm:min-h-0 ' +
+        (className ?? '')
+      }
+    >
+      {children}
+    </a>
+  );
+}

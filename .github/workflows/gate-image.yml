@@ -1,0 +1,61 @@
+# The API gate, in the image that can actually run it.
+#
+# ⚠️ THIS WORKFLOW NEEDS A RUNNER WITH A CONTAINER RUNTIME, AND THE ACCOUNT DOES NOT
+# HAVE ONE TODAY. Nothing under .github/workflows/ or tools/ invokes docker, the only
+# runner is self-hosted Windows, and ci.yml's own header records that the hosted
+# ubuntu runners were removed because they executed zero steps. So this file will queue
+# and never start until one of these is true:
+#   * the self-hosted runner turns out to have Docker Desktop (`docker version` settles it), or
+#   * a hosted runner exists again.
+# It is committed anyway, and says so, because a workflow that queues and explains itself
+# is honest and a missing one is silence. For the fact that matters today without a
+# container - has this commit had a full green gate run - see
+# apps/api/tests/test_gate_last_green.py, which compares the gate's own record with HEAD
+# and runs in the suite that does execute.
+#
+# Why the image at all: gate-api.sh builds its own PostgreSQL cluster with
+# --locale-provider=icu --icu-locale=ar-EG, and on 2026-12-16 the environment it assumed
+# failed three ways at once - no ICU, a pg_dump two majors behind the server, no celery -
+# which made ten tests red and left the nightly backup task only ever read. Dockerfile.gate
+# is that environment, and its last layer runs the capability check, so a bad image fails
+# at build time instead of turning tests red later.
+
+name: API gate (container)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'supabase/migrations/**'
+      - 'apps/api/**'
+      - 'Dockerfile.gate'
+      - '.github/workflows/gate-image.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate-in-image:
+    name: Build the gate image, prove it can, then run the gate inside it
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      # The build itself is a capability check: the image's last layer runs
+      # pharmaos_api.services.gate_environment, which executes initdb with the product's
+      # ICU ar-EG contract and compares pg_dump's major with the server's.
+      - name: Build the image
+        run: docker build -f Dockerfile.gate -t pharmaos-gate .
+
+      # Again on the built image, which catches an image that came from a cache or a
+      # registry rather than from this commit.
+      - name: The image can do what the gate tests
+        run: docker run --rm pharmaos-gate python -m pharmaos_api.services.gate_environment
+
+      - name: Run the gate inside the image
+        run: docker run --rm pharmaos-gate bash apps/api/scripts/gate-api.sh

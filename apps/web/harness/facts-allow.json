@@ -1,0 +1,33 @@
+{
+  "_why": "Every fact in harness/facts.mjs is expected VISIBLE at both widths in every state that has the thing it describes. Anything else is either a defect or a deliberate absence, and a deliberate absence lives here with a reason a cashier would recognise - not a label. A row that says 'collapsed by design' is a row the next person will delete without reading.",
+  "allow": [
+    {
+      "fact": "serials",
+      "states": ["S5", "S6", "S8", "S10", "S11"],
+      "widths": ["390"],
+      "state": "collapsed",
+      "reason": "Capturing a serial opens a field for that pack. On a phone the field lives behind the line's own «خيارات الصنف» menu, beside the alternatives and the delete, because a second scan box on every row would put a box a cashier must ignore next to the one they must use."
+    },
+    {
+      "fact": "rx_action",
+      "states": ["S8"],
+      "widths": ["390"],
+      "state": "collapsed",
+      "reason": "Attaching a prescription opens a picker. On a phone it lives in the same «خيارات الصنف» menu, beside the serials. The STATE - «℞ اختر» or «℞ مرتبط» - is drawn on the line itself at both widths and is never behind the menu, because a cashier who cannot see that a line needs a prescription can complete a sale that should not be completable."
+    }
+  ],
+  "decisions": [
+    {
+      "fact": "serials",
+      "decision": "The serial STATE is on the line at both widths; the capture stays in the menu.",
+      "reason": "A cashier who cannot see that a line carries a serial completes the sale without one, and for a controlled item the serial is the legal record of what left the shelf. The menu is where a serial is captured; the line is where the cashier knows one was captured. Same split as the prescription, on the same card, because ruling one way for a prescription and the other for a serial on the same row would be inconsistent.",
+      "measured": "data-pos-serial-state is drawn only when a serial has been captured (count > 0), because the product does not know which medicines REQUIRE one - there is no per-medication flag in the API. So 'needs a serial' is not a state this screen can show, and that is a data gap for the backend, not a layout choice."
+    },
+    {
+      "fact": "shelf",
+      "decision": "The shelf slot is a chip on the line at both widths, and the «بلا مكان» variant carries the same hook as a slot.",
+      "reason": "One fact, one treatment: a line with no slot says so in the same place and the same shape as a line with one, so a cashier reads a missing slot as a fact rather than as a blank."
+    }
+  ],
+  "open_questions": []
+}

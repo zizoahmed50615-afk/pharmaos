@@ -1,0 +1,7 @@
+{
+  "max": 2,
+  "measured_at_commit": "a5866839",
+  "measured_at_utc": "2026-12-19T20:36:00Z",
+  "command": "node scripts/check-title-facts.mjs",
+  "note": "A RATCHET: it may only go down. TWO HTML title attributes still carry the only copy of their fact, so on a phone or tablet at any width they are unreachable: pos.stock_assumed_hint (pos/page.tsx:2880) and pos.ledger_negative_hint (pos/page.tsx:3309), both behind the POS lane's cycle in that file. The variances hint was moved into visible text; the icon rail's disabled item was REMOVED FROM THE RAIL rather than given a badge, because an icon-only surface has no room for a sentence and a nav item nobody can use is not a nav item - navigation is a promise about what you can do now. The route stays in place. The two top-menu titles are COUNTED SEPARATELY rather than failed because each duplicates an sr-only copy that is in the DOM and read by assistive technology, and both items are VISIBLY INERT (aria-disabled plus text-faint plus, on the dropdown row, cursor-not-allowed) - so the state is visible and only the reason is hidden, which is acceptable. Two facts about the same element, reported as two lines. The gate compares expressions, not rendered strings, so a title built inline from several values has nothing to match; an iframe's title and an SVG's title are accessible names and are excluded by tag."
+}

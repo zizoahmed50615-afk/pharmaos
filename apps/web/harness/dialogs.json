@@ -1,0 +1,49 @@
+{
+  "note": "EVERY DIALOG THE HARNESS CAN OPEN, AND THE COUNT OF DIALOGS THE PRODUCT HAS. `check:dialog-reach` refuses to run when the declared count is smaller than the Modal call sites in apps/web/src, because a dialog nobody declared is a dialog nobody measured - which is how the receive dialog shipped with its actions 135 pixels below the viewport. Each entry names the page, the drive spec for the trigger, and the label of its footer actions when they are not obvious.",
+  "dialogs": [
+    {
+      "name": "inventory/receive",
+      "page": "inventory",
+      "open": "text:استلام مخزون",
+      "why": "the dialog that receives stock: its submit is a disabled primary and its three actions sat below the viewport at 390"
+    },
+    {
+      "name": "pos/discount-panel",
+      "page": "pos",
+      "open": "[data-pos-discount-open]",
+      "state": "cart=1",
+      "why": "the manual-discount panel: one input and one close control, opened by one click from a cart line. It is the trigger for the approval dialog, which is a decision about money, so the panel is shot on its own first."
+    },
+    {
+      "name": "inventory/expiry-sweep",
+      "page": "inventory",
+      "open": "text:تشغيل الحجر التلقائي",
+      "state": "tab=expiry&window=expired",
+      "why": "the auto-quarantine confirm: a ConfirmDialog whose footer declares its action bar from the primitive. The control lives in ExpiryAlertsTab, and the page reads ?tab= and ?window= from location.search (inventory/page.tsx:106-118) with 'stock' as the default tab - without the parameters the button is never rendered, and the reach check correctly reported NOT RUN for a state nobody had asked for."
+    },
+    {
+      "name": "cashier/close-session",
+      "page": "cashier",
+      "open": "text:إغلاق الوردية",
+      "why": "the close-and-count dialog: a drawer close is a money decision, and its form (counted cash, a required reason when the figures differ) is the last thing between a cashier and a short drawer. It is the first of the five money dialogs the owner's queue names."
+    },
+    {
+      "name": "cashier/cash-in",
+      "page": "cashier",
+      "open": "text:إيداع نقد في الدرج",
+      "why": "paying cash into the drawer: the same modal primitive as the close, driven from a different button. Declared separately because one primitive rendering two dialogs is not proof that both open."
+    },
+    {
+      "name": "opening/approve",
+      "page": "opening",
+      "open": "text:اعتماد الرصيد",
+      "why": "approving an opening balance posts stock into the pharmacy: a ConfirmDialog whose confirm is the commit. The customer side of the fixture is the draft, so this is the button the page renders for it."
+    },
+    {
+      "name": "opening/reverse",
+      "page": "opening",
+      "open": "text:عكس الرصيد",
+      "why": "reversing an approved opening balance moves the stock back out. It is a Modal with a required reason, declared separately from the approve because one screen rendering two dialogs is not proof that both open."
+    }
+  ]
+}

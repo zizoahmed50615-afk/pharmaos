@@ -1,0 +1,15 @@
+{
+  "_why": "Latin text that is legitimately on the screen. Everything not listed here fails the gate. Each entry names what it is, because an allowlist without reasons becomes a place to hide.",
+  "catalog@1440": {
+    "Clavulanic acid": "scientific name of a catalogue medicine, product data",
+    "Cholecalciferol": "scientific name, product data",
+    "Vitamin D": "scientific name, product data",
+    "Insulin glargine": "scientific name, product data"
+  },
+  "design@1440": {
+    "*": "the /design route is the design-system specimen page, not a product screen; its labels are the token and primitive names"
+  },
+  "design@390": {
+    "*": "the /design route is the design-system specimen page, not a product screen; its labels are the token and primitive names"
+  }
+}

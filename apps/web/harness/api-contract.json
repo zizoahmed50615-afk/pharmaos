@@ -1,0 +1,3290 @@
+{
+  "generated_by": "apps/api/scripts/export-harness-contract.py",
+  "coverage": {
+    "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
+    "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
+    "counted": {
+      "object": 217,
+      "list": 37,
+      "map-of-records": 1
+    }
+  },
+  "note": "Generated from the API's OpenAPI document. Do not edit: run the exporter. apps/web/src/lib/fixture-contract.test.ts holds the harness fixtures to it.",
+  "routes": {
+    "/api/v1/customers/{customer_id}": {
+      "kind": "object",
+      "properties": [
+        "deleted"
+      ]
+    },
+    "/api/v1/finance/expenses/{expense_id}": {
+      "kind": "object",
+      "properties": [
+        "deleted"
+      ]
+    },
+    "/api/v1/medications/{medication_id}": {
+      "kind": "object",
+      "properties": [
+        "deleted"
+      ]
+    },
+    "/api/v1/medications/{medication_id}/barcodes/{barcode_id}": {
+      "kind": "object",
+      "properties": [
+        "deleted"
+      ]
+    },
+    "/api/v1/pos/draft": {
+      "kind": "object",
+      "properties": [
+        "discarded",
+        "till_id"
+      ]
+    },
+    "/api/v1/roles/{role_id}": {
+      "kind": "object",
+      "properties": [
+        "code",
+        "deleted",
+        "id"
+      ]
+    },
+    "/api/v1/till-printers/{address}": {
+      "kind": "object",
+      "properties": [
+        "cleared"
+      ]
+    },
+    "/api/v1/users/{user_id}": {
+      "kind": "object",
+      "properties": [
+        "deleted"
+      ]
+    },
+    "/api/v1/alerts": {
+      "kind": "object",
+      "properties": [
+        "alerts",
+        "branch_id",
+        "pagination"
+      ]
+    },
+    "/api/v1/alerts/summary": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "critical",
+        "danger",
+        "total",
+        "warning"
+      ]
+    },
+    "/api/v1/audit/actors": {
+      "kind": "list",
+      "properties": [
+        "count",
+        "full_name",
+        "username"
+      ]
+    },
+    "/api/v1/audit/entry/{entry_id}": {
+      "kind": "object",
+      "properties": [
+        "chain_seq"
+      ]
+    },
+    "/api/v1/audit/log": {
+      "kind": "object",
+      "properties": [
+        "next_cursor",
+        "rows",
+        "summary",
+        "total",
+        "window"
+      ]
+    },
+    "/api/v1/auth/me": {
+      "kind": "object",
+      "properties": [
+        "user"
+      ]
+    },
+    "/api/v1/auth/totp/status": {
+      "kind": "object",
+      "properties": [
+        "confirmed_at",
+        "enrolled",
+        "pending",
+        "recovery_codes_remaining"
+      ]
+    },
+    "/api/v1/branches": {
+      "kind": "list",
+      "properties": [
+        "country_code",
+        "currency_code",
+        "id",
+        "is_active",
+        "name"
+      ]
+    },
+    "/api/v1/branches/{branch_id}": {
+      "kind": "object",
+      "properties": [
+        "country_code",
+        "currency_code",
+        "id",
+        "is_active",
+        "name"
+      ]
+    },
+    "/api/v1/cashier/sessions": {
+      "kind": "list",
+      "properties": [
+        "cashier_full_name",
+        "cashier_username",
+        "closed_at",
+        "closing_notes",
+        "counted_cash",
+        "discrepancy",
+        "expected_cash",
+        "id",
+        "opened_at",
+        "opening_float",
+        "status"
+      ]
+    },
+    "/api/v1/cashier/sessions/current": {
+      "kind": "object",
+      "properties": [
+        "session",
+        "summary"
+      ]
+    },
+    "/api/v1/cashier/sessions/{session_id}/movements": {
+      "kind": "object",
+      "properties": [
+        "items"
+      ]
+    },
+    "/api/v1/cashier/sessions/{session_id}/report": {
+      "kind": "object",
+      "properties": [
+        "audit_seal",
+        "post_close",
+        "session",
+        "summary"
+      ]
+    },
+    "/api/v1/catalog/completeness/branch/{branch_id}": {
+      "kind": "object",
+      "properties": [
+        "axes",
+        "branch_id",
+        "fully_complete_pct",
+        "items_fully_complete",
+        "items_total",
+        "overall_pct",
+        "worst_items"
+      ]
+    },
+    "/api/v1/catalog/completeness/items": {
+      "kind": "list",
+      "properties": [
+        "barcode_complete",
+        "barcode_verified",
+        "identity_complete",
+        "identity_verified",
+        "medication_id",
+        "packaging_complete",
+        "packaging_verified",
+        "price_complete",
+        "price_verified",
+        "sellable_levels",
+        "trade_name"
+      ]
+    },
+    "/api/v1/catalog/completeness/items/{medication_id}": {
+      "kind": "object",
+      "properties": [
+        "barcode_complete",
+        "barcode_verified",
+        "identity_complete",
+        "identity_verified",
+        "medication_id",
+        "packaging_complete",
+        "packaging_verified",
+        "price_complete",
+        "price_verified",
+        "sellable_levels",
+        "trade_name"
+      ]
+    },
+    "/api/v1/catalog/coverage": {
+      "kind": "object",
+      "properties": [
+        "axes",
+        "gaps",
+        "not_saleable",
+        "products",
+        "recorded",
+        "saleable",
+        "saleable_pct",
+        "unrecorded"
+      ]
+    },
+    "/api/v1/catalog/coverage/items": {
+      "kind": "object",
+      "properties": [
+        "items",
+        "total"
+      ]
+    },
+    "/api/v1/catalog/coverage/items/{medication_id}": {
+      "kind": "object",
+      "properties": [
+        "barcode_present",
+        "identity_present",
+        "ingredient_present",
+        "medication_id",
+        "missing",
+        "missing_axes",
+        "packaging_present",
+        "price_present",
+        "provenance",
+        "saleable",
+        "sellable_levels",
+        "trade_name",
+        "trade_name_ar",
+        "values"
+      ]
+    },
+    "/api/v1/catalog/ddi-ingredients": {
+      "kind": "list",
+      "properties": [
+        "ingredient_id",
+        "name"
+      ]
+    },
+    "/api/v1/catalog/medications/{medication_id}/alternatives": {
+      "kind": "object",
+      "properties": [
+        "basis",
+        "counts",
+        "items",
+        "note",
+        "source"
+      ]
+    },
+    "/api/v1/catalog/medications/{medication_id}/identity": {
+      "kind": "object",
+      "properties": [
+        "identity",
+        "ingredients",
+        "packs"
+      ]
+    },
+    "/api/v1/catalog/packaging/{packaging_id}/prices": {
+      "kind": "list",
+      "properties": [
+        "approved_by",
+        "approved_kind",
+        "batch_id",
+        "branch_id",
+        "effective_date",
+        "id",
+        "last_verified_at",
+        "note",
+        "previous_selling_price",
+        "price_source",
+        "public_price",
+        "purchase_price",
+        "selling_price",
+        "superseded_at",
+        "version_no"
+      ]
+    },
+    "/api/v1/catalog/parse-gs1": {
+      "kind": "object",
+      "properties": [
+        "batch_number",
+        "expiry_date",
+        "gtin",
+        "medication",
+        "serial_number"
+      ]
+    },
+    "/api/v1/catalog/pipeline/batches": {
+      "kind": "list",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "batch_code",
+        "deduped_at",
+        "fact_count",
+        "id",
+        "issue_count",
+        "normalized_at",
+        "released_at",
+        "released_by",
+        "reviewed_at",
+        "rollback_reason",
+        "rolled_back_at",
+        "row_count",
+        "source_checksum",
+        "source_kind",
+        "source_ref",
+        "staged_at",
+        "status",
+        "submitted_by",
+        "validated_at"
+      ]
+    },
+    "/api/v1/catalog/pipeline/batches/{batch_id}": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "batch_code",
+        "deduped_at",
+        "fact_count",
+        "facts",
+        "id",
+        "issue_count",
+        "normalized_at",
+        "released_at",
+        "released_by",
+        "reviewed_at",
+        "rollback_reason",
+        "rolled_back_at",
+        "row_count",
+        "source_checksum",
+        "source_kind",
+        "source_ref",
+        "staged_at",
+        "status",
+        "submitted_by",
+        "validated_at"
+      ]
+    },
+    "/api/v1/catalog/pipeline/batches/{batch_id}/ledger": {
+      "kind": "list",
+      "properties": [
+        "captured_at",
+        "decision",
+        "fact_status",
+        "field",
+        "internal_code",
+        "match_level",
+        "row_status",
+        "source_column",
+        "source_kind",
+        "source_ref",
+        "source_row",
+        "source_url",
+        "trade_name_ar",
+        "trade_name_en",
+        "value",
+        "value_state"
+      ]
+    },
+    "/api/v1/catalog/quarantine": {
+      "kind": "object",
+      "properties": [
+        "counts",
+        "items",
+        "total"
+      ]
+    },
+    "/api/v1/catalog/quarantine/{quarantine_id}": {
+      "kind": "object",
+      "properties": [
+        "accepted_product",
+        "batch_code",
+        "batch_id",
+        "correctable_fields",
+        "corrected_payload",
+        "created_at",
+        "decided_at",
+        "decided_by",
+        "decided_by_name",
+        "decided_by_username",
+        "decision",
+        "decision_note",
+        "duplicate_of_medication_id",
+        "existing_medication_id",
+        "existing_product",
+        "gtin",
+        "holds_without_correction",
+        "id",
+        "internal_code",
+        "manufacturer",
+        "medication_id",
+        "payload",
+        "price_egp",
+        "reason_code",
+        "reason_detail",
+        "scientific_name",
+        "source_ref",
+        "source_row",
+        "status",
+        "trade_name_ar",
+        "trade_name_en",
+        "was_corrected"
+      ]
+    },
+    "/api/v1/catalog/units": {
+      "kind": "list",
+      "properties": [
+        "id",
+        "name_ar",
+        "name_en"
+      ]
+    },
+    "/api/v1/catalog/workbook-imports": {
+      "kind": "list",
+      "properties": [
+        "batch_code",
+        "counts",
+        "created_at",
+        "error_code",
+        "file_name",
+        "finished_at",
+        "id",
+        "interrupted",
+        "recoverable",
+        "retryable",
+        "stage",
+        "started_at",
+        "status"
+      ]
+    },
+    "/api/v1/catalog/workbook-imports/{job_id}": {
+      "kind": "object",
+      "properties": [
+        "batch_code",
+        "counts",
+        "created_at",
+        "error_code",
+        "file_name",
+        "finished_at",
+        "id",
+        "interrupted",
+        "recoverable",
+        "retryable",
+        "stage",
+        "started_at",
+        "status"
+      ]
+    },
+    "/api/v1/catalog/workbook-imports/{job_id}/reconciliation": {
+      "kind": "object",
+      "properties": [
+        "acknowledged_unanswered",
+        "job_id",
+        "lines",
+        "opening_figures_missing",
+        "signed_off_at",
+        "signed_off_by",
+        "snapshot_revision",
+        "totals",
+        "unanswered"
+      ]
+    },
+    "/api/v1/compliance/ereceipts": {
+      "kind": "list",
+      "properties": [
+        "created_at",
+        "document_type",
+        "eta_uuid",
+        "id",
+        "invalid_reasons",
+        "invoice_id",
+        "invoice_number",
+        "last_error",
+        "next_attempt_at",
+        "original_eta_uuid",
+        "payload_version",
+        "qr_data",
+        "return_id",
+        "status",
+        "submission_attempts",
+        "submitted_at",
+        "validated_at"
+      ]
+    },
+    "/api/v1/compliance/ereceipts/by-invoice/{invoice_id}": {
+      "kind": "object",
+      "properties": [
+        "created_at",
+        "document_type",
+        "eta_uuid",
+        "id",
+        "invalid_reasons",
+        "invoice_id",
+        "invoice_number",
+        "last_error",
+        "next_attempt_at",
+        "original_eta_uuid",
+        "payload_version",
+        "qr_data",
+        "return_id",
+        "status",
+        "submission_attempts",
+        "submitted_at",
+        "validated_at"
+      ]
+    },
+    "/api/v1/compliance/ereceipts/missing": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "excluded",
+        "not_landed",
+        "owed_no_row",
+        "since",
+        "total",
+        "window_from",
+        "window_source"
+      ]
+    },
+    "/api/v1/compliance/services": {
+      "kind": "object",
+      "properties": [
+        "eda",
+        "eta",
+        "licence",
+        "queues"
+      ]
+    },
+    "/api/v1/compliance/tt-events": {
+      "kind": "list",
+      "properties": [
+        "created_at",
+        "event_type",
+        "gtin",
+        "id",
+        "invoice_id",
+        "last_error",
+        "report_attempts",
+        "reported_at",
+        "serial_number",
+        "status"
+      ]
+    },
+    "/api/v1/controlled-substances/log": {
+      "kind": "list",
+      "properties": [
+        "batch_id",
+        "batch_number",
+        "created_at",
+        "dispensed_by",
+        "dispensed_by_name",
+        "id",
+        "invoice_id",
+        "invoice_number",
+        "medication_id",
+        "prescription_id",
+        "quantity_dispensed",
+        "trade_name",
+        "trade_name_ar"
+      ]
+    },
+    "/api/v1/customers": {
+      "kind": "list",
+      "properties": [
+        "has_insurance_number",
+        "has_national_id",
+        "id",
+        "is_active",
+        "loyalty_points",
+        "name",
+        "phone"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/branches": {
+      "kind": "object",
+      "properties": [
+        "branch_ids"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/history": {
+      "kind": "list",
+      "properties": [
+        "created_at",
+        "currency_code",
+        "invoice_id",
+        "invoice_number",
+        "status",
+        "total"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/ledger": {
+      "kind": "object",
+      "properties": [
+        "available",
+        "available_on_posted_only",
+        "balance",
+        "credit_limit",
+        "customer_id",
+        "entries",
+        "name",
+        "total",
+        "unapproved_opening"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/loyalty": {
+      "kind": "object",
+      "properties": [
+        "balance",
+        "transactions"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/store-credit": {
+      "kind": "object",
+      "properties": [
+        "balance",
+        "customer_id",
+        "entries"
+      ]
+    },
+    "/api/v1/devices": {
+      "kind": "object",
+      "properties": [
+        "items"
+      ]
+    },
+    "/api/v1/devices/pairing/pending": {
+      "kind": "object",
+      "properties": [
+        "items"
+      ]
+    },
+    "/api/v1/finance/expense-categories": {
+      "kind": "list",
+      "properties": [
+        "id",
+        "is_active",
+        "name_ar",
+        "name_en"
+      ]
+    },
+    "/api/v1/finance/expenses": {
+      "kind": "list",
+      "properties": [
+        "amount",
+        "branch_id",
+        "category_name_ar",
+        "category_name_en",
+        "created_at",
+        "currency_code",
+        "description",
+        "expense_category_id",
+        "expense_date",
+        "id",
+        "payment_method"
+      ]
+    },
+    "/api/v1/health": {
+      "kind": "object",
+      "properties": [
+        "chain_database",
+        "database",
+        "status"
+      ]
+    },
+    "/api/v1/health/ready": {
+      "kind": "object",
+      "properties": [
+        "detail",
+        "expected_runtime_role",
+        "expected_schema",
+        "reason",
+        "runtime_role",
+        "schema",
+        "status"
+      ]
+    },
+    "/api/v1/inventory": {
+      "kind": "list",
+      "properties": [
+        "batch_code",
+        "cached_quantity",
+        "low_stock",
+        "max_stock_level",
+        "medication_id",
+        "min_stock_level",
+        "on_hand_quantity",
+        "reorder_point",
+        "sellable_quantity",
+        "selling_price",
+        "shelf_location",
+        "stock_disagrees",
+        "trade_name",
+        "trade_name_ar"
+      ]
+    },
+    "/api/v1/inventory/batch-report": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "by_status",
+        "locked_value",
+        "sellable_value",
+        "totals"
+      ]
+    },
+    "/api/v1/inventory/batches": {
+      "kind": "list",
+      "properties": [
+        "batch_number",
+        "branch_id",
+        "expiry_date",
+        "held_quantity",
+        "id",
+        "medication_id",
+        "price_check",
+        "purchase_price",
+        "quantity",
+        "received_at",
+        "status",
+        "supplier_id",
+        "trade_name",
+        "trade_name_ar"
+      ]
+    },
+    "/api/v1/inventory/branches": {
+      "kind": "list",
+      "properties": [
+        "currency_code",
+        "id",
+        "name"
+      ]
+    },
+    "/api/v1/inventory/counters/expired": {
+      "kind": "object",
+      "properties": [
+        "count"
+      ]
+    },
+    "/api/v1/inventory/counters/expiring-90": {
+      "kind": "object",
+      "properties": [
+        "count"
+      ]
+    },
+    "/api/v1/inventory/counters/low-stock": {
+      "kind": "object",
+      "properties": [
+        "count"
+      ]
+    },
+    "/api/v1/inventory/drift": {
+      "kind": "object",
+      "properties": [
+        "drift",
+        "ok"
+      ]
+    },
+    "/api/v1/inventory/expiry-alerts": {
+      "kind": "object",
+      "properties": [
+        "as_of",
+        "buckets",
+        "totals",
+        "windows"
+      ]
+    },
+    "/api/v1/inventory/opening": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "sides"
+      ]
+    },
+    "/api/v1/inventory/price-checks": {
+      "kind": "list",
+      "properties": [
+        "batch_id",
+        "batch_number",
+        "corroborated",
+        "corroboration",
+        "cost_per_sale_unit",
+        "created_at",
+        "exact_match",
+        "gap_egp",
+        "id",
+        "margin_percent",
+        "medication_id",
+        "move_ratio",
+        "pack_factor",
+        "pack_name_ar",
+        "packaging_id",
+        "public_price_observed",
+        "public_price_on_file",
+        "selling_price",
+        "supplier_name",
+        "trade_name",
+        "trade_name_ar",
+        "unit_cost",
+        "verdict",
+        "verdict_basis"
+      ]
+    },
+    "/api/v1/inventory/serials": {
+      "kind": "list",
+      "properties": [
+        "batch_id",
+        "dispensed_invoice_id",
+        "gtin",
+        "id",
+        "serial_number",
+        "status",
+        "tt_report_status"
+      ]
+    },
+    "/api/v1/inventory/suppliers": {
+      "kind": "list",
+      "properties": [
+        "id",
+        "name"
+      ]
+    },
+    "/api/v1/invoices/lookup": {
+      "kind": "object",
+      "properties": [
+        "currency_code",
+        "invoice_id",
+        "invoice_number",
+        "invoice_type",
+        "lines",
+        "paid_ratio",
+        "status"
+      ]
+    },
+    "/api/v1/invoices/{invoice_id}/returnable": {
+      "kind": "object",
+      "properties": [
+        "currency_code",
+        "invoice_id",
+        "invoice_number",
+        "invoice_type",
+        "lines",
+        "paid_ratio",
+        "status"
+      ]
+    },
+    "/api/v1/license/status": {
+      "kind": "object",
+      "properties": [
+        "days_left",
+        "device_mismatch",
+        "device_mismatch_deadline",
+        "diagnostic",
+        "grace_until",
+        "hwid",
+        "needs_activation",
+        "status",
+        "valid_until"
+      ]
+    },
+    "/api/v1/license/tamper": {
+      "kind": "object",
+      "properties": [
+        "can_accept",
+        "cause",
+        "claimed_head_seq",
+        "cleared_at",
+        "db_head_seq",
+        "failure",
+        "first_bad_seq",
+        "reason",
+        "stores",
+        "tampered",
+        "waiting_until"
+      ]
+    },
+    "/api/v1/license/tamper/history": {
+      "kind": "object",
+      "properties": [
+        "clearances",
+        "count",
+        "hwid"
+      ]
+    },
+    "/api/v1/medications": {
+      "kind": "list",
+      "properties": [
+        "controlled_substance",
+        "dosage_form",
+        "drug_class",
+        "eda_registration_no",
+        "gtin",
+        "id",
+        "is_active",
+        "is_medicine",
+        "manufacturer",
+        "on_hand",
+        "primary_barcode",
+        "provenance",
+        "requires_prescription",
+        "route",
+        "scientific_name",
+        "selling_price",
+        "storage_conditions",
+        "strength",
+        "trade_name",
+        "trade_name_ar"
+      ]
+    },
+    "/api/v1/mobile/alerts": {
+      "kind": "object",
+      "properties": [
+        "has_more",
+        "items"
+      ]
+    },
+    "/api/v1/mobile/alerts/summary": {
+      "kind": "object",
+      "properties": [
+        "by_severity",
+        "by_status"
+      ]
+    },
+    "/api/v1/mobile/dashboard": {
+      "kind": "object",
+      "properties": [
+        "cards",
+        "generated_at"
+      ]
+    },
+    "/api/v1/mobile/expiry": {
+      "kind": "object",
+      "properties": [
+        "has_more",
+        "items"
+      ]
+    },
+    "/api/v1/mobile/inventory": {
+      "kind": "object",
+      "properties": [
+        "has_more",
+        "items"
+      ]
+    },
+    "/api/v1/mobile/notifications": {
+      "kind": "object",
+      "properties": [
+        "has_more",
+        "items"
+      ]
+    },
+    "/api/v1/mobile/notifications/unread-count": {
+      "kind": "object",
+      "properties": [
+        "count"
+      ]
+    },
+    "/api/v1/mobile/overview": {
+      "kind": "object",
+      "properties": [
+        "alerts_open",
+        "expiring_soon",
+        "low_stock",
+        "shortages_open"
+      ]
+    },
+    "/api/v1/mobile/pair/status": {
+      "kind": "object",
+      "properties": [
+        "pairing_id",
+        "state"
+      ]
+    },
+    "/api/v1/mobile/shortages": {
+      "kind": "object",
+      "properties": [
+        "has_more",
+        "items"
+      ]
+    },
+    "/api/v1/mobile/shortages/{shortage_id}/substitutes": {
+      "kind": "object",
+      "properties": [
+        "items"
+      ]
+    },
+    "/api/v1/notifications": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "notifications",
+        "pagination"
+      ]
+    },
+    "/api/v1/notifications/unread-count": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "unread"
+      ]
+    },
+    "/api/v1/permissions": {
+      "kind": "list",
+      "properties": [
+        "code"
+      ]
+    },
+    "/api/v1/pos/ddi-override-reasons": {
+      "kind": "object",
+      "properties": [
+        "reasons"
+      ]
+    },
+    "/api/v1/pos/ereceipt-readiness": {
+      "kind": "object",
+      "properties": [
+        "enrolled",
+        "missing",
+        "ready"
+      ]
+    },
+    "/api/v1/pos/invoices": {
+      "kind": "list",
+      "properties": [
+        "created_at",
+        "currency_code",
+        "customer_name",
+        "id",
+        "invoice_number",
+        "status",
+        "total"
+      ]
+    },
+    "/api/v1/pos/invoices/{invoice_id}/receipt": {
+      "kind": "object",
+      "properties": [
+        "address",
+        "branch_name",
+        "change_amount",
+        "created_at",
+        "created_at_display",
+        "currency_code",
+        "currency_symbol",
+        "discount",
+        "ereceipt_state",
+        "eta_uuid",
+        "invoice_id",
+        "invoice_number",
+        "license_number",
+        "lines",
+        "paper_size",
+        "payment_method",
+        "payment_method_display",
+        "payments",
+        "pharmacy_name",
+        "phone",
+        "qr_content",
+        "return_policy",
+        "show_pharmacist_signature",
+        "show_qr_code",
+        "subtotal",
+        "tax",
+        "tax_registration_no",
+        "tendered_amount",
+        "thank_you_message",
+        "thermal_ready",
+        "total"
+      ]
+    },
+    "/api/v1/pos/parked": {
+      "kind": "list",
+      "properties": [
+        "branch_id",
+        "cancelled_at",
+        "cart",
+        "created_by",
+        "created_by_name",
+        "currency_code",
+        "current_lines",
+        "current_total",
+        "customer_id",
+        "expected_total",
+        "id",
+        "label",
+        "line_count",
+        "parked_at",
+        "resumed_at",
+        "resumed_by",
+        "resumed_by_name",
+        "resumed_invoice_id",
+        "status"
+      ]
+    },
+    "/api/v1/pos/parked/{parked_id}": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "cancelled_at",
+        "cart",
+        "created_by",
+        "created_by_name",
+        "currency_code",
+        "current_lines",
+        "current_total",
+        "customer_id",
+        "expected_total",
+        "id",
+        "label",
+        "line_count",
+        "parked_at",
+        "resumed_at",
+        "resumed_by",
+        "resumed_by_name",
+        "resumed_invoice_id",
+        "status"
+      ]
+    },
+    "/api/v1/pos/scan": {
+      "kind": "object",
+      "properties": [
+        "available_quantity",
+        "controlled_substance",
+        "counted",
+        "expiry_warning",
+        "level",
+        "levels",
+        "medication_id",
+        "packaging_id",
+        "packaging_name_ar",
+        "requires_prescription",
+        "selling_price",
+        "shelf_location",
+        "trade_name",
+        "trade_name_ar"
+      ]
+    },
+    "/api/v1/pos/search": {
+      "kind": "list",
+      "properties": [
+        "available_quantity",
+        "cached_quantity",
+        "match",
+        "medication_id",
+        "price",
+        "scientific_name",
+        "shelf_location",
+        "strength",
+        "trade_name",
+        "trade_name_ar"
+      ]
+    },
+    "/api/v1/pos/stock": {
+      "kind": "map-of-records",
+      "variants": {
+        "counted": [
+          "counted_at",
+          "quantity",
+          "state"
+        ],
+        "never_counted": [
+          "state"
+        ],
+        "unsellable": [
+          "counted_at",
+          "quantity",
+          "state",
+          "unusable"
+        ]
+      }
+    },
+    "/api/v1/pos/stock-ledger": {
+      "kind": "list",
+      "properties": [
+        "medication_id",
+        "on_hand"
+      ]
+    },
+    "/api/v1/prescriptions": {
+      "kind": "list",
+      "properties": [
+        "created_at",
+        "customer_id",
+        "customer_name",
+        "doctor_name",
+        "id",
+        "prescription_date",
+        "remaining_lines",
+        "status"
+      ]
+    },
+    "/api/v1/prescriptions/{prescription_id}": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "created_at",
+        "customer_id",
+        "doctor_license_no",
+        "doctor_name",
+        "id",
+        "items",
+        "notes",
+        "prescription_date",
+        "status"
+      ]
+    },
+    "/api/v1/printer": {
+      "kind": "object",
+      "properties": [
+        "target",
+        "test"
+      ]
+    },
+    "/api/v1/printer/discover": {
+      "kind": "object",
+      "properties": [
+        "duration_ms",
+        "notes",
+        "printers",
+        "reason",
+        "scanned",
+        "subnets",
+        "truncated"
+      ]
+    },
+    "/api/v1/printer/till-printer": {
+      "kind": "object",
+      "properties": [
+        "client_address",
+        "printer"
+      ]
+    },
+    "/api/v1/purchases/orders": {
+      "kind": "list",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "branch_id",
+        "created_at",
+        "currency_code",
+        "expected_date",
+        "id",
+        "notes",
+        "order_date",
+        "po_number",
+        "settlement",
+        "status",
+        "subtotal",
+        "supplier_id",
+        "tax_amount",
+        "total"
+      ]
+    },
+    "/api/v1/purchases/orders/{po_id}": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "branch_id",
+        "created_at",
+        "currency_code",
+        "expected_date",
+        "id",
+        "items",
+        "notes",
+        "order_date",
+        "po_number",
+        "settlement",
+        "status",
+        "subtotal",
+        "supplier_id",
+        "tax_amount",
+        "total"
+      ]
+    },
+    "/api/v1/purchases/returns": {
+      "kind": "object",
+      "properties": [
+        "count",
+        "returns"
+      ]
+    },
+    "/api/v1/purchases/returns/{return_id}": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "cancel_reason",
+        "currency_code",
+        "id",
+        "lines",
+        "posted_at",
+        "purchase_order_id",
+        "reason",
+        "return_date",
+        "status",
+        "supplier_id",
+        "total_amount"
+      ]
+    },
+    "/api/v1/purchases/suppliers": {
+      "kind": "list",
+      "properties": [
+        "address",
+        "contact_name",
+        "email",
+        "id",
+        "is_active",
+        "name",
+        "notes",
+        "payment_terms",
+        "phone",
+        "tax_registration_no"
+      ]
+    },
+    "/api/v1/purchases/suppliers/{supplier_id}": {
+      "kind": "object",
+      "properties": [
+        "address",
+        "contact_name",
+        "email",
+        "id",
+        "is_active",
+        "name",
+        "notes",
+        "payment_terms",
+        "phone",
+        "tax_registration_no"
+      ]
+    },
+    "/api/v1/purchases/suppliers/{supplier_id}/balance": {
+      "kind": "object",
+      "properties": [
+        "balance",
+        "payments_recorded",
+        "supplier_id"
+      ]
+    },
+    "/api/v1/receivables/debtors": {
+      "kind": "object",
+      "properties": [
+        "debtors",
+        "total",
+        "total_outstanding"
+      ]
+    },
+    "/api/v1/reports/customers/analytics": {
+      "kind": "object",
+      "properties": [
+        "basis",
+        "customers",
+        "date_from",
+        "date_to",
+        "pagination",
+        "summary"
+      ]
+    },
+    "/api/v1/reports/inventory/expiry-waste": {
+      "kind": "object",
+      "properties": [
+        "as_of",
+        "buckets",
+        "date_from",
+        "date_to",
+        "expired_value",
+        "locked_value",
+        "trend",
+        "waste_swept"
+      ]
+    },
+    "/api/v1/reports/inventory/movement": {
+      "kind": "object",
+      "properties": [
+        "by_type",
+        "date_from",
+        "date_to",
+        "fast_movers",
+        "slow_movers",
+        "total_movements"
+      ]
+    },
+    "/api/v1/reports/inventory/oversell": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "date_from",
+        "date_to",
+        "items",
+        "line_count",
+        "outstanding_quantity",
+        "outstanding_value",
+        "returned_quantity",
+        "shortfall_quantity",
+        "value"
+      ]
+    },
+    "/api/v1/reports/inventory/oversell/lines": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "date_from",
+        "date_to",
+        "items",
+        "limit",
+        "line_count",
+        "outstanding_quantity",
+        "outstanding_value",
+        "q",
+        "returned_quantity",
+        "shortfall_quantity",
+        "skip",
+        "value"
+      ]
+    },
+    "/api/v1/reports/inventory/stock-level": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "items",
+        "pagination",
+        "summary"
+      ]
+    },
+    "/api/v1/reports/inventory/valuation": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "items",
+        "pagination",
+        "totals"
+      ]
+    },
+    "/api/v1/reports/profit-loss": {
+      "kind": "object",
+      "properties": [
+        "basis",
+        "by_category",
+        "by_expense_category",
+        "date_from",
+        "date_to",
+        "granularity",
+        "summary",
+        "top_items",
+        "trend"
+      ]
+    },
+    "/api/v1/reports/sales": {
+      "kind": "object",
+      "properties": [
+        "basis",
+        "by_payment_method",
+        "by_refund_method",
+        "date_from",
+        "date_to",
+        "granularity",
+        "summary",
+        "top_items",
+        "trend"
+      ]
+    },
+    "/api/v1/reports/suppliers/performance": {
+      "kind": "object",
+      "properties": [
+        "date_from",
+        "date_to",
+        "summary",
+        "suppliers"
+      ]
+    },
+    "/api/v1/returns": {
+      "kind": "list",
+      "properties": [
+        "cash_session_id",
+        "created_at",
+        "created_by",
+        "currency_code",
+        "customer_id",
+        "customer_name",
+        "eta_uuid",
+        "id",
+        "original_eta_uuid",
+        "original_invoice_id",
+        "original_invoice_number",
+        "reason",
+        "refund_method",
+        "return_number",
+        "subtotal",
+        "tax_amount",
+        "total"
+      ]
+    },
+    "/api/v1/returns/{return_id}": {
+      "kind": "object",
+      "properties": [
+        "cash_session_id",
+        "created_at",
+        "created_by",
+        "currency_code",
+        "customer_id",
+        "customer_name",
+        "eta_uuid",
+        "id",
+        "items",
+        "original_eta_uuid",
+        "original_invoice_id",
+        "original_invoice_number",
+        "reason",
+        "refund_method",
+        "return_number",
+        "subtotal",
+        "tax_amount",
+        "total"
+      ]
+    },
+    "/api/v1/roles": {
+      "kind": "list",
+      "properties": [
+        "code",
+        "holders",
+        "id",
+        "is_system",
+        "name_ar",
+        "permissions",
+        "user_count"
+      ]
+    },
+    "/api/v1/sales/counters/pending": {
+      "kind": "object",
+      "properties": [
+        "count"
+      ]
+    },
+    "/api/v1/setup/readiness": {
+      "kind": "object",
+      "properties": [
+        "checks",
+        "next_action",
+        "open_blocking",
+        "overall",
+        "ready",
+        "schema_version",
+        "setup_complete",
+        "warnings"
+      ]
+    },
+    "/api/v1/shortages": {
+      "kind": "object",
+      "properties": [
+        "items",
+        "total"
+      ]
+    },
+    "/api/v1/shortages/{shortage_id}/substitutes": {
+      "kind": "object",
+      "properties": [
+        "items",
+        "warning_key"
+      ]
+    },
+    "/api/v1/stocktake/sessions": {
+      "kind": "object",
+      "properties": [
+        "items",
+        "total"
+      ]
+    },
+    "/api/v1/stocktake/sessions/{session_id}": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "blind",
+        "branch_id",
+        "id",
+        "lines_counted",
+        "lines_expected",
+        "lines_needing_recount",
+        "notes",
+        "scope",
+        "session_type",
+        "started_at",
+        "started_by",
+        "status"
+      ]
+    },
+    "/api/v1/stocktake/sessions/{session_id}/lines": {
+      "kind": "object",
+      "properties": [
+        "items",
+        "total"
+      ]
+    },
+    "/api/v1/system/audit-integrity": {
+      "kind": "object",
+      "properties": [
+        "anchor_log",
+        "anchors",
+        "chain",
+        "gap",
+        "intact"
+      ]
+    },
+    "/api/v1/system/backup-health": {
+      "kind": "object",
+      "properties": [
+        "issues",
+        "last_job",
+        "max_age_hours",
+        "min_free_bytes",
+        "policy",
+        "primary",
+        "secondary",
+        "state"
+      ]
+    },
+    "/api/v1/system/health-details": {
+      "kind": "object",
+      "properties": [
+        "app_version",
+        "generated_at",
+        "overall",
+        "sections"
+      ]
+    },
+    "/api/v1/system/operational-health": {
+      "kind": "object",
+      "properties": [
+        "app",
+        "backup",
+        "database",
+        "disk",
+        "external_operations",
+        "generated_at",
+        "overall",
+        "printer",
+        "recent_errors",
+        "services",
+        "verdicts"
+      ]
+    },
+    "/api/v1/system/setup-status": {
+      "kind": "object",
+      "properties": [
+        "backup_key_exported",
+        "branches",
+        "device_timezone",
+        "last_completed_step",
+        "market_timezone",
+        "setup_complete",
+        "timezone_mismatch",
+        "users"
+      ]
+    },
+    "/api/v1/till-printers": {
+      "kind": "object",
+      "properties": [
+        "client_address",
+        "device_default",
+        "items"
+      ]
+    },
+    "/api/v1/tills": {
+      "kind": "object",
+      "properties": [
+        "client_address",
+        "items"
+      ]
+    },
+    "/api/v1/tills/current": {
+      "kind": "object",
+      "properties": [
+        "client_address",
+        "till"
+      ]
+    },
+    "/api/v1/tills/lan-access": {
+      "kind": "object",
+      "properties": [
+        "enabled",
+        "updated_at"
+      ]
+    },
+    "/api/v1/tills/status": {
+      "kind": "object",
+      "properties": [
+        "change_blocked",
+        "config",
+        "counts",
+        "device_default",
+        "divergence",
+        "gateway",
+        "helper",
+        "last_apply",
+        "process",
+        "registry",
+        "secret",
+        "state",
+        "tills"
+      ]
+    },
+    "/api/v1/users": {
+      "kind": "list",
+      "properties": [
+        "created_at",
+        "full_name",
+        "id",
+        "is_active",
+        "permissions",
+        "phone",
+        "role",
+        "username"
+      ]
+    },
+    "/api/v1/users/{user_id}/branches": {
+      "kind": "object",
+      "properties": [
+        "branch_ids"
+      ]
+    },
+    "/api/v1/finance/expense-categories/{category_id}": {
+      "kind": "object",
+      "properties": [
+        "id",
+        "is_active",
+        "name_ar",
+        "name_en"
+      ]
+    },
+    "/api/v1/inventory/batches/{batch_id}": {
+      "kind": "object",
+      "properties": [
+        "batch_number",
+        "branch_id",
+        "expiry_date",
+        "held_quantity",
+        "id",
+        "medication_id",
+        "purchase_price",
+        "quantity",
+        "received_at",
+        "status",
+        "supplier_id"
+      ]
+    },
+    "/api/v1/inventory/settings": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "cached_quantity",
+        "max_stock_level",
+        "medication_id",
+        "min_stock_level",
+        "reorder_point",
+        "shelf_location"
+      ]
+    },
+    "/api/v1/shortages/{shortage_id}": {
+      "kind": "object",
+      "properties": [
+        "ask_count",
+        "branch_id",
+        "created_at",
+        "created_by_name",
+        "customer_name",
+        "customer_phone",
+        "id",
+        "kind",
+        "last_asked_at",
+        "last_checked_at",
+        "medication_id",
+        "medication_name",
+        "name_text",
+        "notes",
+        "ordered_at",
+        "purchase_order_id",
+        "qty_needed",
+        "received_at",
+        "source",
+        "status",
+        "supplier_id",
+        "suppress_auto_resync"
+      ]
+    },
+    "/api/v1/tax-profiles/{profile_id}": {
+      "kind": "object",
+      "properties": [
+        "einvoice_system",
+        "id",
+        "medicine_vat_rate",
+        "name",
+        "vat_rate"
+      ]
+    },
+    "/api/v1/tills/{till_id}": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "client_address",
+        "code",
+        "created_at",
+        "id",
+        "is_active",
+        "label"
+      ]
+    },
+    "/api/v1/alerts/{alert_id}/acknowledge": {
+      "kind": "object",
+      "properties": [
+        "id",
+        "status"
+      ]
+    },
+    "/api/v1/alerts/{alert_id}/resolve": {
+      "kind": "object",
+      "properties": [
+        "id",
+        "status"
+      ]
+    },
+    "/api/v1/audit/log/export": {
+      "kind": "object",
+      "properties": [
+        "chain_seq",
+        "entry_id",
+        "recorded"
+      ]
+    },
+    "/api/v1/auth/logout": {
+      "kind": "object",
+      "properties": [
+        "logged_out"
+      ]
+    },
+    "/api/v1/auth/mobile/login": {
+      "kind": "object",
+      "properties": [
+        "access_token",
+        "dsid",
+        "refresh_token",
+        "token_type"
+      ]
+    },
+    "/api/v1/auth/mobile/logout": {
+      "kind": "object",
+      "properties": [
+        "logged_out"
+      ]
+    },
+    "/api/v1/auth/mobile/nonce": {
+      "kind": "object",
+      "properties": [
+        "nonce",
+        "purpose"
+      ]
+    },
+    "/api/v1/auth/mobile/refresh": {
+      "kind": "object",
+      "properties": [
+        "access_token",
+        "refresh_token",
+        "token_type"
+      ]
+    },
+    "/api/v1/auth/password/change": {
+      "kind": "object",
+      "properties": [
+        "access_token",
+        "changed",
+        "csrf_token",
+        "refresh_token",
+        "sessions_revoked"
+      ]
+    },
+    "/api/v1/auth/re-verify": {
+      "kind": "object",
+      "properties": [
+        "expires_at",
+        "review_id",
+        "token"
+      ]
+    },
+    "/api/v1/auth/refresh": {
+      "kind": "object",
+      "properties": [
+        "access_token",
+        "csrf_token",
+        "license_confinement",
+        "refresh_token",
+        "user"
+      ]
+    },
+    "/api/v1/auth/totp/confirm": {
+      "kind": "object",
+      "properties": [
+        "recovery_codes"
+      ]
+    },
+    "/api/v1/auth/totp/disable": {
+      "kind": "object",
+      "properties": [
+        "disabled"
+      ]
+    },
+    "/api/v1/auth/totp/enrol": {
+      "kind": "object",
+      "properties": [
+        "otpauth_uri",
+        "secret"
+      ]
+    },
+    "/api/v1/auth/totp/verify": {
+      "kind": "object",
+      "properties": [
+        "access_token",
+        "csrf_token",
+        "license_confinement",
+        "refresh_token",
+        "second_factor",
+        "user"
+      ]
+    },
+    "/api/v1/cashier/sessions/open": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "cashier_id",
+        "closed_at",
+        "closing_notes",
+        "counted_cash",
+        "discrepancy",
+        "expected_cash",
+        "id",
+        "opened_at",
+        "opening_float",
+        "status",
+        "till_id"
+      ]
+    },
+    "/api/v1/cashier/sessions/{session_id}/close": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "cashier_id",
+        "closed_at",
+        "closing_notes",
+        "counted_cash",
+        "discrepancy",
+        "expected_cash",
+        "id",
+        "opened_at",
+        "opening_float",
+        "status",
+        "till_id"
+      ]
+    },
+    "/api/v1/catalog/pipeline/batches/{batch_id}/approve": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "batch_code",
+        "deduped_at",
+        "fact_count",
+        "facts",
+        "id",
+        "issue_count",
+        "normalized_at",
+        "released_at",
+        "released_by",
+        "reviewed_at",
+        "rollback_reason",
+        "rolled_back_at",
+        "row_count",
+        "self_approved",
+        "source_checksum",
+        "source_kind",
+        "source_ref",
+        "staged_at",
+        "status",
+        "submitted_by",
+        "validated_at"
+      ]
+    },
+    "/api/v1/catalog/pipeline/batches/{batch_id}/dedupe": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "batch_code",
+        "deduped_at",
+        "duplicates",
+        "fact_count",
+        "id",
+        "issue_count",
+        "normalized_at",
+        "pack_unit_conflicts",
+        "released_at",
+        "released_by",
+        "resolved_targets",
+        "reviewed_at",
+        "rollback_reason",
+        "rolled_back_at",
+        "row_count",
+        "scientific_conflicts",
+        "source_checksum",
+        "source_kind",
+        "source_ref",
+        "spelling_flags",
+        "staged_at",
+        "status",
+        "submitted_by",
+        "validated_at"
+      ]
+    },
+    "/api/v1/catalog/pipeline/batches/{batch_id}/normalize": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "batch_code",
+        "deduped_at",
+        "fact_count",
+        "facts",
+        "id",
+        "issue_count",
+        "issues",
+        "normalized_at",
+        "rejected_rows",
+        "released_at",
+        "released_by",
+        "reviewed_at",
+        "rollback_reason",
+        "rolled_back_at",
+        "row_count",
+        "rows",
+        "source_checksum",
+        "source_kind",
+        "source_ref",
+        "staged_at",
+        "status",
+        "submitted_by",
+        "validated_at"
+      ]
+    },
+    "/api/v1/catalog/pipeline/batches/{batch_id}/release": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "barcodes",
+        "batch_code",
+        "deduped_at",
+        "fact_count",
+        "facts",
+        "id",
+        "issue_count",
+        "medications_created",
+        "medications_updated",
+        "normalized_at",
+        "packs",
+        "prices",
+        "released_at",
+        "released_by",
+        "reviewed_at",
+        "rollback_reason",
+        "rolled_back_at",
+        "row_count",
+        "source_checksum",
+        "source_kind",
+        "source_ref",
+        "staged_at",
+        "status",
+        "submitted_by",
+        "validated_at"
+      ]
+    },
+    "/api/v1/catalog/pipeline/batches/{batch_id}/review": {
+      "kind": "object",
+      "properties": [
+        "accepted",
+        "approved_at",
+        "approved_by",
+        "batch_code",
+        "deduped_at",
+        "fact_count",
+        "id",
+        "issue_count",
+        "normalized_at",
+        "rejected",
+        "released_at",
+        "released_by",
+        "reviewed_at",
+        "rollback_reason",
+        "rolled_back_at",
+        "row_count",
+        "source_checksum",
+        "source_kind",
+        "source_ref",
+        "staged_at",
+        "status",
+        "submitted_by",
+        "validated_at"
+      ]
+    },
+    "/api/v1/catalog/pipeline/batches/{batch_id}/rollback": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "barcodes_soft_deleted",
+        "batch_code",
+        "deduped_at",
+        "fact_count",
+        "facts",
+        "fields_restored",
+        "id",
+        "issue_count",
+        "normalized_at",
+        "prices_restored",
+        "products_soft_deleted",
+        "released_at",
+        "released_by",
+        "reviewed_at",
+        "rollback_reason",
+        "rolled_back_at",
+        "row_count",
+        "source_checksum",
+        "source_kind",
+        "source_ref",
+        "staged_at",
+        "status",
+        "submitted_by",
+        "validated_at"
+      ]
+    },
+    "/api/v1/catalog/pipeline/batches/{batch_id}/validate": {
+      "kind": "object",
+      "properties": [
+        "absent",
+        "approved_at",
+        "approved_by",
+        "batch_code",
+        "deduped_at",
+        "fact_count",
+        "id",
+        "invalid",
+        "issue_count",
+        "normalized_at",
+        "ready",
+        "released_at",
+        "released_by",
+        "reviewed_at",
+        "rollback_reason",
+        "rolled_back_at",
+        "row_count",
+        "source_checksum",
+        "source_kind",
+        "source_ref",
+        "staged_at",
+        "status",
+        "submitted_by",
+        "validated_at",
+        "warnings"
+      ]
+    },
+    "/api/v1/catalog/quarantine/{quarantine_id}/decision": {
+      "kind": "object",
+      "properties": [
+        "batch_code",
+        "corrected_fields",
+        "decision",
+        "existing_product",
+        "facts_released",
+        "id",
+        "medication_id",
+        "product_changed",
+        "status"
+      ]
+    },
+    "/api/v1/catalog/workbook-imports/{job_id}/recover": {
+      "kind": "object",
+      "properties": [
+        "batch_code",
+        "counts",
+        "created_at",
+        "error_code",
+        "file_name",
+        "finished_at",
+        "id",
+        "interrupted",
+        "recoverable",
+        "retryable",
+        "stage",
+        "started",
+        "started_at",
+        "status"
+      ]
+    },
+    "/api/v1/catalog/workbook-imports/{job_id}/retry": {
+      "kind": "object",
+      "properties": [
+        "batch_code",
+        "counts",
+        "created_at",
+        "error_code",
+        "file_name",
+        "finished_at",
+        "id",
+        "interrupted",
+        "recoverable",
+        "retryable",
+        "stage",
+        "started",
+        "started_at",
+        "status"
+      ]
+    },
+    "/api/v1/compliance/ereceipts/drain": {
+      "kind": "object",
+      "properties": [
+        "accepted",
+        "failed",
+        "processed",
+        "skipped_fail_closed"
+      ]
+    },
+    "/api/v1/compliance/ereceipts/{row_id}/reissue": {
+      "kind": "object",
+      "properties": [
+        "created_at",
+        "document_type",
+        "eta_uuid",
+        "id",
+        "invalid_reasons",
+        "invoice_id",
+        "invoice_number",
+        "last_error",
+        "next_attempt_at",
+        "old_row_kept",
+        "original_eta_uuid",
+        "payload_version",
+        "qr_data",
+        "replaces_uuid",
+        "return_id",
+        "status",
+        "submission_attempts",
+        "submitted_at",
+        "validated_at"
+      ]
+    },
+    "/api/v1/compliance/tt-events/drain": {
+      "kind": "object",
+      "properties": [
+        "failed",
+        "processed",
+        "reported",
+        "skipped_fail_closed"
+      ]
+    },
+    "/api/v1/compliance/tt-events/import": {
+      "kind": "object",
+      "properties": [
+        "imported"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/collections": {
+      "kind": "object",
+      "properties": [
+        "amount",
+        "balance",
+        "cash_session_id",
+        "customer_id",
+        "entry_id",
+        "method"
+      ]
+    },
+    "/api/v1/devices/pairing/start": {
+      "kind": "object",
+      "properties": [
+        "expires_at",
+        "pair_code",
+        "qr",
+        "qr_ready"
+      ]
+    },
+    "/api/v1/devices/pairing/{pairing_id}/approve": {
+      "kind": "object",
+      "properties": [
+        "pairing_id",
+        "state"
+      ]
+    },
+    "/api/v1/devices/pairing/{pairing_id}/reject": {
+      "kind": "object",
+      "properties": [
+        "pairing_id",
+        "state"
+      ]
+    },
+    "/api/v1/devices/revoke-all": {
+      "kind": "object",
+      "properties": [
+        "revoked"
+      ]
+    },
+    "/api/v1/devices/{device_id}/reapprove/start": {
+      "kind": "object",
+      "properties": [
+        "code",
+        "device_id",
+        "expires_at"
+      ]
+    },
+    "/api/v1/devices/{device_id}/revoke": {
+      "kind": "object",
+      "properties": [
+        "revoked"
+      ]
+    },
+    "/api/v1/exchanges": {
+      "kind": "object",
+      "properties": [
+        "cash_session_id",
+        "currency_code",
+        "customer_id",
+        "difference",
+        "exchange_credit",
+        "exchange_id",
+        "new_invoice_id",
+        "new_invoice_number",
+        "new_total",
+        "original_invoice_id",
+        "original_invoice_number",
+        "return_id",
+        "return_number",
+        "return_total",
+        "settlement_method"
+      ]
+    },
+    "/api/v1/inventory/batches/{batch_id}/adjust": {
+      "kind": "object",
+      "properties": [
+        "batch_number",
+        "branch_id",
+        "expiry_date",
+        "held_quantity",
+        "id",
+        "medication_id",
+        "purchase_price",
+        "quantity",
+        "received_at",
+        "status",
+        "supplier_id"
+      ]
+    },
+    "/api/v1/inventory/batches/{batch_id}/release-hold": {
+      "kind": "object",
+      "properties": [
+        "batch_number",
+        "branch_id",
+        "expiry_date",
+        "held_quantity",
+        "id",
+        "medication_id",
+        "purchase_price",
+        "quantity",
+        "received_at",
+        "status",
+        "supplier_id"
+      ]
+    },
+    "/api/v1/inventory/batches/{batch_id}/status": {
+      "kind": "object",
+      "properties": [
+        "batch_number",
+        "branch_id",
+        "expiry_date",
+        "held_quantity",
+        "id",
+        "medication_id",
+        "purchase_price",
+        "quantity",
+        "received_at",
+        "status",
+        "supplier_id"
+      ]
+    },
+    "/api/v1/inventory/batches/{batch_id}/write-off-damaged": {
+      "kind": "object",
+      "properties": [
+        "batch_id",
+        "damaged_quantity",
+        "held_quantity",
+        "quantity",
+        "sellable"
+      ]
+    },
+    "/api/v1/inventory/batches/{batch_id}/write-off-expired": {
+      "kind": "object",
+      "properties": [
+        "batch_id",
+        "held_quantity",
+        "quantity",
+        "sellable"
+      ]
+    },
+    "/api/v1/inventory/expiry-sweep": {
+      "kind": "object",
+      "properties": [
+        "swept"
+      ]
+    },
+    "/api/v1/inventory/opening/draft": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "currency_code",
+        "id",
+        "locked",
+        "note",
+        "posted_rows",
+        "posted_total",
+        "reversal_reason",
+        "reversed_at",
+        "self_approved",
+        "side",
+        "state",
+        "switch_date",
+        "total_amount",
+        "version"
+      ]
+    },
+    "/api/v1/inventory/opening/{balance_id}/approve": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "currency_code",
+        "id",
+        "locked",
+        "note",
+        "posted_rows",
+        "posted_total",
+        "reversal_reason",
+        "reversed_at",
+        "self_approved",
+        "side",
+        "state",
+        "switch_date",
+        "total_amount",
+        "version"
+      ]
+    },
+    "/api/v1/inventory/opening/{balance_id}/reverse": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "currency_code",
+        "id",
+        "locked",
+        "note",
+        "posted_rows",
+        "posted_total",
+        "reversal_reason",
+        "reversed_at",
+        "self_approved",
+        "side",
+        "state",
+        "switch_date",
+        "total_amount",
+        "version"
+      ]
+    },
+    "/api/v1/inventory/rebuild": {
+      "kind": "object",
+      "properties": [
+        "rows"
+      ]
+    },
+    "/api/v1/inventory/receive": {
+      "kind": "object",
+      "properties": [
+        "batch_number",
+        "branch_id",
+        "expiry_date",
+        "held_quantity",
+        "id",
+        "medication_id",
+        "price_check",
+        "purchase_price",
+        "quantity",
+        "received_at",
+        "status",
+        "supplier_id"
+      ]
+    },
+    "/api/v1/inventory/shelf-import": {
+      "kind": "object",
+      "properties": [
+        "applied",
+        "branch_id",
+        "dry_run",
+        "rejected",
+        "rows",
+        "total",
+        "valid",
+        "valid_count"
+      ]
+    },
+    "/api/v1/license/activate": {
+      "kind": "object",
+      "properties": [
+        "days_left",
+        "device_mismatch",
+        "device_mismatch_deadline",
+        "diagnostic",
+        "grace_until",
+        "hwid",
+        "needs_activation",
+        "status",
+        "valid_until"
+      ]
+    },
+    "/api/v1/license/revocation": {
+      "kind": "object",
+      "properties": [
+        "days_left",
+        "device_mismatch",
+        "device_mismatch_deadline",
+        "diagnostic",
+        "grace_until",
+        "hwid",
+        "needs_activation",
+        "status",
+        "valid_until"
+      ]
+    },
+    "/api/v1/license/tamper/accept-damaged-history": {
+      "kind": "object",
+      "properties": [
+        "accepted",
+        "accepted_seq_from",
+        "accepted_seq_to",
+        "failure",
+        "first_bad_seq",
+        "verified_from_seq"
+      ]
+    },
+    "/api/v1/license/tamper/accept-restored-history": {
+      "kind": "object",
+      "properties": [
+        "accepted",
+        "claimed_head_seq",
+        "database_head_seq",
+        "entries_not_in_database",
+        "stores"
+      ]
+    },
+    "/api/v1/license/tamper/clear": {
+      "kind": "object",
+      "properties": [
+        "cleared",
+        "cleared_at",
+        "cleared_by",
+        "reason",
+        "status"
+      ]
+    },
+    "/api/v1/medications/{medication_id}/barcodes": {
+      "kind": "object",
+      "properties": [
+        "barcode",
+        "barcode_type",
+        "id",
+        "is_primary",
+        "packaging_id"
+      ]
+    },
+    "/api/v1/mobile/barcode/lookup": {
+      "kind": "object",
+      "properties": [
+        "controlled_substance",
+        "expired_line",
+        "expiring_batches_count",
+        "identity",
+        "is_low_stock",
+        "names",
+        "nearest_expiry",
+        "packaging",
+        "requires_prescription",
+        "sellable_stock",
+        "selling_price",
+        "shelf_location"
+      ]
+    },
+    "/api/v1/mobile/device/reapprove": {
+      "kind": "object",
+      "properties": [
+        "device_id",
+        "state"
+      ]
+    },
+    "/api/v1/mobile/pair/complete": {
+      "kind": "object",
+      "properties": [
+        "pairing_id",
+        "state"
+      ]
+    },
+    "/api/v1/notifications/read-all": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "marked"
+      ]
+    },
+    "/api/v1/notifications/{notification_id}/read": {
+      "kind": "object",
+      "properties": [
+        "already_read",
+        "id"
+      ]
+    },
+    "/api/v1/pos/ddi-ack": {
+      "kind": "object",
+      "properties": [
+        "expires_at",
+        "review_id",
+        "token"
+      ]
+    },
+    "/api/v1/pos/ddi-check": {
+      "kind": "object",
+      "properties": [
+        "alerts",
+        "all_ingredients_identified",
+        "attestation",
+        "check_completed",
+        "check_hash",
+        "content_sha256",
+        "dataset_attested",
+        "dataset_id",
+        "dataset_note",
+        "dataset_scope",
+        "dataset_state",
+        "dataset_version",
+        "has_interactions",
+        "has_warnings",
+        "identified_no_pairs_in_dataset",
+        "identity_basis",
+        "ingredient_ids",
+        "mapped_medication_ids",
+        "medication_ids",
+        "message_ar",
+        "review_basis",
+        "review_required",
+        "review_verified",
+        "source_warnings",
+        "status",
+        "test_resolved_medication_ids",
+        "test_warnings",
+        "unidentified"
+      ]
+    },
+    "/api/v1/pos/discount-approval": {
+      "kind": "object",
+      "properties": [
+        "approved_by_name",
+        "discount_percent",
+        "expires_at",
+        "token"
+      ]
+    },
+    "/api/v1/pos/invoices/{invoice_id}/print": {
+      "kind": "object",
+      "properties": [
+        "bytes",
+        "drawer",
+        "missing_glyphs",
+        "printed"
+      ]
+    },
+    "/api/v1/pos/parked/{parked_id}/cancel": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "cancelled_at",
+        "cart",
+        "created_by",
+        "created_by_name",
+        "currency_code",
+        "current_lines",
+        "current_total",
+        "customer_id",
+        "expected_total",
+        "id",
+        "label",
+        "line_count",
+        "parked_at",
+        "resumed_at",
+        "resumed_by",
+        "resumed_by_name",
+        "resumed_invoice_id",
+        "status"
+      ]
+    },
+    "/api/v1/pos/parked/{parked_id}/requeue": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "cancelled_at",
+        "cart",
+        "created_by",
+        "created_by_name",
+        "currency_code",
+        "current_lines",
+        "current_total",
+        "customer_id",
+        "expected_total",
+        "id",
+        "label",
+        "line_count",
+        "parked_at",
+        "resumed_at",
+        "resumed_by",
+        "resumed_by_name",
+        "resumed_invoice_id",
+        "status"
+      ]
+    },
+    "/api/v1/pos/parked/{parked_id}/resume": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "cancelled_at",
+        "cart",
+        "created_by",
+        "created_by_name",
+        "currency_code",
+        "current_lines",
+        "current_total",
+        "customer_id",
+        "expected_total",
+        "id",
+        "label",
+        "line_count",
+        "parked_at",
+        "resumed_at",
+        "resumed_by",
+        "resumed_by_name",
+        "resumed_invoice_id",
+        "status"
+      ]
+    },
+    "/api/v1/pos/sale": {
+      "kind": "object",
+      "properties": [
+        "cash_session_id",
+        "cashier_id",
+        "change_amount",
+        "currency_code",
+        "customer_id",
+        "discount_amount",
+        "invoice_id",
+        "invoice_number",
+        "items",
+        "payment_method",
+        "payments",
+        "points_earned",
+        "points_redeemed",
+        "subtotal",
+        "tax_amount",
+        "tendered_amount",
+        "total"
+      ]
+    },
+    "/api/v1/printer/configure": {
+      "kind": "object",
+      "properties": [
+        "client_address",
+        "label",
+        "printer_host",
+        "printer_port"
+      ]
+    },
+    "/api/v1/printer/test": {
+      "kind": "object",
+      "properties": [
+        "arabic_mode",
+        "bytes",
+        "seconds",
+        "sent",
+        "test",
+        "unsupported_chars"
+      ]
+    },
+    "/api/v1/printer/test/confirm": {
+      "kind": "object",
+      "properties": [
+        "test"
+      ]
+    },
+    "/api/v1/purchases/orders/{po_id}/approve": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "branch_id",
+        "created_at",
+        "currency_code",
+        "expected_date",
+        "id",
+        "items",
+        "notes",
+        "order_date",
+        "po_number",
+        "settlement",
+        "status",
+        "subtotal",
+        "supplier_id",
+        "tax_amount",
+        "total"
+      ]
+    },
+    "/api/v1/purchases/orders/{po_id}/cancel": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "branch_id",
+        "created_at",
+        "currency_code",
+        "expected_date",
+        "id",
+        "items",
+        "notes",
+        "order_date",
+        "po_number",
+        "settlement",
+        "status",
+        "subtotal",
+        "supplier_id",
+        "tax_amount",
+        "total"
+      ]
+    },
+    "/api/v1/purchases/orders/{po_id}/receive": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "branch_id",
+        "created_at",
+        "currency_code",
+        "expected_date",
+        "id",
+        "items",
+        "notes",
+        "order_date",
+        "po_number",
+        "settlement",
+        "status",
+        "subtotal",
+        "supplier_id",
+        "tax_amount",
+        "total"
+      ]
+    },
+    "/api/v1/purchases/orders/{po_id}/submit": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "branch_id",
+        "created_at",
+        "currency_code",
+        "expected_date",
+        "id",
+        "items",
+        "notes",
+        "order_date",
+        "po_number",
+        "settlement",
+        "status",
+        "subtotal",
+        "supplier_id",
+        "tax_amount",
+        "total"
+      ]
+    },
+    "/api/v1/purchases/returns/{return_id}/cancel": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "cancel_reason",
+        "currency_code",
+        "id",
+        "lines",
+        "posted_at",
+        "purchase_order_id",
+        "reason",
+        "return_date",
+        "status",
+        "supplier_id",
+        "total_amount"
+      ]
+    },
+    "/api/v1/purchases/returns/{return_id}/post": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "cancel_reason",
+        "currency_code",
+        "id",
+        "lines",
+        "posted_at",
+        "purchase_order_id",
+        "reason",
+        "return_date",
+        "status",
+        "supplier_id",
+        "total_amount"
+      ]
+    },
+    "/api/v1/purchases/suppliers/{supplier_id}/payments": {
+      "kind": "object",
+      "properties": [
+        "balance",
+        "supplier_id"
+      ]
+    },
+    "/api/v1/setup/finish": {
+      "kind": "object",
+      "properties": [
+        "already_complete",
+        "status"
+      ]
+    },
+    "/api/v1/shortages/bulk": {
+      "kind": "object",
+      "properties": [
+        "updated"
+      ]
+    },
+    "/api/v1/shortages/create-po": {
+      "kind": "object",
+      "properties": [
+        "items",
+        "po_id",
+        "po_number"
+      ]
+    },
+    "/api/v1/shortages/sync": {
+      "kind": "object",
+      "properties": [
+        "rows_affected"
+      ]
+    },
+    "/api/v1/shortages/{shortage_id}/ask-again": {
+      "kind": "object",
+      "properties": [
+        "ask_count",
+        "branch_id",
+        "created_at",
+        "created_by_name",
+        "customer_name",
+        "customer_phone",
+        "id",
+        "kind",
+        "last_asked_at",
+        "last_checked_at",
+        "medication_id",
+        "medication_name",
+        "name_text",
+        "notes",
+        "ordered_at",
+        "purchase_order_id",
+        "qty_needed",
+        "received_at",
+        "source",
+        "status",
+        "supplier_id",
+        "suppress_auto_resync"
+      ]
+    },
+    "/api/v1/shortages/{shortage_id}/create-item": {
+      "kind": "object",
+      "properties": [
+        "created",
+        "linked_existing",
+        "medication_id",
+        "medication_name",
+        "merged_shortage_id",
+        "row"
+      ]
+    },
+    "/api/v1/stocktake/lines/{line_id}/count": {
+      "kind": "object",
+      "properties": [
+        "batch_id",
+        "batch_number",
+        "controlled_substance",
+        "counted_at",
+        "counted_by",
+        "counted_qty",
+        "diff",
+        "expiry_date",
+        "flag",
+        "id",
+        "medication_id",
+        "note",
+        "reason_code",
+        "session_id",
+        "shelf_location",
+        "system_qty_at_count",
+        "system_qty_current",
+        "trade_name",
+        "trade_name_ar"
+      ]
+    },
+    "/api/v1/stocktake/sessions/{session_id}/approve": {
+      "kind": "object",
+      "properties": [
+        "applied",
+        "approved_at",
+        "approved_by",
+        "blind",
+        "branch_id",
+        "controlled_rows",
+        "id",
+        "lines_counted",
+        "lines_expected",
+        "notes",
+        "scope",
+        "session_type",
+        "started_at",
+        "started_by",
+        "status",
+        "zero_diff_skipped"
+      ]
+    },
+    "/api/v1/stocktake/sessions/{session_id}/cancel": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "blind",
+        "branch_id",
+        "id",
+        "lines_counted",
+        "lines_expected",
+        "notes",
+        "scope",
+        "session_type",
+        "started_at",
+        "started_by",
+        "status"
+      ]
+    },
+    "/api/v1/stocktake/sessions/{session_id}/submit": {
+      "kind": "object",
+      "properties": [
+        "approved_at",
+        "approved_by",
+        "blind",
+        "branch_id",
+        "id",
+        "lines_counted",
+        "lines_expected",
+        "notes",
+        "scope",
+        "session_type",
+        "started_at",
+        "started_by",
+        "status"
+      ]
+    },
+    "/api/v1/system/backup/create": {
+      "kind": "object",
+      "properties": [
+        "cloud_uploaded",
+        "file_name",
+        "pruned_count",
+        "secondary_file_name",
+        "secondary_pruned_count",
+        "secondary_verified",
+        "sha256",
+        "size_bytes"
+      ]
+    },
+    "/api/v1/system/backup/export-key": {
+      "kind": "object",
+      "properties": [
+        "backup_key"
+      ]
+    },
+    "/api/v1/system/backup/restore": {
+      "kind": "object",
+      "properties": [
+        "file_name",
+        "report"
+      ]
+    },
+    "/api/v1/system/setup-complete": {
+      "kind": "object",
+      "properties": [
+        "already_complete",
+        "status"
+      ]
+    },
+    "/api/v1/till-printers/{address}/test": {
+      "kind": "object",
+      "properties": [
+        "arabic_mode",
+        "bytes",
+        "client_address",
+        "host",
+        "port",
+        "seconds",
+        "sent",
+        "unsupported_chars"
+      ]
+    },
+    "/api/v1/users/{user_id}/active": {
+      "kind": "object",
+      "properties": [
+        "created_at",
+        "full_name",
+        "id",
+        "is_active",
+        "permissions",
+        "phone",
+        "role",
+        "username"
+      ]
+    },
+    "/api/v1/users/{user_id}/reset-password": {
+      "kind": "object",
+      "properties": [
+        "reset"
+      ]
+    },
+    "/api/v1/users/{user_id}/role": {
+      "kind": "object",
+      "properties": [
+        "created_at",
+        "full_name",
+        "id",
+        "is_active",
+        "permissions",
+        "phone",
+        "role",
+        "username"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/credit-limit": {
+      "kind": "object",
+      "properties": [
+        "balance",
+        "credit_limit",
+        "customer_id"
+      ]
+    },
+    "/api/v1/medications/{medication_id}/ingredients": {
+      "kind": "list",
+      "properties": [
+        "ingredient_id",
+        "mapping_source",
+        "mapping_status",
+        "name",
+        "review_basis",
+        "review_verified"
+      ]
+    },
+    "/api/v1/medications/{medication_id}/packaging": {
+      "kind": "list",
+      "properties": [
+        "id",
+        "is_default_sale",
+        "is_sellable",
+        "level",
+        "name_ar",
+        "price_source",
+        "qty_in_parent",
+        "selling_price",
+        "unit_id"
+      ]
+    },
+    "/api/v1/roles/{role_id}/permissions": {
+      "kind": "object",
+      "properties": [
+        "added",
+        "code",
+        "holders",
+        "id",
+        "is_system",
+        "name_ar",
+        "permissions",
+        "removed",
+        "user_count"
+      ]
+    }
+  },
+  "not_held_to_a_fixture": {
+    "DELETE /api/v1/users/{user_id}/permissions/{code}": "map",
+    "GET /api/v1/audit/integrity": "map",
+    "GET /api/v1/branches/{branch_id}/settings": "union",
+    "GET /api/v1/branches/{branch_id}/tax-profile": "union",
+    "GET /api/v1/cashier/z-report": "union",
+    "GET /api/v1/customers/{customer_id}": "duplicate-path",
+    "GET /api/v1/finance/expenses/{expense_id}": "duplicate-path",
+    "GET /api/v1/medications/{medication_id}": "duplicate-path",
+    "GET /api/v1/pos/draft": "duplicate-path",
+    "GET /api/v1/users/{user_id}": "duplicate-path",
+    "GET /api/v1/users/{user_id}/permissions": "map",
+    "PATCH /api/v1/branches/{branch_id}": "duplicate-path",
+    "PATCH /api/v1/customers/{customer_id}": "duplicate-path",
+    "PATCH /api/v1/finance/expenses/{expense_id}": "duplicate-path",
+    "PATCH /api/v1/medications/{medication_id}": "duplicate-path",
+    "PATCH /api/v1/prescriptions/{prescription_id}": "duplicate-path",
+    "PATCH /api/v1/purchases/suppliers/{supplier_id}": "duplicate-path",
+    "PATCH /api/v1/roles/{role_id}": "duplicate-path",
+    "PATCH /api/v1/users/{user_id}": "duplicate-path",
+    "POST /api/v1/alerts/evaluate": "union",
+    "POST /api/v1/auth/login": "union",
+    "POST /api/v1/branches": "duplicate-path",
+    "POST /api/v1/cashier/sessions/{session_id}/movements": "duplicate-path",
+    "POST /api/v1/catalog/import": "union",
+    "POST /api/v1/catalog/packaging/{packaging_id}/prices": "duplicate-path",
+    "POST /api/v1/catalog/pipeline/batches": "duplicate-path",
+    "POST /api/v1/catalog/workbook-imports": "duplicate-path",
+    "POST /api/v1/catalog/workbook-imports/{job_id}/reconciliation": "duplicate-path",
+    "POST /api/v1/customers": "duplicate-path",
+    "POST /api/v1/customers/{customer_id}/loyalty": "duplicate-path",
+    "POST /api/v1/finance/expense-categories": "duplicate-path",
+    "POST /api/v1/finance/expenses": "duplicate-path",
+    "POST /api/v1/inventory/suppliers": "duplicate-path",
+    "POST /api/v1/medications": "duplicate-path",
+    "POST /api/v1/pos/parked": "duplicate-path",
+    "POST /api/v1/prescriptions": "duplicate-path",
+    "POST /api/v1/purchases/orders": "duplicate-path",
+    "POST /api/v1/purchases/returns": "duplicate-path",
+    "POST /api/v1/purchases/suppliers": "duplicate-path",
+    "POST /api/v1/returns": "duplicate-path",
+    "POST /api/v1/roles": "duplicate-path",
+    "POST /api/v1/shortages": "duplicate-path",
+    "POST /api/v1/stocktake/sessions": "duplicate-path",
+    "POST /api/v1/tills": "duplicate-path",
+    "POST /api/v1/tills/lan-access": "duplicate-path",
+    "POST /api/v1/users": "duplicate-path",
+    "POST /api/v1/users/{user_id}/permissions": "map",
+    "PUT /api/v1/branches/{branch_id}/settings": "union",
+    "PUT /api/v1/catalog/medications/{medication_id}/identity": "duplicate-path",
+    "PUT /api/v1/customers/{customer_id}/branches": "duplicate-path",
+    "PUT /api/v1/pos/draft": "duplicate-path",
+    "PUT /api/v1/till-printers/{address}": "duplicate-path",
+    "PUT /api/v1/users/{user_id}/branches": "duplicate-path"
+  }
+}

@@ -1,0 +1,342 @@
+// Tab-strip gate: the active tab stays inside the tablist through a focus walk.
+//
+// The defect this exists for: the strip scrolled itself to the selected tab when the selection or the
+// visible count changed, and only then. Focus is the other half. Tabbing through the strip scrolls it
+// - the browser scrolls the focused element into view - and nothing re-asserted afterwards, so at 320
+// on the reports screen the strip sat at scrollLeft -137 with the active tab at x=350 in a tablist
+// 272px wide at x=24, and it stayed there through a re-click of the active tab and four more seconds.
+// A keyboard user lost sight of which tab is current.
+//
+// A screenshot after load would have called that fixed, because after load it was. So this gate does
+// not photograph the strip: it focuses every tab in turn and measures, after each move, whether the
+// active tab is still inside the tablist. --plant scrolls the strip to its end and focuses the first
+// tab; the strip must come back, which is the same assertion the walk makes and the reason a pass
+// here means something.
+//
+// Usage: node harness/check-tabs.mjs [--widths 320,390,1024] [--page reports] [--plant]
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+
+import { assertFreshBundle } from './bundle-fresh.mjs';
+
+const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
+if (!existsSync(`${OUT}/page.html`)) throw new Error('run render.mjs first to build the bundle');
+// A NUMBER FROM A STALE BUNDLE IS A MEASUREMENT OF SOMETHING OTHER THAN THE PRODUCT. The reports lane
+// spent a rebuild learning that its first run had measured a bundle built before the fix, and reported
+// a red that was not there. Refuse rather than report: print STALE BUNDLE, REBUILD and the timestamps.
+assertFreshBundle();
+
+const argv = process.argv.slice(2);
+const value = (flag, fallback) => {
+  const at = argv.indexOf(flag);
+  return at === -1 ? fallback : argv[at + 1];
+};
+const WIDTHS = value('--widths', '320,390,1024').split(',').map(Number);
+const PAGE = value('--page', 'reports');
+const plant = argv.includes('--plant');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PORT = 9800 + Math.floor(Math.random() * 90);
+const chrome = spawn(
+  process.env.CHROME ?? '/usr/bin/google-chrome-stable',
+  [
+    '--headless=new',
+    '--no-sandbox',
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+    `--remote-debugging-port=${PORT}`,
+    '--window-size=1440,1000',
+    'about:blank',
+  ],
+  { stdio: 'ignore' },
+);
+let ws;
+for (let i = 0; i < 90; i += 1) {
+  try {
+    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+    if (target) {
+      ws = new WebSocket(target.webSocketDebuggerUrl);
+      break;
+    }
+  } catch {
+    /* chrome is not listening yet */
+  }
+  await sleep(200);
+}
+if (!ws) {
+  chrome.kill();
+  throw new Error('no chrome target');
+}
+let id = 0;
+const pending = new Map();
+const send = (method, params = {}) =>
+  new Promise((resolve) => {
+    const mine = ++id;
+    pending.set(mine, resolve);
+    ws.send(JSON.stringify({ id: mine, method, params }));
+  });
+await new Promise((r) => ws.addEventListener('open', r));
+ws.addEventListener('message', (event) => {
+  const message = JSON.parse(event.data);
+  if (message.id && pending.has(message.id)) {
+    pending.get(message.id)(message.result);
+    pending.delete(message.id);
+  }
+});
+await send('Runtime.enable');
+await send('Page.enable');
+
+const evaluate = async (expression) => {
+  const result = await send('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  return result?.result?.value;
+};
+
+const MEASURE = `(() => {
+  const list = document.querySelector('[role="tablist"]');
+  if (!list) return JSON.stringify({ ok: false, why: 'no tablist on the page' });
+  const tabs = [...list.querySelectorAll('[role="tab"]')];
+  const active = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+  if (!active) return JSON.stringify({ ok: false, why: 'no tab carries aria-selected' });
+  const l = list.getBoundingClientRect();
+  const a = active.getBoundingClientRect();
+  // One pixel of tolerance: a fractional layout leaves a tab's right edge at 271.98 in a 272px box.
+  // THE SAME THRESHOLD THE REAL-ROUTE INSTRUMENT USES: left >= list.left - 0.5. A tab at 23 in a
+  // tablist at 24 fails it by half a pixel, which is the reports lane's finding and it is right. A
+  // whole-pixel margin was tried and it is wrong for a strip that is not scrolled at all: at 1024 every
+  // tab fits and the last one legitimately ends flush with the strip's right edge, so a margin rule
+  // fails a correct layout. The clamp and the 1px inset in the primitive are what make the scrolled
+  // case land inside; this test only has to agree with the instrument that found the defect.
+  const inside = a.left >= l.left - 0.5 && a.right <= l.right + 0.5;
+  const tabbable = tabs.filter((t) => t.tabIndex === 0).length;
+  return JSON.stringify({
+    ok: true,
+    inside,
+    tabbable,
+    activeIsTabbable: active.tabIndex === 0,
+    focusedIsActive: document.activeElement === active,
+    activeIndex: tabs.indexOf(active),
+    tabs: tabs.length,
+    scrollLeft: Math.round(list.scrollLeft),
+    listLeft: Math.round(l.left),
+    listWidth: Math.round(l.width),
+    activeLeft: Math.round(a.left),
+    activeRight: Math.round(a.right),
+  });
+})()`;
+
+// THERE ARE MORE TABS THAN FIT, AND SOMETHING HAS TO SAY SO. Measured on the reports screen at 320:
+// tablist 272px, scrollWidth 410, «الموردون» clipped to its leading «ال» at the edge and «العملاء»
+// entirely outside. A clipped label reads as a rendering fault, not as "two more that way".
+// The rule is the relationship between two numbers and the presence of an element:
+//   scrollWidth == clientWidth  ->  no cue may be shown (a cue on a strip that fits is a lie)
+//   scrollWidth >  clientWidth  ->  at least one cue, and every cue aria-hidden (the reader can count).
+//
+// THE RULE IS ABOUT THE RELATIONSHIP, NOT ABOUT TABS. It is checked on the tablist here and on EVERY element
+// whose computed overflow-x is auto or scroll on the page - the expiry table at 390 is 377px inside a 292px
+// card with no sign of it, and that is the same defect one element down. The population is what the page
+// renders: a scroller that only exists after a click is not in it, and that is stated rather than implied.
+const OVERFLOW = `(() => {
+  // A CUE BELONGS TO THE SCROLLER BESIDE IT, not to anything inside that scroller. Querying the parent for
+  // descendants picked up the tab strip's cues for every ancestor of the strip - <main> was reported as
+  // "overflows by 0 and shows 2 cues" - so the association is a direct sibling of the scroller.
+  const cueShown = (el) => {
+    const parent = el.parentElement;
+    if (!parent) return [];
+    return [...parent.children]
+      .filter((c) => c !== el && c.hasAttribute('data-overflow-cue'))
+      .filter((c) => c.getClientRects().length > 0 && getComputedStyle(c).visibility !== 'hidden');
+  };
+  const scrollers = [...document.querySelectorAll('*')].filter((el) => {
+    const ox = getComputedStyle(el).overflowX;
+    return (ox === 'auto' || ox === 'scroll') && el.clientWidth > 0;
+  });
+  const rows = scrollers.map((el) => {
+    const over = el.scrollWidth - el.clientWidth;
+    const shown = cueShown(el);
+    return {
+      over: Math.round(over),
+      shown: shown.length,
+      hidden: shown.every((c) => c.getAttribute('aria-hidden') === 'true'),
+      tag: el.tagName.toLowerCase() + (el.getAttribute('role') ? '[role=' + el.getAttribute('role') + ']' : ''),
+    };
+  });
+  const bad = rows.filter((r) => (r.over > 1 ? r.shown < 1 : r.shown > 0) || !r.hidden);
+  return JSON.stringify({ ok: true, scrollers: rows.length, bad });
+})()`;
+
+const checkOverflow = async (width) => {
+  const result = JSON.parse(await evaluate(OVERFLOW));
+  rows += 1;
+  if (!result.ok || result.bad.length > 0) {
+    failures += 1;
+    for (const bad of result.bad ?? []) {
+      console.log(
+        `${width}px: FAIL - ${bad.tag} overflows by ${bad.over}px and shows ${bad.shown} cue(s)` +
+          `${bad.hidden ? '' : ', and a cue is not aria-hidden'}. ` +
+          (bad.over > 1
+            ? 'A reader cannot tell there is more.'
+            : 'A scroller that fits must not advertise more.'),
+      );
+    }
+  } else {
+    console.log(
+      `${width}px: ${result.scrollers} horizontal scroller(s), every one agrees with its cue`,
+    );
+  }
+};
+
+let rows = 0;
+let failures = 0;
+for (const width of WIDTHS) {
+  const height = width < 500 ? 844 : 1000;
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: width < 500,
+  });
+  await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${PAGE}` });
+  await sleep(1800);
+  const first = JSON.parse(await evaluate(MEASURE));
+  if (!first.ok) {
+    rows += 1;
+    failures += 1;
+    console.log(`${width}px: NOT MEASURED - ${first.why}`);
+    continue;
+  }
+  if (plant) {
+    // The plant: scroll the strip to its far end, then focus the first tab. The active tab is now
+    // outside the strip, and the only thing that can bring it back is the re-assert on focus.
+    // The plant: put every tab back in the page's tab order, which is the defect this gate exists to
+    // catch, and scroll the strip away from the active tab. The gate must report both.
+    await evaluate(`(() => {
+      const list = document.querySelector('[role="tablist"]');
+      const tabs = [...list.querySelectorAll('[role="tab"]')];
+      for (const t of tabs) t.tabIndex = 0;
+      list.scrollLeft = list.scrollWidth;
+      tabs[0].focus();
+      // ...and hide the overflow cue, so the second assertion has something to catch too.
+      for (const cue of document.querySelectorAll('[data-overflow-cue]')) cue.style.display = 'none';
+      return 'planted';
+    })()`);
+    await sleep(400);
+    const after = JSON.parse(await evaluate(MEASURE));
+    rows += 1;
+    const pass = after.ok && after.inside && after.tabbable === 1 && after.focusedIsActive;
+    if (!pass) failures += 1;
+    console.log(
+      `${width}px: plant ${pass ? 'recovered' : 'FAILED'} - active at ${after.activeLeft}-${after.activeRight} ` +
+        `in a tablist at ${after.listLeft} width ${after.listWidth}, scrollLeft ${after.scrollLeft}`,
+    );
+    // The plant also hid the overflow cue, so the cue assertion has to catch that too.
+    await checkOverflow(width);
+    continue;
+  }
+  // THE STRIP IS ONE TAB STOP. A roving-tabindex tablist puts the selected tab in the page's tab
+  // order and takes the rest out of it, so a focus walk inside the strip is a walk with the arrow
+  // keys - and selection follows focus, which makes "the focused tab is visible" and "the active tab
+  // is visible" the same assertion instead of a trade. Before this, every tab was individually
+  // tabbable, which is a row of buttons wearing role="tab".
+  rows += 1;
+  await checkOverflow(width);
+  const roving = first.tabbable === 1 && first.activeIsTabbable;
+  if (!roving) {
+    failures += 1;
+    console.log(
+      `${width}px: FAIL - ${first.tabbable} tab(s) in the page's tab order, active tab tabbable: ${first.activeIsTabbable}. ` +
+        'A tablist is one tab stop.',
+    );
+  }
+  // Arrow-walk the whole strip from the selected tab. In this RTL strip the next tab is to the LEFT.
+  await evaluate(`(() => {
+    const list = document.querySelector('[role="tablist"]');
+    const tabs = [...list.querySelectorAll('[role="tab"]')];
+    const active = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+    active.focus();
+    return 'focused active';
+  })()`);
+  await sleep(150);
+  const count = first.tabs;
+  for (let i = 1; i < count; i += 1) {
+    await evaluate(`(() => {
+      const el = document.activeElement;
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+      return 'arrow';
+    })()`);
+    await sleep(260);
+    const after = JSON.parse(await evaluate(MEASURE));
+    rows += 1;
+    if (!after.ok || !after.inside || !after.focusedIsActive) {
+      failures += 1;
+      console.log(
+        `${width}px after arrow ${i}: FAIL - focused tab is the active tab: ${after.focusedIsActive}; ` +
+          `active at ${after.activeLeft}-${after.activeRight} in a tablist at ${after.listLeft} width ${after.listWidth}, scrollLeft ${after.scrollLeft}`,
+      );
+    }
+  }
+  // END AND HOME MOVE THE SELECTION FURTHER THAN ONE STEP, which is where the reveal arithmetic breaks:
+  // the lane measured End leaving the active tab at x=350 against a tablist at 24 width 272. Asserted
+  // at every width, and 320 is the one that matters - the range is tightest there.
+  for (const [key, label] of [
+    ['End', 'End'],
+    ['Home', 'Home'],
+  ]) {
+    // From the FIRST tab for End: that is the longest jump and the one that reaches the end of the
+    // scroll range, which is where the overshoot lives. Pressed from wherever the arrow walk stopped,
+    // the strip never reached the edge and the gate called it inside.
+    if (key === 'End') {
+      await evaluate(`(() => {
+        const list = document.querySelector('[role="tablist"]');
+        const tabs = [...list.querySelectorAll('[role="tab"]')];
+        tabs[0].focus();
+        return 'first';
+      })()`);
+      await sleep(200);
+    }
+    await evaluate(`(() => {
+      const el = document.activeElement;
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, cancelable: true }));
+      return '${key}';
+    })()`);
+    await sleep(320);
+    const after = JSON.parse(await evaluate(MEASURE));
+    rows += 1;
+    if (!after.ok || !after.inside || !after.focusedIsActive) {
+      failures += 1;
+      console.log(
+        `${width}px after ${label}: FAIL - focused tab is the active tab: ${after.focusedIsActive}; ` +
+          `active at ${after.activeLeft}-${after.activeRight} in a tablist at ${after.listLeft} width ${after.listWidth}, scrollLeft ${after.scrollLeft}`,
+      );
+    }
+  }
+
+  // AND THEN FOCUS LEAVES. At 320 five tabs cannot all be visible in a 272px strip, so "the focused
+  // tab is visible" and "the active tab is visible" cannot both hold during the walk - the strip
+  // shows the focused tab, which is right, and returns to the active tab when focus leaves. That
+  // return is the assertion; a strip that stays scrolled away from where you are is the defect.
+  await evaluate(
+    `(() => { const h = document.querySelector('h1'); if (h) { h.tabIndex = -1; h.focus(); } else { document.body.focus(); } return 'blurred'; })()`,
+  );
+  await sleep(300);
+  const rest = JSON.parse(await evaluate(MEASURE));
+  rows += 1;
+  const returned = rest.ok && rest.inside;
+  if (!returned) failures += 1;
+  console.log(
+    `${width}px: ${count} tab(s), one tab stop (${first.tabbable}), arrow-walked; active tab after focus leaves: ${returned ? 'inside' : 'OUTSIDE'} ` +
+      `(active at ${rest.activeLeft}-${rest.activeRight} in a tablist at ${rest.listLeft} width ${rest.listWidth}, scrollLeft ${rest.scrollLeft})`,
+  );
+}
+
+chrome.kill();
+console.log(`\ntab strip: ${rows} measurement(s), ${failures} failure(s)`);
+if (failures > 0) {
+  console.log('FAIL: the active tab left the tablist during a focus move');
+  process.exit(1);
+}
+console.log('tab-strip gate OK');

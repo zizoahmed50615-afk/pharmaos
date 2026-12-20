@@ -1,0 +1,7 @@
+{
+  "max": 40,
+  "measured_at_commit": "7bd1b205c1f888844f902c066e3c8adf122075be",
+  "measured_at_utc": "2026-12-19T19:46:00Z",
+  "command": "node harness/sweep-nested-reads.mjs",
+  "note": "A RATCHET: it may only go down. Measured on 7bd1b205 over src/**/*.tsx excluding tests, 40 unguarded nested reads of a Query.data payload - 6 in app/(app)/tills/page.tsx alone, which is the screen whose blank is the reason this sweep exists. Raising this number is a regression; lowering it belongs in the same commit as the fix. The sweep cannot see two shapes: a nested read through a variable that was reassigned, and a read inside a callback whose guard is in the enclosing scope - both are named in its header."
+}

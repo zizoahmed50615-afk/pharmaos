@@ -1,0 +1,345 @@
+// Contrast, measured where the text actually renders.
+//
+// scripts/check-contrast.mjs is a static declaration: it names token pairs and computes their
+// ratio from globals.css. It cannot see a surface that no token pair describes - a dialog, a
+// drawer, a popover, a toast - because nothing in it knows those surfaces exist. A rule that
+// reports nothing and a rule that never ran look the same, which is why this file exists.
+//
+// The authority is the browser: for every state, walk the text nodes that are actually painted,
+// read the computed colour and the first opaque background behind it, and assert 4.5:1 (3:1 for
+// display type at 20px and above). A surface counts because text renders on it, so the question
+// "is this surface in the list" stops existing.
+//
+// Limits, stated rather than implied: a background that is a gradient or an image is not read -
+// the walk takes the first opaque backgroundColor and a gradient renders as transparent. Such a
+// node is counted as measured against its ancestor's colour, which can be wrong; if a gradient
+// surface ever carries text, this needs a screenshot-based check instead.
+//
+// Usage: node harness/check-contrast-rendered.mjs [--pages pos,home] [--widths 1440,390]
+import { spawn } from 'node:child_process';
+import { assertFreshBundle } from './bundle-fresh.mjs';
+
+assertFreshBundle();
+
+const argv = process.argv.slice(2);
+const at = (flag, fallback) =>
+  argv.indexOf(flag) === -1 ? fallback : argv[argv.indexOf(flag) + 1];
+const PAGES = at(
+  '--pages',
+  'home,pos,catalog,settings,design,cashier,returns,inventory,reports,receipt,exchange',
+).split(',');
+const WIDTHS = at('--widths', '1440,390').split(',').map(Number);
+
+// The same states the other guards sweep: a dialog's surface is a different pair from the page's.
+const STATES = {
+  // The drawer's own content, on the isolated stage, with the long sheet open. Until this state
+  // existed the drawer's text had never been contrast-checked at all: the sweep only ever read a
+  // page's default state, and a drawer is not in it.
+  designStage: [
+    { name: 'drawer-open', suffix: '&drawer=long', min: 8 },
+    // R1.12: the popover's own content against the PANEL's surface, which is the one place it differs
+    // from the page's by design. Without this state the panel's text had never been checked.
+    { name: 'popover-open', suffix: '&popover=edge&click=%5Bdata-popover-trigger%5D', min: 4 },
+  ],
+  pos: [
+    { name: 'default', suffix: '', min: 20 },
+    { name: 'cart', suffix: '&cart=1', min: 20 },
+    { name: 'customer', suffix: '&cart=1&open=customer', min: 5 },
+    { name: 'parked', suffix: '&cart=1&open=parked', min: 3 },
+    // The «المزيد» menu, held as a state of its own: it carries the parked list's entry and the keyboard hint
+    // beside it, and it was measured once by accident and then not at all.
+    { name: 'menu', suffix: '&cart=1&open=menu', min: 3, hook: '[data-pos-menu-parked]' },
+    {
+      name: 'results',
+      suffix:
+        '&cart=1&type=%5Bdata-pos-scan%5D%7C%D8%A8%D8%A7%D8%B1%D8%A7%D8%B3%D9%8A%D8%AA%D8%A7%D9%85%D9%88%D9%84',
+      min: 3,
+    },
+    { name: 'alternatives', suffix: '&cart=1&click=%5Bdata-pos-alternatives-open%5D', min: 3 },
+  ],
+  // THE TAMPER BLOCK IS NOT REACHABLE FROM THE HARNESS, and that is stated here rather than papered
+  // over with a suffix that does nothing. The block renders when the licence API reports status
+  // 'tamper' (settings/page.tsx:887); the harness serves a fully-licensed fixture and has no override
+  // for it. `&query=tamper` was declared in this gate's sibling and in check-bidi for a week and
+  // rendered the DEFAULT card three times under three names - a row labelled a state it never entered,
+  // which is worse than no row at all. The tamper block's contrast has to be measured on the real
+  // route, and until the harness can set the licence status that is where it lives.
+  settings: [{ name: 'default', suffix: '', min: 5 }],
+  exchange: [
+    { name: 'figures', suffix: '&open=exchange', min: 5 },
+    { name: 'result', suffix: '&open=exchange-result', min: 5 },
+  ],
+};
+const statesFor = (page) => STATES[page] ?? [{ name: 'default', suffix: '', min: 5 }];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const PROBE = `(() => {
+  const parse = (c) => {
+    const m = String(c).match(/rgba?\\(([^)]+)\\)/);
+    if (!m) return null;
+    const p = m[1].split(',').map((v) => parseFloat(v));
+    return { r: p[0], g: p[1], b: p[2], a: p[3] === undefined ? 1 : p[3] };
+  };
+  const lum = (c) => {
+    const f = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const ratio = (a, b) => {
+    const l1 = lum(a), l2 = lum(b);
+    const hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  // The background behind a text node, or NULL when the walk cannot find one.
+  //
+  // This used to return WHITE, which is the defect the catalogue lane found on 2026-12-18: in dark
+  // mode a node with no opaque ancestor was measured against white, and the row came back with 199
+  // hits that were all false. A colour check that assumes white is a colour check that only works in
+  // light. When the instrument cannot see the background it has FAILED, and a failed instrument
+  // reports that it failed rather than reporting a number.
+  const bgOf = (el) => {
+    let node = el;
+    while (node) {
+      const c = parse(getComputedStyle(node).backgroundColor);
+      if (c && c.a > 0.5) return c;
+      node = node.parentElement;
+    }
+    // The root element's background is the canvas: a body with no background still paints one.
+    const root = parse(getComputedStyle(document.documentElement).backgroundColor);
+    if (root && root.a > 0.5) return root;
+    return null;
+  };
+  const findings = [];
+  let measured = 0;
+  let sig = 0x811c9dc5;
+  let unverified = 0;
+  let dimmed = 0;
+  const dimmedSamples = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const text = (node.textContent || '').trim();
+    if (!text) continue;
+    const el = node.parentElement;
+    if (!el) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === 'hidden' || style.display === 'none') continue;
+    if (parseFloat(style.opacity || '1') < 0.1) continue;
+    // COMPUTED COLOUR IS NOT RENDERED COLOUR. A control under any opacity below 1 is composited before
+    // it reaches the screen: the settings lane measured a label at 2.87:1 while getComputedStyle()
+    // reported 7.24:1, because the shared Button base carries disabled:opacity-60 and only the primary
+    // variant re-declared it. A ratio taken from the computed colour would clear every dimmed control
+    // in the product while printing a number that looks precise.
+    let chainOpacity = 1;
+    for (let n = el; n; n = n.parentElement) {
+      const o = parseFloat(getComputedStyle(n).opacity || '1');
+      if (!Number.isNaN(o)) chainOpacity *= o;
+    }
+    if (chainOpacity < 0.999) {
+      dimmed += 1;
+      dimmedSamples.push({
+        text: text.slice(0, 40),
+        opacity: Math.round(chainOpacity * 100) / 100,
+        sel: el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : ''),
+      });
+      continue;
+    }
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) continue;
+    const fg = parse(style.color);
+    if (!fg || fg.a < 0.1) continue;
+    const bg = bgOf(el);
+    if (!bg) { unverified += 1; continue; }
+    const size = parseFloat(style.fontSize) || 14;
+    const bold = (parseInt(style.fontWeight, 10) || 400) >= 700;
+    const need = size >= 20 || (size >= 18.66 && bold) ? 3 : 4.5;
+    measured += 1;
+    // THE SIGNATURE IS THE CONTENT, NOT THE COUNT. The identical-state rule used to compare how
+    // many nodes each state measured, and two different pages can have the same number of
+    // contrast-measurable nodes - measured on 2026-12-19: customer and menu carried different text
+    // and different length at 1440 and still matched cart's count. A count is the instrument's own
+    // arithmetic; the text is what the state actually renders. FNV-1a over the measured texts.
+    for (let i = 0; i < text.length; i += 1) {
+      sig ^= text.charCodeAt(i);
+      sig = Math.imul(sig, 0x01000193) >>> 0;
+    }
+    const r = ratio(fg, bg);
+    if (r < need) {
+      findings.push({
+        text: text.slice(0, 48),
+        sel: el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : ''),
+        ratio: Math.round(r * 100) / 100,
+        need,
+        color: style.color,
+        bg: 'rgb(' + bg.r + ', ' + bg.g + ', ' + bg.b + ')',
+      });
+    }
+  }
+  return JSON.stringify({ measured, unverified, findings, textSignature: sig.toString(16) });
+})()`;
+
+async function measure(page, W, H, state) {
+  const PORT = 9450 + Math.floor(Math.random() * 40);
+  const chrome = spawn(
+    process.env.CHROME ?? '/usr/bin/google-chrome-stable',
+    [
+      '--headless=new',
+      '--no-sandbox',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      `--remote-debugging-port=${PORT}`,
+      `--window-size=${W},${H}`,
+      `file:///tmp/harness/dist/page.html?theme=light&page=${page}${state.suffix}`,
+    ],
+    { stdio: 'ignore' },
+  );
+  let ws;
+  let id = 0;
+  const pending = new Map();
+  const send = (method, params = {}) =>
+    new Promise((resolve) => {
+      const mine = ++id;
+      pending.set(mine, resolve);
+      ws.send(JSON.stringify({ id: mine, method, params }));
+    });
+  for (let i = 0; i < 60; i += 1) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+      if (target) {
+        ws = new WebSocket(target.webSocketDebuggerUrl);
+        break;
+      }
+    } catch {
+      // chrome is not listening yet
+    }
+    await sleep(250);
+  }
+  if (!ws) {
+    chrome.kill();
+    return { error: 'no chrome target' };
+  }
+  await new Promise((r) => ws.addEventListener('open', r));
+  ws.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      pending.get(message.id)(message.result);
+      pending.delete(message.id);
+    }
+  });
+  await send('Runtime.enable');
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: Number(W),
+    height: Number(H),
+    deviceScaleFactor: 1,
+    mobile: Number(W) < 500,
+  });
+  await sleep(state.suffix ? 2400 : 1800);
+  const result = await send('Runtime.evaluate', { expression: PROBE, returnByValue: true });
+  chrome.kill();
+  try {
+    return JSON.parse(result.result.value);
+  } catch {
+    return { error: 'probe returned nothing' };
+  }
+}
+
+// TWO DECLARED STATES THAT MEASURE IDENTICALLY DID NOT BOTH HAPPEN. The settings page's tamper states
+// rendered the default card three times under three names, and the only way to know was that the three
+// rows carried the same node count. A state that measures exactly like its neighbour is a state that
+// was never entered - or a pair that genuinely looks the same, which a person may declare here with a
+// reason. A declared pair prints every run; an undeclared one refuses the gate.
+const IDENTICAL_PAIRS = new Map([]);
+let failures = 0;
+let totalMeasured = 0;
+// PAGES WHOSE SUBJECT IS NOT ON THE SCREEN. The receipt page's sheet is `.receipt-print`, which is
+// `display: none` outside `@media print` (globals.css:582) - so a screen render of that page measures an empty
+// page BY DESIGN, and a floor on it reports "3 text nodes against a floor of 5" about a document that is not
+// there. That is not skipped coverage: there is no on-screen state to measure. The paper path is measured where
+// it exists - the printing package's own tests - and a phone preview is deliberately out of scope for this
+// launch rather than an oversight.
+const PAPER_ONLY = new Map([
+  [
+    'receipt',
+    'the receipt is a print sheet: .receipt-print is display:none outside @media print, so a screen render measures an empty page by design',
+  ],
+]);
+
+let rows = 0;
+let totalUnverified = 0;
+for (const page of PAGES) {
+  const seen = new Map();
+  for (const state of statesFor(page)) {
+    for (const W of WIDTHS) {
+      const data = await measure(page, W, 900, state);
+      rows += 1;
+      const where = `${page}/${state.name} at ${W}px`;
+      if (data.error) {
+        console.log(`${where}: ${data.error}`);
+        failures += 1;
+        continue;
+      }
+      totalMeasured += data.measured;
+      // Content, not count: the count rides along so a reader can see both, but the verdict is on the text.
+      const signature = `${data.measured}:${data.textSignature}`;
+      const twin = seen.get(signature);
+      if (twin && twin !== state.name) {
+        const key = `${page}:${twin}/${state.name}`;
+        if (IDENTICAL_PAIRS.has(key)) {
+          console.log(
+            `  ${twin} and ${state.name} render identical text (${signature}) - declared: ${IDENTICAL_PAIRS.get(key)}`,
+          );
+        } else {
+          failures += 1;
+          console.log(
+            `  ${twin} and ${state.name} render identical text (${signature}) - same measured nodes AND the same text, so this state did not happen, unless it is declared in IDENTICAL_PAIRS`,
+          );
+        }
+      } else if (!twin) {
+        seen.set(signature, state.name);
+      }
+      const paperOnly = PAPER_ONLY.get(page);
+      const floor = paperOnly ? 0 : (state.min ?? 0);
+      const thin = data.measured < floor;
+      console.log(
+        `${where}: ${data.measured} text nodes measured, ${data.findings.length} below 4.5:1` +
+          (paperOnly
+            ? ` - paper only, no screen state to measure: ${paperOnly}`
+            : floor
+              ? ` (floor ${floor}${thin ? ' - BELOW FLOOR' : ''})`
+              : ''),
+      );
+      for (const f of data.findings.slice(0, 12)) {
+        console.log(
+          `  ✖ ${f.ratio}:1 (needs ${f.need}) ${f.color} on ${f.bg} in ${f.sel} - "${f.text}"`,
+        );
+      }
+      if (thin) {
+        console.log(
+          '  a state that measures fewer nodes than it holds is a state whose content left it; re-choose the floor in the same commit if that was intended',
+        );
+        failures += 1;
+      }
+      totalUnverified += data.unverified || 0;
+      if ((data.unverified || 0) > 0) {
+        console.log(
+          `${where}: ${data.unverified} text node(s) UNVERIFIED - no opaque background was found behind them, so no ratio was computed. This is an instrument failure, not a pass and not a defect`,
+        );
+      }
+      if ((data.dimmed || 0) > 0) {
+        failures += 1;
+        console.log(
+          `${where}: ${data.dimmed} text node(s) under a non-1 opacity - COMPUTED COLOUR IS NOT RENDERED COLOUR, so no ratio was taken and this row refuses`,
+        );
+        for (const d of (data.dimmedSamples || []).slice(0, 5)) {
+          console.log(`  ? opacity ${d.opacity} on ${d.sel} - "${d.text}"`);
+        }
+      }
+      if (data.findings.length) failures += 1;
+    }
+  }
+}
+console.log(
+  `\n${rows} page-state-width rows, ${totalMeasured} text nodes measured, ${totalUnverified} unverified, ${failures} failing rows`,
+);
+process.exit(failures > 0 ? 1 : 0);

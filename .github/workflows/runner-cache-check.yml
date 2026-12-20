@@ -1,0 +1,274 @@
+# Can this runner reach codeload.github.com, and does it keep the action archives
+# it downloads?
+#
+# Why this exists. On 15 Dec 2026 two runs on this runner failed before their first
+# step, both on "Failed to download action ... The request was canceled due to the
+# configured HttpClient.Timeout of 100 seconds elapsing": the suite on
+# actions/setup-python, the JS job on pnpm/action-setup. The runner re-downloads
+# every action archive on every run, from a metered connection, and the repository
+# uses seven of them:
+#
+#   actions/checkout@v5          492 KB
+#   actions/setup-python@v6     1.53 MB
+#   pnpm/action-setup@v5        2.19 MB
+#   actions/setup-node@v5       1.97 MB
+#   actions/upload-artifact@v6  2.08 MB
+#   actions/upload-artifact@v4  2.32 MB
+#   actions/download-artifact@v7 1.15 MB
+#
+# A suite run downloads checkout + setup-python (about 2.0 MB); a push downloads
+# about 14 MB across CI and the queue check. ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE
+# makes the runner keep each archive on disk and stop fetching it again.
+#
+# This job only reads and measures, plus one line appended to the runner's .env.
+# It never touches the product, its cluster or %ProgramData%.
+
+name: Runner network and action-archive cache check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-network:
+    name: codeload reachability, and what the action-archive cache holds
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
+    timeout-minutes: 15
+    steps:
+      - name: One archive, timed, with the bytes and the rate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The exact URL that timed out in the suite run.
+          $url = 'https://codeload.github.com/actions/setup-python/zip/ece7cb06caefa5fff74198d8649806c4678c61a1'
+          $out = Join-Path $env:RUNNER_TEMP 'setup-python.zip'
+          $watch = [System.Diagnostics.Stopwatch]::StartNew()
+          try {
+              $response = Invoke-WebRequest -Uri $url -OutFile $out -TimeoutSec 100 -PassThru
+              $watch.Stop()
+              $bytes = (Get-Item -LiteralPath $out).Length
+              $seconds = [math]::Round($watch.Elapsed.TotalSeconds, 2)
+              $kbps = if ($seconds -gt 0) { [math]::Round(($bytes / 1KB) / $seconds, 1) } else { 'n/a' }
+              Write-Host ("codeload: HTTP {0}, {1} bytes, {2}s, {3} KB/s" -f $response.StatusCode, $bytes, $seconds, $kbps)
+          }
+          catch {
+              $watch.Stop()
+              Write-Host ("codeload: FAILED after {0}s: {1}" -f [math]::Round($watch.Elapsed.TotalSeconds, 2), $_.Exception.Message)
+              throw
+          }
+          Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
+
+      - name: The same archive three times, to tell throttling from congestion
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          # Each attempt is bounded, and each result is printed: a first fetch that
+          # takes 90s and a second that takes 2s is congestion; three at 100s is a
+          # wall.
+          $url = 'https://codeload.github.com/actions/setup-python/zip/ece7cb06caefa5fff74198d8649806c4678c61a1'
+          foreach ($attempt in 1..3) {
+              $out = Join-Path $env:RUNNER_TEMP "attempt-$attempt.zip"
+              $watch = [System.Diagnostics.Stopwatch]::StartNew()
+              try {
+                  $null = Invoke-WebRequest -Uri $url -OutFile $out -TimeoutSec 100 -PassThru
+                  $watch.Stop()
+                  $bytes = (Get-Item -LiteralPath $out).Length
+                  Write-Host ("attempt {0}: {1} bytes in {2}s" -f $attempt, $bytes, [math]::Round($watch.Elapsed.TotalSeconds, 2))
+              }
+              catch {
+                  $watch.Stop()
+                  Write-Host ("attempt {0}: FAILED after {1}s: {2}" -f $attempt, [math]::Round($watch.Elapsed.TotalSeconds, 2), $_.Exception.Message)
+              }
+              Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: What the runner holds now
+        shell: pwsh
+        run: |
+          # The runner root is the directory that holds bin\Runner.Listener.exe. It is
+          # NOT the parent of RUNNER_WORKSPACE: the first version of this job computed
+          # that and wrote <root>\_work\.env, which nothing reads. Walk up and prove it.
+          $runnerRoot = $null
+          $probe = $env:RUNNER_WORKSPACE
+          while ($probe) {
+              if (Test-Path -LiteralPath (Join-Path $probe 'bin\Runner.Listener.exe')) { $runnerRoot = $probe; break }
+              $parent = Split-Path -Parent $probe
+              if (-not $parent -or $parent -eq $probe) { break }
+              $probe = $parent
+          }
+          if (-not $runnerRoot) { throw "could not find the runner root (bin\Runner.Listener.exe) above $env:RUNNER_WORKSPACE" }
+          Write-Host "runner root: $runnerRoot"
+          Write-Host "runner version: $((Get-Content -LiteralPath (Join-Path $runnerRoot 'bin\Runner.Listener.runtimeconfig.json') -ErrorAction SilentlyContinue | Select-String -Pattern 'version' | Select-Object -First 1))"
+          $envFile = Join-Path $runnerRoot '.env'
+          Write-Host "--- $envFile ---"
+          if (Test-Path -LiteralPath $envFile) { Get-Content -LiteralPath $envFile } else { Write-Host '(no .env file)' }
+          Write-Host "ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE visible to this job: '$($env:ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE)'"
+          foreach ($candidate in @((Join-Path $runnerRoot 'action-archive-cache'), (Join-Path $runnerRoot '_work\_actions'))) {
+              if (Test-Path -LiteralPath $candidate) {
+                  $files = Get-ChildItem -LiteralPath $candidate -File -Recurse -ErrorAction SilentlyContinue
+                  $mb = if ($files) { [math]::Round((($files | Measure-Object -Property Length -Sum).Sum) / 1MB, 1) } else { 0 }
+                  Write-Host ("{0}: {1} file(s), {2} MB" -f $candidate, $files.Count, $mb)
+              }
+              else { Write-Host "$candidate : does not exist" }
+          }
+
+      - name: What node and pnpm are on this runner
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          # Measured, not assumed: the repository pins engines.node '>=22 <25',
+          # packageManager 'pnpm@10.34.3', and ci.yml asks setup-node for 22. If the
+          # runner already has those, the same argument that removed setup-python
+          # applies to actions/setup-node and pnpm/action-setup - about 4 MB off every
+          # push. If it does not, the actions stay.
+          foreach ($tool in @('node', 'npm', 'pnpm', 'corepack')) {
+              $command = Get-Command $tool -ErrorAction SilentlyContinue
+              if (-not $command) { Write-Host "${tool}: not on PATH"; continue }
+              $version = (& $tool --version 2>&1 | Select-Object -First 1)
+              Write-Host ("{0}: {1}  version {2}" -f $tool, $command.Source, $version)
+          }
+          Write-Host "PNPM_HOME=$env:PNPM_HOME"
+          Write-Host '--- node versions in the tool cache ---'
+          $nodeCache = if ($env:RUNNER_TOOL_CACHE) { Join-Path $env:RUNNER_TOOL_CACHE 'node' } else { '' }
+          if ($nodeCache -and (Test-Path -LiteralPath $nodeCache)) {
+              Get-ChildItem -LiteralPath $nodeCache -Directory | ForEach-Object { Write-Host "  $($_.Name)" }
+          }
+          else { Write-Host "  no tool-cache node directory ($nodeCache)" }
+          Write-Host '--- pnpm on disk ---'
+          # Built with a guard rather than inline: Join-Path throws on a null base, and
+          # this step exists to report what is there, not to die on what is not.
+          $candidates = @()
+          foreach ($base in @($env:PNPM_HOME, $env:LOCALAPPDATA, $env:USERPROFILE)) {
+              if (-not $base) { continue }
+              $candidates += $base
+              $candidates += (Join-Path $base 'pnpm')
+          }
+          foreach ($candidate in ($candidates | Select-Object -Unique)) {
+              if (Test-Path -LiteralPath $candidate) {
+                  $names = (Get-ChildItem -LiteralPath $candidate -File -ErrorAction SilentlyContinue |
+                      Select-Object -First 5 | ForEach-Object { $_.Name }) -join ', '
+                  Write-Host ("  {0}: {1}" -f $candidate, $names)
+              }
+          }
+          $pnpmCommand = Get-Command pnpm -ErrorAction SilentlyContinue
+          if ($pnpmCommand) { Write-Host "pnpm store path: $(& pnpm store path 2>&1)" }
+
+      - name: Can the wheels be recovered from pip's own cache
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          # The suite's venv has to be built from wheels, and the wheelhouse is empty.
+          # Before asking for an hour of the owner's metered connection, ask whether the
+          # wheels are already on this disk: the suite runs before tools/qa-env.ps1
+          # existed installed with pip's DEFAULT cache, and pip's http cache stores
+          # response bodies - a wheel is a zip with a .dist-info/METADATA inside, so a
+          # body that opens as one can be identified by name and version and copied out.
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          # This job has no checkout, so the pins come from the repository at this sha.
+          $headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/vnd.github.raw' }
+          $lock = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/contents/apps/api/requirements.lock?ref=$env:GITHUB_SHA" -Headers $headers
+          $pins = @{}
+          foreach ($line in ($lock -split "`n")) {
+              if ($line -match '^\s*([A-Za-z0-9_.\-]+)\s*==\s*([^\s;\\]+)(.*)$') {
+                  if ($Matches[3] -match ';') { continue }
+                  $pins[$Matches[1].ToLowerInvariant()] = $Matches[2]
+              }
+          }
+          # The dev and build pins on top of the lock, same list tools/qa-env.ps1 primes.
+          foreach ($extra in @('pytest=9.1.1', 'pytest-asyncio=1.4.0', 'ruff=0.15.21', 'black=26.5.1',
+                               'mypy=2.2.0', 'types-psycopg2=2.9.21.20261206', 'zxing-cpp=3.2.2',
+                               'cryptography=49.0.0',
+                               'pydantic=2.13.4', 'setuptools=any', 'wheel=any', 'pip=any')) {
+              $parts = $extra -split '='
+              $pins[$parts[0]] = $parts[1]
+          }
+          Write-Host ("pins to cover: {0}" -f $pins.Count)
+
+          $roots = @((Join-Path $env:LOCALAPPDATA 'pip\Cache'), (Join-Path $env:APPDATA 'pip\Cache'),
+                     (Join-Path $env:USERPROFILE 'AppData\Local\pip\Cache'))
+          $recovered = @{}
+          $bodies = 0
+          $wheels = 0
+          foreach ($root in ($roots | Select-Object -Unique)) {
+              if (-not $root -or -not (Test-Path -LiteralPath $root)) { Write-Host "${root}: does not exist"; continue }
+              $files = Get-ChildItem -LiteralPath $root -File -Recurse -ErrorAction SilentlyContinue
+              $mb = [math]::Round((($files | Measure-Object -Property Length -Sum).Sum) / 1MB, 1)
+              Write-Host ("{0}: {1} file(s), {2} MB" -f $root, $files.Count, $mb)
+              foreach ($file in $files) {
+                  if ($file.Length -lt 512) { continue }
+                  $bodies++
+                  try { $zip = [System.IO.Compression.ZipFile]::OpenRead($file.FullName) } catch { continue }
+                  try {
+                      $entry = $zip.Entries | Where-Object { $_.FullName -like '*.dist-info/METADATA' } | Select-Object -First 1
+                      if (-not $entry) { continue }
+                      $wheels++
+                      $reader = New-Object System.IO.StreamReader($entry.Open())
+                      $text = $reader.ReadToEnd()
+                      $reader.Close()
+                      $name = (($text -split "`n" | Where-Object { $_ -match '^Name: ' } | Select-Object -First 1) -replace '^Name: ', '').Trim()
+                      $version = (($text -split "`n" | Where-Object { $_ -match '^Version: ' } | Select-Object -First 1) -replace '^Version: ', '').Trim()
+                      if ($name) { $recovered[$name.ToLowerInvariant()] = $version }
+                  }
+                  finally { $zip.Dispose() }
+              }
+          }
+          Write-Host ("cache bodies examined: {0}; of those, wheels: {1}; distinct distributions: {2}" -f $bodies, $wheels, $recovered.Count)
+          $covered = New-Object System.Collections.Generic.List[string]
+          $missing = New-Object System.Collections.Generic.List[string]
+          foreach ($name in ($pins.Keys | Sort-Object)) {
+              if ($recovered.ContainsKey($name)) {
+                  if ($pins[$name] -eq 'any' -or $recovered[$name] -eq $pins[$name]) { $covered.Add($name) }
+                  else { $missing.Add("$name (cache has $($recovered[$name]), pin $($pins[$name]))") }
+              }
+              else { $missing.Add($name) }
+          }
+          Write-Host ("COVERAGE: {0} of {1} pins recoverable" -f $covered.Count, $pins.Count)
+          Write-Host ("covered: {0}" -f ($covered -join ', '))
+          Write-Host ("missing: {0}" -f ($missing -join '; '))
+
+      - name: Keep the archives on disk (one line in the runner's .env)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runnerRoot = $null
+          $probe = $env:RUNNER_WORKSPACE
+          while ($probe) {
+              if (Test-Path -LiteralPath (Join-Path $probe 'bin\Runner.Listener.exe')) { $runnerRoot = $probe; break }
+              $parent = Split-Path -Parent $probe
+              if (-not $parent -or $parent -eq $probe) { break }
+              $probe = $parent
+          }
+          if (-not $runnerRoot) { throw "could not find the runner root (bin\Runner.Listener.exe) above $env:RUNNER_WORKSPACE" }
+          Write-Host "runner root: $runnerRoot"
+          # Clean up after the first version of this job, which wrote a .env into
+          # <root>\_work that no runner reads. Only if the file holds nothing but the
+          # line that job added.
+          $stray = Join-Path (Join-Path $runnerRoot '_work') '.env'
+          if (Test-Path -LiteralPath $stray) {
+              $strayLines = @(Get-Content -LiteralPath $stray)
+              $foreign = @($strayLines | Where-Object { $_ -and $_ -notmatch '^ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE=' })
+              if ($foreign.Count -eq 0) {
+                  Remove-Item -LiteralPath $stray -Force
+                  Write-Host "removed the stray $stray (written by the first version of this job; nothing reads it)"
+              }
+              else { Write-Host "left $stray alone: it holds more than the line this job added" }
+          }
+          $cacheDir = Join-Path $runnerRoot 'action-archive-cache'
+          New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+          $envFile = Join-Path $runnerRoot '.env'
+          $line = "ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE=$cacheDir"
+          $existing = if (Test-Path -LiteralPath $envFile) { @(Get-Content -LiteralPath $envFile) } else { @() }
+          if ($existing -notcontains $line) {
+              Add-Content -LiteralPath $envFile -Value $line
+              Write-Host "added: $line"
+          }
+          else { Write-Host "already present: $line" }
+          Write-Host '--- .env now ---'
+          Get-Content -LiteralPath $envFile
+          # The runner reads .env once, at startup, so this cannot affect the run that
+          # wrote it. It is stated here rather than assumed.
+          Write-Host 'the runner reads .env at startup: this takes effect after the runner is restarted'
+          Write-Host "cache directory now holds $((Get-ChildItem -LiteralPath $cacheDir -File -ErrorAction SilentlyContinue).Count) file(s)"

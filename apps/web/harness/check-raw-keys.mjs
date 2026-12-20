@@ -1,0 +1,246 @@
+// Raw-key gate: no i18n key may be visible on any rendered page.
+//
+// The product renders the key itself when t() has no entry for it, and that is what an
+// out-of-domain enum value produces: a fixture carrying method 'wallet' where the domain has
+// cash, card, store_credit, credit or mixed rendered "reports.method_wallet" in the reports
+// table, and the frame read as a product defect the product did not have. This gate found that
+// one, in evidence that had already been delivered.
+//
+// The rule is a shape, not a guess: a key-shaped token is lowercase segments joined by dots,
+// with no spaces and at least one dot. That shape is rare enough in real copy to be worth
+// flagging and specific enough not to fire on a price, a date or a filename.
+//
+// It sweeps every page the harness can render at both widths and prints one row each. A row
+// with nothing visible prints NOT MEASURED rather than a zero. `--plant` injects a known raw key
+// and the gate must report it, exiting 2 rather than passing if it does not.
+//
+// Usage: node harness/check-raw-keys.mjs [--widths 1440,390] [--pages home,pos,...] [--plant]
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+
+import { ledger } from './not-measured.mjs';
+import { emulateForPage } from './print-only.mjs';
+
+const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
+if (!existsSync(`${OUT}/page.html`)) throw new Error('run render.mjs first to build the bundle');
+
+const argv = process.argv.slice(2);
+const value = (flag, fallback) => {
+  const at = argv.indexOf(flag);
+  return at === -1 ? fallback : argv[at + 1];
+};
+const WIDTHS = value('--widths', '1440,390').split(',').map(Number);
+// THE POPULATION IS A HAND-WRITTEN LIST, AND THAT IS THE DEFECT IT JUST HAD. The roles page was not on it, so
+// `perm.inventory.opening_approve` printed raw in both languages on the screen where a manager grants it and
+// no sweep ever looked. Adding a row fixes tonight; enumerating from the ROUTE TABLE is the real fix, and the
+// browserless cross-check (check:permission-strings) is the one that catches this class without a browser.
+// Until the enumeration lands, this list must match the routes: `roles` is here because it was missing.
+const PAGES = value(
+  '--pages',
+  'home,pos,catalog,settings,roles,design,cashier,returns,inventory,reports,receipt,exchange,finance,tills,receivables,setup',
+).split(',');
+const PLANT_PAGE = value('--plant-page', 'reports');
+const plant = argv.includes('--plant');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PORT = 9700 + Math.floor(Math.random() * 60);
+const chrome = spawn(
+  process.env.CHROME ?? '/usr/bin/google-chrome-stable',
+  [
+    '--headless=new',
+    '--no-sandbox',
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+    `--remote-debugging-port=${PORT}`,
+    '--window-size=1440,1000',
+    'about:blank',
+  ],
+  { stdio: 'ignore' },
+);
+let ws;
+for (let i = 0; i < 90; i += 1) {
+  try {
+    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+    if (target) {
+      ws = new WebSocket(target.webSocketDebuggerUrl);
+      break;
+    }
+  } catch {
+    /* chrome is not listening yet */
+  }
+  await sleep(200);
+}
+if (!ws) {
+  chrome.kill();
+  throw new Error('no chrome target');
+}
+let id = 0;
+const pending = new Map();
+const send = (method, params = {}) =>
+  new Promise((resolve) => {
+    const mine = ++id;
+    pending.set(mine, resolve);
+    ws.send(JSON.stringify({ id: mine, method, params }));
+  });
+await new Promise((r) => ws.addEventListener('open', r));
+ws.addEventListener('message', (event) => {
+  const message = JSON.parse(event.data);
+  if (message.id && pending.has(message.id)) {
+    pending.get(message.id)(message.result);
+    pending.delete(message.id);
+  }
+});
+await send('Runtime.enable');
+await send('Page.enable');
+
+// A NAMESPACE KEY HAS CHILDREN, AND THAT IS THE WHOLE TEST. The roles page printed `inventory`, `sales` and
+// `settings` where its headings belong: a top-level key with entries under it and none of its own, so t()
+// handed back the namespace and it rendered as a word. Matching "a Latin word" would fire on every English
+// product name on an Arabic screen; matching a key that has children and no leaf of its own fires on exactly
+// this defect, because the set is closed - twenty-odd namespaces, and a product would have to be named one of
+// them to be a false positive.
+const DICTIONARY = readFileSync(new URL('../src/lib/i18n.ts', import.meta.url), 'utf8');
+const dictionaryKeys = [...DICTIONARY.matchAll(/'([a-z][a-zA-Z0-9_]*(?:\.[a-z][a-zA-Z0-9_]*)+)'\s*:/g)].map(
+  (m) => m[1],
+);
+const leafKeys = new Set(dictionaryKeys);
+const NAMESPACES = [
+  ...new Set(
+    dictionaryKeys
+      .map((key) => key.split('.')[0])
+      .filter((namespace) => !leafKeys.has(namespace)),
+  ),
+].sort();
+if (NAMESPACES.length === 0) {
+  throw new Error('raw-keys: read no namespace from the dictionary - a closed set of nothing would pass every page');
+}
+
+const PROBE = `(() => {
+  const NAMESPACES = new Set(${JSON.stringify(NAMESPACES)});
+  // A raw i18n key on screen looks like "finance.method_bank": lowercase segments joined by
+  // dots, no spaces. The product renders the key when t() has no entry for it, which is what an
+  // out-of-domain enum value produces - so a frame containing one proves less than it claims.
+  // A DOTTED KEY IS ONE SHAPE; A BARE snake_case TOKEN IS THE OTHER. The dotted shape was the only one
+  // matched, so 'opening_approve' or 'card_payment' rendered alone in a cell - a key fragment with its
+  // namespace cut off, which is what a truncated label produces - read as clean. The two shapes have the
+  // same cause and the same fix, so they are one rule: lowercase segments joined by dots or underscores.
+  const KEY = /^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9_]*)+$/;
+  const SNAKE = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
+  const hits = [];
+  let scanned = 0;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = (node.textContent || '').trim();
+    if (!text) continue;
+    const parent = node.parentElement;
+    // A <code> ELEMENT IS THE PRODUCT SAYING "THIS IS A LITERAL". The roles page prints each permission code
+    // - sales.create, inventory.add - inside <code dir="ltr"> beside its label so a support conversation is
+    // possible. Those dot-joined tokens are the content, not a missing translation, and a rule that flags them
+    // is a rule that fails on correct work - which costs as much trust as one that passes broken work. The skip
+    // is about the ELEMENT, not a list of values someone maintains: any product code rendered without <code>
+    // gets a data-i18n-code marker instead.
+    if (!parent || parent.closest('svg, script, style, [aria-hidden="true"], code, [data-i18n-code]')) continue;
+    const style = getComputedStyle(parent);
+    if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') continue;
+    scanned += 1;
+    for (const token of text.split(/\\s+/)) {
+      if (KEY.test(token) || SNAKE.test(token)) hits.push({ token, where: parent.tagName.toLowerCase(), kind: 'key' });
+      else if (NAMESPACES.has(token)) hits.push({ token, where: parent.tagName.toLowerCase(), kind: 'namespace' });
+    }
+  }
+  return JSON.stringify({ scanned, hits });
+})()`;
+
+const PLANT = `(() => {
+  const p = document.createElement('p');
+  p.setAttribute('data-rawkey-plant', '');
+  p.textContent = 'finance.method_bank';
+  document.body.appendChild(p);
+  return 'planted';
+})()`;
+
+const openPage = async (page, width) => {
+  const height = width < 500 ? 844 : 1000;
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: width < 500,
+  });
+  const url = `file://${OUT}/page.html?theme=light&page=${page}${page === 'pos' ? '&cart=1' : ''}`;
+  await emulateForPage(send, page);
+  await send('Page.navigate', { url });
+  await sleep(1600);
+  if (plant && page === PLANT_PAGE) {
+    await send('Runtime.evaluate', { expression: PLANT, returnByValue: true });
+    await sleep(300);
+  }
+  const result = await send('Runtime.evaluate', { expression: PROBE, returnByValue: true });
+  return JSON.parse(result.result.value);
+};
+
+if (plant) {
+  const data = await openPage(PLANT_PAGE, WIDTHS[0]);
+  chrome.kill();
+  const caught = data.hits.some((h) => h.token === 'finance.method_bank');
+  console.log(
+    `${PLANT_PAGE} at ${WIDTHS[0]}px: plant injected, ${data.hits.length} key-shaped tokens visible`,
+  );
+  if (caught) {
+    console.log(
+      'PLANT CAUGHT: a raw i18n key rendered on screen is reported, so the check can fail',
+    );
+    process.exit(1);
+  }
+  console.log('PLANT NOT CAUGHT - the check cannot be proved, so it does not pass');
+  process.exit(2);
+}
+
+let rows = 0;
+let scanned = 0;
+// A row that measured nothing refuses the gate; a row may be excluded only by a declaration here.
+const EXCLUSIONS = new Map([
+  // THE RECEIPT IS A PRINT SURFACE, and the same fact is declared in the bidi gate for the same reason: on
+  // screen its content is display:none, so there are no visible text nodes to scan at a screen width. It is
+  // measured where it is read - the printed frame in the capture harness. Declared per width because that is
+  // this gate's unit; the bidi gate declares it per state because that is its unit.
+  ['receipt:1440', 'the receipt is a print surface: on screen its content is display:none, so there is no visible text at a screen width. Measured where it is read - the printed frame in the capture harness'],
+  ['receipt:390', 'the receipt is a print surface: on screen its content is display:none, so there is no visible text at a screen width. Measured where it is read - the printed frame in the capture harness'],
+]);
+const unmeasured = ledger(EXCLUSIONS, 'page-width');
+let notMeasured = 0;
+let excludedRows = 0;
+const all = [];
+for (const width of WIDTHS) {
+  for (const page of PAGES) {
+    const data = await openPage(page, width);
+    rows += 1;
+    scanned += data.scanned;
+    if (data.scanned === 0) {
+      if (unmeasured.excluded(`${page}:${width}`)) excludedRows += 1;
+      else notMeasured += 1;
+      console.log(`${page} at ${width}px: NOT MEASURED - no visible text nodes`);
+      continue;
+    }
+    if (data.hits.length === 0) {
+      console.log(`${page} at ${width}px: ${data.scanned} text nodes, 0 key-shaped tokens`);
+      continue;
+    }
+    console.log(
+      `${page} at ${width}px: ${data.scanned} text nodes, ${data.hits.length} key-shaped tokens`,
+    );
+    for (const h of data.hits.slice(0, 10)) console.log(`  \u2716 "${h.token}" in ${h.where}`);
+    for (const h of data.hits) all.push({ page, width, ...h });
+  }
+}
+chrome.kill();
+console.log(
+  `${rows} page-width rows, ${scanned} text nodes scanned, ${notMeasured} not measured, ${excludedRows} excluded, ${all.length} key-shaped tokens`,
+);
+unmeasured.print();
+if (notMeasured > 0)
+  console.log(
+    '  a not-measured row refuses the gate: it says the gate had nothing to look at on that screen',
+  );
+process.exit(all.length > 0 || notMeasured > 0 ? 1 : 0);

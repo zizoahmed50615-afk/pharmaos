@@ -1,0 +1,807 @@
+"""Purchasing endpoints: supplier management (P2-M1) + purchase orders (P2-M2).
+
+Permission tiers (CLAUDE.md matrix):
+  view              = purchases.view    (super_admin, branch_manager, pharmacist)
+  create/edit/submit/cancel = purchases.create (super_admin, branch_manager)
+  approve           = purchases.approve (super_admin, branch_manager)
+  receive (goods-in)= purchases.receive (super_admin, branch_manager, pharmacist)
+Mutations enforce CSRF; lists are paginated (<=100).
+"""
+
+import uuid
+from datetime import date
+from decimal import Decimal
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from pharmaos_api.branch_access import request_scope
+from pharmaos_api.db import get_session
+from pharmaos_api.deps import get_current_user, require_permission
+from pharmaos_api.errors import success_envelope
+from pharmaos_api.models import User
+from pharmaos_api.routers.inventory import hide_cost_fields
+from pharmaos_api.security.csrf import enforce_csrf
+from pharmaos_api.services import idempotency
+from pharmaos_api.services import purchase_return_service as prsvc
+from pharmaos_api.services import purchase_service as posvc
+from pharmaos_api.services import supplier_service as svc
+from pharmaos_api.services.financial_redaction import can_see_financial, redact_fields
+
+router = APIRouter(prefix="/api/v1", tags=["purchases"])
+
+_view = Depends(require_permission("purchases.view"))
+_manage = Depends(require_permission("purchases.create"))
+_approve = Depends(require_permission("purchases.approve"))
+_receive = Depends(require_permission("purchases.receive"))
+
+# Decision D53: an order line carries unit_cost and line_total, and goods-in
+# writes each batch's purchase price from it. Receiving stays open to whoever
+# holds purchases.receive today (goods-in at the door is an operation, and the
+# cost was chosen on the order by a manager), so the RULE is applied to the
+# delivered payload instead: a caller without the financial permission gets the
+# order back with its cost fields blanked.
+_PO_COST_FIELDS = (
+    "unit_cost",
+    "line_total",
+    "subtotal",
+    "tax_amount",
+    "total",
+    # What is billed and what is still owed on the order is money in the same
+    # sense as the total: a caller who may not see cost may not see the debt
+    # either, so the whole settlement block is blanked with the rest.
+    "settlement",
+)
+
+_MAX = Decimal("1000000")
+
+
+# ------------------------------ suppliers (P2-M1) ------------------------------
+
+
+class SupplierCreateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    contact_name: str | None = Field(default=None, max_length=255)
+    phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=255)
+    address: str | None = Field(default=None, max_length=500)
+    tax_registration_no: str | None = Field(default=None, max_length=50)
+    payment_terms: str | None = Field(default=None, max_length=120)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class SupplierUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    contact_name: str | None = Field(default=None, max_length=255)
+    phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=255)
+    address: str | None = Field(default=None, max_length=500)
+    tax_registration_no: str | None = Field(default=None, max_length=50)
+    payment_terms: str | None = Field(default=None, max_length=120)
+    is_active: bool | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class SupplierData(BaseModel):
+    """A distributor. `payment_terms` is free text ("30 يوم"), which is why nothing in
+    the product computes an overdue date from it.
+    """
+
+    id: str
+    name: str
+    contact_name: str | None
+    phone: str | None
+    email: str | None
+    address: str | None
+    tax_registration_no: str | None
+    payment_terms: str | None
+    notes: str | None
+    is_active: bool
+
+
+class SupplierBalanceData(BaseModel):
+    """What is owed to a supplier, and how many payments were ever recorded.
+
+    `payments_recorded` is part of the answer because while it is zero the balance is a
+    running total of everything ever bought, not what is currently owed.
+    """
+
+    supplier_id: str
+    balance: str
+    payments_recorded: int
+
+
+class SupplierPaymentRecordedData(BaseModel):
+    supplier_id: str
+    balance: str
+
+
+class SettlementData(BaseModel):
+    """What the supplier ledger billed on an order, and how much of it is paid.
+
+    `state` distinguishes an order nobody has billed yet (`uninvoiced`, nothing owed)
+    from one that is unpaid, which is a different fact and must not print as one.
+    """
+
+    state: str
+    invoiced: str
+    settled: str
+    outstanding: str
+
+
+class PurchaseItemData(BaseModel):
+    """One order line, named for the receiving screen so it needs no follow-up call.
+
+    The money fields are nullable on purpose: a caller without the financial permission
+    receives the same row with cost, line total and settlement nulled (decision D53),
+    so null here means "not shown to you", never zero.
+    """
+
+    id: str
+    medication_id: str
+    packaging_id: str
+    qty_ordered: str
+    qty_received: str
+    unit_cost: str | None
+    line_total: str | None
+    packaging_name_ar: str | None
+    packaging_level: int | None
+    medication_name_ar: str | None
+    medication_name: str | None
+
+
+class PurchaseOrderRowData(BaseModel):
+    """An order as a list shows it: the header and its settlement, without the lines."""
+
+    id: str
+    branch_id: str
+    supplier_id: str
+    po_number: str
+    status: str
+    order_date: str
+    expected_date: str | None
+    currency_code: str
+    subtotal: str | None
+    tax_amount: str | None
+    total: str | None
+    notes: str | None
+    approved_by: str | None
+    approved_at: str | None
+    created_at: str
+    settlement: SettlementData | None
+
+
+class PurchaseOrderData(PurchaseOrderRowData):
+    """One order with its lines.
+
+    `settlement` is inherited as a REQUIRED field: every order response carries the
+    block, including a freshly created one (which reads `uninvoiced`). It is nullable
+    because a caller without the financial permission receives it nulled - null means
+    "not shown to you", and a missing key is now impossible.
+    """
+
+    items: list[PurchaseItemData]
+
+
+class SupplierOut(BaseModel):
+    success: Literal[True]
+    data: SupplierData
+
+
+class SuppliersOut(BaseModel):
+    success: Literal[True]
+    data: list[SupplierData]
+    meta: dict[str, int]
+
+
+class SupplierBalanceOut(BaseModel):
+    success: Literal[True]
+    data: SupplierBalanceData
+
+
+class SupplierPaymentRecordedOut(BaseModel):
+    success: Literal[True]
+    data: SupplierPaymentRecordedData
+
+
+class PurchaseOrderOut(BaseModel):
+    success: Literal[True]
+    data: PurchaseOrderData
+
+
+class PurchaseOrdersOut(BaseModel):
+    success: Literal[True]
+    data: list[PurchaseOrderRowData]
+    meta: dict[str, int]
+
+
+@router.get("/purchases/suppliers", response_model=SuppliersOut)
+async def list_suppliers(
+    search: str | None = Query(default=None, max_length=120),
+    active_only: bool = Query(default=False),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
+    session: AsyncSession = Depends(get_session),
+    _: None = _view,
+) -> dict[str, object]:
+    rows, total = await svc.list_suppliers(
+        session, search=search, active_only=active_only, skip=skip, limit=limit
+    )
+    return success_envelope(
+        rows, meta={"page": skip // limit + 1, "total": total, "per_page": limit}
+    )
+
+
+@router.get("/purchases/suppliers/{supplier_id}", response_model=SupplierOut)
+async def get_supplier(
+    supplier_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    _: None = _view,
+) -> dict[str, object]:
+    return success_envelope(svc.to_dict(await svc.get_supplier(session, supplier_id)))
+
+
+@router.post("/purchases/suppliers", response_model=SupplierOut)
+async def create_supplier(
+    body: SupplierCreateIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _manage,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    supplier = await svc.create_supplier(
+        session, actor=actor, **body.model_dump(exclude_unset=True)
+    )
+    return success_envelope(svc.to_dict(supplier))
+
+
+class SupplierPaymentIn(BaseModel):
+    amount: Decimal = Field(gt=0)
+    method: str = Field(pattern="^(cash|bank|cheque)$")
+    branch_id: uuid.UUID
+    note: str = Field(default="", max_length=200)
+    reference: str = Field(default="", max_length=60)
+
+
+@router.get("/purchases/suppliers/{supplier_id}/balance", response_model=SupplierBalanceOut)
+async def get_supplier_balance(
+    supplier_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    _: None = _view,
+) -> dict[str, object]:
+    """What we owe this distributor, and whether anything has ever been paid.
+
+    payments_recorded is part of the answer on purpose: while nothing in the
+    product writes a supplier payment, the balance is a running total of
+    everything ever bought, and presenting that as what is currently owed would
+    be a plausible-looking number nobody investigates.
+    """
+    from sqlalchemy import text
+
+    row = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(SUM(amount), 0) AS balance,"
+                " COUNT(*) FILTER (WHERE entry_type = 'supplier_payment') AS payments"
+                " FROM supplier_ledger_entries"
+                " WHERE supplier_id = :s AND NOT is_deleted"
+            ).bindparams(s=supplier_id)
+        )
+    ).one()
+    return success_envelope(
+        {
+            "supplier_id": str(supplier_id),
+            "balance": str(row[0]),
+            "payments_recorded": int(row[1]),
+        }
+    )
+
+
+@router.post(
+    "/purchases/suppliers/{supplier_id}/payments", response_model=SupplierPaymentRecordedOut
+)
+async def record_supplier_payment(
+    supplier_id: uuid.UUID,
+    body: SupplierPaymentIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _manage,
+) -> dict[str, object]:
+    """Record money paid to a distributor: the negative entry that makes the
+    balance fall. Without it the supplier ledger only ever grows."""
+    from sqlalchemy import text
+
+    from pharmaos_api.services import pilot_import
+
+    enforce_csrf(request)
+    await pilot_import.post_supplier_payment(
+        session,
+        actor=actor,
+        branch_id=body.branch_id,
+        supplier_id=supplier_id,
+        amount=body.amount,
+        method=body.method,
+        note=body.note,
+        reference=body.reference,
+    )
+    await session.flush()
+    balance = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(SUM(amount), 0) FROM supplier_ledger_entries"
+                " WHERE supplier_id = :s AND NOT is_deleted"
+            ).bindparams(s=supplier_id)
+        )
+    ).scalar_one()
+    return success_envelope({"supplier_id": str(supplier_id), "balance": str(balance)})
+
+
+@router.patch("/purchases/suppliers/{supplier_id}", response_model=SupplierOut)
+async def update_supplier(
+    supplier_id: uuid.UUID,
+    body: SupplierUpdateIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _manage,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    supplier = await svc.get_supplier(session, supplier_id)
+    supplier = await svc.update_supplier(
+        session, actor=actor, supplier=supplier, changes=body.model_dump(exclude_unset=True)
+    )
+    return success_envelope(svc.to_dict(supplier))
+
+
+# ------------------------------ purchase orders (P2-M2) ------------------------------
+
+
+class PurchaseLineIn(BaseModel):
+    medication_id: uuid.UUID
+    packaging_id: uuid.UUID
+    qty_ordered: Decimal = Field(gt=0, le=_MAX)
+    # 4 dp (cost of one smallest unit); more precision is REJECTED, never rounded.
+    unit_cost: Decimal = Field(ge=0, le=_MAX, decimal_places=4)
+
+
+class PurchaseOrderCreateIn(BaseModel):
+    branch_id: uuid.UUID
+    supplier_id: uuid.UUID
+    expected_date: date | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    lines: list[PurchaseLineIn] = Field(min_length=1)
+
+
+class ReceiptLineIn(BaseModel):
+    purchase_item_id: uuid.UUID
+    batch_number: str = Field(min_length=1, max_length=50)
+    expiry_date: date
+    quantity: Decimal = Field(gt=0, le=_MAX, decimal_places=3)
+    # P2-M3: 2D-scanned pack serials + their GTIN (both optional).
+    gtin: str | None = Field(default=None, max_length=14)
+    serials: list[str] = Field(default_factory=list, max_length=1000)
+    # The public price printed on the supplier's invoice for this line, when the
+    # operator read one off it. Optional: evidence, never a guess.
+    public_price: Decimal | None = Field(default=None, ge=0, le=_MAX, decimal_places=2)
+
+
+class ReceiveIn(BaseModel):
+    receipts: list[ReceiptLineIn] = Field(min_length=1)
+    # Goods-in idempotency: send the same key when retrying a receipt (or from
+    # both edges of a double-click) and the second request answers with the PO as
+    # it stands instead of receiving the goods again.
+    idempotency_key: str | None = Field(default=None, min_length=8, max_length=80)
+
+
+async def _order_response(
+    session: AsyncSession, po_id: uuid.UUID, *, actor: User | None = None
+) -> dict[str, object]:
+    """One order as the caller may see it (decision D53 blanks the money fields
+    for a caller without the financial permission)."""
+    po = await posvc.get_purchase_order(session, po_id)
+    body = await posvc.to_dict(session, po, await posvc.get_items(session, po_id))
+    await posvc.attach_settlement(session, [body])
+    if actor is None:
+        return success_envelope(body)
+    return success_envelope(
+        hide_cost_fields(
+            body,
+            can_fin=await can_see_financial(session, actor),
+            extra_fields=_PO_COST_FIELDS,
+        )
+    )
+
+
+@router.get("/purchases/orders", response_model=PurchaseOrdersOut)
+async def list_orders(
+    branch_id: uuid.UUID | None = Query(default=None),
+    status: str | None = Query(default=None, max_length=20),
+    supplier_id: uuid.UUID | None = Query(default=None),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=posvc.MAX_PAGE_SIZE),
+    session: AsyncSession = Depends(get_session),
+    scope: frozenset[uuid.UUID] | None = Depends(request_scope),
+    actor: User = Depends(get_current_user),
+    _: None = _view,
+) -> dict[str, object]:
+    rows, total = await posvc.list_purchase_orders(
+        session,
+        branch_id=branch_id,
+        status=status,
+        supplier_id=supplier_id,
+        skip=skip,
+        limit=limit,
+        allowed_branch_ids=scope,
+    )
+    # What is still owed on each order is read from the supplier ledger for the
+    # page's orders only: a list of a hundred orders must not turn into a hundred
+    # queries, and the allocation needs the supplier's whole ledger anyway.
+    await posvc.attach_settlement(session, rows)
+    return success_envelope(
+        hide_cost_fields(
+            rows,
+            can_fin=await can_see_financial(session, actor),
+            extra_fields=_PO_COST_FIELDS,
+        ),
+        meta={"page": skip // limit + 1, "total": total, "per_page": limit},
+    )
+
+
+@router.get("/purchases/orders/{po_id}", response_model=PurchaseOrderOut)
+async def get_order(
+    po_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _view,
+) -> dict[str, object]:
+    return await _order_response(session, po_id, actor=actor)
+
+
+@router.post("/purchases/orders", response_model=PurchaseOrderOut)
+async def create_order(
+    body: PurchaseOrderCreateIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _manage,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    po, items = await posvc.create_purchase_order(
+        session,
+        actor=actor,
+        branch_id=body.branch_id,
+        supplier_id=body.supplier_id,
+        expected_date=body.expected_date,
+        notes=body.notes,
+        lines=[
+            posvc.PurchaseLineIn(
+                medication_id=line.medication_id,
+                packaging_id=line.packaging_id,
+                qty_ordered=line.qty_ordered,
+                unit_cost=line.unit_cost,
+            )
+            for line in body.lines
+        ],
+    )
+    # The settlement block belongs on an order whatever created it. This route used to
+    # return the order without it while every other order response carried it, so a
+    # client had to handle a missing key on one endpoint and not on the others. The
+    # order is freshly created and unbilled, so the block reads `uninvoiced` - which is
+    # a fact about the order, not an absence of one.
+    order = await posvc.to_dict(session, po, items)
+    await posvc.attach_settlement(session, [order])
+    return success_envelope(order)
+
+
+@router.post("/purchases/orders/{po_id}/submit", response_model=PurchaseOrderOut)
+async def submit_order(
+    po_id: uuid.UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _manage,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    po = await posvc.get_purchase_order(session, po_id)
+    await posvc.submit(session, actor=actor, po=po)
+    return await _order_response(session, po_id)
+
+
+@router.post("/purchases/orders/{po_id}/approve", response_model=PurchaseOrderOut)
+async def approve_order(
+    po_id: uuid.UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _approve,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    po = await posvc.get_purchase_order(session, po_id)
+    await posvc.approve(session, actor=actor, po=po)
+    return await _order_response(session, po_id)
+
+
+@router.post("/purchases/orders/{po_id}/cancel", response_model=PurchaseOrderOut)
+async def cancel_order(
+    po_id: uuid.UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _manage,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    po = await posvc.get_purchase_order(session, po_id)
+    await posvc.cancel(session, actor=actor, po=po)
+    return await _order_response(session, po_id)
+
+
+@router.post("/purchases/orders/{po_id}/receive", response_model=PurchaseOrderOut)
+async def receive_order(
+    po_id: uuid.UUID,
+    body: ReceiveIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _receive,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    # The retry key may arrive in the body field or the Idempotency-Key header, and
+    # the body wins - the one rule every movement shares (services/idempotency.py).
+    # read_key rather than normalize_key because a goods-in without a key is still a
+    # valid request: the desktop receive screen sends none today, so requiring one
+    # here would answer 400 to every goods-in from the app.
+    idem_key = idempotency.read_key(
+        body_key=body.idempotency_key, header_key=request.headers.get("idempotency-key")
+    )
+    po = await posvc.get_purchase_order(session, po_id)
+    await posvc.receive(
+        session,
+        actor=actor,
+        po=po,
+        receipts=[
+            posvc.ReceiptLineIn(
+                purchase_item_id=line.purchase_item_id,
+                batch_number=line.batch_number,
+                expiry_date=line.expiry_date,
+                quantity=line.quantity,
+                gtin=line.gtin,
+                serials=line.serials,
+                public_price=line.public_price,
+            )
+            for line in body.receipts
+        ],
+        idempotency_key=idem_key,
+    )
+    return await _order_response(session, po_id, actor=actor)
+
+
+# --------------------------------------------------------------------------- #
+# Purchase returns: stock back to the distributor, and the payable going down
+# (20261218000300). A draft moves nothing; posting takes the units and the money
+# in one transaction.
+# --------------------------------------------------------------------------- #
+
+
+class PurchaseReturnLineIn(BaseModel):
+    batch_id: uuid.UUID
+    quantity: Decimal = Field(gt=0)
+    reason: str | None = Field(default=None, max_length=200)
+
+
+class PurchaseReturnIn(BaseModel):
+    branch_id: uuid.UUID
+    supplier_id: uuid.UUID
+    return_date: date
+    reason: str | None = Field(default=None, max_length=500)
+    purchase_order_id: uuid.UUID | None = None
+    lines: list[PurchaseReturnLineIn] = Field(min_length=1, max_length=500)
+
+
+class PurchaseReturnCancelIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class PurchaseReturnLineData(BaseModel):
+    """One line of a return: the lot the units came from, how many, and what they cost.
+
+    `amount` is the line's cost, not its selling price: a return reduces a payable, and
+    a pharmacy does not get back what it would have charged a patient.
+    """
+
+    id: str
+    medication_id: str
+    batch_id: str
+    quantity: str
+    unit_cost: str | None
+    amount: str | None
+
+
+class PurchaseReturnData(BaseModel):
+    """A return document, draft, posted or cancelled.
+
+    `posted_at` and `cancel_reason` are null until the document reaches that state, and
+    they are declared here rather than omitted because a screen reads them to decide
+    whether to offer Post or Cancel at all.
+    """
+
+    id: str
+    branch_id: str
+    supplier_id: str
+    purchase_order_id: str | None
+    status: str
+    return_date: str
+    reason: str | None
+    currency_code: str
+    total_amount: str | None
+    posted_at: str | None
+    cancel_reason: str | None
+    lines: list[PurchaseReturnLineData]
+
+
+class PurchaseReturnRowData(BaseModel):
+    """A return as the list shows it: the header, without the lines."""
+
+    id: str
+    supplier_id: str
+    status: str
+    return_date: str
+    total_amount: str | None
+    currency_code: str
+
+
+class PurchaseReturnsData(BaseModel):
+    """The list and its count, together so a screen cannot show a total from one set
+    and rows from another."""
+
+    count: int
+    returns: list[PurchaseReturnRowData]
+
+
+class PurchaseReturnOut(BaseModel):
+    success: Literal[True]
+    data: PurchaseReturnData
+
+
+class PurchaseReturnsOut(BaseModel):
+    success: Literal[True]
+    data: PurchaseReturnsData
+
+
+#: The cost fields on a return line. `amount` goes with `unit_cost` because it is the same
+#: fact multiplied by a quantity the caller can read, so leaving it would hand the cost back
+#: by division.
+_RETURN_COST_FIELDS = ("unit_cost", "amount")
+
+#: The document's own money figure, blanked for the same caller. It is not a separate
+#: decision from the line cost: on a single-line return the total divided by the quantity
+#: IS the unit cost, so keeping it would hand the number back by arithmetic.
+_RETURN_DOCUMENT_COST_FIELDS = ("total_amount",)
+
+
+def _redact_return_lines(body: dict[str, Any], *, can_fin: bool) -> dict[str, Any]:
+    """Blank the line cost fields for a caller without the financial permission (D53).
+
+    The document total goes with the lines, because on a single-line return it is the
+    line cost multiplied by the quantity the caller can read - blanking the line and
+    keeping the total would hand the cost back by division.
+    """
+    if can_fin:
+        return body
+    redacted = redact_fields(body, fields=_RETURN_DOCUMENT_COST_FIELDS, can_see_financial=False) or body
+    lines = body.get("lines")
+    if not isinstance(lines, list):
+        return redacted
+    redacted = dict(redacted)
+    redacted["lines"] = [
+        redact_fields(line, fields=_RETURN_COST_FIELDS, can_see_financial=False) for line in lines
+    ]
+    return redacted
+
+
+async def _return_response(
+    session: AsyncSession, return_id: uuid.UUID, *, actor: User
+) -> dict[str, object]:
+    """One return as this caller may see it."""
+    return success_envelope(
+        _redact_return_lines(
+            await prsvc.get(session, return_id=return_id),
+            can_fin=await can_see_financial(session, actor),
+        )
+    )
+
+
+@router.get("/purchases/returns", response_model=PurchaseReturnsOut)
+async def list_purchase_returns(
+    branch_id: uuid.UUID = Query(),
+    supplier_id: uuid.UUID | None = Query(default=None),
+    status: Literal["draft", "posted", "cancelled"] | None = Query(default=None),
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _view,
+) -> dict[str, object]:
+    """Returns, newest first. A posted one already reduced the payable."""
+    listed = await prsvc.list_returns(
+        session, branch_id=branch_id, supplier_id=supplier_id, status=status
+    )
+    if not await can_see_financial(session, actor):
+        # Both keys written out rather than a spread: the response-model audit reads the keys a
+        # handler produces, and a spread over a name hides them, which would make the model's
+        # `count` look like a field nothing sends.
+        listed = {
+            "count": listed["count"],
+            "returns": [
+                redact_fields(row, fields=_RETURN_DOCUMENT_COST_FIELDS, can_see_financial=False)
+                for row in listed["returns"]
+            ],
+        }
+    return success_envelope(listed)
+
+
+@router.get("/purchases/returns/{return_id}", response_model=PurchaseReturnOut)
+async def get_purchase_return(
+    return_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _view,
+) -> dict[str, object]:
+    return await _return_response(session, return_id, actor=actor)
+
+
+@router.post("/purchases/returns", response_model=PurchaseReturnOut)
+async def create_purchase_return(
+    body: PurchaseReturnIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _manage,
+) -> dict[str, object]:
+    """Stage a return. Nothing leaves the shelf and nothing moves in the ledger."""
+    enforce_csrf(request)
+    created = await prsvc.create_draft(
+        session,
+        actor=actor,
+        branch_id=body.branch_id,
+        supplier_id=body.supplier_id,
+        lines=[
+            prsvc.PurchaseReturnLine(
+                batch_id=line.batch_id, quantity=line.quantity, reason=line.reason
+            )
+            for line in body.lines
+        ],
+        return_date=body.return_date,
+        reason=body.reason,
+        purchase_order_id=body.purchase_order_id,
+    )
+    return await _return_response(session, uuid.UUID(created["id"]), actor=actor)
+
+
+@router.post("/purchases/returns/{return_id}/post", response_model=PurchaseReturnOut)
+async def post_purchase_return(
+    return_id: uuid.UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _manage,
+) -> dict[str, object]:
+    """The moment: the units leave the batch and the payable goes down by their cost."""
+    enforce_csrf(request)
+    await prsvc.post(session, actor=actor, return_id=return_id)
+    return await _return_response(session, return_id, actor=actor)
+
+
+@router.post("/purchases/returns/{return_id}/cancel", response_model=PurchaseReturnOut)
+async def cancel_purchase_return(
+    return_id: uuid.UUID,
+    body: PurchaseReturnCancelIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _manage,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    await prsvc.cancel(session, actor=actor, return_id=return_id, reason=body.reason)
+    return await _return_response(session, return_id, actor=actor)

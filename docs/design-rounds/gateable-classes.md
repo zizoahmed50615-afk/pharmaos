@@ -1,0 +1,618 @@
+# Which recurring defect classes have a gate, and which cannot
+
+## The class this register carries first: a check that cannot fail, or a value that means two things
+
+Eleven instances in one day, and it is the most expensive class this programme has because each instance
+looks like coverage:
+
+1. `data.hook` was never returned by the probe, so the hook rule could not fire - a state that rendered
+   its neighbour passed on a hook nobody evaluated.
+2. `PAPER_ONLY` set the receipt's floor to zero, so a blank page reported "paper only, no screen state to
+   measure" and the one page a customer keeps was the one page nothing measured.
+3. Three pairs of frames were byte-identical and were counted as three states.
+4. `check:target-size` chose its own population - the design stage's drawer, never the navigation drawer
+   a person taps - so thirty rows at 34.39 were outside the sample that was supposed to contain them.
+5. `check-gate-manifest` parsed the runner with a regex and agreed with a list read out of a file that
+   throws on load (`SyntaxError` in `gate.mjs`).
+6. `license/status` called an unreadable table "no licence".
+7. `E-AUTH-001` returned on a login attempt, naming a code rather than a reason.
+8. `check:icons` reported "1 page/width row where no pair rendered" on the page that had thrown and
+   rendered nothing - the same crash as (2), seen from a second angle, and both named the observation.
+9. Height divided by line-height read a 40px `sm:min-h-10` minimum as "two lines of text".
+10. A control was measured alone while its label was measured as a separate row, so one field was both a
+    defect and a pass; and a label pointing at a **disabled** control was called BROKEN, which is the page
+    working.
+11. `check:weights` counts how many weights a screen uses and not which, so a label drawn at 400 passed a
+    document that says 500.
+
+The rule that covers all eleven: **a check must read the thing, and where it cannot, it must prove the
+stand-in before trusting it; and when it cannot name a cause, it must say what it could not measure
+rather than what it observed.**
+
+His instruction, 19 Dec 11:26: «اي جزء بيتكرر اعمله حماية» — anything that keeps recurring gets a
+guard. This file records, for each class, whether a gate exists, what it measures, and **what it
+cannot see**. A class with no gate is here with the reason, because a false gate is worse than no
+gate: it takes a line in the report and returns nothing.
+
+| class                                              | gate                                                                            | proved to fail                                                         | what it cannot see                                                                                                                                           |
+| -------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1. a touch target under the floor                  | `check:target-size` (default pages **and** seven interactive states)            | `--plant --plant-state parked`: a 20px button is caught inside a panel | a control whose label is outside its box, where only the union is under the floor (measured separately)                                                      |
+| 2. an instrument measuring a different question    | runner `POPULATION` map: ten gates must print a count, and zero refuses the row | `--self-test`, four directions                                         | a gate that prints a _wrong_ count, or one that measures the wrong population confidently                                                                    |
+| 4. a component returning `null` on an error branch | `check:null-on-error`                                                           | `--plant` adds a synthetic finding                                     | an error branch that returns null from another function; a guard that merely mentions a variable named "error"                                               |
+| 7. a gate naming a file rather than a branch       | `check:ratchet-hygiene`                                                         | `--plant` adds an entry for a missing file                             | whether an entry still has hits — that lives in the owning gate, and the manifest names the five of eleven that do it                                        |
+| 8. a test proving something other than what ships  | `check:route-coverage`                                                          | `--plant` adds an uncovered route                                      | a route whose URL is assembled from parts counts as uncovered while covered: the count is a floor, which is why it ratchets at 66 rather than demanding zero |
+
+## Classes with no gate, and why
+
+**3. A guard written to suppress a symptom.** The nearest instrument would flag a conditional whose
+only effect is to hide an element, with no test naming the hidden case. `availableFormatted >= 1` and
+a legitimate feature flag are the same shape, so the output would be a list of "explain this one"
+findings rather than defects — a worse ratio than the adapter gate's eight-in-ten. **Not built**: a
+gate that cries wolf teaches the ignore reflex, and then it catches nothing, including the next real
+one.
+
+**5. A comment, manifest or checklist row claiming what the tree no longer does.** The manifest half
+is solvable by generating rather than writing (the gate list, the plant audit, the checklist rows are
+all derivable). The comment half is not: a check that reads prose and the code under it would need to
+know what the prose means. **Half solvable, half not**, and this file says so rather than pretending.
+
+**6. Two implementations of one thing — measured, and NOT gateable in either proposed form.**
+
+_Duplicate type by field set._ 500 classes in the API carry three or more annotated fields; **41 field
+sets are shared by two or more classes**, and after removing the pairs whose names are the usual
+domain/DTO families it is still **30**. Reading the first ten: `Branch`/`UpdateBranchIn`,
+`ExpenseCategory`/`ExpenseCategoryPatchIn`, `Supplier`/`SupplierUpdateIn`, `PackagingLevelIn`/
+`PackagingLevelBody` — a model and its input shape are _supposed_ to share a field set. A gate here
+would fire thirty times and be ignored within a week.
+
+_Duplicate i18n key._ **49 files render the same key more than once**, and the samples are a visible
+label beside its `aria-label`, or a heading beside its button: correct code. The POS cart row (a
+desktop table and a phone list both rendering the same sale) is statically identical to those.
+
+So the class stays ungated, and the reason is a measurement rather than an opinion. What would catch
+it is a review step that asks "is this the second implementation of this fact", which is a question,
+not a check.
+
+## Sixth instance of class 5, found by its own author
+
+`6d4d4da4` (the stat row) says the compact tile is "about 66px instead of 120". Measured on the
+rebuilt bundle it is **about 100px at its tallest** — the two money labels that carry a basis and a
+unit («إجمالي المبيعات (شامل الضريبة) (ج.م)») wrap to four lines in a 170px column at 12px, and the
+shortest tile («عدد الفواتير») is about 66. The block-level claim survives: **3 rows of 2 at 390,
+chart inside the first screen, where it was five screens of scroll.**
+
+A label experiment followed and was reverted: splitting the basis and unit onto their own smaller
+line at phone changed the hierarchy and bought no height, because the name alone already wraps to
+two lines. Reverted rather than kept as complexity that does not pay. The qualifier stays: a money
+figure without its tax basis is a different number from the one on the tax return.
+
+## Two more classes, designed tonight and deliberately NOT built
+
+Both came from the seats' findings on the r11 pack, and both are written here rather than patched
+into a gate at one in the morning.
+
+### A state treatment applied to some of the places that carry it
+
+The finding: the bell's failure state is a wordless red «؟» with no retry, while the three counters
+on the same build say «؟ غير معروف» and offer «إعادة المحاولة». Two of three failed reads speak and
+the third, which matters most, does not.
+
+Why the existing gate cannot see it: `check:screen-states` asserts that a module rendering a
+collection _references_ the loading / error / retry / empty keys in its source. The bell references
+an error state and the counters reference an error state, so both pass. **A gate that asks whether a
+module mentions a treatment cannot ask whether the treatment speaks.**
+
+The shape a real gate needs, and the two things it must declare before it can measure anything:
+
+1. **A named treatment**, not a convention: one component or one sentence pattern that IS the failure
+   treatment (`<ErrorState>` with a message and a retry action, or the key pair `<area>.error` plus
+   `<area>.retry`).
+2. **A population of carriers**: every module that reads remote state and renders a result. That list
+   is derivable (`isError` / `errorText` / `useQuery` in the source) and it is the part that makes the
+   gate a gate - the same reason `check:target-size` needed the drawer added to its sample.
+
+Then the rule is one line: every carrier renders the treatment, or is declared exempt with a reason
+(a module whose failure is invisible to the user, such as a background prefetch, has no state to
+show). The measurement is rendered, not source: open each carrier's failure state through the
+harness's fault injection and assert the rendered state carries a message and an action.
+
+Not built tonight because the population is the hard half and a gate built on a guessed population
+reports green over the places it forgot - which is the defect it exists to catch.
+
+### An Arabic word that breaks inside itself
+
+The finding: «منتهية الصلاحية» prints as «منتهية» / «الصلاحي» / «ة» at 390, three lines in one pill,
+and the three pills end up different heights. A word broken mid-word is worse than a word wrapped:
+the reader sees a word that does not exist.
+
+Nothing in the suite measures rendered line breaks. `check:arabic-leading` measures leading,
+`check:bidi` measures direction and isolation, `check:raw-keys` measures untranslated keys. All three
+read computed style or source; a broken word is a fact about line boxes.
+
+The instrument, which is small and exact:
+
+1. Walk text nodes inside the rendered page.
+2. For each, split on whitespace into words and take each word's client rects with
+   `document.createRange()` over its character offsets.
+3. A word whose rects have more than one distinct `top` has been broken across lines. Report the
+   word, the element, the width and the break point.
+
+Two refusals make it honest: a page that renders no Arabic text is a refusal (not a pass), and a
+word broken at a **hyphen or a ZWNJ the author wrote** is not this defect, so the splitter has to say
+which characters it treats as breakable rather than discovering them from the result.
+
+Not built tonight: it needs to run over every state the other gates already sweep, and a gate that
+sweeps one page would report the one pill and miss the class.
+
+## The shape behind tonight's six: the check reads something other than the thing
+
+Named here because it is the class every other entry in this file belongs to, and because naming it
+makes the next one easier to see:
+
+1. **`data.hook` was never returned by the probe.** The state map declared hooks, the caller checked
+   `data.hook === false`, and the probe had no `hook` key - so the rule could not fire and a state
+   that rendered its neighbour passed on a hook nobody evaluated.
+2. **`PAPER_ONLY` set the receipt's floor to zero.** The page was blank (a fixture missing
+   `unit_price` threw during render) and the gate wrote "paper only, no screen state to measure" over
+   a document that did not exist.
+3. **Three pairs of frames were byte-identical** and were counted as three states.
+4. **`check:target-size` chose its own population** - the design stage's component drawer, never the
+   navigation drawer a person taps - so thirty rows at 34.39 were outside the sample that was
+   supposed to contain them.
+5. **`check:screen-states` asks whether a module mentions an error state**, so the bell's wordless
+   «؟» and the counters' «؟ غير معروف» with a retry both pass.
+6. **`check-gate-manifest` parsed the runner with a regex** and agreed with a list read out of a file
+   that throws on load.
+
+The rule that covers all six: **a check must read the thing, and where it cannot, it must prove the
+stand-in before trusting it.** A regex over source is a stand-in for a program; a floor of zero is a
+stand-in for a measurement; a declared selector is a stand-in for a state; a sample is a stand-in for
+a population. Each is legitimate only with the proof attached - `node --check` before the regex, a
+non-zero floor, a hook the probe actually returns, a population derived rather than chosen.
+
+## A measurement must name its tree
+
+Tonight two lanes reported two numbers for one control - 44 and 34.39 - and both were correct: they
+were measuring different commits, and neither could prove which. The frames in one pack carried no
+`tEXt` chunks, so even the 44 could not be traced to a commit; the other lane's `render.mjs` writes
+`Tree=` into every PNG, which is the only reason the disagreement was resolvable at all.
+
+So: **a number without its tree is not a measurement, it is a rumour with a decimal point.** The
+cheapest gate in this whole programme is the one for it, and it is refused at pack time: every frame
+carries branch, commit and tree, and a pack with a frame missing any of the three does not get
+written. It costs one chunk per image and it settles this class permanently.
+
+## One path, two response types, and the discriminator is a query parameter
+
+`/api/v1/cashier/z-report` answers **two different types**: `getZReport(branchId)` reads `DayZReport`
+(`cash_in_session.total`, `total_sales`, `net_total_sales`, …) and `getTillZReport(branchId, tillId)`
+reads `TillZReport` (`till`, `day`, `sessions`, `session_count`, …). A client cannot tell from the URL
+which it will get; it has to know that adding a `till_id` changes the response type.
+
+The cost, measured on 2026-12-19: the harness fixture is keyed by path, so one fixture answered the
+counter's shape to the cashier page, which read `.total` off `cash_in_session` and threw - the page
+rendered **0 text nodes at both widths** and the contrast gate caught it against a floor of 5. The
+contract guard could not: it declares one entry per path, so a second shape on the same path is
+invisible to it (the same reason `todo-01MA6ZEBWDST1DCAH40EF895MF` exists).
+
+What a gate would need, and why it is not built: the route would have to declare its variants
+(`{ till_id: TillZReport, otherwise: DayZReport }`) the way `/api/v1/pos/stock` now declares its
+map-of-records variants. That is the same machinery, one level up - a path is a discriminator too.
+
+## A pass whose scope changed is not the same pass
+
+`check:contrast-rendered` went from 3,063 text nodes to 3,599 between two runs on the same branch,
+and reported a pass in the earlier one and a single failing row in the later one. Both numbers were
+true; the **scope** had changed, because a fixture landed that gave rows content they did not have.
+
+The gate prints its node count per row and in the summary, so the number is there for a reader who
+compares two runs by hand. Nothing compares them for you. A per-row node-count baseline - the same
+ratchet shape as every other gate here - would make a 536-node move visible as a diff rather than as
+a number someone has to remember. Not built tonight, named instead.
+
+## A gate that cannot name a cause should say what it could not measure
+
+Three instruments tonight reported an observation in the place where a cause belonged:
+
+- **`check:icons`**: _"1 page/width row where no pair rendered."_ The cause was that the cashier page
+  had thrown and rendered nothing at all - the same crash that made `check:contrast-rendered` report a
+  row at 0 text nodes. **Two gates, one cause, and both sent the reader to look at the thing they
+  measure rather than at the page.**
+- **`license/status`** calling an unreadable table "no licence".
+- **`E-AUTH-001`** returned on a login attempt, naming a code rather than a reason.
+
+So a red list of ten entries read as ten problems when it was eight. The rule: **name what could not be
+measured, not only what was observed.** "No pair rendered" is the observation; _"this page rendered
+nothing, so nothing on it can be measured"_ is the cause, and only the second one tells the next reader
+where to stand.
+
+## A written rule with no instrument behind it decays first in the primitive everyone uses
+
+`packages/ui/src/type-weight.md` states its table in one line each: **400 body, 500 label, 600 control
+and table heading, 700 the one line per screen.** `check:weights` measures how many distinct weights a
+screen uses - a real instrument, and it passes a screen that uses 400 and 600 and no label weight at
+all, because "how many" is not "which".
+
+So the rule decayed exactly where it was most used: `Stat`, the primitive behind **80 labels across 6
+screens**, drew its label at `text-xs` with no weight class - **12px at 400**, the app's meta size at
+body weight - beside a value at 24px 600. The written rule said 500 and nothing measured which weight a
+label was.
+
+The gap is a one-line rule and it is now writable: **the element that carries `label` in the Stat
+primitive is 500**; and, for size, **the word that names a figure is at least 14px**, because 12px is
+this app's meta size and 14px is its body size. What the instrument should assert is the pair on the
+rendered element, not the class string in the source - a class check would pass a label that a later
+parent rule overrode.
+
+The general form: **a rule that names a number (a weight, a size, a floor) needs an instrument that
+reads that number off the thing, or the first place it will be broken is the shared component that
+saves everyone the most work.**
+
+## Every rule names its instrument, or says it has none
+
+The rules this product states in prose, and what measures each one. A rule with no instrument is a
+preference with good formatting, and the table is the honest count of both.
+
+| rule, and where it is written                                                      | instrument                                                                    | does it measure the rule                                                                                            |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| touch targets 44 below sm, 32 above (`check:target-size`)                          | rendered box per control                                                      | **yes** - and its population was wrong until the navigation drawer was added                                        |
+| contrast 4.5:1, 3:1 for display type (`check:contrast`, `check:contrast-rendered`) | computed colour on the rendered node                                          | **yes**; the print surface needed print media before it could be seen at all                                        |
+| no literal colour (`check:colour`)                                                 | source scan against a per-file ratchet                                        | **yes**, for the web app; the 24 that remain are the mobile app                                                     |
+| one register, MSA (`check:register`)                                               | source scan against a sentence ratchet                                        | yes                                                                                                                 |
+| direction and isolation (`check:direction`, `check:bidi`)                          | source and rendered                                                           | yes                                                                                                                 |
+| money carries its unit and its grouping (`check:money`, `check:receipt-print`)     | source, and the rendered sheet under print media                              | **split** - the payload half and the render half cannot see each other                                              |
+| at most three content weights per screen (`check:weights`)                         | distinct computed weights per screen                                          | **partly** - it counts HOW MANY, not WHICH, which is how `Stat` drew a label at 400 while `type-weight.md` said 500 |
+| a label is 500 (`packages/ui/src/type-weight.md`)                                  | **none** until 2026-12-19; now a rendered measurement, and no gate asserts it | **no**                                                                                                              |
+| the word naming a figure is at least 14px (this round)                             | **none**                                                                      | **no** - proposed, not gated                                                                                        |
+| one line per screen carries 700, marked `data-shout` (`check:weights`)             | counts the marks and the weight                                               | yes                                                                                                                 |
+| a state treatment applies everywhere it is carried                                 | **none**                                                                      | **no** - designed in this file, not built                                                                           |
+| an Arabic word does not break inside itself                                        | **none**                                                                      | **no** - designed in this file, not built                                                                           |
+| a frame states its own tree                                                        | **none**                                                                      | **no** - the rig writes the chunk, nothing refuses a pack without it                                                |
+
+Two of the seven "no" rows are cheap (the label pair, the frame chunk) and both are the same shape: read
+the number off the thing rather than the class or the filename.
+
+## The five prose rules, and what the cheapest instrument for each would cost
+
+Named, not built, so the next person choosing what to gate has a list rather than a feeling.
+
+| rule                                                   | cheapest instrument                                                                                                                                            | cost                                                                                                                                                                                              |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **a label is 500**                                     | `check:weights` already walks every painted node and reads its computed weight; add "the node whose class carries the Stat label role is 500" to the same walk | **small** - the walker exists, the assertion is one comparison per node, and it rides the sweep that already runs                                                                                 |
+| **the word naming a figure is at least 14px**          | the same walk, one more comparison on `fontSize`                                                                                                               | **small** - same instrument, same pass                                                                                                                                                            |
+| **an Arabic word does not break inside itself**        | the contrast walk already visits every text node in every swept state; add a `Range` over the node and count distinct rect tops per word                       | **small to medium** - the walker exists; the work is the word splitter and the two refusals (no Arabic on the page is a refusal, a break at a hyphen or ZWNJ the author wrote is not this defect) |
+| **a state treatment applies everywhere it is carried** | a declared treatment plus a derived population of carriers, measured rendered                                                                                  | **large** - the population is the hard half, and each carrier needs its failure state reachable in the harness. Fault injection exists for one page today                                         |
+| **a frame states its own tree**                        | a pack-time check that every PNG carries branch, commit and tree in its `tEXt` chunks, refusing the pack if any is missing                                     | **small, but only where the rig writes chunks** - the release queue's `render.mjs` does; the home lane's shoot rig does not yet, so the first cost is porting that                                |
+
+Two of the five are the same instrument (`check:weights`' node walk) and cost one comparison each. That
+is the cheapest real coverage available in this suite, and it is the pair that the `Stat` defect sat
+underneath for as long as it did.
+
+## The money rule is split, and both halves can pass a wrong currency
+
+`check:money` reads the source: a value handed to a component that formats it is right, and the rule
+cannot see inside the component. `check:receipt-print` reads the rendered sheet: every figure carries
+the sheet's own currency token and its grouping. **Neither can see the other's half.**
+
+The consequence is not hypothetical. The sale receipt and the Z report print «ج.م»; the credit note
+prints «EGP»; **the same customer, the same money, two spellings** - and both gates pass, because «EGP»
+IS a currency token and the sheet carries it in every row. The render half asks "does this figure carry
+the sheet's unit", which is the right question for one sheet and the wrong question for a product.
+
+So this row is a **known blind spot, not a measured rule**. Closing it needs a decision about which
+token the product prints (a symbol everywhere, or a code everywhere) and then one instrument that reads
+that token from a single place - the branch's currency, rendered - rather than from each sheet's own
+majority vote.
+
+## Surfaces are not text, and nothing measures them
+
+`check:contrast-rendered` measures TEXT NODES: for every node with a glyph, the computed colour against the
+first opaque background behind it, at 4.5:1 (3:1 for display type). Its own header says the limit out loud -
+it cannot see a surface that no token pair describes, and if a surface ever carries text the question moves to
+a screenshot. The worst numbers on this product are exactly those surfaces: **a dark dialog edge at 2.06:1** and
+band fills at 6.8:1. WCAG 1.4.11 asks for 3:1 on UI components and graphical objects, so the dialog edge is a
+real defect that nothing in this programme would report.
+
+Meanwhile the opposite failure is also live: a disabled label at 4.57:1 passes the text rule while still reading
+as the quietest control on its dialog. The gate is satisfied and the screen is not.
+
+**What the check has to be, when it is built.** Not a token comparison - the measured pairs above are rendered
+pixels, and a token rule would answer a different question and pass. A rendered boundary sample, in the shape
+`check-current-marker` and `check-drawer-theme` already use:
+
+1. Open the surface. The states exist: `S7tamperModal` (the clearance dialog, both fields empty, submit disabled,
+   focus already inside), the drawer at `&drawer=long`, the popover at `&popover=edge`, and the toast.
+2. For each boundary the reader has to perceive - the dialog's edge against its backdrop, a control's boundary
+   against its fill, a status band's fill against the text on it - take a short pixel run ACROSS the edge and
+   find the two colours on either side.
+3. Assert 3:1 between them, and print the two colours, the edge, and the ratio, so a failure is a line to fix.
+
+**Its population is its own**, named in the row: N boundaries over M surfaces at both themes, not inherited from
+the text sweep. And its plant is a surface whose edge is painted the backdrop colour, which must report 0:1.
+
+**Until then this row is a known blind spot**, like the money row above, and it is written down here so that a
+green `check:contrast-rendered` is never read as "the surfaces are fine".
+
+## A difference that cannot show the change it is asked about
+
+A difference used to prove something about a control's size must be able to show that control's border. Any
+minimum-size filter applied to a diff is a filter on the answer: a connected-component pass with a 40 px floor
+cannot see a one-pixel border line, so it discards the only pixels that carry a control growing and leaves the
+residue looking like the whole difference.
+
+Three instruments built or used tonight failed the same way - each one could not have returned the answer it was
+asked for:
+
+- a gate that printed 44 while applying 32 (`check:target-size`: `openPage` hardcoded the default floor, so every
+  coarse row carried a floor it never measured, and a 32x32 control read "0 under 44" with `min=32 ok=true`);
+- a badge that could never render, because a wrong generic type hid a wrong read;
+- a diff that could not show a control growing, because its minimum-size filter removed the border line that was
+  the whole change.
+
+The third has a worked case, measured at 1440: «ملء الشاشة» is 36 px tall in the fine frame (borders at y125 and
+y160, x199..286) and 44 px in the coarse frame (y121 and y164), while the branch select beside it is 44 in both -
+a floor applied to the control below it and nothing else moved. The first pass reported the two frames as
+pixel-identical.
+
+## A field an instrument produces must carry what its name says
+
+An instrument's own output is read as evidence, so a field that is named one thing and holds another is worse
+than a missing field: the judge trusts the name. Three instances, all read as authoritative and all wrong about
+what they were named:
+
+- a pack field named `bodyText` was silently truncated at 1200 characters - a prefix wearing the name of the
+  whole body;
+- a field named `pixel_sha256` held an IDAT digest, which is a hash of the compressed image stream and not of
+  the pixels, so two identical pictures could hash differently and two different pictures could hash alike;
+- the same night, a count printed by a gate described a different population than its label (the 44-vs-32 floor
+  above).
+
+The rule: **a field an instrument produces must carry what its name says, or declare in the field itself that
+it is a prefix, a sample, or a different formula.** A prefix is `bodyTextPrefix`; a sample is `bodyTextSample`
+with its length; a different formula is `pixel_sha256OfPngStream`. The declaration belongs where the value is
+produced, not in a comment three files away.
+
+## A check with a closed population reports green about everything outside it
+
+`check:arabic-units` held a fixed noun list of seven UNITS (علبة، شريط، قرص، أنبوبة، زجاجة، كيس، أمبول). «فرق»
+was not in it, so «5 فرقًا» and «4 فرقًا» shipped while the check ran and passed - the check was correct about
+its population and the defect was outside it. The list now carries the counted nouns this product prints, and
+the scan reads JSX text nodes and template literals as well as the dictionary, because a noun written by hand
+at a call site is the same defect in a place a dictionary-only check cannot reach.
+
+The same shape sits in every gate whose population is a list: `check:icons` counted only pairs the page
+declares, `check:target-size` chose default pages until the interactive states were added, and a dead-key rule
+built on a template that credits a whole namespace can see no key inside it. When a gate's population is
+closed, the population belongs in its output, with a count - not in the reader's assumption.
+
+## A check that cannot return the answer it was asked for looks exactly like a check that passes
+
+The dead-key rule could not have seen the key it was written for, twice over, and both times the gate was
+green:
+
+- `t(`pos.${m}`)` in `app/(app)/pos/page.tsx` has the literal prefix `pos.`, so the template rule credited
+  every `pos.*` key to a regex and could never call one unreachable;
+- the dynamic-key registry declared `namespace: 'pos'` for a helper that returns six `pos.ddi_short_*` keys,
+  so every `pos.*` key counted as reached.
+
+`pos.insufficient_stock_banner` sat in both dictionaries, referenced by nothing, behind both of them. The rule
+was correct, the population was wrong, and nothing about the output said so. The repair is in the commit; the
+lesson is the one this file is for: **a check that cannot return the answer it was asked for looks exactly like
+a check that passes.**
+
+The standard for the other direction is `check:conflict-markers`: it found a harness file that did not parse
+after a merge and printed the file, the reason and the consequence in words a person could act on - _"contains a
+merge-conflict marker - the file does not parse, and every measurement on this tree is suspect"_. That is what a
+gate's output should look like when it fires.
+
+## A rule whose population was typed by a person is a rule whose population nobody checked
+
+`check:arabic-units` held a hand-typed list of seven unit nouns. «فرق» was not in it, so «5 فرقًا» was outside
+the check's population and the check reported green - correctly, about something smaller than its name. The
+lesson is not "type a longer list". It is that a population typed by one person at one moment is a decision
+nobody re-reads, and the gate cannot tell the difference between "clean" and "not in the sample".
+
+Where a population can be derived instead, derive it: the money-basis rule takes its surface vocabulary from
+`NAV_ITEMS` in `apps/web/src/lib/nav.ts`, so a label citing a name that is not a destination is a finding
+rather than a gap. Where it cannot be derived, print it: every gate whose sample is a list should print the
+list's size and what it excludes, the way `check:surface-contrast` prints "6 boundaries over 3 surfaces" and
+the dead-key rule prints the five whole-namespace claims with their key counts.
+
+## A branch cut from an ancestor of the shipping tip is a gate that runs green on code nobody ships
+
+Two lanes tonight measured on branches that were correct when they were cut and behind by the time the numbers
+were reported: `guards/dead-keys` on `a36445bf` against a tip at `aff7f257`, and the render-runner lane on
+`579e90ca5`. Both gates were green. Both were green about code that was not shipping.
+
+A count, a pass or a measurement is only about the tree it ran on, so the tree belongs in the sentence: the
+branch, the commit, and - where it differs - the commit the tip had moved to. The register entry for
+`check:target-size` now carries the worked example, because three different numbers were quoted as "the"
+number all night and each was true on exactly one tree.
+
+## A rule that names its own hole is worth more than a rule that hides one, but a rule that closes its hole is worth more than both
+
+The date-render rule shipped with two known gaps named in its commit and in the report that delivered it: a
+date inside a template literal, and an ISO date put into a note rather than printed. Naming them was right and
+it is what let the next pass close the first one within the hour - but until it was closed, the rule's green
+meant less than a reader would take it to mean, and the commit message was the only thing that said so.
+
+The order of merit is therefore: close the hole; failing that, name it where the green is read; never neither.
+
+## The two rules added on 19 Dec, and how to work with them
+
+Written here rather than left in a message, because a fact that lives in a conversation is lost the moment the
+lane changes hands.
+
+**The date-render rule** (`check:dateformat`, population recorded in `tools/design-rules/date-render.ratchet.json`).
+It fails in three ways, and all three are the point: a new raw date in a text position exceeds the ratchet and
+is named with its file and line; a fixed one falls below it and fails as a stale ratchet until the commit that
+fixes it lowers it with `--write-ratchet`; and `--plant` proves both directions - a text render fires and the
+same value passed as a prop does not. Lower the ratchet in the same commit that fixes a site, never on its own.
+A date inside a template literal counts when the template is in a text position; a date put into a note that is
+sent to the API does not, and is a different defect.
+
+**The counted-noun rule** (`check:arabic-units`). It has two halves - the dictionary shapes and a source scan -
+and its exemptions live in `tools/design-rules/arabic-units.exempt.json`, keyed `file::text` with a reason per
+entry. The file starts empty and may only fall: an entry whose finding disappears fails the gate. A false
+positive goes there with its reason, never by widening the noun list to make the gate quiet. The rule covers
+templates; the forms `counted()` produces are covered by `arabic-count.test.ts` and the sentences by
+`arabic-count-sites.test.ts`; the join character is covered by neither yet.
+
+## The instrument states its rule correctly and then measures something narrower
+
+Four instances on 19 Dec, and this is the sharpest form of the class because the comment makes the gap
+invisible: a reader who checks the gate against its own documentation finds agreement.
+
+1. `check:arabic-units` excludes the helper the counted nouns moved into. Every counted noun is built at
+   runtime by `counted()`, so the numeral and the noun are never adjacent in a template - the rule is green
+   about a population the defect has left.
+2. `UNITS.many` was «وحدة», word for word the zero form. A guard that exists to catch "zero rendered with the
+   11+ form" could not fire, because both bands were the same string: it certified the defect it exists to
+   catch. It is «وحدةً» now, matching `DIFFS`'s «فرقًا».
+3. `check:target-size`'s baseline was 112 fixes stale: the fixes landed and the number never moved, so the gate
+   reported a stale ratchet instead of measuring the tree. A ratchet nobody lowers stops being a measurement.
+4. `check:target-size.mjs:155` says _"a label bound to a control is a target too: tapping the word focuses the
+   field, and a 22px-tall label is a 22px target whatever the input under it measures"_, and line 157 selects
+   `label[for]`. A **wrapping** `<label>` - the commoner form - is outside the population, so the gate saw only
+   the 13x13 input inside it. The label measures 122.9 x 22.4 at both widths and a click 12px in from its edge
+   toggles the box: the target is the label, and it is 22.4px tall under a 44 thumb floor and a 32 pointer
+   floor. The comment stated the rule; the selector implemented a narrower one.
+
+**The requirement this earns, for every gate that measures a population:**
+
+- it prints its population size and the forms it included, in its own output;
+- it has one self-test case per form - `label[for]` and a wrapping `label` are two forms, and both get a case;
+- a case that stops being reachable fails the self-test rather than disappearing.
+
+A gate whose stated rule and measured population differ by more than a typo then fails its own self-test
+instead of passing quietly. Until that is mechanical, the rule is: **if the comment states a rule, the selector
+must implement that rule or say in the same breath which form it leaves out.**
+
+## The mirror: a ratchet that is too low fails on code that is fixed
+
+Four instrument defects tonight were ratchets and populations that could not see the defect. This one is the
+other direction, and it is the direction that is safe: `check:states` failed on the shipping tip with
+_"inventory/page.tsx has a ratchet of 1 and no finding left - delete the line"_. The code was clean and the
+allowance was stale. The gate caught it by itself, and the part worth copying is the message: it names the
+fix ("delete the line") rather than only failing.
+
+So a ratchet has two failure modes and both belong in its output: too high hides a real finding, too low
+fails on code that is fixed. A gate that only prints "FAIL" leaves the reader to work out which one they are
+looking at.
+
+## The instrument that edits its own input
+
+Six instances, and the first is the hardest to find by reading the rule, because the rule is correct, the
+population is correct, and the corruption happens between them.
+
+1. **A normaliser inside the instrument destroyed the property being measured.** The variance lane's harness
+   built its caveat text with `.replace(/\s+/g, ' ')`, and JavaScript's `\s` includes U+00A0 - so the
+   normaliser rewrote the non-breaking space into an ordinary one and the assertion then measured a string the
+   product never rendered. It did it identically on every state that asserts text, which is why the corrected
+   caveat still read as uncounted after the noun itself was fixed.
+2. `check:arabic-units` excluded the helper the counted nouns moved into.
+3. `UNITS.many` was the same string as the zero form, so the guard against "zero in the 11+ form" could not fire.
+4. `check:target-size`'s baseline was measured over one population and could be invoked with another, so a
+   narrowed run reported a staleness verdict about the whole tip.
+5. `check:target-size.mjs:155` states that a label bound to a control is a target and line 157 selects
+   `label[for]`: the wrapping form its own comment describes was outside the population.
+6. `check:capture-mode`'s case D is labelled "document fits" and never asserts it.
+
+Three of the six contain a correct statement of their own rule and then measure something narrower; the first
+contains a correct rule and then corrupts the evidence. Both are worse than a rule with no stated rule,
+because a reader who checks the gate against its documentation finds agreement.
+
+## A rebase reports success and does not tell you what it discarded
+
+The same lane had a commit `cb7d9422` that was a rebase and had quietly lost its ten fixture states: the
+branch looked rebased and the states were gone. It was replaced with a real three-way merge.
+
+So a rebase is not evidence that a branch still contains what it contained. After rebasing a long-lived branch,
+diff the result against what you expected - a count of commits is not a count of states, and the command's
+exit code says nothing about either.
+
+## A harness reports a location it never navigated to
+
+`shooter.mjs`'s `cart-two-lines` state started by scanning, on the assumption that the previous state had left a
+loaded page. Shot alone - `SHOOT_STATES=cart-two-lines`, which is the normal way to re-shoot one frame - it
+scanned `about:blank` and the guard printed:
+
+    WRONG_PAGE cart-two-lines 390 light blank
+
+in 1.3 seconds. That is a message designed to be trusted: it names the state, the width and the theme, and it
+arrived immediately after a one-line change to that screen. It reads like the change broke the page, and the
+first thing anyone does is suspect the commit.
+
+It is not a product failure. It is a harness state that assumed a precondition it never checked, and the guard
+reported the location it found (`blank`) rather than the one it should have loaded. The contrast that settles
+it is between states rather than inside the message: `empty` and `pay` shoot fine alone because `pay` loads its
+own page, and the failing state does not.
+
+Two lessons, and the second is the general one:
+
+1. A state that needs a loaded page loads it. One navigation is cheaper than an hour of suspicion.
+2. **A guard's message is evidence about the guard's inputs, not about the product.** "WRONG_PAGE ... blank"
+   said exactly what it knew - the location was blank - and the reader supplied the rest.
+
+## A lease proves nobody pushed in between. It does not prove your push is a descendant.
+
+2026-12-19, on the shipping branch, in nine seconds and by luck of a `+`.
+
+A lane had a commit built on `d657ddce`. The remote had moved to `94b5155b` - four commits from other
+lanes, including the round-2 and round-3 frames, which cannot be rebuilt. The guard it ran was "is my
+commit's parent the merge base", which was true, so it pushed. `--force-with-lease` was pinned to
+`94b5155b`, which was current, so the lease passed too. The push output read
+`+ 94b5155b...9210475f (forced update)` and the branch lost four commits. They were restored nine seconds
+later by rebasing onto `94b5155b` and pushing back, and nothing was lost - but only because the `+` was
+read.
+
+**Two rules, and neither is optional.**
+
+1. **The question is `git merge-base --is-ancestor <remote-tip> HEAD`.** If it exits non-zero, rebase onto
+   the remote tip and push the result. "Is my commit's parent the merge base" is true whenever the remote
+   moved ahead *without touching my parent* - which is the ordinary case, and therefore the case the guard
+   must not wave through. A guard that holds in every situation except the one it exists for is worse than
+   no guard, because it produces confidence.
+2. **`--force-with-lease` answers "did anyone else push since I looked", not "is my history a superset".**
+   It is the right tool for a rewrite you have decided to make; it is not a test for whether a rewrite is
+   happening. The only reliable test is the ancestry check above, and the only reliable signal afterwards
+   is the `+` in the push output - **a fast-forward prints `old..new`, a rewrite prints `+ old...new`.**
+   Read that line every time; it is one character wide and it is the whole difference.
+
+## A comparison that only knows the text cannot tell a coincidence from a defect.
+
+Three instruments on 2026-12-19, one sentence.
+
+- The three-state gate compares the **Arabic sentence each key resolves to**, not the key name, because two
+  different keys can carry the same words - «لا يوجد فرع» as the empty copy and as the error copy is the
+  reports defect exactly. A key-name comparison would have missed the thing the gate was built for.
+- A first version of the same gate used `\bnone\b` for "the empty branch". It matched `fill="none"` and
+  `outline-none` and produced three findings in components with no data surface at all - **a pattern that
+  matched the representation instead of the thing.**
+- The duplicate-text checker groups every identical rendered string. In a heavy cart, nineteen different
+  medications at 12.50 each, quantity one, are nineteen correct lines that all read «12.50 ج.م» - and a unit
+  price equal to a line total on a quantity of one is the arithmetic being right.
+
+**The rule: key the comparison on the semantic slot and the value, not on the string.** Identical text is a
+finding when **two different values render as the same text**, or when **a value appears in a slot that must
+be unique** - never when two slots legitimately carry the same number. A checker that stops reporting
+duplicates is worse than one that over-reports, because nobody notices its silence, so the replacement has
+to keep firing on the real case and has to be planted.
+
+## A gate behind a failing state is a gate nobody is running.
+
+2026-12-19. The duplicate scan in the capture rig runs after a state passes its own assertion. The heavy
+cart, S5, fails that assertion, so the scan never ran - and the only thing that made it visible was the
+error message saying **"nothing was written"**. A green tick over an empty set would have read exactly like
+a pass.
+
+Two consequences, both worth carrying:
+
+- **Order the checks so a failure upstream cannot hide a check downstream, and when it must, say so.** "No
+  capture was written" is the sentence that keeps a downstream check from being counted as satisfied.
+- **When a state assertion fails, split the fact before calling it a product defect.** S5 reported
+  `shortVisible: 0` at 390 and `1` at 1440 on the same tree, which reads as a missing sentence and is
+  arithmetic: a 20-row cart cannot show four rows at once. The count merged two facts - does the sentence
+  EXIST for every row that has one, and is it on screen - and only the first is a product question. Split,
+  it read `shortPresent: 4` (the product is right, the assertion was measuring scroll) and
+  `rollupPresent: 0` at both widths (a heading that scroll cannot explain, so a real defect).

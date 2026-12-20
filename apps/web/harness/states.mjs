@@ -1,0 +1,43 @@
+import { aboutStates } from './states/about.mjs';
+import { auditStates } from './states/audit.mjs';
+import { cashierStates } from './states/cashier.mjs';
+import { complianceStates } from './states/compliance.mjs';
+import { financeStates } from './states/finance.mjs';
+import { homeStates } from './states/home.mjs';
+import { inventoryStates } from './states/inventory.mjs';
+import { purchasesStates } from './states/purchases.mjs';
+import { miscStates } from './states/misc.mjs';
+import { notificationsStates } from './states/notifications.mjs';
+import { parkedStates } from './states/parked.mjs';
+import { posStates } from './states/pos.mjs';
+import { prescriptionStates } from './states/prescriptions.mjs';
+import { returnsStates } from './states/returns.mjs';
+import { rolesStates } from './states/roles.mjs';
+import { settingsStates } from './states/settings.mjs';
+import { setupStates } from './states/setup.mjs';
+import { shortagesStates } from './states/shortages.mjs';
+import { tillsStates } from './states/tills.mjs';
+import { usersStates } from './states/users.mjs';
+
+export const STATES = {
+  ...aboutStates,
+  ...auditStates,
+  ...cashierStates,
+  ...complianceStates,
+  ...financeStates,
+  ...homeStates,
+  ...inventoryStates,
+  ...purchasesStates,
+  ...miscStates,
+  ...notificationsStates,
+  ...parkedStates,
+  ...posStates,
+  ...prescriptionStates,
+  ...returnsStates,
+  ...rolesStates,
+  ...settingsStates,
+  ...setupStates,
+  ...shortagesStates,
+  ...tillsStates,
+  ...usersStates,
+};

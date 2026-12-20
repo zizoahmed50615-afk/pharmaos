@@ -1,0 +1,113 @@
+# The real test suite, on the one self-hosted Windows runner.
+#
+# Why this is its own workflow rather than a job in ci.yml: ci.yml runs on every push
+# with `concurrency: group: ci-<ref>, cancel-in-progress: true`, so a push cancels a
+# suite run that is already going. That happened twice tonight - 49383911644 and
+# 49384959551 were both dispatched and then killed a second later by the ci.yml run
+# the push itself created. A suite run takes the single runner for as long as it
+# takes, and nothing about it should be at the mercy of an unrelated push. Its own
+# group, and it is never cancelled in progress.
+#
+# Dispatch it when the runner is otherwise idle (a build or a rehearsal in flight
+# will queue in front of it, and both of those matter more):
+#   gh workflow run suite-windows.yml --ref main
+#
+# The one exception is a genuine dependency change: tools/qa-env.ps1 installs only
+# from a local wheelhouse, so a new dependency set needs one run that fills it from
+# the network. That run is a visible dispatch, not a manual command:
+#   gh workflow run suite-windows.yml --ref main -f prime=true
+# Never pass it otherwise: the device that runs this suite is on a metered
+# connection, and the ordinary run is offline by design.
+
+name: Suite (self-hosted Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      prime:
+        description: 'Fill the QA wheelhouse from the network once (the only mode that downloads)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: suite-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  suite-windows:
+    name: Suite — the real tests on the self-hosted Windows runner (scratch PostgreSQL 17)
+    # The five ci.yml jobs target ubuntu-latest and have run zero steps since the
+    # account's hosted runners stopped being available (run 49345874144: every job
+    # completed in two seconds with "steps": []). This is the job that actually
+    # executes the 1,679 test functions, on the runner that exists.
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
+    # Measured, not guessed: on a development machine one file of 42 API tests takes
+    # 83 seconds against a scratch cluster - about 2s per test - and the suite holds
+    # 1,679 of them, so the real run is close to an hour before the linters and the
+    # licence CLI are counted. The old 60-minute cap had no margin and would have
+    # killed a healthy run at the wire (49393185323 was still going at 45 minutes).
+    timeout-minutes: 180
+    env:
+      # The suite asserts local-day semantics against a device in Cairo.
+      TZ: Africa/Cairo
+    steps:
+      - uses: actions/checkout@v5
+
+      # actions/setup-python is gone on purpose. On 15 Dec 2026 this runner could not
+      # download its archive twice in a row - three 100-second HttpClient timeouts on
+      # 1.53 MB - while actions/checkout's 492 KB arrived both times, so the suite
+      # never reached its first step. The runner already holds Python 3.12 in its tool
+      # directory from earlier runs; this resolves that interpreter, proves it is 3.12
+      # and puts it first on PATH. It never falls back to whatever python is on PATH.
+      - name: Resolve the runner's own Python 3.12
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $toolCache = $env:RUNNER_TOOL_CACHE
+          $found = @()
+          if ($toolCache -and (Test-Path -LiteralPath (Join-Path $toolCache 'Python'))) {
+              $found = Get-ChildItem -LiteralPath (Join-Path $toolCache 'Python') -Directory |
+                  Where-Object { $_.Name -like '3.12.*' } |
+                  ForEach-Object {
+                      $exe = Join-Path $_.FullName 'x64\python.exe'
+                      if (Test-Path -LiteralPath $exe) {
+                          [pscustomobject]@{ Version = $_.Name; Path = $exe }
+                      }
+                  } |
+                  Sort-Object Version -Descending
+          }
+          if (-not $found) {
+              throw ("no Python 3.12 under '{0}\Python'. The runner's tool directory was " -f $toolCache) +
+                  'cleaned, or never had one. The one-line fix is to put ' +
+                  'actions/setup-python@v6 back in this workflow; the suite needs Python ' +
+                  '3.12 and will not run on anything else.'
+          }
+          $python = $found[0]
+          $reported = (& $python.Path --version) -join ' '
+          Write-Host "python: $reported"
+          Write-Host "path:   $($python.Path)"
+          Write-Host "tool cache entry: $($python.Version)"
+          if ($reported -notmatch '3\.12\.') {
+              throw "the interpreter at $($python.Path) reports '$reported', not 3.12: refusing to run the suite on it"
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path -Parent $python.Path)
+
+      # tools/test-local.ps1 owns the whole thing and refuses to start unless the QA
+      # port is free and the scratch directory is under %TEMP%. It creates a cluster
+      # on 55444, asserts the server's own data_directory is that cluster, applies
+      # every migration and the seeds, runs ruff / black --check / mypy, the API
+      # suite and the licence CLI suite, then stops and deletes the cluster. It never
+      # touches the installed product's cluster on 55433 or %ProgramData%.
+      - name: Run the full suite against a scratch cluster
+        shell: pwsh
+        run: |
+          $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-local.ps1')
+          if ('${{ inputs.prime }}' -eq 'true') {
+              Write-Host 'PRIME requested: this run fills the wheelhouse from the network.'
+              $arguments += '-Prime'
+          }
+          & pwsh @arguments
+          if ($LASTEXITCODE -ne 0) { throw "the suite exited $LASTEXITCODE" }

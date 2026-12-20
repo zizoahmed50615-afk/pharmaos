@@ -1,0 +1,3 @@
+﻿trade_name_en,trade_name_ar,scientific_name,manufacturer,drug_class,route,requires_prescription,controlled_substance,gtin,price_egp,branch,batch_number,expiry_date,quantity,purchase_price,reorder_point,min_stock_level,max_stock_level,shelf_location
+Rehearsal Paracetamol,باراسيتامول تجريبي 500 مجم,Paracetamol,Rehearsal Pharma,Analgesic,oral,0,0,6224000000017,25.00,,RB-2601,2029-01-31,300,18.5000,,,,
+Rehearsal Amoxicillin,أموكسيسيلين تجريبي 500 مجم,Amoxicillin,Rehearsal Pharma,Antibiotic,oral,0,0,6224000000024,42.50,,RB-2602,2029-03-31,120,30.0000,,,,

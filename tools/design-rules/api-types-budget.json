@@ -1,0 +1,33 @@
+{
+  "measured_at": "2026-12-18",
+  "command": "mypy src/pharmaos_api (apps/api/pyproject.toml, strict)",
+  "scope": "src/pharmaos_api only; the test tree is not yet analysable (see the gate header)",
+  "total": 98,
+  "files": {
+    "src/pharmaos_api/cli.py": 3,
+    "src/pharmaos_api/licensing/payload.py": 5,
+    "src/pharmaos_api/licensing/recovery.py": 2,
+    "src/pharmaos_api/printing/escpos.py": 1,
+    "src/pharmaos_api/routers/counters.py": 6,
+    "src/pharmaos_api/routers/pos_draft.py": 2,
+    "src/pharmaos_api/services/alerts_service.py": 2,
+    "src/pharmaos_api/services/backup_service.py": 1,
+    "src/pharmaos_api/services/catalog_service.py": 11,
+    "src/pharmaos_api/services/catalog_snapshot.py": 1,
+    "src/pharmaos_api/services/compliance/ereceipt_service.py": 3,
+    "src/pharmaos_api/services/compliance/eta_adapter.py": 13,
+    "src/pharmaos_api/services/compliance/eta_canonical.py": 2,
+    "src/pharmaos_api/services/compliance/eta_http_adapter.py": 15,
+    "src/pharmaos_api/services/compliance/eta_provisioning.py": 3,
+    "src/pharmaos_api/services/config_service.py": 2,
+    "src/pharmaos_api/services/cutover_import.py": 1,
+    "src/pharmaos_api/services/gate_environment.py": 1,
+    "src/pharmaos_api/services/inventory_service.py": 7,
+    "src/pharmaos_api/services/opening_balance_service.py": 2,
+    "src/pharmaos_api/services/pilot_import.py": 5,
+    "src/pharmaos_api/services/pos_draft_service.py": 1,
+    "src/pharmaos_api/services/receipt_service.py": 3,
+    "src/pharmaos_api/services/return_service.py": 5,
+    "src/pharmaos_api/services/sales_service.py": 1
+  }
+}

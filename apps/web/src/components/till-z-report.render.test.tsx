@@ -1,0 +1,206 @@
+/**
+ * F-06b — the counter's Z report, rendered headless with a mocked API.
+ *
+ * Same shape as the branches harness: the real component, hydrated query cache,
+ * assertions on the DOM it produces. What it pins is the part a browser cannot
+ * tell you later: the Arabic dictionary is what renders, the seal is on the
+ * printable block (that is the line the cashier hands over), and the print
+ * action is a real focusable button.
+ */
+
+import { writeFileSync } from 'node:fs';
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+import { counted, SHIFTS } from '@/lib/arabic-count';
+
+import { setI18nLocale, t } from '@/lib/i18n';
+
+import { TillZReport } from './till-z-report';
+
+vi.mock('@/lib/api', () => ({
+  getTillZReport: vi.fn(async () => {
+    throw new Error('not used');
+  }),
+  getSessionZ: vi.fn(async () => {
+    throw new Error('not used');
+  }),
+}));
+
+const TILL = { id: 't1', code: 'T-01', label: 'كاشير ١' };
+
+// These are FIXTURE numbers, not a computation — the component prints what the
+// API sends. They are chosen so the drawer arithmetic holds:
+//   opening float 100 + cash 250 + movements in 20 - movements out 0 = 370.00
+// The card total (100.00) is deliberately NOT part of that sum: card money never
+// enters the drawer, and a fixture where expected = cash + card would hide a
+// real bug behind a plausible-looking screenshot.
+const REPORT = {
+  till: TILL,
+  day: '2026-12-12',
+  sessions: [
+    {
+      session_id: 's1',
+      cashier_id: 'u1',
+      status: 'closed',
+      opened_at: '2026-12-12T08:00:00+02:00',
+      closed_at: '2026-12-12T16:00:00+02:00',
+      cash_total: '250.00',
+      card_total: '100.00',
+      expected_cash: '370.00',
+      counted_cash: '370.00',
+      discrepancy: '0.00',
+    },
+  ],
+  session_count: 1,
+  cash_total: '250.00',
+  card_total: '100.00',
+  cash_in_total: '20.00',
+  cash_out_total: '0.00',
+  opening_float_total: '100.00',
+  cash_expenses_total: '0.00',
+  expected_cash: '370.00',
+  counted_cash: '370.00',
+  unattributed_sessions: 2,
+};
+
+const SEAL = {
+  chain_seq: 4242,
+  row_hash: 'a'.repeat(64),
+  sealed_at: '2026-12-12T16:00:00+02:00',
+};
+
+function render(tills = [TILL], sessionTillId: string | null = TILL.id): string {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['till-z', 'b1', TILL.id], REPORT);
+  client.setQueryData(['till-z-seal', 's1'], {
+    session: { id: 's1' },
+    summary: {},
+    audit_seal: SEAL,
+  });
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <TillZReport branchId="b1" tills={tills} sessionTillId={sessionTillId} currency="EGP" />
+    </QueryClientProvider>,
+  );
+}
+
+// Optional artifact for the manual visual check (Chrome at 80mm):
+// PHARMAOS_RENDER_OUT=<path> vitest run.
+afterAll(() => {
+  const out = process.env.PHARMAOS_RENDER_OUT;
+  if (!out) return;
+  setI18nLocale('ar');
+  writeFileSync(out, render());
+});
+
+describe('till Z report, rendered headless', () => {
+  it('renders the Arabic dictionary with no raw keys', () => {
+    setI18nLocale('ar');
+    const markup = render();
+
+    expect(markup).toContain(t('cashier.till_z_title'));
+    expect(markup).toContain(t('cashier.till_z_print'));
+    expect(markup).not.toMatch(/cashier\.till_[a-z_]+/);
+  });
+
+  it('prints the counter numbers and the audit seal on the 80mm block', () => {
+    setI18nLocale('ar');
+    const markup = render();
+
+    const printBlock = markup.slice(markup.indexOf('receipt-print'));
+    expect(printBlock).toContain('till-z-print');
+    expect(printBlock).toContain('250.00');
+    // The drawer number the API computed, printed as given — and NOT the
+    // cash+card sum a reader might expect.
+    expect(printBlock).toContain('370.00');
+    expect(printBlock).not.toContain('350.00');
+    // The seal is the last line on paper: position + full hash, isolated LTR.
+    expect(printBlock).toContain('4242');
+    expect(printBlock).toContain('a'.repeat(64));
+    expect(printBlock).toContain('dir="ltr"');
+  });
+
+  it('prints a drawer block whose visible lines add up to the expected cash', () => {
+    setI18nLocale('ar');
+    const markup = render();
+    const block = markup.slice(markup.indexOf('till-z-drawer'));
+
+    const rows = [...block.matchAll(/<tr[^>]*>(.*?)<\/tr>/gs)]
+      .map((row) => {
+        const cells = row[1] ?? '';
+        return {
+          label: /<th[^>]*>(.*?)<\/th>/s.exec(cells)?.[1] ?? '',
+          // THE CELL PRINTS MONEY, so it carries grouping and its unit: "1,200.00 ج.م". The assertion is that the
+          // lines ADD UP, so the number is read out of the cell rather than Number() taking the whole string - which
+          // returned NaN for every row and made the block look empty. Digits, separators and a leading minus only.
+          // THE CELL PRINTS MONEY, so it carries grouping and its unit: "1,200.00 ج.م". Number() on the whole string
+          // is NaN, and so is stripping non-digits, because the unit's own dot survives and leaves "100.00.". The
+          // assertion is that the lines ADD UP, so the FIRST numeric run is what the cell is asked for and the unit
+          // is ignored. Arabic-Indic digits are folded to ASCII first, because formatMoney can print either.
+          value: (() => {
+            const cell = (/<td[^>]*>(.*?)<\/td>/s.exec(cells)?.[1] ?? '')
+              .replace(/<[^>]*>/g, '')
+              .replace(/[\u0660-\u0669]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+              .replace(/\u2212/g, '-');
+            const run = /-?\d[\d,]*(?:\.\d+)?/.exec(cell);
+            return run ? Number(run[0].replace(/,/g, '')) : Number.NaN;
+          })(),
+        };
+      })
+      .filter((row) => Number.isFinite(row.value));
+
+    // Five terms and the total — the equation, one line each.
+    expect(rows).toHaveLength(6);
+    const terms = rows.slice(0, -1);
+    const total = rows[rows.length - 1];
+
+    // What a cashier gets by adding the printed lines up. If a term is missing
+    // or a term that is not drawer money sneaks in, this is where it shows.
+    const signed = terms.reduce(
+      (sum, term) => sum + (term.label.includes('\u2212') ? -term.value : term.value),
+      0,
+    );
+    expect(signed).toBeCloseTo(total?.value ?? Number.NaN, 2);
+    expect(total?.value).toBe(370);
+    expect(total?.label).toContain(t('cashier.till_z_total'));
+
+    // The opening float has to be one of the terms: money in the drawer that no
+    // sale explains, and the line whose absence made the paper read as +100.
+    const openingFloat = terms[0];
+    expect(openingFloat?.label).toContain(t('cashier.opening_float'));
+    expect(openingFloat?.value).toBe(100);
+
+    // Card money is still on the paper, and said out loud to be outside the sum.
+    expect(markup).toContain(t('cashier.till_z_not_in_drawer'));
+    expect(markup).toContain('100.00');
+  });
+
+  it('says how many sessions belong to no counter instead of hiding them', () => {
+    setI18nLocale('ar');
+    const markup = render();
+
+    expect(markup).toContain(t('cashier.till_z_unattributed', { n: counted(2, SHIFTS) }));
+  });
+
+  it('reaches the counter picker and the print button by keyboard, with a ring', () => {
+    setI18nLocale('ar');
+    const markup = render();
+
+    const select = /<select[^>]*id="till-z-select"[^>]*>/.exec(markup)?.[0] ?? '';
+    expect(select).toContain('id="till-z-select"');
+    const printButton = /<button[^>]*>[^<]*طباعة التقرير/.exec(markup)?.[0] ?? '';
+    expect(printButton).toContain('type="button"');
+    expect(printButton).toMatch(/focus-visible:(?:outline-2|ring-2)/);
+  });
+
+  it('explains the empty state when the branch has no counters', () => {
+    setI18nLocale('ar');
+    const markup = render([]);
+
+    expect(markup).toContain(t('cashier.till_z_no_tills'));
+    expect(markup).not.toContain('receipt-print');
+  });
+});

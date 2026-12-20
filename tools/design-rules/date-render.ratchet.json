@@ -1,0 +1,5 @@
+{
+  "count": 6,
+  "measured_at_commit": "d56987120484935ee9cf2a5a559655769cbfe0f6",
+  "note": "A raw date printed where a person reads it: one order, day first. May only fall - format the site with formatDate and lower this in the same commit."
+}

@@ -1,0 +1,6 @@
+{
+  "note": "THE GAP, COUNTED AND RATCHETED. `dialogs.json`'s own note promised that check:dialog-reach refuses to run when the declared count is smaller than the Modal call sites - and the code compared the two numbers nowhere, so the gate reported PASS on 7 declared of 76 call sites, 9% of the product. This file is that comparison as a ratchet: `undeclared` may only fall. More than this fails and names the new call sites; fewer fails as STALE and must be lowered in the same commit that declared them. Written 2026-12-20 from the tree: 76 call sites, 7 declared, 69 undeclared - among them the inventory stock-settings dialog, which has never been on a frame and which carried two undefined classes because nobody could see it.",
+  "callSites": 76,
+  "declared": 7,
+  "undeclared": 69
+}

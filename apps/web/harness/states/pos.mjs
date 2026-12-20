@@ -1,0 +1,562 @@
+import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
+
+export const posStates = {
+  // THE LIST FOLLOWS THE BRANCH. The live-search list carries the branch's shelf slot and on-hand
+  // figure, so a list left on screen after a branch switch is a screen showing another branch's
+  // stock with nothing saying so. Two frames: the list on b1, then the same term after switching to
+  // b2, whose fixture answers a different shelf. `branch-keep` and `branch-switch` are the two
+  // halves of the same driver in harness/entry.tsx.
+  'pos-search-branch-a': {
+    page: 'pos',
+    route: '/pos',
+    cart: '',
+    open: '',
+    error: '',
+    drawer: '',
+    query: 'branch-keep',
+    reachedBy: 'Type «باراسيتامول» in the scan box on a two-branch fixture, leaving the list on b1.',
+    assertionText: 'The live-search list is on screen and carries the shelf of the branch it was fetched for (A1).',
+    assert: visibleAssertion((findRendered) => {
+      const results = findRendered('[data-pos-results]');
+      const first = findRendered('[data-pos-result]');
+      const text = (first?.textContent ?? '').replace(/\s+/g, ' ');
+      return {
+        ok: Boolean(results && first) && text.includes('A1'),
+        results: Boolean(results),
+        firstRow: text.slice(0, 60),
+      };
+    }),
+  },
+  'pos-search-branch-b': {
+    page: 'pos',
+    route: '/pos',
+    cart: '',
+    open: '',
+    error: '',
+    drawer: '',
+    query: 'branch-switch',
+    reachedBy:
+      'Type the same term on b1, then switch the branch to b2 while the list is on screen.',
+    assertionText:
+      'The list on screen after the switch is b2\'s: its shelf slot is C9, not the A1 the previous branch answered.',
+    assert: visibleAssertion((findRendered) => {
+      const results = findRendered('[data-pos-results]');
+      const first = findRendered('[data-pos-result]');
+      const text = (first?.textContent ?? '').replace(/\s+/g, ' ');
+      const branch = document.querySelector('select');
+      return {
+        ok: Boolean(results && first) && text.includes('C9') && !text.includes('A1'),
+        results: Boolean(results),
+        firstRow: text.slice(0, 60),
+        branch: branch?.value ?? null,
+      };
+    }),
+  },
+
+  S8: {
+    page: 'pos',
+    route: '/pos',
+    cart: 'rxmissing',
+    open: '',
+    error: '',
+    drawer: 'open',
+    reachedBy:
+      'Load a cart with one prescription-required line and no Rx link, with the shift open.',
+    assertionText:
+      'The line has a visible unlinked-prescription action and the Pay control is disabled.',
+    assert: visibleAssertion((findRendered) => {
+      // THE STATE, NOT ONLY THE ACTION. On the phone the action lives in the line's
+      // «خيارات الصنف» menu (a deliberate collapse, see facts-allow.json) and the STATE
+      // «℞ اختر» is drawn on the line itself, so requiring a visible action chip would
+      // fail at 390 on a screen that states the fact correctly.
+      const chipSelector = '[data-pos-rx-state], [data-pos-rx-marker][aria-label="اختر وصفة"]';
+      const chip = findRendered(chipSelector);
+      const pay = findRendered('[data-pos-pay]');
+      const payDisabled = Boolean(pay?.disabled);
+      return {
+        ok: Boolean(chip && payDisabled),
+        visibleChip: Boolean(chip),
+        DOMChips: document.querySelectorAll(chipSelector).length,
+        payDisabled,
+      };
+    }),
+  },
+  S10: {
+    page: 'pos',
+    route: '/pos',
+    cart: 'heavy',
+    open: 'deleted',
+    error: '',
+    reachedBy: 'Load the heavy cart and press its first line’s Delete action.',
+    assertionText: 'The inline undo bar is present in the viewport after deleting a line.',
+    assert: visibleAssertion((findRendered) => {
+      const bar = findRendered('[data-undo-bar]');
+      if (!bar) return { ok: false, why: 'no visible undo bar' };
+      const b = bar.getBoundingClientRect();
+      const inView = b.top < window.innerHeight && b.bottom > 0;
+      return { ok: inView, top: Math.round(b.top), height: Math.round(b.height), inView };
+    }),
+  },
+  S11: {
+    page: 'pos',
+    route: '/pos',
+    cart: 'payable',
+    open: 'parked',
+    error: '',
+    reachedBy: 'Open More, then Parked Sales, without selecting a held sale.',
+    assertionText:
+      'The visible Parked Sales dialog shows the held sale for سارة أحمد, without a delete confirmation.',
+    assert: visibleAssertion((findRendered) => {
+      const dialog = findRendered('[role="dialog"]', (el) =>
+        el.querySelector('h2')?.innerText.includes('المبيعات المعلّقة في هذا الفرع'),
+      );
+      const named = Boolean(dialog?.innerText.includes('سارة أحمد'));
+      const confirmOpen = Boolean(
+        findRendered(
+          '[role="dialog"]',
+          (el) => el.querySelector('h2')?.innerText === 'حذف البيع المعلّق',
+        ),
+      );
+      return {
+        ok: Boolean(dialog && named && !confirmOpen),
+        dialog: Boolean(dialog),
+        named,
+        confirmOpen,
+      };
+    }),
+  },
+  // THE ROUTE FORWARD, IN A FRAME. The check fails, pay does not open, and the manager-approval
+  // dialog is what the cashier sees. This is the state that proves the override is reachable from
+  // the till rather than only from the API: the failure named in the dialog is the error the till
+  // caught, the credentials fields are there, and the grant button cannot be pressed until all
+  // three are filled.
+  // THE BOTTOM OF A LONG CART, ASSERTED RATHER THAN ASSUMED. A scroll that silently does nothing
+  // photographs the top and names the frame as if it had scrolled - the harness's own scroll driver
+  // matched only the compliance screen's rows and returned silently everywhere else. This state
+  // scrolls `main` to its end and then requires the LAST cart row to be inside the viewport and
+  // clear of the pay bar, so a frame called "bottom" that is really the top cannot be written.
+  'S5-bottom': {
+    page: 'pos',
+    route: '/pos',
+    cart: 'heavy',
+    open: '',
+    error: '',
+    scroll: 'bottom',
+    reachedBy: 'The heavy cart, with main scrolled to its end.',
+    assertionText:
+      'The last cart row is inside the viewport and its controls sit above the pay bar.',
+    assert: visibleAssertion((findRendered) => {
+      const bar = findRendered('[data-pos-bar]');
+      const barTop = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+      // THE ROW IS A CARD AT 390 AND A <tr> AT 1440; both are cart rows and the state is about the
+      // last one, not about which composition drew it.
+      const rows = Array.from(document.querySelectorAll('[data-pos-line], tbody tr')).filter((el) => {
+        const b = el.getBoundingClientRect();
+        return b.width > 0 && b.height > 0;
+      });
+      const last = rows[rows.length - 1];
+      if (!last) return { ok: false, why: 'no cart rows' };
+      const b = last.getBoundingClientRect();
+      const inView = b.top >= 0 && b.bottom <= window.innerHeight;
+      const clearsBar = b.bottom <= barTop + 1;
+      return {
+        ok: inView && clearsBar,
+        rows: rows.length,
+        last: { top: Math.round(b.top), bottom: Math.round(b.bottom) },
+        barTop: Math.round(barTop),
+        inView,
+        clearsBar,
+      };
+    }),
+  },
+  // THE INTERACTION CONFIRM, WITH AN ALERT IN IT. `ddi-blocked` reaches the manager-override dialog by
+  // answering the check with a 500; this one answers it with an alert, which is the other half of the same
+  // flow and the one that draws the confirm: the dialog where a pharmacist decides to sell past a warning.
+  // It had no state at all until 2026-12-19 - 76 Modal call sites in the app and one declared dialog.
+  // THE DISCOUNT PANEL - a dialog whose only controls are an input and a close, opened by one click from a cart.
+  // It is first of the commit dialogs because it is the cheapest to reach and because the approval it leads to is a
+  // decision about money: a cashier who cannot reach it either gives the discount anyway or calls a manager.
+  // THE DISCOUNT APPROVAL - the money decision, four interactions from a cart. The driver types the percent and
+  // asserts the field took it before pressing Pay, so a form that rejected the value cannot look like a dialog that
+  // failed to open.
+  'pos-discount-approval': {
+    page: 'pos',
+    cart: '1',
+    open: 'discount-approval',
+    drawer: 'open',
+    passwordField:
+      'the manager-approval dialog asks for a manager credential - that is the state being captured',
+    reachedBy: 'With a cart line, a discount of 25 percent above a cashier\'s limit, and the drawer open, press Pay.',
+    assertionText: 'The approval dialog is visible, it names the percent, and it asks for a manager credential.',
+    assert: visibleAssertion((findRendered) => {
+      const dialog = findRendered('[role="dialog"]');
+      const text = (dialog?.innerText || '').replace(/\s+/g, ' ');
+      const percent = /25/.test(text);
+      const asks = Boolean(dialog?.querySelector('input[type="password"], input#discount-approver-password, input'));
+      return { ok: Boolean(dialog) && percent && asks, percent, asks, text: text.slice(0, 90) };
+    }),
+  },
+
+  'pos-discount-panel': {
+    page: 'pos',
+    cart: '1',
+    open: '',
+    clicks: 'css=[data-pos-discount-open]',
+    reachedBy: 'With a line in the cart, press the discount control.',
+    assertionText: 'The discount panel is visible and it holds the percent field and a close control.',
+    assert: visibleAssertion((findRendered) => {
+      const dialog = findRendered('[role="dialog"]');
+      const field = Boolean(dialog?.querySelector('input[inputmode="decimal"]'));
+      const close = Boolean(dialog?.querySelector('button'));
+      return { ok: Boolean(dialog) && field && close, field, close };
+    }),
+  },
+
+  'ddi-alert': {
+    page: 'pos',
+    cart: '1',
+    open: '',
+    drawer: 'open',
+    ddi: 'alert',
+    clicks: 'css=[data-pos-pay]',
+    // A MAJOR INTERACTION ASKS FOR A CREDENTIAL, so this frame legitimately carries a password input.
+    // The capture guard refuses one by default because a session that expired mid-run lands on the
+    // login screen; this state asks for one on purpose, so it says so instead of the guard being
+    // weakened for everyone.
+    passwordField:
+      'a major interaction asks the pharmacist to re-verify before acknowledging - that is the state being captured',
+    reachedBy: 'With a one-line cart, a drawer open and the check answering one alert, press Pay.',
+    assertionText:
+      'The interaction confirm is visible, it names both medicines and the management sentence, and the payment dialog did not open.',
+    assert: visibleAssertion((findRendered) => {
+      const dialog = findRendered('[role="dialog"]');
+      const text = (dialog?.innerText || '').replace(/\s+/g, ' ');
+      // THE DIALOG NAMES THE SUBSTANCE PAIR, AND THAT IS ALL THE API GIVES IT. The assertion asked for
+      // the two product names, which `DdiInteractionAlert` does not carry at all - the fixture had them
+      // and the type never did, so the assertion was testing the fixture's field list rather than the
+      // dialog. It now asserts the pair the dialog is built from plus the management sentence, and the
+      // open question - a pharmacist holding two boxes reads «paracetamol × warfarin» in Latin script
+      // while the cart says «باراسيتامول 500 مجم» - is reported, not decided here.
+      const namesBoth = text.includes('paracetamol') && text.includes('warfarin');
+      const management = text.includes('راقب زمن البروثرومبين');
+      // WHICH BRANCH DREW, PRINTED WHEN IT FAILS. The assertion was written against one variant of
+      // this dialog; a fixture that grew the rest of the result shape can make the dialog draw
+      // another, and then a red state says "the dialog lost the names" when what changed is which
+      // dialog it is. The heading and the first 200 characters name the branch.
+      return {
+        ok: Boolean(dialog) && namesBoth && management,
+        namesBoth,
+        management,
+        diag: {
+          // WHICH ANSWER THE FIXTURE GAVE. If this says 'alert' and the payment dialog is the one on
+          // screen, the page was told there was an interaction and opened payment anyway - a product
+          // finding. If it says 'empty', the state never asked the question it is named for.
+          fixture: document.body.getAttribute('data-ddi-check'),
+          heading: (dialog?.querySelector('h2')?.innerText || '').replace(/\s+/g, ' ').slice(0, 60),
+          text: text.slice(0, 200),
+          dialogs: Array.from(document.querySelectorAll('[role="dialog"]')).map((d) =>
+            (d.querySelector('h2')?.innerText || '').replace(/\s+/g, ' ').slice(0, 40),
+          ),
+        },
+      };
+    }),
+  },
+
+  // THE RACE THAT OPENED AN OVERRIDE FOR NOTHING. `ddi-blocked` answers the check with a 500, so it
+  // exercises the real failure path; this one answers SLOWLY, which is the state in which a cashier
+  // taps pay while the screen's own check is still out. The screen used to call that "the check
+  // failed" and offer a manager override for a failure nobody observed.
+  //
+  // A FRAME CANNOT SHOW TIME, so the assertion carries it: the fixture stamps `data-ddi-start` when
+  // it is asked and `data-ddi-end` when it answers, and this state FAILS unless `data-ddi-end` is
+  // still unset at capture - which is the only evidence that the tap landed inside the delay rather
+  // than after it.
+  'ddi-inflight': {
+    page: 'pos',
+    cart: '1',
+    open: '',
+    drawer: 'open',
+    ddiDelay: '4000',
+    clicks: 'css=[data-pos-pay]',
+    reachedBy:
+      'With a one-line cart and a drawer open, press Pay while the interaction check is held back four seconds.',
+    assertionText:
+      'The override dialog did NOT open, the card says a check is running, and the fixture had not answered when the frame was taken - so the tap landed while the check was outstanding.',
+    assert: visibleAssertion((findRendered) => {
+      const dialog = findRendered('[role="dialog"]', (el) =>
+        (el.querySelector('h2')?.innerText || '').includes('فتح البيع بموافقة مسؤول'),
+      );
+      const text = (document.body.innerText || '').replace(/\s+/g, ' ');
+      // THE CARD'S OWN HEADING, NOT THE CARD'S TEXT. The first version of this assertion matched
+      // «جارٍ فحص التداخلات» anywhere in the card - and the card's BUTTON says exactly that, so the
+      // assertion passed while the heading beside it said «لم يُفحص», the opposite. An assertion a
+      // sibling's label can satisfy is not an assertion about the state.
+      const heading = findRendered('[data-pos-ddi-verdict]');
+      const headingText = (heading?.innerText || '').replace(/\s+/g, ' ').trim();
+      const saysRunning = headingText.startsWith('الدفع ينتظر نتيجة الفحص');
+      const saysNotChecked = headingText.includes('لم يُفحص');
+      const stillOut = !document.body.getAttribute('data-ddi-end');
+      const asked = Boolean(document.body.getAttribute('data-ddi-start'));
+      return {
+        ok: !dialog && saysRunning && !saysNotChecked && stillOut && asked,
+        dialog: Boolean(dialog),
+        saysRunning,
+        saysNotChecked,
+        headingText,
+        stillOut,
+        asked,
+      };
+    }),
+  },
+
+  // A CHECK THAT RAN AND ANSWERED CLEAN IS NOT A FAILED CHECK. Every POS dialog that sits behind Pay -
+  // the discount approval, the returns confirm, the payment sheet - opens only if the interaction
+  // check comes back usable, so one wrong branch here closes all of them at once. It did: the fixture
+  // answered 200 with the whole `DdiCheckResult` shape and no alerts, and the screen opened the
+  // manager-override dialog, because the fixture returned the bare result while `apiFetch` requires
+  // the `{ success, data }` envelope every other route in the harness returns. The page threw
+  // E-SYS-001 on a healthy answer and called it a failure. This state is the arm that catches that:
+  // a clean answer must reach the payment dialog, not the override dialog.
+  'ddi-clean': {
+    page: 'pos',
+    route: '/pos',
+    cart: '1',
+    open: '',
+    drawer: 'open',
+    clicks: 'css=[data-pos-pay]',
+    reachedBy:
+      'With a one-line cart and a drawer open, press Pay while the interaction check answers clean (no alerts).',
+    assertionText:
+      'The interaction check ran and answered, the payment dialog opened, and the manager-override dialog did NOT - a clean answer is not a failure.',
+    assert: visibleAssertion((findRendered) => {
+      const override = findRendered('[role="dialog"]', (el) =>
+        (el.querySelector('h2')?.innerText || '').includes('فتح البيع بموافقة مسؤول'),
+      );
+      const pay = findRendered('[role="dialog"]', (el) =>
+        (el.querySelector('h2')?.innerText || '').includes('الدفع'),
+      );
+      const answered = document.body.getAttribute('data-ddi-check') === 'empty';
+      const logs = (window.__consoleLog || []).map((l) => l.text);
+      return {
+        ok: answered && Boolean(pay) && !override,
+        answered,
+        payOpened: Boolean(pay),
+        overrideOpened: Boolean(override),
+        // THE REASON, IF THERE IS ONE. A failed assertion that prints only booleans sends the next
+        // reader back to a repro; the page already logged the code it threw.
+        ddiFailedLog: logs.filter((t) => t.includes('ddi-check failed')).slice(0, 2),
+        // The two dialogs that exist on this screen, by heading, when the assertion fails: the next
+        // reader should not have to reproduce the run to learn which one opened.
+        diag: {
+          dialogs: Array.from(document.querySelectorAll('[role="dialog"]')).map((d) =>
+            (d.querySelector('h2')?.innerText || d.innerText || '').replace(/\s+/g, ' ').slice(0, 50),
+          ),
+          boundary: Boolean(document.querySelector('[data-page-boundary]')),
+        },
+      };
+    }),
+  },
+
+  // TWENTY LINES AND A CHECK STILL OUT. `ddi-inflight` has three lines; this is the same state where
+  // the card, the pay control and the bounded list all have to hold at once - the composition the
+  // occlusion work was for, and no frame had shown it.
+  'ddi-inflight-heavy': {
+    page: 'pos',
+    route: '/pos',
+    cart: 'heavy',
+    open: '',
+    drawer: 'open',
+    ddiDelay: '4000',
+    // THE ROW'S OWN CONTROL, NOT PAY. The heavy cart cannot press Pay - an expired line blocks it,
+    // which is correct behaviour and the wrong door for a state about a check in flight.
+    clicks: 'css=[data-pos-ddi-check]',
+    reachedBy:
+      'With a twenty-line cart and a drawer open, run the interaction check while its answer is held back four seconds.',
+    assertionText:
+      'The override dialog did NOT open, the row says a check is running, the cart list is a real scroller, more than three lines are drawn, the totals bar carries a figure, and the fixture had not answered when the frame was taken.',
+    assert: visibleAssertion((findRendered) => {
+      const override = findRendered('[role="dialog"]', (el) =>
+        (el.querySelector('h2')?.innerText || '').includes('فتح البيع بموافقة مسؤول'),
+      );
+      // THE CHECK IS RUNNING, PROVEN BY THE ROW'S OWN CHECKING HOOK rather than by a sentence the pay
+      // path writes: this state runs the check from the row's control, because the heavy cart cannot
+      // press Pay at all - an expired line blocks it, which is correct behaviour and the wrong door.
+      const checkingMark = document.querySelector('[data-pos-ddi-checking]');
+      const heading = findRendered('[data-pos-ddi-verdict]');
+      const headingText = (heading?.innerText || '').replace(/\s+/g, ' ').trim();
+      const saysRunning = Boolean(checkingMark) || headingText.startsWith('الدفع ينتظر نتيجة الفحص');
+      // THE LAST LINE MUST BE REACHABLE, not merely absent from the fold: a bounded list that cannot
+      // scroll to its end lost twenty lines instead of one.
+      // THE LAST LINE MUST BE REACHABLE AT BOTH WIDTHS, and the width decides which thing scrolls:
+      // at lg the cart body is bounded and scrolls, below lg the page grows and `main` scrolls. An
+      // assertion that demanded the cart body scroll at 390 would fail on a correct phone layout.
+      const body = document.querySelector('[data-pos-cart-scroll]');
+      const mainEl = document.querySelector('main');
+      const bodyScrolls = Boolean(body) && body.scrollHeight > body.clientHeight + 1;
+      const pageScrolls = Boolean(mainEl) && mainEl.scrollHeight > mainEl.clientHeight + 1;
+      const scrolls = bodyScrolls || pageScrolls;
+      const lines = document.querySelectorAll('[data-pos-line], tbody tr').length;
+      const bar = findRendered('[data-pos-bar]');
+      const barText = (bar?.innerText || '').replace(/\s+/g, ' ');
+      const barHasMoney = /\d[\d,.]*\s*ج\.م/.test(barText);
+      // NO HORIZONTAL SCROLLER IN THE CART. At 1024 the table overflowed its column by 132px and, in
+      // RTL, the part left visible was the END of the row - the medicine name off-screen. The state
+      // passed anyway, because it asked whether a scroller exists and the bar carries money. This is
+      // the arm that would have failed: any box in the cart whose content is wider than its box.
+      let sideways = null;
+      for (const el of document.querySelectorAll('[data-pos-cart-scroll] *, [data-pos-cart-scroll]')) {
+        const cs = getComputedStyle(el);
+        if (cs.overflowX !== 'auto' && cs.overflowX !== 'scroll') continue;
+        if (el.scrollWidth > el.clientWidth + 1) {
+          sideways = { cw: el.clientWidth, sw: el.scrollWidth };
+          break;
+        }
+      }
+      const stillOut = !document.body.getAttribute('data-ddi-end');
+      const asked = Boolean(document.body.getAttribute('data-ddi-start'));
+      return {
+        ok: !override && saysRunning && scrolls && lines > 3 && barHasMoney && stillOut && asked && !sideways,
+        override: Boolean(override),
+        saysRunning,
+        headingText,
+        scrolls,
+        bodyScrolls,
+        pageScrolls,
+        ch: body ? body.clientHeight : null,
+        sh: body ? body.scrollHeight : null,
+        lines,
+        barHasMoney,
+        stillOut,
+        asked,
+        sideways,
+      };
+    }),
+  },
+
+  'ddi-blocked': {
+    page: 'pos',
+    route: '/pos',
+    // THE CART MUST HAVE NO LINE THAT BLOCKS PAY FOR ANOTHER REASON. The payable cart and the heavy
+    // cart both carry a line whose stock entry is an expired batch, so pay is correctly disabled by
+    // the expiry rule and the check never runs - a state that cannot reach the control it is about.
+    // The one-line cart has no expired entry.
+    cart: '1',
+    open: '',
+    // The drawer has to be open, or the pay control opens the shift gate instead of running the
+    // check - which is correct behaviour and the wrong state for this frame.
+    drawer: 'open',
+    error: '/api/v1/pos/ddi-check',
+    clicks: 'css=[data-pos-pay]',
+    // THE CREDENTIAL FIELD IS THE POINT OF THIS FRAME. The capture guard refuses a page with a
+    // password input because a session that expired mid-run lands on the login screen; this state
+    // asks for one on purpose, so it says so rather than the guard being weakened for everyone.
+    passwordField:
+      'the manager-approval dialog asks for a manager credential - that is the state being captured',
+    reachedBy: 'With a cart and no prior check, press Pay while the interaction check answers 500.',
+    assertionText:
+      'The manager-approval dialog is visible, it names the failure the till caught, it offers username and password, and the payment dialog did not open.',
+    assert: visibleAssertion((findRendered) => {
+      const dialog = findRendered('[role="dialog"]', (el) =>
+        (el.querySelector('h2')?.innerText || '').includes('فتح البيع بموافقة مسؤول'),
+      );
+      const text = (dialog?.innerText || '').replace(/\s+/g, ' ');
+      // THE FAILURE IS THE ONE THE SCREEN CAUGHT, so it carries the error code the API answered.
+      const namesFailure = /E-[A-Z]+-\d+/.test(text) || text.includes('لم يكتمل');
+      const user = Boolean(dialog?.querySelector('input#ddi-override-user'));
+      const pass = Boolean(dialog?.querySelector('input#ddi-override-pass'));
+      const grant = Array.from(dialog?.querySelectorAll('button') || []).find((b) =>
+        b.textContent.trim().includes('فتح بموافقة'),
+      );
+      const payDialog = findRendered('[role="dialog"]', (el) =>
+        (el.querySelector('h2')?.innerText || '').includes('الدفع'),
+      );
+      return {
+        diag: {
+          dialogs: Array.from(document.querySelectorAll('[role="dialog"]')).map((d) => (d.querySelector('h2')?.innerText || '').slice(0, 40)),
+          body: (document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 300),
+        },
+        ok: Boolean(dialog) && namesFailure && user && pass && Boolean(grant) && !payDialog,
+        dialog: Boolean(dialog),
+        namesFailure,
+        user,
+        pass,
+        grant: Boolean(grant),
+        grantDisabled: grant ? grant.disabled : null,
+        payOpened: Boolean(payDialog),
+      };
+    }),
+  },
+  'parked-delete-confirm': {
+    page: 'pos',
+    route: '/pos',
+    cart: 'payable',
+    open: 'parked-delete-confirm',
+    error: '',
+    reachedBy:
+      'Open More, then Parked Sales, then press Delete on the waiting-customer sale. Do not confirm.',
+    assertionText:
+      'The visible confirmation identifies the held sale, its item and total, warns that deletion is permanent, and offers enabled Cancel and Delete actions.',
+    assert: visibleAssertion((findRendered) => {
+      const title = 'حذف البيع المعلّق';
+      const dialog = findRendered(
+        '[role="dialog"]',
+        (el) => el.querySelector('h2')?.innerText === title,
+      );
+      const message = dialog?.innerText || '';
+      const named = message.includes('انتظار العميل') && message.includes('باراسيتامول');
+      const total = message.includes('12.00');
+      const permanent = message.includes('لا يمكن استرجاعه');
+      // THE CONFIRM BUTTON NAMES THE ACT, NOT THE OBJECT. It carried the dialog's own title, so the
+      // dialog said one sentence twice and the button read as a second heading. The title names the
+      // held sale; the button says «حذف»; «إلغاء» is the way out. Asking for the title here is what
+      // made this state a red for a dialog that was right.
+      const actions = Boolean(
+        dialog &&
+          ['إلغاء', 'حذف'].every((label) =>
+            findRendered('button', (el) => el.innerText.trim() === label && !el.disabled, dialog),
+          ) &&
+          !findRendered('button', (el) => el.innerText.trim() === title, dialog),
+      );
+      return {
+        ok: Boolean(dialog && named && total && permanent && actions),
+        named,
+        total,
+        permanent,
+        actions,
+      };
+    }),
+  },
+  'invalid-qty': {
+    page: 'pos',
+    route: '/pos',
+    cart: '1',
+    open: 'invalid-qty',
+    error: '',
+    drawer: 'open',
+    reachedBy:
+      'With a payable cart and the shift open, replace the first line’s quantity with 0 using its visible input.',
+    assertionText:
+      'The visible edited quantity field reads 0 and Pay is disabled with the shift still open.',
+    assert: visibleAssertion((findRendered) => {
+      const edited = findRendered('[data-pos-qty="0"]');
+      const pay = findRendered('[data-pos-pay]');
+      const reason = findRendered('[data-pos-pay-reason]');
+      const reasonText = reason?.innerText.trim() || null;
+      const payDisabled = Boolean(pay?.disabled);
+      const payLabel = pay?.innerText.trim() || null;
+      return {
+        ok: edited?.value === '0' && payDisabled && Boolean(payLabel?.startsWith('دفع')),
+        qty: edited?.value ?? null,
+        payDisabled,
+        payLabel,
+        reasonText,
+      };
+    }),
+  },
+  // S14 the cue appearing. L9 is "the stock cue does not move rows or the pay button",
+  // and until now it was a probe: nothing in the pack could fail if the cue started
+  // pushing the screen around again. The stock answer is held back six seconds, so the
+  // page is in CHECKING when the assertion starts; it records the row tops, the pay
+  // button and the notice box, waits for the cue, and requires every one of them to be
+  // exactly where it was. The capture is the resolved frame, the one a cashier works in.
+};

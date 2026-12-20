@@ -1,0 +1,205 @@
+name: ACL diagnostic (read-only)
+
+# Reads the state of the installed device and prints it. It changes nothing: no
+# install, no cluster start, no file written outside the job's own temp.
+#
+# It exists because run 49184129428 failed at rehearsal step 1 with
+# "postgres: could not access the server configuration file
+# C:/ProgramData/PharmaOS/pgdata/postgresql.conf: Permission denied" after the
+# SECOND install on the same machine, and the installer's ACL step discards
+# icacls output, so the log cannot say which access control entry is missing.
+# The fix has to be chosen from the ACLs, not from a guess that happens to make
+# the rehearsal green.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  read-the-acls:
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
+    timeout-minutes: 10
+    steps:
+      - name: Who is running, and with what token
+        shell: pwsh
+        run: |
+          Write-Host "=== whoami /user ==="
+          whoami /user
+          Write-Host "=== whoami /groups ==="
+          whoami /groups
+          Write-Host "=== whoami /priv ==="
+          whoami /priv
+          Write-Host "=== identity ==="
+          $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+          Write-Host "name      : $($id.Name)"
+          Write-Host "user sid  : $($id.User.Value)"
+          Write-Host "auth type : $($id.AuthenticationType)"
+          Write-Host "is system : $($id.IsSystem)"
+          Write-Host "groups    :"
+          foreach ($g in $id.Groups) {
+            $type = try { $g.Translate([System.Security.Principal.NTAccount]).Value } catch { '(unresolved)' }
+            Write-Host ("  {0} {1}" -f $g.Value, $type)
+          }
+
+      - name: The device as it stands
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:ProgramData 'PharmaOS'
+          $pgData = Join-Path $data 'pgdata'
+          Write-Host "ProgramData: $env:ProgramData"
+          Write-Host "data dir   : $data  exists=$(Test-Path $data)"
+          Write-Host "pgdata     : $pgData  exists=$(Test-Path $pgData)"
+          if (Test-Path $pgData) {
+            Get-ChildItem -LiteralPath $pgData -Force |
+              Select-Object -First 40 Name, Length, LastWriteTime, Attributes |
+              Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+            Write-Host "postmaster.pid present: $(Test-Path (Join-Path $pgData 'postmaster.pid'))"
+          }
+          Write-Host "=== install-status.txt (tail) ==="
+          $status = Join-Path $data 'logs\install-status.txt'
+          if (Test-Path $status) { Get-Content -LiteralPath $status -Tail 24 | ForEach-Object { Write-Host "  $_" } }
+          Write-Host "=== install transcripts present ==="
+          Get-ChildItem -LiteralPath (Join-Path $data 'logs') -Filter 'install-*.log' -ErrorAction SilentlyContinue |
+            Select-Object Name, Length, LastWriteTime | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+
+      - name: The access control entries, named
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:ProgramData 'PharmaOS'
+          $pgData = Join-Path $data 'pgdata'
+          $conf = Join-Path $pgData 'postgresql.conf'
+          foreach ($path in @($data, $pgData, $conf)) {
+            Write-Host ""
+            Write-Host "================ $path ================"
+            if (-not (Test-Path -LiteralPath $path)) { Write-Host "(absent)"; continue }
+            Write-Host "--- icacls ---"
+            icacls $path
+            Write-Host "--- Get-Acl, entry by entry ---"
+            $acl = Get-Acl -LiteralPath $path
+            Write-Host "owner  : $($acl.Owner)"
+            Write-Host "group  : $($acl.Group)"
+            Write-Host "sddl   : $($acl.Sddl)"
+            $i = 0
+            foreach ($ace in $acl.Access) {
+              $i++
+              Write-Host ("  [{0}] {1} | {2} | inherited={3} | inherit={4} | propagation={5}" -f `
+                $i, $ace.IdentityReference.Value, $ace.FileSystemRights, $ace.IsInherited, `
+                $ace.InheritanceFlags, $ace.PropagationFlags)
+            }
+          }
+
+      - name: Can this account actually read the configuration
+        shell: pwsh
+        run: |
+          $conf = Join-Path $env:ProgramData 'PharmaOS\pgdata\postgresql.conf'
+          if (-not (Test-Path -LiteralPath $conf)) { Write-Host "postgresql.conf is absent"; exit 0 }
+          Write-Host "path: $conf"
+          try {
+            $fs = [System.IO.File]::Open($conf, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+            $reader = New-Object System.IO.StreamReader($fs)
+            $first = $reader.ReadLine()
+            $reader.Dispose(); $fs.Dispose()
+            Write-Host "READ OK, first line: $first"
+          }
+          catch {
+            Write-Host "READ FAILED: $($_.Exception.GetType().FullName): $($_.Exception.Message)"
+          }
+          # The same read through a child process, which is what pg_ctl does.
+          $pgCtl = Join-Path $env:ProgramFiles 'PharmaOS\resources\pg\bin\pg_ctl.exe'
+          Write-Host "pg_ctl present: $(Test-Path $pgCtl)"
+          if (Test-Path $pgCtl) {
+            Write-Host "--- pg_ctl status ---"
+            & $pgCtl -D (Join-Path $env:ProgramData 'PharmaOS\pgdata') status 2>&1 | ForEach-Object { Write-Host "  $_" }
+            Write-Host "pg_ctl status exit: $LASTEXITCODE"
+          }
+          # pg_ctl status exits 3 when no server is running, which is the answer
+          # here, not a failure. GitHub appends `exit $LASTEXITCODE` to a pwsh step.
+          $global:LASTEXITCODE = 0
+
+      - name: What the installer's own PowerShell sees
+        shell: pwsh
+        # The installer launches powershell.exe from NSIS. If that is the 32-bit
+        # interpreter, $env:PROGRAMFILES is "C:\Program Files (x86)" and every
+        # Test-Path against the installed product is false - which is what would
+        # have skipped the new postgres assertion without a word.
+        run: |
+          $probe = @'
+          "host          : $([System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName)"
+          "is 64-bit     : $([Environment]::Is64BitProcess)"
+          "PROGRAMFILES  : $env:PROGRAMFILES"
+          "PROGRAMDATA   : $env:PROGRAMDATA"
+          "api exists    : $(Test-Path (Join-Path $env:PROGRAMFILES 'PharmaOS\resources\api\pharmaos-api.exe'))"
+          "pg exists     : $(Test-Path (Join-Path $env:PROGRAMFILES 'PharmaOS\resources\pg\bin\postgres.exe'))"
+          "conf exists   : $(Test-Path (Join-Path $env:PROGRAMDATA 'PharmaOS\pgdata\postgresql.conf'))"
+          '@
+          $probePath = Join-Path $env:TEMP 'probe.ps1'
+          Set-Content -LiteralPath $probePath -Value $probe -Encoding ASCII
+          Write-Host "=== 64-bit powershell.exe, the way the runner would run it ==="
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $probePath
+          Write-Host "=== 32-bit powershell.exe, the way a 32-bit NSIS would ==="
+          $wow = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+          if (Test-Path $wow) { & $wow -NoProfile -ExecutionPolicy Bypass -File $probePath } else { Write-Host "(no 32-bit powershell)" }
+          Write-Host "=== the install script that is actually on the device ==="
+          $installed = Join-Path $env:ProgramFiles 'PharmaOS\resources\install-steps.ps1'
+          if (Test-Path $installed) {
+            Write-Host "path: $installed"
+            Write-Host ("sha256: {0}" -f (Get-FileHash -Algorithm SHA256 -LiteralPath $installed).Hash)
+            Select-String -LiteralPath $installed -Pattern 'pgPostgres','postgres -C','Test-Path \$pgConf','icacls pgdata:' -SimpleMatch:$false |
+              ForEach-Object { Write-Host ("  {0}: {1}" -f $_.LineNumber, $_.Line.Trim()) }
+          }
+          else { Write-Host "install-steps.ps1 is not in resources" }
+
+      - name: What owns and runs PostgreSQL
+        shell: pwsh
+        run: |
+          Write-Host "=== services mentioning postgres ==="
+          Get-CimInstance Win32_Service -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match 'postgres|pharmaos' } |
+            Select-Object Name, State, StartName, PathName |
+            Format-Table -AutoSize | Out-String -Width 300 | Write-Host
+          Write-Host "=== processes mentioning postgres ==="
+          Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match 'postgres|pg_ctl|pharmaos' } |
+            ForEach-Object {
+              $owner = try { $o = Invoke-CimMethod -InputObject $_ -MethodName GetOwner; "$($o.Domain)\$($o.User)" } catch { '(unknown)' }
+              Write-Host ("pid {0} {1} owner {2}" -f $_.ProcessId, $_.Name, $owner)
+            }
+          Write-Host "=== local groups and their members that matter ==="
+          foreach ($g in @('Users', 'Administrators')) {
+            Write-Host "--- $g ---"
+            try { Get-LocalGroupMember -Group $g -ErrorAction Stop | Select-Object Name, ObjectClass, PrincipalSource | Format-Table -AutoSize | Out-String -Width 200 | Write-Host }
+            catch { Write-Host "  (could not read: $($_.Exception.Message))" }
+          }
+
+      - name: The ACL the installer's own code produces, on a scratch tree
+        shell: pwsh
+        # Reproduces the instrument, not the device: a scratch directory with a
+        # protected child file, then the exact icacls line from
+        # installer/install-steps.ps1, then the same read test. This says what the
+        # command does to an ACL, with the output kept this time.
+        run: |
+          $root = Join-Path $env:TEMP 'acl-probe'
+          Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+          $child = Join-Path $root 'nested'
+          New-Item -ItemType Directory -Force -Path $child | Out-Null
+          $file = Join-Path $child 'conf.txt'
+          Set-Content -LiteralPath $file -Value 'probe'
+          # initdb protects its data directory: no inheritance, one explicit ACE.
+          icacls $child /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(OI)(CI)F" | Out-Null
+          Write-Host "=== before: nested ==="
+          icacls $child
+          Write-Host "=== before: conf.txt ==="
+          icacls $file
+          $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          Write-Host "=== running the installer's line against the scratch tree (sid $sid) ==="
+          icacls $root /inheritance:r /grant '*S-1-5-18:F' '*S-1-5-32-544:F' '*S-1-5-32-545:(OI)(CI)M' "*$sid`:(OI)(CI)M" /T
+          Write-Host "icacls exit: $LASTEXITCODE"
+          Write-Host "=== after: nested ==="
+          icacls $child
+          Write-Host "=== after: conf.txt ==="
+          icacls $file
+          try {
+            $fs = [System.IO.File]::Open($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+            $fs.Dispose(); Write-Host "READ OK after the installer's line"
+          }
+          catch { Write-Host "READ FAILED after the installer's line: $($_.Exception.Message)" }
+          Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue

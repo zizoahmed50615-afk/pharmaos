@@ -1,0 +1,14 @@
+# Python sources in the Windows desktop build retain CRLF line endings.
+# Treat the CR byte as an end-of-line marker so diff quality gates do not
+# misreport every added CRLF line as trailing whitespace.
+*.py whitespace=cr-at-eol
+
+# LF in the working tree, everywhere, for every text file.
+#
+# .prettierrc.json sets endOfLine: "lf". The Windows runner checks out with
+# core.autocrlf=true, so the working tree was CRLF and `pnpm format:check` reported
+# 259 files as misformatted when four genuinely were (js-windows, run 49409730789).
+# Checked directly: the same file content with CRLF is flagged by prettier, with LF it
+# is not. Pin the working tree rather than reformatting every file, and rather than
+# teaching the formatter to accept both.
+* text=auto eol=lf

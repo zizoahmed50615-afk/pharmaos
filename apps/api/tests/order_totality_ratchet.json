@@ -1,0 +1,10 @@
+{
+  "note": "Orderings by a timestamp deliberately left without a tiebreak, each with the reason it is not one. This file can only shrink: tests/test_order_totality.py fails when an entry names an ordering that no longer exists.",
+  "exceptions": [
+    {
+      "file": "apps/api/src/pharmaos_api/services/inventory_service.py",
+      "clause": "ORDER BY expiry_date",
+      "reason": "inner subquery of the expiry-trend aggregate, not an output order: its rows are grouped into week buckets by the outer query, so nothing reaches a client in this order. It is there to force idx_batches_expiry on every instance - the comment above it records the plan flakiness that made it necessary - and a second key would change the plan the comment exists to pin."
+    }
+  ]
+}

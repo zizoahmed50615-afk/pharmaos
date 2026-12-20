@@ -1,0 +1,464 @@
+"""The LAN admission switch: the database is the authority, the device file a mirror.
+
+What this proves, and why it needs its own file: the switch was a JSON file, and
+`read_lan_access` read five kinds of damage as `enabled`. `apply()` re-derives
+admission from it on every apply - an ordinary till sync included - so one bad
+byte re-admitted every counter at the edge, and `till.lan_access_changed` is only
+written by the administrator's own action, so the re-admission left no row. The
+control moved and the product could not tell.
+
+Each case below states the damage, the resulting admission, and the audit row it
+leaves:
+
+  * a valid file with LAN access off      -> off, no recovery row (nothing moved)
+  * one byte truncated                    -> off, recovered_from_unreadable_state
+  * garbage bytes                         -> off, recovered_from_unreadable_state
+  * chmod 000                             -> off, recovered_from_unreadable_state
+  * deleted                               -> off, recovered_from_missing_state
+  * a readable file that disagrees        -> the database's value,
+                                             recovered_from_stale_state
+
+And the two cases where the database has no value yet, which are the only ones
+where anything is inferred:
+
+  * a damaged file, never configured      -> enabled (the default), stated in the
+                                             database and audited
+  * a valid file from an older install    -> the file's value, seeded into the
+                                             database once and kept
+  * no file at all, first install         -> enabled, recorded, logged once
+
+The last test renders the edge config twice from the SAME corrupt file with only
+the database value differing, which is the diff that shows admission comes from
+the authority rather than from the damage.
+
+Design: docs/multi-till-lan-design-ar.md §6.
+"""
+
+import json
+import os
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from pharmaos_api.config import Settings
+from pharmaos_api.db import get_session_factory
+from pharmaos_api.models import Branch
+from pharmaos_api.services import till_gateway_service
+from tests.device_state_support import clear_lan_access, clear_tills
+from tests.test_printing_m9 import branch
+from tests.test_till_gateway_sync import (  # noqa: F401  (fixtures used by name)
+    RecordingReloader,
+    _admin_login,
+    _name_a_till,
+    _read,
+    _write,
+    gateway,
+    pki,
+)
+from tests.test_till_printers import TILL_TWO, _till_two_headers
+
+# pytest resolves fixtures by name, so a test signature may take `branch` as a
+# parameter; naming it here keeps that from reading as a redefinition.
+REEXPORTED_FIXTURES = (branch, gateway, pki)
+
+TILL_ONE = "127.0.0.1"
+
+#: What each kind of damage is, and what the service must call it.
+DAMAGE = {
+    "truncated": ("invalid", "recovered_from_unreadable_state"),
+    "garbage": ("invalid", "recovered_from_unreadable_state"),
+    "chmod_000": ("unreadable", "recovered_from_unreadable_state"),
+    "deleted": ("missing", "recovered_from_missing_state"),
+}
+
+
+@pytest.fixture(autouse=True)
+async def _clean_device_state() -> AsyncIterator[None]:
+    """The switch is device configuration on a SHARED test database."""
+
+    async def _clear() -> None:
+        async with get_session_factory()() as session:
+            await session.execute(text("UPDATE till_printers SET till_id = NULL"))
+            await clear_tills(session)
+            await session.execute(text("DELETE FROM till_printers"))
+            await clear_lan_access(session)
+            await session.commit()
+
+    await _clear()
+    yield
+    await _clear()
+
+
+def _state_file(settings: Settings) -> Path:
+    return till_gateway_service.lan_state_path(settings)
+
+
+def _config_file(settings: Settings) -> Path:
+    return Path(str(settings.till_caddyfile_path))
+
+
+def _damage(path: Path, kind: str) -> None:
+    """Do to the mirror exactly what the break test did to the real file."""
+    if kind == "truncated":
+        raw = path.read_bytes()
+        path.write_bytes(raw[: len(raw) // 2])
+        return
+    if kind == "garbage":
+        path.write_bytes(b"\x00\xff not json at all \x00")
+        return
+    if kind == "chmod_000":
+        os.chmod(path, 0o000)
+        return
+    if kind == "deleted":
+        path.unlink()
+        return
+    raise AssertionError(f"unknown damage {kind!r}")
+
+
+async def _newest_lan_audit(session: AsyncSession) -> dict | None:
+    """The newest `till.lan_access_changed` row, as the ledger kept it."""
+    raw = (
+        await session.execute(
+            text(
+                "SELECT metadata FROM audit_logs WHERE action = 'till.lan_access_changed' "
+                "ORDER BY created_at DESC, chain_seq DESC NULLS LAST LIMIT 1"
+            )
+        )
+    ).scalar_one_or_none()
+    if raw is None:
+        return None
+    return json.loads(raw) if isinstance(raw, str) else raw
+
+
+async def _lan_audit_count(session: AsyncSession) -> int:
+    """How many `till.lan_access_changed` rows the ledger holds.
+
+    The shared test database keeps every row every test wrote, so "no row was
+    written" is a difference, never an emptiness.
+    """
+    return int(
+        (
+            await session.execute(
+                text("SELECT count(*) FROM audit_logs WHERE action = 'till.lan_access_changed'")
+            )
+        ).scalar_one()
+    )
+
+
+async def _stored_switch(session: AsyncSession) -> str | None:
+    return (
+        await session.execute(
+            text("SELECT value FROM installation_state WHERE key = :key"),
+            {"key": "till_lan_access"},
+        )
+    ).scalar_one_or_none()
+
+
+async def _reset_switch(session: AsyncSession, settings: Settings) -> None:
+    """Put the device back to "no switch was ever configured": no row, no file.
+
+    Naming a till through the API applies the gateway, which seeds the default, so
+    a test that wants the first-install state has to say so explicitly.
+    """
+    await clear_lan_access(session)
+    await session.commit()
+    _state_file(settings).unlink(missing_ok=True)
+
+
+async def _turn_lan_access_off(client, csrf: str, branch_id: str) -> None:
+    off = await client.post(
+        "/api/v1/tills/lan-access",
+        headers={"X-CSRF-Token": csrf},
+        json={"enabled": False},
+    )
+    assert off.status_code == 200, off.text
+
+
+# ---------------------------------------------------------------------------
+# the five kinds of damage
+# ---------------------------------------------------------------------------
+
+
+async def test_a_valid_file_with_lan_access_off_serves_nobody(
+    client,
+    db_session: AsyncSession,
+    branch: Branch,
+    seeded_user: dict[str, str],
+    gateway: Settings,
+) -> None:
+    """The control works: off in, nobody admitted out, and no recovery row -
+    nothing was recovered, an administrator decided it."""
+    csrf = await _admin_login(client, seeded_user)
+    await _name_a_till(client, csrf, str(branch.id))
+    await _turn_lan_access_off(client, csrf, str(branch.id))
+
+    reloader = RecordingReloader()
+    state = await till_gateway_service.apply(
+        db_session, settings=gateway, reloader=reloader
+    )
+
+    assert state.lan_access is False
+    assert state.addresses == ()
+    assert till_gateway_service.parse_admitted(_read(_config_file(gateway))) is None
+    audit = await _newest_lan_audit(db_session)
+    assert audit is not None
+    assert audit["cause"] == "set"
+    assert audit["enabled"] is False
+    assert await _stored_switch(db_session) == "disabled"
+
+
+@pytest.mark.parametrize("kind", sorted(DAMAGE))
+async def test_damage_to_the_mirror_never_re_admits_the_tills(
+    kind: str,
+    client,
+    db_session: AsyncSession,
+    branch: Branch,
+    seeded_user: dict[str, str],
+    gateway: Settings,
+) -> None:
+    """The defect, closed: the same five damages, and every one of them now
+    leaves admission where the database put it - with a row saying the file came
+    loose, so the recovery is not silent either."""
+    state_file, cause = DAMAGE[kind]
+    csrf = await _admin_login(client, seeded_user)
+    await _name_a_till(client, csrf, str(branch.id))
+    await _turn_lan_access_off(client, csrf, str(branch.id))
+
+    mirror = _state_file(gateway)
+    assert json.loads(_read(mirror))["lan_access"] == "disabled"
+    _damage(mirror, kind)
+
+    reloader = RecordingReloader()
+    state = await till_gateway_service.apply(
+        db_session, settings=gateway, reloader=reloader
+    )
+
+    # 1. the resulting admission: nobody, not everybody. Before the fix this same
+    #    apply re-derived admission from the damaged file, rewrote the config to
+    #    admit every till and reloaded the edge; now the config it renders is the
+    #    one already on disk, so nothing moves and no till is re-admitted.
+    assert state.lan_access is False
+    assert state.addresses == ()
+    assert state.applied is False
+    assert state.reason == "the config is unchanged"
+    assert not reloader.calls
+    assert till_gateway_service.parse_admitted(_read(_config_file(gateway))) is None
+
+    # 2. the mirror was regenerated from the database, not interpreted
+    assert json.loads(_read(mirror))["lan_access"] == "disabled"
+    assert await _stored_switch(db_session) == "disabled"
+
+    # 3. the audit row the recovery leaves, naming the cause
+    audit = await _newest_lan_audit(db_session)
+    assert audit is not None
+    assert audit["enabled"] is False
+    assert audit["cause"] == cause
+    assert audit["state_file"] == state_file
+
+
+async def test_a_mirror_that_disagrees_with_the_database_is_regenerated(
+    client,
+    db_session: AsyncSession,
+    branch: Branch,
+    seeded_user: dict[str, str],
+    gateway: Settings,
+) -> None:
+    """A readable file saying "enabled" while the database says "disabled" is not
+    damage but it is not the truth either: someone edited a derived artefact, and
+    the edge follows the row."""
+    csrf = await _admin_login(client, seeded_user)
+    await _name_a_till(client, csrf, str(branch.id))
+    await _turn_lan_access_off(client, csrf, str(branch.id))
+
+    till_gateway_service.write_lan_state_file(True, gateway)
+
+    reloader = RecordingReloader()
+    state = await till_gateway_service.apply(
+        db_session, settings=gateway, reloader=reloader
+    )
+
+    assert state.lan_access is False
+    assert till_gateway_service.parse_admitted(_read(_config_file(gateway))) is None
+    assert json.loads(_read(_state_file(gateway)))["lan_access"] == "disabled"
+    audit = await _newest_lan_audit(db_session)
+    assert audit is not None
+    assert audit["cause"] == "recovered_from_stale_state"
+    assert audit["state_file"] == "disagrees"
+    assert audit["state_file_value"] is True
+    assert audit["enabled"] is False
+
+
+# ---------------------------------------------------------------------------
+# the cases where the database has no value yet
+# ---------------------------------------------------------------------------
+
+
+async def test_an_older_install_keeps_the_switch_it_had(
+    client,
+    db_session: AsyncSession,
+    branch: Branch,
+    seeded_user: dict[str, str],
+    gateway: Settings,
+) -> None:
+    """No database value, a valid file saying "disabled": the file seeds the
+    authority once. A pharmacy that had turned LAN access off stays off across
+    the upgrade - which is the whole point of reading the file before defaulting."""
+    csrf = await _admin_login(client, seeded_user)
+    await _name_a_till(client, csrf, str(branch.id))
+    await _reset_switch(db_session, gateway)
+    till_gateway_service.write_lan_state_file(False, gateway)
+    assert await _stored_switch(db_session) is None
+    before = await _lan_audit_count(db_session)
+
+    reloader = RecordingReloader()
+    state = await till_gateway_service.apply(
+        db_session, settings=gateway, reloader=reloader
+    )
+
+    assert state.lan_access is False
+    assert till_gateway_service.parse_admitted(_read(_config_file(gateway))) is None
+    assert await _stored_switch(db_session) == "disabled"
+    # Nothing moved, so nothing is recorded as a recovery: the administrator's own
+    # earlier change is the row that matters.
+    assert await _lan_audit_count(db_session) == before
+
+
+async def test_a_damaged_file_on_an_unconfigured_device_defaults_to_enabled_and_says_so(
+    client,
+    db_session: AsyncSession,
+    branch: Branch,
+    seeded_user: dict[str, str],
+    gateway: Settings,
+) -> None:
+    """Nothing in the database, and the file is unreadable: there is no value to
+    recover, so the default stands - but it is written down and audited, which is
+    the difference between a stated fact and an inference from damage."""
+    csrf = await _admin_login(client, seeded_user)
+    await _name_a_till(client, csrf, str(branch.id))
+    await _reset_switch(db_session, gateway)
+    _write(_state_file(gateway), "\x00\xff not json at all")
+
+    reloader = RecordingReloader()
+    state = await till_gateway_service.apply(
+        db_session, settings=gateway, reloader=reloader
+    )
+
+    assert state.lan_access is True
+    assert till_gateway_service.parse_admitted(_read(_config_file(gateway))) == (TILL_ONE,)
+    assert await _stored_switch(db_session) == "enabled"
+    audit = await _newest_lan_audit(db_session)
+    assert audit is not None
+    assert audit["cause"] == "recovered_from_unreadable_state"
+    assert audit["state_file"] == "invalid"
+    assert audit["enabled"] is True
+
+
+async def test_a_device_with_no_switch_configured_uses_the_default_and_records_it(
+    client,
+    db_session: AsyncSession,
+    branch: Branch,
+    seeded_user: dict[str, str],
+    gateway: Settings,
+) -> None:
+    """First install: no row and no file. Enabled is the default, it is recorded
+    as a value rather than re-inferred on every apply, and it is not audited as a
+    recovery because nothing was recovered."""
+    csrf = await _admin_login(client, seeded_user)
+    await _name_a_till(client, csrf, str(branch.id))
+    await _reset_switch(db_session, gateway)
+    assert not _state_file(gateway).exists()
+    assert await _stored_switch(db_session) is None
+    before = await _lan_audit_count(db_session)
+
+    reloader = RecordingReloader()
+    state = await till_gateway_service.apply(
+        db_session, settings=gateway, reloader=reloader
+    )
+
+    assert state.lan_access is True
+    assert await _stored_switch(db_session) == "enabled"
+    assert json.loads(_read(_state_file(gateway)))["lan_access"] == "enabled"
+    assert await _lan_audit_count(db_session) == before
+
+
+# ---------------------------------------------------------------------------
+# the diff: admission follows the database, not the file
+# ---------------------------------------------------------------------------
+
+
+async def test_the_rendered_edge_config_follows_the_database_not_the_corrupt_file(
+    client,
+    db_session: AsyncSession,
+    branch: Branch,
+    seeded_user: dict[str, str],
+    gateway: Settings,
+) -> None:
+    """Two renders from the SAME corrupt mirror, differing only in the database
+    value. That is the diff the break test asked for: the addresses the edge
+    admits are the ones the authority says, so a bad byte cannot decide them."""
+    csrf = await _admin_login(client, seeded_user)
+    await _name_a_till(client, csrf, str(branch.id))
+    await _name_a_till(client, csrf, str(branch.id), **_till_two_headers())
+
+    config = _config_file(gateway)
+    admitting = _read(config)
+    assert f"@tills remote_ip {TILL_ONE} {TILL_TWO}" in admitting
+
+    # The same corrupt file, with the database saying "enabled": the registry's
+    # addresses are admitted, and the damage changes nothing.
+    await _turn_lan_access_off(client, csrf, str(branch.id))
+    _damage(_state_file(gateway), "truncated")
+    reloader = RecordingReloader()
+    await till_gateway_service.apply(db_session, settings=gateway, reloader=reloader)
+    off_render = _read(config)
+    assert "@tills" not in off_render
+    assert "reverse_proxy 127.0.0.1:3000" not in off_render
+    assert 'respond "Not found" 404' in off_render
+
+    # Same damage, database says "enabled": the switch moves back, the file is
+    # still the damaged one until the apply regenerates it.
+    till_gateway_service.write_lan_state_file(False, gateway)  # keep the mirror off
+    async with get_session_factory()() as session:
+        await till_gateway_service._store_lan_access(session, True, gateway, write_file=False)
+        await session.commit()
+    _damage(_state_file(gateway), "truncated")
+    reloader = RecordingReloader()
+    state = await till_gateway_service.apply(db_session, settings=gateway, reloader=reloader)
+    on_render = _read(config)
+
+    assert state.lan_access is True
+    assert f"@tills remote_ip {TILL_ONE} {TILL_TWO}" in on_render
+    assert "reverse_proxy 127.0.0.1:3000" in on_render
+    # The two renders differ in exactly the admission: a matcher and a handler, or
+    # neither. Nothing else about the file depends on the switch.
+    assert off_render != on_render
+    assert "@tills" in on_render and "@tills" not in off_render
+
+
+async def test_the_administrators_change_is_recorded_with_its_cause(
+    client,
+    db_session: AsyncSession,
+    branch: Branch,
+    seeded_user: dict[str, str],
+    gateway: Settings,
+) -> None:
+    """One action name, two causes: an auditor filtering on
+    `till.lan_access_changed` sees the deliberate changes and the recovered ones,
+    and `cause` says which is which."""
+    csrf = await _admin_login(client, seeded_user)
+    await _name_a_till(client, csrf, str(branch.id))
+    await _turn_lan_access_off(client, csrf, str(branch.id))
+
+    audit = await _newest_lan_audit(db_session)
+    assert audit is not None
+    assert audit["cause"] == "set"
+    assert audit["enabled"] is False
+    assert await _stored_switch(db_session) == "disabled"
+
+    # And the same row the screen reads agrees, without any API call in between.
+    state = await till_gateway_service.read_lan_access(db_session, gateway)
+    assert state.enabled is False
+    assert state.source == "database"

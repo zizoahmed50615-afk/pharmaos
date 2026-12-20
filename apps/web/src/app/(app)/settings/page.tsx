@@ -1,0 +1,1051 @@
+'use client';
+
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Input,
+  Label,
+  Select,
+  Spinner,
+  PageHeader,
+} from '@pharmaos/ui';
+import { BackupKeyNotice } from '@/components/backup-key-notice';
+import { SaveStateHint } from '@/components/save-state-hint';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+
+import {
+  ApiRequestError,
+  createBranch,
+  createManualBackup,
+  exportBackupKey,
+  getLicenseStatus,
+  getSettings,
+  getTaxProfile,
+  listBranches,
+  putSettings,
+  restoreBackup,
+  updateTaxProfile,
+} from '@/lib/api';
+import { SupportDiagnosticsCard } from '@/components/support-diagnostics-card';
+import { QueryError } from '@/components/query-error';
+import { counted, DAYS } from '@/lib/arabic-count';
+import { Checkbox } from '@/components/checkbox-field';
+import {
+  LicenseUploadButton,
+  licenseStatusLabel,
+  licenseStatusTone,
+} from '@/components/license-upload';
+import { useAuth } from '@/lib/auth-store';
+import { formatDate, formatDateTime } from '@/lib/format';
+import { formatApiErrorMessage, t } from '@/lib/i18n';
+import { hasChanges, settingsPatch, type SettingsForm } from '@/lib/settings-patch';
+import { toast } from '@/lib/toast-store';
+
+// The rate arrives as a number and is edited in a text input, so the FORM holds it as the string
+// the input needs and converts on the way in and out. One field, two representations, and the
+// conversion is here rather than spread through the render. The shape and the save's body live in
+// lib/settings-patch: a save sends only what the person changed (see that file for why).
+type Form = SettingsForm;
+
+const BLANK: Form = {
+  pharmacy_name: '',
+  pharmacy_logo: null,
+  license_number: '',
+  address: '',
+  phone: '',
+  tax_registration_no: '',
+  eta_enrolled: false,
+  // The ETA seller block starts empty: NULL is this product's "not filled in yet", and the readiness
+  // route names every one of them until the manager types it in.
+  eta_branch_code: '',
+  eta_activity_code: '',
+  eta_address_country: '',
+  eta_address_governate: '',
+  eta_address_region_city: '',
+  eta_address_street: '',
+  eta_address_building_number: '',
+  return_policy: '',
+  thank_you_message: '',
+  paper_size: '80mm',
+  show_pharmacist_signature: false,
+  show_qr_code: false,
+  max_discount_percent: '0',
+};
+
+export default function SettingsPage() {
+  const qc = useQueryClient();
+  const canEdit = useAuth((s) => s.hasPermission('settings.edit'));
+  // TWO SCOPES, AND THE PAGE NAMES BOTH. «إعداداتك» is the person's own view of the device (theme,
+  // font size, colour) and every role gets it. «إعدادات النظام» is the pharmacy's - branch data, tax,
+  // backups, licence - and settings.edit is the owner's grant alone (packages/shared/src/permissions.ts).
+  // For anyone else that section is ABSENT, not hidden or disabled: a cashier's page must not carry the
+  // system strings at all, so nothing here can be revealed by a CSS change, a stale tab or a screenshot.
+  const isSystemOwner = canEdit;
+  const [form, setForm] = useState<Form>(BLANK);
+  // What the row looked like when it arrived. The save's body is the difference between this
+  // and the form, so a field the person did not touch is never sent - including one the answer
+  // did not carry, which used to travel as empty and clear a real value.
+  const [baseline, setBaseline] = useState<Form>(BLANK);
+  const [newBranchName, setNewBranchName] = useState('');
+
+  const branchesQuery = useQuery({ queryKey: ['branches'], queryFn: listBranches });
+  const branch = branchesQuery.data?.[0]; // Phase 1: single branch
+  const branchId = branch?.id;
+
+  const createBranchMut = useMutation({
+    mutationFn: () => createBranch(newBranchName.trim()),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['branches'] });
+      setNewBranchName('');
+      toast.success(t('common.saved'));
+    },
+    onError: (e) => toast.error(formatApiErrorMessage(e)),
+  });
+
+  const settingsQuery = useQuery({
+    queryKey: ['settings', branchId],
+    queryFn: () => getSettings(branchId as string),
+    enabled: !!branchId,
+  });
+
+  useEffect(() => {
+    if (settingsQuery.data) {
+      const { id: _id, branch_id: _b, ...rest } = settingsQuery.data;
+      const seeded: Form = {
+        ...BLANK,
+        ...rest,
+        max_discount_percent: String(settingsQuery.data.max_discount_percent),
+      };
+      setForm(seeded);
+      setBaseline(seeded);
+    }
+  }, [settingsQuery.data]);
+
+  const saveMut = useMutation({
+    // Only what changed. The server reads an explicit null as "clear this field" (42f744a3),
+    // so sending the whole form is not a harmless over-send: an untouched field the answer did
+    // not carry would arrive as a clear and wipe the value on the row.
+    mutationFn: () => putSettings(branchId as string, settingsPatch(form, baseline)),
+    onSuccess: () => {
+      toast.success(t('common.saved'));
+      qc.invalidateQueries({ queryKey: ['settings', branchId] });
+    },
+    onError: (e) => {
+      toast.error(formatApiErrorMessage(e));
+      setForm((current) => ({
+        ...current,
+        eta_enrolled: settingsQuery.data?.eta_enrolled ?? false,
+      }));
+    },
+  });
+
+  if (branchesQuery.isLoading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Spinner />
+      </div>
+    );
+  }
+
+  if (branchesQuery.isError) {
+    // The title stays: a refusal that arrives with no page chrome leaves the user
+    // with no idea which screen refused them or how to get back.
+    return (
+      <div className="mx-auto max-w-3xl space-y-6">
+        <PageHeader title={t('settings.title')} />
+        <div className="mx-auto max-w-md space-y-4 py-12 text-center">
+          <SupportDiagnosticsCard />
+          <QueryError
+            error={branchesQuery.error}
+            onRetry={() => void branchesQuery.refetch()}
+            size="md"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (!branch) {
+    return (
+      <div className="mx-auto max-w-md py-12 text-center space-y-4">
+        <SupportDiagnosticsCard />
+        <p className="text-ink-muted font-medium">{t('settings.no_branch')}</p>
+        {canEdit ? (
+          <div className="flex flex-col gap-3 max-w-xs mx-auto">
+            <Input
+              value={newBranchName}
+              placeholder={t('settings.branch_placeholder')}
+              onChange={(e) => setNewBranchName(e.target.value)}
+            />
+            <Button
+              disabled={createBranchMut.isPending || !newBranchName.trim()}
+              onClick={() => createBranchMut.mutate()}
+            >
+              {createBranchMut.isPending ? t('users.creating') : t('settings.create_branch')}
+            </Button>
+          </div>
+        ) : (
+          <p className="text-xs text-ink-faint">{t('settings.readonly')}</p>
+        )}
+      </div>
+    );
+  }
+
+  // The read has not come back yet. Without this the form rendered on BLANK defaults while
+  // the real row was still on its way: a manager saw every field empty (their settings look
+  // gone), could type into them, and lost the typing when the answer landed and re-seeded the
+  // form. "Not yet" and "not filled in" must not look the same.
+  if (settingsQuery.isLoading) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-6">
+        <PageHeader title={t('settings.title')} />
+        <div className="flex justify-center py-12">
+          <Spinner />
+        </div>
+      </div>
+    );
+  }
+
+  // Settings load FAILED for an existing branch: never offer the save form on
+  // BLANK defaults — an editor hitting Save here would wipe real settings.
+  if (settingsQuery.isError) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-6">
+        <PageHeader title={t('settings.title')} />
+        <div className="mx-auto max-w-md space-y-4 py-12 text-center">
+          <SupportDiagnosticsCard />
+          <QueryError
+            error={settingsQuery.error}
+            onRetry={() => void settingsQuery.refetch()}
+            size="md"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+  // Whether the save has anything to send. A disabled Save with its reason beside it says the
+  // same thing the request would: nothing changed.
+  const dirty = hasChanges(form, baseline);
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader
+        title={t('settings.title')}
+        actions={
+          <>{!canEdit && <span className="text-sm text-warning">{t('settings.readonly')}</span>}</>
+        }
+      />
+
+      {/* WHAT THIS SCREEN IS FOR COMES FIRST. It opened with three account-security and
+          diagnostic cards, so a manager who came to change the pharmacy's phone number met a
+          password form, a TOTP panel and a support panel before a single setting - at 390 the
+          first settings field sat below the fold, and the screen's most prominent element was a
+          card that is not what anyone opens /settings for. The pharmacy's own settings lead; the
+          account and the diagnostics, which a person visits rarely and deliberately, are at the
+          end. F-08 still holds: the password card is not gated by canEdit. */}
+      {/* SYSTEM SCOPE. Owner only, and absent rather than disabled for everyone else. */}
+      {isSystemOwner && (
+        <section aria-labelledby="scope-system" className="space-y-6">
+          <ScopeHeading
+            id="scope-system"
+            title={t('settings.scope.system')}
+            hint={t('settings.scope.system_hint')}
+          />
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{t('settings.branch')}</CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-2 gap-4 pt-0 text-sm">
+              <Info label={t('settings.branch_name')} value={branch.name} />
+              <Info label={t('settings.currency')} value={branch.currency_code} />
+              <Info label={t('settings.country')} value={branch.country_code} />
+            </CardContent>
+          </Card>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveMut.mutate();
+            }}
+          >
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{t('settings.invoice_template')}</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 gap-4 pt-0 sm:grid-cols-2">
+                <FieldInput
+                  label={t('settings.pharmacy_name')}
+                  value={form.pharmacy_name}
+                  onChange={(v) => set('pharmacy_name', v)}
+                  disabled={!canEdit}
+                  required
+                />
+                <FieldInput
+                  label={t('settings.license_number')}
+                  value={form.license_number ?? ''}
+                  onChange={(v) => set('license_number', v)}
+                  disabled={!canEdit}
+                />
+                <FieldInput
+                  label={t('settings.address')}
+                  value={form.address ?? ''}
+                  onChange={(v) => set('address', v)}
+                  disabled={!canEdit}
+                />
+                <FieldInput
+                  label={t('settings.phone')}
+                  value={form.phone ?? ''}
+                  onChange={(v) => set('phone', v)}
+                  disabled={!canEdit}
+                  numeric
+                />
+                <FieldInput
+                  label={t('settings.tax_registration_no')}
+                  value={form.tax_registration_no ?? ''}
+                  onChange={(v) => set('tax_registration_no', v)}
+                  disabled={!canEdit}
+                  numeric
+                />
+                <FieldInput
+                  label={t('settings.thank_you_message')}
+                  value={form.thank_you_message ?? ''}
+                  onChange={(v) => set('thank_you_message', v)}
+                  disabled={!canEdit}
+                />
+                <div className="flex flex-col gap-1.5">
+                  <Label>{t('settings.paper_size')}</Label>
+                  <Select
+                    aria-label={t('settings.paper_size')}
+                    value={form.paper_size}
+                    disabled={!canEdit}
+                    onChange={(e) => set('paper_size', e.target.value as Form['paper_size'])}
+                  >
+                    <option value="80mm">80mm</option>
+                    <option value="A4">A4</option>
+                    <option value="A5">A5</option>
+                  </Select>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="mt-6">
+              <CardHeader>
+                <CardTitle className="text-base">{t('settings.pos_options')}</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 gap-4 pt-0 sm:grid-cols-2">
+                <FieldInput
+                  label={t('settings.max_discount')}
+                  value={form.max_discount_percent}
+                  onChange={(v) => set('max_discount_percent', v)}
+                  disabled={!canEdit}
+                  numeric
+                />
+                <Checkbox
+                  label={t('settings.show_qr_code')}
+                  checked={form.show_qr_code}
+                  onChange={(v) => set('show_qr_code', v)}
+                  disabled={!canEdit}
+                />
+                <p className="text-xs text-ink-muted sm:col-span-2">
+                  {t('settings.qr_requires_enrollment')}
+                </p>
+                <Checkbox
+                  label={t('settings.eta_enrolled')}
+                  checked={form.eta_enrolled}
+                  onChange={(v) => set('eta_enrolled', v)}
+                  disabled={!canEdit}
+                />
+                <p className="text-xs text-ink-muted sm:col-span-2">
+                  {t('settings.eta_enrolled_hint')}
+                </p>
+                <Checkbox
+                  label={t('settings.show_signature')}
+                  checked={form.show_pharmacist_signature}
+                  onChange={(v) => set('show_pharmacist_signature', v)}
+                  disabled={!canEdit}
+                />
+              </CardContent>
+            </Card>
+
+            {/* The setup wizard's warning row links straight here, so the card needs an id:
+                a reader told the ETA credentials are missing should land on the fields that
+                take them, not at the top of a long page to hunt for them. */}
+            <Card id="eta-seller" className="mt-6">
+              <CardHeader>
+                <CardTitle className="text-base">{t('settings.eta_seller_block')}</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 gap-4 pt-0 sm:grid-cols-2">
+                {/* The seller block the readiness route and the enrollment refusal both name. Until
+                    this card existed the API accepted these seven fields and stored none of them, so
+                    enrollment could never succeed for a real branch. */}
+                <p className="text-xs text-ink-muted sm:col-span-2">
+                  {t('settings.eta_seller_hint')}
+                </p>
+                <FieldInput
+                  label={t('settings.eta_branch_code')}
+                  value={form.eta_branch_code ?? ''}
+                  onChange={(v) => set('eta_branch_code', v)}
+                  disabled={!canEdit}
+                />
+                <FieldInput
+                  label={t('settings.eta_activity_code')}
+                  value={form.eta_activity_code ?? ''}
+                  onChange={(v) => set('eta_activity_code', v)}
+                  disabled={!canEdit}
+                  numeric
+                />
+                <FieldInput
+                  label={t('settings.eta_address_country')}
+                  value={form.eta_address_country ?? ''}
+                  onChange={(v) => set('eta_address_country', v)}
+                  disabled={!canEdit}
+                />
+                <FieldInput
+                  label={t('settings.eta_address_governate')}
+                  value={form.eta_address_governate ?? ''}
+                  onChange={(v) => set('eta_address_governate', v)}
+                  disabled={!canEdit}
+                />
+                <FieldInput
+                  label={t('settings.eta_address_region_city')}
+                  value={form.eta_address_region_city ?? ''}
+                  onChange={(v) => set('eta_address_region_city', v)}
+                  disabled={!canEdit}
+                />
+                <FieldInput
+                  label={t('settings.eta_address_street')}
+                  value={form.eta_address_street ?? ''}
+                  onChange={(v) => set('eta_address_street', v)}
+                  disabled={!canEdit}
+                />
+                <FieldInput
+                  label={t('settings.eta_address_building_number')}
+                  value={form.eta_address_building_number ?? ''}
+                  onChange={(v) => set('eta_address_building_number', v)}
+                  disabled={!canEdit}
+                />
+              </CardContent>
+            </Card>
+
+            {canEdit && (
+              <div className="mt-6 flex items-center justify-end gap-3">
+                <SaveStateHint show={!dirty} />
+                <Button type="submit" disabled={saveMut.isPending || !dirty}>
+                  {t('common.save')}
+                </Button>
+              </div>
+            )}
+          </form>
+
+          <TaxProfileCard branchId={branch.id} canEdit={canEdit} />
+
+          <BackupManagementCard
+            pharmacyName={form.pharmacy_name || branch.name}
+            branchName={branch.name}
+          />
+
+          <SoftwareLicenseCard />
+        </section>
+      )}
+
+      {/* SUPPORT, AND ONLY SUPPORT. The password and the second factor used to sit here, which put
+          them behind settings.view: a cashier could not reach their own account security at all.
+          They are on /my-settings now, where every signed-in role can open them. What is left is
+          the diagnostics a support call asks for - an owner's tool, on the owner's screen. */}
+      <section aria-labelledby="scope-support" className="space-y-6">
+        <ScopeHeading
+          id="scope-support"
+          title={t('settings.scope.support')}
+          hint={t('settings.scope.support_hint')}
+        />
+        <SupportDiagnosticsCard />
+      </section>
+    </div>
+  );
+}
+
+function BackupManagementCard({
+  pharmacyName,
+  branchName,
+}: {
+  pharmacyName: string;
+  branchName: string;
+}) {
+  const qc = useQueryClient();
+  const canBackup = useAuth((s) => s.hasPermission('settings.backup'));
+  const [showRestore, setShowRestore] = useState(false);
+  const [restoreFile, setRestoreFile] = useState<File | null>(null);
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [showExportKey, setShowExportKey] = useState(false);
+  const [keyPassword, setKeyPassword] = useState('');
+  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      setRevealedKey(null);
+      setKeyPassword('');
+    };
+  }, []);
+
+  const createMut = useMutation({
+    mutationFn: createManualBackup,
+    onSuccess: (result) => toast.success(t('settings.backup.created', { file: result.file_name })),
+    onError: (e) => toast.error(backupErrorMessage(e)),
+  });
+
+  const restoreMut = useMutation({
+    mutationFn: () => {
+      if (!restoreFile) throw new Error(t('settings.backup.no_file'));
+      return restoreBackup(restoreFile, password, confirmation);
+    },
+    onSuccess: () => {
+      window.location.assign('/login');
+    },
+    onError: (e) => toast.error(backupErrorMessage(e)),
+  });
+
+  const exportKeyMut = useMutation({
+    mutationFn: () => exportBackupKey(keyPassword),
+    onSuccess: (result) => {
+      setRevealedKey(result.backup_key);
+      setKeyPassword('');
+      void qc.invalidateQueries({ queryKey: ['setup-status'] });
+    },
+    onError: (e) => toast.error(backupErrorMessage(e)),
+  });
+
+  if (!canBackup) return null;
+
+  return (
+    <Card className="mt-6 border-primary-500/40">
+      <CardHeader>
+        <CardTitle className="text-base">{t('settings.backup.title')}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 pt-0">
+        <p className="text-sm text-ink-muted">{t('settings.backup.hint')}</p>
+        {/* The unconfirmed-key warning lives here now, on the screen that
+            exports the key. It used to ride in the shell, which put a security
+            notice in the middle of every sale. */}
+        <BackupKeyNotice />
+        {/* The instruction the bar used to carry. It belongs here, beside the
+            control that acts on it: what the key is for, that it has to leave
+            the device, and what happens if it is lost. */}
+        <div
+          data-backup-guidance=""
+          className="space-y-1 border-s-2 border-[var(--border)] ps-3 text-sm"
+        >
+          <p className="text-base font-semibold text-ink">{t('settings.backup.key_what')}</p>
+          <p className="text-sm text-ink-muted">{t('settings.backup.key_leave')}</p>
+          <p className="text-sm text-ink-muted">{t('settings.backup.key_lose')}</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            type="button"
+            disabled={createMut.isPending || restoreMut.isPending}
+            onClick={() => createMut.mutate()}
+          >
+            {createMut.isPending ? t('settings.backup.creating') : t('settings.backup.create')}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={createMut.isPending || restoreMut.isPending}
+            onClick={() => setShowRestore((value) => !value)}
+          >
+            {t('settings.backup.restore')}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={createMut.isPending || restoreMut.isPending}
+            onClick={() => {
+              setShowExportKey((value) => {
+                if (value) {
+                  setRevealedKey(null);
+                  setKeyPassword('');
+                }
+                return !value;
+              });
+            }}
+          >
+            {t('settings.backup.export_key')}
+          </Button>
+        </div>
+
+        {showExportKey && (
+          <div className="space-y-4 rounded-[var(--radius-md)] border border-border bg-surface p-4">
+            <p className="text-sm text-ink-muted">{t('settings.backup.export_key_hint')}</p>
+            {!revealedKey ? (
+              <form
+                className="space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!keyPassword) return;
+                  exportKeyMut.mutate();
+                }}
+              >
+                <FieldInput
+                  label={t('settings.backup.password')}
+                  value={keyPassword}
+                  onChange={setKeyPassword}
+                  disabled={exportKeyMut.isPending}
+                  type="password"
+                  required
+                />
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={exportKeyMut.isPending || !keyPassword}>
+                    {exportKeyMut.isPending
+                      ? t('settings.backup.export_key_loading')
+                      : t('settings.backup.export_key_submit')}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-3">
+                <div
+                  dir="ltr"
+                  className="break-all rounded-[var(--radius-md)] bg-[var(--text)] p-3 font-mono text-xs text-[var(--panel)] select-all"
+                >
+                  {revealedKey}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" onClick={() => window.print()}>
+                    {t('settings.backup.print_key')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(revealedKey).then(
+                        () => toast.success(t('settings.backup.copied')),
+                        () => toast.error(t('errors.E-SYS-001')),
+                      );
+                    }}
+                  >
+                    {t('settings.backup.copy_key')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setRevealedKey(null);
+                      setShowExportKey(false);
+                    }}
+                  >
+                    {t('settings.backup.hide_key')}
+                  </Button>
+                </div>
+
+                {/* Printable recovery sheet (visible only inside @media print via .receipt-print). */}
+                <div className="receipt-print rounded-lg border-2 border-border p-6 text-ink">
+                  <h2 className="text-xl">{t('settings.backup.key_sheet_title')}</h2>
+                  <p className="mt-1 text-sm text-ink-muted">
+                    {pharmacyName} — {branchName}
+                  </p>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    {t('settings.backup.printed_at')} {formatDateTime(new Date())}
+                  </p>
+                  <p className="mt-4 text-sm font-medium">{t('settings.backup.key_sheet_note')}</p>
+                  <p className="mt-4 text-xs font-semibold text-ink-muted">
+                    {t('settings.backup.key_label')}
+                  </p>
+                  <div
+                    dir="ltr"
+                    className="mt-2 break-all rounded border border-border bg-surface p-4 font-mono text-sm tracking-wider"
+                  >
+                    {revealedKey}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {showRestore && (
+          <form
+            className="space-y-4 rounded-[var(--radius-md)] border border-danger-border bg-danger-soft p-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!restoreFile || confirmation !== 'RESTORE_BACKUP') return;
+              restoreMut.mutate();
+            }}
+          >
+            <p className="text-sm font-medium text-danger">
+              {t('settings.backup.restore_warning')}
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <Label>{t('settings.backup.choose_file')}</Label>
+              <Input
+                aria-label={t('settings.backup.choose_file')}
+                type="file"
+                accept=".pharmaos-backup"
+                onChange={(event) => setRestoreFile(event.target.files?.[0] ?? null)}
+                disabled={restoreMut.isPending}
+              />
+            </div>
+            <FieldInput
+              label={t('settings.backup.password')}
+              value={password}
+              onChange={setPassword}
+              disabled={restoreMut.isPending}
+            />
+            <div className="flex flex-col gap-1.5">
+              <Label>{t('settings.backup.confirmation')}</Label>
+              <Input
+                aria-label={t('settings.backup.confirmation')}
+                value={confirmation}
+                onChange={(event) => setConfirmation(event.target.value)}
+                disabled={restoreMut.isPending}
+                autoComplete="off"
+                dir="ltr"
+              />
+              <span className="text-xs text-ink-muted">
+                {t('settings.backup.confirmation_hint')}
+              </span>
+            </div>
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                variant="danger"
+                disabled={
+                  restoreMut.isPending ||
+                  !restoreFile ||
+                  !password ||
+                  confirmation !== 'RESTORE_BACKUP'
+                }
+              >
+                {restoreMut.isPending
+                  ? t('settings.backup.restoring')
+                  : t('settings.backup.restore_confirm')}
+              </Button>
+            </div>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function backupErrorMessage(error: unknown): string {
+  return error instanceof ApiRequestError
+    ? formatApiErrorMessage(error)
+    : formatApiErrorMessage(error);
+}
+
+function TaxProfileCard({ branchId, canEdit }: { branchId: string; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: ['tax-profile', branchId],
+    queryFn: () => getTaxProfile(branchId),
+  });
+
+  const [name, setName] = useState('');
+  const [vatRate, setVatRate] = useState('');
+  const [medicineRate, setMedicineRate] = useState('');
+  const [einvoice, setEinvoice] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  // The values the server sent, kept so "nothing to save" is a fact rather than a guess. The branch card
+  // above this one disables its save and says «لا توجد تعديلات لحفظها»; this card's save was always enabled
+  // and always submitted, so pressing it wrote the same row again and the audit log recorded a change that
+  // had not happened. One screen, two conventions, and the quieter one was the honest one.
+  const [snapshot, setSnapshot] = useState<{
+    name: string;
+    vat: string;
+    medicine: string;
+    einvoice: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!loaded && query.data) {
+      setName(query.data.name);
+      setVatRate(String(query.data.vat_rate));
+      setMedicineRate(
+        query.data.medicine_vat_rate == null ? '' : String(query.data.medicine_vat_rate),
+      );
+      setEinvoice(query.data.einvoice_system ?? '');
+      setSnapshot({
+        name: query.data.name,
+        vat: String(query.data.vat_rate),
+        medicine: query.data.medicine_vat_rate == null ? '' : String(query.data.medicine_vat_rate),
+        einvoice: query.data.einvoice_system ?? '',
+      });
+      setLoaded(true);
+    }
+  }, [loaded, query.data]);
+
+  const saveMut = useMutation({
+    mutationFn: () =>
+      updateTaxProfile(query.data?.id ?? '', {
+        name: name.trim(),
+        vat_rate: vatRate.trim(),
+        medicine_vat_rate: medicineRate.trim() || null,
+        einvoice_system: einvoice || null,
+      }),
+    onSuccess: () => {
+      toast.success(t('common.saved'));
+      qc.invalidateQueries({ queryKey: ['tax-profile', branchId] });
+    },
+    onError: (e) => toast.error(formatApiErrorMessage(e)),
+  });
+
+  if (query.isLoading) return null;
+  const profile = query.data;
+  const dirty =
+    snapshot !== null &&
+    (name !== snapshot.name ||
+      vatRate !== snapshot.vat ||
+      medicineRate !== snapshot.medicine ||
+      einvoice !== snapshot.einvoice);
+
+  return (
+    <Card className="mt-6">
+      <CardHeader>
+        <CardTitle className="text-base">{t('settings.tax_profile')}</CardTitle>
+      </CardHeader>
+      <CardContent className="pt-0">
+        {!profile ? (
+          <p className="text-sm text-ink-muted">{t('settings.tax_none')}</p>
+        ) : (
+          <form
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (name.trim() && vatRate.trim()) saveMut.mutate();
+            }}
+          >
+            <FieldInput
+              label={t('settings.tax_name')}
+              value={name}
+              onChange={setName}
+              disabled={!canEdit}
+              required
+            />
+            <FieldInput
+              label={t('settings.vat_rate')}
+              value={vatRate}
+              onChange={setVatRate}
+              disabled={!canEdit}
+              numeric
+              required
+            />
+            <FieldInput
+              label={t('settings.medicine_vat_rate')}
+              value={medicineRate}
+              onChange={setMedicineRate}
+              disabled={!canEdit}
+              numeric
+            />
+            <div className="flex flex-col gap-1.5">
+              <Label>{t('settings.einvoice_system')}</Label>
+              <Select
+                aria-label={t('settings.einvoice_system')}
+                value={einvoice}
+                disabled={!canEdit}
+                onChange={(e) => setEinvoice(e.target.value)}
+              >
+                <option value="">{t('settings.einvoice_none')}</option>
+                <option value="eta_ereceipt">{t('settings.einvoice_eta')}</option>
+                <option value="zatca">{t('settings.einvoice_zatca')}</option>
+              </Select>
+            </div>
+            <p className="text-xs text-ink-muted sm:col-span-2">
+              {t('settings.medicine_vat_hint')}
+            </p>
+            {canEdit && (
+              <div className="flex justify-end sm:col-span-2">
+                <SaveStateHint show={!dirty} className="text-xs text-ink-muted" />
+                <Button type="submit" disabled={saveMut.isPending || !dirty}>
+                  {t('common.save')}
+                </Button>
+              </div>
+            )}
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div className="text-xs text-ink-muted">{label}</div>
+      <div className="font-medium text-ink">{value}</div>
+    </div>
+  );
+}
+
+/** P4 device-licensing card: status display + .license upload + alerts.
+ *  Visible to everyone holding settings.view (same gate as this page).
+ *  Distinct from settings.license_number (the pharmacy's own license no.). */
+function SoftwareLicenseCard() {
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: ['license-status'],
+    queryFn: getLicenseStatus,
+    retry: false,
+  });
+
+  const status = query.data?.status ?? null;
+  const daysLeft = query.data?.days_left ?? null;
+  // Days left in the grace window, from the API's grace_until rather than from arithmetic on
+  // valid_until: the constant that makes the window is the server's, and duplicating it here is how
+  // two clocks drift apart. Never negative - a closed window is 0 days, not minus one.
+  const graceDaysLeft = (() => {
+    const until = query.data?.grace_until;
+    if (!until) return null;
+    const ms = new Date(until).getTime() - Date.now();
+    if (!Number.isFinite(ms)) return null;
+    return Math.max(0, Math.ceil(ms / 86_400_000));
+  })();
+  const showExpiring = status === 'active' && daysLeft !== null && daysLeft <= 14;
+
+  return (
+    <Card className="mt-6">
+      <CardHeader>
+        <CardTitle className="text-base">{t('settings.software_license.title')}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 pt-0">
+        {query.isLoading ? (
+          <div className="flex justify-center py-4">
+            <Spinner />
+          </div>
+        ) : query.isError || !query.data ? (
+          <p className="text-sm text-danger">{formatApiErrorMessage(query.error)}</p>
+        ) : (
+          <>
+            {(status !== 'active' || showExpiring) && (
+              <div
+                role="alert"
+                className={`rounded-[var(--radius-md)] border p-3 text-sm ${
+                  status === 'grace' || showExpiring
+                    ? 'border-warning-border bg-warning-soft text-ink-muted'
+                    : 'border-danger-border bg-danger-soft text-danger-ink'
+                }`}
+              >
+                {status === 'grace'
+                  ? t('settings.software_license.grace_banner')
+                  : showExpiring
+                    ? t('settings.software_license.expiring_soon')
+                    : licenseStatusLabel(status)}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+              <div>
+                <div className="text-xs text-ink-muted">
+                  {t('settings.software_license.status')}
+                </div>
+                <div className="mt-1">
+                  <Badge tone={licenseStatusTone(status)}>{licenseStatusLabel(status)}</Badge>
+                </div>
+              </div>
+              <Info
+                label={t('settings.software_license.hwid')}
+                value={query.data.hwid ?? t('settings.software_license.na')}
+              />
+              {/* «صالح حتى» is present tense about a date that may be in the past: in grace the card read
+                  "valid until 19 December 2026" beside "in the grace period", two lines contradicting each
+                  other on the same day. A licence that has expired says when it expired. */}
+              <Info
+                label={
+                  status === 'active'
+                    ? t('settings.software_license.valid_until')
+                    : t('settings.software_license.expired_at')
+                }
+                value={formatLicenseDate(query.data.valid_until)}
+              />
+              {/* A REMAINING-DAYS ROW ONLY EXISTS WHILE DAYS REMAIN. In grace the only window with time in
+                  it is the grace window and it says so; in read_only and expired the licence has ended, so
+                  there is no count to print and the date row above already says when - «الأيام المتبقية 0 يوم»
+                  on an ended licence is the same contradiction as «صالح حتى» beside «فترة سماح». */}
+              {(status === 'active' || (status === 'grace' && graceDaysLeft !== null)) && (
+                <div>
+                  <div className="text-xs text-ink-muted">
+                    {status === 'grace' && graceDaysLeft !== null
+                      ? t('settings.software_license.grace_days_left')
+                      : t('settings.software_license.days_left')}
+                  </div>
+                  <div className="font-medium text-ink tabular-nums">
+                    {status === 'grace' && graceDaysLeft !== null
+                      ? counted(graceDaysLeft, DAYS)
+                      : daysLeft !== null
+                        ? counted(Math.max(0, daysLeft), DAYS)
+                        : t('settings.software_license.na')}
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        <div className="space-y-2">
+          <p className="text-xs text-ink-muted">{t('settings.software_license.hint')}</p>
+          <LicenseUploadButton
+            onActivated={() => qc.invalidateQueries({ queryKey: ['license-status'] })}
+          />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function formatLicenseDate(iso: string | null): string {
+  if (!iso) return t('settings.software_license.na');
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return t('settings.software_license.na');
+  return formatDate(d);
+}
+function FieldInput({
+  label,
+  value,
+  onChange,
+  disabled,
+  required,
+  numeric,
+  type = 'text',
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+  required?: boolean;
+  numeric?: boolean;
+  type?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label>{label}</Label>
+      <Input
+        aria-label={label}
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        required={required}
+        className={numeric ? 'numeric' : undefined}
+      />
+    </div>
+  );
+}
+
+/** One of the page's two scopes. A person must be able to tell which half of /settings they are in
+ *  without reading the cards, and a role that has no system scope must not see the heading for one. */
+function ScopeHeading({ id, title, hint }: { id: string; title: string; hint: string }) {
+  return (
+    <div className="space-y-1 border-b border-[var(--surface-edge)] pb-2">
+      <h2 id={id} className="text-lg font-semibold">
+        {title}
+      </h2>
+      <p className="text-xs text-[var(--text-muted)]">{hint}</p>
+    </div>
+  );
+}

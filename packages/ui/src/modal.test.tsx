@@ -1,0 +1,207 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { ConfirmDialog } from './confirm-dialog';
+import { Modal } from './modal';
+
+/** Wave UX: the overlay registry — Escape and backdrop close belong to the
+ * TOPMOST overlay only, so a ConfirmDialog stacked over an editor Modal never
+ * closes both layers at once. */
+describe('Modal overlay stack', () => {
+  it('Escape closes only the topmost modal', () => {
+    const closeBottom = vi.fn();
+    const closeTop = vi.fn();
+    render(
+      <>
+        <Modal open onClose={closeBottom} title="bottom">
+          <p>bottom content</p>
+        </Modal>
+        <Modal open onClose={closeTop} title="top">
+          <p>top content</p>
+        </Modal>
+      </>,
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(closeTop).toHaveBeenCalledTimes(1);
+    expect(closeBottom).not.toHaveBeenCalled();
+  });
+
+  it('after the top modal unmounts, Escape reaches the next one', () => {
+    const closeBottom = vi.fn();
+    const { rerender } = render(
+      <>
+        <Modal open onClose={closeBottom} title="bottom">
+          x
+        </Modal>
+        <Modal open onClose={vi.fn()} title="top">
+          y
+        </Modal>
+      </>,
+    );
+    rerender(
+      <>
+        <Modal open onClose={closeBottom} title="bottom">
+          x
+        </Modal>
+      </>,
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(closeBottom).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ConfirmDialog', () => {
+  it('calls onConfirm once per confirm click and onClose on cancel', () => {
+    const onConfirm = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        onClose={onClose}
+        onConfirm={onConfirm}
+        title="t"
+        message="m"
+        confirmLabel="OK"
+        cancelLabel="Cancel"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables both buttons while pending', () => {
+    render(
+      <ConfirmDialog
+        open
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        title="t"
+        message="m"
+        confirmLabel="OK"
+        cancelLabel="Cancel"
+        pending
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'OK' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  });
+});
+
+/** THE DIALOG OPENS WITH A VISIBLE FOCUS POSITION.
+ *
+ * Programmatic .focus() does not set Chrome's :focus-visible heuristic, so a dialog opened from the keyboard put
+ * focus on a real control and drew no ring: measured on the oversell confirmation at 390 and 1440, light and
+ * dark, activeElement was the safe action, matches(':focus-visible') was false and the box-shadow was empty. On
+ * a screen where the choice is between cancelling a sale and overselling it, that is the difference between
+ * Enter being safe and Enter being a guess.
+ *
+ * jsdom cannot evaluate :focus-visible, so this asserts the MECHANISM the ring hangs on: the initial target
+ * carries data-initial-focus, and the marker comes off on the first key or pointer interaction so a mouse user
+ * does not keep a keyboard ring on a control they are not using.
+ */
+describe('Modal initial focus is visible', () => {
+  it('marks the first focusable element and clears the mark on the first interaction', () => {
+    render(
+      <Modal open onClose={() => {}} title="confirm">
+        <button type="button">إلغاء</button>
+      </Modal>,
+    );
+    const target = screen.getByRole('button', { name: 'إلغاء' });
+    expect(document.activeElement).toBe(target);
+    expect(target.hasAttribute('data-initial-focus')).toBe(true);
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(target.hasAttribute('data-initial-focus')).toBe(false);
+  });
+
+  it('does not mark a dialog a pointer opened', () => {
+    // A ring on a dialog a mouse user just opened points at a control they are not using - the inverse
+    // annoyance. The mark follows the modality of the opening interaction.
+    fireEvent.pointerDown(document.body);
+    render(
+      <Modal open onClose={() => {}} title="clicked open">
+        <button type="button">إلغاء</button>
+      </Modal>,
+    );
+    const target = screen.getByRole('button', { name: 'إلغاء' });
+    expect(document.activeElement).toBe(target);
+    expect(target.hasAttribute('data-initial-focus')).toBe(false);
+    // ...and the next keyboard open marks again, because the modality moved back.
+    fireEvent.keyDown(document, { key: 'Escape' });
+  });
+
+  it('opens on its field, not on a button that comes before it in the DOM', () => {
+    // The pay dialog: three method buttons, then the amount field. "First focusable" put the cashier on «نقدي».
+    render(
+      <Modal open onClose={() => {}} title="pay">
+        <button type="button">نقدي</button>
+        <button type="button">بطاقة</button>
+        <input aria-label="المبلغ المستلم" />
+      </Modal>,
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText('المبلغ المستلم'));
+  });
+
+  it('falls back to the dialog itself when it has no focusable child', () => {
+    render(
+      <Modal open onClose={() => {}} title="plain">
+        <p>no controls here</p>
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(document.activeElement).toBe(dialog);
+    expect(dialog.hasAttribute('data-initial-focus')).toBe(true);
+  });
+});
+
+/**
+ * A DIALOG WHOSE FOCUS IS TAKEN BACK ON EVERY RENDER CANNOT BE FILLED.
+ *
+ * The Modal's focus effect listed `onClose` in its dependencies and every caller passes a fresh closure, so each
+ * render of the page re-ran it and re-focused the first focusable. Measured on the pay dialog in the harness: focus
+ * returned to «نقدي» within 450ms of focusing the amount field, and within 450ms of focusing «بطاقة». The reader
+ * could reach the dialog and nothing else in it.
+ *
+ * A re-render is a re-render: this proves the failure mode without a browser.
+ */
+describe('Modal focus survives a re-render', () => {
+  it('keeps focus on the field the reader chose when the dialog re-renders with a new onClose', () => {
+    // The reader is on the SECOND field - a control the dialog's own initial focus does not pick. With `onClose`
+    // in the effect's dependencies, a re-render re-ran the focus and put them back on the first field, which is the
+    // pay dialog's failure: the amount field could not keep focus long enough to type into.
+    const dialog = (onClose: () => void) => (
+      <Modal open onClose={onClose} title="pay">
+        <input aria-label="البحث" />
+        <input aria-label="المبلغ المستلم" />
+      </Modal>
+    );
+    const { rerender } = render(dialog(() => {}));
+    const amount = screen.getByLabelText('المبلغ المستلم');
+    amount.focus();
+    expect(document.activeElement).toBe(amount);
+
+    // The parent re-renders on its clock, and a caller that writes the handler inline hands the dialog a new
+    // function each time - the exact shape that used to move focus.
+    rerender(dialog(() => {}));
+    expect(document.activeElement).toBe(amount);
+  });
+
+  it('still closes on Escape after a re-render, because onClose is read through a ref', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = render(
+      <Modal open onClose={first} title="pay">
+        <input aria-label="المبلغ المستلم" />
+      </Modal>,
+    );
+    rerender(
+      <Modal open onClose={second} title="pay">
+        <input aria-label="المبلغ المستلم" />
+      </Modal>,
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+});

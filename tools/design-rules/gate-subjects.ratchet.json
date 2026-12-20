@@ -1,0 +1,19 @@
+{
+  "note": "Debt that may only fall, pinned BY NAME rather than by count, because a count lets one be fixed while another is added in the same commit and the total holds still. Each entry is a check script that shells out to a tool (spawnSync/execSync/execFileSync) and has no branch that says NOT RUN. A missing package in one of these produces a crash, and a crash is loud - it fails the gate and somebody looks. The dangerous shape is narrower: a script that captures the tool's output and treats an empty report as no findings, which is check-field-association's '0 in 0 file(s)' with a subprocess in front of it. This list does not prove which of the eleven swallow it; proving that means running each one with its tool removed, and those runs have not been done. Measured 2026-12-19 by node tools/design-rules/check-gate-subjects.mjs --audit. CONVERTED 2026-12-19: check-web-tests now says NOT RUN when vitest is absent, and names the failing test and file from the run's own output instead of printing a count - the suite runs in 81 seconds (132 files, 1373 tests) so the reason it had no NOT RUN branch is gone.",
+  "shellsOutWithoutNotRun": [
+    "apps/web/scripts/check-tile-labels.mjs",
+    "apps/web/harness/check-target-size.mjs",
+    "apps/web/harness/font-probe.mjs",
+    "tools/design-rules/check-rehearsal-key.mjs",
+    "tools/design-rules/check-models-match-migrations.mjs",
+    "tools/design-rules/check-conflict-markers.mjs",
+    "tools/design-rules/check-focus-visible.mjs",
+    "tools/design-rules/check-primitives.mjs",
+    "tools/design-rules/check-date-format.mjs",
+    "tools/design-rules/check-state-shape.mjs"
+  ],
+  "walkingWithoutEmptyGuard": [
+    "apps/web/harness/check-fixture-money.mjs"
+  ],
+  "walkingWithoutEmptyGuardWhy": "ONE ENTRY, AND IT IS NOT THIS LANE'S. check-fixture-money.mjs landed at 9f9b03e4 from the accounts lane and walks its fixture directory without a branch that fails when the walk is empty, so it would print a clean sweep of nothing. Found by this gate on the tip at f0ee4984, reported to the accounts lane rather than edited, because the file belongs to that lane. check-dialog-reach.mjs failed on the same run and was fixed in this commit (it now prints NOT RUN and exits 2 when its walk finds no .tsx). This pin may only be removed by guarding that walk."
+}

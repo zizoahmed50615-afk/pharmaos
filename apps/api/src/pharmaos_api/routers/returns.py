@@ -1,0 +1,256 @@
+"""Returns / credit notes (P2-M7).
+
+  create   = sales.return (super_admin, branch_manager, pharmacist) + CSRF
+  view     = sales.view (all roles)
+A return never modifies the original invoice (CLAUDE.md rule 14); it puts stock
+back and records a negative payment (refund) — all in the service layer.
+"""
+
+import uuid
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from pharmaos_api.db import get_session
+from pharmaos_api.deps import get_current_user, require_permission
+from pharmaos_api.errors import success_envelope
+from pharmaos_api.models import User
+from pharmaos_api.security.csrf import enforce_csrf
+from pharmaos_api.services import idempotency
+from pharmaos_api.services import return_service as svc
+
+router = APIRouter(prefix="/api/v1", tags=["returns"])
+
+_view = Depends(require_permission("sales.view"))
+_return = Depends(require_permission("sales.return"))
+
+
+class ReturnLineIn(BaseModel):
+    invoice_item_id: uuid.UUID
+    quantity: Decimal = Field(gt=0, le=Decimal("100000"), decimal_places=3)
+    # The owner's rule (app chat 2026-12-15 18:11): a return refunds the money, and
+    # the quantity returns to stock only if the item came back in the same sound
+    # condition. Required, with no server-side default: the screen shows "sound"
+    # preselected and one tap marks it damaged, so the client always states it.
+    condition: Literal["sound", "damaged"]
+
+
+class ReturnSummaryData(BaseModel):
+    """One credit note as the returns list shows it.
+
+    Money is a string because it is what the row holds at two decimals; the original
+    invoice number travels with it because a pharmacist works from the printed
+    number, not from a UUID.
+    """
+
+    id: str
+    return_number: str
+    original_invoice_id: str
+    original_invoice_number: str
+    currency_code: str
+    subtotal: str
+    tax_amount: str
+    total: str
+    refund_method: str
+    reason: str | None
+    customer_id: str | None
+    # A UUID IS NOT SOMETHING A PHARMACIST CAN READ OUT. The name travels beside the id, from the same
+    # join, so the screen never has to resolve one to say whose return this was.
+    customer_name: str | None = None
+    # WHICH DRAWER PAID IT. A cash refund leaves a drawer that is counted at shift close, and until this
+    # field existed nothing tied the two together.
+    cash_session_id: str | None = None
+    # WHO RECORDED IT. `created_by` is on MandatoryAuditMixin, so every table has it; the first question in
+    # a refund dispute is which pharmacist took the pack back.
+    created_by: str | None = None
+    # THE FISCAL REFERENCE. A credit note is a fiscal document in Egypt: `eta_uuid` is the authority's own
+    # reference for this note and `original_eta_uuid` is the one for the invoice it was issued against.
+    # Null means the submission has not been made or answered - not that the return is unrecorded.
+    eta_uuid: str | None = None
+    original_eta_uuid: str | None = None
+    created_at: str
+
+
+class ReturnItemData(BaseModel):
+    """One returned line: what went back on the shelf, at the price it was sold.
+
+    `condition` is what the pharmacist said about the pack when it came back, and
+    `stock_disposition` is what the build did with it: `restocked` for a sound line,
+    `damaged_not_sellable` for one that never returns to sellable stock. Both are
+    null on a return recorded before 20261218000100, which is the honest answer for
+    a row nobody asked about.
+    """
+
+    id: str
+    medication_id: str
+    trade_name: str
+    trade_name_ar: str | None
+    packaging_name_ar: str | None
+    quantity: str
+    unit_price: str
+    line_total: str
+    # WHICH LOT WENT BACK ON THE SHELF. `restocked` recorded without a lot cannot be defended in a FEFO
+    # audit, and an expired pack restored to sellable stock would be invisible in the record.
+    # Null means NO BATCH EXISTED - a returned slice from an oversold line - not that nobody looked.
+    batch_id: str | None = None
+    lot: str | None = None
+    expiry: str | None = None
+    tax_amount: str
+    condition: str | None
+    stock_disposition: str | None
+
+
+class ReturnDetailData(ReturnSummaryData):
+    items: list[ReturnItemData]
+
+
+class ReturnableLineData(BaseModel):
+    """What is still returnable on one invoice line, and what it was sold for."""
+
+    invoice_item_id: str
+    medication_id: str
+    trade_name: str
+    trade_name_ar: str | None
+    packaging_name_ar: str | None
+    unit_price: str
+    tax_rate: float
+    sold_qty: str
+    returned_qty: str
+    returnable_qty: str
+
+
+class ReturnableData(BaseModel):
+    """The invoice a return starts from, with `paid_ratio` for the refund preview.
+
+    `paid_ratio` is the fraction of each line's price actually paid after a loyalty
+    redemption (1 when there was none), which is what lets the screen show the refund
+    before the pharmacist commits to it.
+    """
+
+    invoice_id: str
+    invoice_number: str
+    invoice_type: str
+    status: str
+    currency_code: str
+    paid_ratio: float
+    lines: list[ReturnableLineData]
+
+
+class ReturnOut(BaseModel):
+    success: Literal[True]
+    data: ReturnDetailData
+
+
+class ReturnableOut(BaseModel):
+    success: Literal[True]
+    data: ReturnableData
+
+
+class ReturnsListOut(BaseModel):
+    success: Literal[True]
+    data: list[ReturnSummaryData]
+    meta: dict[str, int]
+
+
+class ReturnIn(BaseModel):
+    original_invoice_id: uuid.UUID
+    lines: list[ReturnLineIn] = Field(min_length=1, max_length=200)
+    reason: str | None = Field(default=None, max_length=500)
+    refund_method: str = Field(default="cash", pattern="^(cash|card|store_credit)$")
+    # A manager's override for a refund in a tender the sale did not take. Required only when
+    # the tender differs; the reason is what makes the override auditable rather than a flag.
+    tender_override_reason: str | None = Field(default=None, min_length=10, max_length=300)
+    # F-05: client-generated retry key; a repeat returns the original credit note.
+    idempotency_key: str | None = Field(default=None, min_length=8, max_length=80)
+
+
+@router.get("/invoices/lookup", response_model=ReturnableOut)
+async def lookup_invoice(
+    branch_id: uuid.UUID = Query(),
+    invoice_number: str = Query(min_length=1, max_length=30),
+    session: AsyncSession = Depends(get_session),
+    _: None = _view,
+) -> dict[str, object]:
+    """Resolve a human-facing invoice number (as printed on the receipt) and
+    return its returnable lines — the entry point for the returns UI."""
+    return success_envelope(
+        await svc.get_returnable_by_number(
+            session, branch_id=branch_id, invoice_number=invoice_number
+        )
+    )
+
+
+@router.get("/invoices/{invoice_id}/returnable", response_model=ReturnableOut)
+async def returnable(
+    invoice_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    _: None = _view,
+) -> dict[str, object]:
+    """Per-line sold / returned / still-returnable quantities for the return UI."""
+    return success_envelope(await svc.get_returnable(session, invoice_id))
+
+
+@router.post("/returns", response_model=ReturnOut)
+async def create_return(
+    body: ReturnIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
+    _: None = _return,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    # F-05: required, not optional — a credit note pays money out, and a retry
+    # after a timeout must land on the note it already created.
+    #
+    # Checked FIRST, before any business validation, and that order is the
+    # contract: the key is part of the request envelope, not of the body's
+    # content, so "you sent no key" is a constant answer — never something that
+    # depends on which invoice or quantity happens to be in the request. A caller
+    # that forgets the key learns it the same way whatever it sent.
+    idem_key = idempotency.normalize_key(
+        body_key=body.idempotency_key, header_key=request.headers.get("idempotency-key")
+    )
+    credit_note = await svc.create_return(
+        session,
+        actor=actor,
+        idempotency_key=idem_key,
+        original_invoice_id=body.original_invoice_id,
+        lines=[
+            svc.ReturnLine(
+                invoice_item_id=x.invoice_item_id,
+                quantity=x.quantity,
+                condition=x.condition,
+            )
+            for x in body.lines
+        ],
+        reason=body.reason,
+        refund_method=body.refund_method,
+        tender_override_reason=body.tender_override_reason,
+    )
+    return success_envelope(await svc.get_return(session, credit_note.id))
+
+
+@router.get("/returns", response_model=ReturnsListOut)
+async def list_returns(
+    branch_id: uuid.UUID = Query(),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
+    session: AsyncSession = Depends(get_session),
+    _: None = _view,
+) -> dict[str, object]:
+    rows, total = await svc.list_returns(session, branch_id=branch_id, skip=skip, limit=limit)
+    return success_envelope(
+        rows, meta={"page": skip // limit + 1, "total": total, "per_page": limit}
+    )
+
+
+@router.get("/returns/{return_id}", response_model=ReturnOut)
+async def get_return(
+    return_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    _: None = _view,
+) -> dict[str, object]:
+    return success_envelope(await svc.get_return(session, return_id))

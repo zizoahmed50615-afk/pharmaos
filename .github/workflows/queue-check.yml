@@ -1,0 +1,190 @@
+name: Queue check
+
+# A cheap check on the self-hosted runner: lint the tree and run the tests that
+# need no database.
+#
+# It exists because ci.yml's five jobs cannot run on a Windows runner at all.
+# They declare Docker service containers for PostgreSQL, and GitHub's own docs
+# say a workflow that uses service containers must run on Linux with Docker
+# installed. So on this account, with a Windows runner and hosted jobs blocked
+# by billing, a push to main would otherwise be completely unverified.
+#
+# WHAT IT DOES NOT COVER, deliberately:
+#   - anything needing PostgreSQL. apps/api/tests/conftest.py refuses to start
+#     without TEST_DATABASE_URL and the QA guard pins it to a Linux service
+#     container, so those tests are skipped here by running a named set with
+#     --noconftest rather than faking a database on Windows and calling the
+#     count complete.
+#
+# Why a named list and not a directory: `pytest tests` needs conftest.py, and
+# conftest.py calls SystemExit before collecting anything when TEST_DATABASE_URL
+# is unset. With --noconftest the DB-backed modules error on their first missing
+# fixture instead of skipping, so a whole-directory run is red on tests that are
+# not this workflow's business. The list is filtered through Test-Path, so a
+# path that does not exist yet is skipped instead of failing the run: this
+# workflow has to be green on main today and after the queue lands, without
+# being edited in between.
+#   - mypy. It runs as check:api-types in the web gate suite - a mypy strict ratchet
+#     over src/pharmaos_api with a per-file budget in tools/design-rules/api-types-budget.json
+#     - and again inside tools/test-local.ps1 on the Windows suite. It is NOT a step in
+#     ci.yml, whatever an older comment here said; grep for `mypy ` in .github/workflows
+#     and you will find nothing. It is out of this workflow's five-minute budget.
+#   - the JS side. pnpm install, typecheck and build are minutes, not seconds.
+on:
+  push:
+    branches: [main]
+  # A pull request, because this is the only workflow that runs ruff, and without this
+  # line nothing that fires before a merge does. Measured on 2026-12-17: `ruff check
+  # src tests ../../tools/catalog-egypt` at the pinned 0.15.21 reports F821 for a name
+  # that is bound in another function's local scope, which is how a dead licensing
+  # fallback survived in apps/api/src/pharmaos_api/main.py - it went to main, and this
+  # workflow is the first thing that would have run the linter over it.
+  #
+  # What the three paths were before this line, and why each was not a check on a
+  # branch: ci.yml (the only one that fires on a pull_request) has no Python lint step
+  # at all - its checks job runs the wheel, the SBOM, the OSV scan and the migrations;
+  # suite-windows.yml runs tools/test-local.ps1, which runs ruff as a fatal step, but it
+  # is workflow_dispatch only; and apps/api/scripts/gate-api.sh waives ruff's output on
+  # purpose ("the rest of ruff's output is style and is waived in the record") and runs
+  # its own duplicate-definition check instead.
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        # Windows PowerShell 5.1 for the check's own steps: they only need to
+        # run python and a couple of Test-Path calls, and pinning them to the
+        # older shell keeps this check about the tree rather than about a shell.
+        # The one step that must run under pwsh says so itself, on purpose.
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v5
+      # Free space, every run. A self-hosted machine accumulates tool caches, a
+      # 340 MB vendor zip per build and a 255 MB installer artifact, and when a
+      # job wedges in a post step this number is the first thing anyone wants.
+      # Here it costs about a second and does not depend on the installer workflow
+      # having finished its own reporting.
+      - name: Free space on the runner
+        shell: powershell
+        run: |
+          $d = Get-PSDrive C
+          Write-Host ("free on C: {0:N2} GB of {1:N2} GB" -f ($d.Free / 1GB), (($d.Free + $d.Used) / 1GB))
+      # The installer workflow runs every step under pwsh, so a machine without
+      # PowerShell 7 fails a 90-minute build at ten seconds. This proves the
+      # interpreter on every push, for about two seconds, before anything
+      # expensive starts.
+      - name: PowerShell 7 is on the machine
+        shell: pwsh
+        run: |
+          $v = $PSVersionTable.PSVersion
+          Write-Host "pwsh $v on $($PSVersionTable.Platform)"
+          if ($v.Major -lt 7) { throw "PowerShell 7 is required, found $v" }
+      # actions/setup-python is gone for the same reason it is gone from the suite: on
+      # 15 Dec 2026 this runner could not download its 1.53 MB archive (three
+      # 100-second HttpClient timeouts), measured at 9.2 KB/s on the link, so every
+      # push's queue check failed before its first step. The runner's own Python 3.12
+      # is resolved and proven here instead. pip still caches to its default directory
+      # on the runner's disk, so the install step does not re-download what it already
+      # has.
+      - name: Resolve the runner's own Python 3.12
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $toolCache = $env:RUNNER_TOOL_CACHE
+          $found = @()
+          if ($toolCache -and (Test-Path -LiteralPath (Join-Path $toolCache 'Python'))) {
+              $found = Get-ChildItem -LiteralPath (Join-Path $toolCache 'Python') -Directory |
+                  Where-Object { $_.Name -like '3.12.*' } |
+                  ForEach-Object {
+                      $exe = Join-Path $_.FullName 'x64\python.exe'
+                      if (Test-Path -LiteralPath $exe) {
+                          [pscustomobject]@{ Version = $_.Name; Path = $exe }
+                      }
+                  } |
+                  Sort-Object Version -Descending
+          }
+          if (-not $found) {
+              throw ("no Python 3.12 under '{0}\Python'. The runner's tool directory was " -f $toolCache) +
+                  'cleaned, or never had one. The one-line fix is to put ' +
+                  'actions/setup-python@v6 back in this workflow.'
+          }
+          $python = $found[0]
+          $reported = (& $python.Path --version) -join ' '
+          Write-Host "python: $reported"
+          Write-Host "path:   $($python.Path)"
+          if ($reported -notmatch '3\.12\.') {
+              throw "the interpreter at $($python.Path) reports '$reported', not 3.12: refusing to run the checks on it"
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path -Parent $python.Path)
+      - name: Install what the checks need
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e apps/api
+          python -m pip install -e tools/license-cli
+          python -m pip install pytest==9.1.1 pytest-asyncio==1.4.0 ruff==0.15.21 black==26.5.1
+      # UNDEFINED NAMES BLOCK A PULL REQUEST. This is the class that cost a working till:
+      # `main._hwid_from_verified_licence` called `vendor_key_ring` and
+      # `get_session_factory`, both bound in another function's local scope, so it raised
+      # NameError on its first line and the `except Exception` under it turned "the device
+      # has an identity" into "the device has none". Nothing that fired before a merge ran
+      # a linter, so it reached a branch and stayed there.
+      #
+      # F821 only, and that is a decision rather than a retreat. The full run below reports
+      # 150 findings on the current branch (46 E501, 42 S101 and 2 S310 in
+      # tools/catalog-egypt, 29 F811 in tests/ for the pytest fixture idiom, plus I001,
+      # UP037, UP017, F401, UP036, S108). Blocking a pull request on that would block every
+      # pull request for reasons that predate it. `--select F821` is clean on this tree
+      # today, so this step can be fatal now and only fires on a new undefined name.
+      - name: ruff F821, undefined names block a pull request
+        working-directory: apps/api
+        run: python -m ruff check --select F821 src tests ../../tools/catalog-egypt
+
+      - name: ruff, the same command ci.yml runs
+        if: github.event_name != 'pull_request'
+        working-directory: apps/api
+        # tools/catalog-egypt is the catalogue build toolchain. It ships nothing,
+        # but it is Python in this repository, so it answers to the same linter and
+        # the same formatter as the API rather than to none.
+        run: python -m ruff check src tests ../../tools/catalog-egypt
+      - name: black, the same command ci.yml runs
+        working-directory: apps/api
+        run: python -m black --check src tests
+      # --config is not optional here. black takes its configuration from the
+      # common ancestor of the paths it is given, so adding a path outside
+      # apps/api moves that ancestor to the repository root, where there is no
+      # pyproject.toml: black would silently fall back to line-length 88 and
+      # report every API file as unformatted. Measured: 375 files "would be
+      # reformatted" with the paths combined.
+      - name: black, the catalogue build toolchain
+        working-directory: apps/api
+        run: python -m black --check --config pyproject.toml ../../tools/catalog-egypt
+      - name: pytest without a database
+        working-directory: apps/api
+        run: |
+          $candidates = @(
+            'tests/licensing/test_license_hwid.py',
+            'tests/test_license_hwid_unavailable_code.py',
+            'tests/test_restore_rollback_reason.py',
+            'tests/test_restore_rollback_error_code.py',
+            'tests/test_mobile_error_map.py',
+            'tests/test_ddi_runtime_staging.py',
+            'tests/catalog'
+          )
+          $present = @($candidates | Where-Object { Test-Path -LiteralPath $_ })
+          $absent = @($candidates | Where-Object { -not (Test-Path -LiteralPath $_) })
+          if ($absent.Count -gt 0) {
+            Write-Host "not in this tree yet, skipped: $($absent -join ', ')"
+          }
+          if ($present.Count -eq 0) { throw 'none of the database-free test paths exist' }
+          python -m pytest --noconftest -q @present
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: pytest for the licence CLI
+        # tools/license-cli, not tools: the tests live beside the package, and
+        # `working-directory: tools` made this step fail with
+        # "file or directory not found: tests" on run 49106980783.
+        working-directory: tools/license-cli
+        run: python -m pytest tests -q

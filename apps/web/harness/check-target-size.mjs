@@ -1,0 +1,979 @@
+// Target-size gate: every control a person can hit is big enough to hit.
+//
+// THE RULE, with the reason, because a future reader who sees 44 and 32 with no explanation will collapse
+// them to one number and be wrong in one direction or the other:
+//   - below `sm` (the phone): 44x44. A thumb on a device someone holds.
+//   - `sm` and up (the till): 32x32 minimum, 44 preferred for anything hit repeatedly. A pointer on a
+//     desktop is not a thumb, and 44 everywhere turns a dense table into a scrolling one.
+//   - under 32 at any width is a defect, whatever the viewport.
+// WCAG 2.2 AA sets 24x24 as the pointer minimum and 44 as the touch figure. This product takes 32 at
+// desktop because it is a till used for eight hours under time pressure.
+//
+// THE PREDICATE IS THE MEASUREMENT. A heading, a card or a table cell is not a pointer target, and a sweep
+// that counts them teaches people to scroll past the report. The set is exactly: button, a[href], input,
+// select, textarea, [role=button], [role=menuitem], [role=option], [tabindex], and a label bound to a
+// control. Nothing else, however clickable it looks.
+//
+// THE UNIT IS THE COMPUTED BOX, NOT THE CLASS LIST. This gate exists because the tab strip carried
+// `min-h-11` and then `md:min-h-0`: a static read said compliant, the box measured 19px, and it was on
+// every page at every width. A check that reads class names would have passed it.
+//
+// THE PLANT. A gate that has only ever said "clean" cannot be told from a gate that is broken, so
+// `--plant` injects a 20px button and a 44px twin. The 20px one must be flagged and the 44px one must not;
+// if it is not caught the gate exits 2 rather than claiming a pass it cannot prove.
+//
+// PROVENANCE, because a floor calibrated against content is only true for that content:
+//   fixtures  apps/web/harness/fixtures.ts  sha256 4e22dcf684e51c410c7f34939503161d86dbcea294431d23bcae24879ed2430e
+//             (recompute with `sha256sum apps/web/harness/fixtures.ts`; if it changed, re-measure the
+//              counts below before trusting a failure)
+//   pages     the commit this gate landed in; every count below was measured on it at both widths
+//   floors    measured on those two inputs. The two floors differ for the reason at the top, not by
+//             accident.
+//
+// KNOWN REDS AT THE COMMIT THIS LANDED (a red gate may not report a NEW red without naming it):
+//   inventory 21 under 44 at 390 (3 under 32), settings 9 under 44 (7 under 32), pos 2 under 44,
+//   catalog 1, reports 1. These are the baseline this gate starts from; the list is the work, not a pass.
+//
+// Usage: node harness/check-target-size.mjs [--widths 390,1440] [--pages pos,catalog,...] [--plant]
+//        node harness/check-target-size.mjs --write-baseline     (after a deliberate fix, same commit)
+//
+// THE VERDICT IS A RATCHET, NOT A PASS/FAIL ON ZERO. This gate reports 154 controls under the floor on the
+// tree it landed on. A gate that is red from the day it exists teaches everyone to route around it, and a
+// gate that cannot fail is the same failure in the other direction. So the count is declared once, with the
+// sha it was measured at, and the gate compares against it: MORE than the baseline fails and names the new
+// offenders, FEWER fails as a stale baseline that must be lowered in the same commit, and equal passes.
+// A baseline with no sha is refused, because a number without provenance is how a defect becomes a policy.
+import { execSync, spawn } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { assertFreshBundle } from './bundle-fresh.mjs';
+
+import { emulateForPage } from './print-only.mjs';
+
+const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
+const gitValue = (args) => {
+  try {
+    return execSync(`git ${args}`, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return null;
+  }
+};
+const runnerCommit = gitValue('rev-parse HEAD');
+const runnerTree = gitValue('rev-parse HEAD^{tree}');
+let bundleStampLine = 'harness bundle: not stamped (build.json missing)';
+try {
+  const stamp = JSON.parse(readFileSync(`${OUT}/build.json`, 'utf8'));
+  const commit = stamp.commit ?? stamp.sourceCommit;
+  const tree = stamp.tree ?? stamp.sourceTree;
+  const dirty = stamp.dirty ?? stamp.sourceDirty;
+  if (!commit || !tree) {
+    bundleStampLine = 'harness bundle: not stamped (build.json has no Git commit/tree)';
+  } else if (
+    typeof stamp.renderVersion !== 'string' ||
+    !stamp.renderVersion ||
+    typeof dirty !== 'boolean' ||
+    typeof stamp.builtAt !== 'string' ||
+    !stamp.builtAt
+  ) {
+    bundleStampLine =
+      'harness bundle: not stamped (build.json is missing renderVersion or build metadata)';
+  } else {
+    bundleStampLine = `harness bundle ${stamp.renderVersion} (${dirty ? 'dirty' : 'clean'}) built ${stamp.builtAt}`;
+  }
+} catch (error) {
+  if (error.code !== 'ENOENT') {
+    bundleStampLine = `harness bundle: not stamped (build.json unreadable: ${error.message})`;
+  }
+}
+console.log(
+  `gate runner: commit ${runnerCommit || 'unknown'} tree ${runnerTree || 'unknown'} | ${bundleStampLine}`,
+);
+
+assertFreshBundle();
+if (!existsSync(`${OUT}/page.html`)) throw new Error('run render.mjs first to build the bundle');
+
+const argv = process.argv.slice(2);
+const value = (flag, fallback) => {
+  const at = argv.indexOf(flag);
+  return at === -1 ? fallback : argv[at + 1];
+};
+const WIDTHS = value('--widths', '390,1440').split(',').map(Number);
+// THE PAGE LIST IS DERIVED FROM THE ROUTE TREE, NOT HAND-WRITTEN.
+//
+// The hand-written list was twenty names, and four of them - prescriptions, shortages, purchases, trust - were
+// not harness pages at all: ?page=<unknown> fell back to home, so this gate measured the home screen four times
+// under four names and reported four clean rows. It also named no app-administration page, which is where the
+// worst controls in the product are (the app-admin lane hit-tested /users by hand: 18 under 44 at 1440, 9 at
+// 390). A hand-written population is a sample somebody chose, reported as the population.
+//
+// So: every route in src/app must appear in harness/target-size-pages.json, either mapped to the harness page
+// that renders it or marked unreachable with a reason. A route that is in neither REFUSES the run, because a
+// page the gate cannot see must say so rather than pass. The uncovered ones print in the verdict with their
+// reasons and are never counted as clean.
+const PAGES_FILE = new URL('./target-size-pages.json', import.meta.url);
+const pageBook = JSON.parse(readFileSync(PAGES_FILE, 'utf8'));
+const routeTree = [];
+{
+  const walkRoutes = (dir, prefix) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = `${dir}${entry.name}`;
+      if (entry.isDirectory()) walkRoutes(`${full}/`, `${prefix}${entry.name}/`);
+      else if (entry.name === 'page.tsx') {
+        const route = `/${prefix.replace(/\(app\)\/?/g, '').replace(/\/$/, '')}`;
+        routeTree.push(route === '/' ? '/' : route);
+      }
+    }
+  };
+  walkRoutes(new URL('../src/app/', import.meta.url).pathname, '');
+}
+const unlisted = routeTree.filter((route) => !(route in pageBook.mapping));
+if (unlisted.length) {
+  console.error(
+    `\nREFUSING a verdict: ${unlisted.length} route(s) in src/app are not in ${PAGES_FILE.pathname}:\n  ` +
+      `${unlisted.join('\n  ')}\n` +
+      'A page this gate cannot see must say so rather than pass. Map each route to the harness page that renders ' +
+      'it, or mark it unreachable with a reason, and the population is the product again.',
+  );
+  process.exit(2);
+}
+const derivedPages = Object.values(pageBook.mapping).filter((v) => typeof v === 'string');
+const ALL_PAGES = [...new Set([...derivedPages, ...(pageBook.harness_only ?? [])])];
+// A PAGE WHOSE CONTENT IS ON PAPER IS NOT ON SCREEN. receipt sits in harness_only, so every page sweep
+// walked it, found nothing on the display and reported a pass - the exact failure harness/print-only.mjs
+// was written for. The page list names the print-only pages now, each sweep subtracts them, and the run
+// says so rather than counting an empty page as clean. render.mjs measures them under print emulation.
+const PRINT_ONLY = new Set(pageBook.print_only ?? []);
+const SWEEP_PAGES = ALL_PAGES.filter((page) => !PRINT_ONLY.has(page));
+if (PRINT_ONLY.size) {
+  console.log(
+    `  print-only page(s) not swept here: ${[...PRINT_ONLY].join(', ')} - their content is not on the display; render.mjs measures them under print emulation`,
+  );
+}
+// --pages HAS TO DO WHAT IT SAYS. It was documented in this file's own header, a lane ran --pages reports,pos
+// against it, and the flag was silently ignored: the run measured all 23 pages until the command window killed
+// it, and every page it never reached read as a page with nothing wrong. A run that stops early must not look
+// like a run that finished, so an unknown name is refused and the plan is printed before any capture.
+const requestedPages = value('--pages');
+const unknownPages = requestedPages
+  ? requestedPages
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .filter((p) => !ALL_PAGES.includes(p))
+  : [];
+if (unknownPages.length) {
+  console.error(
+    `REFUSING: --pages named ${unknownPages.join(', ')}, which the harness does not have. Known: ${ALL_PAGES.join(', ')}`,
+  );
+  process.exit(2);
+}
+const PAGES = requestedPages
+  ? SWEEP_PAGES.filter((p) =>
+      requestedPages
+        .split(',')
+        .map((x) => x.trim())
+        .includes(p),
+    )
+  : SWEEP_PAGES;
+if (PAGES.length === 0) {
+  console.error(
+    'REFUSING: --pages selected no page at all - an empty subject set is not a clean tree',
+  );
+  process.exit(2);
+}
+const notCovered = Object.entries(pageBook.mapping)
+  .filter(([, v]) => typeof v !== 'string')
+  .map(([route, v]) => ({ route, reason: v.unreachable }));
+const plant = argv.includes('--plant');
+const writeBaseline = argv.includes('--write-baseline');
+const BASELINE = new URL('./target-size.baseline.json', import.meta.url);
+
+// THE FLOOR IS THE INPUT METHOD, NOT THE VIEWPORT WIDTH.
+//
+// It used to be `width < 640 ? 44 : 32`, and that proxy is wrong in one direction that matters: a finger on a
+// 1440 tablet was measured against 32, a floor chosen for a mouse. A cheap touchscreen at 390 got the right
+// floor by luck of its width. So the floor comes from the pointer - `pointer: coarse` is a finger, anything
+// else is a mouse - and the mode is EMULATED AND VERIFIED rather than assumed.
+//
+// Measured 2026-12-19: setEmulatedMedia({features:[{name:'pointer',value:'coarse'}]}) is not honoured by this
+// Chrome and both matchMedia queries read false; a touch-enabled browser reports (pointer: coarse) itself,
+// which is why the coarse mode turns touch emulation on. `fine` is the default and is verified, not emulated.
+// A mode the browser cannot produce is refused and its rows are not measured - a coarse row that is really a
+// fine row is a floor the row did not earn.
+const POINTER_MODES = (value('--pointers', 'default,coarse') || 'default,coarse').split(',');
+// --explain prints every covered miss with the box that covered it. A count of covered misses is a number a
+// lane cannot act on: 'covered by another element' does not say whether the covering thing is a modal that
+// has to be dismissed, a sticky bar the page scrolls out from under, or a drawer somebody left open. The
+// covering element, its class and where the control sat against it are the three facts that separate them.
+const EXPLAIN = process.argv.includes('--explain');
+const floorFor = (pointer) => (pointer === 'coarse' ? 44 : 32);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PORT = 9600 + Math.floor(Math.random() * 60);
+const chrome = spawn(
+  process.env.CHROME ?? '/usr/bin/google-chrome-stable',
+  [
+    '--headless=new',
+    '--no-sandbox',
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+    `--remote-debugging-port=${PORT}`,
+    '--window-size=1440,1000',
+    'about:blank',
+  ],
+  { stdio: 'ignore' },
+);
+let ws;
+for (let i = 0; i < 90; i += 1) {
+  try {
+    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+    if (target) {
+      ws = new WebSocket(target.webSocketDebuggerUrl);
+      break;
+    }
+  } catch {
+    /* chrome is not listening yet */
+  }
+  await sleep(200);
+}
+if (!ws) {
+  chrome.kill();
+  throw new Error('no chrome target');
+}
+let id = 0;
+const pending = new Map();
+const send = (method, params = {}) =>
+  new Promise((resolve) => {
+    const mine = ++id;
+    pending.set(mine, resolve);
+    ws.send(JSON.stringify({ id: mine, method, params }));
+  });
+await new Promise((r) => ws.addEventListener('open', r));
+ws.addEventListener('message', (event) => {
+  const message = JSON.parse(event.data);
+  if (message.id && pending.has(message.id)) {
+    pending.get(message.id)(message.result);
+    pending.delete(message.id);
+  }
+});
+await send('Runtime.enable');
+await send('Page.enable');
+
+const PROBE = (floor, explain = false) => `(() => {
+  const SEL = 'button, a[href], input, select, textarea, [role="button"], [role="menuitem"], [role="option"], [tabindex]';
+  const FLOOR = ${floor};
+  const seen = new Set();
+  const rows = [];
+  const covered = [];
+  const containers = [];
+  const offscreen = [];
+  // THE WHITESPACE COLLAPSE WAS WRITTEN WITH ONE BACKSLASH. This probe's source is a template literal, so the
+  // single backslash reached the page as a regex matching the letter s, and every label this gate has ever
+  // reported had runs of s replaced by spaces: plant row-small came back as plant row- mall, and an assertion
+  // matching on a label was comparing two different strings. Found by the four-case edge plant on 2026-12-20,
+  // which failed for a reason that had nothing to do with edges. The same bug is documented in check-bidi.mjs
+  // from 2026-12-19; it recurred here because the lesson was written down in another file.
+  const clipped = [];
+  const add = (el, tag) => {
+    // A CHECKBOX INSIDE ITS LABEL IS ONE TARGET, AND THE ROW IS IT.
+    // A 16px box is the glyph, not the pressed area: the label around it toggles it, the row takes the
+    // product's own floor (min-h-11), and padding cannot make the box itself bigger - measured, a rule
+    // that set padding: 8px on the input applied (box-sizing went to content-box) and the control still
+    // reported 16x16, because a native checkbox ignores padding. So the count measures the thing a thumb
+    // hits. A label bound to a DISABLED control is not a target either: it cannot act, so it cannot be
+    // mis-pressed - which is also why the disabled controls themselves are skipped below.
+    if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
+      if (el.disabled) return;
+      const implicit = el.closest('label');
+      const bound = implicit && implicit.contains(el)
+        ? implicit
+        : el.id
+          ? document.querySelector('label[for="' + CSS.escape(el.id) + '"]')
+          : null;
+      if (bound) {
+        el = bound;
+        tag = 'row';
+      }
+    }
+    if (seen.has(el)) return;
+    seen.add(el);
+    if (el.closest('svg, script, style, [aria-hidden="true"]')) return;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') return;
+    if (el.disabled) return;
+    const b = el.getBoundingClientRect();
+    // A ZERO BOX IS NOT ALWAYS "NOTHING TO MEASURE". An element that carries the box for nothing and holds
+    // children that carry it is a CONTAINER, and the toast stack is the case that cost a lane a round: the
+    // stack is \`display: contents\`, the node with \`role=status\` measures 0x0, the toasts are its children, and
+    // an assertion on the container found nothing and read exactly like "no toast on screen". Dropping these
+    // silently is how an instrument reports absence when what it means is "I looked at the wrong node". So a
+    // container is counted and named, and the run says how many it passed through.
+    if (!b.width || !b.height) {
+      const carried = Array.from(el.children).filter((k) => {
+        const r = k.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+      if (carried.length) {
+        containers.push({
+          label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
+          role: el.getAttribute('role') || el.tagName.toLowerCase(),
+          children: carried.length,
+        });
+      }
+      return;
+    }
+    // A CONTROL IN THE DOM IS NOT A CONTROL A THUMB CAN HIT. Two filters, both measured: the centre has to be
+    // inside the viewport, and elementFromPoint at that centre has to land on this control or something it
+    // contains. Off-screen and covered controls are COUNTED and printed rather than silently dropped, so a page
+    // whose controls are all behind an overlay reads as that, not as a page with no defects. This is the count
+    // the app-administration lane took by hand (52 in the DOM, 44 painted, 18 under 44 on /users at 1440).
+    const cx = b.left + b.width / 2;
+    const cy = b.top + b.height / 2;
+    // THREE STATES, NOT TWO. The old test was one boolean, so a control whose top sat ABOVE the viewport fell
+    // into the same bucket as one below the fold and was excluded from the verdict. The phone bell was anchored at
+    // y=-12 in a 64px header on a document that cannot scroll: 32 of its 44 pixels visible, its centre outside the
+    // viewport, and this gate counted it as below the fold, not counted, on every screen at 390 and 320. A clipped
+    // control is a defect - it is reachable only partly, and where the document does not scroll the clipped part is
+    // unreachable for good. Only a control ENTIRELY outside the viewport is legitimately out.
+    const intersects = b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
+    const fullyIn = b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth;
+    if (!intersects) {
+      offscreen.push({
+        label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
+        w: Math.round(b.width),
+        h: Math.round(b.height),
+        under: Math.min(b.width, b.height) < FLOOR,
+      });
+      return;
+    }
+    if (!fullyIn) {
+      const visibleH = Math.min(innerHeight, b.bottom) - Math.max(0, b.top);
+      const visibleW = Math.min(innerWidth, b.right) - Math.max(0, b.left);
+      clipped.push({
+        label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
+        w: Math.round(b.width),
+        h: Math.round(b.height),
+        min: Math.round(Math.min(b.width, b.height)),
+        ok: false,
+        clipped: true,
+        top: Math.round(b.top),
+        left: Math.round(b.left),
+        visible:
+          Math.round(visibleW) + 'x' + Math.round(visibleH) + ' of ' + Math.round(b.width) + 'x' + Math.round(b.height),
+        tag: tag || el.tagName.toLowerCase(),
+        cls: String(el.className || '').slice(0, 60),
+      });
+      return;
+    }
+    const hit = document.elementFromPoint(cx, cy);
+    const hittable = Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
+    if (!hittable) {
+      // TWO REASONS, COUNTED SEPARATELY, because they are different facts about a page. "Covered by another
+      // element" is a control a person cannot reach at this moment; "outside the viewport" is a control below the
+      // fold, which is reachable by scrolling and is NOT a defect - but it is also not something a thumb can
+      // miss-press on arrival, so it does not belong in the floor count either. A long gallery whose controls all
+      // sit below the fold would otherwise read as a page with no controls at all.
+      // A MISS UNDER A STICKY HEADER IS NOT THE SAME FACT AS A MISS UNDER A MODAL. The returns r6 filing had 16
+      // unclassified misses at 390, and every one was a control whose own copy sits further down the page and
+      // DOES take the hit (سليم misses at y=43 and lands at y=165 and y=288), because the state was scrolled past
+      // where that control sits at rest. The classifier is mechanical: if the thing covering the centre is a
+      // sticky or fixed box, and a control with the same label sits below that box and is hittable there, the
+      // miss is 'covered-by-header' - a fact about the scroll position, not about the control.
+      // THE THREE NAMES THE SCORER ALREADY USES, AND EACH ONE IS A DIFFERENT FACT ABOUT THE PERSON:
+      //   covered-by-modal  something the screen put on top and expects to be dismissed - the control is behind
+      //                     a decision, and the way to it is through that decision.
+      //   covered-by-header a sticky or fixed bar sits over the control's own top edge at THIS scroll position.
+      //                     The bar does not move; the control does, so scrolling moves it out from under - which
+      //                     is why it is not a defect and not the same fact as a modal.
+      //   covered-by-other  something else is on top that is neither of those, and nobody has classified it.
+      // The header test used to REQUIRE a same-label copy further down the page that took the hit. That made a
+      // control with no sibling unclassifiable, and it is the wrong dependency: the bar's geometry is the fact,
+      // and the sibling is corroboration. So the band decides, and whether a landed copy exists is recorded
+      // beside it for a reader to weigh.
+      const labelText = (el.getAttribute('aria-label') || el.textContent || '').replace(/\\s+/g, ' ').trim();
+      let reason = 'covered-by-other';
+      const box = hit
+        ? hit.closest('[role="dialog"], [aria-modal="true"], header, [class*="sticky"], [class*="fixed"], [class*="topbar"]')
+        : null;
+      let landedCopy = false;
+      let bandTop = null;
+      if (box) {
+        const inner = box.getBoundingClientRect();
+        const isModal = Boolean(box.closest('[role="dialog"], [aria-modal="true"]'));
+        if (isModal) {
+          reason = 'covered-by-modal';
+        } else if (b.top >= inner.top - 1 && b.top < inner.bottom) {
+          reason = 'covered-by-header';
+          bandTop = Math.round(inner.top);
+          landedCopy = Boolean(
+            Array.from(document.querySelectorAll(SEL)).find((other) => {
+              if (other === el || other.disabled) return false;
+              const text = (other.getAttribute('aria-label') || other.textContent || '')
+                .replace(/\\s+/g, ' ')
+                .trim();
+              if (!text || text !== labelText) return false;
+              const rect = other.getBoundingClientRect();
+              if (rect.top <= inner.bottom || rect.width === 0 || rect.height === 0) return false;
+              const at = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+              return Boolean(at && (at === other || other.contains(at) || at.contains(other)));
+            }),
+          );
+        }
+      }
+      // THE COVERING ELEMENT IS PART OF THE FINDING. A miss reported as 'covered-by-other' with no name for
+      // what covered it is a number a lane cannot act on and a classifier nobody can check; the box, its class
+      // and where the control sat against it are what tell a sticky bar apart from a modal, a tooltip and a
+      // drawer that is genuinely on top.
+      const boxRect = box ? box.getBoundingClientRect() : null;
+      covered.push({
+        label: labelText.slice(0, 32),
+        w: Math.round(b.width),
+        h: Math.round(b.height),
+        under: Math.min(b.width, b.height) < FLOOR,
+        reason,
+        top: Math.round(b.top),
+        cover: hit ? hit.tagName.toLowerCase() + (String(hit.className || '') ? '.' + String(hit.className).split(' ')[0] : '') : '',
+        coverBox: box ? box.tagName.toLowerCase() + (String(box.className || '') ? '.' + String(box.className).split(' ')[0] : '') : '',
+        coverBottom: boxRect ? Math.round(boxRect.bottom) : null,
+        bandTop,
+        landedCopy,
+      });
+      return;
+    }
+    const min = Math.min(b.width, b.height);
+    rows.push({
+      tag: tag || el.tagName.toLowerCase(),
+      w: Math.round(b.width),
+      h: Math.round(b.height),
+      min: Math.round(min),
+      ok: min >= FLOOR,
+      label: (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || '')
+        .replace(/\\s+/g, ' ').trim().slice(0, 40),
+      hook: Array.from(el.attributes).filter((a) => a.name.startsWith('data-')).map((a) => a.name).slice(0, 2).join(' '),
+      cls: String(el.className || '').slice(0, 60),
+    });
+  };
+  for (const el of document.querySelectorAll(SEL)) add(el);
+  // A label bound to a control is a target too: tapping the word focuses the field, and a 22px-tall
+  // label is a 22px target whatever the input under it measures.
+  for (const l of document.querySelectorAll('label[for]')) {
+    const control = document.getElementById(l.getAttribute('for'));
+    if (!control) continue;
+    if (control.disabled) continue;
+    add(l, 'label');
+  }
+  return JSON.stringify({
+    total: rows.length,
+    offenders: [...rows.filter((r) => !r.ok), ...clipped],
+    clipped: clipped.length,
+    covered: covered.length,
+    coveredUnder: covered.filter((c) => c.under).length,
+    coveredSticky: covered.filter((c) => c.reason === 'covered-by-header').length,
+    coveredModal: covered.filter((c) => c.reason === 'covered-by-modal').length,
+    coveredOther: covered.filter((c) => c.reason === 'covered-by-other').length,
+    coveredLandedCopy: covered.filter((c) => c.reason === 'covered-by-header' && c.landedCopy).length,
+    containers: containers.length,
+    containerSample: containers.slice(0, 5),
+    coveredSample: covered.slice(0, 5),
+    coveredAll: ${explain ? 'covered' : 'null'},
+    offscreen: offscreen.length,
+    offscreenUnder: offscreen.filter((c) => c.under).length,
+    renderedPage: document.documentElement.dataset.harnessPage ?? null,
+    renderedPageMissing: document.documentElement.dataset.harnessPageMissing ?? null,
+  });
+})()`;
+
+// THE CLASSIFIER'S OWN PLANT, because a bucket nobody has watched fill is a word rather than a measurement.
+// Four controls, one of each kind the classifier names: under a fixed bar's band, behind a dialog, under a
+// plain element, and one in the clear. Every coordinate is inside a 390x844 viewport, because the plant runs
+// at the first width - at 420 and 600 across, three of the four were off-screen and reported absent, which
+// is a plant that fails for the layout rather than for the classifier. The first three must be classified and the fourth must not be - a
+// classifier that only ever says "covered-by-header" would pass the first three and lie about the page.
+const COVER_PLANT = `(() => {
+  const mk = (id, css) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('data-plant', id);
+    b.textContent = 'plant ' + id;
+    b.style.cssText = 'position:fixed;padding:0;border:0;background:#0ff;' + css;
+    document.body.appendChild(b);
+    return b;
+  };
+  // 1. under a fixed bar: the button's own top edge is inside the bar's band
+  const bar = document.createElement('header');
+  bar.style.cssText = 'position:fixed;top:0;inset-inline-start:0;width:100%;height:120px;background:#000;z-index:2147483000';
+  document.body.appendChild(bar);
+  mk('under-bar', 'top:60px;inset-inline-start:20px;width:60px;height:60px;z-index:2147482000');
+  // 2. behind a dialog
+  const dlg = document.createElement('div');
+  dlg.setAttribute('role', 'dialog');
+  dlg.setAttribute('aria-modal', 'true');
+  dlg.style.cssText = 'position:fixed;top:200px;inset-inline-start:20px;width:220px;height:140px;background:#111;z-index:2147482500';
+  document.body.appendChild(dlg);
+  mk('behind-dialog', 'top:230px;inset-inline-start:40px;width:60px;height:60px;z-index:2147482000');
+  // 3. under a plain element that is neither
+  const plain = document.createElement('div');
+  plain.style.cssText = 'position:fixed;top:400px;inset-inline-start:20px;width:200px;height:120px;background:#333;z-index:2147482500';
+  document.body.appendChild(plain);
+  mk('under-plain', 'top:430px;inset-inline-start:40px;width:60px;height:60px;z-index:2147482000');
+  // 4. in the clear
+  mk('in-the-clear', 'top:600px;inset-inline-start:20px;width:60px;height:60px;z-index:2147482000');
+  return true;
+})()`;
+
+const PLANT = `(() => {
+  const mk = (h, id) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('data-plant', id);
+    b.textContent = 'plant ' + id;
+    // THE PLANT SITS WHERE NOTHING COVERS IT. At the top inline-start corner it was covered by the POS
+    // screen's own chrome, so the 20px button was not hittable, the plant reported "too-small flagged 0",
+    // and the gate refused its own verdict on a screen it had measured correctly. The centre of the
+    // viewport is over content on every page and over nothing that can cover a z-index this high.
+    b.style.cssText = 'position:fixed;top:40%;inset-inline-start:45%;z-index:2147483647;width:' + h + 'px;height:' + h + 'px;padding:0;border:0;background:#f0f';
+    document.body.appendChild(b);
+    return b;
+  };
+  mk(20, 'too-small');
+  mk(44, 'compliant');
+  // THE ROW RULE, BOTH DIRECTIONS. A 16px checkbox inside a 44px label must NOT be flagged (the row is
+  // the target), and the same box inside a 22px label must be - otherwise the rule would be a way to
+  // silence every checkbox in the product rather than a statement about where the pressed area is.
+  const mkRow = (h, id) => {
+    const l = document.createElement('label');
+    l.style.cssText =
+      'position:fixed;top:' + (h + 20) + 'px;inset-inline-start:60%;z-index:2147483647;display:flex;align-items:center;height:' + h + 'px;background:#ff0;margin:0;padding:0';
+    l.textContent = 'plant ' + id;
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.style.cssText = 'width:16px;height:16px;margin:0;padding:0';
+    l.appendChild(cb);
+    document.body.appendChild(l);
+    return l;
+  };
+  mkRow(44, 'row-compliant');
+  mkRow(22, 'row-small');
+})()`;
+
+const openPage = async (page, width, pointer = 'default') => {
+  if (pointer === 'coarse') {
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  }
+  const height = width < 500 ? 844 : 1000;
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: width < 500,
+  });
+  await emulateForPage(send, page);
+  await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${page}` });
+  await sleep(1700);
+  const result = await send('Runtime.evaluate', {
+    expression: PROBE(floorFor(pointer), EXPLAIN),
+    returnByValue: true,
+  });
+  // A PROBE THAT ANSWERED NOTHING MUST SAY SO, NOT THROW. `JSON.parse(undefined)` inside this function crashed
+  // the whole check on 2026-12-19 when it ran while another process was rebuilding the same bundle: the page
+  // had not finished loading, the probe returned no value, and the failure surfaced as a TypeError inside
+  // openPage rather than as "this page was not measured". The caller turns a null into a NOT-MEASURED row, so
+  // the check reports what it could not see instead of dying with a stack trace.
+  if (typeof result?.result?.value !== 'string') return null;
+  try {
+    return JSON.parse(result.result.value);
+  } catch {
+    return null;
+  }
+};
+
+let unmeasured = 0;
+let offenders = 0;
+let measuredRows = 0;
+// THE PLAN, BEFORE ANY CAPTURE. A run that is killed at the command window cannot print a summary, so the only
+// thing that makes partial output visibly partial is stating up front how many rows there are: 23 pages x 2
+// widths x 2 pointer modes is 92, and a log that stops after 40 of them is not a clean result for the other 52.
+// THE BRANCH AND THE COMMIT, IN THE SAME SENTENCE AS THE ROW COUNT. Three numbers were reported tonight as
+// if they contradicted each other - 63 over seven pages, 115 over seventeen, and "roles at zero" - and all
+// three were true of three different trees. A count with no branch in the sentence is a count a reader has to
+// guess the meaning of, and the guess is wrong whenever a fix is sitting on an unmerged branch.
+const planCommit = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
+const planBranch = execSync('git rev-parse --abbrev-ref HEAD', { encoding: 'utf8' }).trim();
+const planDirty = execSync('git status --porcelain', { encoding: 'utf8' }).trim().length > 0;
+console.log(
+  `target size plan: ${PAGES.length} page(s) x ${WIDTHS.length} width(s) x ${POINTER_MODES.length} pointer mode(s) = ${PAGES.length * WIDTHS.length * POINTER_MODES.length} row(s) to measure, on ${planBranch} at ${planCommit}${planDirty ? '+dirty' : ''}`,
+);
+const refusedModes = [];
+const worst = [];
+// PER PAGE, because a total can hold still while one screen regresses and another improves. A ratchet
+// that only compares totals is a ratchet a swap can satisfy, and the per-page numbers have until now
+// lived on a branch rather than on the tip.
+const perPage = new Map();
+const measuredPages = new Set();
+
+  if (process.argv.includes('--plant-covered')) {
+    // THE CLASSIFIER'S PLANT RUNS ON A PAGE WITH NOTHING ON IT, so the only things being classified are the
+    // four it planted. A page's own chrome would put its own covered controls in the same list and the
+    // assertion could not tell which row was which.
+    const width = WIDTHS[0];
+    await openPage(value('--plant-page', 'home'), width);
+    await send('Runtime.evaluate', { expression: COVER_PLANT, returnByValue: true });
+    await sleep(200);
+    const result = await send('Runtime.evaluate', {
+      expression: PROBE(floorFor('default'), true),
+      returnByValue: true,
+    });
+    const data = JSON.parse(result.result.value);
+    const all = data.coveredAll ?? [];
+    const reason = (id) => (all.find((c) => c.label === 'plant ' + id) ?? {}).reason ?? 'absent';
+    const bar = reason('under-bar');
+    const dlg = reason('behind-dialog');
+    const plain = reason('under-plain');
+    const clear = reason('in-the-clear');
+    const ok = bar === 'covered-by-header' && dlg === 'covered-by-modal' && plain === 'covered-by-other' && clear === 'absent';
+    console.log(
+      `target size: classifier plant ${ok ? 'caught' : 'NOT CAUGHT'} - under a fixed bar ${bar}, behind a dialog ${dlg}, under a plain element ${plain}, in the clear ${clear}`,
+    );
+    process.exit(ok ? 0 : 1);
+  }
+
+for (const pointer of POINTER_MODES) {
+  if (pointer === 'coarse') {
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  }
+  const media =
+    pointer === 'coarse'
+      ? await send('Runtime.evaluate', {
+          expression: `matchMedia('(pointer: coarse)').matches`,
+          returnByValue: true,
+        })
+      : { result: { value: true } };
+  if (media?.result?.value !== true) {
+    console.error(
+      `\nREFUSING the pointer:${pointer} rows: the browser reports matchMedia('(pointer: ${pointer})') as false ` +
+        'after emulation, so every row here would measure the default input and carry a floor it did not earn.',
+    );
+    refusedModes.push(pointer);
+    continue;
+  }
+  for (const width of WIDTHS) {
+    const floor = floorFor(pointer);
+    // THE INSTRUMENT STATE, BESIDE THE NUMBER. Measured 2026-12-19: the harness browser has NO pointer -
+    // (pointer: coarse) false, (pointer: fine) false, (pointer: none) TRUE - so a default row is not a mouse
+    // measurement, it is a no-pointer measurement, and a width of 390 is a VIEWPORT and not a touch device. Both
+    // facts print here because a reader who takes "390, 8 under 44" as a phone verdict sends a lane to fix a control
+    // that a real phone already raises. The coarse rows emulate touch and the media query is verified above, so they
+    // are a finger's rule; the default rows are not a mouse's.
+    const rule = await send('Runtime.evaluate', {
+      expression: `JSON.stringify({ coarse: matchMedia('(pointer: coarse)').matches, fine: matchMedia('(pointer: fine)').matches, none: matchMedia('(pointer: none)').matches })`,
+      returnByValue: true,
+    });
+    const ruleState = JSON.parse(rule?.result?.value ?? '{}');
+    console.log(
+      `\n${width}px VIEWPORT (not a device), ${pointer === 'coarse' ? 'pointer:coarse EMULATED and verified' : 'no touch emulation'}, pointer rule in effect: ${ruleState.coarse ? 'coarse (a finger)' : ruleState.fine ? 'fine (a mouse)' : 'NONE - this browser has no pointer, so no pointer:coarse rule matched and this row is not a mouse measurement either'}, floor ${floor}x${floor}${floor === 44 ? ' (a finger)' : ' (the floor for a pointer that is not coarse)'}`,
+    );
+    for (const page of PAGES) {
+      const data = await openPage(page, width, pointer);
+      if (!data) {
+        unmeasured += 1;
+        console.log(
+          `  ${page}: NOT MEASURED - the probe returned no value (the page had not finished loading, or another process was rebuilding the bundle this check reads)`,
+        );
+        continue;
+      }
+      // THE PAGE THAT WAS ASKED FOR AND THE PAGE THAT RENDERED. ?page=<unknown> falls back to home, and four rows of
+      // this gate were that fallback reported as four screens. A row that got another page is NOT MEASURED.
+      if (data.renderedPageMissing) {
+        unmeasured += 1;
+        console.log(
+          `  ${page}: NOT MEASURED - the harness has no page called "${data.renderedPageMissing}" and rendered a fallback instead`,
+        );
+        continue;
+      }
+      if (data.renderedPage && data.renderedPage !== page) {
+        unmeasured += 1;
+        console.log(
+          `  ${page}: NOT MEASURED - the harness rendered "${data.renderedPage}" for this request`,
+        );
+        continue;
+      }
+      if (data.total === 0) {
+        // A page with no targets is not a pass. It is a page this gate did not look at, and it says so.
+        unmeasured += 1;
+        console.log(
+          `  ${page}: NOT MEASURED - no element in the predicate set rendered at this width`,
+        );
+        continue;
+      }
+      measuredRows += 1;
+      const bad = data.offenders.sort((a, b) => a.min - b.min);
+      offenders += bad.length;
+      perPage.set(page, (perPage.get(page) ?? 0) + bad.length);
+      measuredPages.add(page);
+      console.log(
+        `  ${page}: ${data.total} targets hittable in the viewport, ${bad.length} under ${floor}` +
+          (data.covered
+            ? `, ${data.covered} covered by another element (${data.coveredUnder} of them under ${floor}; ${data.coveredModal ?? 0} behind a modal, ${data.coveredSticky ?? 0} under a sticky header - ${data.coveredLandedCopy ?? 0} of those with a landed copy below the bar - and ${data.coveredOther ?? 0} unclassified)`
+            : '') +
+          (data.containers
+            ? `, ${data.containers} zero-box element(s) in the predicate set are containers whose children carry the box (named in the sample: a probe that measures one of these reports absence)`
+            : '') +
+          (data.clipped ? `, ${data.clipped} clipped by a viewport edge (a defect, counted)` : '') +
+          (data.offscreen
+            ? `, ${data.offscreen} entirely outside the viewport (${data.offscreenUnder} under ${floor}, not counted)`
+            : ''),
+      );
+      for (const b of bad) {
+        console.log(`     ${b.w}x${b.h} ${b.tag}${b.hook ? '[' + b.hook + ']' : ''} «${b.label}»`);
+        worst.push({ page, width, ...b });
+      }
+      if (EXPLAIN && Array.isArray(data.coveredAll)) {
+        for (const c of data.coveredAll) {
+          console.log(
+            `     COVERED ${c.reason} ${c.w}x${c.h} «${c.label}» at top ${c.top}, cover ${c.cover || '(none)'}` +
+              (c.coverBox ? ` inside ${c.coverBox} ending ${c.coverBottom}` : ''),
+          );
+        }
+      }
+    }
+  }
+
+
+
+  if (plant) {
+    // The plant runs on the page it is pointed at, at the first width, and it must produce exactly one
+    // finding: the 20px button, not the 44px twin.
+    const width = WIDTHS[0];
+    const page = value('--plant-page', 'pos');
+    await openPage(page, width);
+    await send('Runtime.evaluate', { expression: PLANT, returnByValue: true });
+    await sleep(200);
+    const result = await send('Runtime.evaluate', {
+      expression: PROBE(floorFor(pointer)),
+      returnByValue: true,
+    });
+    const data = JSON.parse(result.result.value);
+    const tooSmall = data.offenders.filter((o) => o.label === 'plant too-small');
+    const compliant = data.offenders.filter((o) => o.label === 'plant compliant');
+    const rowCompliant = data.offenders.filter((o) => o.label === 'plant row-compliant');
+    const rowSmall = data.offenders.filter((o) => o.label === 'plant row-small');
+    if (
+      tooSmall.length === 1 &&
+      compliant.length === 0 &&
+      rowCompliant.length === 0 &&
+      rowSmall.length === 1
+    ) {
+      console.log(
+        `\nPLANT CAUGHT on ${page} at ${width}px: the 20px button was flagged, the 44px twin was not, a 16px box in a 44px row was not, and the same box in a 22px row was`,
+      );
+    } else {
+      chrome.kill();
+      console.error(
+        '  probe reported: ' +
+          (data.offenders.map((o) => o.label + (o.clipped ? ' (clipped)' : '')).join(' | ') ||
+            '(none)'),
+      );
+      console.error(
+        `\nPLANT NOT CAUGHT on ${page} at ${width}px: too-small flagged ${tooSmall.length} (want 1), compliant flagged ${compliant.length} (want 0), row-compliant flagged ${rowCompliant.length} (want 0), row-small flagged ${rowSmall.length} (want 1). The gate cannot prove it measures anything.`,
+      );
+      process.exit(2);
+    }
+  }
+}
+
+chrome.kill();
+console.log(
+  `\n${measuredRows} page-width rows measured, ${unmeasured} not measured, ${offenders} control(s) under the floor`,
+);
+if (refusedModes.length) {
+  console.log(
+    `  ${refusedModes.length} pointer mode(s) refused: ${refusedModes.join(', ')} - those rows were not measured, ` +
+      'and nothing here says they pass.',
+  );
+}
+if (worst.length) {
+  console.log(
+    '  the floor is a rule, so every row above is a defect until it is fixed or the rule changes',
+  );
+}
+// THE POPULATION, NAMED. A gate that measures a sample and reports it as the product is the defect this list
+// exists to make visible: every route with no harness page prints here with its reason, every run.
+if (notCovered.length) {
+  console.log(
+    `\n  NOT COVERED: ${notCovered.length} route(s) in src/app that no harness page renders, so nothing here measures them:`,
+  );
+  for (const r of notCovered) console.log(`    ${r.route}: ${r.reason}`);
+}
+if (perPage.size) {
+  const ranked = [...perPage.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  console.log(
+    `\n  per page, across ${WIDTHS.length} width(s) and ${POINTER_MODES.length} pointer mode(s):`,
+  );
+  for (const [page, n] of ranked) {
+    if (n === 0) continue;
+    console.log(`    ${page}: ${n}`);
+  }
+  const clean = ranked.filter(([, n]) => n === 0).map(([page]) => page);
+  if (clean.length) console.log(`    at zero: ${clean.join(', ')}`);
+}
+
+// The plant is a self-test of the instrument, not a verdict about the tree: it adds a control on purpose,
+// so it is not compared against the baseline.
+if (plant) process.exit(0);
+
+const head = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
+
+if (writeBaseline) {
+  const body = {
+    generated_by: 'node harness/check-target-size.mjs --write-baseline',
+    measured_at_commit: head,
+    measured_at_utc: new Date().toISOString(),
+    command: `node harness/check-target-size.mjs --widths ${WIDTHS.join(',')} --pointers ${POINTER_MODES.join(',')}`,
+    widths: WIDTHS,
+    pages: PAGES,
+    pointer_modes: POINTER_MODES,
+    under_floor: offenders,
+    measured_rows: measuredRows,
+    per_page: Object.fromEntries(
+      [...perPage.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+    ),
+    note: 'A RATCHET: it may only go down. Raising it is a decision with a reason, written in the commit that raises it.',
+  };
+  writeFileSync(BASELINE, JSON.stringify(body, null, 2) + '\n', 'utf8');
+  console.log(`\nbaseline written: ${offenders} control(s) under the floor at ${head.slice(0, 9)}`);
+  process.exit(0);
+}
+
+if (!existsSync(BASELINE)) {
+  console.error(
+    '\nREFUSING a verdict: there is no baseline (harness/target-size.baseline.json). A gate that reports every ' +
+      'known defect red on its first run gets routed around. Run --write-baseline once, commit the file with the ' +
+      'sha it was measured at, and the gate becomes a ratchet.',
+  );
+  process.exit(2);
+}
+
+const baseline = JSON.parse(readFileSync(BASELINE, 'utf8'));
+if (!baseline.measured_at_commit) {
+  console.error(
+    '\nREFUSING a verdict: the baseline carries no measured_at_commit. A number without the sha it was measured ' +
+      'at cannot be checked, and an uncheckable baseline is a policy rather than a measurement.',
+  );
+  process.exit(2);
+}
+
+// A NARROWED RUN CANNOT CONFIRM OR REFUTE A BASELINE. The baseline is measured over a page set and a width
+// set; a caller may legitimately narrow both - the variance lane ran --widths 320,390,1440 --pages reports,pos
+// to look at two screens - and the ratchet then compared 6 page-width rows against a baseline of 38 and
+// reported "stale, measured 3". The number was about the caller's invocation and read as a verdict about the
+// tip. The gate knows both populations, so it says so instead of concluding.
+const baselinePages = Array.isArray(baseline.pages) ? baseline.pages : null;
+const baselineWidths = Array.isArray(baseline.widths) ? baseline.widths : null;
+const samePages =
+  !baselinePages ||
+  (baselinePages.length === PAGES.length && PAGES.every((p) => baselinePages.includes(p)));
+const sameWidths =
+  !baselineWidths ||
+  (baselineWidths.length === WIDTHS.length && WIDTHS.every((w) => baselineWidths.includes(w)));
+if (!samePages || !sameWidths) {
+  console.log(
+    `\nNOT MEASURED against the baseline: this run covered ${PAGES.length} page(s) at ${WIDTHS.length} width(s), ` +
+      `the baseline was measured over ${baselinePages?.length ?? '?'} page(s) at ${baselineWidths?.length ?? '?'} width(s). ` +
+      `A narrowed run cannot confirm or refute a baseline: ${offenders} control(s) under the floor here says ` +
+      'nothing about the tip. Re-run with the default pages and widths to get a verdict.',
+  );
+  process.exit(0);
+}
+
+// A RUN WITH A DIFFERENT POPULATION CANNOT CONFIRM OR REFUTE THE BASELINE. The baseline is measured over a
+// page list, a width list and a pointer-mode list; a caller may narrow any of them, and comparing a narrowed
+// run against the full number reports a verdict about an invocation. The gate knows both populations, so it
+// says so instead of concluding.
+const sameSet = (a, b) =>
+  !Array.isArray(b) || (a.length === b.length && a.every((x) => b.includes(x)));
+if (
+  !sameSet(PAGES, baseline.pages) ||
+  !sameSet(WIDTHS, baseline.widths) ||
+  !sameSet(POINTER_MODES, baseline.pointer_modes)
+) {
+  console.log(
+    `\nNOT MEASURED against the baseline: this run covered ${PAGES.length} page(s) at ${WIDTHS.length} width(s) ` +
+      `and ${POINTER_MODES.length} pointer mode(s); the baseline was measured over ${baseline.pages?.length ?? '?'} ` +
+      `page(s) at ${baseline.widths?.length ?? '?'} width(s) and ${baseline.pointer_modes?.length ?? '?'} mode(s). ` +
+      `${offenders} control(s) under the floor here says nothing about the tip. Re-run with the baseline's population ` +
+      'to get a verdict.',
+  );
+  process.exit(0);
+}
+
+if (offenders > baseline.under_floor) {
+  const newOnes = offenders - baseline.under_floor;
+  console.error(
+    `\nFAIL: ${offenders} control(s) under the floor, baseline ${baseline.under_floor} (measured at ` +
+      `${baseline.measured_at_commit.slice(0, 9)}). ${newOnes} NEW offender(s) - the ratchet does not go up.`,
+  );
+  process.exit(1);
+}
+
+if (offenders < baseline.under_floor) {
+  console.error(
+    `\nFAIL: the baseline is stale. Measured ${offenders}, baseline ${baseline.under_floor} at ` +
+      `${baseline.measured_at_commit.slice(0, 9)}. The ratchet only goes down, so lower it in the SAME commit ` +
+      'as the fix: node harness/check-target-size.mjs --write-baseline',
+  );
+  process.exit(1);
+}
+
+// PER PAGE, AND ONLY WHEN THE BASELINE HAS THE NUMBERS. A total that matches is not a pass if one screen
+// gained offenders and another lost the same number: that is a swap, and the page that gained is a
+// regression the total hides.
+if (baseline.per_page) {
+  const rose = [];
+  const fell = [];
+  const unseen = [];
+  for (const [page, recorded] of Object.entries(baseline.per_page)) {
+    if (!measuredPages.has(page)) {
+      unseen.push(page);
+      continue;
+    }
+    const now = perPage.get(page) ?? 0;
+    if (now > recorded) rose.push({ page, recorded, now });
+    if (now < recorded) fell.push({ page, recorded, now });
+  }
+  if (rose.length) {
+    console.error('\nFAIL: the total matches but these page(s) went UP - a swap is not a pass:');
+    for (const r of rose) console.error(`  ${r.page}: ${r.recorded} -> ${r.now}`);
+    process.exit(1);
+  }
+  if (fell.length) {
+    console.error(
+      '\nFAIL: these page(s) went DOWN and the per-page ratchet was not lowered in this commit:',
+    );
+    for (const f of fell) console.error(`  ${f.page}: ${f.recorded} -> ${f.now}`);
+    console.error('  Run: node harness/check-target-size.mjs --write-baseline');
+    process.exit(1);
+  }
+  if (unseen.length) {
+    console.log(
+      `  per page: ${unseen.length} page(s) in the baseline were not measured in this run (${unseen.join(', ')}), so their rows say nothing here`,
+    );
+  }
+  console.log(
+    '  per page: every measured page is exactly at its recorded number, none up and none down',
+  );
+}
+
+console.log(
+  `\nOK: ${offenders} control(s) under the floor, exactly the baseline measured at ` +
+    `${baseline.measured_at_commit.slice(0, 9)}. No new offenders, none fixed without the baseline moving.`,
+);
+if (baseline.burn_down_starts) {
+  console.log(
+    `  burn-down: this number is expected to fall from ${baseline.burn_down_starts} - by shape, not by page. ` +
+      'A ratchet that holds a count forever is not stable, it is stuck.',
+  );
+}
+process.exit(0);

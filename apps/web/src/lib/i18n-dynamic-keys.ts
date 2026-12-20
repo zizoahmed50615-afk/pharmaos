@@ -1,0 +1,268 @@
+/**
+ * Server-supplied and shared-constant i18n keys (backlog B22).
+ *
+ * A `t(<expr>)` call whose argument carries no literal cannot be checked from
+ * the call site, so it used to be verified by hand at every milestone. Each
+ * such call site is declared here with the namespace it draws from.
+ *
+ * `apps/web/scripts/check-i18n.mjs` enforces both directions:
+ *   - an undeclared opaque `t(...)` call fails the gate;
+ *   - a declared namespace must still have keys in BOTH dictionaries, and a
+ *     declaration whose call site disappeared fails as stale.
+ *
+ * Adding an entry is a statement about where the key comes from — it is not an
+ * escape hatch from checking: the namespace itself is still verified.
+ */
+export type DynamicKeySource = {
+  /** Path relative to apps/web/src. */
+  file: string;
+  /** The exact argument expression, whitespace-collapsed. */
+  expr: string;
+  /** Dictionary namespace the value is built in. */
+  namespace: string;
+};
+
+export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
+  // The backup card names a job's state from the API's enum through a fixed table, so the call
+  // site carries no literal. The table deliberately omits a status this build does not know
+  // rather than printing it raw in the middle of an Arabic sentence, which is why the argument
+  // cannot be a template literal: a template would resolve for every value the API can send.
+  {
+    file: 'app/(app)/system-health/page.tsx',
+    expr: 'JOB_STATUS_KEY[data.last_job.status]!',
+    namespace: 'health',
+  },
+  // The POS keyboard map: one string chosen by the state the cashier is in (oversell, pay dialog
+  // open, drawer closed, empty cart, or the sale screen), so the call site carries no literal. It
+  // is drawn twice - the pinned legend at sm and up, the «المفاتيح» sheet at 390 - and both read
+  // this one variable, so the two widths cannot drift apart.
+  {
+    file: 'app/(app)/pos/page.tsx',
+    expr: 'shortcutsKey',
+    namespace: 'pos',
+  },
+  // The phone drawer and the strip name an open screen from the tab's own record: the title key is
+  // chosen when the tab is opened (useTabs.openTab({ titleKey })), so the call site carries no
+  // literal. The namespace is still checked in both dictionaries.
+  {
+    file: 'components/top-menus.tsx',
+    expr: 'tab.titleKey',
+    namespace: 'nav',
+  },
+  // The POS interaction row: the short claim is chosen by a helper in lib/ddi-claim.ts, so the key
+  // carries no literal at the call site. The namespace is still verified in both dictionaries.
+  //
+  // It used to read `namespace: 'pos'`, which is a statement about a hundred and something keys
+  // rather than about the six this helper can return: every pos.* key counted as reached, so the
+  // dead-key rule could not see one of them. ddi-claim.ts returns pos.ddi_short_* and nothing else,
+  // so the declaration says that.
+  {
+    file: 'app/(app)/pos/page.tsx',
+    expr: 'ddiStatusShortKey(ddiResult.status, ddiResult.review_verified)',
+    namespace: 'pos.ddi_short_',
+  },
+  // The stock row's reason sentence: which sentence a line gets is decided by the reason the
+  // endpoint sent (expired, recalled, quarantined, held), so the call site carries no literal.
+  // The `pos` namespace is still checked in both dictionaries, and the mapping itself is held
+  // by a test in stock-issues.test.ts.
+  {
+    file: 'app/(app)/pos/page.tsx',
+    expr: 'unusableKeys(stockIssue.entry.unusable.reason).sentence',
+    namespace: 'pos',
+  },
+  // The row's tag: the same mapping, the short form of the same reason.
+  {
+    file: 'app/(app)/pos/page.tsx',
+    expr: 'unusableKeys(stockIssue.entry.unusable.reason).chip',
+    namespace: 'pos',
+  },
+  // The same two, in the card layout the screen draws below sm. Declared separately
+  // because the declaration names the expression as written, and the card writes it
+  // against `issue` rather than `stockIssue`: one expression, two call sites, and a
+  // declaration that covered only the table is how the narrow layout went a night
+  // without the sentence at all.
+  {
+    file: 'app/(app)/pos/page.tsx',
+    expr: 'unusableKeys(issue.entry.unusable.reason).sentence',
+    namespace: 'pos',
+  },
+  {
+    file: 'app/(app)/pos/page.tsx',
+    expr: 'unusableKeys(issue.entry.unusable.reason).chip',
+    namespace: 'pos',
+  },
+  // Opening balances: the screen's copy for each state comes from
+  // lib/opening-balance.ts, so the keys a state chooses between are named there and
+  // the namespace here is still checked against both dictionaries.
+  {
+    file: 'app/(app)/inventory/opening/page.tsx',
+    expr: 'copy.headlineKey',
+    namespace: 'opening',
+  },
+  {
+    file: 'app/(app)/inventory/opening/page.tsx',
+    expr: 'copy.detailKey',
+    namespace: 'opening',
+  },
+  {
+    file: 'app/(app)/inventory/opening/page.tsx',
+    expr: 'copy.approverKey',
+    namespace: 'opening',
+  },
+  // identityBasisClaim returns one of pos.ddi_identity_reviewed / _machine /
+  // _missing. The namespace is verified in both dictionaries by the gate, so a
+  // claim can never point at a key that was renamed or never translated.
+  {
+    file: 'components/ddi-confirm-modal.tsx',
+    expr: 'identityClaim.key',
+    namespace: 'pos.ddi_identity_',
+  },
+  {
+    file: 'app/(app)/devices/page.tsx',
+    expr: 'stateKey(device.state)',
+    namespace: 'devices.state.',
+  },
+  {
+    file: 'app/(app)/notifications/page.tsx',
+    expr: 'row.body_key',
+    namespace: 'alerts.msg.',
+  },
+  {
+    file: 'components/topbar.tsx',
+    expr: 'row.body_key',
+    namespace: 'alerts.msg.',
+  },
+  {
+    file: 'components/topbar.tsx',
+    expr: 'row.title_key',
+    namespace: 'alerts.rule_',
+  },
+  // The dashboard draws his six blocks and their buttons from lib/home-tiles.ts,
+  // so its two label calls are `home.` keys reached through a data field.
+  {
+    file: 'app/(app)/page.tsx',
+    expr: 'tile.labelKey',
+    namespace: 'home.',
+  },
+  {
+    file: 'app/(app)/page.tsx',
+    expr: 'block.labelKey',
+    namespace: 'home.',
+  },
+  // A tab's label is the navigation label of the screen it holds, or '' when
+  // the route has none (the strip then shows the path, never a raw key).
+  // The top bar's menus draw their labels from the navigation definition, the
+  // same source the sidebar and the tab strip draw from (plan item 7).
+  {
+    file: 'components/command-palette.tsx',
+    expr: 'group.labelKey',
+    namespace: 'palette.kind.',
+  },
+  {
+    file: 'components/icon-rail.tsx',
+    expr: 'item.labelKey',
+    namespace: 'nav.',
+  },
+  {
+    file: 'components/top-menus.tsx',
+    expr: 'item.labelKey',
+    namespace: 'nav.',
+  },
+  {
+    file: 'components/top-menus.tsx',
+    expr: 'menu.labelKey',
+    namespace: 'nav.group.',
+  },
+  {
+    file: 'components/tab-bar.tsx',
+    expr: 'tab.titleKey',
+    namespace: 'nav.',
+  },
+  {
+    file: 'app/(app)/shortages/page.tsx',
+    expr: 's.reason_key',
+    namespace: 'shortages.substitute_reason_',
+  },
+  {
+    file: 'app/login/page.tsx',
+    expr: 'errors.username.message',
+    namespace: 'login.',
+  },
+  {
+    file: 'app/login/page.tsx',
+    expr: 'errors.password.message',
+    namespace: 'login.',
+  },
+  {
+    file: 'components/medication-editor.tsx',
+    expr: 'lvlErr',
+    namespace: 'catalog.err_',
+  },
+  // The first-run wizard turns an API error code into the sentence the
+  // pharmacist reads, exactly like formatApiErrorMessage does, so the code
+  // arrives as a variable and the namespace is the whole error registry.
+  { file: 'app/(app)/setup/page.tsx', expr: 'key', namespace: 'errors.' },
+  // The POS interaction panel and the medication editor render a claim about
+  // review from the server's review state (M0). Each function returns one key
+  // from a fixed set in the DDI namespaces, so the namespace is declared here
+  // and the keys themselves are still checked by the parity rule.
+  {
+    file: 'app/(app)/pos/page.tsx',
+    expr: 'ddiStatusClaim(ddiResult.status, ddiResult.review_verified).key',
+    namespace: 'pos.ddi_',
+  },
+  {
+    file: 'app/(app)/pos/page.tsx',
+    expr: 'ddiAlertsLabelKey(ddiResult.review_verified)',
+    namespace: 'pos.ddi_alerts',
+  },
+  {
+    file: 'app/(app)/pos/page.tsx',
+    expr: 'ddiReviewBasisKey(ddiResult.review_basis)',
+    namespace: 'pos.ddi_review_basis_',
+  },
+  {
+    file: 'components/medication-editor.tsx',
+    expr: 'claim.key',
+    namespace: 'catalog.ddi_ingredients_',
+  },
+  // The audit trail. Three of its labels are chosen at run time: the operation a
+  // stored code names, the family a code belongs to, and the name of a metadata
+  // key in the evidence block. Each set is a registry of dictionary keys in
+  // lib/audit-labels.ts, so the namespace is declared here and the parity rule
+  // still checks both dictionaries key by key.
+  { file: 'app/(app)/audit/page.tsx', expr: 'actionKey', namespace: 'audit.action.' },
+  { file: 'app/(app)/audit/page.tsx', expr: 'familyLabelKey(key)', namespace: 'audit.family.' },
+  {
+    file: 'app/(app)/audit/page.tsx',
+    expr: 'familyLabelKey(row.family)',
+    namespace: 'audit.family.',
+  },
+  { file: 'app/(app)/audit/page.tsx', expr: 'labelKey', namespace: 'audit.meta.' },
+  { file: 'app/(app)/audit/page.tsx', expr: 'key', namespace: 'audit.chain_problem_' },
+  // The audit screen names a row's family through a table keyed by the API's own family value, so the
+  // call site carries no literal. The table's values are `audit.family.*` keys and its fallback is
+  // `audit.family.other`, so the namespace is the one the table draws from - and the namespace is still
+  // checked in both dictionaries.
+  {
+    file: 'app/(app)/audit/page.tsx',
+    expr: 'familyLabelKey(family)',
+    namespace: 'audit',
+  },
+  // The shell's inert section: a section that has no screens yet takes its label from the nav entry it
+  // was given, and every nav label is a `nav.*` key from src/lib/nav-groups.ts. Passing the key as a
+  // prop is why the call site has no literal; the namespace check is what keeps a `settings.*` key from
+  // arriving here unnoticed.
+  {
+    file: 'components/top-menus.tsx',
+    expr: 'labelKey',
+    namespace: 'nav',
+  },
+  // The environment row: `production` / `staging` / `development` from the API, through a fixed table.
+  // An unknown value is printed as it arrives rather than omitted, so the argument cannot be a template.
+  {
+    file: 'app/(app)/system-health/page.tsx',
+    expr: 'ENVIRONMENT_KEY[data.app.environment]!',
+    namespace: 'health',
+  },
+];

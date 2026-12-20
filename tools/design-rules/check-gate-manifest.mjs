@@ -1,0 +1,320 @@
+#!/usr/bin/env node
+/**
+ * A check is not the script. It is the script, the list that runs it, and the question it answers.
+ *
+ * Any one of the three missing and the number is worthless. Four times on 2026-12-18 an instrument
+ * existed, was trusted, and measured nothing or something else:
+ *
+ *   - the money gate was written, put in `check:all`, and never added to the runner's GATES list, so
+ *     nineteen gates meant eighteen and no push had ever run it;
+ *   - the suite manifest was missing seven files, so "122 of 151" was 122 of what it knew about;
+ *   - the bidi sweep scored zero while two file names in the same frames were unreadable, because it
+ *     was answering a different question;
+ *   - the raw-value budget resolved files against the wrong key space, so every key missed.
+ *
+ * Every one of them reported a number. None of them reported a falsehood - they reported a truth
+ * about a smaller thing than the reader assumed. That is the failure mode this file guards.
+ *
+ * WHAT IT ASSERTS
+ *   1. Every entry in GATES names a script that exists in apps/web/package.json. A typo in the list
+ *      is a gate that never ran.
+ *   2. Every `check:*` script in package.json is either in GATES or declared below with a reason.
+ *      Not every check belongs in the runner - an update mode, a plant mode and the aggregator do not
+ *      - but the omission has to be a decision somebody wrote down, not an oversight.
+ *
+ * WHAT IT DOES NOT DO: run the gates. It cannot tell you a gate passed; it can only tell you the list
+ * and the scripts agree, which is the half nobody was checking.
+ */
+import { spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, '../..');
+const PKG = join(ROOT, 'apps/web/package.json');
+const GATE = join(ROOT, 'apps/web/scripts/gate.mjs');
+
+/**
+ * Checks that are deliberately outside the runner, and why. Each is a debt with a name, not a
+ * decision that the check does not matter.
+ */
+const NOT_IN_RUNNER = {
+  'check:all': 'the aggregator itself, which the runner replaces',
+  'check:icons:update': 'an update mode for check:icons, not a check',
+  'check:text:plant': 'a plant mode that proves check:text can fail, not a check',
+  'check:populations':
+    'node scripts/check-populations.mjs [--only a,b] [--timeout 300] - IT RUNS EVERY ROW THAT DECLARES A ' +
+    'POPULATION SENTENCE, so it cannot be a row in the runner: the runner would run it and it would run the ' +
+    'runner. It exists because a declaration and an emission are two different facts - check:x-scroll carried a ' +
+    'regex for a sentence it only printed with --state, and would have failed NO POPULATION SENTENCE the first ' +
+    'time anyone ran it, which nobody had. Invoked as `npm run check:manifest -- --populations` at push time; ' +
+    'its own --self-test proves the matcher both ways.',
+  'check:upgrade-path': 'needs a PostgreSQL cluster to build two databases, so it is a push-time gate like gate:api rather than a save-time one - and it is named here rather than silently absent',
+};
+
+const pkg = JSON.parse(readFileSync(PKG, 'utf8'));
+const scripts = pkg.scripts ?? {};
+const gateSource = readFileSync(GATE, 'utf8');
+/**
+ * THE RUNNER HAS TO PARSE. On 2026-12-20 a missing comma in the POPULATION map left gate.mjs unparseable for
+ * four commits, and this manifest reported "the list and the scripts agree" the whole time - because it reads
+ * the file as TEXT. A file that cannot be parsed cannot be run, and a gate that certifies a register without
+ * parsing the register's own script is certifying a document it never executed.
+ */
+const parsed = spawnSync(process.execPath, ['--check', GATE], { encoding: 'utf8' });
+// A PARSE THAT DID NOT HAPPEN IS NOT A PARSE THAT PASSED. If the spawn itself failed there is no status and
+// no stderr, and reading `status !== 0` from that reports a syntax error in a file nobody read.
+if (parsed.error) {
+  console.error(
+    `gate manifest: NOT RUN - cannot run node --check on ${GATE} (${String(parsed.error.message).split('\n')[0]})`,
+  );
+  process.exit(78);
+}
+const gateParses = parsed.status === 0;
+if (!gateParses) {
+  console.error(
+    `gate-manifest: apps/web/scripts/gate.mjs does not parse - the runner cannot run: ${(parsed.stderr || '').split('\n').find((line) => line.includes('Error')) ?? 'no error line'}`,
+  );
+}
+
+const block = gateSource.match(/const GATES = \[([\s\S]*?)\n\];/);
+if (!block) {
+  console.error('gate-manifest: cannot find the GATES list in apps/web/scripts/gate.mjs');
+  process.exit(2);
+}
+const gated = [...block[1].matchAll(/^\s*'([^']+)',/gm)].map((m) => m[1]);
+
+/**
+ * THE ARM THAT RUNS THEM. Everything else in this file is a statement about the lists; this one is a statement
+ * about the gates' own output. A row can be in GATES, have a script, have a plant, and still never print the
+ * population sentence its POPULATION regex demands - which is what check:x-scroll was doing when it was wired
+ * without --state. `--populations` delegates to scripts/check-populations.mjs, which runs each such row and
+ * requires the regex to match its output; the delegation keeps one implementation of the run and lets this file
+ * be the place the arm is named.
+ */
+if (process.argv.includes('--populations')) {
+  const at = process.argv.indexOf('--populations');
+  const forwarded = process.argv.slice(at + 1);
+  const result = spawnSync('node', [join(ROOT, 'apps/web/scripts/check-populations.mjs'), ...forwarded], {
+    cwd: join(ROOT, 'apps/web'),
+    encoding: 'utf8',
+    stdio: 'inherit',
+  });
+  process.exit(result.status === null ? 2 : result.status);
+}
+
+if (process.argv.includes('--self-test')) {
+  // Both directions, against the same parsed lists: drop a gate and a script, and the two assertions
+  // that matter must fire. A manifest check that cannot fail is the thing it exists to catch.
+  const gatedWithoutMoney = gated.filter((name) => name !== 'check:money');
+  const scriptsWithoutRegister = { ...scripts };
+  delete scriptsWithoutRegister['check:register'];
+  const caughtUndeclared =
+    Object.keys(scriptsWithoutRegister).filter(
+      (name) =>
+        name.startsWith('check:') && !gatedWithoutMoney.includes(name) && !NOT_IN_RUNNER[name],
+    ).length > 0;
+  const caughtPhantom = gated.concat('check:ghost').filter((name) => !scripts[name]).length > 0;
+  console.log(
+    `self-test: undeclared script ${caughtUndeclared ? 'CAUGHT' : 'NOT CAUGHT'}, phantom gate ${caughtPhantom ? 'CAUGHT' : 'NOT CAUGHT'}`,
+  );
+  console.log(
+    `self-test: ${caughtUndeclared && caughtPhantom ? 'both directions pass' : 'the manifest check cannot prove itself'}`,
+  );
+  process.exit(caughtUndeclared && caughtPhantom ? 0 : 1);
+}
+
+// THE POPULATION IS THE FILES, NOT THE SCRIPTS.
+//
+// The first version of this check compared package.json's check:* scripts against the runner's list, which
+// meant a check file with NO script was invisible to it - and nine of them were: check-contrast-rendered,
+// check-current-marker, check-drawer-theme, check-failure-states, check-pos-round1, check-sweep-verdict,
+// check-rehearsal-key, check-theme-tokens and check-tabs. Each existed, each was trusted, and eight of them
+// were invoked by nothing at all. A check that exists and never runs is more dangerous than one that does
+// not exist, because the programme counts it as coverage.
+//
+// So the population is every check-*.mjs in the three directories a check can live in, and each one is
+// either invoked by a gate, declared manual with its command and reason, or unaccounted - and unaccounted
+// fails the run.
+const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules'];
+const declaredManual = {
+  'apps/web/harness/check-real-route.mjs':
+    'node harness/check-real-route.mjs /pos --widths 390x844:phone,1440x1000:desktop [--themes light,dark] - NOT IN ' +
+    'THE RUNNER, and it cannot be: it serves the real route from `next start` on a clean build against a real ' +
+    'database, which is the point of it (a harness frame mounts the page with fixtures and a shimmed router, so it ' +
+    'can show a page the build does not serve). RENAMED from real-route.mjs on 2026-12-19 because it was a check ' +
+    'named outside the pattern the manifest walks: it existed, nothing invoked it, and the manifest could not see it ' +
+    '- a naming convention deciding what gets audited. render.mjs records the absence in its provenance as ' +
+    '"not called by any gate", which is a note, not an audit.',
+  'apps/web/scripts/check-populations.mjs':
+    'node scripts/check-populations.mjs [--only a,b] [--timeout 300] - IT RUNS EVERY ROW THAT DECLARES A ' +
+    'POPULATION SENTENCE, so it cannot be a row in the runner: the runner would run it and it would run the ' +
+    'runner. It exists because a declaration and an emission are two different facts - check:x-scroll carried a ' +
+    'regex for a sentence it only printed with --state and would have failed NO POPULATION SENTENCE the first ' +
+    'time anyone ran it, which nobody had. Invoked as `npm run check:manifest -- --populations` at push time.',
+  'apps/web/harness/check-frame-pairs.mjs':
+    'node harness/check-frame-pairs.mjs --shoot --dir /tmp/frame-pairs - NOT IN THE RUNNER: it shoots two frames ' +
+    'per pair through render.mjs (35 seconds for two pairs) and compares their bytes. It answers a question no ' +
+    'source reading can - did this change anything on screen - and it is the instrument that found the POS lane\'s ' +
+    'dropped calc() as a byte-identical frame. Declared rather than wired because a gate in check:all that renders ' +
+    'four times would add a minute to every run; the pack build is where it belongs, and the command is here for ' +
+    'whoever wires it there.',
+  // A check that cannot run in the runner goes here with the command a person types and the reason.
+  'apps/web/harness/check-line-elements.mjs':
+    'node harness/check-line-elements.mjs --token <access_token> --csrf <csrf_token> [--port 3100] - it reads the ' +
+    'RENDERED cart line from the LIVE app at 390 and 1440, because the frames the council reads come from the live ' +
+    'app and the same instrument has to verify the fix, so it needs postgres, the API and the web server up with a ' +
+    'seeded sale, and it takes an access token and a CSRF token on the command line. A gate that needs a credential ' +
+    'is not a gate; until the harness can mint its own session this is a manual check with a written command. It ' +
+    'may not be deleted: set D shipped a cart line with a stepper and a money line and no name, no remove control ' +
+    'and no flags, and no assertion noticed.',
+  // A CHECK FILE WITH NO NPM SCRIPT IS INVISIBLE TO EVERY OTHER LIST IN THIS FILE, which is the worst of the
+  // three states: an unaccounted gate at least prints a red, and this one printed nothing. Found by comparing
+  // check-*.mjs against package.json by hand on 2026-12-19, not by this manifest noticing it.
+  // NOT NAMED check-*, so this manifest could not see either of these even if it wanted to - the pattern is
+  // check-*.mjs. Both are checks that need something a runner does not have, and both get a written command
+  // here so the next person does not have to read the file to find out what it wants.
+  'apps/web/harness/shelf-csv-download.mjs':
+    'node harness/shelf-csv-download.mjs - it downloads the rejected-rows CSV through a real browser and ' +
+    'asserts the file that comes out, which is a different claim from the handler producing the right bytes. ' +
+    'It needs the live app on 127.0.0.1:3100 with the API behind it and a seeded import, so it cannot run in ' +
+    'the runner. A tool with no written command is invisible; a check with no written command is the state ' +
+    'check-settings-scope was in before 2026-12-19.',
+  'apps/web/scripts/frames-stamp.mjs':
+    'node scripts/frames-stamp.mjs <pack-dir> - it stamps a finished pack frames with their provenance and ' +
+    'refuses a set in which two frames that should differ are the same picture. It takes a pack directory, so ' +
+    'it needs an argument rather than a row. The CODE it calls is asserted in the suite by ' +
+    'check:frames-provenance against committed fixtures, so the rule does not depend on a pack existing.',
+  'apps/web/harness/check-settings-scope.mjs':
+    'node harness/check-settings-scope.mjs [--plant] [--width 1440] - for all six roles it asserts that ' +
+    '/settings shows the pharmacy section only to an owner and /my-settings shows the person section to ' +
+    'everyone, with the system section ABSENT rather than hidden or disabled, and its --plant puts a system ' +
+    'heading into a cashier page and requires the gate to catch it. It needs postgres, the API and the web ' +
+    'server on http://127.0.0.1:3100 with six seeded role accounts (admin, scope_manager, scope_pharmacist, ' +
+    'scope_cashier, scope_viewer, scope_data_entry), and it logs each one in, so it needs credentials the ' +
+    'runner cannot mint - the same reason check-line-elements is here. A gate that needs a live stack and a ' +
+    'credential is not a gate. NOT MEASURED on 2026-12-19: nothing listens on 3100, and in the clone this ' +
+    'was read in node_modules carries 18 entries with no .pnpm directory and no ws, so the script throws ' +
+    'MODULE_NOT_FOUND at its require("ws") before it reaches a single assertion. That is a fact about that ' +
+    'clone, not yet about the tree. It may not be deleted: /settings gated at settings.view and /my-settings ' +
+    'open to every role is a permission boundary, and a screenshot is not an assertion.',
+};
+
+const checkFiles = [];
+for (const dir of CHECK_DIRS) {
+  let entries = [];
+  try {
+    entries = readdirSync(join(ROOT, dir));
+  } catch {
+    continue;
+  }
+  for (const name of entries) {
+    if (/^check-.*\.mjs$/.test(name)) checkFiles.push(`${dir}/${name}`);
+  }
+}
+if (checkFiles.length === 0) {
+  console.log('FAIL: the manifest read no check script at all - a list of nothing agrees with a list of nothing');
+  process.exit(1);
+}
+// A plant for the guard itself: a file that is in neither list must be caught. --plant adds one.
+const PLANT = process.argv.includes('--plant');
+if (PLANT) checkFiles.push('apps/web/harness/check-planted-orphan.mjs');
+
+const scriptFor = (file) => {
+  const base = file.split('/').pop();
+  return Object.entries(scripts).find(([, command]) => String(command).includes(base))?.[0] ?? null;
+};
+const invoked = [];
+const manual = [];
+const unaccounted = [];
+for (const file of checkFiles) {
+  const script = scriptFor(file);
+  if (script && gated.includes(script)) invoked.push(file);
+  else if (declaredManual[file]) manual.push(file);
+  else unaccounted.push({ file, script });
+}
+console.log(
+  `gate-manifest population: ${checkFiles.length} check file(s), ${invoked.length} invoked by a gate, ${manual.length} declared manual, ${unaccounted.length} unaccounted`,
+);
+for (const file of manual) console.log(`  manual: ${file} - ${declaredManual[file]}`);
+if (PLANT) {
+  const caught = unaccounted.some((u) => u.file.endsWith('check-planted-orphan.mjs'));
+  console.log(`self-test: planted orphan ${caught ? 'CAUGHT' : 'NOT CAUGHT'}`);
+  process.exit(caught ? 0 : 1);
+}
+
+const missingScript = gated.filter((name) => !scripts[name]);
+const checkScripts = Object.keys(scripts).filter((name) => name.startsWith('check:'));
+const undeclared = checkScripts.filter((name) => !gated.includes(name) && !NOT_IN_RUNNER[name]);
+const staleDeclarations = Object.keys(NOT_IN_RUNNER).filter((name) => gated.includes(name));
+
+console.log(
+  `gate-manifest: ${gated.length} gates in the runner, ${checkScripts.length} check:* scripts, ${Object.keys(NOT_IN_RUNNER).length} declared outside the runner`,
+);
+for (const [name, why] of Object.entries(NOT_IN_RUNNER)) {
+  if (gated.includes(name)) continue;
+  console.log(`  outside the runner: ${name} - ${why}`);
+}
+
+// THE PLANT AUDIT. A gate that cannot fail is worse than no gate: it converts an absence of evidence into
+// a number that looks like evidence. Every gate declares the planted failure that should make it red, or
+// says UNPROVEN - and UNPROVEN is printed here, in the runner's own output, rather than left looking green.
+const AUDIT = join(ROOT, 'tools/design-rules/plant-audit.json');
+let audit = {};
+try {
+  audit = JSON.parse(readFileSync(AUDIT, 'utf8'));
+} catch {
+  console.log('gate-manifest: no plant-audit.json - every gate is unproven until one exists');
+}
+const unaudited = gated.filter((name) => !(name in audit));
+const unproven = gated.filter((name) => (audit[name]?.plant ?? 'UNPROVEN').startsWith('UNPROVEN'));
+if (Object.keys(audit).length > 0) {
+  console.log(
+    `\nplant audit: ${gated.length} gates, ${gated.length - unproven.length} with a plant or a proven failure mode, ${unproven.length} UNPROVEN`,
+  );
+  if (unproven.length > 0) console.log(`  UNPROVEN: ${unproven.join(', ')}`);
+}
+
+let failed = 0;
+if (unaudited.length > 0) {
+  failed = 1;
+  console.log(`\nA gate has no entry in plant-audit.json: ${unaudited.join(', ')}`);
+  console.log(
+    'Declare the planted failure that should make it red, or mark it UNPROVEN. A new gate that skips the audit is a gate nobody has tried to defeat.',
+  );
+}
+if (unaccounted.length > 0) {
+  failed = 1;
+  console.log(
+    `\nA check file is in neither the runner nor the declared manual list: ${unaccounted.map((u) => u.file).join(', ')}`,
+  );
+  console.log(
+    'A check that exists and is invoked by nothing reports nothing and counts as coverage. Wire it, or declare it manual with its command and the reason.',
+  );
+}
+if (missingScript.length > 0) {
+  failed = 1;
+  console.log(`\nA gate names a script that does not exist: ${missingScript.join(', ')}`);
+  console.log(
+    'A typo in the list is a gate that never ran, and the count of "gates" would still read as the larger number.',
+  );
+}
+if (undeclared.length > 0) {
+  failed = 1;
+  console.log(
+    `\nA check script is in neither the runner nor the declared list: ${undeclared.join(', ')}`,
+  );
+  console.log(
+    'Add it to GATES, or declare it above with the reason it is outside. An omission nobody wrote down is how the money gate went unrun.',
+  );
+}
+if (staleDeclarations.length > 0) {
+  failed = 1;
+  console.log(`\nDeclared outside the runner but present in it: ${staleDeclarations.join(', ')}`);
+  console.log('The declaration is stale, so the reason in the file is now wrong.');
+}
+
+if (!gateParses) failed = 1;
+if (failed === 0) console.log('\ngate-manifest: the list and the scripts agree');
+process.exit(failed);

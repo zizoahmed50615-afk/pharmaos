@@ -1,0 +1,76 @@
+# PharmaOS design contract
+
+The decisions below are settled. They hold for every PharmaOS screen, they are not open to reversal inside a round, and a screen that departs from one is a defect in that screen, not a proposal.
+
+Every line cites where it came from. Three kinds of provenance appear:
+
+- **Owner, quoted** — Mostafa's own words, with the date.
+- **Owner, dated** — a decision he made in a dated exchange, paraphrased.
+- **Settled ruling** — agreed and applied since the first UI rounds, but with no owner message located. These are the weakest lines: they are correct to build against, and any lane that finds one wrong should say so rather than quietly diverge.
+
+Three of the settled rulings have been sharpened by measurement rather than by preference since this file was written — the touch floor's width scope (6), the date order (9) and the chrome type (5a). That is the pattern to expect: **the settled rulings are the lines without an owner message, and they are also the lines that keep needing a measurement to become true.** A measurement that contradicts one of them changes the line; it does not get charged to the screens.
+
+New lines take a letter suffix (5a, 6a) so that every line number already cited in a review keeps its meaning.
+
+## Structure
+
+**1. The structure comes from Pharma Sync: top menus, tabs with a `+`, a right-hand icon column, and a section-dashboard home page.**
+*Owner, quoted (Dec 14, 22:01):* «اريد نفس واجهة تطبيق pharma sync بنسبة 90 ٪». At 22:05 he clarified that colours, icons and identity differ: same idea and organisation, PharmaOS's own visual identity and logo. `knowledge/decisions/pharmaos-ui-pharma-sync-structure.md`
+
+**2. Tabs behave like a browser.**
+The active tab merges into the page with no divider under it. `+` opens a new tab named **الرئيسية**, and the tab you are on becomes whatever screen you pick. Close `×` sits on the active tab always, on inactive tabs on hover, and on all tabs when they shrink to minimum width. Tabs shrink with the available width down to a readable minimum, then the strip scrolls with the active tab kept in view. Limit 15 tabs with a warning; `+` stays visible and is **disabled**, not hidden, at the limit.
+*Owner, dated (Dec 17, 00:08–01:12):* «في التابات المفروض تكون شبه المتصفح كفكرة», «المتصفح بيحل مشكلة التابات الكتيرة، اعملها زيه». `knowledge/decisions/pharmaos-ui-tab-bar-and-header.md`
+
+**3. Arabic first, RTL.** Arabic labels and a mirrored layout, not an English layout with translated words dropped in.
+*Owner, quoted (standing charter, first pasted Dec 16, 12:34, restated through Dec 17):* "full Arabic theming & RTL". `knowledge/preferences/instinct/ui-work-method.md`
+
+**4. Light and dark are both first-class.** Neither is an afterthought: every screen is built and reviewed in both.
+*Owner, dated (Dec 14):* dark mode accepted as part of the UI baseline; the charter's round 3 is "RTL/Arabic/both themes" (Dec 16, 22:07). `knowledge/decisions/pharmaos-ui-pharma-sync-structure.md`
+
+## Craft rules
+
+**5. At most three content weights.** One body weight, one emphasis, one display. A fourth weight is a defect, not a refinement.
+*Settled ruling.*
+
+**5a. Chrome type is 11px at the floor, and 11px is a size for identification, not for reading.**
+- **11px is the floor.** Nothing renders below it.
+- **Its use is chrome:** labels, badges and counts. A noun or a number, never a sentence, never body copy.
+- **Contrast floor 4.5:1** against the effective background, measured on rendered pixels rather than read from a token pair. The danger badge measures 4.83:1 at weight 700 and has no room to lose a step, so darkening `--danger-soft` re-runs the measurement.
+- **A count drawn at this size also exists in the accessible name.**
+- Measured on home at 390 on 20 December 2026: every 11px text node carrying a number passes 4.5:1 — the unread badge at 4.83:1 weight 700, the counter chips at 6.84, 7.60 and 7.60 weight 600.
+- It retires a raw value the day it lands: that lane's Enter keycap is `text-[10px]`, under the floor.
+
+*Settled ruling, measured 20 December 2026.* `--text-2xs` already existed at 11px with line-height 1.6 in `globals.css:339`. The scale was never missing a chrome step; what it lacked was a stated use, a floor and a contrast rule, which is why 32 uses read as fourteen lanes' exceptions rather than as one step. The measurement is what turned a gate failure into a rule.
+
+**6. Touch targets are 44px or more wherever a finger is the input.** That is the phone and the tablet at minimum: 320, 390 and 768 are all finger widths, and 768 is the counter tablet. Measured on the interactive element's own box with both edges inside the viewport, not on the row that contains it. A smaller floor is allowed only where the width is genuinely pointer-driven and the control is not on a counter, so a back-office screen at 1024 or 1440 qualifies only when the pack declares that context, and a counter screen never does.
+*Settled ruling.* The 44px floor is the settled part. The width scope was sharpened on Dec 20, 2026, after a home pack measured 243 controls at 36px at 768, 1024 and 1440: the old line scoped the floor to phone frames, so all 243 went uncharged on a screen a pharmacist uses with a finger on a counter tablet. There is no owner message behind the width scope. It is a ruling, and it is the part of this line that most needs his confirmation.
+
+**7. Colour never carries a state alone.** Every state that is coloured is also written, iconified or shaped. This covers expiry, stock, payment status and errors.
+*Settled ruling.*
+
+**8. Money always carries its unit, and thousands are grouped.** `12,500 ج.م`, never `12500`. The digit set follows the app's numeral setting; the grouping and the unit do not vary. Applies to totals, unit prices, balances, reports and exports.
+*Settled ruling.*
+
+**9. Dates are day first, and unambiguous without context.** «16 ديسمبر 2026، 5:05 ص» passes. «16/12/2026» passes in Egypt and would fail in the United States. «12/16/2026» fails everywhere that is not the United States. Never month-first, and never a bare numeric date where the reader's locale is not fixed: the month name is not a stylistic choice, it is the thing that makes the day-first order safe to read.
+*Settled ruling, sharpened 20 December 2026.* The original wording said dates are numeric, and taken literally it failed every screen in the programme — the notification centre's rows all read «16 ديسمبر 2026، 5:05 ص», day first, month named, unambiguous. The line described a narrower rule than the product follows, so the line changed, not the screens. There is still no owner message behind it: the rule is a settled ruling, and the reason it was sharpened is that the numeric wording would have failed the programme on a format no screen uses.
+
+## Product facts that constrain the screens
+
+**10. The product is offline-first.** It is a desktop app that keeps working with no connection: local data, local writes, sync when it returns. A screen that needs the network to render its facts is wrong.
+*Owner, dated (project definition):* "Offline-first desktop app", `entities/projects/pharmaos.md`.
+
+**11. It is a paid, closed product for pharmacies.** Not open source, not a hosted live demo, and there is no demo mode to design around.
+*Owner, dated (Dec 2, 2026, WhatsApp):* paid, for pharmacies; the alternatives he rejected were open source on GitHub and a live web version. `knowledge/decisions/pharmaos-paid-product.md`
+
+**12. A viewer who can see cost price or value-at-cost is a HIGH finding.**
+*Settled scoring ruling.* The exact condition — which viewer, on which screen — is not recorded where this contract was written, so it is stated here in the form it was given. It should be sharpened in this file before a lane relies on it.
+
+## How these are enforced
+
+**This file is the authority, and the scorer's rubric derives from it, not the other way round. A rubric that disagrees with the contract is a rubric bug.**
+
+Every round runs the Hill Climb (`design-hillclimb`), mandatory, not optional — «كل راوند بيشغّل الـ Hill Climb ده مش خيار ده إلزامي» (Dec 16, 22:25). A screen is accepted at 9 or more out of 10 from every independent judge, and it must carry the skill.
+
+A lane that believes a line above is wrong does not build around it. It says so, with the screen and the reason, and the line changes here with provenance or it does not change.
+
+*This file is authored by the scoring seat and landed by the queue. Adopted from the landed revision on 20 December 2026: the authority paragraph above, which the queue added at landing because the revision it received did not carry it. The author's master carries everything that is in the repo, including what the lander added — a landed edit that does not flow back is a fork with a delay on it.*

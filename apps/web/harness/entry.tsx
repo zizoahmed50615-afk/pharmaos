@@ -1,0 +1,3522 @@
+import { PERMISSIONS } from '@pharmaos/shared';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type * as React from 'react';
+import { createRoot } from 'react-dom/client';
+
+// The stylesheet is NOT imported here. render.mjs compiles the app's real
+// globals.css with the app's own postcss config and links it as app.css; an
+// import here made vite emit a PARTIAL compile from the wrong source root, which
+// the bundler injects at runtime - after app.css - so its base utilities
+// silently overrode the full sheet (the hero mark read display:none at 1440
+// because .hidden beat md:block).
+
+// WHAT THE PAGE SAID, KEPT IN THE PAGE'S OWN REALM. The console hook render.mjs injects never
+// installed: a probe written through it was never recorded, so a page that died with a logged reason
+// looked exactly like a page with no reason at all. This runs in the bundle, before React mounts, so
+// there is no question about which realm or which document it belongs to.
+(() => {
+  const w = window as unknown as { __consoleLog?: Array<{ level: string; at: number; text: string }> };
+  w.__consoleLog = [];
+  const fmt = (a: unknown) => {
+    if (typeof a === 'string') return a;
+    if (a instanceof Error) {
+      const frame = (a.stack || '').split('\n')[1] || '';
+      return `${a.name}: ${a.message}${frame ? ' @' + frame.trim().slice(0, 120) : ''}`;
+    }
+    try {
+      return JSON.stringify(a);
+    } catch {
+      return String(a);
+    }
+  };
+  for (const level of ['error', 'warn', 'log'] as const) {
+    const original = console[level].bind(console);
+    console[level] = (...args: unknown[]) => {
+      try {
+        w.__consoleLog?.push({ level, at: Date.now(), text: args.map(fmt).join(' ').slice(0, 400) });
+      } catch {
+        /* the log is evidence, never a reason to break the screen it is recording */
+      }
+      original(...args);
+    };
+  }
+})();
+
+import AppLayout, { LicenseRecoveryCard } from '@/app/(app)/layout';
+import Home from '@/app/(app)/page';
+import Inventory from '@/app/(app)/inventory/page';
+import Reports from '@/app/(app)/reports/page';
+import Catalog from '@/app/(app)/catalog/page';
+import Design, { WidthGrid } from '@/app/(app)/design/page';
+import { DesignStageView } from '@/app/(app)/design/stage-view';
+import { PrintableReceipt } from '@/app/(app)/pos/page';
+import Pos from '@/app/(app)/pos/page';
+import Returns from '@/app/(app)/returns/page';
+import OpeningBalancesPage from '@/app/(app)/inventory/opening/page';
+import { installReturnsFixtures } from './returns-fixtures';
+import Cashier from '@/app/(app)/cashier/page';
+import Prescriptions from '@/app/(app)/prescriptions/page';
+import { PrescriptionPrintSheet } from '@/components/prescription-print-sheet';
+import Compliance from '@/app/(app)/compliance/page';
+import FinancePage from '@/app/(app)/finance/page';
+import TillsPage from '@/app/(app)/tills/page';
+import ReceivablesPage from '@/app/(app)/receivables/page';
+import SetupPage from '@/app/(app)/setup/page';
+import { ExchangePanel } from '@/components/exchange-panel';
+import { TillZReport } from '@/components/till-z-report';
+import { AppSettingsCard } from '@/components/app-settings-card';
+import Settings from '@/app/(app)/settings/page';
+import RolesPage from '@/app/(app)/roles/page';
+// إدارة التطبيق: the section's own screens. None of them was in this map, which is why none of them
+// had a frame - a capture asked for one and silently got the home page.
+import UsersPage from '@/app/(app)/users/page';
+import DevicesPage from '@/app/(app)/devices/page';
+import SystemHealthPage from '@/app/(app)/system-health/page';
+import AlertsPage from '@/app/(app)/alerts/page';
+import AboutPage from '@/app/(app)/about/page';
+import NotificationsPage from '@/app/(app)/notifications/page';
+import CustomersPage from '@/app/(app)/customers/page';
+import PurchasesPage from '@/app/(app)/purchases/page';
+import ShortagesPage from '@/app/(app)/shortages/page';
+import AuditLogPage from '@/app/(app)/audit/page';
+import { usePathname } from 'next/navigation';
+
+import { useAuth } from '@/lib/auth-store';
+import { useTabs } from '@/lib/tabs-store';
+import { DEFAULT_CART_KEY, usePosCarts } from '@/lib/pos-cart-store';
+
+import { auditActors, auditIntegrity, auditLogPage } from './audit-data';
+import { fixtures } from './fixtures';
+import type { ShortageItem } from '@/lib/api';
+import { marketRows, pharmacyRows, substituteRows } from './shortages-fixtures';
+import {
+  customerAnalyticsReport,
+  emptyCustomerAnalyticsReport,
+  emptySalesReport,
+  expiryWasteReport,
+  movementReport,
+  profitLossReport,
+  refundOnlySalesReport,
+  salesReport,
+  stockLevelReport,
+  supplierPerformanceReport,
+  valuationReport,
+  zeroTaxSalesReport,
+  type Gran,
+} from './reports-data';
+
+import { renderedNode } from './rendered-node.mjs';
+
+import {
+  params,
+  markOpenMissing,
+  waitForRendered,
+  ROUTER_MODE,
+  BASELINE_FIXTURE,
+  OLD_ARITH,
+  SCROLL_TO,
+  SCROLL_SELECTOR,
+  SCROLL_TARGET,
+  theme,
+  scrollY,
+  ROLE_FOR_FIXTURES,
+} from './entry/params';
+
+// Every request answers from a fixture; an unknown path answers an empty
+// envelope so a page shows its empty state instead of hanging.
+// The role reaches the app through the fixture that answers /auth/me as well as
+// through the store seed below: a capture that seeded only the store would show
+// the fully-licensed screen while claiming to be a cashier.
+// THE TYPE IS THE CHECKLIST. A fixture written field-by-field from memory drifts from the type the
+// page compiles against, and the drift shows up as a screen that dies on a healthy answer.
+import type * as posApi from '@/lib/api';
+import {
+  DdiCheckResultFixture,
+  COMPLIANCE_VARIANT,
+  OVERSELL_ROWS,
+  oversellPayload,
+  SETTINGS_VARIANT,
+  settingsFixture,
+  ABOUT_VARIANT,
+  LICENCE_VARIANTS,
+  NULLABLE_SETTINGS_FIELDS,
+  RX_VARIANT,
+  RX_ROWS,
+  RX_DETAIL,
+  RX_CONTROLLED_ROWS,
+} from './entry/variants';
+
+// THE RETURNS SCREEN'S OWN ENDPOINTS. Installed before the shim so a state can select
+// its rows with ?returns=; without them every returns read answered `data: null` and the
+// screen's list, its looked-up invoice, its credit note and its detail modal had no frame.
+installReturnsFixtures(fixtures as Record<string, unknown>, params);
+window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  // The stub's own response helper: the same three lines the file writes at every call site, defined
+  // once here because a lane's branches reach it from two scopes. Behaviour is unchanged - it is
+  // `new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })`.
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  const path = url.split('?')[0] ?? url;
+  // EVERY PATH, IN ORDER, INCLUDING THE ONES A SPECIFIC FIXTURE ANSWERS. `__requests` below only
+  // records what reached the generic fallback, so a route with its own branch was invisible in it -
+  // which is how a page that died on one response looked like a page whose requests all answered.
+  (window as unknown as { __allPaths: string[] }).__allPaths ??= [];
+  (window as unknown as { __allPaths: string[] }).__allPaths.push(path);
+  // ?fail=/api/v1/... makes that one endpoint answer 500 with the API's error envelope, so a screen's
+  // failure state can be measured instead of asserted. The request is recorded with the status it really
+  // got, because a gate that reads the request list to decide whether it measured anything has to see the
+  // failures as well as the successes.
+  const FAIL_PATH = params.get('fail');
+  const HANG_PATH = params.get('hang');
+  // ONE SELECTOR FOR A STATE'S VARIANT, under either name: `?notifications=` is this
+  // screen's own axis, and `?query=` is the one a state declared in states.mjs can name
+  // (render.mjs maps a state's `query` to HARNESS_QUERY). Both reach the same table, so a
+  // state declared in states.mjs and a probe run by hand select the same fixture.
+  const VARIANT = params.get('notifications') ?? params.get('query') ?? '';
+  // TWO BRANCHES, AND A SHELF THAT DIFFERS BETWEEN THEM. The POS live-search list carries the
+  // branch's shelf slot and on-hand figure, so a list fetched for one branch and left on screen
+  // after a switch is a screen showing another branch's stock. That could not be shot: the shared
+  // branch fixture has one branch, so there was nothing to switch to and the defect had no frame.
+  // `branch-keep` types the term and stops (the "before"); `branch-switch` types it and then
+  // changes the branch (the "after"). The search fixture answers b2 with different numbers, so the
+  // pair proves a re-fetch rather than a re-render.
+  const BRANCH_AXIS = VARIANT === 'branch-keep' || VARIANT === 'branch-switch';
+  if (BRANCH_AXIS) {
+    const jsonBody = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    // THE POS BRANCH PICKER READS `/api/v1/inventory/branches`, not `/api/v1/branches` - the
+    // first attempt overrode the wrong path and the select still had one option, which is exactly
+    // how a fixture can look wired and prove nothing. Both paths answer here.
+    if (path === '/api/v1/branches' || path === '/api/v1/inventory/branches') {
+      return jsonBody({
+        success: true,
+        data: [
+          { id: 'b1', name: 'صيدلية النور', country_code: 'EG', currency_code: 'EGP', is_active: true },
+          { id: 'b2', name: 'فرع وسط البلد', country_code: 'EG', currency_code: 'EGP', is_active: true },
+        ],
+      });
+    }
+    if (path === '/api/v1/pos/search') {
+      const askedBranch = new URL(url, 'http://harness.local/').searchParams.get('branch_id');
+      const base = (fixtures['/api/v1/pos/search'] as { data: Record<string, unknown>[] }).data;
+      const rows =
+        askedBranch === 'b2'
+          ? base.map((row) => ({ ...row, available_quantity: '3', cached_quantity: '3', shelf_location: 'C9' }))
+          : base;
+      return jsonBody({ success: true, data: rows });
+    }
+  }
+  // ?plant=empty is the gate's own plant: the failed endpoint answers 200 with an empty list, which is exactly
+  // the defect the gate exists for - a failed request rendering as "there is nothing". With it set the gate
+  // must report a finding; that is how the gate's measurement is proved, rather than only its verdict logic.
+  // EXACT, NOT PREFIX. `startsWith` failed /api/v1/inventory AND /api/v1/inventory/branches together,
+  // so a state that meant to fail the list also emptied the branch picker - and on 2026-12-19 that
+  // produced a measurement table that said the write controls survive a failed list when what had
+  // actually failed was the branch list. The inventory lane's proxy matches exactly; this now does too.
+  // ?hang=<path> answers that endpoint with a promise that never settles - the one failure mode no gate
+  // covered, and the one a pharmacist meets on a bad link: not an error, a silence. The request is recorded
+  // BEFORE it hangs, so a row can still prove the page asked for it. The only way out is the caller's abort,
+  // which is exactly what the shell's boot deadline has to survive.
+  if (HANG_PATH && path === HANG_PATH) {
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({
+      path,
+      status: 0,
+      hung: true,
+    });
+    return new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener(
+        'abort',
+        () => reject(new DOMException('aborted', 'AbortError')),
+        {
+          once: true,
+        },
+      );
+    });
+  }
+  // ONE SEEDED SESSION, AND EVERY SESSION-SHAPED FIGURE DERIVED FROM IT. The branch's day fixture
+  // carried `sessions: []` beside `cash_in_session.count: 4`, so «ورديات اليوم» said the day held no
+  // sessions while the Z card above it counted one - and the till's fixture beside it carried
+  // `'2,845.50'`, a grouped string in a money field, which is the one thing the API never sends. A
+  // payload whose halves are written independently drifts apart the first time anyone edits one of
+  // them. The rows are written once here and the totals are sums of them, so `sessions`,
+  // `session_count` and every money total cannot disagree.
+  const DAY_SESSION_ROWS = [
+    {
+      session_id: 's1',
+      cashier_id: 'u1',
+      status: 'closed',
+      opened_at: '2026-12-16T08:00:00+02:00',
+      closed_at: '2026-12-16T16:05:00+02:00',
+      cash_total: '2845.50',
+      card_total: '1290.00',
+      expected_cash: '4145.50',
+      counted_cash: '3600.00',
+      discrepancy: '-10.50',
+    },
+  ];
+  const sumMoney = (key: 'cash_total' | 'card_total'): string =>
+    DAY_SESSION_ROWS.reduce((total, row) => total + Number(row[key]), 0).toFixed(2);
+
+  // A CLOSED DRAWER THAT KEEPS TAKING MONEY, AND ONE THAT DOES NOT. The session report's fixture
+  // carries no post_close, so the Z screen's post-close line renders nothing - correct, and
+  // unphotographable. `plant=postclose` seeds two movements read at 23:04 and `plant=postclose-zero`
+  // seeds the same response with count 0, so the two sentences that replaced silence can be seen
+  // rather than only tested. A fixture switch, not a new selector: it changes one response body.
+  // The branch's day has no closed session, so the Z sheet never asks for one and the post-close
+  // line has nothing to read. The plant seeds a closed session into the day as well as the report.
+  if (
+    path === '/api/v1/cashier/z-report' &&
+    !new URLSearchParams(url.split('?')[1] ?? '').get('till_id') &&
+    params.get('plant')?.startsWith('postclose')
+  ) {
+    const zero = { count: 0, total: '0.00' };
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({
+      path,
+      status: 200,
+      planted: true,
+    });
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          date: '2026-12-16',
+          sessions: [
+            {
+              session_id: 's1',
+              cashier_id: 'u1',
+              status: 'closed',
+              opened_at: '2026-12-16T08:00:00+02:00',
+              closed_at: '2026-12-16T16:05:00+02:00',
+              cash_total: '1240.00',
+              card_total: '3860.00',
+              expected_cash: '1610.00',
+              counted_cash: '1600.00',
+              discrepancy: '-10.00',
+            },
+          ],
+          cash_in_session: { count: 4, total: '3120.00' },
+          card_in_session: { count: 2, total: '1290.00' },
+          cash_outside_sessions: zero,
+          card_outside_sessions: zero,
+          invoice_count: 6,
+          total_sales: '4410.00',
+          refunds_cash: { count: 1, total: '84.50' },
+          refunds_card: zero,
+          refunds_store_credit: zero,
+          refunds_debt_relief: zero,
+          credit_sales: zero,
+          store_credit_sales: zero,
+          // The bucket the client's type was missing: a trade-in is tendered value and the server
+          // counts it as sales. Zero on the resting day, so the chain and the payload agree; a
+          // planted trade-in day is the fixture that would make this bucket load-bearing.
+          exchange_sales: zero,
+          collections_cash: zero,
+          collections_card: zero,
+          total_refunds: '84.50',
+          net_total_sales: '4325.50',
+          expenses_cash: { count: 1, total: '150.00' },
+          expenses_card: zero,
+          expenses_bank_transfer: zero,
+          total_expenses: '150.00',
+          drawer_cash_in: { count: 1, total: '1100.00' },
+          drawer_cash_out: { count: 0, total: '0.00' },
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (
+    path === '/api/v1/cashier/sessions/s1/report' &&
+    params.get('plant')?.startsWith('postclose')
+  ) {
+    const zero = params.get('plant') === 'postclose-zero';
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({
+      path,
+      status: 200,
+      planted: true,
+    });
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          session: { id: 's1', status: 'closed' },
+          summary: {},
+          audit_seal: {
+            chain_seq: 41,
+            row_hash: '9f2c4a71b3d8e6f0a1c5b7d9e2f4a6c8',
+            sealed_at: '2026-12-16T16:05:00+02:00',
+          },
+          post_close: {
+            count: zero ? 0 : 2,
+            cash_total: zero ? '0.00' : '150.00',
+            as_of: '2026-12-16T23:04:00+02:00',
+            closed_at: '2026-12-16T16:05:00+02:00',
+            applies: true,
+          },
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (FAIL_PATH && path === FAIL_PATH && params.get('plant') === 'empty') {
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({
+      path,
+      status: 200,
+      planted: true,
+    });
+    return new Response(JSON.stringify({ success: true, data: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  if (FAIL_PATH && path === FAIL_PATH) {
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({
+      path,
+      status: 500,
+      failed: true,
+    });
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: { code: 'E-HARNESS-500', message: 'fixture failure' },
+      }),
+      { status: 500, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  // THE ROLES SCREEN'S TWO STATES A STATIC FIXTURE CANNOT EXPRESS. A role nobody holds is the only
+  // one whose delete control exists, and a create the server refuses is the only way to reach the
+  // form's error branch. Both were unreachable by any capture, so the screen's confirmation dialog
+  // and its failure text had never been photographed - and a screen nobody has looked at is the
+  // screen that carried 32 controls under the target-size floor until tonight.
+  if (
+    path === '/api/v1/roles' &&
+    params.get('query') === 'deletable' &&
+    (!init?.method || init.method === 'GET')
+  ) {
+    const base = fixtures['/api/v1/roles'] as { success: boolean; data: Record<string, unknown>[] };
+    const data = base.data.map((role) =>
+      role.code === 'stock_clerk' ? { ...role, user_count: 0, holders: [] } : role,
+    );
+    return new Response(JSON.stringify({ success: true, data }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  // THE REAL PERMISSION LIST, NOT THE FIXTURE'S EIGHT. The default fixture carries eight codes because
+  // that is what the screen's states needed; the product ships 54, and a frame of eight rows is a frame of
+  // a sample reported as the population - the exact defect the design-guards gate found in its own page
+  // list tonight. `?query=all-permissions` answers with every code the shared matrix declares.
+  if (path === '/api/v1/permissions' && params.get('query') === 'all-permissions') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: Object.keys(PERMISSIONS)
+          .sort()
+          .map((code) => ({ code })),
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (path === '/api/v1/roles' && init?.method === 'POST' && params.get('query') === 'create-fails') {
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: { code: 'E-ROLE-409', message: 'الرمز مستخدم بالفعل' },
+      }),
+      { status: 409, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (path === '/api/v1/inventory/branches' && VARIANT === 'branches-many') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: [
+          { id: 'b1', name: 'صيدلية النور', currency_code: 'EGP' },
+          { id: 'b2', name: 'فرع وسط البلد', currency_code: 'EGP' },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  // A WRITE THAT IS STILL OUT, AND THE SECOND PRESS THAT MUST NOT BECOME A SECOND WRITE.
+  // `?query=pending-write` holds the mark-read answer back for six seconds and records when the
+  // request arrived, how many arrived, and when one was answered - so a frame taken with a start and
+  // no end is a frame of a control pressed and not yet answered. The state presses twice, which is
+  // the question a disabled button exists to answer: one press is one write.
+  if (
+    VARIANT === 'pending-write' &&
+    (init?.method ?? 'GET').toUpperCase() === 'POST' &&
+    (path === '/api/v1/notifications/read-all' || /^\/api\/v1\/notifications\/[^/]+\/read$/.test(path))
+  ) {
+    const b = document.body;
+    b.setAttribute('data-notif-write-start', String(Date.now()));
+    b.setAttribute('data-notif-write-posts', String(Number(b.getAttribute('data-notif-write-posts') || '0') + 1));
+    await new Promise((resolve) => setTimeout(resolve, 6000));
+    b.setAttribute('data-notif-write-end', String(Date.now()));
+    return new Response(
+      JSON.stringify({ success: true, data: { marked: 1, id: 'n1', already_read: false } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (path === '/api/v1/notifications/unread-count' && VARIANT === 'empty') {
+    return new Response(JSON.stringify({ success: true, data: { unread: 0 } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  if (path === '/api/v1/notifications' && VARIANT === 'empty') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          branch_id: 'b1',
+          notifications: [],
+          pagination: { skip: 0, limit: 20, total: 0 },
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  // THE BELL AND THE HEADER COUNT TWO POPULATIONS, and the fixture has to be able to
+  // say so. The rail asks for the roll-up (no branch_id); the centre asks for the
+  // branch it is showing. One number for both photographs the one-branch case where
+  // they cannot disagree - which is the ordinary case, and also the case that hid the
+  // defect. With ?query=branches-many (two branches) the branch answers 3 and the
+  // roll-up 5, so the screen's account of the difference is a frame, not a claim.
+  if (path === '/api/v1/notifications/unread-count' && VARIANT !== 'empty') {
+    const asked = new URL(url, 'http://harness.local/').searchParams.get('branch_id');
+    const twoBranches = VARIANT === 'branches-many';
+    const unread = twoBranches ? (asked ? 3 : 5) : 3;
+    return new Response(
+      JSON.stringify({ success: true, data: { branch_id: asked, unread } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  // ?notifications=truncated answers the same rows with a total of 240: the API caps a
+  // page at 100, so a centre with more history than a page is the ordinary state of a
+  // pharmacy open a month, and the screen has to say what it is not showing rather than
+  // present the newest page as the whole list.
+  if (path === '/api/v1/notifications' && VARIANT === 'truncated') {
+    // THE ROWS ECHO THE SKIP THEY WERE ASKED FOR. Without that, a pager that never sends
+    // skip and a pager that sends it look the same in a frame: the fixture would answer the
+    // same four rows either way. With it, the row ids say which page the request was for,
+    // so an assertion can prove the page turn reached the server rather than the cache.
+    const full = fixtures['/api/v1/notifications'] as { data: Record<string, unknown> };
+    const asked = new URL(url, 'http://harness.local/').searchParams;
+    const skip = Number(asked.get('skip') ?? '0');
+    const rows = (full.data.notifications as Record<string, unknown>[]).map((row) => ({
+      ...row,
+      id: `skip${skip}-${String(row.id)}`,
+    }));
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: { ...full.data, notifications: rows, pagination: { skip, limit: 20, total: 240 } },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  // The POS draft, for the two states the cart-persistence work is proved in: a
+  // restore whose price moved while the cart sat, and a restore whose line the
+  // shelf cannot cover any more. The page runs its REAL restore path against this
+  // answer (fetch -> re-price -> banner), so the frame shows the product deciding,
+  // not a component handed a finished sentence.
+  // THE DRUG-INTERACTION CHECK, ANSWERED WITH ONE ALERT. The POS page calls this when the cart changes and
+  // opens its confirm dialog itself when alerts come back (`result.alerts.length > 0`), so the dialog in the
+  // frame is the product deciding rather than a component handed an open flag. This route did not exist
+  // before 2026-12-19: the most consequential dialog in the product - a pharmacist overriding an interaction
+  // warning - had no harness state at all and had never been captured by anything.
+  if (path === '/api/v1/pos/ddi-check') {
+    // `?ddi=alert` is the state's own selector, like `query`, `range` and `role`: a state that needs the
+    // check to come back with an interaction says so here rather than being handed an open dialog.
+    const withAlert = params.get('ddi') === 'alert';
+    // THE WHOLE ANSWER SHAPE, because a partial one reads as a FAILED check: `check_completed` is what the
+    // page tests first, and a fixture without it made the screen say «لم يكتمل فحص التداخلات» while the route
+    // answered 200 with one alert. That is the fixture being wrong in a way that produced a plausible screen.
+    const alerts = withAlert
+      ? [
+          {
+            interaction_id: 'ix-1',
+            severity: 'major',
+            medication_a: 'باراسيتامول 500 مجم 20 قرص',
+            medication_b: 'وارفارين 5 مجم 30 قرص',
+            ingredient_a: 'paracetamol',
+            ingredient_b: 'warfarin',
+            management: 'راقب زمن البروثرومبين، أو اختر مسكّناً آخر.',
+            // THE TYPE IS THE CHECKLIST: these two were missing and the fixture still type-checked
+            // only because nothing had asserted the alert's shape.
+            clinical_effect: 'زيادة خطر النزيف عند الاستخدام المتزامن.',
+            mechanism: 'كلاهما يؤثر على تخثر الدم عبر مسار مختلف.',
+            evidence_type: 'label',
+            source_section: '4.5',
+            source_document_id: 'BNF-2026',
+          },
+        ]
+      : [];
+    // THE WHOLE `DdiCheckResult`, FIELD FOR FIELD. A partial answer is not a smaller answer: the page
+    // reads `test_warnings`, `source_warnings` and `review_required` as arrays on every render of the
+    // verdict row, so a fixture without them threw `Cannot read properties of undefined (reading
+    // 'length')` inside PosPage the moment the payment dialog opened, and the whole screen was
+    // replaced by the page-boundary card. That is the second time a missing field in this one fixture
+    // presented as a product failure; the type is the checklist now, not the fields I happened to
+    // remember.
+    const body: DdiCheckResultFixture = {
+      check_completed: true,
+      status: withAlert ? 'interaction_warning' : 'completed_no_approved_interactions',
+      has_interactions: withAlert,
+      has_warnings: withAlert,
+      all_ingredients_identified: true,
+      medication_ids: ['m1'],
+      mapped_medication_ids: ['m1'],
+      ingredient_ids: ['paracetamol', 'warfarin'],
+      unidentified: [],
+      identified_no_pairs_in_dataset: !withAlert,
+      alerts,
+      test_warnings: [],
+      source_warnings: [],
+      review_required: [],
+      dataset_id: 'harness-dataset',
+      dataset_version: 'harness-2026.12',
+      review_basis: 'human_attested',
+      review_verified: true,
+      dataset_scope: 'basket_only',
+      check_hash: 'harness-check',
+    };
+    // A MARK ON THE PAGE, because a route that answers and a route that is never reached look identical from
+    // outside: the screen said "the check did not complete" while nothing recorded whether this fixture ran.
+    document.body.setAttribute('data-ddi-check', withAlert ? 'alert' : 'empty');
+    // A CHECK THAT IS STILL OUT, WHICH IS A STATE A FRAME CANNOT OTHERWISE PROVE. `?ddiDelay=ms` holds the
+    // answer back and records when it was asked for and when it came back, so a state can assert that the
+    // frame was taken WHILE the check was outstanding - `data-ddi-end` unset at capture is that proof.
+    // Without it a `checking` frame is indistinguishable from a `checked` one that already returned.
+    const delayMs = Number(params.get('ddiDelay') || 0);
+    if (delayMs > 0) {
+      document.body.setAttribute('data-ddi-start', String(Date.now()));
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      document.body.setAttribute('data-ddi-end', String(Date.now()));
+    }
+    // THE ENVELOPE IS PART OF THE ANSWER. `apiFetch` reads `{ success, data }` and throws E-SYS-001 on
+    // anything else, so this route answering its bare result read as a check that FAILED: the screen
+    // opened the manager-override dialog on a healthy `completed_no_approved_interactions` answer, and
+    // every POS dialog behind Pay (discount approval, returns confirm, payment) closed with it. The
+    // route answered 200 and `data-ddi-check` proved it ran - the shape was the defect, not the check.
+    return new Response(JSON.stringify({ success: true, data: body }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  if (path === '/api/v1/pos/draft') {
+    const mode = params.get('cart');
+    if (mode === 'draft-price' || mode === 'draft-stock') {
+      const nowMs = Date.now();
+      const savedAt = new Date(nowMs - 40 * 60 * 1000).toISOString();
+      const draftLine = (id: string, name: string, price: string, qty: string) => ({
+        medicationId: id,
+        packagingId: 'p1',
+        quantity: qty,
+        name,
+        shelfLocation: 'A-3',
+        levels: [
+          {
+            id: 'p1',
+            level: 1,
+            name_ar: 'علبة',
+            selling_price: price,
+            is_default_sale: true,
+            smallest_unit_factor: '1',
+          },
+        ],
+        unitName: 'علبة',
+        unitPrice: price,
+        requiresPrescription: false,
+        controlled: false,
+        prescriptionItemId: null,
+        prescriptionRemainingHint: null,
+      });
+      const lines = [
+        draftLine('m1', 'باراسيتامول 500 مجم 20 قرص', '12.00', '1'),
+        draftLine('m2', 'أموكسيسيلين 500 مجم', '35.00', '2'),
+      ];
+      const priceDiff = [
+        {
+          index: 0,
+          medication_id: 'm1',
+          packaging_id: 'p1',
+          name: 'باراسيتامول 500 مجم 20 قرص',
+          old_price: '12.00',
+          new_price: '14.50',
+          price_changed: true,
+          available_units: '12',
+          requested_qty: '1',
+          out_of_stock: false,
+          unavailable: false,
+          reason: null,
+        },
+        {
+          index: 1,
+          medication_id: 'm2',
+          packaging_id: 'p1',
+          name: 'أموكسيسيلين 500 مجم',
+          old_price: '35.00',
+          new_price: '35.00',
+          price_changed: false,
+          available_units: '0',
+          requested_qty: '2',
+          out_of_stock: mode === 'draft-stock',
+          unavailable: false,
+          reason: mode === 'draft-stock' ? 'insufficient_stock' : null,
+        },
+      ];
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            draft: {
+              id: 'draft-1',
+              branch_id: 'b1',
+              till_id: 't1',
+              cashier_id: 'u1',
+              cashier_name: 'مصطفى',
+              cart: { lines },
+              line_count: lines.length,
+              currency_code: 'EGP',
+              last_modified_at: savedAt,
+              expires_at: new Date(nowMs + 11 * 60 * 60 * 1000).toISOString(),
+            },
+            lines,
+            diff: priceDiff,
+            expired: false,
+            till_id: 't1',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (mode === 'draft-expired') {
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: { draft: null, lines: [], diff: [], expired: true, till_id: 't1' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+  }
+
+  // THE VARIANCE SCREEN'S THREE UNSEEN STATES (rounds 5-8 of the review): the list
+  // loading, the list failing, and the pagination boundary. They are answered here rather
+  // than in the fixture table because each one depends on the REQUEST - a delay, a status,
+  // or the skip/limit the pager asked for - and a fixed table can only ever show one page.
+  // A settings read that has not come back: the page's own loading state, which no other
+  // variant can show because every fixture answers at once.
+  // THE COMPLIANCE BANNER'S THREE UNREADABLE CASES, which the component used to answer with one
+  // `return null` and which therefore could not be photographed: a state that renders nothing
+  // photographs as a broken capture, not as a defect. Each mode answers its own way and everything
+  // else falls through to the fixture table below.
+  // THE HEALTH PAGE'S TWO FAILURE OUTPUTS, which the page does have and which no state had ever
+  // photographed: a spinner while the read is out, and the error line with its refresh button.
+  if (path === '/api/v1/system/operational-health') {
+    const mode = params.get('query');
+    if (mode === 'health-loading') {
+      await new Promise((r) => setTimeout(r, 120_000));
+    }
+    if (mode === 'health-error') {
+      return new Response(
+        JSON.stringify({ success: false, error: { code: 'E-SYS-001', message: 'boom' } }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+  }
+  if (path === '/api/v1/compliance/services') {
+    const mode = params.get('query');
+    if (mode === 'compliance-services-loading') {
+      await new Promise((r) => setTimeout(r, 120_000));
+    }
+    if (mode === 'compliance-services-error') {
+      return new Response(
+        JSON.stringify({ success: false, error: { code: 'E-SYS-001', message: 'boom' } }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (mode === 'compliance-services-absent') {
+      return new Response(JSON.stringify({ success: true, data: null }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+  }
+  // THE HEALTH PAGE'S ATTENTION LIST, WHICH NO STATE HAD EVER SHOT WITH A VERDICT IN IT. That list is
+  // the only place a verdict's code, its context and its sentence render, so the one screen that says
+  // why the device is not well had never been photographed saying it. This variant answers four
+  // verdicts - two carrying numbers in `context`, one carrying a code in `detail`, one carrying
+  // neither - and leaves every other section as the fixture has it.
+  if (path === '/api/v1/system/operational-health' && params.get('query') === 'health-verdicts') {
+    const health = fixtures['/api/v1/system/operational-health'] as {
+      success: boolean;
+      data: Record<string, unknown>;
+    };
+    fixtures['/api/v1/system/operational-health'] = {
+      success: true,
+      data: {
+        ...health.data,
+        overall: 'critical',
+        verdicts: [
+          {
+            code: 'ereceipt_stalled',
+            severity: 'critical',
+            detail: null,
+            context: { pending: 5, oldest_minutes: 120 },
+          },
+          {
+            code: 'external_operations_failed',
+            severity: 'warning',
+            detail: null,
+            context: { failed: 3 },
+          },
+          { code: 'printer_unreachable', severity: 'warning', detail: 'printer_connect_failed' },
+          { code: 'backup_never_run', severity: 'critical', detail: null },
+        ],
+      },
+    };
+  }
+  // THE CODES THE HEALTH PAGE USED TO PRINT RAW, and the English sentence it printed on an Arabic
+  // screen. This answers production's own shapes: a `database_ahead_of_code` reason, a dotted audit
+  // action, three failed external operations with none pending, and the two service details exactly as
+  // `operational_health.py` builds them - English prose - so the frame shows what a pharmacist would
+  // have met rather than the Arabic the fixture had been substituting.
+  if (path === '/api/v1/system/operational-health' && params.get('query') === 'health-codes') {
+    const health = fixtures['/api/v1/system/operational-health'] as {
+      success: boolean;
+      data: Record<string, unknown>;
+    };
+    const data = health.data;
+    const external = data.external_operations as Record<string, unknown>;
+    const ereceipt = external.ereceipt as Record<string, unknown>;
+    fixtures['/api/v1/system/operational-health'] = {
+      success: true,
+      data: {
+        ...data,
+        database: { ...(data.database as Record<string, unknown>), status: 'unavailable', reason: 'database_ahead_of_code' },
+        services: {
+          eta: { mode: 'simulator', state: 'ready', fail_closed_active: false, detail: 'Real ETA credentials are configured.' },
+          eda: { mode: 'simulator', state: 'ready', fail_closed_active: false, detail: 'The EDA reporting channel is configured.' },
+        },
+        external_operations: {
+          ...external,
+          total_pending: 0,
+          total_failed: 3,
+          ereceipt: { ...ereceipt, pending: 0, failed: 3 },
+        },
+        recent_errors: [
+          {
+            at: '2026-12-19T18:02:00Z',
+            action: 'ereceipt.failed',
+            entity_type: 'invoice',
+            message: 'تعذّر إرسال الإيصال إلى مصلحة الضرائب',
+          },
+        ],
+      },
+    };
+  }
+  if (path === '/api/v1/branches/b1/settings' && params.get('query') === 'settings-loading') {
+    await new Promise((r) => setTimeout(r, 120_000));
+  }
+  if (path === '/api/v1/reports/inventory/oversell/lines') {
+    const mode = params.get('query');
+    if (mode === 'oversell-loading') {
+      await new Promise((r) => setTimeout(r, 120_000));
+    }
+    if (mode === 'oversell-error') {
+      return new Response(
+        JSON.stringify({ success: false, error: { code: 'E-SYS-001', message: 'boom' } }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if ((mode as string) !== 'oversell-many' && (mode as string) !== 'oversell-nomoney-many' && (mode as string) !== 'oversell-all' && (mode as string) !== 'oversell-rounding' && mode !== 'oversell-loading' && mode !== 'oversell-error') {
+      return new Response(JSON.stringify(oversellPayload(mode !== 'oversell-nomoney')), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if ((mode as string) === 'oversell-many' || (mode as string) === 'oversell-nomoney-many' || (mode as string) === 'oversell-all') {
+      // 26 rows so the pager is reviewed at its own boundary: page one holds 25 and the
+      // second page holds the rest. A fixture that answered the whole set to one page would
+      // photograph a screen that cannot exist.
+      const asked = new URLSearchParams(url.split('?')[1] ?? '');
+      const skip = Number(asked.get('skip') ?? 0);
+      // THE WHOLE SET ON ONE PAGE, so the summary-equals-its-cells half of the assertion can run at all:
+      // every other money state pages 26 rows 25 at a time, so `coversAll` has always been false and the
+      // total half has never executed.
+      const limit = (mode as string) === 'oversell-all' ? 26 : Number(asked.get('limit') ?? 25);
+      // THE MONEY IS RECOMPUTED WITH THE QUANTITIES, because a row whose shortfall changes and whose
+      // value does not is a row the API cannot produce and a column that lies. The first version of this
+      // fixture cycled three template rows and overwrote the counts only, so nine rows printed 708.00
+      // against remainders of 6, 2, 5, 1, 4, 0 and 3, and a seat read the column as broken - it was, in
+      // the evidence. `outstanding_value = outstanding x unit_cost` is the product's own rule (the item
+      // builder in inventory_service.py), so the fixture computes it the same way.
+      // THE FIXTURE MULTIPLIES THE WAY THE PRODUCT DOES, OR IT PROVES NOTHING ABOUT THE PRODUCT.
+      // `(outstanding * unit_cost).toFixed(2)` is a third rounding convention: toFixed rounds a binary
+      // float, and 4.165 is stored as 4.16499999..., so the fixture printed 4.16 while the API's rule
+      // (and the reader's own multiplication) is half up at 4.17. A fixture that rounds differently
+      // from the product photographs a screen the product cannot produce - and it would have hidden
+      // the very row this fixture now carries. The product is taken as an exact integer product and
+      // rounded once, half up, which is the rule inventory_service._piasters applies.
+      const moneyProduct = (qty: string, unitCost: string): string => {
+        const parts = (v: string) => {
+          const [i, f = ''] = v.split('.');
+          return { v: BigInt(i + f), e: f.length };
+        };
+        const a = parts(qty);
+        const b = parts(unitCost);
+        const negative = a.v < 0n !== b.v < 0n;
+        const abs = (n: bigint) => (n < 0n ? -n : n);
+        let v = abs(a.v) * abs(b.v);
+        const scale = a.e + b.e;
+        if (scale > 2) {
+          const f = 10n ** BigInt(scale - 2);
+          const q = v / f;
+          const r = v % f;
+          v = r * 2n >= f ? q + 1n : q;
+        } else {
+          v = v * 10n ** BigInt(2 - scale);
+        }
+        const sign = negative ? '-' : '';
+        return sign + (v / 100n).toString() + '.' + (v % 100n).toString().padStart(2, '0');
+      };
+      // TEN ROWS AT 4.1650 - the one price the two conventions disagree on, ten times, so the
+      // difference is a visible column and a visible total rather than a piaster nobody can see.
+      // 10 x 4.165 is 41.65: rounded per row half away from zero it is 41.70, rounded by toFixed it
+      // is 4.16 a row and 41.60 under a 41.70 total - which is the defect, photographed.
+      if ((mode as string) === 'oversell-rounding') {
+        const cellNew = moneyProduct('1.000', '4.1650');
+        const cellOld = (1 * Number('4.1650')).toFixed(2);
+        const cell = OLD_ARITH ? cellOld : cellNew;
+        const rows10 = Array.from({ length: 10 }, (_, i) => ({
+          ...OVERSELL_ROWS[0]!,
+          variance_id: `ov-round-${i}`,
+          invoice_number: `INV-20261218-${String(5000 + i)}`,
+          shortfall: '1.000',
+          shortfall_returned: '0.000',
+          outstanding: '1.000',
+          unit_cost: '4.1650',
+          unit_cost_source: 'branch_last_batch',
+          shortfall_value: cell,
+          outstanding_value: cell,
+        }));
+        const totalOld = (10 * Number((1 * 4.165).toFixed(2))).toFixed(2);
+        const totalNew = rows10.reduce((n, r) => n + Number(r.outstanding_value), 0).toFixed(2);
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              branch_id: 'b1',
+              date_from: '2026-11-20',
+              date_to: '2026-12-18',
+              q: null,
+              skip: 0,
+              limit: 25,
+              line_count: 10,
+              shortfall_quantity: '10.000',
+              returned_quantity: '0.000',
+              outstanding_quantity: '10.000',
+              value: (10 * Number(cell)).toFixed(2),
+              outstanding_value: OLD_ARITH ? totalOld : totalNew,
+              items: rows10,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      const many = Array.from({ length: 26 }, (_, i) => {
+        const base = BASELINE_FIXTURE ? OVERSELL_ROWS.filter((r) => r.variance_id !== 'ov4') : OVERSELL_ROWS;
+        const template = base[i % base.length]!;
+        const shortfall = (i % 7) + 1;
+        const returned = i % 3 === 0 ? 1 : 0;
+        const outstanding = shortfall - returned;
+        return {
+          ...template,
+          variance_id: `ov-many-${i}`,
+          invoice_number: `INV-20261218-${String(4000 + i)}`,
+          shortfall: `${shortfall}.000`,
+          shortfall_returned: `${returned}.000`,
+          outstanding: `${outstanding}.000`,
+          shortfall_value: moneyProduct(`${shortfall}.000`, template.unit_cost),
+          outstanding_value: moneyProduct(`${outstanding}.000`, template.unit_cost),
+        };
+      });
+      const nomoney = (mode as string) === 'oversell-nomoney-many';
+      const strip = (r: Record<string, unknown>) => {
+        if (!nomoney) return r;
+        const { unit_cost, shortfall_value, outstanding_value, ...rest } = r;
+        void unit_cost;
+        void shortfall_value;
+        void outstanding_value;
+        return rest;
+      };
+      const page = many.slice(skip, skip + limit).map(strip);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            branch_id: 'b1',
+            date_from: '2026-11-20',
+            date_to: '2026-12-18',
+            q: null,
+            skip,
+            limit,
+            line_count: many.length,
+            shortfall_quantity: many.reduce((n, r) => n + Number(r.shortfall), 0).toFixed(3),
+            returned_quantity: many
+              .reduce((n, r) => n + Number(r.shortfall_returned), 0)
+              .toFixed(3),
+            outstanding_quantity: many
+              .reduce((n, r) => n + Number(r.outstanding), 0)
+              .toFixed(3),
+            // THE TOTALS ARE THE SUM OF THE CELLS ABOVE THEM. These two were typed in - 3000.00 and
+            // 2800.00 - against rows whose own values came from a different template, so the summary
+            // was a number nobody could reproduce from the screen. A total that cannot be re-added is
+            // worse than no total: it looks like evidence.
+            ...(nomoney
+              ? {}
+              : {
+                  value: many
+                    .reduce((n, r) => n + Number(r.shortfall_value), 0)
+                    .toFixed(2),
+                  outstanding_value: many
+                    .reduce((n, r) => n + Number(r.outstanding_value), 0)
+                    .toFixed(2),
+                  // THE SAME SET THE TOTAL COVERS. A page-scoped count under a set-wide total is how
+                  // page two printed a total with no caveat: the uncosted rows were not on it.
+                  uncosted_units: many
+                    .filter((r) => r.unit_cost_source === 'none')
+                    .reduce((n, r) => n + Number(r.outstanding), 0)
+                    .toFixed(3),
+                }),
+            items: page,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+  }
+
+  // TWO SHAPES ON ONE PATH, AND THE PATH ANSWERS THE ONE THAT WAS ASKED FOR.
+  // getZReport(branchId) asks for the branch's day (DayZReport: cash_in_session.total, …) and
+  // getTillZReport(branchId, tillId) asks for one counter's (TillZReport: till, day, sessions).
+  // A fixture keyed by path answered one of them to both callers, and the page that got the
+  // other shape threw during render - measured on the licence lane: CashierPage read `.total`
+  // off `cash_in_session` and the whole page rendered zero text nodes. The server sends the
+  // counter's shape only when a till_id is asked for, so this does the same: a request with no
+  // till_id falls through to the fixtures (null), which is what the page's own empty state is
+  // written for, and a request with one gets the counter's report below.
+  if (
+    path === '/api/v1/cashier/z-report' &&
+    new URLSearchParams(url.split('?')[1] ?? '').get('till_id')
+  ) {
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 200 });
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          till: { id: 't1', code: 'T1', label: 'كاشير ١' },
+          day: '2026-12-16',
+          sessions: DAY_SESSION_ROWS,
+          session_count: DAY_SESSION_ROWS.length,
+          cash_total: sumMoney('cash_total'),
+          card_total: sumMoney('card_total'),
+          cash_in_total: '1100.00',
+          cash_out_total: '150.00',
+          opening_float_total: '500.00',
+          cash_expenses_total: '150.00',
+          // THE IDENTITY'S OWN RESULT, not a typed total: 500.00 + 2,845.50 - 150.00 + 1,100.00
+          // - 150.00 = 4,145.50. It carried 3,610.50 beside terms that reach 4,145.50, and a
+          // fixture that asserts a total its own components do not produce is a fixture a card
+          // cannot be checked against. `drawerIdentity` prints the computed figure now, so the two
+          // agree by construction; this value is what the server would send for these terms.
+          expected_cash: '4145.50',
+          counted_cash: '3600.00',
+          unattributed_sessions: 0,
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+
+  // THE REPORTS ENDPOINTS ANSWER THE QUERY THEY WERE ASKED (18 Dec 2026). The fixed
+  // payloads these replace made a one-day filter stand beside a sixteen-day chart, and a
+  // review read that as a product defect. Every figure now comes from the requested
+  // date_from/date_to/granularity, from the same generator the arithmetic test reads, so
+  // a frame and a test cannot disagree about what the numbers are.
+  //
+  // ?query= selects the state: empty (a branch with no trade in the window), heavy (20 top
+  // items, one name over 60 characters), error (a 500, which is the page's own error
+  // treatment), loading (a request that never answers).
+  // TWO SHAPES ON ONE PATH, AND THE BRANCH SHAPE IS THE ONE THE CASHIER PAGE READS.
+  // `getZReport` asks for the branch's day (DayZReport: cash_in_session.total, …) and `getTillZReport`
+  // asks for one counter's (TillZReport: till, day, sessions). A single fixture keyed by path answered
+  // the counter's shape to the cashier page, which read `.total` off it and threw - the whole page
+  // rendered 0 text nodes, measured, exception "Cannot read properties of undefined (reading 'total')"
+  // in CashierPage. The counter's shape is served only when a till_id is asked for, which is the only
+  // time the server sends it; without one the answer is null, which is what it was before the fixture
+  // existed and what the page's own empty state is written for.
+  // TWO SHAPES ON ONE PATH, AND THE HARNESS WAS ANSWERING BOTH WITH ONE OF THEM.
+  // `getZReport(branchId)` asks for the branch's day and reads DayZReport (cash_in_session.total, …);
+  // `getTillZReport(branchId, tillId)` asks for one counter's and reads TillZReport (till, day,
+  // sessions). The harness fixture is keyed by path, so it answered the counter's shape to the cashier
+  // page, which read `.total` off `cash_in_session` and threw - measured: the page rendered 0 text
+  // nodes, exception "Cannot read properties of undefined (reading 'total')" in CashierPage. Before
+  // that fixture existed the branch query got null and the page rendered its own empty state (54 text
+  // nodes at 1440), so a fixture that answered the wrong shape took content away rather than adding it.
+  //
+  // The server sends the counter's shape only when a till_id is asked for. So: no till_id -> the
+  // branch's day, with figures that add up; till_id -> the fixture, which is the counter's shape.
+  if (
+    path === '/api/v1/cashier/z-report' &&
+    !new URLSearchParams(url.split('?')[1] ?? '').get('till_id')
+  ) {
+    const zero = { count: 0, total: '0.00' };
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          date: '2026-12-16',
+          sessions: DAY_SESSION_ROWS,
+          session_count: DAY_SESSION_ROWS.length,
+          cash_in_session: { count: 4, total: sumMoney('cash_total') },
+          card_in_session: { count: 2, total: sumMoney('card_total') },
+          cash_outside_sessions: zero,
+          card_outside_sessions: zero,
+          invoice_count: 6,
+          total_sales: (Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))).toFixed(2),
+          refunds_cash: { count: 1, total: '84.50' },
+          refunds_card: zero,
+          refunds_store_credit: zero,
+          refunds_debt_relief: zero,
+          credit_sales: zero,
+          store_credit_sales: zero,
+          collections_cash: zero,
+          collections_card: zero,
+          total_refunds: '84.50',
+          net_total_sales: (Number(sumMoney('cash_total')) + Number(sumMoney('card_total')) - 84.5).toFixed(2),
+          expenses_cash: { count: 1, total: '150.00' },
+          expenses_card: zero,
+          expenses_bank_transfer: zero,
+          total_expenses: '150.00',
+          drawer_cash_in: { count: 1, total: '1100.00' },
+          drawer_cash_out: { count: 0, total: '0.00' },
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+
+  // ------------------------------- النواقص (shortages) -------------------------------
+  // The list answers with the kind and the status the page asked for, so one fixture set draws both
+  // tabs and the status filter instead of the screen photographing the pharmacy tab under the market
+  // tab's name. `?query=` selects the state, the same way the reports pages select theirs. Matched
+  // EXACTLY and placed before the generic fixture lookup, so emptying the list cannot also empty the
+  // branch picker, and a fixture registered for this path is the one that answers.
+  if (path === '/api/v1/shortages') {
+    const asked = new URLSearchParams(url.split('?')[1] ?? '');
+    const state = params.get('query') ?? 'rows';
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    if ((init?.method ?? 'GET').toUpperCase() === 'GET') {
+      if (state === 'loading') await new Promise((r) => setTimeout(r, 120_000));
+      if (state === 'error') {
+        return new Response(
+          JSON.stringify({ success: false, error: { code: 'E-SYS-001', message: 'boom' } }),
+          { status: 500, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      const kind = asked.get('kind') === 'market' ? 'market' : 'pharmacy';
+      const status = asked.get('status') ?? '';
+      let items: ShortageItem[] = kind === 'market' ? marketRows : pharmacyRows;
+      if (status) items = items.filter((r) => r.status === status);
+      // The API blanks the customer's name and phone for a caller without inventory.edit
+      // (shortages.py list_shortages redact_pii). A fixture that always carries them would let a
+      // capture of the cashier's screen claim the till shows phone numbers it never receives.
+      const role = params.get('role') ?? 'super_admin';
+      const canSeePii = ['super_admin', 'branch_manager', 'pharmacist'].includes(role);
+      if (!canSeePii) {
+        items = items.map((r) => ({ ...r, customer_name: null, customer_phone: null }));
+      }
+      // 'filtered' is the same empty answer as 'empty'; what separates them is the page's own
+      // status filter, which the driver below sets. A state that only changed the fixture would
+      // photograph the unfiltered empty state under the filtered state's name.
+      if (state === 'empty' || state === 'filtered') items = [];
+      // THE WINDOW STATE. The page asks for 100 and the API answers with the whole count; a list of 100
+      // with 240 behind it is the shape that says nothing unless the screen says it. The rows are
+      // generated from one template so the count is the only thing this fixture is about.
+      let total = items.length;
+      if (state === 'many') {
+        items = Array.from({ length: 100 }, (_, i) => ({
+          ...(kind === 'market' ? marketRows[i % marketRows.length]! : pharmacyRows[i % pharmacyRows.length]!),
+          id: `many-${i}`,
+          name_text: `${pharmacyRows[i % pharmacyRows.length]!.name_text} ${i + 1}`,
+        }));
+        total = 240;
+      }
+      return json({ success: true, data: { items, total } });
+    }
+  }
+  // THE MISMATCH STATE. A customer says «حقنة تيتانوس» and the catalogue has «تيتانوس توكسويد»: close
+  // enough for a person, not for a string comparison. These two branches exist only under ?open=link so
+  // no other state's search or write is answered differently.
+  if (params.get('open') === 'link' && path === '/api/v1/medications') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: [
+          { id: 'm9', trade_name: 'Tetanus Toxoid Vaccine', trade_name_ar: 'تيتانوس توكسويد' },
+          { id: 'm10', trade_name: 'Tetanus immunoglobulin', trade_name_ar: 'جلوبيولين التيتانوس' },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  // THE EMPTY RESULT IS THE COMMON CASE: a shortage written from a free-text name is a customer asking
+  // for something the catalogue does not stock. This branch answers the search with nothing and the
+  // create-item route with a created item, so the frame shows the action that turns "no match" into a
+  // countable row rather than a dead end with a close button.
+  if (params.get('open') === 'link-empty' && path === '/api/v1/medications') {
+    return new Response(JSON.stringify({ success: true, data: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  if (
+    params.get('open') === 'link-empty' &&
+    /^\/api\/v1\/shortages\/[^/]+\/create-item$/.test(path)
+  ) {
+    const rows = (fixtures['/api/v1/shortages?branch_id=b1&limit=100'] as { data?: unknown } | undefined)
+      ?.data as unknown[] | undefined;
+    const first = (Array.isArray(rows) ? rows[0] : {}) as Record<string, unknown>;
+    return new Response(
+      JSON.stringify({
+      success: true,
+      data: {
+        row: { ...first, medication_id: 'm11' },
+        created: true,
+        linked_existing: false,
+        medication_id: 'm11',
+        medication_name: String(first.name_text ?? ''),
+      },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (
+    params.get('open') === 'link' &&
+    path.startsWith('/api/v1/shortages/') &&
+    (init?.method ?? 'GET').toUpperCase() === 'PATCH'
+  ) {
+    const sent = JSON.parse(String(init?.body ?? '{}')) as {
+      medication_id?: string;
+      override_name_mismatch?: boolean;
+    };
+    if (sent.medication_id && !sent.override_name_mismatch) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: {
+            code: 'E-VAL-001',
+            message:
+              "The chosen item's name does not match what was asked for. Link it anyway only if you are sure it is the same medicine.",
+            details: {
+              reason: 'medication_name_mismatch',
+              score: 0.31,
+              catalogue_names: ['تيتانوس توكسويد'],
+              name_text: 'حقنة تيتانوس',
+            },
+          },
+        }),
+        { status: 422, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response(JSON.stringify({ success: true, data: { id: 'sh3' } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  if (path.startsWith('/api/v1/shortages/') && path.endsWith('/substitutes')) {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: { warning_key: 'shortages.substitute_warning', items: substituteRows },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (path === '/api/v1/shortages/sync') {
+    return new Response(JSON.stringify({ success: true, data: { rows_affected: 0 } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  if (path === '/api/v1/inventory/suppliers') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: [
+          { id: 's1', name: 'ابن سينا فارما' },
+          { id: 's2', name: 'فارما أوفرسيز' },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+
+  if (path.startsWith('/api/v1/reports/')) {
+    const mode = params.get('query');
+    const asked = new URLSearchParams(url.split('?')[1] ?? '');
+    // The page's own default when a request carries no dates, computed the way it does.
+    const today = new Date().toISOString().slice(0, 10);
+    const dateFrom = asked.get('date_from') ?? today;
+    const dateTo = asked.get('date_to') ?? today;
+    const granularity = (asked.get('granularity') ?? 'day') as Gran;
+    if (mode === 'loading') await new Promise((r) => setTimeout(r, 120_000));
+    if (mode === 'error') {
+      return new Response(
+        JSON.stringify({ success: false, error: { code: 'E-SYS-001', message: 'boom' } }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    const period = { dateFrom, dateTo, granularity };
+    let data: unknown;
+    if (path === '/api/v1/reports/sales') {
+      const base =
+        mode === 'empty'
+          ? emptySalesReport(period)
+          : mode === 'tax-exempt' || mode === 'tax-unread' || mode === 'tax-configured-zero'
+            ? zeroTaxSalesReport(
+                period,
+                mode === 'tax-exempt' ? 'exempt' : mode === 'tax-unread' ? 'unread' : 'configured',
+              )
+            : mode === 'refund-only'
+              ? refundOnlySalesReport(period)
+              : salesReport(period);
+      // L8.4's seven-figure case. A layout fixture, not a product state: every money figure in the
+      // summary is multiplied by a hundred so the tiles carry seven digits, and the identities the
+      // fixture tests assert (net = gross - refunds, avg = gross / count) still hold because each
+      // side of them is scaled by the same factor. Nothing here touches the product's database.
+      const x100 = (v: string) => (Number(v) * 100).toFixed(2);
+      const seven = (r: ReturnType<typeof salesReport>): ReturnType<typeof salesReport> => ({
+        ...r,
+        summary: {
+          ...r.summary,
+          gross_sales: x100(r.summary.gross_sales),
+          subtotal: x100(r.summary.subtotal),
+          discount_total: x100(r.summary.discount_total),
+          tax_total: x100(r.summary.tax_total),
+          refunds_total: x100(r.summary.refunds_total),
+          net_sales: x100(r.summary.net_sales),
+          avg_invoice: x100(r.summary.avg_invoice),
+        },
+        by_payment_method: r.by_payment_method.map(
+          (m: { method: string; count: number; total: string }) => ({ ...m, total: x100(m.total) }),
+        ),
+      });
+      data =
+        mode === 'heavy'
+          ? {
+              ...base,
+              top_items: Array.from({ length: 20 }, (_, i) => ({
+                medication_id: `h${i}`,
+                name_ar:
+                  i === 0
+                    ? 'أموكسيسيلين ٥٠٠ مجم كبسولات مضاد حيوي واسع المجال للاستخدام في التهابات الجهاز التنفسي'
+                    : `باراسيتامول 500 مجم ${i + 1} قرص`,
+                name: `Paracetamol ${i + 1}`,
+                revenue: (Number(base.summary.gross_sales) * (0.04 - i * 0.001)).toFixed(2),
+                qty_smallest: `${(60 - i * 2).toFixed(3)}`,
+              })),
+            }
+          : mode === 'seven'
+            ? seven(base)
+            : base;
+    } else if (path === '/api/v1/reports/profit-loss') {
+      data = profitLossReport(period);
+    } else if (path === '/api/v1/reports/suppliers/performance') {
+      data = supplierPerformanceReport(period);
+    } else if (path === '/api/v1/reports/customers/analytics') {
+      data =
+        mode === 'customers-empty'
+          ? emptyCustomerAnalyticsReport(period)
+          : customerAnalyticsReport(period);
+    } else if (path === '/api/v1/reports/inventory/stock-level') {
+      data = stockLevelReport({ lowStockOnly: asked.get('low_stock_only') === 'true' });
+    } else if (path === '/api/v1/reports/inventory/valuation') {
+      data = valuationReport();
+    } else if (path === '/api/v1/reports/inventory/movement') {
+      data = movementReport(period);
+    } else if (path === '/api/v1/reports/inventory/expiry-waste') {
+      data = expiryWasteReport(period);
+    } else {
+      data = null;
+    }
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 200 });
+    return new Response(JSON.stringify({ success: true, data }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // ANY MEDICATION'S ALTERNATIVES, NOT ONLY THE ONE SOMEONE WROTE A FIXTURE FOR. The heavy cart has
+  // twenty lines and the sheet was clicked on m4, which had no answer, so the panel sat pending and
+  // rendered 560px of white that a seat read as "names four alternatives, lists none". A fallback
+  // built from the clicked id answers every line in the cart, which is what a real catalogue does.
+  const altMatch = /^\/api\/v1\/catalog\/medications\/([^/]+)\/alternatives$/.exec(path);
+  if (altMatch && !fixtures[path]) {
+    const id = altMatch[1];
+    const base = (fixtures['/api/v1/catalog/medications/m1/alternatives'] as { data?: unknown } | undefined)?.data;
+    const shape = base && typeof base === 'object' ? (base as Record<string, unknown>) : null;
+    const items = shape && Array.isArray(shape.items) ? (shape.items as Record<string, unknown>[]) : [];
+    const data = {
+      ...(shape ?? { basis: 'scientific_name' }),
+      source: { ...((shape?.source as Record<string, unknown>) ?? {}), medication_id: id },
+      items: items.map((item, at) => ({ ...item, medication_id: `${id}-alt${at + 1}` })),
+    };
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 200 });
+    return new Response(JSON.stringify({ success: true, data }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  // The audit trail: three endpoints, one screen. `?audit=empty` is the window with no
+  // entries and `?audit=broken` is a ledger whose chain no longer holds, because both are
+  // states the screen must be able to say and neither is reachable from a default fixture.
+  if (
+    path === '/api/v1/audit/log' ||
+    path === '/api/v1/audit/actors' ||
+    path === '/api/v1/audit/integrity'
+  ) {
+    const auditMode = params.get('query') ?? 'audit-week';
+    const asked = new URLSearchParams(url.split('?')[1] ?? '');
+    const data =
+      path === '/api/v1/audit/log'
+        ? auditLogPage(auditMode, asked)
+        : path === '/api/v1/audit/actors'
+          ? auditActors(auditMode)
+          : auditIntegrity(
+              auditMode === 'audit-broken'
+                ? 'broken'
+                : auditMode === 'audit-seals'
+                  ? 'seals-missing'
+                  : 'ok',
+            );
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 200 });
+    return new Response(JSON.stringify({ success: true, data }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // THE REGISTER ANSWERS THE QUERY IT WAS ASKED. `?unlinked=1` is the compliance question - what
+  // was dispensed with no prescription - and a fixture that ignored it would photograph a filter
+  // applied to rows it did not filter, which is the state-that-did-not-apply failure in a new
+  // place.
+  if (
+    path === '/api/v1/controlled-substances/log' &&
+    new URLSearchParams(url.split('?')[1] ?? '').get('unlinked') === '1'
+  ) {
+    const unlinked = RX_CONTROLLED_ROWS.filter((r) => !r.prescription_id);
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: unlinked,
+        meta: { page: 1, total: unlinked.length, per_page: 100 },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  // THE ABOUT SCREEN'S FOUR LICENCE ANSWERS. /about is the one screen whose whole job is identity, and its
+  // licence states cannot be expressed by one fixture. The shapes are `runtime.public_view`'s own fields,
+  // the ones `LicenseStatusData` sends and the settings card already reads, so a frame shot here is a
+  // frame of a body the API really produces. Page-guarded by ABOUT_VARIANT.
+  // THE CODE'S OWN READ ANSWERS FOR THE SAME DEVICE. /about reads the hwid from this route now, and the
+  // harness must not answer a code the variant says this device has not got: `about-no-hwid` is the
+  // 'this device has no code' state, and a blanket fixture would print a code inside it - a frame that
+  // contradicts the state it is named after, and the exact conflation the split exists to remove.
+  if (path === '/api/v1/license/device' && ABOUT_VARIANT) {
+    const deviceVariant = LICENCE_VARIANTS[ABOUT_VARIANT];
+    if (deviceVariant) {
+      return new Response(
+        JSON.stringify({ success: true, data: { hwid: deviceVariant.hwid } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+  }
+  if (path === '/api/v1/license/status' && ABOUT_VARIANT) {
+    const licenceVariant = LICENCE_VARIANTS[ABOUT_VARIANT];
+    if (licenceVariant) {
+      (window as unknown as { __requests: unknown[] }).__requests ??= [];
+      (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 200 });
+      return new Response(JSON.stringify({ success: true, data: licenceVariant }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+  }
+  // ONE PATH, TWO ANSWERS: /api/v1/returns is the list on GET and the created credit note
+  // on POST, and a fixture map keyed by path alone would answer the create with a list.
+  // The create answer is the detail the service returns, which is what the screen renders.
+  if (path === '/api/v1/returns' && (init?.method ?? 'GET').toUpperCase() === 'POST') {
+    // ?returns=tender-blocked: the first submit is refused the way the API refuses a refund in
+    // a tender the sale did not take (E-RET-001), and a submit that CARRIES a manager's reason
+    // is accepted. The state exists because the refusal is the interesting half of the rule:
+    // the screen has to turn the reason field on rather than leave the pharmacist at a wall.
+    if (params.get('returns') === 'tender-blocked') {
+      const sent = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+      if (!sent['tender_override_reason']) {
+        (window as unknown as { __requests: unknown[] }).__requests ??= [];
+        (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 422 });
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: {
+              code: 'E-RET-001',
+              message:
+                'This sale was paid by card; a refund cannot leave as cash without a manager’s override.',
+            },
+          }),
+          { status: 422, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+    }
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 201 });
+    const created = fixtures['__returns_created'] as Record<string, unknown>;
+    return new Response(JSON.stringify(created), {
+      status: 201,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  const entry = (fixtures[path] ?? { success: true, data: null }) as Record<string, unknown>;
+  const status = typeof entry.__status === 'number' ? entry.__status : 200;
+  let body = entry;
+  if (status !== 200) {
+    const { __status: _ignored, ...rest } = entry;
+    body = rest;
+  }
+  if (path === '/api/v1/auth/me') {
+    const me = structuredClone(body) as {
+      data?: { user?: { role?: string; permissions?: string[] } };
+    };
+    if (me.data?.user) {
+      me.data.user.role = ROLE_FOR_FIXTURES;
+      // THE SERVER SENDS THE EFFECTIVE PERMISSION SET, SO THE FIXTURE HAS TO AS WELL. The client gates on that
+      // set now and fails closed without it, so a fixture that set only the role rendered every page with
+      // everything gated and the tab strip disappeared from the harness.
+      me.data.user.permissions = Object.entries(PERMISSIONS)
+        .filter(([, roles]) => (roles as readonly string[]).includes(ROLE_FOR_FIXTURES))
+        .map(([code]) => code);
+    }
+    body = me;
+  }
+  // Every request the page makes, in order, with the status it got. A probe that cannot
+  // see this cannot tell "the keystroke never reached the handler" from "the search ran
+  // and the page painted nothing", and those are a harness problem and a product finding
+  // respectively.
+  //
+  // THE DECLARED FAILURE IS CHECKED BEFORE ANY FIXTURE ANSWERS. It used to sit below the fixture chain,
+  // and every path with a fixture of its own returned before reaching it: ?fail=/api/v1/cashier/z-report
+  // answered 200 from the day-report fixture, and check:failure-states then reported a FINDING about a
+  // page that was never failed. A state that asks for a failure and silently gets data is a state that
+  // measures nothing while claiming to measure the failure. Hoisted to the top of the handler.
+  (window as unknown as { __requests: unknown[] }).__requests ??= [];
+  (window as unknown as { __requests: unknown[] }).__requests.push({ path, status });
+  // The stock map resolves AFTER the cart has drawn in production, so a state that
+  // serves it instantly can never show what a late cue does to a screen someone is
+  // already working on. ?stock=delayed holds this one response back.
+  const stockMode = params.get('stock');
+  const delay =
+    path === '/api/v1/pos/stock'
+      ? stockMode === 'slow'
+        ? 6_000
+        : stockMode === 'delayed'
+          ? 1_400
+          : 0
+      : 0;
+  if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}) as typeof window.fetch;
+
+// The role is a fixture input, not a constant. A screen whose content depends on
+// a permission has to be captured in the state a real pharmacy can reach, and a
+// fixture that grants everything can only ever show the fully-licensed case -
+// which is how a whole class of "the tile is missing" defect stays invisible.
+const ROLE = ROLE_FOR_FIXTURES;
+useAuth.setState({
+  user: {
+    id: 'u1',
+    username: 'mostafa',
+    full_name: 'مصطفى',
+    role: ROLE,
+    branch_ids: ['b1'],
+  } as never,
+});
+
+// THE SETUP WIZARD'S FOUR STEP COMPOSITIONS. The readiness fixture is one state - every step done,
+// one warning left - so the wizard could only ever be photographed on its last step, and the other
+// four had no frame at all. ?query= names which check is the outstanding one, which is exactly how
+// the screen picks its step (lib/setup-steps.ts: the report names the one missing action). A variant
+// that changes nothing writes no frame, so the value is checked against this table rather than
+// passed through.
+const SETUP_STEP_VARIANT = (params.get('page') ?? 'home') === 'setup' ? (params.get('query') ?? '') : '';
+
+// THE WARNING THAT SURVIVES "DONE" HAD NO FRAME. The fixture's standing warning is the printer; the
+// tax-credentials warning - the one whose API action is `contact_supplier`
+// (first_run_readiness.py:226) and whose fix is half the owner's and half the vendor's - was not in
+// the report at all, so the sentence written for it could not be photographed. ?query=tax puts the
+// report in the state a real pharmacy reaches it in: every blocking step done, this one warning left.
+if (SETUP_STEP_VARIANT === 'tax') {
+  const base = fixtures['/api/v1/setup/readiness'] as {
+    success: true;
+    data: { checks: Array<Record<string, unknown>>; warnings?: string[] } & Record<string, unknown>;
+  };
+  fixtures['/api/v1/setup/readiness'] = {
+    success: true,
+    data: {
+      ...base.data,
+      overall: 'ready_with_warnings',
+      ready: true,
+      // THE STATE IS THE VERDICT STEP, and the report has to say so. The base fixture's next action
+      // is the printer's test sheet, so a variant that only appended the warning landed on step 3 and
+      // the tax row - which is drawn on the verdict card - was not in the frame at all. The frame was
+      // named for the state it did not show. `contact_supplier` maps to the verdict step
+      // (lib/setup-steps.ts), which is where a pharmacy actually meets this warning.
+      next_action: 'contact_supplier',
+      checks: [
+        // The fixture already carries the tax check since the queue made it a required field, so
+        // the variant replaces it rather than appending a second row - two rows with the same
+        // label is a screen claiming two checks where the API has one.
+        ...base.data.checks.filter((c) => c.key !== 'tax_credentials'),
+        {
+          key: 'tax_credentials',
+          status: 'warning',
+          blocking: false,
+          action: 'contact_supplier',
+          facts: { eta: 'credentials_missing', eda: 'channel_configured' },
+        },
+      ],
+      warnings: [...new Set([...(base.data.warnings ?? []), 'tax_credentials'])],
+    },
+  };
+}
+
+// THE STATE AFTER «أنهيت التجهيز» IS PRESSED. Every owner ends here and no frame showed it: the
+// wizard's own success state, where the finish button has become the sentence that it is done.
+if (SETUP_STEP_VARIANT === 'done') {
+  const base = fixtures['/api/v1/setup/readiness'] as {
+    success: true;
+    data: { checks: Array<Record<string, unknown>> } & Record<string, unknown>;
+  };
+  fixtures['/api/v1/setup/readiness'] = {
+    success: true,
+    data: {
+      ...base.data,
+      overall: 'ready',
+      ready: true,
+      setup_complete: true,
+      next_action: null,
+      open_blocking: [],
+      warnings: [],
+      checks: base.data.checks.map((c) => ({
+        ...c,
+        status: 'verified',
+        blocking: false,
+        action: null,
+      })),
+    },
+  };
+}
+
+if (SETUP_STEP_VARIANT && SETUP_STEP_VARIANT !== 'tax' && SETUP_STEP_VARIANT !== 'done') {
+  const STEP_CHECKS: Record<string, { key: string; action: string; status: string }> = {
+    license: { key: 'license', action: 'activate_license', status: 'pending' },
+    till: { key: 'till', action: 'create_till', status: 'pending' },
+    printer: { key: 'printer', action: 'set_printer', status: 'pending' },
+    catalog: { key: 'catalog', action: 'import_catalog', status: 'pending' },
+    // THE TWO FAILURES NOBODY HAD LOOKED AT. `send_failed` is the state a printer actually fails
+    // in - a sheet was sent and did not arrive - and a failed workbook import is what a first-run
+    // owner hits with a bad file. Both are reachable in the product and neither had a frame, so
+    // neither had been seen. They are step variants plus one fixture each, below.
+    'printer-failed': { key: 'printer', action: 'test_print', status: 'failed' },
+    'catalog-failed': { key: 'catalog', action: 'import_catalog', status: 'failed' },
+    // A code this build has no words for. The step must fall back to its own sentence and print the
+    // code as a detail line; `t()` would have printed the literal key instead, which is the defect
+    // the errorTextForCode change fixed and this state is the picture of.
+    'catalog-failed-unknown': { key: 'catalog', action: 'import_catalog', status: 'failed' },
+  };
+  const chosen = STEP_CHECKS[SETUP_STEP_VARIANT];
+  if (!chosen) throw new Error(`?query=${SETUP_STEP_VARIANT} is not a setup step`);
+  const base = fixtures['/api/v1/setup/readiness'] as {
+    success: true;
+    data: { checks: Array<Record<string, unknown>> } & Record<string, unknown>;
+  };
+  const checks = base.data.checks
+    // The Tax Authority credentials are the fixture's standing warning; a variant that is about an
+    // earlier step must not carry a later step's warning, or the frame shows two states at once.
+    .filter((c) => c.key !== 'tax_credentials')
+    .map((c) =>
+      c.key === chosen.key
+        ? { ...c, status: chosen.status, action: chosen.action, blocking: true }
+        : c,
+    );
+  fixtures['/api/v1/setup/readiness'] = {
+    success: true,
+    data: {
+      ...base.data,
+      overall: 'not_ready',
+      ready: false,
+      checks,
+      open_blocking: [chosen.key],
+      warnings: [],
+      next_action: chosen.action,
+    },
+  };
+  // THE COUNTER STEP COULD NOT BE PHOTOGRAPHED, and the reason was this fixture, not the screen.
+  // /api/v1/tills/current answered with a till, so the page drew its "already registered" branch
+  // (page.tsx:417, `tillQuery.data?.till ? ... : the form`) while readiness said create_till - a
+  // combination the product cannot be in. A fresh install answers with no till, so the variant that
+  // is about the counter answers the way a fresh install does, and the form gets a frame.
+  if (chosen.key === 'till') {
+    (fixtures as Record<string, unknown>)['/api/v1/tills/current'] = {
+      success: true,
+      data: { till: null, client_address: null },
+    };
+  }
+  if (SETUP_STEP_VARIANT === 'printer-failed') {
+    (fixtures as Record<string, unknown>)['/api/v1/printer'] = {
+      success: true,
+      data: {
+        target: {
+          configured: true,
+          host: '192.168.1.41',
+          port: 9100,
+          source: 'this_till',
+          client_address: '192.168.1.31',
+        },
+        test: {
+          verified: false,
+          verdict: 'failed',
+          reason: 'send_failed',
+          sent_at: '2026-12-19T21:00:00Z',
+          target: '192.168.1.41',
+          bytes: 0,
+          arabic_mode: null,
+          unsupported_chars: 0,
+          confirmed: null,
+          confirmed_at: null,
+          last_error: 'connection refused',
+        },
+      },
+    };
+  }
+  if (SETUP_STEP_VARIANT === 'catalog-failed' || SETUP_STEP_VARIANT === 'catalog-failed-unknown') {
+    (fixtures as Record<string, unknown>)['/api/v1/catalog/workbook-imports'] = {
+      success: true,
+      data: [
+        {
+          id: 'job-2',
+          file_name: 'PharmaOS_catalog_Inventory_Import_bad.xlsx',
+          status: 'failed',
+          stage: 'items',
+          counts: { rows_read: 10, accepted: 0 },
+          batch_code: null,
+          // A CODE THAT NAMES A CAUSE, not the generic 'stopped before completing': the
+          // state's whole job is to tell a pharmacist what was wrong with the file.
+          error_code: SETUP_STEP_VARIANT === 'catalog-failed-unknown' ? 'E-CAT-999' : 'E-CAT-012',
+          started_at: '2026-12-19T20:50:00Z',
+          finished_at: '2026-12-19T20:51:00Z',
+          created_at: '2026-12-19T20:50:00Z',
+          retryable: true,
+          interrupted: false,
+          recoverable: true,
+        },
+      ],
+    };
+  }
+}
+
+const client = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+});
+
+// One entry, several pages: ?page=settings renders the settings screen inside
+// the real shell, so a capture shows the shell and the screen together.
+const PAGES: Record<string, () => React.ReactElement> = {
+  // THE LICENCE RECOVERY SCREEN, in its three states. It is the screen a paying customer meets at their
+  // worst moment - the till will not open - and until this page existed it had no frame and nobody had
+  // looked at it: a rewrite that compiles and passes the suite is not a screen somebody has seen.
+  //   ?page=license&state=never|lost|tamper
+  license: () => {
+    const state = (new URLSearchParams(window.location.search).get('state') ?? 'never') as
+      | 'never'
+      | 'lost'
+      | 'tamper';
+    return (
+      <LicenseRecoveryCard
+        state={state}
+        hwid="A1B2-C3D4-E5F6-7890"
+        licenseMessage=""
+        tamperWithSession={state === 'tamper'}
+        canClearTamper={state === 'tamper'}
+        onRetry={() => undefined}
+        onSignIn={() => undefined}
+        onActivated={() => undefined}
+        onCleared={() => undefined}
+      />
+    );
+  },
+  home: () => <Home />,
+  // The notification list: the second surface that renders an alert body, and the
+  // one where a diagnostic param used to reach the screen verbatim.
+  notifications: () => <NotificationsPage />,
+  // النواقص: the shortage list. ?query= rows|market|empty|filtered|error|loading|nobranch
+  // selects the state, ?open=add|subs|picker opens a dialog.
+  shortages: () => <ShortagesPage />,
+  // The records section's own screen: the audit trail. It had no page and no frame
+  // until tonight, which is why every audited operation in the product was write-only.
+  //   ?page=audit&audit=week|empty  and the chain check is a click, so a state that
+  //   shows its verdict presses the button and asserts the result.
+  audit: () => <AuditLogPage />,
+  inventory: () => <Inventory />,
+  reports: () => <Reports />,
+  settings: () => <Settings />,
+  // The roles screen, where a role's code is the one field the whole product keys on.
+  roles: () => <RolesPage />,
+  // The section's people screen: the one place a pharmacy decides who may do what, and the only
+  // screen where a control is disabled for the reader's own row.
+  users: () => <UsersPage />,
+  // The handsets a pharmacy trusts. A pairing code is read aloud and compared with the phone, so the
+  // code has to be legible at both widths.
+  devices: () => <DevicesPage />,
+  // Operational health: the screen the owner reads instead of calling support.
+  health: () => <SystemHealthPage />,
+  alerts: () => <AlertsPage />,
+  about: () => <AboutPage />,
+  pos: () => <Pos />,
+  returns: () => <Returns />,
+  catalog: () => <Catalog />,
+  design: () => <Design />,
+  // The design grid, with its frames pointed at this harness's own page: an iframe's viewport is the width in
+  // its attribute, so four frames of 390 and 1440 are four real viewports even though there is no server here.
+  designGrid: () => <WidthGrid frameSrc={(theme) => `page.html?theme=${theme}&page=designStage`} />,
+  // The isolated stage: one theme per document, which is what an overlay can be judged on. The
+  // gallery keeps both themes side by side for a person to look at; the instrument gets one.
+  designStage: () => (
+    <DesignStageView
+      theme={new URLSearchParams(window.location.search).get('theme') === 'dark' ? 'dark' : 'light'}
+    />
+  ),
+  // The cashier's shift screen. It was not in this map, so a capture asked for it and got
+  // the home page instead - which is the failure the comment at the top of the fallback
+  // warns about. The money captions here sit above the figures that decide whether a drawer
+  // balances, and they were the smallest text on the page.
+  cashier: () => <Cashier />,
+  // الأرصدة الافتتاحية: approving an opening balance moves stock into the pharmacy and reversing it
+  // moves stock back out, so this screen carries two of the stock-moving confirmations. It had no page
+  // key, so a capture asked for it and got the home page - the fallback the map's own comment warns about.
+  opening: () => <OpeningBalancesPage />,
+  // THE PRESCRIPTION REGISTER (الوصفات). It had no entry in this map and no fixture anywhere,
+  // so every capture asked for it and got the home page - a legal-record screen with no frame
+  // in the evidence set at all. Its states are declared in states.mjs with assertions.
+  prescriptions: () => <Prescriptions />,
+  // THE PRESCRIPTION AS PAPER. `.receipt-print` is display:none on a display, so this page is
+  // loaded under print media emulation (print-only.mjs) and is the only way to see what a
+  // pharmacist hands the patient. ?query=80mm | a5 picks the roll or the sheet.
+  rxprint: () => (
+    <PrescriptionPrintSheet
+      detail={RX_DETAIL as never}
+      pharmacy="صيدلية النور"
+      patient="سعاد إبراهيم"
+      paper={
+        params.get('query') === 'a5' ? 'a5' : params.get('query') === '58mm' ? '58mm' : '80mm'
+      }
+    />
+  ),
+  // ONE COUNTER'S 80mm Z REPORT, ON ITS OWN PAGE. The sheet lives inside the cashier screen
+  // behind a counter picker and a request for that counter's day, so no gate could reach it:
+  // check:receipt-print asked for `.till-z-print` on a page that never rendered it and said so
+  // ("the sheet did not render"), which is a failure rather than a pass. This page is the
+  // sheet's own subject, rendered with the fixture the fetch stub answers for a till_id.
+  zreport: () => (
+    <TillZReport
+      branchId="b1"
+      tills={[{ id: 't1', code: 'T1', label: 'كاشير ١' }]}
+      sessionTillId="t1"
+      currency="EGP"
+    />
+  ),
+  // The e-receipt queue. The state column and the "not accepted" filter had no frame at
+  // all, which is how a state nobody could see stayed that way.
+  compliance: () => <Compliance />,
+  // The exchange screen (الاستبدال). It lived only inside the returns page's third tab,
+  // so no capture could reach it: a money screen with no frame in the evidence set.
+  exchange: () => <ExchangePanel branchId="b1" currency="EGP" />,
+  // Wave 1 coverage: money routes that had no frame. Finance first.
+  finance: () => <FinancePage />,
+  tills: () => <TillsPage />,
+  receivables: () => <ReceivablesPage />,
+  // THREE SCREENS THAT HAD NO PAGE, so no render gate could see them: the pages holding most of the raw
+  // <input> elements in the product. A page with no harness page is a page no gate measures, and a page no
+  // gate measures keeps its raw controls - that is why these three are here.
+  customers: () => <CustomersPage />,
+  purchases: () => <PurchasesPage />,
+  setup: () => <SetupPage />,
+  // The printed receipt, with the numbers a pharmacy actually prints: a national
+  // id, a tax registration number, an invoice number, a date, money with a
+  // currency symbol. Captured under print emulation, which is what a printer
+  // sees, rather than asserted as an attribute.
+  receipt: () => (
+    <PrintableReceipt
+      receipt={
+        {
+          pharmacy_name: 'صيدلية النور',
+          branch_name: 'فرع المهندسين',
+          address: '١٢ شارع جامعة الدول العربية، المهندسين',
+          phone: '0223456789',
+          license_number: 'LIC-2026-004417',
+          tax_registration_no: '512-345-678',
+          invoice_number: 'INV-2026-000123',
+          // Day-first, because that is what the server composes now (receipt_datetime_display).
+          // The old ISO string here was hand-written and made every frame look right while
+          // the real product printed ISO on paper. TRANSITIONAL: the POS lane is replacing this
+          // whole object with a captured payload, which supersedes this line - keep that one and
+          // drop this, rather than keeping both.
+          created_at_display: '16/12/2026 03:41',
+          paper_size: '80mm',
+          currency_symbol: 'ج.م',
+          // the fixture reconciles: 84.00 + 36.00 + 3,000.00 = 3,120.00,
+          // less 4.50 = 3,115.50, tendered 3,200.00, change 84.50. A capture
+          // whose own numbers do not add up cannot catch a totals defect.
+          subtotal: '3,120.00',
+          discount: '4.50',
+          tax: '0.00',
+          total: '3,115.50',
+          // the two rows a pharmacist actually checks at the counter
+          tendered_amount: '3200.00',
+          change_amount: '84.50',
+          payment_method: 'cash',
+          payment_method_display: 'نقدي',
+          currency_code: 'EGP',
+          lines: [
+            {
+              name: 'أموكسيسيلين 500',
+              quantity: '2',
+              unit_name: 'عبوة',
+              unit_price: '42.00',
+              line_total: '84.00',
+            },
+            {
+              name: 'باراسيتامول 500',
+              quantity: '1',
+              unit_name: 'شريط',
+              unit_price: '36.00',
+              line_total: '36.00',
+            },
+            // a line big enough to cross a thousands separator: the comma is a
+            // neutral, so this is where a group can reorder if isolation is wrong
+            {
+              name: 'سيفترياكسون 1 جم',
+              quantity: '12',
+              unit_name: 'فيال',
+              unit_price: '250.00',
+              line_total: '3000.00',
+            },
+          ],
+        } as never
+      }
+    />
+  ),
+  // The card on its own, so a capture shows it rather than the page it sits
+  // below the fold in.
+  card: () => (
+    <div className="mx-auto max-w-3xl p-6">
+      <AppSettingsCard />
+    </div>
+  ),
+};
+// Packaging levels for a seeded line. One level by default, because that is what the
+// import actually produces: the release pipeline creates exactly one sellable level per
+// medication (services/catalog_pipeline/release.py, level 1 from the workbook's unit
+// code), so a two-level line is a state a real pharmacy does not have unless someone
+// built it by hand through the catalog API. The one-level line is therefore the honest
+// default for round evidence, and `cart=multiunit` exists to render the other case for
+// the fix that turns a one-option select into a static label.
+const lineLevels = (price: string) => [
+  {
+    id: 'p1',
+    level: 1,
+    name_ar: 'علبة',
+    selling_price: price,
+    is_default_sale: true,
+    smallest_unit_factor: '1',
+  },
+];
+const twoLevels = (price: string) => [
+  ...lineLevels(price),
+  {
+    id: 'p2',
+    level: 2,
+    name_ar: 'شريط',
+    selling_price: (Number(price) / 10).toFixed(2),
+    is_default_sale: false,
+    smallest_unit_factor: '10',
+  },
+];
+
+// A sale in the cart, on request. The sale screen had only ever been captured
+// empty, so every review of it - the totals, the line columns, the discount row -
+// was a review of a screen with nothing on it.
+if (params.get('cart') === '1') {
+  const line = (id: string, name: string, price: string, qty: string) => ({
+    medicationId: id,
+    name,
+    shelfLocation: 'A-3',
+    levels: lineLevels(price),
+    packagingId: 'p1',
+    unitName: 'علبة',
+    unitPrice: price,
+    qty,
+    requiresPrescription: false,
+    controlled: false,
+    prescriptionItemId: null,
+    prescriptionRemainingHint: null,
+    expiryWarning: null,
+  });
+  usePosCarts.setState({
+    carts: {
+      [DEFAULT_CART_KEY]: [
+        line('m1', 'باراسيتامول 500 مجم', '12.50', '2'),
+        line('m2', 'أموكسيسيلين 500 مجم', '34.00', '1'),
+        line('m3', 'فيتامين د 5000 وحدة', '85.75', '3'),
+      ],
+    },
+  });
+}
+
+// S4 heavy: the state the matrix calls for and round 1 had never seen - twenty
+// lines, one of them carrying a real trade name of sixty characters or more. It is
+// the state that decides whether the name column is big enough rather than merely
+// not clipping.
+if (params.get('cart') === 'heavy') {
+  const LONG = 'أموكسيسيلين 500 مجم + كلافولانيك أسيد 125 مجم أقراص مغلفة 14 قرص';
+  const line = (id: string, name: string, price: string, qty: string) => ({
+    medicationId: id,
+    name,
+    shelfLocation: id === 'm1' ? 'A-3' : null,
+    levels: lineLevels(price),
+    packagingId: 'p1',
+    unitName: 'علبة',
+    unitPrice: price,
+    qty,
+    requiresPrescription: false,
+    controlled: false,
+    prescriptionItemId: null,
+    prescriptionRemainingHint: null,
+    expiryWarning: null,
+  });
+  // THE NAME CARRIED THE ROW ORDINAL, IN THE SLOT WHERE A STRENGTH GOES. «باراسيتامول 500 مجم 2»
+  // through «… 20» made one medicine read as nineteen strengths, and a seat at 5x read «4 مجم» on a
+  // 500 mg product - twice, in two rounds, before anyone proved the number was the line's index.
+  // The proof was that the strings do not renumber when a row is deleted: the ordinal is in the
+  // name, not beside it. Twenty real products, no ordinals, and the form stays in the name where a
+  // pharmacist reads it.
+  const NAMES = [
+    LONG,
+    'باراسيتامول 500 مجم 20 قرص',
+    'باراسيتامول 250 مجم 20 قرص',
+    'أموكسيسيلين 500 مجم 16 كبسولة',
+    'سيفيكسيم 400 مجم 10 كبسولات',
+    'إيبوبروفين 400 مجم 20 قرص',
+    'أوميبرازول 20 مجم 14 كبسولة',
+    'ميتفورمين 500 مجم 30 قرص',
+    'أملوديبين 5 مجم 30 قرص',
+    'أتورفاستاتين 20 مجم 30 قرص',
+    'لوراتادين 10 مجم 20 قرص',
+    'سيتريزين 10 مجم 20 قرص',
+    'ديكلوفيناك 50 مجم 20 قرص',
+    'رانيتيدين 150 مجم 20 قرص',
+    'دومبيريدون 10 مجم 30 قرص',
+    'سالبيوتامول 2 مجم 20 قرص',
+    'بريدنيزولون 5 مجم 20 قرص',
+    'كلاريثروميسين 500 مجم 14 قرص',
+    'ميترونيدازول 500 مجم 20 قرص',
+    'فوروسيميد 40 مجم 20 قرص',
+  ];
+  // THE INDEX IS GUARDED, AND THE GUARD CANNOT FIRE. `NAMES` has twenty entries and the loop reads
+  // indices 0..19, so this is not an off-by-one - it is `noUncheckedIndexedAccess` refusing to let an
+  // index expression be a string, and the branch head would not build because of it. The fallback names
+  // the line rather than the product, so a future edit that shortens the list shows up as `صنف 7` in a
+  // frame instead of a type error nobody runs.
+  const nameAt = (index: number): string => NAMES[index] ?? `صنف ${index + 1}`;
+  const lines = [line('m1', nameAt(0), '34.00', '1')];
+  for (let i = 2; i <= 20; i += 1) lines.push(line(`m${i}`, nameAt(i - 1), '12.50', '1'));
+  usePosCarts.setState({ carts: { [DEFAULT_CART_KEY]: lines } });
+}
+
+// A payable cart: the state L2.7 needs and the one no seeded cart has produced yet.
+// The two states above both come back with pay disabled, because the stock the cart
+// store is checked against is the fixture catalogue and those lines ask for more than
+// it holds. This one seeds lines whose fixture stock is well above the quantity, so the
+// enabled side of the comparison exists.
+if (params.get('cart') === 'payable') {
+  const line = (id: string, name: string, price: string, qty: string, shelf: string | null) => ({
+    medicationId: id,
+    name,
+    shelfLocation: shelf,
+    levels: lineLevels(price),
+    packagingId: 'p1',
+    unitName: 'علبة',
+    unitPrice: price,
+    qty,
+    requiresPrescription: false,
+    controlled: false,
+    prescriptionItemId: null,
+    prescriptionRemainingHint: null,
+    expiryWarning: null,
+  });
+  usePosCarts.setState({
+    carts: {
+      [DEFAULT_CART_KEY]: [
+        line('m4', 'باراسيتامول 500 مجم 20 قرص', '12.00', '1', 'A-3'),
+        line('m1', 'أموكسيسيلين 500 مجم', '35.00', '1', 'A1'),
+      ],
+    },
+  });
+}
+
+// S13 the stock transition: one line ordered ABOVE its stock, so the page is blocked
+// at first paint and a single decrement clears it. Every other cart state is either
+// blocked from the start with no way down (its short lines have no stock at all) or
+// clear with the stepper refusing to go past the limit, so no state in the set has
+// ever changed the blocking sentence while the page was open - which is the only
+// moment a live region matters.
+if (params.get('cart') === 'tight') {
+  const line = (id: string, name: string, price: string, qty: string) => ({
+    medicationId: id,
+    name,
+    shelfLocation: 'A-3',
+    levels: lineLevels(price),
+    packagingId: 'p1',
+    unitName: 'علبة',
+    unitPrice: price,
+    qty,
+    requiresPrescription: false,
+    controlled: false,
+    prescriptionItemId: null,
+    prescriptionRemainingHint: null,
+    expiryWarning: null,
+  });
+  usePosCarts.setState({
+    carts: {
+      [DEFAULT_CART_KEY]: [
+        line('m1', 'باراسيتامول 500 مجم', '12.50', '2'),
+        line('m3', 'فيتامين د 5000 وحدة', '85.75', '1'),
+      ],
+    },
+  });
+}
+
+// The two-level case, for the fix that must render a static label when a line has one
+// level and a select when it has more. Not round evidence: it is the state the fix is
+// proved in, and production imported data does not reach it.
+if (params.get('cart') === 'multiunit') {
+  usePosCarts.setState({
+    carts: {
+      [DEFAULT_CART_KEY]: [
+        {
+          medicationId: 'm4',
+          name: 'باراسيتامول 500 مجم 20 قرص',
+          shelfLocation: 'A-3',
+          levels: twoLevels('12.00'),
+          packagingId: 'p1',
+          unitName: 'علبة',
+          unitPrice: '12.00',
+          qty: '1',
+          requiresPrescription: false,
+          controlled: false,
+          prescriptionItemId: null,
+          prescriptionRemainingHint: null,
+          expiryWarning: null,
+        },
+      ],
+    },
+  });
+}
+
+// A held sale: one cart waiting in the parked list, with a customer attached. The lens
+// names the state and no fixture could produce it, because the list is read from the API
+// rather than seeded into a store. The row is the shape parked_json returns; the cart
+// lines are the POS's own serialisation (camelCase, see lib/parked-cart.ts), and the
+// customer is the link, which is what the resume path reads.
+fixtures['/api/v1/pos/parked'] = {
+  success: true,
+  data: [
+    {
+      id: 'pk1',
+      branch_id: 'b1',
+      status: 'parked',
+      label: 'انتظار العميل',
+      customer_id: 'c1',
+      cart: {
+        lines: [
+          {
+            medicationId: 'm4',
+            packagingId: 'p1',
+            quantity: '1',
+            name: 'باراسيتامول 500 مجم 20 قرص',
+            shelfLocation: 'A-3',
+            levels: [
+              {
+                id: 'p1',
+                level: 1,
+                name_ar: 'علبة',
+                selling_price: '12.00',
+                is_default_sale: true,
+                smallest_unit_factor: '1',
+              },
+            ],
+            unitName: 'علبة',
+            unitPrice: '12.00',
+            requiresPrescription: false,
+            controlled: false,
+            prescriptionItemId: null,
+            prescriptionRemainingHint: null,
+          },
+        ],
+        customer: { id: 'c1', name: 'سارة أحمد', phone: '01000000000' },
+      },
+      line_count: 1,
+      expected_total: '12.00',
+      currency_code: 'EGP',
+      parked_at: '2026-12-16T11:00:00+02:00',
+      resumed_at: null,
+      resumed_by: null,
+      cancelled_at: null,
+      resumed_invoice_id: null,
+      created_by: 'u1',
+    },
+    // A second held sale, because a stacked list with one row cannot show whether
+    // rows separate - which is most of what that layout has to get right.
+    {
+      id: 'pk2',
+      branch_id: 'b1',
+      status: 'parked',
+      label: 'طلب تليفون',
+      customer_id: 'c2',
+      cart: {
+        lines: [
+          {
+            medicationId: 'm5',
+            packagingId: 'p2',
+            quantity: '2',
+            name: 'أموكسيسيلين 500 مجم 12 كبسولة',
+            shelfLocation: 'B-1',
+            levels: [
+              {
+                id: 'p2',
+                level: 1,
+                name_ar: 'علبة',
+                selling_price: '34.00',
+                is_default_sale: true,
+                smallest_unit_factor: '1',
+              },
+            ],
+            unitName: 'علبة',
+            unitPrice: '34.00',
+            requiresPrescription: false,
+            controlled: false,
+            prescriptionItemId: null,
+            prescriptionRemainingHint: null,
+          },
+        ],
+        customer: { id: 'c2', name: 'محمود علي', phone: '01111111111' },
+      },
+      line_count: 2,
+      expected_total: '68.00',
+      currency_code: 'EGP',
+      parked_at: '2026-12-16T09:15:00+02:00',
+      resumed_at: null,
+      resumed_by: null,
+      cancelled_at: null,
+      resumed_invoice_id: null,
+      created_by: 'u2',
+    },
+  ],
+};
+
+// ============================ PARKED-SALES VARIANTS ============================
+// The resting fixture above is two open carts and nothing else, so the states that decide whether a
+// held sale survives the night - a cart this till is holding, a cart ANOTHER till is holding, a cart
+// with no description and no customer, a list long enough to scroll - had no picture at all. ?parked=
+// selects them. The rows are built from the two declared above so the shape stays parked_json's, and
+// every variant is listed here rather than in a second fixture file: a variant that is not on this
+// list is the default, so a typo in the URL photographs the default and says so in its own frame.
+//
+// `hold` carries a cart resumed by ANOTHER cashier (u2) and a cancelled one as well as the two live
+// states. Those two are the rows the screen has to be measured on, not the rows it chooses to draw:
+// with status=all the API returns them, and the client filter is the only thing standing between the
+// reader and a cart somebody else is working. A variant that left them out could not measure that.
+type ParkedFixtureRow = {
+  id: string;
+  branch_id: string;
+  status: string;
+  label: string | null;
+  customer_id: string | null;
+  cart: { lines: Array<Record<string, unknown>>; customer?: Record<string, unknown> | null };
+  line_count: number;
+  expected_total: string | null;
+  currency_code: string | null;
+  parked_at: string;
+  resumed_at: string | null;
+  resumed_by: string | null;
+  cancelled_at: string | null;
+  resumed_invoice_id: string | null;
+  created_by: string | null;
+  created_by_name?: string | null;
+  resumed_by_name?: string | null;
+};
+
+{
+  const base = (fixtures['/api/v1/pos/parked'] as { data: ParkedFixtureRow[] }).data;
+  const parkedRow = base[0]!;
+  const row = (over: Partial<ParkedFixtureRow>): ParkedFixtureRow => ({
+    ...parkedRow,
+    ...over,
+  });
+  // n copies of one line, so a line count and the "و{n} غيرها" tail are arithmetic rather than typed.
+  const lines = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...(parkedRow.cart.lines[0] as Record<string, unknown>),
+      medicationId: `m${i + 10}`,
+      name: ['باراسيتامول 500 مجم 20 قرص', 'أموكسيسيلين 500 مجم 12 كبسولة', 'أوميبرازول 20 مجم 14 كبسولة', 'ميتفورمين 500 مجم 30 قرص', 'لوراتادين 10 مجم 10 أقراص', 'سالبيوتامول بخاخ 100 ميكروجرام'][i % 6],
+    }));
+  const variant = params.get('parked') ?? 'default';
+  const rows: ParkedFixtureRow[] =
+    variant === 'empty'
+      ? []
+      : variant === 'hold'
+        ? [
+            // An open cart somebody else parked.
+            { ...base[1]!, id: 'pk2' },
+            // THIS till's claim: resumed by u1, which is the harness's own cashier.
+            row({
+              id: 'pk3',
+              status: 'resumed',
+              label: 'سلة أم أحمد',
+              customer_id: 'c3',
+              cart: { ...parkedRow.cart, lines: lines(3), customer: { id: 'c3', name: 'هدى سيد', phone: '01222222222' } },
+              line_count: 3,
+              expected_total: '96.50',
+              parked_at: '2026-12-19T18:40:00+02:00',
+              resumed_at: '2026-12-19T18:52:00+02:00',
+              resumed_by: 'u1',
+              created_by: 'u1',
+            }),
+            // ANOTHER till's claim: resumed by u2. Nothing on this screen is supposed to be able to
+            // release it, and whether it is drawn at all is the question this row exists to answer.
+            row({
+              id: 'pk4',
+              status: 'resumed',
+              label: 'فاتورة شركة النور',
+              customer_id: 'c4',
+              cart: { ...parkedRow.cart, lines: lines(2), customer: { id: 'c4', name: 'شركة النور', phone: '0223333333' } },
+              line_count: 2,
+              expected_total: '210.00',
+              parked_at: '2026-12-19T16:05:00+02:00',
+              resumed_at: '2026-12-19T17:30:00+02:00',
+              resumed_by: 'u2',
+              created_by: 'u2',
+            }),
+            // Abandoned before this screen was opened: must not be listed.
+            row({
+              id: 'pk5',
+              status: 'cancelled',
+              label: 'سلة ملغاة',
+              cancelled_at: '2026-12-19T15:00:00+02:00',
+              created_by: 'u2',
+            }),
+          ]
+        : variant === 'edge'
+          ? [
+              // Everything the row can be missing, missing at once.
+              row({
+                id: 'pk6',
+                label: null,
+                customer_id: null,
+                cart: { lines: lines(1), customer: null },
+                line_count: 1,
+                expected_total: null,
+                currency_code: null,
+                parked_at: '2026-12-19T20:58:00+02:00',
+                created_by: 'u1',
+              }),
+              // Six lines: three names and "و3 غيرها". Four is the boundary the tail starts after.
+              row({
+                id: 'pk7',
+                label: 'طلب الوصفة الشهرية لأم محمد عبد الرحمن السيد إبراهيم',
+                customer_id: 'c7',
+                cart: { ...parkedRow.cart, lines: lines(6), customer: { id: 'c7', name: 'محمد عبد الرحمن السيد إبراهيم', phone: '01033333333' } },
+                line_count: 6,
+                expected_total: '1240.75',
+                parked_at: '2026-12-18T09:05:00+02:00',
+                created_by: 'u2',
+              }),
+              // Exactly four: one more than the three the row shows.
+              row({
+                id: 'pk8',
+                label: 'طلب تليفون',
+                customer_id: 'c8',
+                cart: { ...parkedRow.cart, lines: lines(4), customer: { id: 'c8', name: 'سيد رجب', phone: '01044444444' } },
+                line_count: 4,
+                expected_total: '310.00',
+                parked_at: '2026-12-19T19:10:00+02:00',
+                created_by: 'u1',
+              }),
+            ]
+          : variant === 'nototal'
+            ? [
+                // A CART PARKED WITHOUT A TOTAL, under the label the delete driver already knows. This is
+                // the state the confirmation got wrong: the money slot fell back to «بدون عميل», so the
+                // dialog said the cart had no customer where the amount goes.
+                row({
+                  id: 'pk9',
+                  label: 'انتظار العميل',
+                  expected_total: null,
+                  currency_code: null,
+                  cart: { ...parkedRow.cart, lines: lines(2) },
+                  line_count: 2,
+                }),
+              ]
+            : variant === 'many'
+            ? Array.from({ length: 12 }, (_, i) =>
+                row({
+                  id: `pkm${i + 1}`,
+                  label: `طلب رقم ${i + 1}`,
+                  cart: { ...parkedRow.cart, lines: lines(1 + (i % 4)), customer: { id: `cm${i}`, name: `عميل ${i + 1}`, phone: '0100000000' } },
+                  line_count: 1 + (i % 4),
+                  expected_total: String(12 + i * 7),
+                  parked_at: `2026-12-19T${String(8 + i).padStart(2, '0')}:20:00+02:00`,
+                }),
+              )
+            : base;
+  // THE SERVER SENDS THE NAMES BESIDE THE IDS (parked_sale_service.display_names), because a till
+  // cannot read the users table. The fixture has to carry them too or the row's «علقها» line is
+  // measured against a payload the product never receives.
+  const NAMES: Record<string, string> = { u1: 'مصطفى', u2: 'أحمد سمير' };
+  for (const r of rows) {
+    r.created_by_name = r.created_by ? (NAMES[r.created_by] ?? null) : null;
+    r.resumed_by_name = r.resumed_by ? (NAMES[r.resumed_by] ?? null) : null;
+  }
+  fixtures['/api/v1/pos/parked'] = { success: true, data: rows };
+}
+
+// ?open=parked opens the held-sale list, which is a state a resting capture cannot show
+// and the lens asks for.
+// THE «المزيد» MENU OPEN, AS ITS OWN STATE. It has been on screen all along and was never declared, so the only
+// time the gate measured it was by accident - while the parked handler opened the menu and had not yet opened
+// the list. A state that is measured by accident is a state that stops being measured the moment the accident
+// is fixed, which is exactly what happened: the F7 hint inside this menu measured 4.23:1 once and then went
+// unmeasured again. Declared here so the gate holds it, and hooked on [data-pos-menu-parked], which only
+// exists while the menu is open.
+if (params.get('open') === 'menu') {
+  setTimeout(() => {
+    const item = document.querySelector('[data-pos-menu-parked]') as HTMLElement | null;
+    if (item) return;
+    const more = Array.from(document.querySelectorAll('button')).find((b) =>
+      (b.textContent || '').trim().startsWith('المزيد'),
+    ) as HTMLElement | undefined;
+    if (!more) {
+      markOpenMissing('open=menu: no «المزيد» menu trigger on the page');
+      return;
+    }
+    more.click();
+    setTimeout(() => {
+      if (!document.querySelector('[data-pos-menu-parked]')) {
+        markOpenMissing(
+          'open=menu: the menu trigger was clicked and [data-pos-menu-parked] still is not there',
+        );
+      }
+    }, 500);
+  }, 1600);
+}
+
+const posOpen = params.get('open');
+if (posOpen === 'parked' || posOpen === 'parked-delete-confirm') {
+  setTimeout(async () => {
+    const more = renderedNode('button[aria-haspopup="menu"][aria-label="المزيد"]');
+    if (!more) return markOpenMissing('parked driver: no visible More menu trigger');
+    (more as HTMLButtonElement).click();
+    const item = await waitForRendered('[data-pos-menu-parked]');
+    if (!item) return markOpenMissing('parked driver: no visible Parked Sales menu item');
+    (item as HTMLButtonElement).click();
+    if (posOpen === 'parked') return;
+    const remove = await waitForRendered('[role="dialog"] button', (el) => {
+      const row = el.closest('tr, li') as HTMLElement | null;
+      return (
+        (el as HTMLButtonElement).innerText.trim() === 'حذف البيع المعلّق' &&
+        row?.innerText.includes('انتظار العميل') === true
+      );
+    });
+    if (!remove)
+      return markOpenMissing(
+        'parked-delete-confirm driver: no visible Delete action for the waiting-customer sale',
+      );
+    (remove as HTMLButtonElement).click();
+  }, 1600);
+}
+
+// THE PARK DIALOG, WHICH IS REACHED DIFFERENTLY AT EACH WIDTH. At 1440 the park control is its own
+// button; at 390 the whole toolbar is hidden (max-sm:hidden on the wrapper) and the same action lives
+// inside «المزيد». The driver takes whichever one is RENDERED rather than assuming a width, because a
+// driver that clicks a hidden node reports a state it never reached.
+if (posOpen === 'park') {
+  setTimeout(async () => {
+    let park = renderedNode('button', (el) => (el as HTMLElement).innerText.trim() === 'تعليق البيع');
+    if (!park) {
+      const more = renderedNode('button[aria-haspopup="menu"][aria-label="المزيد"]');
+      if (!more)
+        return markOpenMissing('park driver: no visible park button and no visible More trigger');
+      (more as HTMLButtonElement).click();
+      park = await waitForRendered(
+        'button',
+        (el) => (el as HTMLElement).innerText.trim() === 'تعليق البيع',
+      );
+    }
+    if (!park) return markOpenMissing('park driver: no rendered «تعليق البيع» control');
+    (park as HTMLButtonElement).click();
+  }, 1600);
+}
+
+// THE DISCOUNT APPROVAL, WHICH IS FOUR INTERACTIONS AND NOT ONE. Open the panel, type a percent, close it, press
+// Pay - and the approval is raised by the pay path because the discount is above what a cashier may give. The form
+// fill is asserted before the click that follows it: a form that rejected the value would otherwise produce the same
+// NOT RUN as a form nobody filled, and the next person would debug the dialog instead of the form.
+if (posOpen === 'discount-approval') {
+  const setValue = (el: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  setTimeout(async () => {
+    const trigger = await waitForRendered('[data-pos-discount-open]');
+    if (!trigger) return markOpenMissing('discount-approval: no discount control on the cart');
+    (trigger as HTMLButtonElement).click();
+    const panel = await waitForRendered('[role="dialog"]');
+    const field = panel?.querySelector('input[inputmode="decimal"]') as HTMLInputElement | null;
+    if (!field) return markOpenMissing('discount-approval: the panel opened without its percent field');
+    setValue(field, '25');
+    if (field.value !== '25') return markOpenMissing(`discount-approval: the percent field holds "${field.value}" after typing 25`);
+    const close = [...(panel?.querySelectorAll('button') ?? [])][0] as HTMLButtonElement | undefined;
+    close?.click();
+    await new Promise((r) => setTimeout(r, 400));
+    const pay = await waitForRendered('[data-pos-pay]');
+    if (!pay) return markOpenMissing('discount-approval: no pay control');
+    (pay as HTMLButtonElement).click();
+  }, 1600);
+}
+
+if (posOpen === 'invalid-qty') {
+  setTimeout(async () => {
+    const pay = await waitForRendered(
+      '[data-pos-pay]',
+      (el) =>
+        !(el as HTMLButtonElement).disabled &&
+        (el as HTMLButtonElement).innerText.trim().startsWith('دفع'),
+    );
+    if (!pay) return markOpenMissing('invalid-qty driver: cart was not payable before the edit');
+    const qty = renderedNode('[data-pos-qty="0"]') as HTMLInputElement | undefined;
+    if (!qty) return markOpenMissing('invalid-qty driver: no visible first quantity input');
+    qty.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(qty, '0');
+    qty.dispatchEvent(new Event('input', { bubbles: true }));
+  }, 1600);
+}
+
+// S8, the validation state the screen already has and persists: a line that requires a
+// prescription with none linked. It renders an inline danger hint under the sale and
+// disables pay, so it is a real error state rather than a toast that self-dismisses.
+if (params.get('cart') === 'rxmissing') {
+  usePosCarts.setState({
+    carts: {
+      [DEFAULT_CART_KEY]: [
+        {
+          medicationId: 'm4',
+          name: 'باراسيتامول 500 مجم 20 قرص',
+          shelfLocation: 'A-3',
+          levels: lineLevels('12.00'),
+          packagingId: 'p1',
+          unitName: 'علبة',
+          unitPrice: '12.00',
+          qty: '1',
+          requiresPrescription: true,
+          controlled: false,
+          prescriptionItemId: null,
+          prescriptionRemainingHint: null,
+          expiryWarning: null,
+        },
+      ],
+    },
+  });
+}
+
+// A failed scan, for the S8 state the screen really has: the scan endpoint answers 500
+// and the only surface the page touches is a toast that self-dismisses after 3,000 ms.
+if (params.get('error') === 'scan') {
+  fixtures['/api/v1/pos/scan'] = {
+    __status: 500,
+    success: false,
+    error: { code: 'E-SYS-500', message: 'تعذّر قراءة الباركود' },
+  };
+}
+
+// P1.3's own state: a barcode that is not in the catalogue. The page turns E-VAL-001 into
+// its unknown-code message, and the criterion is that the message names what was scanned -
+// so the state has to exist to be asserted rather than assumed.
+if (params.get('error') === 'scan-unknown') {
+  fixtures['/api/v1/pos/scan'] = {
+    __status: 400,
+    success: false,
+    error: { code: 'E-VAL-001', message: 'الكود غير معروف' },
+  };
+}
+
+// S6, a customer attached, produced by driving the picker the way a cashier does rather
+// than by seeding component state: type into the customer search and take the first
+// result. The picked customer lives in the page's own state, which is why no fixture can
+// produce this state.
+if (params.get('open') === 'customer') {
+  const type = (el: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  setTimeout(() => {
+    const box = Array.from(document.querySelectorAll('input')).find((i) =>
+      (i.getAttribute('placeholder') || '').includes('ابحث بالاسم'),
+    ) as HTMLInputElement | undefined;
+    if (!box) return;
+    box.focus();
+    type(box, 'أحمد');
+    setTimeout(() => {
+      // The result row is a div with its own click handler, not a button: the name sits
+      // in a span inside it. Click the nearest ancestor that carries a handler, which is
+      // what a cashier's pointer does.
+      const name = Array.from(document.querySelectorAll('span')).find((sp) =>
+        (sp.textContent || '').trim().includes('أحمد سمير'),
+      );
+      const row = name?.closest('button, [role="option"], li, div');
+      row?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }, 900);
+  }, 1600);
+}
+
+// THE BRANCH SWITCH, AS A PERSON DOES IT. `&type=` and `&click=` cannot change a select, and this
+// state exists to prove that a list on screen follows the branch rather than outliving it. Types
+// the term, waits for the list, then changes the branch when the state asks for the switch.
+if (params.get('query') === 'branch-keep' || params.get('query') === 'branch-switch') {
+  // POLLED, NOT TIMED. Fixed delays lost this race at two widths in a row: at 120ms the scan box was
+  // not mounted yet at one width, and at another the capture landed between the switch and the
+  // re-fetch, so the frame showed a list that was legitimately empty. Each step waits for the thing
+  // the previous step produces - the input, then the list - and the switch fires the moment the list
+  // is on screen, which is the moment the defect needs.
+  const waitFor = (test: () => Element | null, run: (el: Element) => void) => {
+    const tick = window.setInterval(() => {
+      const el = test();
+      if (!el) return;
+      window.clearInterval(tick);
+      run(el);
+    }, 50);
+  };
+  waitFor(
+    () => document.querySelector('[data-pos-scan]'),
+    (el) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(el, 'باراسيتامول');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      if (params.get('query') !== 'branch-switch') return;
+      waitFor(
+        () => document.querySelector('[data-pos-results]'),
+        () => {
+          const select = document.querySelector('select') as HTMLSelectElement | null;
+          const selectSetter = Object.getOwnPropertyDescriptor(
+            window.HTMLSelectElement.prototype,
+            'value',
+          )?.set;
+          if (!select || !selectSetter) return;
+          selectSetter.call(select, 'b2');
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        },
+      );
+    },
+  );
+}
+
+// A general way into any interactive state, so a new one is a selector rather than a new
+// harness file: `&click=<css selector>` clicks the first match, `&type=<selector>|<text>`
+// types into it the way a person does (native setter + input event, because React owns the
+// value). Every guard that needs a dropdown, dialog, drawer or expanded row in its sample
+// uses these two instead of growing a named state per screen.
+// The clearance dialog, filled and submitted, so the refusal it produces is on screen. Four
+// interactions cannot be expressed as one click and one type, so this state is declared here the
+// way the POS results panel is, and states.mjs asserts what came out of it.
+if (params.get('query') === 'tamper-cause' || params.get('query') === 'tamper-corrupt') {
+  const setValue = (el: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  setTimeout(() => {
+    const open = Array.from(document.querySelectorAll('button')).find(
+      (b) => (b.textContent || '').trim() === 'مسح العلامة',
+    );
+    (open as HTMLButtonElement | undefined)?.click();
+    setTimeout(() => {
+      const pw = document.querySelector('#tamper-password') as HTMLInputElement | null;
+      const rs = document.querySelector('#tamper-reason') as HTMLInputElement | null;
+      if (pw) setValue(pw, 'Rehearsal-2026-strong');
+      if (rs) setValue(rs, 'فحص شاشة الاستعادة بعد تلف السجل');
+      setTimeout(() => {
+        const submit = Array.from(document.querySelectorAll('[role=dialog] button')).find((b) =>
+          (b.textContent || '').includes('امسح'),
+        );
+        (submit as HTMLButtonElement | undefined)?.click();
+      }, 350);
+    }, 400);
+  }, 400);
+}
+
+if (params.get('click')) {
+  setTimeout(() => {
+    const target = document.querySelector(params.get('click') as string);
+    if (!target) {
+      // Say so rather than shooting a frame that looks like the state and is not.
+      document.body.setAttribute('data-open-missing', params.get('click') as string);
+      // The step HAS run; it found nothing. Marking it done is what lets the runner report the true
+      // reason - the selector matched nothing - instead of "the page never finished".
+      document.body.setAttribute('data-open-done', `${params.get('click') as string}|0`);
+      return;
+    }
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    // THE HANDSHAKE. The runner used to assert the state before this timer fired, so every
+    // click-driven assertion judged the pre-click page and the click then happened - or silently
+    // did not - after the verdict. This attribute is the page saying the step has run, and the
+    // runner waits for it before it asserts anything.
+    document.body.setAttribute('data-open-done', `${params.get('click') as string}|1`);
+  }, 1600);
+}
+
+// A DIALOG, OPENED BY A PERSON'S OWN ACTION. `dialog=<css>` or `dialog=text:<label>` clicks the trigger and
+// then WAITS for [role="dialog"], and fails loudly in three different ways instead of photographing the resting
+// page with a state name on it:
+//   - the trigger matched nothing                      -> data-open-missing
+//   - the trigger is disabled or aria-disabled         -> data-open-missing, and this one matters: the receive
+//     dialog's own submit is a disabled primary, and a step that clicks through disabled controls would report a
+//     dialog as opened when it had clicked a button that does nothing
+//   - the click happened and no dialog appeared        -> data-open-missing, because a click that opens nothing
+//     is the defect the roles lane found in the scroll driver, in a different place
+// The handshake is the harness's existing one: data-open-done is the page saying the step ran, and the runner
+// waits for it before it asserts anything.
+if (params.get('dialog')) {
+  const spec = params.get('dialog') as string;
+  setTimeout(() => {
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    const usable = (el: HTMLElement) =>
+      !(el as HTMLButtonElement).disabled && el.getAttribute('aria-disabled') !== 'true';
+    // `dialog=auto` IS FOR A DIALOG THE PRODUCT OPENS ITSELF. A state whose own path produces the dialog - the
+    // POS page opens its interaction confirm when the check returns alerts - has no trigger to click, and a
+    // step that demanded one would report NOT RUN on a dialog that is on screen. It waits, and nothing else.
+    if (spec === 'auto') {
+      // A DIALOG THE PRODUCT OPENS CAN TAKE SEVERAL STEPS TO ARRIVE. `waitForRendered` answers once, and a state
+      // whose driver types a value and presses a control needs longer than the first paint - the first version
+      // reported NOT RUN for a dialog that opened four seconds later. This polls, and says how long it waited.
+      const started = Date.now();
+      const poll = async () => {
+        for (;;) {
+          const panel = document.querySelector('[role="dialog"]');
+          if (panel) {
+            document.body.setAttribute('data-open-done', `dialog:auto|1`);
+            return;
+          }
+          if (Date.now() - started > 15_000) {
+            document.body.setAttribute('data-open-done', `dialog:auto|0`);
+            markOpenMissing(`dialog=auto: no dialog appeared within 15s (waited ${Date.now() - started}ms)`);
+            return;
+          }
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      };
+      void poll();
+      return;
+    }
+    const trigger = spec.startsWith('text:')
+      ? Array.from(document.querySelectorAll('button, a[href], [role="button"]'))
+          .filter((el) => visible(el) && (el.textContent ?? '').trim() === spec.slice(5))
+          .find((el) => usable(el as HTMLElement))
+      : document.querySelector(spec);
+    if (!trigger) {
+      markOpenMissing(`dialog=${spec}: no visible, enabled trigger matched`);
+      document.body.setAttribute('data-open-done', `dialog:${spec}|0`);
+      return;
+    }
+    if (!usable(trigger as HTMLElement)) {
+      markOpenMissing(`dialog=${spec}: the trigger is disabled, so clicking it would prove nothing`);
+      document.body.setAttribute('data-open-done', `dialog:${spec}|0`);
+      return;
+    }
+    trigger.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const started = Date.now();
+    const wait = () => {
+      const panel = document.querySelector('[role="dialog"]');
+      if (panel && visible(panel)) {
+        document.body.setAttribute('data-open-done', `dialog:${spec}|1`);
+        return;
+      }
+      if (Date.now() - started > 2500) {
+        markOpenMissing(`dialog=${spec}: clicked, and no [role="dialog"] appeared within 2.5s`);
+        document.body.setAttribute('data-open-done', `dialog:${spec}|0`);
+        return;
+      }
+      window.requestAnimationFrame(wait);
+    };
+    wait();
+  }, 1600);
+}
+
+if (params.get('type')) {
+  const [selector = '', text = ''] = (params.get('type') as string).split('|');
+  setTimeout(() => {
+    const field = document.querySelector(selector) as HTMLInputElement | null;
+    if (!field) {
+      document.body.setAttribute('data-open-missing', selector);
+      return;
+    }
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(field, text ?? '');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.focus();
+  }, 1600);
+}
+
+// THE FROZEN COLUMN IS A CLAIM, AND A STILL CANNOT PROVE IT. A frame at the sheet's right edge
+// shows the time column in place; it does not show that scrolling moves the other seven while
+// the time stays put. So the state scrolls the sheet and records the x of the pinned cell and of
+// an ordinary cell BEFORE it moves; the assertion compares those with the rects after, and fails
+// if the sheet did not actually scroll. Reading the class `sticky` would be the same mistake as
+// tonight's scroll probe that read the wrong element.
+if (params.get('query') === 'audit-scrolled') {
+  setTimeout(() => {
+    const grid = document.querySelector('[data-audit-grid]');
+    const box = grid?.parentElement as HTMLElement | null;
+    const time = document.querySelector('[data-audit-time]');
+    const amount = document.querySelector('[data-audit-amount]');
+    if (!grid || !box || !time || !amount) {
+      markOpenMissing('audit-grid');
+      return;
+    }
+    // THE FRAME HAS TO SHOW THE SHEET. A full-page screenshot of a scrolled container shows the
+    // page, and the page does not move when the container scrolls - so the sheet is brought into
+    // the viewport FIRST, and the sideways scroll is measured from there.
+    box.scrollIntoView({ block: 'center' });
+    const rect = (el: Element) => Math.round(el.getBoundingClientRect().left);
+    document.body.setAttribute(
+      'data-scroll-before',
+      JSON.stringify({ time: rect(time), amount: rect(amount) }),
+    );
+    // RTL: the sheet's start is its right edge, and Chrome reports scrollLeft as 0 there and
+    // negative towards the end. Both signs are tried so the drive works in either engine.
+    box.scrollLeft = -box.scrollWidth;
+    if (box.scrollLeft === 0) box.scrollLeft = box.scrollWidth;
+    document.body.setAttribute(
+      'data-scroll-after',
+      JSON.stringify({ left: Math.round(box.scrollLeft), max: box.scrollWidth - box.clientWidth }),
+    );
+  }, 1600);
+}
+
+// S2, the results panel open: type a name into the scan box and press Enter, which is the
+// keystroke path a cashier takes for a name rather than a barcode.
+if (params.get('open') === 'results') {
+  const type = (el: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  setTimeout(() => {
+    const box = document.querySelector('[data-pos-scan]') as HTMLInputElement | null;
+    if (!box) return;
+    box.focus();
+    // Type and stop. Pressing Enter here picks the first result and adds it to the cart,
+    // because the page's own Enter handler takes the highlighted row when a result list is
+    // open - so Enter would produce a sale, not a search panel. The panel is open as soon
+    // as the debounced search returns, which is the state S2 means.
+    type(box, params.get('query') || 'باراسيتامول');
+  }, 1600);
+}
+
+// S10, after one delete: the undo bar only exists once a line has gone, so no resting
+// capture can carry it. The hook presses the first row's delete the way a pointer does.
+if (params.get('open') === 'deleted') {
+  // WAIT FOR THE CONDITION, DO NOT GUESS THE DURATION. This was a 1,600ms timer,
+  // and it failed on a slow run: the click landed before the cart had settled, no
+  // line was deleted, and the state's assertion reported "no undo bar" - a picture
+  // of the wrong state, blamed on the product. A fixed delay is a guess about how
+  // long something takes; it passes on a fast machine and fails on a slow one
+  // forever. The poll gives up loudly instead, so a state that cannot be reached
+  // says so rather than being captured empty.
+  const started = Date.now();
+  const tryDelete = () => {
+    const label = (b: Element) => (b.textContent || '').trim();
+    const row = Array.from(document.querySelectorAll('tbody tr')).find((tr) =>
+      Array.from(tr.querySelectorAll('button')).some((b) => label(b) === '✕'),
+    );
+    const del = row && Array.from(row.querySelectorAll('button')).find((b) => label(b) === '✕');
+    if (del) {
+      del.click();
+      return;
+    }
+    if (Date.now() - started > 10_000) {
+      // Nothing to click: leave the page as it is and let the state's assertion fail
+      // with its own words, which name what is missing instead of blaming the shutter.
+      (window as unknown as { __harnessDeleted?: string }).__harnessDeleted =
+        'no row with a delete control appeared within 10s';
+      return;
+    }
+    setTimeout(tryDelete, 100);
+  };
+  setTimeout(tryDelete, 100);
+}
+
+// The failed-scan toast, which lives for 3,000 ms. The hook fires late enough that the
+// toast is still on screen when the shutter opens, and the state's assertion fails the run
+// if it is not: a picture of a toast that has already gone would be a picture of nothing.
+if (params.get('open') === 'scanfail') {
+  const type = (el: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  setTimeout(() => {
+    const box = document.querySelector('[data-pos-scan]') as HTMLInputElement | null;
+    if (!box) return;
+    box.focus();
+    type(box, '1234567890123');
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+  }, 2300);
+}
+
+// ?tabs=1 seeds the tab strip with the screen being captured, so the strip's own
+// behaviour - does an unfinished sale survive a switch, does a dirty tab refuse to
+// close - can be exercised in a browser instead of only in a DOM test.
+if (params.get('tabs') === '1' || params.get('query') === 'tabs=1') {
+  // After the layout has mounted and opened its own tab for the route it thinks it
+  // is on, add the sale tab beside it and mark it as holding work, which is the
+  // state the tab bar's close-confirm exists for.
+  setTimeout(() => {
+    const store = useTabs.getState();
+    const id = store.openTab({ href: '/pos', titleKey: 'nav.pos' });
+    useTabs.setState({
+      tabs: useTabs.getState().tabs.map((tab) => (tab.id === id ? { ...tab, dirty: true } : tab)),
+    } as never);
+    useTabs.getState().activateTab(id);
+  }, 400);
+}
+
+/**
+ * The routes the router harness can reach. A pathname the table does not know
+ * renders the home screen, the way the shell's own fallback does.
+ */
+const ROUTES: Record<string, () => React.ReactElement> = {
+  '/': PAGES.home!,
+  '/pos': PAGES.pos!,
+  '/catalog': PAGES.catalog!,
+  '/settings': PAGES.settings!,
+};
+
+function RoutedPage() {
+  const pathname = usePathname();
+  const Route = ROUTES[pathname] ?? ROUTES['/']!;
+  return <Route />;
+}
+
+// The exchange screen has no resting state that shows money: an invoice has to be looked up,
+// a line returned and a replacement added. The driver does what a cashier does, in order, and
+// every step waits for the step before it rather than for a fixed total. ?open=exchange stops
+// with the figures on screen; ?open=exchange-result also submits, so the result card is
+// captured as its own state.
+if (params.get('open') === 'exchange' || params.get('open') === 'exchange-result') {
+  const type = (el: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  void (async () => {
+    await wait(900);
+    const invoice = document.querySelector('[data-exchange-invoice]') as HTMLInputElement | null;
+    if (!invoice) return;
+    type(invoice, 'INV-20260713-0001');
+    await wait(80);
+    invoice.closest('form')?.requestSubmit();
+    await wait(700);
+    const qty = document.querySelector('[data-exchange-return-qty]') as HTMLInputElement | null;
+    if (qty) type(qty, '2');
+    await wait(120);
+    const search = document.querySelector('[data-exchange-search]') as HTMLInputElement | null;
+    if (search) {
+      search.focus();
+      type(search, 'أوجمنتين');
+    }
+    await wait(900);
+    const results = document.querySelector('[data-exchange-results]');
+    const pick = results
+      ? Array.from(results.querySelectorAll('button')).find((b) =>
+          (b.textContent || '').includes('أوجمنتين'),
+        )
+      : undefined;
+    pick?.click();
+    await wait(600);
+    const tendered = document.querySelector('[data-exchange-tendered]') as HTMLInputElement | null;
+    if (tendered) type(tendered, '100');
+    if (params.get('open') === 'exchange-result') {
+      await wait(300);
+      const submit = Array.from(document.querySelectorAll('button')).find(
+        (b) => !b.disabled && (b.textContent || '').trim().length > 0 && b.className.includes('h-'),
+      );
+      submit?.click();
+    }
+  })();
+}
+
+// EXPIRY ALERTS, THE READ THE AUTO-QUARANTINE CONTROL HANGS OFF. `ExpiryAlertsTab` returns null while
+// `alertsQuery.data` is falsy (`inventory/page.tsx:2301-2303`), and the shim answers an unrouted path with
+// `data: null` - so the confirm trigger was not on the page at all and check:dialog-reach reported NOT RUN
+// for `inventory/expiry-sweep`. That NOT RUN was correct: it was reading a screen where the control does
+// not exist. The shape is api.ts's `ExpiryAlerts` (as_of, windows, four buckets of ExpiryBucket, totals),
+// not what the expiry card appears to need, because a fixture that invents a field photographs a state the
+// product cannot be in. One batch per bucket so the window counts are the buckets' own.
+const expiryBatch = (n: number, days: number) => ({
+  batch_id: `b-exp-${n}`,
+  medication_id: `m${n}`,
+  trade_name: `PANADOL TEST 500MG 20 TABS ${n}`,
+  trade_name_ar: `باندول تجريبي 500 مجم 20 قرص ${n}`,
+  batch_number: `B-240${n}`,
+  expiry_date: '2026-11-30',
+  days_left: days,
+  quantity: '12.000',
+  purchase_price: '20.00',
+  value: '240.00',
+});
+fixtures['/api/v1/inventory/expiry-alerts'] = {
+  success: true,
+  data: {
+    as_of: '2026-12-19',
+    windows: { critical_days: 30, mid_days: 60, warning_days: 90 },
+    buckets: {
+      expired: { severity: 'danger', count: 1, total_quantity: '12.000', total_value: '240.00', batches: [expiryBatch(1, -19)] },
+      within_30: { severity: 'critical', count: 1, total_quantity: '12.000', total_value: '240.00', batches: [expiryBatch(2, 12)] },
+      within_60: { severity: 'warning', count: 1, total_quantity: '12.000', total_value: '240.00', batches: [expiryBatch(3, 45)] },
+      within_90: { severity: 'warning', count: 1, total_quantity: '12.000', total_value: '240.00', batches: [expiryBatch(4, 80)] },
+    },
+    totals: { count: 4, total_quantity: '48.000', total_value: '960.00' },
+  },
+};
+
+// THE RETURNS SCREEN'S STATES, DRIVEN THE WAY A PHARMACIST DRIVES THEM.
+//
+// ?returns= selects a step of the same sequence: type the printed invoice number, submit,
+// then either stop (lookup), open the confirmation (confirm), confirm it (created), or go
+// to the history tab and open one credit note (history, detail). Every step waits for the
+// element the next step needs rather than for a fixed total, because a driver that sleeps
+// and hopes is a driver that photographs a half-drawn screen and calls it a state.
+if (params.get('returns')) {
+  const step = params.get('returns');
+  const typeInto = (el: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const byLabel = (label: string) =>
+    Array.from(document.querySelectorAll('button,[role="tab"]')).find(
+      (b) => (b.textContent || '').replace(/\s+/g, ' ').trim() === label,
+    ) as HTMLElement | undefined;
+  void (async () => {
+    await wait(900);
+    if (
+      step === 'history' ||
+      step === 'detail' ||
+      step === 'history-empty' ||
+      step === 'history-error' ||
+      step === 'many'
+    ) {
+      byLabel('سجل المرتجعات')?.click();
+      await wait(1200);
+      if (step === 'detail') {
+        const view = Array.from(document.querySelectorAll('button')).find(
+          (b) => (b.textContent || '').trim() === 'عرض',
+        ) as HTMLButtonElement | undefined;
+        view?.click();
+        await wait(1200);
+      }
+      return;
+    }
+    const box = document.querySelector('[data-returns-invoice]') as HTMLInputElement | null;
+    if (!box) return;
+    typeInto(box, 'INV-20261219-0042');
+    await wait(120);
+    box.closest('form')?.requestSubmit();
+    // The looked-up table has to be there before the next step touches it.
+    for (let i = 0; i < 30 && !document.querySelector('[data-returns-line]'); i += 1) await wait(100);
+    if (step === 'lookup') return;
+    const qty = document.querySelector('[data-returns-qty="it1"]') as HTMLInputElement | null;
+    if (qty) typeInto(qty, '1');
+    await wait(150);
+    // TWO LINES, so the estimate is a sum of two refunds and not one line's own figure
+    // printed twice: 98.50 + 12.75 = 111.25.
+    const qty2 = document.querySelector('[data-returns-qty="it2"]') as HTMLInputElement | null;
+    if (qty2) typeInto(qty2, '1');
+    await wait(150);
+    // The second line goes back damaged: the two conditions have to be in one frame,
+    // because the whole point of the screen is that they refund the same and restock
+    // differently.
+    (
+      document.querySelector('[data-returns-condition="it2:damaged"]') as HTMLButtonElement | null
+    )?.click();
+    await wait(200);
+    const create = Array.from(document.querySelectorAll('button')).find(
+      (b) => (b.textContent || '').trim() === 'إنشاء إشعار دائن' && !b.disabled,
+    ) as HTMLButtonElement | undefined;
+    create?.click();
+    await wait(800);
+    if (step === 'confirm' || step === 'tender-blocked') {
+      if (step === 'tender-blocked') {
+        // The confirm dialog's action, then the refusal, then the panel it turns on.
+        const dialog = document.querySelector('[role="dialog"]');
+        const go = dialog
+          ? (Array.from(dialog.querySelectorAll('button')).find(
+              (b) => (b.textContent || '').trim() === 'تأكيد الإنشاء',
+            ) as HTMLButtonElement | undefined)
+          : undefined;
+        go?.click();
+        for (let i = 0; i < 30 && !document.querySelector('[data-returns-tender-override]'); i += 1)
+          await wait(100);
+      }
+      return;
+    }
+    const dialog = document.querySelector('[role="dialog"]');
+    // The dialog's confirm action has its own label («تأكيد الإنشاء») - the same words on
+    // the page button, the dialog title and the confirm button were three copies of one
+    // label for two different actions.
+    const ok = dialog
+      ? (Array.from(dialog.querySelectorAll('button')).find(
+          (b) => (b.textContent || '').trim() === 'تأكيد الإنشاء',
+        ) as HTMLButtonElement | undefined)
+      : undefined;
+    if (!ok) {
+      // A STEP THAT MATCHES NOTHING MUST FAIL. This is the harness's own data-open-missing
+      // rule, applied to a driver written here: a click that finds nothing leaves the page
+      // in the previous state and the shutter then photographs it as if it were this one.
+      document.body.setAttribute('data-open-missing', 'returns-confirm');
+      return;
+    }
+    ok.click();
+    for (let i = 0; i < 30 && !document.querySelector('[data-returns-credit-note]'); i += 1) {
+      await wait(100);
+    }
+  })();
+}
+
+// THE OPENING BALANCES, ONE SIDE IN EACH STATE THAT CARRIES A CONTROL. The page renders its approve
+// button only for a `draft` side and its reverse button only for an `approved` one
+// (lib/opening-balance.ts:76-97, both gated on `inventory.opening_approve`), so a fixture with two
+// drafts would leave the reverse dialog unopenable and a fixture with none would leave both. Shape is
+// api.ts's `OpeningStateResponse`; the customer side is the draft, the supplier side the approved one.
+fixtures['/api/v1/inventory/opening'] = {
+  success: true,
+  data: {
+    branch_id: 'b1',
+    sides: [
+      {
+        side: 'customer',
+        state: 'draft',
+        id: 'ob-customer-1',
+        total_amount: '1200.00',
+        posted_total: '0.00',
+        posted_rows: 0,
+        approved_by: null,
+        approved_at: null,
+        self_approved: false,
+        locked: false,
+        switch_date: '2026-12-01',
+        reversal_reason: null,
+        reversed_at: null,
+      },
+      {
+        side: 'supplier',
+        state: 'approved',
+        id: 'ob-supplier-1',
+        total_amount: '800.00',
+        posted_total: '800.00',
+        posted_rows: 3,
+        approved_by: 'مصطفى',
+        approved_at: '2026-12-02T09:15:00+02:00',
+        self_approved: false,
+        locked: false,
+        switch_date: '2026-12-01',
+        reversal_reason: null,
+        reversed_at: null,
+      },
+    ],
+  },
+};
+const REQUESTED_PAGE = params.get('page') ?? 'home';
+// THE PAGE A GATE ASKED FOR AND THE PAGE IT GOT ARE TWO DIFFERENT FACTS, AND THE FALLBACK HID THE SECOND ONE.
+// `PAGES[requested] ?? PAGES.home` meant ?page=prescriptions rendered the HOME page and said nothing, so
+// check:target-size measured home four times under four names and reported four clean rows. The fallback stays -
+// a capture of an unknown page is better than a blank one - but it now says so on the document, and a gate that
+// asked for one page and got another can refuse the row instead of certifying it.
+const Page = ROUTER_MODE ? RoutedPage : (PAGES[REQUESTED_PAGE] ?? PAGES.home!);
+if (!ROUTER_MODE) {
+  if (PAGES[REQUESTED_PAGE]) document.documentElement.dataset.harnessPage = REQUESTED_PAGE;
+  else document.documentElement.dataset.harnessPageMissing = REQUESTED_PAGE;
+}
+// ------------------------------- النواقص (shortages) drivers -------------------------------
+// Every state below is a press, because a modal or a bulk bar is not reachable from a resting page.
+// A driver that cannot find its control sets data-open-missing rather than leaving the resting screen
+// carrying the state's name - a frame with a state name and no state on it is worse than no frame.
+if (params.get('query') === 'nobranch') {
+  fixtures['/api/v1/inventory/branches'] = { success: true, data: [] };
+}
+
+// open=link: the pharmacist links a free-text row to the catalogue, picks an item whose name does not
+// match, and meets the question the API asks instead of a silent link.
+if (params.get('open') === 'link') {
+  setTimeout(async () => {
+    const open = Array.from(document.querySelectorAll('button')).find(
+      (b) => (b.textContent || '').trim() === 'ربط بصنف',
+    ) as HTMLButtonElement | undefined;
+    if (!open) return markOpenMissing('open=link: no «ربط بصنف» button in any row');
+    open.click();
+    const dialog = await waitForRendered('[role="dialog"]');
+    if (!dialog) return markOpenMissing('open=link: the button was pressed and no dialog opened');
+    const field = dialog.querySelector('input') as HTMLInputElement | null;
+    if (!field) return markOpenMissing('open=link: the dialog has no search field');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(field, 'تيتانوس');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    const result = await waitForRendered('[role="dialog"] button', (el) =>
+      (el.textContent || '').includes('تيتانوس توكسويد'),
+    );
+    if (!result) return markOpenMissing('open=link: the search returned no catalogue item');
+    (result as HTMLButtonElement).click();
+    const panel = await waitForRendered('button', (el) =>
+      (el.textContent || '').trim() === 'ربط على أي حال',
+    );
+    if (!panel) markOpenMissing('open=link: the refusal was not followed by the override control');
+  }, 1600);
+}
+
+// open=link-empty: the pharmacist searches for the name the customer said, the catalogue has nothing
+// under it, and the dialog must offer the act that makes the row countable rather than a close button.
+if (params.get('open') === 'link-empty') {
+  setTimeout(async () => {
+    const open = Array.from(document.querySelectorAll('button')).find(
+      (b) => (b.textContent || '').trim() === 'ربط بصنف',
+    ) as HTMLButtonElement | undefined;
+    if (!open) return markOpenMissing('open=link-empty: no «ربط بصنف» button in any row');
+    open.click();
+    const dialog = await waitForRendered('[role="dialog"]');
+    if (!dialog) return markOpenMissing('open=link-empty: the button was pressed and no dialog opened');
+    const field = dialog.querySelector('input') as HTMLInputElement | null;
+    if (!field) return markOpenMissing('open=link-empty: the dialog has no search field');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(field, 'تيتانوس');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    const action = await waitForRendered('[role="dialog"] button', (el) =>
+      (el.textContent || '').includes('إلى الدليل واربطه'),
+    );
+    if (!action) {
+      return markOpenMissing(
+        'open=link-empty: the catalogue returned no match and the dialog offered no way to add the requested name - the row stays uncountable',
+      );
+    }
+  }, 1600);
+}
+
+// The status filter is the one control that changes the EMPTY sentence, so the filtered empty state
+// has to be reached by operating it rather than by a fixture that answers empty either way.
+if (params.get('query') === 'filtered') {
+  setTimeout(() => {
+    const select = Array.from(document.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((o) => o.value === 'ordered'),
+    ) as HTMLSelectElement | undefined;
+    if (!select) return markOpenMissing('query=filtered: no status select with an «ordered» option');
+    select.value = 'ordered';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }, 1600);
+}
+
+
+// ?range=<days> sets the reports page's own two date inputs, so a capture can show the
+// window a person would actually choose. The page defaults to today..today - correct, and a
+// single day of a pharmacy's trade - but a page designed around one day looks different
+// from a page designed around a month, and a review that only ever sees the default judges
+// the wrong thing. Nothing is seeded into the report: the inputs are driven the way a
+// person drives them, through the element's own value setter, and the page then asks its
+// API for that window like any other request.
+if (params.get('range')) {
+  const days = Number(params.get('range'));
+  setTimeout(() => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    const inputs = Array.from(
+      document.querySelectorAll('input[type="date"]'),
+    ) as HTMLInputElement[];
+    if (inputs.length < 2 || !Number.isFinite(days) || days <= 0) return;
+    const to = new Date();
+    const from = new Date(to.getTime() - (days - 1) * 86_400_000);
+    const isoOf = (date: Date) => date.toISOString().slice(0, 10);
+    setter?.call(inputs[0], isoOf(from));
+    inputs[0]!.dispatchEvent(new Event('input', { bubbles: true }));
+    setter?.call(inputs[1], isoOf(to));
+    inputs[1]!.dispatchEvent(new Event('input', { bubbles: true }));
+  }, 900);
+}
+
+// ?open=palette fires the palette's own shortcut after the shell has mounted, so
+// a capture can show it open without a person in the loop.
+// ?open=alternatives drives the real counter path: type the name, press Enter,
+// take the result with no stock, then open the alternatives sheet on that line.
+// Nothing is seeded into the cart store - the capture shows what the screen does,
+// not what a fixture made it look like.
+if (params.get('open') === 'alternatives') {
+  const type = (el: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  setTimeout(() => {
+    const box = document.querySelector('[data-pos-scan]') as HTMLInputElement | null;
+    if (!box) return;
+    type(box, 'أوجمنتين');
+    setTimeout(() => {
+      // One click, no synthetic Enter: the Enter key both took the highlighted
+      // result and left the debounced search running, so the line was added
+      // several times and the capture read a quantity no person typed. The
+      // quantity is then set to 1 the way a person sets it, through the input's
+      // own setter, so the picture is a normal one-unit line.
+      setTimeout(() => {
+        (document.querySelector('[data-pos-result="m2"]') as HTMLButtonElement | null)?.click();
+        setTimeout(() => {
+          const qty = document.querySelector('[data-pos-qty="0"]') as HTMLInputElement | null;
+          if (qty) type(qty, '1');
+          setTimeout(() => {
+            (
+              document.querySelector('[data-pos-alternatives-open="0"]') as HTMLButtonElement | null
+            )?.click();
+          }, 500);
+        }, 800);
+      }, 900);
+    }, 500);
+  }, 1200);
+}
+
+// ?open=sale drives the same real counter path to a populated basket: type the
+// name, press Enter, take the result, and wait until the basket holds a line.
+// Nothing is seeded into the cart store - the line is added by the screen's own
+// handler against the fixture's real response shape, so the capture is a picture
+// of a sale rather than of a fixture dressed as one.
+if (params.get('open') === 'sale') {
+  const type = (el: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  setTimeout(() => {
+    const box = document.querySelector('[data-pos-scan]') as HTMLInputElement | null;
+    if (!box) return;
+    type(box, 'باراسيتامول');
+    setTimeout(() => {
+      // Enter on the input itself, the way a cashier's keyboard sends it.
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      setTimeout(() => {
+        // The alternatives block records that Enter can both take the highlighted
+        // result and leave the debounced search running, which adds the line more
+        // than once. So the click is only sent when no line has landed: a capture
+        // must never show a quantity no person typed.
+        if (!document.querySelector('[data-pos-qty="0"]')) {
+          (document.querySelector('[data-pos-result]') as HTMLButtonElement | null)?.click();
+        }
+      }, 700);
+    }, 500);
+  }, 1200);
+}
+
+// ?open=drawer opens the narrow screen's drawer, so a 390px capture shows the
+// navigation he drew rather than a closed hamburger.
+if (params.get('open') === 'drawer') {
+  setTimeout(() => {
+    (document.querySelector('[data-top-menus-toggle]') as HTMLButtonElement | null)?.click();
+  }, 1200);
+}
+
+// ?open=drawer-hr is the same drawer scrolled to the شئون عاملين section. The
+// drawer is taller than a 390px window (1524px at 861a00a0), so the section a
+// review is about is below the fold of a plain drawer capture - and a frame that
+// does not contain the thing under review is not evidence about it.
+if (params.get('open') === 'drawer-hr') {
+  setTimeout(() => {
+    (document.querySelector('[data-top-menus-toggle]') as HTMLButtonElement | null)?.click();
+    setTimeout(() => {
+      const section =
+        document.querySelector('[data-mobile-group="hr"]') ??
+        document.querySelector('[data-mobile-group-inert="hr"]');
+      section?.scrollIntoView({ block: 'center' });
+    }, 400);
+  }, 1200);
+}
+
+// ?open=more opens the top bar's overflow menu, which only exists between 768
+// and about 1280px: at 1440 all ten menus fit inline and the button is not drawn.
+// A section that is inert is drawn there too, and it used to be a heading over an
+// empty list.
+if (params.get('open') === 'more') {
+  setTimeout(() => {
+    (document.querySelector('[data-menu-overflow-button]') as HTMLButtonElement | null)?.click();
+  }, 1200);
+}
+
+// ?open=topmenu opens the first real dropdown in the bar (الأصناف), which is what a
+// menu panel is supposed to look like when it paints. It is here so a capture can
+// tell "this panel is clipped" from "this panel was never opened". Named topmenu
+// because `menu` is already taken by the POS «المزيد» state above.
+if (params.get('open') === 'topmenu') {
+  setTimeout(() => {
+    (document.querySelector('[data-menu-button]') as HTMLButtonElement | null)?.click();
+  }, 1200);
+}
+
+if (params.get('open') === 'palette') {
+  setTimeout(() => {
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }),
+    );
+    const term = params.get('query');
+    if (term) {
+      // React reads a controlled input's value from its own tracker, so the
+      // native setter is used and an input event dispatched - the same path a
+      // person's keystrokes take.
+      setTimeout(() => {
+        const input = document.querySelector('[data-palette-input]') as HTMLInputElement | null;
+        if (!input) return;
+        const setter = Object.getOwnPropertyDescriptor(
+          window.HTMLInputElement.prototype,
+          'value',
+        )?.set;
+        setter?.call(input, term);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, 300);
+    }
+  }, 1200);
+}
+
+// ?open=import opens the catalogue's import dialog. The catalogue shoot lane captured a real dialog with a
+// scrim, children, the lock warning and three actions on 38070e54, but it got there by CLICKING «استيراد»
+// inside its own shooter - and a click inside one shooter is not a state: no guard can reach it, and the
+// next shooter has to rediscover which control to press. Fourteen ?open= states existed; none was a dialog
+// outside the POS.
+//
+// The wait is on [role=dialog] AND on the dialog's own accessible name, because a state that opens the
+// wrong dialog and still exits 0 is worse than no state at all: it certifies a frame of something else.
+// Modal names itself through aria-labelledby pointing at its <h2> (packages/ui/src/modal.tsx:225-228), so
+// the name is read the way a screen reader reads it rather than from a copy of the title string.
+if (params.get('open') === 'import') {
+  const TRIGGER_LABELS = ['استيراد', 'Import'];
+  const DIALOG_NAMES = ['استيراد الكتالوج', 'Import catalog'];
+  const accessibleName = (el: Element): string => {
+    const by = el.getAttribute('aria-labelledby');
+    if (by) {
+      const named = by
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '')
+        .join(' ')
+        .trim();
+      if (named) return named;
+    }
+    return (el.getAttribute('aria-label') ?? '').trim();
+  };
+  const stateFailed = (why: string) => {
+    const note = document.createElement('div');
+    note.id = 'harness-state-error';
+    note.setAttribute('data-harness-state', 'import');
+    note.textContent = `?open=import: ${why}`;
+    note.style.cssText =
+      'position:fixed;inset:auto 0 0 0;z-index:2147483647;background:#b91c1c;color:#fff;padding:10px;font:14px system-ui';
+    document.body.appendChild(note);
+  };
+  setTimeout(() => {
+    const trigger = Array.from(document.querySelectorAll('button')).find((b) =>
+      TRIGGER_LABELS.some((label) => (b.textContent ?? '').trim() === label),
+    );
+    if (!trigger) {
+      stateFailed(
+        'no «استيراد» control on this page, so this state was asked for where the control is not',
+      );
+      return;
+    }
+    trigger.click();
+    const deadline = Date.now() + 4000;
+    const settle = () => {
+      const dialog = document.querySelector('[role=dialog]');
+      if (dialog) {
+        const name = accessibleName(dialog);
+        if (DIALOG_NAMES.some((want) => name.includes(want))) return;
+        stateFailed(`the dialog that opened is named "${name}", not ${DIALOG_NAMES.join(' / ')}`);
+        return;
+      }
+      if (Date.now() > deadline) {
+        stateFailed('the click produced no [role=dialog] within 4s');
+        return;
+      }
+      setTimeout(settle, 100);
+    };
+    settle();
+  }, 1600);
+}
+
+createRoot(document.getElementById('root') as HTMLElement).render(
+  <QueryClientProvider client={client}>
+    <AppLayout>
+      <Page />
+    </AppLayout>
+  </QueryClientProvider>,
+);

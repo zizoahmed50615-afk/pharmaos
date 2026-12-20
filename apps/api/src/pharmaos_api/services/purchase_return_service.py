@@ -1,0 +1,472 @@
+"""Purchase returns: stock going back to the distributor, and the payable going down.
+
+The gap this closes: supplier_ledger_entries could hold a purchase_invoice, a
+supplier_payment and an opening_balance, so the payable could only grow and only a
+payment could bring it down. A pharmacy that hands a crate of expired stock back
+carried a debt it did not have, and nothing in the product disagreed.
+
+Two structures, the same shape the customer side already uses:
+  - the DOCUMENT (purchase_returns + items), draft -> posted | cancelled;
+  - ONE NEGATIVE LEDGER ENTRY on posting, type 'purchase_return', tied to the
+    document. The payable stays SUM(amount) for ever, so a return nets against it
+    like any other entry and no report needs a special case.
+
+A draft moves nothing: no stock, no money. Posting is the moment, and it is one
+transaction - the units leave the batch, the movement is written, the ledger row
+lands, the document is marked posted. A second post is refused, so a double click
+cannot take the stock twice or pay the debt down twice.
+
+The arithmetic that is easy to get wrong, and is tested directly: a return against
+an invoice must reduce the payable ONCE. It does, because nothing here touches the
+invoice or the order - the return is its own entry with its own sign, and the
+payable is their sum. A return larger than the outstanding debt leaves the supplier
+in credit, which is real (they owe the pharmacy) and storable, exactly as a
+supplier in credit was storable in the opening-balance work.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from pharmaos_api.db import settle
+from pharmaos_api.audit import AuditAction
+from pharmaos_api.errors import ApiError, ErrorCode
+from pharmaos_api.models import StockMovement, User
+from pharmaos_api.services import audit_service, inventory_service
+
+_MONEY = Decimal("0.01")
+_COST = Decimal("0.0001")
+_QTY = Decimal("0.001")
+
+
+@dataclass(frozen=True)
+class PurchaseReturnLine:
+    batch_id: uuid.UUID
+    quantity: Decimal
+    reason: str | None = None
+
+
+def _q(value: Decimal, step: Decimal = _MONEY) -> Decimal:
+    return Decimal(value).quantize(step, rounding=ROUND_HALF_UP)
+
+
+async def _supplier_payable(session: AsyncSession, supplier_id: uuid.UUID) -> Decimal:
+    total = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(SUM(amount), 0) FROM supplier_ledger_entries"
+                " WHERE supplier_id = :s AND NOT is_deleted"
+            ).bindparams(s=supplier_id)
+        )
+    ).scalar_one()
+    return _q(Decimal(str(total)))
+
+
+async def create_draft(
+    session: AsyncSession,
+    *,
+    actor: User,
+    branch_id: uuid.UUID,
+    supplier_id: uuid.UUID,
+    lines: list[PurchaseReturnLine],
+    return_date: dt.date,
+    reason: str | None = None,
+    purchase_order_id: uuid.UUID | None = None,
+    commit: bool = True,
+) -> dict[str, Any]:
+    """Stage the return. Nothing leaves the shelf and nothing moves in the ledger."""
+    if not lines:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED, 422, message="A return needs at least one line."
+        )
+
+    currency = (
+        await session.execute(
+            text("SELECT currency_code FROM branches WHERE id = :b").bindparams(b=branch_id)
+        )
+    ).scalar_one()
+
+    return_id = uuid.uuid4()
+    total = Decimal("0.00")
+    rows: list[dict[str, Any]] = []
+    for line in lines:
+        quantity = _q(line.quantity, _QTY)
+        if quantity <= 0:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                422,
+                message="A return line needs a quantity above zero.",
+            )
+        batch = (
+            await session.execute(
+                text(
+                    "SELECT id, medication_id, quantity, held_quantity, purchase_price"
+                    " FROM medication_batches"
+                    " WHERE id = :b AND branch_id = :br AND NOT is_deleted"
+                ).bindparams(b=line.batch_id, br=branch_id)
+            )
+        ).mappings().first()
+        if batch is None:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                404,
+                message="The batch this line names is not in this branch.",
+            )
+        unit_cost = _q(Decimal(str(batch["purchase_price"])), _COST)
+        amount = _q(quantity * unit_cost)
+        total += amount
+        rows.append(
+            {
+                "batch_id": batch["id"],
+                "medication_id": batch["medication_id"],
+                "quantity": quantity,
+                "unit_cost": unit_cost,
+                "amount": amount,
+            }
+        )
+
+    await session.execute(
+        text(
+            "INSERT INTO purchase_returns"
+            " (id, branch_id, supplier_id, purchase_order_id, status, return_date, reason,"
+            "  currency_code, total_amount, created_by, updated_by)"
+            " VALUES (CAST(:i AS uuid), :b, :s, :po, 'draft', :d, :r, :c, :t, :u, :u)"
+        ).bindparams(
+            i=str(return_id),
+            b=branch_id,
+            s=supplier_id,
+            po=purchase_order_id,
+            d=return_date,
+            r=reason,
+            c=currency,
+            t=_q(total),
+            u=actor.id,
+        )
+    )
+    for row in rows:
+        await session.execute(
+            text(
+                "INSERT INTO purchase_return_items"
+                " (purchase_return_id, medication_id, batch_id, quantity, unit_cost, amount,"
+                "  created_by, updated_by)"
+                " VALUES (CAST(:r AS uuid), :m, :b, :q, :c, :a, :u, :u)"
+            ).bindparams(
+                r=str(return_id),
+                m=row["medication_id"],
+                b=row["batch_id"],
+                q=row["quantity"],
+                c=row["unit_cost"],
+                a=row["amount"],
+                u=actor.id,
+            )
+        )
+    await audit_service.record(
+        session,
+        AuditAction.STOCK_ADJUSTED,
+        actor=actor,
+        branch_id=branch_id,
+        entity_type="purchase_return",
+        entity_id=return_id,
+        metadata={
+            "event": "purchase_return_drafted",
+            "supplier_id": str(supplier_id),
+            "total": str(_q(total)),
+        },
+    )
+    if commit:
+        await settle(session)
+    return await get(session, return_id=return_id)
+
+
+async def post(
+    session: AsyncSession, *, actor: User, return_id: uuid.UUID, commit: bool = True
+) -> dict[str, Any]:
+    """The moment: the units leave the batch, and the payable goes down by their cost."""
+    header = (
+        await session.execute(
+            text(
+                "SELECT id, branch_id, supplier_id, status, currency_code, total_amount"
+                " FROM purchase_returns WHERE id = :i AND NOT is_deleted FOR UPDATE"
+            ).bindparams(i=return_id)
+        )
+    ).mappings().first()
+    if header is None:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Purchase return not found.")
+    if header["status"] != "draft":
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            409,
+            message=(
+                f"Only a draft can be posted; this return is {header['status']}."
+                " Posting it again would take the stock twice."
+            ),
+        )
+
+    items = (
+        await session.execute(
+            text(
+                "SELECT id, batch_id, medication_id, quantity, unit_cost, amount"
+                " FROM purchase_return_items WHERE purchase_return_id = :r AND NOT is_deleted"
+                " ORDER BY created_at, id"
+            ).bindparams(r=return_id)
+        )
+    ).mappings().all()
+    if not items:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="The return carries no lines.")
+
+    total = Decimal("0.00")
+    for item in items:
+        quantity = _q(Decimal(str(item["quantity"])), _QTY)
+        batch = (
+            await session.execute(
+                text(
+                    "SELECT id, quantity, held_quantity, status FROM medication_batches"
+                    " WHERE id = :b FOR UPDATE"
+                ).bindparams(b=item["batch_id"])
+            )
+        ).mappings().first()
+        if batch is None:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                409,
+                message="The batch this line names no longer exists.",
+            )
+        on_hand = Decimal(str(batch["quantity"]))
+        if quantity > on_hand:
+            # Refused, not clamped: a return of more than the lot holds is a wrong
+            # document, and taking what is there would leave the paperwork lying.
+            raise ApiError(
+                ErrorCode.STOCK_INSUFFICIENT,
+                409,
+                message=(
+                    f"The batch holds {on_hand} and this line returns {quantity}."
+                    " A return cannot take more than the lot has."
+                ),
+                details={"batch_id": str(item["batch_id"]), "on_hand": str(on_hand)},
+            )
+        await session.execute(
+            text(
+                "UPDATE medication_batches"
+                " SET quantity = quantity - :q,"
+                "     status = CASE WHEN quantity - :q = 0 THEN 'depleted' ELSE status END,"
+                "     updated_by = :u, updated_at = NOW()"
+                " WHERE id = :b"
+            ).bindparams(q=quantity, u=actor.id, b=item["batch_id"])
+        )
+        session.add(
+            StockMovement(
+                branch_id=header["branch_id"],
+                batch_id=item["batch_id"],
+                movement_type="return_out",
+                quantity_delta=-quantity,
+                reference_type="return",
+                reference_id=return_id,
+                reason="purchase_return",
+                created_by=actor.id,
+            )
+        )
+        total += Decimal(str(item["amount"]))
+        await inventory_service.recompute_cached_quantity(
+            session, header["branch_id"], item["medication_id"]
+        )
+
+    total = _q(total)
+    await session.execute(
+        text(
+            "INSERT INTO supplier_ledger_entries"
+            " (branch_id, supplier_id, entry_type, amount, purchase_return_id, note, created_by)"
+            " VALUES (:b, :s, 'purchase_return', :a, CAST(:r AS uuid), :n, :u)"
+        ).bindparams(
+            b=header["branch_id"],
+            s=header["supplier_id"],
+            a=-total,
+            r=str(return_id),
+            n=f"purchase return {return_id}"[:200],
+            u=actor.id,
+        )
+    )
+    await session.execute(
+        text(
+            "UPDATE purchase_returns"
+            " SET status = 'posted', posted_at = NOW(), posted_by = :u, total_amount = :t,"
+            "     updated_by = :u, updated_at = NOW()"
+            " WHERE id = :i"
+        ).bindparams(u=actor.id, t=total, i=return_id)
+    )
+    await audit_service.record(
+        session,
+        AuditAction.STOCK_ADJUSTED,
+        actor=actor,
+        branch_id=header["branch_id"],
+        entity_type="purchase_return",
+        entity_id=return_id,
+        metadata={
+            "event": "purchase_return_posted",
+            "supplier_id": str(header["supplier_id"]),
+            "total": str(total),
+            "lines": len(items),
+        },
+    )
+    if commit:
+        await settle(session)
+    return await get(session, return_id=return_id)
+
+
+async def cancel(
+    session: AsyncSession,
+    *,
+    actor: User,
+    return_id: uuid.UUID,
+    reason: str,
+    commit: bool = True,
+) -> dict[str, Any]:
+    """Throw a draft away, with a reason. A posted return cannot be cancelled."""
+    if not reason.strip():
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="A cancellation needs a reason.")
+    header = (
+        await session.execute(
+            text(
+                "SELECT id, branch_id, status FROM purchase_returns"
+                " WHERE id = :i AND NOT is_deleted FOR UPDATE"
+            ).bindparams(i=return_id)
+        )
+    ).mappings().first()
+    if header is None:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Purchase return not found.")
+    if header["status"] != "draft":
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            409,
+            message=(
+                "A posted return has already taken the stock and reduced the payable;"
+                " correct it with a new document, not by cancelling this one."
+            ),
+        )
+    await session.execute(
+        text(
+            "UPDATE purchase_returns"
+            " SET status = 'cancelled', cancelled_at = NOW(), cancel_reason = :r,"
+            "     updated_by = :u, updated_at = NOW()"
+            " WHERE id = :i"
+        ).bindparams(r=reason.strip(), u=actor.id, i=return_id)
+    )
+    await audit_service.record(
+        session,
+        AuditAction.STOCK_ADJUSTED,
+        actor=actor,
+        branch_id=header["branch_id"],
+        entity_type="purchase_return",
+        entity_id=return_id,
+        metadata={"event": "purchase_return_cancelled", "reason": reason.strip()},
+    )
+    if commit:
+        await settle(session)
+    return await get(session, return_id=return_id)
+
+
+async def get(session: AsyncSession, *, return_id: uuid.UUID) -> dict[str, Any]:
+    header = (
+        await session.execute(
+            text(
+                "SELECT id, branch_id, supplier_id, purchase_order_id, status, return_date,"
+                " reason, currency_code, total_amount, posted_at, cancel_reason"
+                " FROM purchase_returns WHERE id = :i AND NOT is_deleted"
+            ).bindparams(i=return_id)
+        )
+    ).mappings().first()
+    if header is None:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Purchase return not found.")
+    items = (
+        await session.execute(
+            text(
+                "SELECT id, medication_id, batch_id, quantity, unit_cost, amount"
+                " FROM purchase_return_items WHERE purchase_return_id = :r AND NOT is_deleted"
+                " ORDER BY created_at, id"
+            ).bindparams(r=return_id)
+        )
+    ).mappings().all()
+    return {
+        "id": str(header["id"]),
+        "branch_id": str(header["branch_id"]),
+        "supplier_id": str(header["supplier_id"]),
+        "purchase_order_id": str(header["purchase_order_id"])
+        if header["purchase_order_id"]
+        else None,
+        "status": header["status"],
+        "return_date": header["return_date"].isoformat(),
+        "reason": header["reason"],
+        "currency_code": header["currency_code"],
+        "total_amount": str(_q(Decimal(str(header["total_amount"])))),
+        "posted_at": header["posted_at"].isoformat() if header["posted_at"] else None,
+        "cancel_reason": header["cancel_reason"],
+        "lines": [
+            {
+                "id": str(item["id"]),
+                "medication_id": str(item["medication_id"]),
+                "batch_id": str(item["batch_id"]),
+                "quantity": str(item["quantity"]),
+                "unit_cost": str(item["unit_cost"]),
+                "amount": str(item["amount"]),
+            }
+            for item in items
+        ],
+    }
+
+
+async def list_returns(
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    supplier_id: uuid.UUID | None = None,
+    status: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    clauses = ["branch_id = :b", "NOT is_deleted"]
+    params: dict[str, Any] = {"b": branch_id, "l": min(max(limit, 1), 200)}
+    if supplier_id is not None:
+        clauses.append("supplier_id = :s")
+        params["s"] = supplier_id
+    if status is not None:
+        clauses.append("status = :st")
+        params["st"] = status
+    rows = (
+        await session.execute(
+            text(
+                "SELECT id, supplier_id, status, return_date, total_amount,"  # noqa: S608
+                " currency_code"
+                f" FROM purchase_returns WHERE {' AND '.join(clauses)}"
+                " ORDER BY created_at DESC, id DESC LIMIT :l"
+            ).bindparams(**params)
+        )
+    ).mappings().all()
+    return {
+        "count": len(rows),
+        "returns": [
+            {
+                "id": str(r["id"]),
+                "supplier_id": str(r["supplier_id"]),
+                "status": r["status"],
+                "return_date": r["return_date"].isoformat(),
+                "total_amount": str(_q(Decimal(str(r["total_amount"])))),
+                "currency_code": r["currency_code"],
+            }
+            for r in rows
+        ],
+    }
+
+
+__all__ = [
+    "PurchaseReturnLine",
+    "cancel",
+    "create_draft",
+    "get",
+    "list_returns",
+    "post",
+]

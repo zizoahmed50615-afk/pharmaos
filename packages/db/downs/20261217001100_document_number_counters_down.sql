@@ -1,0 +1,12 @@
+-- 20261217001100_document_number_counters_down.sql
+-- Drop the numbering counters.
+--
+-- Reverting puts numbering back on count(*)+1, which is the behaviour this table
+-- exists to replace: after a deleted invoice the next sale computes a number that
+-- already exists, the UNIQUE index refuses it, and the till is told to retry a
+-- request that will compute the same number again. Stated because that is the cost
+-- of reverting, not an accident of it.
+--
+-- Nothing else depends on the table: the numbers already issued live on the
+-- invoices, returns and purchase_orders rows and are untouched by this drop.
+DROP TABLE IF EXISTS document_number_counters;

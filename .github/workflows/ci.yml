@@ -1,0 +1,273 @@
+# PharmaOS CI - the gates that run on the self-hosted Windows runner.
+#
+#   js     - prettier format:check, eslint, tsc typecheck, turbo build, i18n check,
+#            the twelve ratcheted design gates and the two that need a rendered
+#            bundle (tile labels, icon side), and the JS unit tests (Node 22, pnpm 10)
+#   checks - the shipped wheel and its breach list, the SBOM (drift + document), the
+#            OSV advisory scan, RBAC seed freshness, and the migrations up/down/re-up
+#            plus idempotent double apply, the last three against a scratch PostgreSQL
+#            17 cluster created on a free port and deleted
+#
+# The five ubuntu-latest jobs that used to live here (js, python, wheel, sbom,
+# migrations) were assigned to hosted runners this account does not have and executed
+# zero steps on every push. Everything they uniquely checked now runs in the two jobs
+# above, proven one gate at a time on the runner before they were removed.
+#
+# The real Python suite is in suite-windows.yml: it takes about 24 minutes of the one
+# runner's time (measured, run 49408996655) and is dispatched when the runner is idle.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # The two jobs that run on the self-hosted runner, which is the only runner this
+  # account has. They replace the five ubuntu-latest jobs that ran zero steps on every
+  # push since the hosted runners became unavailable; every check those jobs claimed
+  # is either here or in suite-windows.yml. Removed after each unique check was shown
+  # executing and passing here (ci.yml run 49423317726).
+  # ---------------------------------------------------------------------------
+  # ---------------------------------------------------------------------------
+
+  js:
+    name: JS — format / lint / typecheck / build / i18n / tests (self-hosted)
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
+    timeout-minutes: 30
+    env:
+      # The desktop build is tsc-only; the Electron binary is never executed here.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v5
+      # actions/setup-node and pnpm/action-setup are suspended while the link cannot
+      # fetch their archives (2.0 MB and 2.2 MB against a 100-second timeout measured
+      # at 8-12 KB/s on 15 Dec 2026). They come back when the connection recovers; the
+      # one line that restores them is putting the two `uses:` steps back here.
+      #
+      # Meanwhile the job runs on the toolchain the repository actually names rather
+      # than on what happens to be on PATH: .nvmrc and this file ask for Node 22, the
+      # runner has 22.24.0 in its tool cache and a 24 on PATH, and package.json pins
+      # pnpm@10.34.3. Both are asserted from the tools' own answers.
+      - name: Use the runner's own Node 22 and pnpm 10.34.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cache = $env:RUNNER_TOOL_CACHE
+          $found = @()
+          if ($cache -and (Test-Path -LiteralPath (Join-Path $cache 'node'))) {
+              $found = Get-ChildItem -LiteralPath (Join-Path $cache 'node') -Directory |
+                  Where-Object { $_.Name -like '22.*' } |
+                  ForEach-Object {
+                      foreach ($rel in @('x64\node.exe', 'node.exe', 'bin\node.exe')) {
+                          $exe = Join-Path $_.FullName $rel
+                          if (Test-Path -LiteralPath $exe) {
+                              [pscustomobject]@{ Version = $_.Name; Path = $exe }
+                              break
+                          }
+                      }
+                  } |
+                  Sort-Object Version -Descending
+          }
+          if (-not $found) {
+              throw ("no Node 22 under '{0}\node'. The runner's tool directory was cleaned, " -f $cache) +
+                  'or never had one. The one-line fix is to put actions/setup-node@v5 back ' +
+                  'in this workflow.'
+          }
+          $node = $found[0]
+          $reported = (& $node.Path --version) -join ' '
+          Write-Host "node: $reported"
+          Write-Host "path: $($node.Path)"
+          Write-Host "tool cache entry: $($node.Version)"
+          if ($reported -notmatch '^v22\.') {
+              throw "the node at $($node.Path) reports '$reported', not v22: refusing to build on it"
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path -Parent $node.Path)
+          $pnpmVersion = (& pnpm --version) -join ' '
+          Write-Host "pnpm: $pnpmVersion"
+          if ($pnpmVersion -ne '10.34.3') {
+              throw "pnpm reports '$pnpmVersion' but package.json pins pnpm@10.34.3: refusing to build with a different package manager"
+          }
+      # --prefer-offline: the pnpm store lives on this runner's disk, so a run that
+      # already has the packages does not re-download them. It still fetches what is
+      # genuinely missing, unlike --offline, which would fail on the first new dependency.
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm check:i18n
+      # The design gates. Every one of these existed in apps/web/package.json and in no
+      # workflow: twelve scripts, each with a ratchet file beside it that may only fall,
+      # and nothing ran them on a push. A rule they enforce could therefore be broken by
+      # any commit and the only record would be a red somebody happened to run by hand.
+      # That is the failure this step removes, and it is one level above the rules: the
+      # guards existed, and nothing asked them.
+      #
+      # Named one at a time rather than through check:all, because check:all also runs
+      # typecheck, lint and the unit tests, which have their own steps above, and because
+      # a failure should name the rule that failed rather than the aggregate.
+      #
+      # The ratchets are unchanged and are the backlog, not the rule. Their numbers live in
+      # the files beside each check (`tools/design-rules/*.ratchet.json`) and are not quoted
+      # here: a number in a comment about a moving tree is a count without a tree, and it is
+      # wrong within a day. Read the file if you want the count. A gate that arrives red is a
+      # gate people learn to ignore, which is how these findings survived; each of these
+      # arrives green on the tree that added it and fails on the next addition.
+      - name: Design gates (ratcheted; the counts are the backlog, not the rule)
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          for gate in check:design check:colour check:direction check:states \
+                      check:format check:numerals check:money check:tokens \
+                      check:tables check:fields check:leading check:contrast; do
+            echo "== $gate"
+            pnpm run "$gate"
+          done
+      - run: pnpm test
+      # The icon-side check reads rendered rects, so it needs the harness page and a
+      # browser. It is here rather than in check:all because check:all must stay
+      # browser-free, and it is in CI rather than left to memory because the defect it
+      # catches - an icon on the wrong side of its label in Arabic - is invisible to
+      # every other gate and was his first complaint of the night.
+      - name: Icon side check (leading icons render on the inline start)
+        shell: pwsh
+        working-directory: apps/web
+        run: |
+          $env:HARNESS_BUILD_ONLY = '1'
+          node harness/render.mjs
+          # The tile-label gate reads the same rendered bundle and REFUSES a verdict
+          # without one. Exit 2 from this step and from check:icons below means "no
+          # bundle yet", which is why the render runs first and why neither is a gate
+          # that never passes: they abstain rather than guess, which is the behaviour
+          # their headers ask for.
+          pnpm run check:labels
+          if ($LASTEXITCODE -ne 0) { throw "check:labels failed with exit $LASTEXITCODE" }
+          if (-not $env:CHROME) {
+            $candidates = @(
+              "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+              "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+              "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
+            ) | Where-Object { Test-Path -LiteralPath $_ }
+            if (-not $candidates) {
+              throw "No Chrome found for the icon-side check. Set CHROME to chrome.exe; the check cannot run without a browser and a silent skip is how globals.css went unscanned."
+            }
+            $env:CHROME = $candidates[0]
+          }
+          node harness/check-icons.mjs home 1440 900
+
+  checks:
+    name: Checks — wheel · SBOM · OSV · migrations up/down/re-up · seed freshness (self-hosted)
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
+    timeout-minutes: 45
+    env:
+      TZ: Africa/Cairo
+    steps:
+      - uses: actions/checkout@v5
+      # actions/setup-python is suspended for the same reason as in the JS job above and
+      # in suite-windows.yml: its 1.53 MB archive cannot arrive inside the 100-second
+      # timeout on this link. The runner's own 3.12 is resolved and proven instead.
+      - name: Resolve the runner's own Python 3.12
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $toolCache = $env:RUNNER_TOOL_CACHE
+          $found = @()
+          if ($toolCache -and (Test-Path -LiteralPath (Join-Path $toolCache 'Python'))) {
+              $found = Get-ChildItem -LiteralPath (Join-Path $toolCache 'Python') -Directory |
+                  Where-Object { $_.Name -like '3.12.*' } |
+                  ForEach-Object {
+                      $exe = Join-Path $_.FullName 'x64\python.exe'
+                      if (Test-Path -LiteralPath $exe) {
+                          [pscustomobject]@{ Version = $_.Name; Path = $exe }
+                      }
+                  } |
+                  Sort-Object Version -Descending
+          }
+          if (-not $found) {
+              throw ("no Python 3.12 under '{0}\Python'. The runner's tool directory was " -f $toolCache) +
+                  'cleaned, or never had one. The one-line fix is to put ' +
+                  'actions/setup-python@v6 back in this workflow.'
+          }
+          $python = $found[0]
+          $reported = (& $python.Path --version) -join ' '
+          Write-Host "python: $reported"
+          Write-Host "path:   $($python.Path)"
+          if ($reported -notmatch '3\.12\.') {
+              throw "the interpreter at $($python.Path) reports '$reported', not 3.12: refusing to run the checks on it"
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path -Parent $python.Path)
+      - name: Python build tooling
+        run: python -m pip install --upgrade pip build
+
+      # The Python lint gate, ratcheted. `ruff check src tests ../../tools/catalog-egypt`
+      # is the project's own rule (pyproject [tool.ruff]) and no push path ran it: the
+      # shipping tree carried 370 findings on 2026-12-19, so the count is recorded in
+      # tools/lint-rules/ruff.ratchet.json and this step fails when the total rises. The
+      # number may only fall, and the file names the commit, the command and the ruff
+      # version it was taken with. 63 of the 370 are F811 - a name defined twice in one
+      # module, where the second definition silently wins - which is a defect rather than
+      # a style, and the report prints the codes by count so they are not buried.
+      - name: Python lint ratchet (ruff)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install "ruff==0.15.21"
+          python tools/lint-rules/check_ruff.py --ratchet tools/lint-rules/ruff.ratchet.json
+          if ($LASTEXITCODE -ne 0) { throw "ruff ratchet failed with exit $LASTEXITCODE" }
+
+      # The wheel, the SBOM and the advisory scan. Each gate says PASS or FAIL by
+      # name; the step fails if any of them failed. The OSV scan stays report-only,
+      # exactly as it was in the python job above.
+      - name: Artifact gates (wheel contents, SBOM drift, OSV)
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools\check-artifacts.ps1
+
+      # RBAC seed freshness, up/down/re-up, idempotent double apply - against a
+      # scratch PostgreSQL 17 cluster this script creates on a free port and deletes,
+      # using the product's own bundled 17 binaries.
+      - name: Migration gates (up/down/re-up, seed freshness, double apply)
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools\check-migrations.ps1
+
+      # actions/upload-artifact is suspended while the link cannot fetch its 2.32 MB
+      # archive; putting this `uses:` step back is what restores the upload. The file is
+      # kept on the runner's disk instead, at a stable path printed in the run summary.
+      # Nothing consumes this artifact by name - the only name-based pair in the
+      # repository is pharmaos-installer inside installer-windows.yml, which is
+      # untouched - so a copy loses the download link and no evidence of the file.
+      - name: Keep the SBOM on the runner's disk (artifact upload suspended)
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = 'apps\api\pharmaos-sbom.cdx.json'
+          if (-not (Test-Path -LiteralPath $source)) {
+              Write-Host "no SBOM at $source: nothing to keep"
+              Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "SBOM: none produced at ``$source``"
+              return
+          }
+          $directory = Join-Path $env:RUNNER_WORKSPACE '_artifacts\pharmaos-sbom'
+          New-Item -ItemType Directory -Force -Path $directory | Out-Null
+          $target = Join-Path $directory 'pharmaos-sbom.cdx.json'
+          Copy-Item -LiteralPath $source -Destination $target -Force
+          $bytes = (Get-Item -LiteralPath $target).Length
+          Write-Host "SBOM kept at $target ($bytes bytes)"
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "SBOM kept at ``$target`` ($bytes bytes). The artifact upload is suspended while the link cannot fetch actions/upload-artifact; restoring that step restores the upload."
+
+# The real suite is not here. It lives in suite-windows.yml: this workflow runs on
+# every push with cancel-in-progress, and a push therefore killed a dispatched suite
+# run twice tonight (49383911644, 49384959551). One runner, one long job, its own
+# concurrency group.

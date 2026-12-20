@@ -1,0 +1,654 @@
+"""The export a pharmacy's old system hands over, read into typed rows.
+
+This module is the FORMAT: which sheets, which columns, what each cell means,
+and what makes a row unreadable. It opens the workbook and turns every data row
+into either a typed value or a rejection that names the spreadsheet row. It
+writes nothing and knows nothing about the database, so the dry run and the live
+import cannot disagree about what a row says - the same reason
+``pilot_import.classify_rows`` is pure.
+
+WHY THIS SHAPE. A pharmacy leaving a Windows-era system arrives with an Excel
+workbook, not JSON: one sheet per thing they keep a list of (items, customers,
+distributors), a header row on row 1, and quantities counted in PACKS because
+that is how a shelf is counted ("3 boxes of Augmentin 1g"). The column names
+below are the ones those systems print, aliases included, because the second
+pharmacy's file will spell "Trade Name" where the first wrote "TradeName".
+
+WHAT THIS MODULE REFUSES TO DO. It does not guess. A quantity cell reading
+"12 pcs" is a rejection with its row number, not 12 and not a skip: a row that
+silently becomes zero stock is a pharmacy that thinks it has twelve and sells
+nothing. The full written spec is docs/cutover-export-format.md.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+import unicodedata
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any
+
+# Sheet names, in the order the spec lists them. Only ITEMS is required.
+SHEET_ITEMS = "Items"
+SHEET_CUSTOMERS = "Customers"
+SHEET_SUPPLIERS = "Suppliers"
+SHEET_INVOICES = "SupplierInvoices"
+SHEET_INFO = "ExportInfo"
+
+REQUIRED_SHEETS = (SHEET_ITEMS,)
+OPTIONAL_SHEETS = (SHEET_CUSTOMERS, SHEET_SUPPLIERS, SHEET_INVOICES, SHEET_INFO)
+
+#: Column name aliases, per sheet. The FIRST name in each tuple is the canonical
+#: one the spec documents; the rest are what real exporters print. Matching is
+#: done on a normalised header (case, spaces, underscores and punctuation gone),
+#: so "Trade Name", "trade_name" and "TRADENAME" are the same column.
+ITEM_COLUMNS: Mapping[str, tuple[str, ...]] = {
+    "ItemCode": ("ItemCode", "Item Code", "Code", "ItemNo"),
+    "TradeName": ("TradeName", "Trade Name", "ItemName", "Item Name", "ProductName", "Name"),
+    "TradeNameAr": ("TradeNameAr", "ArabicName", "NameAr", "Trade Name Ar"),
+    "Barcode": ("Barcode", "Bar Code", "GTIN", "EAN"),
+    "PackSize": ("PackSize", "Pack Size", "UnitsPerPack", "Units Per Pack", "Pack"),
+    "PackUnit": ("PackUnit", "Pack Unit", "Unit", "BaseUnit"),
+    "Qty": ("Qty", "Quantity", "QtyOnHand", "Stock", "OnHand"),
+    "CostPrice": ("CostPrice", "Cost Price", "Cost", "PurchasePrice", "BuyPrice"),
+    "RetailPrice": ("RetailPrice", "Retail Price", "Price", "SellingPrice", "SalePrice"),
+    "BatchNo": ("BatchNo", "Batch No", "Batch", "Lot", "LotNo"),
+    "Expiry": ("Expiry", "ExpiryDate", "Expiry Date", "Exp", "ExpireDate"),
+    "Shelf": ("Shelf", "ShelfLocation", "Shelf Location", "Bin", "Location"),
+    "Supplier": ("Supplier", "SupplierName", "Distributor", "Vendor"),
+}
+
+CUSTOMER_COLUMNS: Mapping[str, tuple[str, ...]] = {
+    "Name": ("Name", "CustomerName", "Customer Name", "Customer"),
+    "Phone": ("Phone", "Mobile", "Telephone", "PhoneNumber"),
+    "Balance": ("Balance", "Debt", "Owed", "Outstanding", "AmountDue"),
+    "Notes": ("Notes", "Note", "Comment"),
+}
+
+SUPPLIER_COLUMNS: Mapping[str, tuple[str, ...]] = {
+    "Name": ("Name", "SupplierName", "Supplier Name", "Supplier", "Distributor"),
+    "Phone": ("Phone", "Mobile", "Telephone", "PhoneNumber"),
+    "Balance": ("Balance", "Debt", "Owed", "Outstanding", "AmountDue"),
+    "Notes": ("Notes", "Note", "Comment"),
+}
+
+INVOICE_COLUMNS: Mapping[str, tuple[str, ...]] = {
+    "Supplier": ("Supplier", "SupplierName", "Distributor", "Vendor"),
+    "InvoiceNo": ("InvoiceNo", "Invoice No", "InvoiceNumber", "Invoice Number", "Reference"),
+    "InvoiceDate": ("InvoiceDate", "Invoice Date", "Date"),
+    "DueDate": ("DueDate", "Due Date", "PaymentDue"),
+    "Amount": ("Amount", "Outstanding", "Balance", "Total", "AmountDue"),
+}
+
+INFO_COLUMNS: Mapping[str, tuple[str, ...]] = {
+    "Key": ("Key", "Field", "Name"),
+    "Value": ("Value", "Data"),
+}
+
+#: The keys an ExportInfo sheet may carry. Only System and ExportedAt are read;
+#: the rest are recorded as provenance and never acted on.
+INFO_KEYS = ("System", "SystemVersion", "ExportedAt", "Branch", "Currency", "RowCount")
+
+#: Columns a row cannot be read without, per sheet. A sheet whose header lacks
+#: one of these is not a file we can import: that is a whole-file refusal, not a
+#: per-row rejection, because every row would fail for the same reason.
+ITEM_REQUIRED_COLUMNS = ("TradeName", "Qty")
+CUSTOMER_REQUIRED_COLUMNS = ("Name",)
+SUPPLIER_REQUIRED_COLUMNS = ("Name",)
+INVOICE_REQUIRED_COLUMNS = ("Supplier", "InvoiceNo", "Amount")
+
+#: Markers a spreadsheet uses to say "this cell is empty". Excel writes nothing
+#: for a blank cell; a CSV round trip writes these.
+_BLANK = {"", "-", "--", "n/a", "na", "none", "null", "#n/a"}
+
+#: Quantities and money are stored at these scales (CLAUDE.md: DECIMAL, never
+#: float). A cell carrying more precision than the column can hold is rounded
+#: once, here, and the row is still imported - a pharmacy's cost cell reading
+#: 12.3456 is a spreadsheet, not a defect.
+_QTY_SCALE = Decimal("0.001")
+_MONEY_SCALE = Decimal("0.01")
+_COST_SCALE = Decimal("0.0001")
+
+
+class CutoverFormatError(Exception):
+    """The workbook is not this format at all. Names the sheet and the column.
+
+    Distinct from a rejected row on purpose: a rejected row is one line the
+    operator can fix, while a missing column means no row could be read, and
+    importing what is left would silently drop a whole field.
+    """
+
+    def __init__(self, message: str, *, sheet: str = "", column: str = "") -> None:
+        self.sheet = sheet
+        self.column = column
+        self.detail = message
+        super().__init__(message)
+
+
+@dataclass(frozen=True)
+class RejectedRow:
+    """One line the importer will not load, with the row number Excel shows."""
+
+    sheet: str
+    row: int
+    reason: str
+    detail: str = ""
+    name: str = ""
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "sheet": self.sheet,
+            "row": self.row,
+            "reason": self.reason,
+            "detail": self.detail,
+            "name": self.name,
+        }
+
+
+@dataclass(frozen=True)
+class StockRow:
+    """One line of the Items sheet, with every cell already typed.
+
+    ``qty_packs`` and ``cost_per_pack`` are in the pharmacy's own units: the
+    pack as they count it. Converting to the item's smallest unit needs the
+    catalogue, so it happens in cutover_import, not here.
+    """
+
+    row: int
+    item_code: str
+    trade_name: str
+    trade_name_ar: str
+    barcode: str
+    pack_size: Decimal | None
+    pack_unit: str
+    qty_packs: Decimal
+    cost_per_pack: Decimal | None
+    retail_price: Decimal | None
+    batch_number: str
+    expiry: dt.date | None
+    shelf: str
+    supplier: str
+
+    @property
+    def carries_stock(self) -> bool:
+        """A row that lands a batch. Zero is a catalogue row: the item exists,
+        the shelf holds none, and there is no lot to record."""
+        return self.qty_packs > 0
+
+
+@dataclass(frozen=True)
+class CustomerRow:
+    row: int
+    name: str
+    phone: str
+    balance: Decimal | None
+    notes: str
+
+
+@dataclass(frozen=True)
+class SupplierRow:
+    row: int
+    name: str
+    phone: str
+    balance: Decimal | None
+    notes: str
+
+
+@dataclass(frozen=True)
+class InvoiceRow:
+    row: int
+    supplier: str
+    invoice_no: str
+    invoice_date: dt.date | None
+    due_date: dt.date | None
+    amount: Decimal
+
+
+@dataclass
+class WorkbookRows:
+    """Everything the file says, already typed, plus what could not be read.
+
+    A rejection lives here rather than being raised, because one bad line in a
+    30,000-row export is the operator's typo and not a reason to refuse the
+    other 29,999.
+    """
+
+    items: list[StockRow] = field(default_factory=list)
+    customers: list[CustomerRow] = field(default_factory=list)
+    suppliers: list[SupplierRow] = field(default_factory=list)
+    invoices: list[InvoiceRow] = field(default_factory=list)
+    rejected: list[RejectedRow] = field(default_factory=list)
+    info: dict[str, str] = field(default_factory=dict)
+    sheet_rows: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def source_system(self) -> str:
+        return self.info.get("System", "")
+
+
+def _norm_header(value: object) -> str:
+    """A header cell reduced to letters and digits: 'Trade Name' -> 'tradename'."""
+    text = unicodedata.normalize("NFKC", str(value or ""))
+    return re.sub(r"[^0-9a-z]", "", text.casefold())
+
+
+def _cell(value: object) -> str:
+    """A cell as stripped text, with the spreadsheet's blanks mapped to ''."""
+    if value is None:
+        return ""
+    if isinstance(value, dt.datetime):
+        # A date cell Excel typed as a datetime: keep the date part only.
+        return value.date().isoformat() if value.time() == dt.time(0) else value.isoformat()
+    if isinstance(value, dt.date):
+        return value.isoformat()
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, float) and value.is_integer():
+        # 12.0 in a numeric cell is 12; a float repr would print 12.0.
+        return str(int(value))
+    text = str(value).strip()
+    if text.casefold() in _BLANK:
+        return ""
+    return text
+
+
+def _decimal_cell(value: object) -> tuple[Decimal | None, str]:
+    """A number cell, or (None, the text we could not read).
+
+    The text comes back so the rejection can say what the cell actually held:
+    "12 pcs" is a different instruction to the operator than "twelve".
+    """
+    if value is None:
+        return None, ""
+    if isinstance(value, bool):
+        return None, _cell(value)
+    if isinstance(value, int | float | Decimal):
+        amount = Decimal(str(value))
+        return (amount, "") if amount.is_finite() else (None, _cell(value))
+    text = _cell(value)
+    if not text:
+        return None, ""
+    # Arabic decimal separator, thousands separators, a currency suffix and a
+    # parenthesised negative are all things a spreadsheet produces.
+    cleaned = text.replace("\u066b", ".").replace(",", "").replace("\u066c", "")
+    cleaned = re.sub(r"^(egp|ج\.م|le)\s*", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*(egp|ج\.م|le)$", "", cleaned, flags=re.IGNORECASE)
+    negative = cleaned.startswith("(") and cleaned.endswith(")")
+    if negative:
+        cleaned = cleaned[1:-1]
+    try:
+        amount = Decimal(cleaned)
+    except (InvalidOperation, ValueError):
+        return None, text
+    if not amount.is_finite():
+        return None, text
+    return (-amount if negative else amount), ""
+
+
+def _date_cell(value: object) -> dt.date | None:
+    """A date cell in any of the shapes these exports use.
+
+    ``MM/YYYY`` is a real expiry format (a box printed "05/2027") and resolves to
+    the LAST day of the month: the medicine is good until the end of it. Resolving
+    it to the first would expire stock a month early and hide it from the shelf.
+    """
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    text = _cell(value)
+    if not text:
+        return None
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y/%m/%d"):
+        try:
+            return dt.datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    match = re.fullmatch(r"(\d{1,2})[/-](\d{4})", text)
+    if match:
+        month, year = int(match.group(1)), int(match.group(2))
+        if 1 <= month <= 12:
+            first_next = dt.date(year + (month == 12), month % 12 + 1, 1)
+            return first_next - dt.timedelta(days=1)
+    return None
+
+
+def _column_map(header: Sequence[object], aliases: Mapping[str, tuple[str, ...]]) -> dict[str, int]:
+    """Canonical column -> 0-based position, matched through the alias table.
+
+    First match wins and a later duplicate of the same canonical column is
+    ignored, so a file that carries both "Price" and "SellingPrice" is read from
+    the first one rather than from whichever happened to be found last.
+    """
+    by_norm = {_norm_header(name): position for position, name in enumerate(header)}
+    found: dict[str, int] = {}
+    for canonical, names in aliases.items():
+        for name in names:
+            position = by_norm.get(_norm_header(name))
+            if position is not None:
+                found.setdefault(canonical, position)
+                break
+    return found
+
+
+def _require_columns(sheet: str, found: Mapping[str, int], required: Iterable[str]) -> None:
+    missing = [column for column in required if column not in found]
+    if missing:
+        raise CutoverFormatError(
+            f"sheet {sheet!r} has no column for {', '.join(missing)}",
+            sheet=sheet,
+            column=missing[0],
+        )
+
+
+def _records(
+    sheet: Any, aliases: Mapping[str, tuple[str, ...]], *, sheet_name: str
+) -> tuple[dict[str, int], list[tuple[int, dict[str, object]]]]:
+    """The sheet's data rows as (Excel row number, {canonical column: value}).
+
+    The row number is the one Excel prints in the gutter - header is row 1, so
+    the first data row is 2. That is the number the operator will look for, and
+    the number ``medications.source_row`` stores.
+    """
+    iterator = sheet.iter_rows(values_only=True)
+    header = next(iterator, None)
+    if header is None:
+        raise CutoverFormatError(f"sheet {sheet_name!r} is empty", sheet=sheet_name)
+    columns = _column_map(header, aliases)
+    rows: list[tuple[int, dict[str, object]]] = []
+    for offset, values in enumerate(iterator, start=2):
+        if values is None or all(value is None or _cell(value) == "" for value in values):
+            continue
+        record = {
+            canonical: values[position] if position < len(values) else None
+            for canonical, position in columns.items()
+        }
+        rows.append((offset, record))
+    return columns, rows
+
+
+def read_workbook(path: str | Path) -> WorkbookRows:
+    """Open the workbook and read every sheet this format defines.
+
+    Raises CutoverFormatError when the file is not this format. Everything else
+    that goes wrong per row comes back as a RejectedRow.
+    """
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(str(path), read_only=True, data_only=True)
+    try:
+        names = {_norm_header(name): name for name in workbook.sheetnames}
+        present = {
+            canonical: names.get(_norm_header(canonical))
+            for canonical in REQUIRED_SHEETS + OPTIONAL_SHEETS
+        }
+        missing = [sheet for sheet in REQUIRED_SHEETS if present[sheet] is None]
+        if missing:
+            raise CutoverFormatError(
+                "the workbook has no "
+                + " or ".join(repr(sheet) for sheet in missing)
+                + " sheet; the sheets found were "
+                + ", ".join(repr(name) for name in workbook.sheetnames),
+                sheet=missing[0],
+            )
+
+        result = WorkbookRows()
+        for canonical, required in (
+            (SHEET_ITEMS, ITEM_REQUIRED_COLUMNS),
+            (SHEET_CUSTOMERS, CUSTOMER_REQUIRED_COLUMNS),
+            (SHEET_SUPPLIERS, SUPPLIER_REQUIRED_COLUMNS),
+            (SHEET_INVOICES, INVOICE_REQUIRED_COLUMNS),
+        ):
+            actual = present[canonical]
+            if actual is None:
+                continue
+            aliases = {
+                SHEET_ITEMS: ITEM_COLUMNS,
+                SHEET_CUSTOMERS: CUSTOMER_COLUMNS,
+                SHEET_SUPPLIERS: SUPPLIER_COLUMNS,
+                SHEET_INVOICES: INVOICE_COLUMNS,
+            }[canonical]
+            columns, rows = _records(workbook[actual], aliases, sheet_name=canonical)
+            _require_columns(canonical, columns, required)
+            result.sheet_rows[canonical] = len(rows)
+            if canonical == SHEET_ITEMS:
+                _read_items(rows, result)
+            elif canonical == SHEET_CUSTOMERS:
+                _read_customers(rows, result)
+            elif canonical == SHEET_SUPPLIERS:
+                _read_suppliers(rows, result)
+            else:
+                _read_invoices(rows, result)
+
+        if present[SHEET_INFO] is not None:
+            result.info = _read_info(workbook[present[SHEET_INFO]])
+        return result
+    finally:
+        workbook.close()
+
+
+def _read_info(sheet: Any) -> dict[str, str]:
+    """The cover sheet as a key/value map. Unknown keys are kept, not acted on."""
+    info: dict[str, str] = {}
+    _, rows = _records(sheet, INFO_COLUMNS, sheet_name=SHEET_INFO)
+    for _row, record in rows:
+        key = _cell(record.get("Key"))
+        if not key:
+            continue
+        info[key] = _cell(record.get("Value"))
+    return info
+
+
+def _read_items(rows: Iterable[tuple[int, dict[str, object]]], out: WorkbookRows) -> None:
+    for row, record in rows:
+        name = _cell(record.get("TradeName"))
+        qty, qty_text = _decimal_cell(record.get("Qty"))
+        cost, cost_text = _decimal_cell(record.get("CostPrice"))
+        pack_size, pack_text = _decimal_cell(record.get("PackSize"))
+        retail, _retail_text = _decimal_cell(record.get("RetailPrice"))
+        expiry_raw = record.get("Expiry")
+        expiry = _date_cell(expiry_raw)
+        batch = _cell(record.get("BatchNo"))
+
+        if not name:
+            out.rejected.append(RejectedRow(SHEET_ITEMS, row, "no_name"))
+            continue
+        if qty is None:
+            # "12 pcs" and an empty cell are the same defect: the shelf quantity
+            # is unknown, and importing the row as zero stock would be a lie.
+            out.rejected.append(
+                RejectedRow(
+                    SHEET_ITEMS,
+                    row,
+                    "quantity_unreadable" if qty_text else "quantity_missing",
+                    detail=qty_text,
+                    name=name,
+                )
+            )
+            continue
+        if qty < 0:
+            # A negative count is the old system's book being wrong (sold more
+            # than it recorded). It is reported, never received: a negative batch
+            # is not stock, and the operator has to fix the line in their system.
+            out.rejected.append(
+                RejectedRow(SHEET_ITEMS, row, "negative_quantity", detail=str(qty), name=name)
+            )
+            continue
+        if pack_size is not None and pack_size <= 0:
+            out.rejected.append(
+                RejectedRow(SHEET_ITEMS, row, "pack_size_invalid", detail=pack_text, name=name)
+            )
+            continue
+        if qty > 0:
+            # Only a row that lands a batch needs a lot, a cost and an expiry. A
+            # zero-quantity row is the item list, and an item with nothing on the
+            # shelf has no lot to record.
+            if not batch:
+                out.rejected.append(RejectedRow(SHEET_ITEMS, row, "batch_missing", name=name))
+                continue
+            if expiry is None:
+                out.rejected.append(
+                    RejectedRow(
+                        SHEET_ITEMS,
+                        row,
+                        "expiry_unreadable" if _cell(expiry_raw) else "expiry_missing",
+                        detail=_cell(expiry_raw),
+                        name=name,
+                    )
+                )
+                continue
+            if cost is None:
+                out.rejected.append(
+                    RejectedRow(
+                        SHEET_ITEMS,
+                        row,
+                        "cost_unreadable" if cost_text else "cost_missing",
+                        detail=cost_text,
+                        name=name,
+                    )
+                )
+                continue
+            if cost < 0:
+                out.rejected.append(
+                    RejectedRow(SHEET_ITEMS, row, "negative_cost", detail=str(cost), name=name)
+                )
+                continue
+        elif cost is not None and cost < 0:
+            out.rejected.append(
+                RejectedRow(SHEET_ITEMS, row, "negative_cost", detail=str(cost), name=name)
+            )
+            continue
+
+        out.items.append(
+            StockRow(
+                row=row,
+                item_code=_cell(record.get("ItemCode")),
+                trade_name=name,
+                trade_name_ar=_cell(record.get("TradeNameAr")),
+                barcode=_cell(record.get("Barcode")),
+                pack_size=pack_size,
+                pack_unit=_cell(record.get("PackUnit")),
+                qty_packs=qty,
+                cost_per_pack=cost,
+                retail_price=retail,
+                batch_number=batch,
+                expiry=expiry,
+                shelf=_cell(record.get("Shelf")),
+                supplier=_cell(record.get("Supplier")),
+            )
+        )
+
+
+def _read_customers(rows: Iterable[tuple[int, dict[str, object]]], out: WorkbookRows) -> None:
+    for row, record in rows:
+        name = _cell(record.get("Name"))
+        balance, balance_text = _decimal_cell(record.get("Balance"))
+        if not name:
+            out.rejected.append(RejectedRow(SHEET_CUSTOMERS, row, "no_name"))
+            continue
+        if balance is None and balance_text:
+            out.rejected.append(
+                RejectedRow(
+                    SHEET_CUSTOMERS, row, "balance_unreadable", detail=balance_text, name=name
+                )
+            )
+            continue
+        out.customers.append(
+            CustomerRow(
+                row=row,
+                name=name,
+                phone=_cell(record.get("Phone")),
+                balance=balance,
+                notes=_cell(record.get("Notes")),
+            )
+        )
+
+
+def _read_suppliers(rows: Iterable[tuple[int, dict[str, object]]], out: WorkbookRows) -> None:
+    for row, record in rows:
+        name = _cell(record.get("Name"))
+        balance, balance_text = _decimal_cell(record.get("Balance"))
+        if not name:
+            out.rejected.append(RejectedRow(SHEET_SUPPLIERS, row, "no_name"))
+            continue
+        if balance is None and balance_text:
+            out.rejected.append(
+                RejectedRow(
+                    SHEET_SUPPLIERS, row, "balance_unreadable", detail=balance_text, name=name
+                )
+            )
+            continue
+        out.suppliers.append(
+            SupplierRow(
+                row=row,
+                name=name,
+                phone=_cell(record.get("Phone")),
+                balance=balance,
+                notes=_cell(record.get("Notes")),
+            )
+        )
+
+
+def _read_invoices(rows: Iterable[tuple[int, dict[str, object]]], out: WorkbookRows) -> None:
+    for row, record in rows:
+        supplier = _cell(record.get("Supplier"))
+        invoice_no = _cell(record.get("InvoiceNo"))
+        amount, amount_text = _decimal_cell(record.get("Amount"))
+        if not supplier:
+            out.rejected.append(RejectedRow(SHEET_INVOICES, row, "no_supplier"))
+            continue
+        if not invoice_no:
+            out.rejected.append(
+                RejectedRow(SHEET_INVOICES, row, "no_invoice_number", name=supplier)
+            )
+            continue
+        if amount is None:
+            out.rejected.append(
+                RejectedRow(
+                    SHEET_INVOICES,
+                    row,
+                    "amount_unreadable" if amount_text else "amount_missing",
+                    detail=amount_text,
+                    name=supplier,
+                )
+            )
+            continue
+        if amount <= 0:
+            # An invoice that is already paid has no opening balance to carry.
+            # Reported rather than posted: a zero entry cannot exist in the
+            # supplier ledger, and a negative one would read as a credit.
+            out.rejected.append(
+                RejectedRow(
+                    SHEET_INVOICES,
+                    row,
+                    "invoice_not_outstanding",
+                    detail=str(amount),
+                    name=supplier,
+                )
+            )
+            continue
+        out.invoices.append(
+            InvoiceRow(
+                row=row,
+                supplier=supplier,
+                invoice_no=invoice_no,
+                invoice_date=_date_cell(record.get("InvoiceDate")),
+                due_date=_date_cell(record.get("DueDate")),
+                amount=amount,
+            )
+        )
+
+
+def quantize_qty(value: Decimal) -> Decimal:
+    return value.quantize(_QTY_SCALE, rounding=ROUND_HALF_UP)
+
+
+def quantize_money(value: Decimal) -> Decimal:
+    return value.quantize(_MONEY_SCALE, rounding=ROUND_HALF_UP)
+
+
+def quantize_cost(value: Decimal) -> Decimal:
+    return value.quantize(_COST_SCALE, rounding=ROUND_HALF_UP)

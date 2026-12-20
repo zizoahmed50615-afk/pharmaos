@@ -1,0 +1,967 @@
+#!/usr/bin/env bash
+# The API gate: a cluster of its own, migrated from this tree, the suite chunked,
+# then torn down. Red if any chunk is red, and the message names the chunk and its
+# first failing test rather than a count.
+#
+# Why it exists: on 2026-12-16 a merge landed 114 commits of backend work with the
+# eleven web gates green and no API test ever run. The first execution found two
+# defects that no web gate could see - a pg_restore that could not run because a
+# function body called arabic_search_fold unqualified under a pinned search_path,
+# and a POS search endpoint that raised NameError on every row it returned.
+#
+# Two ways to run it, because a gate nobody runs between commits is a ritual:
+#   bash scripts/gate-api.sh                 the whole suite, ~30 minutes
+#   API_GATE_FAST=1 bash scripts/gate-api.sh  only the chunks that cover the source
+#                                             files this branch has changed against
+#                                             the merge base with main - the "did I
+#                                             break what I touched" run, ~2-5 minutes
+# The fast run prints which files it selected, so a green fast run cannot be mistaken
+# for a green full run.
+#
+# A GATE TAKES A LOCK, AND A GATE OWNS THE PORT. Two passes must never collide. The lock is the
+# gate's own and comes first: an exclusive flock on a fixed path, refused with the holder's pid and
+# start time rather than waited on. When two passes genuinely must run at once, the second gets its
+# own port and its own database name from API_GATE_PORT - which the QA guard already honours - and the
+# lock becomes per-port instead of global. Until that exists, one gate at a time is the rule.
+#
+# THE CERTIFIED TREE IS THE TREE THE RECORD NAMES. gate-api-last-green.txt names one commit, and that
+# commit is what the certificate is about - not "the branch", not "roughly here". A commit that comes
+# after a certified tree is covered by that certificate only if its diff is confined to
+# apps/api/scripts/gate-api-last-green.txt, which is the record commit and nothing else. A commit that
+# touches anything else after a certified tree is uncertified, whatever the record says. This cannot
+# be closed by passing the record commit too: a commit cannot contain a record of its own sha, so each
+# pass would certify the record the previous pass wrote and the gap would simply move one commit
+# along. The rule makes that one-commit gap harmless instead of chasing it. Checkable, not remembered:
+#   git diff --name-only <sha the record names>..<sha you are about to trust>
+# must print that one path, or nothing.
+#
+# A GATE OWNS THE PORT. Before starting one, check that no other gate is alive: pgrep on the wrapper
+# is not enough, because a killed wrapper leaves `bash apps/api/scripts/gate-api.sh` running, and a
+# gate that finds 55444 already listening treats that cluster as one it may create its own database
+# in. On 17 December 2026 a second gate started during a running pass dropped the database the pass
+# was using, and 55 chunks went red with "database ... does not exist" - a verdict from a run that
+# lost its database, which is not a verdict. Look for the process and for a listener that is not
+# yours before starting; if there is one, wait.
+#
+# NEVER CLEAN /tmp WHILE A PASS IS RUNNING. pytest creates its own base directory there
+# (/tmp/pytest-of-<user>/pytest-<n>) for the chunk in flight, and the keystore writes dev keys under
+# it. On 17 December 2026 a cleanup between polls deleted that directory mid-chunk and eleven tests
+# across two files failed with FileNotFoundError in a pass that was otherwise green - a red caused by
+# housekeeping, indistinguishable in the log from a red caused by the code. Clean between passes,
+# never during one.
+#
+# CHUNKS SHARE ONE DATABASE, SO A TEST THAT COUNTS DATA IS ORDER-DEPENDENT. The whole suite runs
+# against one database in one process per chunk, and a chunk that leaves rows behind is a
+# precondition for the chunk after it - sometimes a help, sometimes a red. On 17 December 2026
+# tests/test_route_query_budget.py failed with "GET /api/v1/pos/search: 8 -> 9 queries (67 -> 10450
+# bytes)" on the gate's database and passed on a fresh one at the same commit, with the route and
+# its response model byte-identical to the last green tree: pos/search returns one row per catalog
+# match, the baseline's 67 bytes was an empty catalog, and by chunk 118 a hundred chunks had left
+# rows in the table. The red was real and it was about the database, not the code.
+# Two rules follow. A test whose answer depends on how much data is present seeds that data itself
+# and asserts its own starting counts at the top, so a wrong precondition reads as "database is not
+# in the state this chunk expects" instead of as a wrong number. And a baseline recorded against
+# whatever the database happened to hold is a fact about the fixture, not about the route: record it
+# against the seed, or it measures nothing.
+#
+# It builds its own cluster rather than borrowing one, so it cannot pass by
+# accident against a database somebody migrated by hand. ICU ar-EG is the
+# installer's contract; the ctype is C.UTF-8, which is what the product's scratch
+# database uses and the only ctype that gives Arabic trigrams on Linux.
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+PY="${PYTHON:-python3}"
+PGBIN="${PGBIN:-/tmp/pgb17/bin}"
+# The gate runs a PostgreSQL 17 cluster, so it must run with that cluster's client tools. It did
+# not, and the backup drill failed inside the gate for a reason that had nothing to do with the
+# code: /usr/bin/pg_dump is 14.25 here, pg_dump refuses a newer server, and the chunk went red
+# for three runs. A gate that runs a 17 server with a 14 client measures an environment no product
+# ships, so PATH is set from the cluster the gate itself starts.
+export PATH="$PGBIN:$PATH"
+PORT="${API_GATE_PORT:-55444}"
+WORK="$(mktemp -d /tmp/api-gate-XXXXXX)"
+# A run writes down who it is before it touches anything, so the next run can tell a
+# cluster whose owner is still alive from one a killed run left behind. Without this the
+# orphan sweep stopped a LIVE run's database: a second run in the same tree read the
+# first one's state file, called it orphaned, shut its cluster down, and every chunk
+# after that went red on ConnectionRefusedError to the port - an environment fault the
+# gate had caused itself and would have reported as the code's.
+printf 'pid=%s\nport=%s\n' "$$" "$PORT" > "$WORK/run.txt"
+DATA="$WORK/data"
+LOG="$WORK/pg.log"
+SOCK="$WORK/sock"
+# The bundled postgres ships its own libpq; psql and the Python driver both need it.
+export LD_LIBRARY_PATH="$PGBIN/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+CHUNK_TIMEOUT="${API_GATE_CHUNK_TIMEOUT:-180}"
+FAILED_CHUNKS=0
+FIRST_FAILURE=""
+# A run that can only finish when the environment is generous is a gate that runs twice a month.
+# So the gate is resumable: each chunk's outcome is written to a state file as it lands, a re-run
+# skips the chunks that are already green, and the aggregate says COMPLETE only when every chunk
+# has a result. A chunk timeout stays a failure - it caught real contention - but it is marked
+# retryable and retried once inside the same run, and every attempt is counted so a run that
+# needed three tries is visible as such rather than reading as clean.
+RESUME_FILE_BASE="${API_GATE_RESUME_FILE:-/tmp/api-gate-resume.json}"
+# A partial selection is never allowed to look like a full proof: it writes its own state file, so
+# it cannot mark a full run's chunks green, and it never records the last-green commit or prints
+# COMPLETE. The first version of this did exactly that - one chunk ran, said COMPLETE, and
+# recorded the commit as a full green run - which is the false green this gate exists to prevent.
+PARTIAL=0
+[ "${API_GATE_FAST:-0}" = 1 ] && PARTIAL=1
+
+# BATCH MODE: measure for N minutes, stop cleanly at a chunk boundary, keep the state file, exit 0.
+# A run is bounded and the gate is not, so a gate that can only finish inside one run can never
+# finish at all - it spends each run re-establishing the environment and reaches a third of the
+# way. A batch is not a proof: it never writes the record, and it says how many chunks are left.
+# Both spellings, because a caller that forgets one will use the other.
+UNTIL_MINUTES="${API_GATE_UNTIL_MINUTES:-0}"
+_prev_arg=""
+for _arg in "$@"; do
+  case "$_arg" in
+    --until-minutes=*) UNTIL_MINUTES="${_arg#*=}" ;;
+  esac
+  [ "$_prev_arg" = "--until-minutes" ] && UNTIL_MINUTES="$_arg"
+  _prev_arg="$_arg"
+done
+BATCHED=0
+case "$UNTIL_MINUTES" in
+  ''|*[!0-9]*) UNTIL_MINUTES=0 ;;
+esac
+[ "$UNTIL_MINUTES" -gt 0 ] && BATCHED=1
+BATCH_START=$SECONDS
+[ -n "${API_GATE_ONLY_CHUNKS:-}" ] && PARTIAL=1
+if [ "$PARTIAL" = 1 ]; then RESUME_FILE="${RESUME_FILE_BASE%.json}.partial.json"; else RESUME_FILE="$RESUME_FILE_BASE"; fi
+
+STATE_FILE=/tmp/api-gate-last-run
+# A run is alive only if its pid exists AND that pid is still this script. A pid that has been
+# recycled by something else must not keep a dead run's cluster on the port for ever, and a live
+# run must never be stopped by the next one.
+run_is_alive() {
+  local pid="${1:-}"
+  [ -n "$pid" ] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'gate-api\.sh'
+}
+# NEVER TERMINATE BY PATTERN. `pkill -f gate-api.sh` matches this run's own subshell children -
+# bash forks one for every command substitution and `( ... )` block and the child keeps the
+# parent's argv, so it shows up in ps as a second run. Terminating one records a chunk as killed
+# (exit 143), which is not a test failure and was read as one on 17 Dec. Terminate only the pid
+# in $LOCK_DIR/owner, and only after checking that pid's PPID is not the run itself.
+LOCK_DIR=/tmp/api-gate-lock
+# The lock is claimed by mkdir, which is atomic and fails when the directory already exists, so a
+# launch cannot slip through the window between "no lock" and "lock written". That window was real:
+# the file-based check could only see a run.txt that already existed, and a launch beginning in the
+# microseconds before the first run wrote one found nothing to refuse it and stopped that run's
+# cluster. mkdir either creates the directory or tells us someone else has it, with no in-between.
+claim_lock() {
+  if mkdir "$LOCK_DIR" 2>/dev/null; then
+    printf 'pid=%s\nport=%s\n' "$$" "$PORT" > "$LOCK_DIR/owner"
+    return 0
+  fi
+  local held held_data
+  held=$(sed -n 's/^pid=//p' "$LOCK_DIR/owner" 2>/dev/null)
+  if run_is_alive "$held"; then
+    held_data=$(sed -n 's/^data=//p' "$STATE_FILE" 2>/dev/null)
+    echo "api gate: REFUSING TO START - another run is in progress (pid $held), cluster ${held_data:-$LOCK_DIR}, port $PORT."
+    echo "api gate: one gate at a time is the rule. Two runs in one tree stop each other's database, and every chunk after that goes red for a reason that is not the code."
+    echo "api gate: nothing was touched. Wait for pid $held to finish, or stop it yourself if it is wedged (kill $held) and run the gate again."
+    exit 3
+  fi
+  echo "api gate: taking over the lock left by pid ${held:-unknown}, which is gone"
+  rm -rf "$LOCK_DIR"
+  if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    echo "api gate: REFUSING TO START - lost the race for $LOCK_DIR to another run. Nothing was touched."
+    exit 3
+  fi
+  printf 'pid=%s\nport=%s\n' "$$" "$PORT" > "$LOCK_DIR/owner"
+}
+
+cleanup() {
+  [ -n "${GATEDB:-}" ] && "$PGBIN/dropdb" -h 127.0.0.1 -p "$PORT" -U postgres --if-exists "$GATEDB" >/dev/null 2>&1
+  [ "${STARTED_CLUSTER:-0}" = 1 ] && "$PGBIN/pg_ctl" -D "$DATA" -m immediate stop >/dev/null 2>&1
+  rm -rf "$WORK"
+  # Only the run that wrote the state file may remove it: a refused run used to delete the
+  # live run's record on its way out, which left that run's cluster with no owner on file.
+  [ "$(sed -n 's/^pid=//p' "$STATE_FILE" 2>/dev/null)" = "$$" ] && rm -f "$STATE_FILE"
+  [ "$(sed -n 's/^pid=//p' "$LOCK_DIR/owner" 2>/dev/null)" = "$$" ] && rm -rf "$LOCK_DIR"
+  return 0
+}
+# Before the orphan sweep, because a live run must be refused before anything is stopped.
+claim_lock
+
+# A killed gate cannot run its trap, and a cluster left behind holds a port that the
+# next run's staging restores then trip over - which is how this gate first cried
+# wolf: a chunk reported a backup failure that would not reproduce. So every run
+# records the directory it created, and the next run stops and removes any orphan
+# before it does anything else.
+if [ -f "$STATE_FILE" ]; then
+  ORPHAN_DATA=$(sed -n 's/^data=//p' "$STATE_FILE")
+  ORPHAN_DB=$(sed -n 's/^db=//p' "$STATE_FILE")
+  ORPHAN_PID=$(sed -n 's/^pid=//p' "$STATE_FILE")
+  if run_is_alive "$ORPHAN_PID"; then
+    echo "api gate: REFUSING TO START - another run is in progress (pid $ORPHAN_PID), cluster $ORPHAN_DATA on port $PORT, database ${ORPHAN_DB:-none recorded}."
+    echo "api gate: one gate at a time is the rule. Two runs in one tree stop each other's database, and every chunk after that goes red for a reason that is not the code."
+    echo "api gate: nothing was touched. Wait for pid $ORPHAN_PID to finish, or stop it yourself if it is wedged (kill $ORPHAN_PID) and run the gate again."
+    exit 3
+  fi
+  if [ -n "$ORPHAN_DATA" ] && [ -d "$ORPHAN_DATA" ]; then
+    echo "api gate: cleaning an orphaned cluster from a killed run (pid ${ORPHAN_PID:-unknown} is gone; cluster $ORPHAN_DATA)"
+    "$PGBIN/pg_ctl" -D "$ORPHAN_DATA" -m immediate stop >/dev/null 2>&1
+    rm -rf "$(dirname "$ORPHAN_DATA")"
+  fi
+  [ -n "$ORPHAN_DB" ] && "$PGBIN/dropdb" -h 127.0.0.1 -p "$PORT" -U postgres --if-exists "$ORPHAN_DB" >/dev/null 2>&1
+  rm -f "$STATE_FILE"
+fi
+# The handler exits: a trap that only cleans up and returns lets the run continue from where the
+# signal interrupted it, which is how a "cleaned up" run kept going and wrote a state file for a
+# cluster it had already stopped.
+# A kill by SIGKILL cannot run a trap at all, so the next run sweeps for the gate's own clusters
+# by their directory pattern rather than trusting a state file that a kill may never have written.
+# The state-file branch above handles the ordinary case; this handles the one that left a postgres
+# holding the port and blocked the next run.
+for ORPHAN in /tmp/api-gate-*/data; do
+  [ -d "$ORPHAN" ] || continue
+  [ "$ORPHAN" = "$DATA" ] && continue
+  ORPHAN_PORT=$(sed -n 's/^port=//p' "$ORPHAN/../run.txt" 2>/dev/null)
+  ORPHAN_PID=$(sed -n 's/^pid=//p' "$ORPHAN/../run.txt" 2>/dev/null)
+  if run_is_alive "$ORPHAN_PID"; then
+    echo "api gate: leaving the cluster at $ORPHAN alone - the run that owns it (pid $ORPHAN_PID, port ${ORPHAN_PORT:-unknown}) is still alive"
+    continue
+  fi
+  if [ -f "$ORPHAN/postmaster.pid" ]; then
+    echo "api gate: stopping an orphaned cluster left by a killed run ($ORPHAN; owner pid ${ORPHAN_PID:-unknown} is gone)"
+    "$PGBIN/pg_ctl" -D "$ORPHAN" -m immediate stop >/dev/null 2>&1
+  fi
+  # dirname, not "$ORPHAN/..": coreutils refuses to remove a path ending in '..', so the
+  # sweep printed a warning and left one stale directory behind on every run.
+  rm -rf "$(dirname "$ORPHAN")"
+done
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT TERM HUP
+
+echo "api gate: cluster in $DATA on port $PORT (postgres from $PGBIN)"
+
+# The harness contract is the one gate here that needs no database, so it runs first: it
+# costs a second and it fails for a reason that has nothing to do with the cluster. The
+# web render harness stubs the API routes, and it is held to the response shapes the API
+# declares through apps/web/harness/api-contract.json. A stale file there means the web
+# fixture guard is comparing against a shape the API no longer has, which is the same
+# class of false green as the icon gate that reported zero because nothing rendered.
+# DUPLICATE DEFINITIONS, AND THEY BLOCK. pytest cannot see one: a function defined twice at module
+# level leaves the earlier definition dead, the later one winning at every call site, and the suite
+# green. In an API that is a bug class rather than a style one - a route handler, a serializer or a
+# permission check can be replaced by a later copy and the only evidence is a diff nobody reads.
+#
+# NOT ruff's F811, which is what this step was first written to use: F811 fires on an import shadowed
+# by a later binding - in this tree every one of those hits is a fixture imported so pytest can
+# resolve it and then named again as a test parameter, and none is a bug (do not put a count here:
+# the fixture-sharing pattern spread to more files after a count was written into this comment, and
+# a number that goes stale teaches the next reader something false) - and it does NOT fire on two
+# functions
+# of one name. Measured, not read: a module with `def f()` twice passes `ruff check --select F811`
+# clean, while this check reports both line numbers. The rest of ruff's output is style and is waived
+# in the record - E501, I001, UP037, S108, F401, ASYNC221, S101 - with a reason each.
+# The check lives in apps/api/scripts and its roots are relative to apps/api, so it runs from there.
+# The first wiring of this step did not, and the gate went red with "can't open file
+# '/tmp/ui/scripts/check_duplicate_definitions.py'" - a red that looked like the guard working while
+# the guard had never run at all. So the last line of its output is checked too: a check that cannot
+# report is a check that did not run, and that is its own failure with its own message.
+# THE THREE ANSWERS ARE NOT TWO. The check exits 0 for a clean tree, 1 for a duplicate it found, and
+# 2 when it could not read a file and therefore could not judge the tree at all. The first wiring read
+# any non-zero status as "duplicate definitions", which turned an unparseable file into a red that
+# named a duplicate that did not exist - the confident wrong answer instead of "I could not tell",
+# which is the defect this whole gate exists against, committed by the gate itself. So the status is
+# read, and 2 says what it is.
+LINT_DEFS_OK=1
+DEFS_STATUS=0
+( cd "$REPO/apps/api" && "$PY" scripts/check_duplicate_definitions.py src tests ../../tools/catalog-egypt ) > "$WORK/defs.log" 2>&1 || DEFS_STATUS=$?
+if [ "$DEFS_STATUS" = 1 ]; then
+  LINT_DEFS_OK=0
+  LINT_DEFS_REASON="the tree has a duplicate definition"
+  FAILED_CHUNKS=$((FAILED_CHUNKS + 1))
+  FIRST_FAILURE="duplicate definitions: $(head -1 "$WORK/defs.log")"
+  echo "FAIL  api gate: duplicate definitions -> $FIRST_FAILURE"
+  sed -n '1,10p' "$WORK/defs.log"
+elif [ "$DEFS_STATUS" = 2 ]; then
+  LINT_DEFS_OK=0
+  LINT_DEFS_REASON="the duplicate check could not parse $(grep -c 'cannot parse: ' "$WORK/defs.log") file(s), so it did not judge the tree"
+  FAILED_CHUNKS=$((FAILED_CHUNKS + 1))
+  FIRST_FAILURE="duplicate definitions: $(tail -1 "$WORK/defs.log")"
+  echo "FAIL  api gate: duplicate check could not read the tree -> $FIRST_FAILURE"
+  sed -n '1,10p' "$WORK/defs.log"
+elif [ "$DEFS_STATUS" != 0 ]; then
+  LINT_DEFS_OK=0
+  LINT_DEFS_REASON="the duplicate check exited $DEFS_STATUS, which is neither a verdict nor a parse failure"
+  FAILED_CHUNKS=$((FAILED_CHUNKS + 1))
+  FIRST_FAILURE="duplicate definitions: the check exited $DEFS_STATUS"
+  echo "FAIL  api gate: duplicate definitions -> $FIRST_FAILURE"
+  sed -n '1,10p' "$WORK/defs.log"
+elif ! grep -q '^duplicate definitions: ' "$WORK/defs.log"; then
+  LINT_DEFS_OK=0
+  LINT_DEFS_REASON="the duplicate check did not report"
+  FAILED_CHUNKS=$((FAILED_CHUNKS + 1))
+  FIRST_FAILURE="duplicate definitions: the check did not report, so it did not run"
+  echo "FAIL  api gate: duplicate definitions -> $FIRST_FAILURE"
+  sed -n '1,10p' "$WORK/defs.log"
+else
+  echo "PASS  api gate: duplicate definitions - $(tail -1 "$WORK/defs.log")"
+fi
+# STOP HERE IF IT FAILED. A duplicate definition is a defect in the tree, not in one chunk: every
+# chunk's verdict after it is a verdict about code that is already wrong, and a run that spends
+# twenty minutes proving 127 chunks before saying so is a run that wastes the one thing it has.
+# The drawer rule has no enforcement of its own: since 17 Dec a sale needs an open cash
+# session, and a test whose sale is refused usually still passes, so a file can ring a sale
+# for a night and never reach it. test_wave1_crash_safety.py did exactly that - its crash
+# test asserted a 409 at the sale and the CancelledError that followed looked like the crash
+# simulation. This check is static and cheap; it resolves symbols, not mentions, because the
+# first version cleared the very file it was built for.
+# docs/money-rounding.md forbids the interpreter default by name, and until this check existed nothing
+# failed when a code path ignored it: the oversold variance reader rounded its row half EVEN while the
+# SQL it was compared against rounded half away from zero, so ten rows of 4.1650 printed 4.16 each under
+# a 41.70 total. A rule enforced by nothing is how a defect reaches production with a document that says
+# it cannot happen. Static, two seconds, and it caught seven sites the day it was written.
+if ! "$PY" "$REPO/apps/api/scripts/check-money-rounding.py"; then
+  echo "FAIL  api gate: a money quantize relies on the interpreter default; docs/money-rounding.md requires rounding=ROUND_HALF_UP"
+  exit 1
+fi
+
+if ! "$PY" "$REPO/apps/api/scripts/check-sale-session.py"; then
+  echo "FAIL  api gate: a test file rings a sale without opening a drawer, so its sale is refused and it is not testing what it says"
+  exit 1
+fi
+
+# The harness-contract pre-check below reports and continues; this one does not, because this one
+# can be decided in two seconds and cannot be made true by any chunk passing.
+if [ "${LINT_DEFS_OK:-1}" != 1 ]; then
+  echo "api gate: INCOMPLETE - ${LINT_DEFS_REASON:-the duplicate check did not pass}, so no chunk verdict would be trustworthy; nothing is recorded"
+  exit 1
+fi
+
+HARNESS_CONTRACT_OK=1
+if ! "$PY" "$REPO/apps/api/scripts/export-harness-contract.py" --check; then
+  HARNESS_CONTRACT_OK=0
+  FAILED_CHUNKS=$((FAILED_CHUNKS + 1))
+  FIRST_FAILURE="harness contract: apps/web/harness/api-contract.json is stale"
+  echo "FAIL  api gate: apps/web/harness/api-contract.json does not match the declared response shapes"
+fi
+# The suite refuses a TEST_DATABASE_URL on any port but the QA port - a guard against
+# pointing a test run at something that is not a scratch database. That port defaults to
+# 55444 and is PHARMAOS_QA_PORT when set, so a second lane can run the same suite on its
+# own cluster. The gate honours it: it starts its own cluster there when the port is free,
+# and when a cluster is already listening it creates its own database inside it instead
+# of borrowing one.
+STARTED_CLUSTER=0
+if "$PGBIN/pg_isready" -h 127.0.0.1 -p "$PORT" >/dev/null 2>&1; then
+  # A database inside somebody else's cluster is not a disposable database. The gate migrates
+  # it and drops it, so if that cluster is an operator's real one a mistake in the teardown is
+  # not a test failure, it is their data. So the port being open is not permission: the server
+  # itself has to say its data_directory is the scratch cluster this gate is allowed to touch,
+  # and the answer comes from the server rather than from a flag we passed to it.
+  SCRATCH_DATA="${API_GATE_SCRATCH_DATA:-/tmp/pgdata_icu}"
+  SRV_DATA=$(PGPASSWORD=pass "$PGBIN/psql" -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -tAc \
+    "select setting from pg_settings where name = 'data_directory'" 2>/dev/null)
+  if [ -z "$SRV_DATA" ]; then
+    echo "FAIL  api gate: port $PORT is answering but would not say where its data lives, so the gate cannot tell whether it may create and drop a database there. Nothing was touched."
+    exit 1
+  fi
+  if [ "$(readlink -f "$SRV_DATA")" != "$(readlink -f "$SCRATCH_DATA")" ]; then
+    echo "FAIL  api gate: port $PORT is held by a cluster whose data_directory is '$SRV_DATA', not the scratch cluster '$SCRATCH_DATA'. The gate will not create, migrate and drop a database inside a cluster it does not own, and it will not stop or clean up whatever is holding the port. Free the port yourself, or set API_GATE_SCRATCH_DATA to the scratch cluster you intend it to use."
+    exit 1
+  fi
+  echo "api gate: port $PORT is the scratch cluster ($SRV_DATA, confirmed by the server); the gate will use a database of its own inside it"
+  : > "$LOG"
+else
+"$PGBIN/initdb" -D "$DATA" -U postgres -A trust -E UTF8 \
+  --locale-provider=icu --icu-locale=ar-EG >"$LOG" 2>&1 || {
+    echo "FAIL  api gate: initdb with ICU ar-EG failed; its own words:"; tail -20 "$LOG"; exit 1; }
+STARTED_CLUSTER=1
+fi
+mkdir -p "$SOCK"
+if [ "$STARTED_CLUSTER" = 1 ]; then
+"$PGBIN/pg_ctl" -D "$DATA" -o "-p $PORT -k $SOCK -c listen_addresses=127.0.0.1" -l "$LOG" start >/dev/null 2>&1 || {
+    echo "FAIL  api gate: the cluster did not start; its own words:"; tail -20 "$LOG"; exit 1; }
+fi
+for _ in $(seq 1 40); do "$PGBIN/pg_isready" -h 127.0.0.1 -p "$PORT" >/dev/null 2>&1 && break; sleep 0.25; done
+
+export PGPASSWORD=pass
+GATEDB="pharmaos_qa_gate_$$"
+printf 'data=%s\ndb=%s\npid=%s\n' "$DATA" "$GATEDB" "$$" > "$STATE_FILE"
+"$PGBIN/createdb" -h 127.0.0.1 -p "$PORT" -U postgres -T template0 -E UTF8 \
+  --locale-provider=icu --icu-locale=ar-EG --locale=C.UTF-8 "$GATEDB" >/dev/null 2>&1 || {
+    echo "FAIL  api gate: could not create the gate database"; exit 1; }
+
+export PYTHONPATH="$REPO/apps/api/src"
+export TEST_DATABASE_URL="postgresql://postgres:pass@127.0.0.1:$PORT/$GATEDB"
+cd "$REPO/apps/api" || exit 1
+# The same migrate entry reset-test-db.sh uses, in its own file so a heredoc cannot
+# swallow the error handling.
+if ! "$PY" scripts/gate-api-migrate.py "$TEST_DATABASE_URL" "$REPO" >"$WORK/migrate.log" 2>&1; then
+  echo "FAIL  api gate: migrations did not apply; their own words:"
+  tail -20 "$WORK/migrate.log"
+  exit 1
+fi
+applied=$("$PGBIN/psql" -h 127.0.0.1 -p "$PORT" -U postgres -d "$GATEDB" -tAc \
+  "select count(*) from information_schema.tables where table_schema='public'")
+echo "api gate: migrated, $applied tables in the gate database"
+
+# The gate SETS the locale and encoding and now also reads them back. Asking the database
+# what it is, rather than trusting the flags that were passed, is the difference between
+# asserting the install and asserting the intention: a createdb that quietly fell back to
+# libc would still migrate and still pass every test that does not need Arabic trigrams.
+# This is the assertion the fresh-install manifest used to make once, made on every run.
+locale_row=$("$PGBIN/psql" -h 127.0.0.1 -p "$PORT" -U postgres -d "$GATEDB" -tAc \
+  "select pg_encoding_to_char(encoding) || '|' || datcollate || '|' || datlocprovider::text from pg_database where datname = current_database()")
+case "$locale_row" in
+  'UTF8|C.UTF-8|i') echo "api gate: database locale read back as $locale_row (UTF8, ctype C.UTF-8, ICU provider)" ;;
+  *) echo "FAIL  api gate: the gate database reports '$locale_row', not 'UTF8|C.UTF-8|i' - the Arabic trigram and collation proof does not hold on it"; exit 1 ;;
+esac
+
+# The Arabic search install assertion, on this database. Two questions, because a fresh
+# database has no catalog and the layers check needs one to look at:
+#  1. Data-free, and this is the install question: does the key function exist here, and does
+#     Arabic survive the ctype this database was created with? The string is built with chr()
+#     so the test does not depend on how a shell or a heredoc handles Arabic. Measured on the
+#     ICU + C.UTF-8 scratch database, pharmaos_search_key gives 14 trigrams for this name; a
+#     libc database gives none, which is why the count is asserted rather than printed.
+#  2. Data-dependent: check-arabic-search.sh --layers asks whether a known misspelling is found
+#     in the medications table. It needs a seeded catalog, so on a fresh database it reports
+#     0 rows for a reason that has nothing to do with the search. The gate runs it when the
+#     table has rows and says plainly, in its own words, that it did not run when it does not.
+#     A step that silently does not run is how this assertion went stale in the first place.
+key_row=$("$PGBIN/psql" -h 127.0.0.1 -p "$PORT" -U postgres -d "$GATEDB" -tAc \
+  "select length(pharmaos_search_key(chr(1576)||chr(1575)||chr(1606)||chr(1575)||chr(1583)||chr(1608)||chr(1604)))" 2>&1)
+case "$key_row" in
+  ''|*[!0-9]*) echo "FAIL  api gate: the Arabic key function did not answer on the gate database; psql said: $key_row"; exit 1 ;;
+esac
+if [ "$key_row" -lt 8 ]; then
+  echo "FAIL  api gate: pharmaos_search_key gave $key_row trigrams for a 7-letter Arabic name on this database (expected 14 on ICU + C.UTF-8); the install would ship a search that cannot match"
+  exit 1
+fi
+echo "api gate: arabic key function gives $key_row trigrams on the gate database (ICU + C.UTF-8)"
+
+if [ ! -x "$REPO/apps/api/scripts/check-arabic-search.sh" ]; then
+  echo "FAIL  api gate: apps/api/scripts/check-arabic-search.sh is missing or not executable"
+  exit 1
+fi
+# The script seeds one fixture row inside a transaction and rolls it back when the table is
+# empty, so this runs on a fresh database and leaves it a fresh database. It asserts the
+# medication count is unchanged afterwards, which is what makes the rolled-back seed safe.
+if ! PATH="$PGBIN:$PATH" "$REPO/apps/api/scripts/check-arabic-search.sh" "$TEST_DATABASE_URL" --layers >"$WORK/arabic.log" 2>&1; then
+  echo "FAIL  api gate: the Arabic search layers check failed on the gate database; its own words:"
+  tail -20 "$WORK/arabic.log"
+  exit 1
+fi
+grep -E '^(medications|whole-key layer|word layer)' "$WORK/arabic.log" | sed 's/^/api gate: arabic /'
+echo "api gate: arabic search layers pass on the gate database"
+
+# Chunks are files grouped to about 20 tests: small enough that a slow file shows up
+# as its own chunk rather than hiding in a 40-minute run.
+# COLLECTION IS A GATE STEP, NOT A CONVENIENCE. pytest exits 2 when one module cannot be
+# imported, and it still prints the id lines for every file that DID collect - so a plan
+# built from that output looks complete while a file has silently dropped out of it. On
+# 17 Dec the e-receipt suite sat outside the plan for three hours exactly that way: a bare
+# `from receipt_png import ...` in tests/test_ereceipt_m10.py could not resolve from
+# apps/api, pytest exited 2, the filter below took the 250 files that collected, and the
+# gate printed a number that looked whole. So: the exit status is checked, the plan's file
+# count is compared with the number of test files in the tree, and any file in the tree and
+# not in the plan is named rather than skipped.
+
+#
+# The two decoders the receipt tests import at module scope come from the api dev extra,
+# and this script installs nothing. It cannot provision them, so it says so by name instead
+# of letting the failure arrive as a collection error the plan would drop.
+for mod in zxingcpp numpy pdfplumber; do
+  if ! "$PY" -c "import $mod" >/dev/null 2>&1; then
+    echo "FAIL  api gate: this interpreter cannot import $mod. apps/api's dev extra pins it and the tests import it at module scope, so the suite cannot be collected. Install it into $PY (see tools/qa-env.ps1) before running the gate."
+    exit 1
+  fi
+done
+
+COLLECT_OUT="$WORK/collect.out"
+"$PY" -m pytest tests -q --co >"$COLLECT_OUT" 2>"$WORK/collect.log"
+COLLECT_RC=$?
+FILES=$(sed -n 's/^\(tests\/.*\): [0-9]*$/\1/p' "$COLLECT_OUT")
+if [ "$COLLECT_RC" -ne 0 ] || [ -z "$FILES" ]; then
+  echo "FAIL  api gate: pytest could not collect the suite (exit $COLLECT_RC); its own words:"
+  # A collection error is written to STDOUT, not stderr: a message that printed only the log
+  # showed an empty line and sent the reader hunting for the module by hand. Both streams, and
+  # the missing module named outright when pytest named one.
+  grep -E 'Error|error|ERROR' "$COLLECT_OUT" | head -20 | sed 's/^/  /'
+  tail -20 "$WORK/collect.log" | sed 's/^/  /'
+  missing_module=$(sed -n "s/.*No module named '\([^']*\)'.*/\1/p" "$COLLECT_OUT" | head -1)
+  if [ -n "$missing_module" ]; then
+    echo "FAIL  api gate: the suite needs the module '$missing_module', which $PY does not have. The gate installs nothing - install apps/api's dev extra into that interpreter (see tools/qa-env.ps1)."
+  fi
+  exit 1
+fi
+find tests -name 'test_*.py' | sort > "$WORK/tree-files.txt"
+printf '%s\n' "$FILES" | sort > "$WORK/plan-files.txt"
+MISSING=$(comm -23 "$WORK/tree-files.txt" "$WORK/plan-files.txt")
+if [ -n "$MISSING" ]; then
+  echo "FAIL  api gate: test files in the tree that are not in the plan, so nothing in them would run:"
+  printf '%s\n' "$MISSING" | sed 's/^/  /'
+  # A file that collects zero items prints no "path: N" line at all, so the plan drops it and
+  # nothing anywhere says why. The usual cause is `pytest.importorskip` at module scope: a
+  # missing module turns the whole file into a silent skip and pytest still exits 0, which is
+  # how tests/catalog/test_integration_pipeline.py and test_review_queue.py sat outside a plan
+  # on a box without psycopg2. Collect each one alone and print its own words rather than the
+  # path a reader then has to investigate by hand.
+  while IFS= read -r missing_file; do
+    [ -n "$missing_file" ] || continue
+    echo "api gate: why $missing_file is not in the plan - its own words collected alone:"
+    "$PY" -m pytest "$missing_file" -q --co 2>&1 | sed -n '1,6p' | sed 's/^/    /'
+  done <<< "$MISSING"
+  echo "api gate: a file that collects nothing here is a missing module or a broken import, not a file with nothing to test."
+  exit 1
+fi
+echo "api gate: collection complete - $(wc -l < "$WORK/tree-files.txt") test files in the tree, $(wc -l < "$WORK/plan-files.txt") in the plan"
+
+PLAN="$WORK/plan.txt"
+"$PY" - "$PLAN" "$COLLECT_OUT" <<'PYEOF'
+import sys, pathlib
+plan_path, collect_out = sys.argv[1], sys.argv[2]
+rows = pathlib.Path(collect_out).read_text()
+files = []
+for line in rows.splitlines():
+    if line.startswith("tests/") and ": " in line:
+        f, c = line.rsplit(": ", 1)
+        if c.strip().isdigit():
+            files.append((f, int(c)))
+chunks, cur, n = [], [], 0
+for f, c in files:
+    if n + c > 20 and cur:
+        chunks.append(cur); cur, n = [], 0
+    cur.append(f); n += c
+if cur: chunks.append(cur)
+pathlib.Path(sys.argv[1]).write_text("\n".join(" ".join(c) for c in chunks) + "\n")
+print(f"{len(chunks)} chunks over {sum(c for _, c in files)} tests in {len(files)} files")
+PYEOF
+
+# The fast subset: which test files cover the source files this branch changed.
+# A test covers a source file when it names it, by module path or by file name, which
+# is how this suite imports the product anyway.
+SELECTED_PLAN="$WORK/plan.txt"
+if [ "${API_GATE_FAST:-0}" = 1 ]; then
+  # Against the last commit that had a FULL green run, not the merge base with main: the merge
+  # base makes every commit this branch merged from main count as "changed by this branch",
+  # which selected 86 of 115 chunks - historically true, practically useless. The file records
+  # the commit a full green run ended on; it is written by this script at the end of one, and
+  # it is seeded with the pushed tip so the first run has something to compare against.
+  GREEN_FILE="$REPO/apps/api/scripts/gate-api-last-green.txt"
+  # The record now carries the reasoning under its first line, so the commit is the FIRST line and
+  # nothing else. Reading the whole file would concatenate the notes into a sha that cannot resolve.
+  BASE=$(head -1 "$GREEN_FILE" 2>/dev/null | tr -d '[:space:]' || true)
+  if [ -z "$BASE" ] || ! git -C "$REPO" cat-file -e "$BASE^{commit}" 2>/dev/null; then
+    echo "api gate: fast subset - no usable record of a full green run, so the subset is the whole plan"
+    BASE=$(git -C "$REPO" rev-parse HEAD)
+  fi
+  CHANGED=$(git -C "$REPO" diff --name-only "$BASE"..HEAD -- apps/api/src | sed 's#apps/api/src/##')
+  SELECTED_PLAN="$WORK/plan-fast.txt"
+  : > "$SELECTED_PLAN"
+  if [ -n "$CHANGED" ]; then
+    while read -r chunk; do
+      hit=0
+      for f in $chunk; do
+        for src in $CHANGED; do
+          mod=$(echo "$src" | sed 's#/#.#g; s#\.py$##')
+          if grep -qE "($src|$mod)" "$f" 2>/dev/null; then hit=1; break; fi
+        done
+        [ "$hit" = 1 ] && break
+      done
+      [ "$hit" = 1 ] && echo "$chunk" >> "$SELECTED_PLAN"
+    done < "$PLAN"
+    echo "api gate: fast subset - $(wc -l < "$SELECTED_PLAN") of $(wc -l < "$PLAN") chunks cover the changed source files"
+    echo "api gate: changed: $(echo $CHANGED | cut -c1-120)"
+  else
+    echo "api gate: fast subset - no source files changed against $BASE, so nothing to run"
+  fi
+fi
+PLAN="$SELECTED_PLAN"
+# A way to run named chunks, for testing the resume machinery and for continuing a run by hand
+# without pretending the result is a whole run: the aggregate still refuses to say COMPLETE.
+if [ -n "${API_GATE_ONLY_CHUNKS:-}" ]; then
+  awk -v want=" ${API_GATE_ONLY_CHUNKS} " 'BEGIN { n = 0 } { n += 1; if (index(want, " " n " ") > 0) print }' "$PLAN" > "$WORK/plan-only.txt"
+  PLAN="$WORK/plan-only.txt"
+  echo "api gate: running only chunks ${API_GATE_ONLY_CHUNKS} - this is not a full run"
+fi
+PLAN_HASH=$(sha256sum "$PLAN" | cut -d' ' -f1)
+
+# STRAY PATCH ARTEFACTS. `patch` leaves a `.orig` beside the file it shadowed and a `.rej` beside
+# the hunk it could not place. Three `.orig` files reached the tree in f335bec and nothing noticed:
+# a `.orig` is silent, it sits next to the file it shadows, and it disappears into a `git add -A`
+# file list that scrolls. A pre-commit hook would be the check a person can skip - with --no-verify,
+# from another tool, or by never installing it - so it lives here, where it runs whether or not
+# anyone remembers. Committed AND worktree, because the three that happened were committed.
+STRAY_COMMITTED=$(git -C "$REPO" ls-files | grep -E '\.(orig|rej)$' || true)
+if [ -n "$STRAY_COMMITTED" ]; then
+  echo "api gate: stray patch artefacts are COMMITTED in the tree:"
+  echo "$STRAY_COMMITTED" | sed 's/^/  /'
+  echo "api gate: a .orig is a stale copy beside the file it shadows. Delete it and commit the deletion."
+  exit 1
+fi
+STRAY_WORKTREE=$(git -C "$REPO" status --porcelain | grep -E '\.(orig|rej)$' || true)
+if [ -n "$STRAY_WORKTREE" ]; then
+  echo "api gate: stray patch artefacts in the worktree:"
+  echo "$STRAY_WORKTREE" | sed 's/^/  /'
+  exit 1
+fi
+COMMIT_NOW=$(git -C "$REPO" rev-parse HEAD)
+TREE_NOW=$(git -C "$REPO" rev-parse 'HEAD^{tree}')
+"$PY" - "$RESUME_FILE" "$PLAN_HASH" "$COMMIT_NOW" "$(wc -l < "$PLAN")" "$TREE_NOW" <<'PYEOF'
+import json, os, sys
+path, plan_hash, commit, total = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+tree = sys.argv[5]
+state = None
+if os.path.exists(path):
+    try:
+        with open(path) as fh:
+            state = json.load(fh)
+    except Exception:
+        state = None
+_previous = state or {}
+if not state or state.get("plan_hash") != plan_hash or state.get("commit") != commit or state.get("tree") != tree:
+    # A green chunk is a statement about a tree. Inheriting one across a changed tree would be a
+    # claim nobody can check - the sandbox restarts, the worktree is edited between batches, and a
+    # resumed run would carry greens measured against something that no longer exists. So a moved
+    # tree discards them and re-runs them, loudly, rather than trusting them quietly.
+    if _previous.get("tree") and _previous.get("tree") != tree:
+        was = sum(1 for c in (_previous.get("chunks") or {}).values() if c.get("status") == "green")
+        print(
+            f"api gate: the tree moved since this state file was written "
+            f"({str(_previous.get('tree'))[:12]} -> {tree[:12]}): discarding {was} recorded "
+            f"green chunk(s) and re-running them"
+        )
+    state = {"plan_hash": plan_hash, "commit": commit, "tree": tree, "total": total, "chunks": {}}
+tmp = path + ".tmp"
+with open(tmp, "w") as fh:
+    json.dump(state, fh, indent=1, sort_keys=True)
+os.replace(tmp, path)  # atomic: a kill mid-write leaves the previous state, not a truncated file
+done = sum(1 for c in state["chunks"].values() if c.get("status") == "green")
+print(f"api gate: resuming from {path} - {done} of {total} chunks already green at {commit[:7]}")
+PYEOF
+
+# One chunk, run once, its result written immediately. A function rather than a loop body because
+# the pass now runs twice - forward over everything that is not green, then again over the reds -
+# and a loop body cannot be called from two places without being copied, which is how a gate ends
+# up with two behaviours that drift apart.
+run_chunk() {
+  local index="$1" chunk="$2" status attempt rc out first fail_log
+  status=$("$PY" - "$RESUME_FILE" "$index" <<'PYEOF'
+import json, sys
+state = json.load(open(sys.argv[1]))
+c = state["chunks"].get(sys.argv[2], {})
+print(c.get("status", "pending"))
+PYEOF
+)
+  if [ "$status" = "green" ]; then
+    echo "api gate: chunk $index already green in this run's state file; skipped"
+    return 0
+  fi
+  # A red chunk is re-run at the END of the pass, not in the middle of it. Re-running it inline
+  # meant a genuine failure spent a minute of every invocation and the chunks behind it never ran:
+  # the gate told us one true thing and nothing about the other hundred. The verdict is unchanged -
+  # a chunk still red at the end makes the gate red - but the pass now actually reports.
+  if [ "$status" = "red" ] && [ "$GATE_PHASE" = "forward" ]; then
+    echo "api gate: chunk $index is red; it will be re-run at the end of the pass"
+    return 0
+  fi
+  if [ "$status" = "pending" ] && [ "$GATE_PHASE" = "final" ]; then
+    return 0
+  fi
+  attempt=0
+  rc=1
+  while :; do
+    attempt=$((attempt + 1))
+    out=$(timeout "$CHUNK_TIMEOUT" "$PY" -m pytest $chunk -q --tb=line -rf 2>&1)
+    rc=$?
+    if [ "$rc" -eq 124 ] && [ "$attempt" -lt 2 ]; then
+      echo "api gate: chunk $index timed out at ${CHUNK_TIMEOUT}s; retrying once (this is attempt $attempt)"
+      continue
+    fi
+    break
+  done
+  first=""
+  fail_log=""
+  if [ "$rc" -ne 0 ]; then
+    # The chunk's output is the only place the assertion lives, and it used to die with the
+    # scratch directory: the gate could name the test and not quote the line. Kept per commit, so
+    # a later run reads what failed instead of reproducing it.
+    local fail_dir="/tmp/api-gate-failures/$(git -C "$REPO" rev-parse --short HEAD)"
+    mkdir -p "$fail_dir"
+    fail_log="$fail_dir/chunk-$index.log"
+    printf '%s\n' "$out" > "$fail_log"
+    case "$rc" in
+      124) fallback="chunk hit the ${CHUNK_TIMEOUT}s timeout (exit 124)" ;;
+      137|143) fallback="chunk was KILLED by a signal (exit $rc) - not evidence about the code" ;;
+      *) fallback="chunk exited $rc with no FAILED line" ;;
+    esac
+    first=$(echo "$out" | grep -m1 '^FAILED' || echo "$fallback")
+    # A chunk that exits non-zero without a FAILED line used to print one generic sentence and
+    # nothing else - "chunk timed out or errored (exit 1)" - which reads like a verdict and is not
+    # one, and which is why the 77-to-133 stretch on 17 Dec could not be diagnosed for hours. The
+    # tail goes under the header every time, so that sentence can never stand alone.
+    if ! echo "$out" | grep -q '^FAILED'; then
+      echo "api gate: chunk $index produced no FAILED line; its last 40 lines:"
+      echo "$out" | tail -40 | sed 's/^/    /'
+    fi
+    FAILED_CHUNKS=$((FAILED_CHUNKS + 1))
+    echo "FAIL  api gate: chunk $index -> $first (attempt $attempt)"
+    echo "api gate: output kept at $fail_log"
+    [ -z "$FIRST_FAILURE" ] && FIRST_FAILURE="chunk $index: $first"
+  fi
+  "$PY" - "$RESUME_FILE" "$index" "$rc" "$attempt" "$first" "$fail_log" <<'PYEOF'
+import json, os, sys
+path, index, rc, attempt, first, fail_log = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6]
+state = json.load(open(path))
+status = "green" if rc == 0 else ("retryable" if rc == 124 else
+          ("killed" if rc in (137, 143) else "red"))
+# 124 is the timeout the gate itself imposed and 137/143 are signals: SIGKILL and SIGTERM.
+# A killed chunk says nothing about the code - it says something interrupted the runner - so
+# it is not counted as a red, it is not counted as a green, and the pass cannot be COMPLETE
+# while one exists. The first version of this printed "chunk timed out or errored (exit 143)"
+# and counted it as a failure, which sent the queue investigating its own kill as a defect.
+# THE ATTEMPTS ARE A HISTORY, NOT A COUNTER. This used to write one entry per chunk, so a chunk that
+# failed its first attempt and passed on the re-run at the end of the pass read afterwards as
+# attempts 1, exit 0, no failure - as if it had passed first time - while the run log still carried
+# the FAIL line, and the summary printed "0 chunk(s) needed more than one attempt" over a pass in
+# which two chunks had needed one. A verdict that overwrites its own history is not a verdict.
+previous = state["chunks"].get(index, {})
+history = list(previous.get("history") or [])
+if not history and previous.get("attempts"):
+    # A state file from before this change recorded only the last attempt. Keep what it said.
+    history.append(
+        {
+            "attempt": previous["attempts"],
+            "status": previous.get("status"),
+            "exit": previous.get("exit"),
+            "first_failure": previous.get("first_failure") or "",
+        }
+    )
+history.append({"attempt": len(history) + 1, "status": status, "exit": rc, "first_failure": first})
+state["chunks"][index] = {
+    "status": status,
+    "exit": rc,
+    "attempts": len(history),
+    "first_failure": first,
+    "output": fail_log or None,
+    "history": history,
+}
+tmp = path + ".tmp"
+with open(tmp, "w") as fh:
+    json.dump(state, fh, indent=1, sort_keys=True)
+os.replace(tmp, path)
+PYEOF
+}
+
+for GATE_PHASE in forward final; do
+  [ "$GATE_PHASE" = "final" ] && FAILED_CHUNKS=0
+  index=0
+  while read -r chunk; do
+    index=$((index + 1))
+    run_chunk "$index" "$chunk"
+    if [ "$BATCHED" = 1 ] && [ $((SECONDS - BATCH_START)) -ge $((UNTIL_MINUTES * 60)) ]; then
+      break 2   # out of the chunk loop AND the phase loop, at a chunk boundary, never mid-chunk
+    fi
+  done < "$PLAN"
+done
+
+if [ "$BATCHED" = 1 ]; then
+  "$PY" - "$RESUME_FILE" "$SECONDS" <<'PYEOF'
+import json, sys
+state = json.load(open(sys.argv[1]))
+chunks = state["chunks"]
+green = sum(1 for c in chunks.values() if c["status"] == "green")
+red = sorted(int(i) for i, c in chunks.items() if c["status"] == "red")
+left = state["total"] - len(chunks)
+print(
+    f"api gate: BATCH - {green} green, {len(red)} red, {left} chunk(s) not yet measured, "
+    f"{len(chunks)} of {state['total']} with a result at {state['commit'][:7]} "
+    f"tree {state['tree'][:12]}, stopped after {sys.argv[2]}s at a chunk boundary"
+)
+if red:
+    print("api gate: red chunks so far: " + ", ".join(str(i) for i in red))
+print("api gate: a batch is not a proof; the record is written only by a run whose every chunk is green")
+PYEOF
+  exit 0
+fi
+
+SUMMARY=$("$PY" - "$RESUME_FILE" <<'PYEOF'
+import json, sys
+state = json.load(open(sys.argv[1]))
+chunks = state["chunks"]
+green = sum(1 for c in chunks.values() if c["status"] == "green")
+red = sum(1 for c in chunks.values() if c["status"] == "red")
+retryable = sum(1 for c in chunks.values() if c["status"] == "retryable")
+# Derived from the history rather than from a counter beside it: two facts recorded separately
+# drift, one derived from the other cannot. A retry that repaired an operator error and a retry that
+# re-ran a designed failure are both retries, so this counts attempts, not intentions.
+def attempts_of(chunk):
+    return len(chunk.get("history") or []) or chunk.get("attempts", 1)
+
+
+attempts = sum(attempts_of(c) for c in chunks.values())
+retried = sorted(int(i) for i, c in chunks.items() if attempts_of(c) > 1)
+line = (
+    f"{green} green, {red} red, {retryable} retryable, {len(chunks)} of {state['total']} chunks "
+    f"with a result, {len(retried)} chunk(s) needed more than one attempt, {attempts} attempts total"
+)
+if retried:
+    line += f": chunk(s) {', '.join(str(i) for i in retried)} - a retry is a repair, not a proof"
+print(line)
+print("COMPLETE" if green == state["total"] else "INCOMPLETE")
+PYEOF
+)
+echo "api gate: $(echo "$SUMMARY" | head -1)"
+# The pre-checks are not chunks, so the state file cannot speak for them. A stale harness
+# contract prints FAIL above and would otherwise leave the run COMPLETE and record the commit as
+# green - a check that reports without failing, which is the exact defect this gate exists for.
+if [ "${LINT_DEFS_OK:-1}" != 1 ] || [ "${HARNESS_CONTRACT_OK:-1}" != 1 ]; then
+  echo "api gate: INCOMPLETE - a pre-check failed before any chunk ran (see the FAIL above); nothing is recorded"
+  exit 1
+fi
+if [ "$index" -eq 0 ]; then
+  echo "api gate: nothing was selected, so there is nothing to call complete; a run of zero chunks is not a proof"
+  exit 1
+fi
+# WHICH CHUNK CARRIES THE LAST-GREEN TEST. It cannot pass before the record is written, and the
+# record is written by a run whose every chunk is green, so a fresh commit is red here by
+# construction: the run that would write the record is INCOMPLETE because of this test, and the
+# record therefore never gets written. That bootstrap never closed, and a celery error in the same
+# chunk hid it. Read from the plan rather than hardcoded, so a re-chunked suite keeps working.
+LASTGREEN_FILE="tests/test_gate_last_green.py"
+LASTGREEN_CHUNK=$(awk -v want="$LASTGREEN_FILE" '{ for (i = 1; i <= NF; i++) if ($i == want) { print NR; exit } }' "$PLAN")
+# The run may write the record only when this test is the ONLY thing still red: then every other
+# chunk was green in this run, and the record is written from this run's own verdict rather than
+# from a belief about an earlier one.
+ONLY_LASTGREEN_RED=no
+if [ -n "$LASTGREEN_CHUNK" ]; then
+  ONLY_LASTGREEN_RED=$("$PY" - "$RESUME_FILE" "$LASTGREEN_CHUNK" "$LASTGREEN_FILE" <<'PYEOF'
+import json, sys
+state = json.load(open(sys.argv[1]))
+chunk_index, test_file = sys.argv[2], sys.argv[3]
+reds = [i for i, c in state["chunks"].items() if c.get("status") == "red"]
+pending = [i for i, c in state["chunks"].items() if c.get("status") in {"pending", "retryable"}]
+chunk = state["chunks"].get(chunk_index, {})
+names_it = test_file in (chunk.get("first_failure") or "") or test_file in (chunk.get("output") or "")
+print("yes" if reds == [chunk_index] and not pending and names_it else "no")
+PYEOF
+)
+fi
+if ! echo "$SUMMARY" | grep -q '^COMPLETE$' && [ "$ONLY_LASTGREEN_RED" != yes ]; then
+  echo "api gate: INCOMPLETE - re-run the same command to continue from here; the state file is $RESUME_FILE"
+  # Derived from the verdict, not from history. FIRST_FAILURE is set the first time a chunk goes
+  # red and is never cleared when that chunk later goes green, so a run whose only remaining red is
+  # chunk 53 could print "first failure: chunk 19" - a chunk that passed. A reader chasing that
+  # would investigate the wrong thing, and every line the gate prints about itself has to come from
+  # the final state or it is a historical fact wearing a current one's clothes.
+  "$PY" - "$RESUME_FILE" <<'PYEOF'
+import json, sys
+state = json.load(open(sys.argv[1]))
+reds = sorted(
+    (int(index), chunk) for index, chunk in state["chunks"].items()
+    if chunk.get("status") in ("red", "killed")
+)
+if reds:
+    index, chunk = reds[0]
+    print(f"api gate: first remaining red: chunk {index}: {chunk.get('first_failure') or 'no assertion captured'}")
+    if len(reds) > 1:
+        print(f"api gate: {len(reds)} chunks are red: {', '.join(str(i) for i, _ in reds)}")
+PYEOF
+  exit 1
+fi
+# A full green run is the new baseline for the fast subset, so the next fast run measures the
+# work since the last proof rather than since the branch diverged.
+if [ "$PARTIAL" = 1 ]; then
+  echo "api gate: PARTIAL - $index of $index selected chunks pass; this is not a full run, so nothing is recorded as the last green run and the fast subset will not treat it as one"
+  exit 0
+fi
+# THE RECORD IS WRITTEN BY THE RUN IT CERTIFIES, and then the check that reads it is re-run against
+# it. A reader who assumes the record predates the run would be wrong, so the record says so itself
+# under its first line. The first line is the commit and nothing else: the test reads head -1, and
+# the notes below it are not part of the sha. Written in one redirect so there is still exactly one
+# line of this script that writes the record.
+# THE CERTIFIED TREE IS THE TREE THE RECORD NAMES, and a certificate is a claim about a commit. A run
+# over a worktree carrying changes that HEAD does not have would put HEAD's sha on a tree nobody can
+# fetch - the one kind of error that survives into a release, because everything downstream would be
+# green for the wrong reason. So the worktree is checked here, and a dirty one is refused rather than
+# certified. The record file itself is excluded: the run is about to write it, and a previous run
+# leaving it modified is not a dirty tree in the sense that matters.
+RECORD_REL="apps/api/scripts/gate-api-last-green.txt"
+GATE_DIRTY="$(git -C "$REPO" status --porcelain --untracked-files=normal 2>/dev/null | grep -vF "$RECORD_REL" || true)"
+if [ -n "$GATE_DIRTY" ]; then
+  echo "api gate: this worktree is not the commit the record would name. Not in HEAD:"
+  printf '%s\n' "$GATE_DIRTY" | sed -n '1,20p'
+  echo "api gate: INCOMPLETE - a certificate is a claim about a commit, and this tree carries changes that commit does not have; nothing is recorded"
+  exit 1
+fi
+# What the new certificate would add coverage for: everything between the commit the record names now
+# and HEAD. Printed rather than judged - the rule above says how to read it, and a reader who wants
+# to know whether the gap is confined to the record file has the list in front of them.
+RECORD_NOW="$(head -1 "$REPO/apps/api/scripts/gate-api-last-green.txt" 2>/dev/null | tr -d '[:space:]')"
+HEAD_NOW="$(git -C "$REPO" rev-parse HEAD)"
+if [ -n "$RECORD_NOW" ] && [ "$RECORD_NOW" != "$HEAD_NOW" ]; then
+  echo "api gate: the record names $RECORD_NOW and this run certifies ${HEAD_NOW:0:12}; the paths in between:"
+  GATE_GAP="$(git -C "$REPO" diff --name-only "$RECORD_NOW".."$HEAD_NOW" 2>/dev/null || true)"
+  if [ -n "$GATE_GAP" ]; then
+    printf '%s\n' "$GATE_GAP" | sed -n '1,20p'
+  else
+    echo "  (no diff could be computed - the recorded commit is not in this history)"
+  fi
+fi
+RECORD_BEFORE="$(mktemp)"
+if [ -f "$REPO/apps/api/scripts/gate-api-last-green.txt" ]; then
+  cp "$REPO/apps/api/scripts/gate-api-last-green.txt" "$RECORD_BEFORE"
+fi
+{
+  git -C "$REPO" rev-parse HEAD
+  printf '%s\n' \
+    "# Recorded by the run that certified this commit, at $(date -u +%Y-%m-%dT%H:%M:%SZ)." \
+    "# Every other chunk was green in that run, and this record test was re-run against this file immediately after it was written - so the record is written BY the run it certifies, not before it." \
+    "# The first line is the commit and nothing else. The notes below it are not part of the sha; a reader that takes the whole file as a sha is reading prose as a commit."
+} > "$REPO/apps/api/scripts/gate-api-last-green.txt"
+echo "api gate: recorded $(git -C "$REPO" rev-parse --short HEAD) as the last full green run"
+# Writing a file is not proving it parses. The check that reads this record is a test in this
+# suite, so it is re-run here, and a record the test rejects is put back the way it was.
+if ! "$PY" -m pytest "$LASTGREEN_FILE" -q --tb=line -rf > "$WORK/last-green-recheck.log" 2>&1; then
+  if [ -s "$RECORD_BEFORE" ]; then
+    cp "$RECORD_BEFORE" "$REPO/apps/api/scripts/gate-api-last-green.txt"
+  else
+    rm -f "$REPO/apps/api/scripts/gate-api-last-green.txt"
+  fi
+  echo "api gate: INCOMPLETE - the record was written for this commit and the record test rejected it; the previous record was restored"
+  tail -20 "$WORK/last-green-recheck.log"
+  exit 1
+fi
+rm -f "$RECORD_BEFORE"
+if [ "$ONLY_LASTGREEN_RED" = yes ]; then
+  # The chunk was red because the record did not yet name this commit. It does now, and the test
+  # has just passed against it, so the chunk's verdict is green - recorded as a re-run, not erased.
+  "$PY" - "$RESUME_FILE" "$LASTGREEN_CHUNK" "$WORK/last-green-recheck.log" <<'PYEOF'
+import json, os, sys
+path, index, log = sys.argv[1], sys.argv[2], sys.argv[3]
+state = json.load(open(path))
+chunk = state["chunks"][index]
+history = list(chunk.get("history") or [])
+history.append(
+    {
+        "attempt": len(history) + 1,
+        "status": "green",
+        "exit": 0,
+        "first_failure": "",
+        "recheck": f"re-run after the record was written for this commit; passed ({log})",
+    }
+)
+chunk["status"] = "green"
+chunk["attempts"] = len(history)
+chunk["first_failure"] = ""
+chunk["history"] = history
+chunk["recheck"] = f"re-run after the record was written for this commit; passed ({log})"
+tmp = path + ".tmp"
+with open(tmp, "w") as fh:
+    json.dump(state, fh, indent=1, sort_keys=True)
+os.replace(tmp, path)
+PYEOF
+  echo "api gate: chunk $LASTGREEN_CHUNK re-run against the record this run wrote: green"
+fi
+echo "api gate: COMPLETE - $index of $index chunks pass"

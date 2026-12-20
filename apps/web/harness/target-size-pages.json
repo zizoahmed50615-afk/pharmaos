@@ -1,0 +1,73 @@
+{
+  "note": "EVERY ROUTE IN src/app, AND WHAT THE HARNESS CAN RENDER FOR IT. check:target-size refuses to run when a route is missing from this file, because a page the gate cannot see must say so rather than pass. A route mapped to a harness page is measured; a route mapped to {unreachable} is printed as NOT COVERED with its reason and is never counted as clean.",
+  "mapping": {
+    "/": "home",
+    "/about": "about",
+    "/alerts": "alerts",
+    "/audit": "audit",
+    "/cashier": "cashier",
+    "/catalog": "catalog",
+    "/catalog/reconciliation/[jobId]": {
+      "unreachable": "no harness page; needs a job id."
+    },
+    "/catalog/trust": {
+      "unreachable": "no harness page; the trust sub-screen needs a route param."
+    },
+    "/compliance": "compliance",
+    "/customers": "customers",
+    "/design": "design",
+    "/design/[theme]": "designStage",
+    "/devices": {
+      "unreachable": "no harness page."
+    },
+    "/finance": "finance",
+    "/inventory": "inventory",
+    "/inventory/opening": {
+      "unreachable": "no harness page."
+    },
+    "/login": {
+      "unreachable": "outside the shell: no rail, no tabs, one form. Measured by nothing."
+    },
+    "/my-settings": {
+      "unreachable": "no harness page."
+    },
+    "/notifications": "notifications",
+    "/pos": "pos",
+    "/prescriptions": "prescriptions",
+    "/purchases": "purchases",
+    "/purchases/returns": {
+      "unreachable": "no harness page."
+    },
+    "/receivables": "receivables",
+    "/reports": "reports",
+    "/returns": "returns",
+    "/roles": "roles",
+    "/settings": "settings",
+    "/settings/branches": {
+      "unreachable": "no harness page; a nested route of /settings."
+    },
+    "/setup": "setup",
+    "/shortages": "shortages",
+    "/stocktake": {
+      "unreachable": "no harness page."
+    },
+    "/system-health": "health",
+    "/tills": "tills",
+    "/users": "users"
+  },
+  "harness_only": [
+    "receipt",
+    "exchange",
+    "zreport",
+    "designStage",
+    "designGrid",
+    "license",
+    "card"
+  ],
+  "harness_only_note": "Pages the harness renders that are NOT routes: the printed 80mm receipt, the exchange panel on its own, the counter Z sheet, the design stage and grid, the licence recovery card. They are measured because a capture can reach them and a person can print them; they are listed here rather than in the route mapping so the route check stays a route check.",
+  "print_only": [
+    "receipt",
+    "rxprint"
+  ],
+  "print_only_note": "Pages whose content is on paper, not on screen - receipt and the prescription sheet. They are in the harness and they must be measured, but not by a page sweep: .receipt-print is display:none on a display, so a sweep that walks them finds nothing and reports a pass on an empty page, which is the failure harness/print-only.mjs was written for. render.mjs renders them under print media emulation. Every page sweep subtracts this list and says so."
+}

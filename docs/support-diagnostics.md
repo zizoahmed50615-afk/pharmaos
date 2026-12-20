@@ -1,0 +1,15 @@
+# Local support diagnostics
+
+**Release note:** The old `support-bundle` ZIP export was removed because it could include unredacted logs, errors and support metadata. An old ZIP you were told to send may have contained customer data. Do not send or forward old ZIP files. If you already shared one, tell your privacy or security contact and follow your incident process. Use the new redacted JSON export instead.
+
+In the Windows desktop app, sign in as the system owner and choose **Settings → Support diagnostics → Save diagnostics file**. The startup-failure dialog and recovery screen offer a limited export if the app cannot start. That file says up front that database readiness and app login were not verified. It does not read failed job or receipt rows, even if the database is reachable.
+
+Each click saves one JSON file under the current Windows user's Local AppData, in `PharmaOS Diagnostics`, and selects it in Explorer. It does not upload the file or contact the tax authority or a printer. Review the file before sharing. Use separate Windows accounts on a shared till: people using the same Windows account and local system administrators are not isolated from that user's files. The app does not create a shared drop folder.
+
+Read each section's status. `ok` with `row_count: 0` means the query completed and found no rows. `unavailable` means it could not establish a result. `partial` means coverage or metadata is incomplete. `failed` in the integrity section means PostgreSQL reported corruption, not just that the checker failed to run. Integrity is opt-in at the device provisioning level: only an already-enabled `amcheck` may run, and only against the primary B-tree indexes of the three diagnostics tables, without the optional heap coverage. Nothing reconfigures or repairs PostgreSQL during export.
+
+The launcher log covers the latest 500 lines available from its current and previous local files. Entries stay in log order, oldest first, with recognized event codes and hours only. Failed jobs and e-receipts are newest first. The failed jobs section covers catalog imports; e-receipts show only the local queue state, not independent tax authority confirmation. See `blind_spots` at the end of every JSON file for information intentionally excluded.
+
+## Windows release check
+
+Run on a clean Windows test machine, before adding sales or import jobs, as an ordinary (non-elevated) Windows user. Install the new build, finish setup, leave the printer unconfigured, and export as the app owner. Open the JSON and run `installer/verify/Test-SupportDiagnostics.ps1 -ReportPath <file> -InstallDir <install>`. Sign in as a second non-admin Windows user and confirm they cannot open that path. Repeat from the startup prompt on separate disposable installs with a refused migration and with an unwritable launcher log directory. Verify `startup_failure` mode with the same script (`-ExpectedMode startup_failure`), and check the section reasons instead of assuming zero activity. Do not inject failures into a pharmacy's live database. A Linux PostgreSQL fixture does not verify the Windows UI, installer or NTFS behavior.

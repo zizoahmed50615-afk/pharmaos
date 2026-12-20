@@ -1,0 +1,133 @@
+# Dependencies
+node_modules/
+# a tracked-then-removed symlink of this name is not a directory to git
+node_modules
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+.turbo/
+next-env.d.ts
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.rc4-pytest/
+
+# Test / coverage
+coverage/
+
+# Environment & secrets (CLAUDE.md: never commit keys or secrets)
+.env
+.env.*
+!.env.example
+*.pem
+*.plkey
+*.license
+*.key
+*.p12
+*.pfx
+
+# Local encrypted backups
+/backups/
+
+# VM setup credentials (never commit)
+evidence/**/step1-setup-credentials.txt
+
+# Release-prep harness output (keep historical files local, never commit them).
+tools/release-prep/results/crash_results_*.json
+
+# Supabase local runtime
+supabase/.branches/
+supabase/.temp/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Dev-only keystore fallback (real devices use the OS keystore)
+.pharmaos-devkeys/
+
+# Python editable-install metadata
+*.egg-info/
+
+# Local QA crash-test cluster (release-qa only — never commit live data)
+.qa-pgdata/
+# Runtime state: a scratch PostgreSQL data directory and the licence
+# clock high-water file live here when the API is started from the repo.
+apps/api/pgdata/
+tools/release-prep/results/
+
+# Session tooling (zcode plans/workspace artifacts)
+.zcode/
+installer/vendor/
+
+# Installer build artifacts & work directories
+.pyinstaller-work/
+installer/.venv-build/
+
+# Outputs
+/outputs
+
+# Local DDI/pytest scratch directories and uncommitted dependency locks
+.pytest-tmp-*/
+apps/api/uv.lock
+
+/PATCHES
+
+# Runtime state written by a running app (never source, never a diff)
+.pharmaos-maintenance.lock
+apps/api/.pharmaos-maintenance.lock
+backup_status.json
+upgrade_state.json
+apps/api/backups/
+apps/api/imports/
+
+# The local test loop's virtualenv (tools/test-local.ps1)
+.venv-qa
+.venv-qa/
+
+# Design council artifacts and blind evidence stay out of version control (.hillclimb skill rule)
+# THE INSTRUMENTS TRAVEL WITH THE ROUND THEY CERTIFIED. Scripts, seeds, manifests and the
+# round log are what let round 8 diff its sweep against round 7's and see what was silently
+# dropped; frames are large, regenerable, and stay out. Evidence is blind; a detector is not.
+.hillclimb/**
+!.hillclimb/**/
+!.hillclimb/**/*.mjs
+!.hillclimb/**/*.sql
+!.hillclimb/**/*.json
+!.hillclimb/**/*.md
+# Licence state written at runtime by the API (high-water mark, revocation mirror, device state).
+apps/api/license-state/
+# The same runtime state when the API is launched from the repo root: a device's licence
+# high-water mark is not source. A tree that carries one hands a fresh install somebody
+# else's clock, and the tamper check can then fire on a device that did nothing.
+license-state/
+# Design council: briefs, blind evidence and judge artifacts stay out of version control.
+
+# Run artefacts and generated runtime data: not source, never tracked.
+# (.hillclimb/ and evidence/ were previously partially tracked; the whole
+# directory is out now, including the scripts the old negations allowed.)
+.hillclimb/
+evidence/
+receipt.escpos.bin
+installer/runtime-manifest.json
+
+# Smoke-test logs and local run output. The log below predated the *.log rule,
+# and a 0-byte file named "backup-recovery-key" says a key is stored there.
+*.log
+tools/output/backup-recovery-key.txt

@@ -1,0 +1,19 @@
+{
+  "dataset_id": "pharmaos-free-source-ddi-organized",
+  "dataset_version": "0.5.0-machine-extracted-unreviewed",
+  "release_status": "NOT_BUNDLED",
+  "review_basis": "machine_extracted",
+  "required_runtime_files": [],
+  "note_ar": "هذا الملف يصف ما تشحنه الحزمة، لا ما تحتويه مجموعة البيانات. لا تُشحن مجموعة تداخلات في هذا الإصدار، والقائمة الفارغة هي الإقرار بذلك. الإصدار 0.5.0-machine-extracted-unreviewed موجود كمُنتَج على جهاز البناء، ولم يراجعه صيدلي، ولهذا review_basis = machine_extracted. سياسة النشر x_d_only وفهرس الشدة هما قرار الإصدار حين يُشحَن ملف حقيقي: الأزواج بدرجة X و D فقط تصل إلى الصيدلي، وكل صف يجب أن يحمل توقيع صيدلاني باسمه ورقم ترخيصه.",
+  "publication_policy": "x_d_only",
+  "severity_map": {
+    "X": "contraindicated",
+    "D": "major",
+    "C": "moderate",
+    "M": "moderate"
+  },
+  "min_sources": 2,
+  "signoff_required": true,
+  "fail_on_excluded": false,
+  "require_reviewer_uuid": true
+}

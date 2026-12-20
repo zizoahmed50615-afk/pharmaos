@@ -1,0 +1,337 @@
+﻿<#
+.SYNOPSIS
+Run the full PharmaOS test suite locally, against a throwaway PostgreSQL cluster.
+
+.DESCRIPTION
+This is the loop to run before a push. A regression caught here costs nothing; the
+same regression caught by the Windows launch rehearsal costs fifty minutes of the
+machine and the connection, and one defect per fifty minutes is how today went.
+
+What it does, in order:
+  1. Refuses to start unless the QA port is free and the scratch directory is under
+     %TEMP%. Nothing here can reach a cluster it did not create.
+  2. initdb a cluster in %TEMP%\pharmaos-qa-<random>, start it on 55444, create
+     pharmaos_qa_test. The suite's own guard (apps/api/tests/conftest.py) refuses any
+     host, port or database name that is not the isolated QA one, so both ends of
+     this insist on the same thing.
+  3. Assert, from inside the server, that the data directory is the scratch one.
+  4. Apply the migrations and seeds (tools/apply-migrations.py, same semantics as the
+     bash runner CI uses).
+  5. ruff, black --check, mypy (skip with -SkipLint), then pytest for the API suite
+     and the licence CLI suite.
+  6. Stop the cluster and delete it, always, even on failure (-Keep to inspect it).
+
+It never touches the installed product, its cluster on 55433, or %ProgramData%.
+The installed product's cluster listens on 55433; this one is 55444 and lives in
+%TEMP%, and both facts are checked rather than assumed.
+
+.EXAMPLE
+pwsh -NoProfile -File tools/test-local.ps1
+  The full loop. The first run on a machine bootstraps a venv outside the checkout
+(see tools/qa-env.ps1) and takes a couple of minutes; every run after it installs nothing
+  longer; later runs are the suite alone.
+
+.EXAMPLE
+pwsh -NoProfile -File tools/test-local.ps1 -Only test_catalog_io
+  One file while iterating. -Only passes -k to pytest; the scratch cluster and the
+  migrations are the same, so it is the real thing, just narrower.
+
+.EXAMPLE
+pwsh -NoProfile -File tools/test-local.ps1 -SkipLint
+  Suite only, when the linters have already run.
+#>
+param(
+    # PostgreSQL 17 bin directory. Empty: scoop, then Program Files, then PATH.
+    [string]$PgBin = "",
+    # The suite's guard hard-codes 55444; this exists for the error message, not to
+    # move it.
+    [int]$Port = 55444,
+    # Keep the scratch cluster and the venv behind for inspection.
+    [switch]$Keep,
+    # Recreate the virtualenv from scratch.
+    [switch]$Refresh,
+    # Allow the network, to fill the wheelhouse. Every other run is offline.
+    [switch]$Prime,
+    # Skip ruff / black / mypy.
+    [switch]$SkipLint,
+    # pytest -k expression, for one file or one test while iterating.
+    [string]$Only = "",
+    # Extra arguments for pytest, as a single string.
+    [string]$PytestArgs = ""
+)
+
+$ErrorActionPreference = 'Stop'
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$ApiDir = Join-Path $RepoRoot 'apps\api'
+# The catalogue build toolchain: Python in this repository, so it answers to the
+# same ruff and black as the API.
+$CatalogTools = Join-Path '..' (Join-Path '..' 'tools\catalog-egypt')
+$Started = Get-Date
+$Scratch = $null
+$ClusterStarted = $false
+
+function Phase([string]$Name) {
+    Write-Host "`n=== $Name ===" -ForegroundColor Cyan
+}
+function Note([string]$Line) { Write-Host "  $Line" }
+function Die([string]$Line) { Write-Host "  REFUSING: $Line" -ForegroundColor Red; throw $Line }
+
+. (Join-Path $PSScriptRoot 'ps-native.ps1')
+. (Join-Path $PSScriptRoot 'qa-env.ps1')
+
+# ------------------------------------------------------------------ the refusal
+# Said before anything is created, and it is the point of the whole script: this
+# loop exists to be safe to run on a machine that has a real pharmacy database.
+Phase 'isolation checks (before anything is created)'
+
+$TempRoot = [System.IO.Path]::GetFullPath($env:TEMP)
+$Scratch = Join-Path $TempRoot ("pharmaos-qa-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+if (-not [System.IO.Path]::GetFullPath($Scratch).StartsWith($TempRoot, [StringComparison]::OrdinalIgnoreCase)) {
+    Die "the scratch directory resolved outside %TEMP% ($Scratch)"
+}
+Note "scratch cluster: $Scratch (under %TEMP%, deleted at the end)"
+
+# The QA port must be free. If something is already there it is not this script's
+# cluster, and running the suite against it is exactly the accident the guard in
+# conftest.py cannot see.
+$busy = $null
+if ($IsWindows) {
+    $busy = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+}
+else {
+    $busy = (& (Join-Path $PgBin 'pg_isready') -h 127.0.0.1 -p $Port 2>&1)
+    if ($busy -match 'accepting connections') { $busy = 'listening' } else { $busy = $null }
+}
+if ($busy) {
+    Die "port $Port is already in use. Something else is listening there, so the suite would run against a database this script did not create. Stop it (the installed product uses 55433, so this is not the product) and run again."
+}
+Note "port $Port is free"
+
+# ------------------------------------------------------------------- toolchain
+Phase 'toolchain'
+
+if (-not $PgBin) {
+    . (Join-Path $PSScriptRoot 'pg-toolchain.ps1')
+    # The requirement picks the directory, not the search order: see
+    # tools/pg-toolchain.ps1 for why (scoop's 18.6 in front of the product's 17).
+    $PgBin = Resolve-PgBin -Candidates @(
+        (Join-Path $env:ProgramFiles 'PharmaOS\resources\pg\bin'),
+        (Join-Path $env:ProgramFiles 'PostgreSQL\17\bin'),
+        (Join-Path $env:USERPROFILE 'scoop\apps\postgresql\current\bin')
+    ) -RequiredMajor 17
+}
+if (-not $PgBin -or -not (Test-Path $PgBin)) {
+    Die "no PostgreSQL bin directory. Pass -PgBin, or install PostgreSQL 17 (scoop install postgresql). The suite needs the server binaries, not only the client: initdb and pg_ctl are used here."
+}
+$exe = if ($IsWindows) { '.exe' } else { '' }
+$InitDb = Join-Path $PgBin "initdb$exe"
+$PgCtl = Join-Path $PgBin "pg_ctl$exe"
+foreach ($tool in @($InitDb, $PgCtl)) {
+    if (-not (Test-Path $tool)) { Die "$tool is missing: $PgBin is not a full PostgreSQL 17 install" }
+}
+$pgVersion = (& (Join-Path $PgBin "postgres$exe") --version) -join ' '
+Note "postgres: $pgVersion ($PgBin)"
+if ($pgVersion -notmatch '\b17\.') {
+    Die "PostgreSQL 17 is required (found: $pgVersion). The migrations and the backup tests assume 17."
+}
+
+# The venv, from tools/qa-env.ps1: kept OUTSIDE the checkout at a stable path keyed by
+# a hash of the dependency inputs, installed from a local wheelhouse with --no-index.
+# An ordinary run therefore installs nothing and downloads nothing; only -Prime touches
+# the network. The device that runs this suite is on a metered connection.
+$base = Get-Command python -ErrorAction SilentlyContinue
+if (-not $base) { $base = Get-Command python3 -ErrorAction SilentlyContinue }
+if (-not $base) { Die 'python is not on PATH. Python 3.12 is required.' }
+$baseVersion = (& $base.Source --version) -join ' '
+if ($baseVersion -notmatch '3\.12\.') { Die "Python 3.12 is required (found: $baseVersion)" }
+try {
+    $VenvPython = Initialize-QaEnv -RepoRoot $RepoRoot -Python $base.Source -Prime:$Prime -Refresh:$Refresh
+}
+catch {
+    Die "the QA environment could not be prepared: $($_.Exception.Message)"
+}
+$pyVersion = (& $VenvPython --version) -join ' '
+Note "python: $pyVersion ($VenvPython)"
+if ($pyVersion -notmatch '3\.12\.') { Die "the venv at $VenvPython is not Python 3.12 ($pyVersion); run with -Refresh" }
+
+# ------------------------------------------------------------- the cluster
+Phase 'scratch cluster'
+try {
+    # The cluster must be the one the installer builds, or a local red is a defect
+    # this machine invented and a local green proves nothing about a pharmacy. The
+    # installer uses ICU ar-EG with no --locale (backup_service._init_staging), so
+    # that is what this creates. ICU also removes the OS from the collation, which is
+    # why the bundled Windows PostgreSQL is the one that ships it.
+    # Earlier this built builtin C.UTF-8 instead, on the belief that Arabic trigram
+    # search needed it. It does not: pg_trgm reads the ctype, and builtin C.UTF-8 has
+    # ctype C, where show_trgm of Arabic is empty - measured. Search matches on the
+    # ASCII key pharmaos_search_key(), which is ctype-independent. The old form gives
+    # datlocprovider='b', datlocale='C.UTF-8', datcollate/datctype='C' on
+    # both platforms, which is what the Arabic search tests need.
+    $initDb = Invoke-Native -FilePath $InitDb -Label 'initdb' -TimeoutSeconds 300 -Arguments @(
+        '-D', $Scratch, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8',
+        # The same contract the installer uses (backup_service._init_staging): ICU
+        # ar-EG and no --locale. builtin C.UTF-8 gave a ctype of C, which made Arabic
+        # trigrams empty here while the shipped database behaved differently - a local
+        # red that could not happen in a pharmacy, and a local green that proved
+        # nothing about Arabic search.
+        '--locale-provider=icu', '--icu-locale=ar-EG'
+    )
+    if ($initDb.Code -ne 0) {
+        # initdb writes straight to this log, so its own words are a few lines above.
+        # A gate that replaces the reason with a guess costs a whole run to understand,
+        # and a gate that swallows the reason costs two.
+        Die "initdb failed in $Scratch (ICU needs a PostgreSQL 17 build with ICU, which the bundled Windows binaries are); initdb's own error is in the log above"
+    }
+    Note 'initdb done (trust auth, UTF8, ICU ar-EG - the installer contract; Arabic search matches on the ASCII key, not on the ctype)'
+
+    # -w waits for the server to accept connections; the port is the QA port the
+    # suite's guard insists on.
+    $started = Invoke-Native -FilePath $PgCtl -Label 'pg_ctl start' -TimeoutSeconds 120 -Arguments @(
+        '-D', $Scratch, '-l', (Join-Path $Scratch 'server.log'),
+        '-o', "-p $Port -c listen_addresses=127.0.0.1", '-w', 'start'
+    )
+    if ($started.Code -ne 0) {
+        $log = if (Test-Path (Join-Path $Scratch 'server.log')) { Get-Content (Join-Path $Scratch 'server.log') -Tail 20 | Out-String } else { 'no server log' }
+        Die "the scratch cluster did not start:`n$log"
+    }
+    $ClusterStarted = $true
+    Note "started on 127.0.0.1:$Port"
+
+    # From inside the server, not from the command line: the data directory it is
+    # actually serving must be the scratch one. This is the check that would have
+    # caught every way of pointing this at the wrong cluster.
+    $Check = @"
+import asyncio, sys
+import asyncpg
+
+async def main():
+    conn = await asyncpg.connect('postgresql://postgres@127.0.0.1:$Port/postgres')
+    data_dir = await conn.fetchval('SHOW data_directory')
+    db = await conn.fetchval('SELECT current_database()')
+    port = await conn.fetchval('SELECT inet_server_port()')
+    await conn.close()
+    print(f'{data_dir}|{db}|{port}')
+
+asyncio.run(main())
+"@
+    $CheckFile = Join-Path $Scratch 'check.py'
+    Set-Content -LiteralPath $CheckFile -Value $Check -Encoding UTF8
+    $probe = (& $VenvPython $CheckFile) -join ''
+    if ($LASTEXITCODE -ne 0) { Die 'could not query the scratch cluster' }
+    $parts = $probe.Trim().Split('|')
+    $servedDir = [System.IO.Path]::GetFullPath($parts[0])
+    if ($servedDir -ne [System.IO.Path]::GetFullPath($Scratch)) {
+        Die "the server on port $Port is serving $servedDir, not the scratch directory. Stop everything and look before running this again."
+    }
+    if ($parts[2] -ne "$Port") { Die "the server reports port $($parts[2]), expected $Port" }
+    Note "the server itself confirms: data_directory=$servedDir port=$($parts[2])"
+
+    $created = Invoke-Native -FilePath (Join-Path $PgBin "createdb$exe") -Label 'createdb' -TimeoutSeconds 60 -Arguments @(
+        '-h', '127.0.0.1', '-p', "$Port", '-U', 'postgres', 'pharmaos_qa_test'
+    )
+    # A second run against a kept cluster may already have it.
+    if ($created.Code -ne 0) { Note 'pharmaos_qa_test already exists in the scratch cluster' }
+    Note 'database pharmaos_qa_test created (the name carries _qa_, which the suite requires)'
+
+    # Asserted from the catalogue, not trusted from the flags: a plain C collation
+    # here fails two Arabic search tests for reasons that have nothing to do with
+    # the product.
+    $CollateFile = Join-Path $Scratch 'collate.py'
+    Set-Content -LiteralPath $CollateFile -Encoding UTF8 -Value @"
+import asyncio
+import asyncpg
+
+
+async def main() -> None:
+    conn = await asyncpg.connect('postgresql://postgres@127.0.0.1:$Port/postgres')
+    row = await conn.fetchrow(
+        "SELECT datcollate, datlocprovider, datlocale FROM pg_database "
+        "WHERE datname = 'pharmaos_qa_test'"
+    )
+    await conn.close()
+    print('|'.join(str(row[k]) for k in ('datcollate', 'datlocprovider', 'datlocale')) if row else 'MISSING')
+
+
+asyncio.run(main())
+"@
+    $collate = ((& $VenvPython $CollateFile) -join '').Trim()
+    # With the builtin provider the UTF-8 locale lives in datlocale and datcollate is
+    # plain C - which is the correct, working configuration, and the first version of
+    # this check refused it (suite run 49405841099: "collation is 'C|b', not a UTF-8
+    # one"). A libc cluster keeps it in datcollate instead. Either is fine as long as
+    # one of them is UTF-8.
+    if ($collate -notmatch 'UTF-8') {
+        Die "the QA database's collation is '$collate' (datcollate|provider|datlocale), not a UTF-8 one. Arabic search would fail here for environmental reasons and look like a product defect."
+    }
+    Note "collation: $collate"
+
+    $env:TEST_DATABASE_URL = "postgresql://postgres@127.0.0.1:$Port/pharmaos_qa_test"
+    $env:DATABASE_URL = $env:TEST_DATABASE_URL
+
+    Phase 'migrations'
+    Push-Location $RepoRoot
+    try { & $VenvPython (Join-Path $RepoRoot 'tools\apply-migrations.py') --database-url $env:TEST_DATABASE_URL --repo-root $RepoRoot }
+    finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { Die 'the migrations did not apply; the suite would run against a partial schema' }
+
+    # ------------------------------------------------------------------ the checks
+    $failures = @()
+    function Run-Step([string]$Name, [string]$WorkingDir, [string[]]$Command) {
+        Phase $Name
+        $started = Get-Date
+        Push-Location $WorkingDir
+        try { & $Command[0] @($Command[1..($Command.Count - 1)]) }
+        finally { Pop-Location }
+        $code = $LASTEXITCODE
+        $elapsed = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
+        if ($code -ne 0) {
+            Write-Host "  FAILED $Name (exit $code, ${elapsed}s)" -ForegroundColor Red
+            $script:failures += "$Name (exit $code)"
+        }
+        else { Write-Host "  ok $Name (${elapsed}s)" -ForegroundColor Green }
+    }
+
+    if (-not $SkipLint) {
+        Run-Step 'ruff' $ApiDir @($VenvPython, '-m', 'ruff', 'check', 'src', 'tests', $CatalogTools)
+        Run-Step 'black --check' $ApiDir @($VenvPython, '-m', 'black', '--check', 'src', 'tests')
+        # --config for the same reason as in queue-check.yml: a path outside
+        # apps/api moves black's configuration root to the repository root, which
+        # has no pyproject.toml, and the check would run at line-length 88.
+        Run-Step 'black --check (catalogue tools)' $ApiDir @($VenvPython, '-m', 'black', '--check', '--config', 'pyproject.toml', $CatalogTools)
+        Run-Step 'mypy' $ApiDir @($VenvPython, '-m', 'mypy', 'src')
+    }
+
+    $pytest = @($VenvPython, '-m', 'pytest', 'tests', '-q')
+    if ($Only) { $pytest += @('-k', $Only) }
+    if ($PytestArgs) { $pytest += $PytestArgs.Split(' ') }
+    Run-Step 'pytest (apps/api)' $ApiDir $pytest
+    Run-Step 'pytest (tools/license-cli)' (Join-Path $RepoRoot 'tools\license-cli') @($VenvPython, '-m', 'pytest', 'tests', '-q')
+}
+finally {
+    # Always. A scratch cluster left running holds the QA port and the next run
+    # then refuses to start, which looks like a broken script rather than a leftover.
+    if ($ClusterStarted) {
+        Phase 'teardown'
+        $stopped = Invoke-Native -FilePath $PgCtl -Label 'pg_ctl stop' -TimeoutSeconds 120 -Arguments @(
+            '-D', $Scratch, '-m', 'fast', '-w', 'stop'
+        )
+        Note "cluster stopped (pg_ctl exit $($stopped.Code))"
+    }
+    if (-not $Keep -and $Scratch -and (Test-Path $Scratch)) {
+        Remove-Item -Recurse -Force $Scratch -ErrorAction SilentlyContinue
+        Note 'scratch cluster deleted'
+    }
+    elseif ($Keep -and $Scratch) { Note "kept: $Scratch" }
+}
+
+$total = [math]::Round(((Get-Date) - $Started).TotalSeconds, 1)
+if ($failures.Count -gt 0) {
+    Write-Host "`n=== LOCAL SUITE FAILED in ${total}s ===" -ForegroundColor Red
+    foreach ($f in $failures) { Write-Host "  - $f" -ForegroundColor Red }
+    Write-Host '  Fix these before pushing. The rehearsal costs fifty minutes and finds one defect per run.' -ForegroundColor Red
+    exit 1
+}
+Write-Host "`n=== local suite green in ${total}s ===" -ForegroundColor Green
+Write-Host '  This does not replace the launch rehearsal: it proves the code against a scratch database, not the installed product on Windows.' -ForegroundColor Yellow
+exit 0

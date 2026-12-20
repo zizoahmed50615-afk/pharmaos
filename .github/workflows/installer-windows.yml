@@ -1,0 +1,572 @@
+name: Installer — Windows launch rehearsal
+
+# The only gate that tests what a pharmacy actually downloads.
+#
+# Every other workflow checks the application from a git checkout. This one builds the
+# installer, then installs it on a CLEAN windows-latest runner - the artifact, not the
+# source - and drives the first day of a pharmacy through the installed product:
+# device provisioning, licence activation, a branch, users with roles, a catalogue
+# import, a sale, a return, a receipt, the till close, the Z report, a backup, a restore
+# into a fresh database, and the arithmetic that proves the restored data is the data
+# that was sold.
+#
+# A red run here is a blocker: it means a pilot install would fail in front of a
+# pharmacist.
+#
+# What this job does NOT prove, so nobody reads it as broader than it is: the licence
+# used here is a DEV licence issued ahead of time with tools/license-cli, bound to the
+# rehearsal device's HWID and marked DEV-ISSUED in its own customer field. The run
+# activates it; it issues nothing, and the issuer key is not in CI. A real customer
+# licence does not exist yet, and the rehearsal says so on its own output line.
+
+on:
+  # No push trigger. A full installer build is not a check, it is the artifact a
+  # pharmacy downloads, and it costs about 90 minutes of the build machine; it
+  # should be asked for. Every push is still checked by the queue-check workflow.
+  workflow_dispatch:
+    inputs:
+      force_fail_install:
+        description: 'Make install-steps.ps1 fail on purpose, to prove a failed install fails the installer'
+        type: boolean
+        default: false
+      run_extra_checks:
+        # Off by default, and that is deliberate: the eleven rehearsal steps are the
+        # priority, and these two must not take budget from them or run before they
+        # are green. They are here so turning them on is a dispatch choice, not an
+        # edit.
+        description: 'After the rehearsal: import the real-size workbook (33,374 rows) and launch the Electron app'
+        type: boolean
+        default: false
+      rehearsal_only:
+        # A rehearsal-script fix does not change the installer, so rebuilding it to
+        # test one costs thirty minutes for nothing. This skips the build and takes
+        # the artifact from an earlier run instead.
+        #
+        # It still INSTALLS, and that is a stated limit rather than a hidden one: a
+        # GitHub-hosted runner starts with nothing installed, so there is no product
+        # to inherit. The path with no build AND no install is
+        # installer/rehearse-installed.ps1, run on a machine that already has the
+        # product - which is the loop for iterating on the script itself.
+        description: 'Skip the build: install the artifact from an earlier run, then rehearse (no build, still installs)'
+        type: boolean
+        default: false
+      installer_run_id:
+        description: 'With rehearsal_only: the run id to take the installer artifact from (empty = latest successful build of this workflow)'
+        type: string
+        default: ''
+      collect_failures:
+        # DIAGNOSTIC, not the gate. The script stops at the first failing step, so one
+        # run buys one defect. This runs steps 5 to 10 collecting failures and prints
+        # them in one block. A step whose output a later step needs is marked NOT RUN
+        # instead of being attempted.
+        description: 'Diagnostic: steps 5-10 collect failures instead of stopping at the first (not the gate)'
+        type: boolean
+        default: false
+
+# actions: read is what lets the fast path (rehearsal_only) download the installer
+# artifact from an earlier run instead of rebuilding it. contents: read is the
+# checkout. Nothing here writes to the repository.
+permissions:
+  contents: read
+  actions: read
+
+env:
+  # The product is a Cairo pharmacy: dates, the Z report day boundary and the
+  # licence clock all read the device timezone. A runner in UTC tested a device
+  # nobody has.
+  TZ: Africa/Cairo
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Build PharmaOS-Setup-x.exe
+    # Skipped only by the fast path, which reuses an artifact that already exists.
+    if: ${{ !inputs.rehearsal_only }}
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
+    # 80, measured, not guessed. Run 49149467005 took 30 minutes to reach the build
+    # step (pnpm install plus pip install of the API's dev extras on this machine),
+    # 15 for the build, and 2 for the upload and the cleanup - about 57 in total,
+    # and the 60-minute cap cut it in its post steps at exactly 60, which skipped the
+    # rehearsal. 80 bounds a wedge without cutting a healthy run; the cap still
+    # exists so a post step that never returns ends the job instead of hanging it.
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v5
+      # No `cache: pnpm` here on purpose. That cache is saved in setup-node's post
+      # step, and on run 49132008572 that post step sat in progress for more than
+      # half an hour after the installer had already been built and uploaded,
+      # holding the whole job open. A minute of cache is not worth a job that
+      # cannot finish its own reporting.
+      # No caching at all, and not as a workaround: caching was wrong here from
+      # the start. setup-node's post step tars and hashes the whole workspace to
+      # cache.tgz, and by then this workspace holds the 255 MB installer, the
+      # 340 MB vendor tree and node_modules - over a gigabyte - to save a pnpm
+      # install of a couple of minutes. It hung three runs in a row after a
+      # successful build: 49132008572 (cache: pnpm), 49149467005 (without it, cut
+      # at the 60-minute cap) and 49156009012. package-manager-cache defaults to
+      # true and caches pnpm itself, so it goes off too.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      # NO actions/cache for the pnpm store. Decided by the owner after the numbers:
+      # a cold install is 8m14s and 1,122 packages, and setup-node's old pnpm cache
+      # entry for this workspace was 2,733 MB - so every save or restore moved that
+      # much of his metered data to buy eight minutes. On a self-hosted runner the
+      # store on the runner's own disk is the cache, and it costs nothing.
+      #
+      # The store lives under runner.workspace, the parent of the checkout
+      # (_work/pharmaos-platform/pnpm-store), because runner.temp is wiped between
+      # jobs and actions/checkout only cleans the repository directory inside it. A
+      # fresh runner starts with no store and installs normally from the network;
+      # the step below says which of the two happened, so a cold run is never
+      # mistaken for a warm one.
+      - name: Report the pnpm store before installing
+        shell: pwsh
+        run: |
+          $store = Join-Path "${{ runner.workspace }}" 'pnpm-store'
+          if (Test-Path -LiteralPath $store) {
+            $files = Get-ChildItem -LiteralPath $store -Recurse -Force -ErrorAction SilentlyContinue
+            $size = ($files | Measure-Object -Property Length -Sum).Sum
+            Write-Host ("pnpm store: WARM, {0:N1} MB in {1} files at {2}" -f ($size / 1MB), $files.Count, $store)
+          }
+          else {
+            Write-Host ("pnpm store: COLD, nothing at {0} - this install comes from the network" -f $store)
+          }
+
+      - name: Install workspace dependencies
+        shell: pwsh
+        # The same Join-Path the two report steps use, so the path the install writes
+        # and the path the log reports can never drift apart.
+        run: |
+          $store = Join-Path "${{ runner.workspace }}" 'pnpm-store'
+          pnpm install --frozen-lockfile --store-dir $store
+          if ($LASTEXITCODE -ne 0) { throw "pnpm install exited $LASTEXITCODE" }
+
+      - name: Report the pnpm store after installing
+        shell: pwsh
+        # pnpm's own "reused N, downloaded M" line is the proof of a warm install;
+        # this adds the on-disk size so the store's growth stays visible without a
+        # cache to inspect.
+        run: |
+          $store = Join-Path "${{ runner.workspace }}" 'pnpm-store'
+          if (-not (Test-Path -LiteralPath $store)) { Write-Host 'pnpm store: still absent after the install, which cannot be right'; return }
+          $files = Get-ChildItem -LiteralPath $store -Recurse -Force -ErrorAction SilentlyContinue
+          $size = ($files | Measure-Object -Property Length -Sum).Sum
+          Write-Host ("pnpm store: {0:N1} MB in {1} files at {2}" -f ($size / 1MB), $files.Count, $store)
+
+      - name: Install the API and the licence CLI
+        working-directory: apps/api
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          python -m pip install -e ../../tools/license-cli
+
+      # fetch-binaries (pinned PG 17.11 + Node), PyInstaller API, Next standalone,
+      # then electron-builder NSIS. Any stage failing fails the job - the script
+      # throws on the first non-zero exit.
+      - name: Build the installer
+        run: powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1
+
+      - name: Fail if no installer was produced
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer\dist\installer\PharmaOS-Setup-*.exe -ErrorAction SilentlyContinue
+          if (-not $setup) { throw "build-installer.ps1 produced no PharmaOS-Setup-*.exe" }
+          $setup | ForEach-Object { Write-Host ("artifact: {0} ({1:N0} bytes)" -f $_.Name, $_.Length) }
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: pharmaos-installer
+          path: installer/dist/installer/PharmaOS-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      # Always, so the free-space number is in the log whether the build passed or
+      # failed - and so a self-hosted machine nobody cleans does not accumulate the
+      # 340 MB vendor zips, the Next build output and the 255 MB installer on every
+      # run. Runs after the upload, so the artifact is already stored.
+      - name: Report free space and clean up
+        if: always()
+        shell: pwsh
+        run: |
+          $before = Get-PSDrive C
+          Write-Host ("free on C: {0:N2} GB of {1:N2} GB" -f ($before.Free / 1GB), (($before.Free + $before.Used) / 1GB))
+          foreach ($p in @("installer\vendor", "installer\dist", "apps\web\.next")) {
+            if (Test-Path -LiteralPath $p) {
+              $size = (Get-ChildItem -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue |
+                Measure-Object -Property Length -Sum).Sum
+              Write-Host ("{0}: {1:N1} MB" -f $p, ($size / 1MB))
+              Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
+          $after = Get-PSDrive C
+          Write-Host ("free on C: after cleanup {0:N2} GB" -f ($after.Free / 1GB))
+
+  rehearsal:
+    name: Install the artifact and run day one
+    needs: package
+    # always() is what lets this job run when package was skipped on the fast path.
+    # The second clause is the real gate: a build that ran and failed must not reach
+    # here, and a build that was skipped only counts when rehearsal_only asked for it.
+    if: ${{ always() && (inputs.rehearsal_only || needs.package.result == 'success') }}
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
+    timeout-minutes: 60
+    steps:
+      # A checkout here is for the TEST SCRIPT only. The product under test is the
+      # installer artifact downloaded below.
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v7
+        if: ${{ !inputs.rehearsal_only }}
+        with:
+          name: pharmaos-installer
+          path: ${{ runner.temp }}\installer
+
+      - name: Take the installer from an earlier run instead of rebuilding it
+        if: ${{ inputs.rehearsal_only }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The artifact is the product under test, so which run it came from is part
+          # of the result: it is printed, and so is the hash after the download.
+          $runId = '${{ inputs.installer_run_id }}'
+          if (-not $runId) {
+            $runId = gh run list --workflow installer-windows.yml --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId'
+            if (-not $runId) { throw "no successful build of this workflow to take an installer from; dispatch one without rehearsal_only first" }
+            Write-Host "no installer_run_id given; using the latest successful build: run $runId"
+          }
+          $sha = gh run view $runId --json headSha -q '.headSha'
+          Write-Host "installer artifact from run $runId (build sha $sha)"
+          gh run download $runId --name pharmaos-installer --dir "$env:RUNNER_TEMP\installer"
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\installer\PharmaOS-Setup-*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $setup) { throw "run $runId has no installer artifact" }
+          $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash
+          Write-Host "artifact: $($setup.Name), $([math]::Round($setup.Length / 1MB, 1)) MB, sha256 $hash"
+          Write-Host "FAST PASS: the installer was not rebuilt by this run. This run tests the rehearsal script from $(git rev-parse --short HEAD) against the build from $sha. It does not prove the build."
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install the licence CLI (dev issuer, see the licence gap below)
+        run: python -m pip install -e tools/license-cli
+
+      - name: The install must leave a cluster its own server can read
+        shell: pwsh
+        # Two passes over the same check, on a scratch tree, in seconds. -Mode
+        # Legacy applies the icacls line that broke run 49184129428 and must find
+        # the file unreadable for a token without Administrators - postgres.exe
+        # drops that group from its own token. -Mode Fixed applies the
+        # replacement, which must leave the file readable and must leave the same
+        # ACL when applied twice. If the legacy line stops reproducing the defect,
+        # the check exits non-zero rather than passing quietly: a check that cannot
+        # fail is not a check.
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File installer\verify\Test-InstallAcls.ps1 -Mode Legacy
+          if ($LASTEXITCODE -ne 0) { throw "the ACL check could not reproduce the defect it exists to catch (exit $LASTEXITCODE)" }
+          pwsh -NoProfile -ExecutionPolicy Bypass -File installer\verify\Test-InstallAcls.ps1 -Mode Fixed
+          if ($LASTEXITCODE -ne 0) { throw "the install would leave a cluster postgres cannot read (exit $LASTEXITCODE)" }
+
+      - name: Install PharmaOS from the artifact
+        shell: pwsh
+        # Ten minutes, and the wait below gives up at nine so the evidence is
+        # collected instead of the step being killed with nothing printed.
+        timeout-minutes: 10
+        env:
+          # Inert unless a dispatched run sets it. When set, install-steps.ps1
+          # throws on purpose so we can see the installer fail and abort instead
+          # of installing clean over a broken first run.
+          PHARMAOS_INSTALL_STEPS_FORCE_FAIL: ${{ inputs.force_fail_install && '1' || '' }}
+        run: |
+          $setup = Get-ChildItem "${{ runner.temp }}\installer\PharmaOS-Setup-*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "no installer artifact" }
+
+          # The artifact is part of the result. A truncated download hangs an
+          # extractor exactly like a code defect does, and the log cannot tell them
+          # apart, so the size and hash are printed before anything runs.
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $setup.FullName).Hash
+          Write-Host ("artifact: {0} {1:N0} bytes sha256={2}" -f $setup.Name, $setup.Length, $hash)
+
+          # A per-machine installer needs elevation. The runner is elevated; a
+          # pharmacy user will see a UAC prompt instead, which is the next place
+          # this can stop, so the integrity level is recorded here.
+          $high = (whoami /groups) -match 'S-1-16-12288'
+          Write-Host "install step runs at high integrity (elevated): $high"
+
+          # NSIS, not Inno Setup: the silent switch is /S. The four Inno switches
+          # that used to be here (/VERYSILENT, /SUPPRESSMSGBOXES, /NORESTART,
+          # /LOG=) are ignored by NSIS, so the assisted wizard opened on a headless
+          # runner and waited for a click that never came - 51 minutes, no output,
+          # no log, process still alive when the job was cancelled.
+          $proc = Start-Process -FilePath $setup.FullName -PassThru -ArgumentList '/S'
+          if (-not $proc.WaitForExit(540000)) {
+            Write-Host "=== installer still running after 9 minutes; collecting evidence ==="
+            Write-Host "=== process tree ==="
+            Get-CimInstance Win32_Process |
+              Select-Object ProcessId, ParentProcessId, Name, CommandLine |
+              Format-Table -AutoSize | Out-String -Width 400 | Write-Host
+            foreach ($dir in @("$env:ProgramFiles\PharmaOS", "$env:ProgramData\PharmaOS")) {
+              Write-Host "=== $dir ==="
+              if (Test-Path $dir) {
+                Get-ChildItem -Recurse -Force $dir -ErrorAction SilentlyContinue |
+                  Select-Object -First 400 FullName, Length, LastWriteTime |
+                  Format-Table -AutoSize | Out-String -Width 300 | Write-Host
+              }
+              else { Write-Host "(absent)" }
+            }
+            throw "the installer did not exit within 9 minutes (pid $($proc.Id) still running)"
+          }
+          Write-Host "installer exited $($proc.ExitCode)"
+          if ($proc.ExitCode -ne 0) { throw "installer exited $($proc.ExitCode)" }
+          if (-not (Test-Path "$env:ProgramFiles\PharmaOS\resources\api\pharmaos-api.exe")) {
+            throw "the installer reported success but laid down no API binary"
+          }
+
+      - name: Prove a native call that never returns is cut at its cap
+        shell: pwsh
+        # Folded into the run that has to reach 11/11 rather than spending a build
+        # cycle of its own. A child that provably sleeps for 60 seconds must be cut
+        # at 5, and a product command aimed at an address that cannot answer must
+        # come back bounded. The 29-minute silence on run 49165808121 was a native
+        # call nothing could interrupt, and only this platform can show that the
+        # kill actually lands.
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File installer\launch-rehearsal.ps1 -SelfTestTimeouts
+          if ($LASTEXITCODE -ne 0) { throw "the native timeout self-test failed (exit $LASTEXITCODE)" }
+
+      - name: Prove the guard fires before anything else
+        shell: pwsh
+        # The guard is what turns a missing variable into a first-second failure
+        # instead of a 30-minute silence. Proven here, in the environment where it
+        # actually runs, on every run: the rehearsal is started with the admin
+        # password deliberately absent and must exit non-zero in seconds, naming
+        # it. Nothing on the device is touched - the guard throws before step 0.
+        run: |
+          $env:PHARMAOS_REHEARSAL_ADMIN_PASSWORD = ""
+          # No pipe, and a bounded wait. `pwsh ... 2>&1 | Out-String` hands the
+          # rehearsal a pipe; anything it starts that outlives it holds that pipe
+          # open and the step waits for an end-of-file that never comes - the
+          # defect that cost suite run 49393185323 58 minutes and the probe run
+          # 49433173901 its whole 20-minute cap. Start-Process writes the output to
+          # FILES, so there is no pipe to hold, and WaitForExit bounds the wait.
+          $outFile = Join-Path $env:TEMP "rehearsal-guard-$([guid]::NewGuid().ToString('N').Substring(0,8)).log"
+          $errFile = "$outFile.err"
+          $started = Get-Date
+          $proc = Start-Process -FilePath 'pwsh' -PassThru -NoNewWindow `
+            -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'installer\launch-rehearsal.ps1') `
+            -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+          if (-not $proc.WaitForExit(20000)) {
+            try { $proc.Kill($true) } catch { }
+            throw "the guard did not return within 20 s and was killed; it must fail in the first seconds"
+          }
+          $code = $proc.ExitCode
+          $out = ((Get-Content -LiteralPath $outFile -Raw -ErrorAction SilentlyContinue) +
+                  (Get-Content -LiteralPath $errFile -Raw -ErrorAction SilentlyContinue))
+          Remove-Item -LiteralPath $outFile, $errFile -Force -ErrorAction SilentlyContinue
+          $seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
+          if ($code -eq 0) { throw "the guard did not stop a run with no admin password (exit 0 after $seconds s)" }
+          if ($seconds -gt 20) { throw "the guard took $seconds s; it must fail in the first seconds" }
+          if ($out -notmatch 'missing required environment variable\(s\): PHARMAOS_REHEARSAL_ADMIN_PASSWORD') {
+            throw "the guard failed without naming the variable (exit $code): $out"
+          }
+          Write-Host "guard fired in $seconds s and named PHARMAOS_REHEARSAL_ADMIN_PASSWORD"
+          # GitHub appends `exit $LASTEXITCODE` to a pwsh step, and the run this
+          # step deliberately starts is SUPPOSED to fail - so without this the
+          # self-test passes and fails the job. Run 49174327195 died exactly here.
+          $global:LASTEXITCODE = 0
+
+      - name: Prove both licence branches execute, and that no script string spans a line
+        shell: pwsh
+        # Step 2 has two branches and a run only ever takes one of them. On run
+        # 49179536084 the branch that runs when no licence is handed in threw: a
+        # Write-Host string was never closed, so the fifteen lines after it became
+        # part of that string and the statement died on 'kid=$($licence.kid)'. That
+        # was the branch written to be the safe one, and no run had ever reached it.
+        # This executes both branches from the text of the file, with only the two
+        # product calls replaced, and parses every script in installer\ for a quoted
+        # string that runs past the end of its line. Seconds, on the platform that
+        # runs the rehearsal.
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File installer\launch-rehearsal.ps1 -SelfTestLicenceBranches
+          if ($LASTEXITCODE -ne 0) { throw "the licence branch self-test failed (exit $LASTEXITCODE)" }
+
+      - name: Run the launch rehearsal
+        id: rehearsal
+        shell: pwsh
+        # The rehearsal drives thirteen sections against a fresh install and has no
+        # internal deadline. The run of 31a4728 sat in this step for 17 minutes
+        # with no failure and no completion, and the job's own 60-minute cap would
+        # end the whole job - taking the collect step with it, which is how a hang
+        # costs the transcript. A step timeout ends the step, the always() collect
+        # step still runs, and the transcript says which section hung.
+        timeout-minutes: 30
+        env:
+          # Required, with no fallback: a rehearsal that silently invents the admin
+          # password is testing a credential no pharmacy will have, and the day it
+          # matters the difference is invisible.
+          PHARMAOS_REHEARSAL_ADMIN_PASSWORD: ${{ secrets.PHARMAOS_REHEARSAL_ADMIN_PASSWORD }}
+          # The pre-issued DEV licence this run activates, bound to the rehearsal
+          # device's HWID and marked DEV-ISSUED in its own customer field. The
+          # issuer key is deliberately NOT here: a repository secret is readable by
+          # any workflow in the repository, and that key signs every licence the
+          # product will ever issue.
+          PHARMAOS_REHEARSAL_LICENSE: ${{ secrets.PHARMAOS_REHEARSAL_LICENSE }}
+          # Empty means off. 33,374 is the size of the workbook a real pharmacy
+          # imports; the rehearsal prints the elapsed seconds and the seconds per
+          # 1000 rows, and fails if it takes longer than 600 seconds.
+          PHARMAOS_REHEARSAL_SCALE_ROWS: ${{ inputs.run_extra_checks && '33374' || '' }}
+        run: |
+          if (-not $env:PHARMAOS_REHEARSAL_ADMIN_PASSWORD) {
+            throw "PHARMAOS_REHEARSAL_ADMIN_PASSWORD is not set: add the repository secret (Settings -> Secrets -> Actions) before running this job."
+          }
+          # pwsh (PowerShell 7) reads a BOM-less script as UTF-8; Windows PowerShell
+          # 5.1 reads it as ANSI. The rehearsal script carries Arabic in a CSV row and
+          # 5.1 failed to parse it at line 112. One variable changed, nothing else.
+
+          # Both commands the rehearsal needs by name, resolved and printed before it
+          # runs. This PATH is the runner's own, before the rehearsal scrubs it, so the
+          # printout says whether the runner was ever the problem or whether the
+          # scrub inside launch-rehearsal.ps1 was. The rehearsal prints the scrubbed
+          # PATH and the same two resolutions again as its first lines.
+          Write-Host "runner PATH: $env:PATH"
+          Write-Host "pythonLocation: $env:pythonLocation"
+          foreach ($name in @("pharmaos-license", "powershell")) {
+            $resolved = Get-Command $name -ErrorAction SilentlyContinue
+            if ($resolved) { Write-Host "runner ${name}: $($resolved.Source)" }
+            else { Write-Host "runner ${name}: NOT RESOLVABLE" }
+          }
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\installer\PharmaOS-Setup-*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $setup) { throw "no installer artifact to reinstall with" }
+          # -InstallerSetup makes step 2 reinstall over the licence it just activated
+          # and assert the same licence is still active afterwards.
+          # Two explicit invocations rather than a splatted array: an empty extra
+          # argument is passed as an argument by some PowerShell versions, and a
+          # rehearsal that refuses its own command line is a wasted run.
+          if ('${{ inputs.collect_failures }}' -eq 'true') {
+            # Diagnostic only: steps 5-10 collect failures and carry on. The strict
+            # run is the gate, and the script prints that line itself.
+            Write-Host "DIAGNOSTIC PASS: collecting failures between step 5 and step 10."
+            pwsh -NoProfile -ExecutionPolicy Bypass -File installer\launch-rehearsal.ps1 -InstallerLog "$env:RUNNER_TEMP\install.log" -InstallerSetup $setup.FullName -CollectFailures
+          }
+          else {
+            pwsh -NoProfile -ExecutionPolicy Bypass -File installer\launch-rehearsal.ps1 -InstallerLog "$env:RUNNER_TEMP\install.log" -InstallerSetup $setup.FullName
+          }
+          if ($LASTEXITCODE -ne 0) { throw "the rehearsal exited $LASTEXITCODE" }
+
+      - name: Prove the product a pharmacist opens
+        # The window, the web server it spawns as a child, and the UI on 127.0.0.1:3000
+        # have never been launched by any check: every other step drives
+        # pharmaos-api.exe directly. This is also the only state in which the
+        # install-folder sweep has its real subject, because that node.exe child only
+        # exists while the app does.
+        #
+        # Off unless run_extra_checks is set: the eleven rehearsal steps are the
+        # priority and this must not take their budget. When it does run, it runs
+        # after them and only if they passed.
+        if: ${{ inputs.run_extra_checks }}
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File installer\launch-rehearsal.ps1 -SelfTestApp
+          if ($LASTEXITCODE -ne 0) { throw "the app self-test failed (exit $LASTEXITCODE)" }
+
+      - name: Collect the evidence
+        if: always()
+        shell: pwsh
+        # The rehearsal's own summary cannot be trusted: on 31a4728 it printed
+        # "=== every step passed ===" after the runner killed it in section 1 of
+        # 13, because the summary reports that no assertion failed and a killed
+        # run never reaches an assertion. The step outcome is the evidence, so it
+        # is stamped next to the transcript, and a transcript that claims success
+        # while the step did not succeed fails this step instead of being published.
+        env:
+          REHEARSAL_OUTCOME: ${{ steps.rehearsal.outcome }}
+        # A transcript that only exists on a runner that is about to be deleted is
+        # not evidence. The run of 6c89ea8 wrote install-status.txt and an install
+        # log, then the upload step died with
+        # "EPERM: operation not permitted, scandir 'C:\Users\Default User'":
+        # the glob C:/Users/*/AppData/Local/Temp walked the junction profiles that
+        # a non-elevated scan cannot enter. So the files are printed into this job
+        # log first - which no glob can break - and only then copied to a single
+        # directory the upload can reach.
+        run: |
+          $dest = "${{ runner.temp }}"
+          $outcome = "$env:REHEARSAL_OUTCOME"
+          if (-not $outcome) { $outcome = "not-run" }
+          Write-Host "rehearsal step outcome: $outcome"
+          Set-Content -LiteralPath (Join-Path $dest 'rehearsal-outcome.txt') -Value "rehearsal step outcome: $outcome"
+          $logs = Join-Path $env:ProgramData 'PharmaOS\logs'
+          $sources = @(
+            (Join-Path $env:TEMP 'launch-rehearsal.txt'),
+            (Join-Path $logs 'install-status.txt')
+          )
+          # Every file the product wrote, not just the install transcript: pg.log
+          # is where PostgreSQL says whether the cluster came up, and on 31a4728
+          # that is the difference between "the server failed" and "PowerShell
+          # never came back from pg_ctl". A glob that only knows install-*.log
+          # throws that evidence away.
+          if (Test-Path -LiteralPath $logs) {
+            $sources += @(Get-ChildItem -LiteralPath $logs -File -ErrorAction SilentlyContinue |
+              Sort-Object LastWriteTime | ForEach-Object { $_.FullName })
+          }
+          foreach ($p in $sources) {
+            if (Test-Path -LiteralPath $p) {
+              $size = (Get-Item -LiteralPath $p).Length
+              # Numbered, and never fewer than the first fifty lines: the job log
+              # has to be readable on its own, without downloading the artifact.
+              # These files are small (a few hundred bytes), so in practice this
+              # prints all of them; the window only matters for a long transcript.
+              $lines = @(Get-Content -LiteralPath $p)
+              $n = $lines.Count
+              Write-Host "=== $p ($size bytes, $n lines) ==="
+              if ($n -le 200) {
+                for ($i = 0; $i -lt $n; $i++) { Write-Host ("{0,5}: {1}" -f ($i + 1), $lines[$i]) }
+              }
+              else {
+                for ($i = 0; $i -lt 50; $i++) { Write-Host ("{0,5}: {1}" -f ($i + 1), $lines[$i]) }
+                Write-Host ("  ... {0} lines omitted ..." -f ($n - 100))
+                for ($i = $n - 50; $i -lt $n; $i++) { Write-Host ("{0,5}: {1}" -f ($i + 1), $lines[$i]) }
+              }
+              Write-Host "=== end $p ==="
+              Copy-Item -LiteralPath $p -Destination (Join-Path $dest (Split-Path $p -Leaf)) -Force
+            }
+            else { Write-Host "=== $p (absent) ===" }
+          }
+
+          $transcript = Join-Path $dest 'launch-rehearsal.txt'
+          if ((Test-Path -LiteralPath $transcript) -and $outcome -ne 'success') {
+            if (Select-String -LiteralPath $transcript -Pattern '=== every step passed ===' -SimpleMatch -Quiet) {
+              throw "the rehearsal step ended '$outcome' but its transcript claims '=== every step passed ===': the summary is not evidence, the step outcome is"
+            }
+          }
+
+      - name: Upload the rehearsal transcript
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: launch-rehearsal-log
+          # Everything is copied into runner.temp by the step above, so these are
+          # plain paths under one directory: no profile wildcards, no ProgramData
+          # outside the sandbox. Forward slashes, because upload-artifact globs
+          # backslash paths unreliably on Windows. (Comments must stay outside the
+          # literal block below: inside it, a '#' line is just another path.)
+          path: |
+            ${{ runner.temp }}/rehearsal-outcome.txt
+            ${{ runner.temp }}/launch-rehearsal.txt
+            ${{ runner.temp }}/install-status.txt
+            ${{ runner.temp }}/*.log
+          # error, not warn: an upload that quietly contains nothing is how we came
+          # to believe a transcript existed when the rehearsal had never run.
+          if-no-files-found: error

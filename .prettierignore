@@ -1,0 +1,20 @@
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+pnpm-lock.yaml
+apps/api
+supabase/migrations
+# Authoritative spec documents — never reformatted by tooling.
+pharmaos.md
+CLAUDE.md
+
+# Generated, not hand-written: reformatting these comes back wrong the next time
+# they are regenerated, and the diff would be noise in a review of real source.
+#   installer/runtime-manifest.json  written by installer/fetch-binaries.ps1:172 -
+#                                    exact versions and SHA256 of every bundled binary
+#   evidence/                        captured output of a VM round (tool responses,
+#                                    transcripts); a record of a run, not source
+installer/runtime-manifest.json
+evidence/

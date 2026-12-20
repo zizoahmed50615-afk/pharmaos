@@ -1,0 +1,126 @@
+// Run each frame separately: one assertion or pack failure must not stop the rest.
+// Usage: node harness/shoot-pos-recovery.mjs /path/to/new/pack [public-state ...]
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { STATES } from './states.mjs';
+
+const keys = {
+  'post-removal': 'S10',
+  parked: 'S11',
+  'parked-delete-confirm': 'parked-delete-confirm',
+  rx: 'S8',
+  'invalid-qty': 'invalid-qty',
+};
+const destination = process.argv[2];
+const selected = process.argv.slice(3);
+if (!destination || selected.some((state) => !Object.hasOwn(keys, state))) {
+  throw new Error(
+    `Pass a new destination directory followed by any of: ${Object.keys(keys).join(', ')}`,
+  );
+}
+const dir = resolve(destination);
+mkdirSync(dir);
+const packDir = join(dir, 'measured');
+const logs = join(dir, 'logs');
+mkdirSync(packDir);
+mkdirSync(logs);
+const render = fileURLToPath(new URL('./render.mjs', import.meta.url));
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith('HARNESS_')),
+);
+const widths = [
+  [390, 844],
+  [1440, 1000],
+];
+const themes = ['light', 'dark'];
+const run = (overrides) =>
+  spawnSync(process.execPath, [render], {
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+    env: {
+      ...env,
+      HARNESS_PAGE: 'pos',
+      HARNESS_OUT: join(dir, 'bundle'),
+      HARNESS_RUN_DIR: dir,
+      HARNESS_PACK: packDir,
+      ...overrides,
+    },
+  });
+const build = run({ HARNESS_BUILD_ONLY: '1' });
+writeFileSync(join(logs, 'build.log'), `${build.stdout ?? ''}${build.stderr ?? ''}`);
+if (build.status !== 0) throw new Error('Bundle build failed; see logs/build.log');
+
+const manifest = {
+  source:
+    'Self-contained HTML capture of the real POS route with fixture endpoints; not an installed product or live API.',
+  frames: [],
+  coverageGaps: [
+    {
+      state: 'invalid-qty',
+      variant: 'two-line cart, one remaining valid line after edit',
+      status: 'blocked-by-pre-shutter-gate',
+      reason:
+        'At 390/light the state assertion passed, but the sale-total uniqueness guard treated the sole valid line total and the equal cart total as duplicate text. The primary matrix uses the existing three-line cart and does not certify this variant.',
+    },
+  ],
+};
+for (const name of selected.length ? selected : Object.keys(keys)) {
+  const key = keys[name];
+  const definition = STATES[key];
+  for (const [width, height] of widths) {
+    for (const theme of themes) {
+      const suffix = `-${width}-${theme}.pack.json`;
+      const log = `${name}-${width}-${theme}.log`;
+      const shot = run({
+        HARNESS_SKIP_BUILD: '1',
+        HARNESS_STATE: key,
+        HARNESS_WIDTHS: `${width}:${height}:${width}`,
+        HARNESS_THEMES: theme,
+      });
+      writeFileSync(join(logs, log), `${shot.stdout ?? ''}${shot.stderr ?? ''}`);
+      const report = readdirSync(packDir).find(
+        (file) => file.startsWith(`${key}-`) && file.endsWith(suffix),
+      );
+      const measured = report ? JSON.parse(readFileSync(join(packDir, report), 'utf8')) : null;
+      const hasEvidence =
+        measured?.assertion?.state === key &&
+        measured.assertion.measured?.ok === true &&
+        readdirSync(dir).includes(basename(measured.capture));
+      const error = shot.stderr?.split('\n').find((line) => line.startsWith('Error:'));
+      const status = hasEvidence
+        ? shot.status === 0
+          ? 'captured'
+          : 'captured-pack-failed'
+        : 'not-captured';
+      manifest.frames.push({
+        state: name,
+        harnessState: key,
+        route: definition.route,
+        reachedBy: definition.reachedBy,
+        assertion: definition.assertionText,
+        viewport: `${width}x${height}`,
+        theme,
+        status,
+        file: hasEvidence ? basename(measured.capture) : null,
+        pack: measured ? `measured/${report}` : null,
+        sourceCommit: measured?.provenance?.bundle?.sourceCommit ?? null,
+        measured: measured?.assertion?.measured ?? null,
+        issue:
+          shot.status === 0 && hasEvidence
+            ? null
+            : error?.includes('duplicate rendering')
+              ? 'Post-shutter pack gate rejected duplicate rendering; see measurement pack and log.'
+              : error ||
+                shot.error?.message ||
+                `Renderer exited with status ${shot.status}; see log.`,
+        log: `logs/${log}`,
+      });
+      writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+      console.log(name, width, theme, status);
+    }
+  }
+}
+// A retained frame with a rejected pack is still evidence of its state, not a green run.
+if (manifest.frames.some(({ status }) => status !== 'captured')) process.exitCode = 1;

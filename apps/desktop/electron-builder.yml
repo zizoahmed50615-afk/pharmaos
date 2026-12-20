@@ -1,0 +1,112 @@
+# installer decision: electron-builder NSIS, per-machine, extraResources carry
+# the ENTIRE frozen runtime (API exe + PostgreSQL 17.11 + web bundle) so the
+# pharmacy machine needs NOTHING installed (no Docker/Python/Node/PG).
+appId: com.pharmaos.desktop
+productName: PharmaOS
+copyright: PharmaOS
+icon: resources/brand/pharmaos-app-icon.ico
+
+directories:
+  output: ../../installer/dist/installer
+  buildResources: resources
+
+files:
+  - dist/**/*
+  - package.json
+
+# The frozen runtimes ride OUTSIDE the asar as real files (PostgreSQL and
+# PyInstaller trees must be executable as-is).
+asar: true
+# Keep only the locales used by the Arabic/English UI. Electron otherwise
+# copies every locale pack into the installer.
+electronLanguages:
+  - en-US
+  - ar
+extraResources:
+  - from: ../../installer/dist/api
+    to: api
+  - from: ../../installer/dist/web
+    to: web
+    filter:
+      - '**/*'
+      - '!web.log'
+  # Offline DDI release: no network lookup is used by the POS runtime.
+  - from: ../../installer/dist/ddi
+    to: ddi
+  # Which commit built this artifact. installer/rehearse-installed.ps1 reads it, so a
+  # rehearsal against an older install reports the older commit instead of looking
+  # like a test of the current tree.
+  - from: ../../installer/dist/build-info.json
+    to: build-info.json
+  - from: ../../installer/vendor/pg
+    to: pg
+    filter:
+      # The EDB zip carries pgAdmin 4 (715MB!), docs and StackBuilder we never
+      # use - ship ONLY the server + client runtime. Keep runtime DLLs and
+      # PostgreSQL SQL/timezone data, but omit developer/test artifacts.
+      - 'bin/**/*'
+      - '!bin/stackbuilder.exe'
+      - '!bin/wx*.dll'
+      - '!bin/test*.exe'
+      - '!bin/pg_test_*.exe'
+      - '!bin/pg_regress.exe'
+      - '!bin/isolationtester.exe'
+      - 'lib/**/*'
+      - '!lib/**/*.a'
+      - '!lib/**/*.lib'
+      - '!lib/pgxs/**/*'
+      - 'share/**/*'
+  - from: resources/watchdog.ps1
+    to: watchdog.ps1
+  - from: resources/task-runner.ps1
+    to: task-runner.ps1
+  - from: resources/setup.html
+    to: setup.html
+  - from: resources/recovery.html
+    to: recovery.html
+  - from: resources/splash.html
+    to: splash.html
+  - from: resources/brand
+    to: brand
+    filter:
+      - '**/*'
+  - from: ../../installer/install-steps.ps1
+    to: install-steps.ps1
+  - from: ../../installer/uninstall-steps.ps1
+    to: uninstall-steps.ps1
+  # Kept on the device as well: the next upgrade can run the copy that is already
+  # installed if the compile-time one is ever missing, and it is the same file the
+  # installer extracts to $PLUGINSDIR before it writes anything.
+  - from: ../../installer/upgrade-process.ps1
+    to: upgrade-process.ps1
+
+# Wave 1 §4 - code signing. electron-builder signs automatically when a
+# certificate is provided: CSC_LINK (path/base64 of a .pfx) + CSC_KEY_PASSWORD,
+# or a certificate already in the Windows store selected with
+# PHARMAOS_SIGNING_SUBJECT. No certificate is committed to the repo, and an
+# unsigned build stays possible for internal test builds - build-installer.ps1
+# then refuses to treat it as a release (PHARMAOS_RELEASE=1 requires a valid
+# signature).
+win:
+  signingHashAlgorithms:
+    - sha256
+  rfc3161TimeStampServer: http://timestamp.digicert.com
+  # offline-audit-allow: the RFC 3161 timestamp authority is contacted by the
+  # BUILD machine only, never by the pharmacy device.
+
+nsis:
+  # Per-machine (Program Files + ProgramData data dir) - decision: admin
+  # installs once, the DAILY USER runs PharmaOS without elevation.
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: PharmaOS
+  # The uninstaller must stop running components and drop the scheduled
+  # tasks; DATA (pgdata/backups) is kept unless the user opts out.
+  include: ../../installer/installer.nsh
+  artifactName: PharmaOS-Setup-${version}.${ext}
+# VC++ redistributable: NOT bundled - check-vcredist.ps1 measured the EDB
+# 17.11 binaries as statically linked (verdict: none). Re-run that script if
+# the pinned PG version changes; ship vc_redist only when the verdict flips.

@@ -1,0 +1,17 @@
+{
+  "note": "PAIRS OF FRAMES WITH A DECLARED RELATION. A change meant to alter one element that produces a byte-identical frame did not land, whatever the diff says - the POS lane found its dropped calc() that way (147,593 bytes with and without the class). The other direction matters as much and nothing tested it: two frames that must look the SAME prove a change did not leak into a screen it was not about. 'identical' also covers the harness itself - the same state shot twice must be byte-identical, or a difference between two states means nothing.",
+  "pairs": [
+    {
+      "a": "",
+      "b": "",
+      "relation": "identical",
+      "why": "determinism: the default pos frame shot twice must be byte-identical, or no comparison between two states can be trusted"
+    },
+    {
+      "a": "",
+      "b": "ddi-blocked",
+      "relation": "differ",
+      "why": "a state that answers the interaction check with a 500 must not photograph as the resting cart: the manager-override dialog is the point of the frame"
+    }
+  ]
+}

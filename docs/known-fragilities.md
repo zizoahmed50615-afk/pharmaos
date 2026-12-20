@@ -1,0 +1,300 @@
+# Known fragilities
+
+Things worth knowing that nobody would guess from the outside. History rather
+than open risk, where that is what they are.
+
+## The shell's recede was an exact pathname match, and is being removed
+
+Until today the sale screen showed a reduced shell: one labelled menu instead of
+the row of eleven, and three rail destinations instead of twelve. The condition
+was `pathname === '/pos'`, exact string equality on next/navigation's
+`usePathname()`, in two components independently:
+`apps/web/src/components/topbar.tsx:90` (`collapsedNav`) and
+`apps/web/src/components/icon-rail.tsx:58` (`tillOnly`).
+
+It held only because the route is `/pos` and the app sets no `basePath` and no
+`trailingSlash`. A trailing slash, a locale prefix or a nested route under the
+sale screen would have stopped the recede in both components at once, without
+failing anything - the screen keeps working, it just shows the full shell.
+
+Two things came out of that, and the second is why this is written down:
+
+- A frame of the sale screen looked exactly like a reverted shell, because the
+  capture harness sets the router path only when it is told to, so a POS frame
+  shot without that flag renders the POS content inside the home screen's shell.
+  Same commit, same page, two different pictures.
+- The owner has since asked for the full shell on every screen. The recede is
+  being removed rather than made forgiving, so the exact match is going rather
+  than becoming a segment match. What stays is the null guard that came with it,
+  which was a fix: the rail tests `allItems.length` rather than `items.length`,
+  so a filtered rail still renders.
+
+If a reduced shell is ever wanted again, the comparison needs to match the first
+path segment and nothing looser: `startsWith('/pos')` would also match
+`/pos-anything`, and `icon-rail.test.tsx` asserts that `/pos-anything` must not
+match.
+
+## The inventory cache can be wrong for up to fifteen minutes, and that is a bound
+
+`branch_inventory.cached_quantity` is derived from the batch rows: every product
+writer recomputes it, and `inventory_service.heal_cache_drift` rebuilds it wherever
+the two disagree - at boot, and every 15 minutes from `_inventory_cache_periodic_task`
+in `main.py`. Nothing else writes stock into that column.
+
+**The worst case, stated as a number rather than as a reassurance**: a drift that
+arrives between two passes - a support fix in SQL, a partial restore, a hand-run
+script - stays on the cache for **up to one cadence**. The cadence is
+`inventory_cache_sweep_seconds`, default **900 s (fifteen minutes)** and floored at 60 s
+in the task, so the bound is whatever the operator set and fifteen minutes unless
+somebody changed it. During that
+window the inventory list's quantity, its low-stock filter, its sort order and the
+shortage trigger all read the cached column, so a pharmacist looking for what to
+reorder is looking at a list that can be wrong in both directions: an item that looks
+stocked and is not, or a shortage that does not exist.
+
+What that window does **not** reach:
+
+- **The till.** `/pos/stock` and the sell gate both read the batch rows, so the
+  counter always knows the figure it can dispense from, and the oversell confirmation
+  names it. A client that submits without that confirmation gets `E-STK-008` with both
+  figures rather than `E-STK-001` "insufficient stock".
+- **The record.** A rebuild only copies batch truth, so a repair cannot write a number
+  the batch rows do not hold, and it cannot accumulate. The heal re-checks after
+  rebuilding and rebuilds once more if anything is still drifted; `residual` in the
+  cadence log is what survives both passes, so it stays 0 for a single stray write and
+  only goes non-zero when something rewrites the column faster than the pass repairs
+  it. That repetition is the signal, not a metric that converges silently.
+
+What it does not reach at all: **a shortage row opened from a figure that turned out
+to be wrong stays open.** Rows are opened from the cached figure by
+`shortage_service.sync_auto` and closed by a receive (`close_on_receive`), and the
+lifecycle - open, ordered, received, unavailable, cancelled - has no honest status for
+"the record was wrong". The heal names those rows and logs them and leaves the state
+machine alone, because inventing a status is a decision for the product owner.
+
+## Roles: refuse a stale permission write (open, named 2026-12-19)
+
+Two people editing one role's grants from two screens: the second save silently overwrites the first,
+and neither reader is told. The shape is a revision the client sends back with the grants and a 409 the
+screen turns into «اتغيرت من حد تاني، حدّث الصفحة».
+
+It belongs with the grant table (`20261219000500_user_permission_grants.sql`), not with the roles screen:
+a stale write is a fact about the rows, and a screen that has to reconstruct it from what it last read is
+a screen that will get it wrong under a slow link.
+
+Order: after `entry.tsx` and after the three screens he named (setup, about, operational health). The one
+item from the scorer's list on that screen still open.
+
+## Inventory batch code: proven on real rows (2026-12-19)
+
+The lateral join behind `batch_code` was merged "unproven at the query" and is now measured on a rebuilt QA
+database (159 migrations) over planted rows, three cases:
+
+- **two active batches, `INS-FIRST-2027` inserted first and `SOONEST-2026` second -> `SOONEST-2026`.** The
+  case a `MIN(id)` or a "most recent" rule gets wrong while looking plausible.
+- **one active batch with `quantity 3, held_quantity 3` - everything held -> null**, so the cell says
+  «بدون كود تشغيلة» rather than naming a batch the till cannot sell from.
+- **one `is_deleted = true` batch -> null.** A deleted lot is not a batch code for a row.
+
+Still owed: a permanent test, which is the next run's work. The measurement is a fact about today's rows,
+not a guard.
+
+## A frame can assert a state its build did not have
+
+`render.mjs` builds from source, and a run started immediately after an edit wrote a picture of the
+*previous* build: the image was of the code before the fix while the report said after. An image is the
+evidence of last resort, so a stale one is the most believable kind of wrong - the setup lane charged a
+disabled second control from a frame like this and had to withdraw it, and the control was white-filled,
+dark-texted and `disabled: false` on a fresh build.
+
+`check-bundle-fresh` exists for this. The rule is that it is a **precondition before a frame is named in a
+report**, not a check someone remembers to run.
+
+Ask of every pack: **does the frame's build id match the head the report names?** The about lane's PNGs
+carry commit and build id in `tEXt`, the stores lane's name the commit, the parked lane's name commit,
+port and pid. A pack that does not say which build it is of cannot be cited as evidence about a commit -
+that is a fact about the pack, not a formality, and the one pack without it is the one that produced the
+bad frame.
+
+## `REAL_SERVER_PID` was a provenance field that could only be null
+
+`harness/check-real-route.mjs` writes `commit`, `port` and `serverPid` into every frame's JSON line,
+and the three exist to disagree with each other: a stale server answering on the port, a tree
+transplanted out of a commit, a write silently refused for a missing cookie. But the script spawns
+`next start` itself, so the caller could never know the pid, and every frame carried
+`serverPid: null` beside a commit and a port. Provenance that looks complete and is not is worse than
+none: it reads as checked. Fixed at the source — the field now defaults to the child the script
+started, and a caller that did start the server outside can still override it.
+
+The general shape: **a provenance field a caller cannot possibly fill is a constant wearing a
+measurement's clothes.** If the instrument knows the value, the instrument should write it.
+
+## A `next build` while a stray `next start` holds `.next` produces a shell that never leaves «جارٍ التحميل…»
+
+Measured on 19 Dec 2026 while shooting the parked-sales screen: after a `next build` that ran while a
+second `next start` (from an earlier capture) was still serving out of the same `.next`, every
+authenticated route rendered the app's boot spinner and nothing else — `/pos`, `/catalog`, any route
+inside the shell — while `/login` rendered normally, `document.body.innerText` was exactly
+«جارٍ التحميل…», `localStorage` was empty (the client never hydrated), and the API answered every
+request in about 10 ms through the app's own proxy. `rm -rf .next` and a clean rebuild fixed it.
+
+**It looks exactly like a product defect**: a shell that hangs on every screen but the login page.
+Two independent rebuilds from a clean `.next` produced working frames from the same source, which is
+what separates a stale artifact from a broken product. If a lane sees this, kill every `next start`
+and `next-server` first, then rebuild before filing anything.
+
+## A cleanup that removes a directory somebody else's symlink points at
+
+`/tmp/gd/node_modules` and two `packages/*/node_modules` were symlinks into a scratch worktree. Deleting that
+worktree as disk cleanup left the symlinks dangling, and `tsc` then reported **9,575 errors** on a tree that
+was fine - missing `@tanstack/react-query`, missing `next/types`, `React` namespace gone. `pnpm install
+--frozen-lockfile` restored it from the local store in 4.9 seconds and the same tree typechecked clean.
+
+The reason it is worth writing down is not the fix. It is that the next person sees 9,575 errors and concludes
+the product is broken, or worse, starts fixing them. This is the same family as a name that claims provenance:
+a path that used to point at something real and now points at nothing, with no record that it changed.
+
+Check `ls -la` before deleting a directory that anything else may reference, and treat a typecheck that goes
+from 0 to thousands of errors in one step as an environment fact until proven otherwise.
+
+## A fresh checkout needs its own `node_modules`, and a symlinked one fails as a missing dependency
+
+**A lane that rebases into a fresh tree and symlinks `node_modules` from its existing checkout gets
+`next build` refusing with a Turbopack root-directory error** - a message that reads like a missing
+dependency or a broken workspace, and sends the reader into `pnpm install` and the lockfile for an
+hour. The build is fine; the tree is fine; the link is the problem.
+
+Hardlinks work: `cp -al <existing>/node_modules <fresh>/node_modules`, and the same for every workspace
+package (`apps/web/node_modules`, `packages/ui/node_modules`, ...). A hardlink is a real directory entry
+with the same inodes, so Turbopack's root detection sees a directory where a symlink gave it a path that
+resolves outside the project.
+
+The general form is the one this file keeps recording: a failure that names a missing dependency when the
+dependency is present is a fact about the environment, not about the code. Read the error as "this tool
+cannot see the tree the way I assumed", and check how the tree was made before changing anything in it.
+
+## An assertion that names a literal the product also owns
+
+An assertion that names a literal the product also owns disagrees with the product exactly when the product
+improves. Three instances in one night, three layers down:
+
+- a harness state pinned the old words of a redundant-grant label, so it failed precisely when the label
+  became true and the only way back to green was to revert the improvement (roles, `R1manager`);
+- a pack's `name` field was `aria-label || textContent || placeholder`, a chain that always answers, so a
+  control with no accessible name and a control with a good one wrote the same field and no assertion on it
+  could be red;
+- a width test pinned a panel's class string character for character and went red when the arbitrary value was
+  rewritten with underscores for Tailwind's parser - a test that fails on a rename teaches people to update the
+  test instead of reading it.
+
+The rule that covers all three: a state asserts structure and semantics, the scorer asserts copy, and an
+assertion that has to name something the product owns names it by asking the product at run time. Where a
+literal cannot be avoided, the assertion names the rung that answered (`nameSource`) or the shape rather than
+the spelling (`max-w-[min(20rem,` and a reference to `--page-margin`).
+
+The instruments built from this: `check:state-copy-literals` (a state that pins a dictionary sentence is a
+finding, ratcheted at the 245 that already exist), the pack `name`/`nameSource` field, and
+`check:dynamic-keys` (a key that no author can see fail, in three source shapes and two text shapes).
+
+## The population is narrower than the name (open, named 2026-12-20)
+
+Four measurements on the night of 2026-12-20 had the same shape: a count whose name claimed more than its
+population contained.
+
+- `targets_under44` swept a display `receipt` is not on, so a screen with no controls on that display read as
+  a screen with no small controls;
+- a `POPULATION` entry in `scripts/gate.mjs` named a gate that does not exist, so the gate list certified a
+  subject nobody ran;
+- `check:manifest` certified a harness file by reading its bytes, so a missing comma in `gate.mjs` left the
+  runner unparseable for three commits while the manifest called it present;
+- `check:dynamic-keys` matched whole sentences but not their fragments, so a key could ship in a piece the
+  gate never read.
+
+**The widest one is the sweep itself.** On `2ea974f3` the harness has 35 pages and 20 of them declare at least
+one state: `license, users, devices, alerts, catalog, opening, zreport, exchange, receivables, customers,
+receipt, card` and the design instrument's own `design`, `designGrid`, `designStage` declare none. A page with
+no declared state cannot be shot, cannot be scored and cannot be proven - so a sweep that counts screens
+without counting addressable screens reads better than it is. `check:state-pages` now records the count
+(15 at `2ea974f3`, `state-pages.ratchet.json`) and it may only fall: a new page with no state exits 1, and a
+page that gains one must lower the record in the same commit or the run exits 3 STALE.
+
+The rule: **a number is only as wide as the set it was counted over, and the set has to be named in the same
+breath.** Where a count is published, publish the population beside it.
+
+## A redaction pattern is a measurement, and its population must cover every format it claims to (2026-12-20)
+
+The lane-level scrubber in use was `sed 's/ghp_[A-Za-z0-9]*/[REDACTED]/'`. That covers the classic GitHub
+token prefix and not the fine-grained one, which starts `github_pat_` - so every lane's log scrubber covered
+the format being retired and not the format being adopted, while being described as "scrubs tokens". Same
+defect as a gate that prints six of twenty and reads as a result, and the same section of this register: the
+population is narrower than the name.
+
+The pattern that covers what the name claims:
+
+```
+sed -E 's/(ghp_|gho_|ghu_|ghs_|ghr_|github_pat_)[A-Za-z0-9_]+/[REDACTED]/g; s/AKIA[0-9A-Z]{12,}/[REDACTED]/g'
+```
+
+Two rules follow from it:
+
+- **A redaction pattern is written with its population stated**, in the same place it is used: "redacts GitHub
+  classic, fine-grained and OAuth prefixes, and AWS access key ids" - so the next person adding a format knows
+  where to add it, and a reader can tell what it does not cover.
+- **A scrubber is tested with a token of every format it claims**, not one. A pattern proved on the format
+  being retired is a pattern proved on the wrong sample.
+
+This entry exists because the scrubber was the only thing standing between a credential and a durable archive,
+and it was matching one prefix out of six.
+
+## A print-only page must be captured under print media, or the capture measures its absence (2026-12-20)
+
+Three surfaces have now been in this trap: `receipt`, `rxprint` and `zreport`. Each is `display:none` on screen
+and exists only under print emulation, so a capture that does not emulate print photographs a page that is not
+there - and the frame is the shell's empty area, which reads as "this screen has no controls" rather than "this
+screen was not measured".
+
+It is a class, not three incidents. `render.mjs` calls `emulateForPage` before the load for exactly this
+reason, and the page list names print-only pages so a sweep does not count them as swept. The rule for a lane:
+**if the subject is on paper, the capture emulates print before navigation, and the pack says which pages were
+measured that way** - otherwise the frame is evidence of nothing and the reader has no way to tell.
+
+## A fixture must answer the shape the screen declares, because a wrong key does not fail loudly (2026-12-20)
+
+The audit grid test mocked the route's list as `entries`; the route sends `rows`, and the page reads
+`pages.flatMap((p) => p.rows)`. A wrong key did not produce an empty page - `flatMap` over a callback returning
+`undefined` appends the `undefined` as an element - so it produced one phantom row and the render died inside
+the row on the first property read, at `page.tsx:727`, twenty lines and one file away from the mistake.
+
+So a test that fails inside a component is a fixture question first: **check the shape before reading the
+component.** A crash that names a property of an object nobody meant to create is a shape mismatch upstream, not
+a missing guard downstream - and adding `?.` to the component would have made the phantom row render as a blank
+line and the test pass over nothing.
+
+The corrected fixture carries the route's own page (`rows`, `window`, `total`, `next_cursor`, `summary`) and a
+complete `AuditIntegrity` (`chain`, `anchors`, `anchor_log`, `gap`), and it pins both branches of the row: one
+written before the chain (`chain_seq: null`) and one the chain walk names (`chain_seq: 42`).
+
+## A conflict resolution is a change, and "take my whole file" discards work silently (2026-12-20)
+
+The catalogue lane rebased onto a tip that already contained the same provenance deletion it had made itself.
+The conflict landed on `trust/page.tsx`, and the resolution took its own whole file - which dropped 26 lines
+the tip carried and the branch did not: a coverage-axes block and its gap-filter buttons. The merge would have
+succeeded. That is what makes this the hardest class of loss to find afterwards: no gate fails, no test goes
+red, the branch's own frames still match the branch.
+
+**The rule: when a rebase or merge conflicts on a file both sides edited, the resolution is a merge of the
+hunks, never a side. If the hunks cannot be merged in the time available, stop and say so** - a held branch
+costs a pass, a silent revert costs the work. `git checkout --ours/--theirs` on a whole file is only correct when
+one side's changes are wholly superseded, and that is a claim to state in the commit rather than a reflex.
+
+The lane caught it itself before landing, which is the outcome the rule is for: the resolution is only as safe
+as the person's willingness to look at what the other side had.
+
+## A page with no scroller makes "nothing hides content" vacuously true (2026-12-20)
+
+`check-x-scroll` on the catalogue reports 0 scrollers at 320, 390 and 768 and then **refuses to pass**: "NOT
+RUN, no horizontal scroller was measured on any page at any width, so 'nothing hides content' would mean
+nothing". That refusal is the right shape for every gate whose subject is a count of defects: zero findings over
+a population of zero is not a clean result, it is a measurement that did not happen. The distinction the gate
+draws - `0 hiding` over N measured scrollers versus no scroller at all - is the one every `0 of N` in this
+register should be able to make.

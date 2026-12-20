@@ -1,0 +1,21 @@
+{
+  "unaddressed": 14,
+  "pages": [
+    "alerts",
+    "card",
+    "catalog",
+    "customers",
+    "design",
+    "designGrid",
+    "designStage",
+    "devices",
+    "exchange",
+    "license",
+    "opening",
+    "receipt",
+    "receivables",
+    "zreport"
+  ],
+  "measured_at": "cedc8eee",
+  "why": "Harness pages that declare no state anywhere: a screen with no addressable state cannot be shot, scored or proven, so a sweep that counts screens without counting addressable screens reads better than it is. The number may only fall."
+}

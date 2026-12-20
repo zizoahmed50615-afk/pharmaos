@@ -1,0 +1,448 @@
+"""Error-code registry (mirror of packages/shared/errors.ts) + unified API errors.
+
+CLAUDE.md rules:
+- The API returns a STABLE error code; the UI translates it per user language.
+- No hardcoded Arabic strings in the API layer (bilingual system).
+- `message` is a fallback in the request language; `details` is structured context.
+  Only safe fields should reach a code-specific localized UI; details must never
+  carry secrets or stack traces.
+"""
+
+from typing import Any
+
+
+class ErrorCode:
+    """Append-only registry — codes are never modified (CLAUDE.md)."""
+
+    STOCK_INSUFFICIENT = "E-STK-001"
+    BATCH_EXPIRED = "E-STK-002"
+    STOCKTAKE_INVALID_STATE = "E-STK-003"
+    STOCKTAKE_APPROVAL_RACE = "E-STK-004"
+    STOCKTAKE_RECOUNT_REQUIRED = "E-STK-005"
+    # A stock ceiling below the number that triggers an order is a pair that can never clear:
+    # the suggestion is capped under the trigger, so the row stays low and orders one unit at a
+    # time forever. Refused at the write path, with which field it is below.
+    STOCK_CEILING_BELOW_TRIGGER = "E-STK-006"
+    # A reorder point BELOW the safety stock fires the trigger after the buffer is already gone:
+    # the shelf drops under the safety stock before anyone is told to order. Equal is legal - the
+    # trigger is the safety stock, which is also what an empty reorder point means (the shortage
+    # query falls back to it), so refusing equal would punish writing down the default.
+    STOCK_REORDER_BELOW_SAFETY = "E-STK-007"
+    # THE SCREEN AND THE TILL DISAGREED ABOUT THE SAME SHELF. Every list screen reads
+    # branch_inventory.cached_quantity; the sell gate reads the batch rows it dispenses from.
+    # The cache is derived from those rows, so the two should never differ - but a support fix
+    # in SQL, a partial restore or a hand-run script can write one without the other, and then
+    # the inventory screen says 100 while the counter cannot sell one unit. Answering E-STK-001
+    # ("Insufficient stock") sends the pharmacist to buy stock they already have, and names a
+    # shortfall when the answer is that the two records need to be reconciled.
+    STOCK_RECORDS_DISAGREE = "E-STK-008"
+    SHORTAGE_DUPLICATE = "E-SRT-001"
+    SHORTAGE_INVALID_STATE = "E-SRT-002"
+    # A REFUND LEAVES THE WAY THE MONEY CAME IN. A card sale refunded in cash takes cash out
+    # of a drawer that sale never filled, and leaves a pharmacist explaining a short drawer
+    # they did not cause. The default is to refuse; a manager may override, and the override
+    # records who, what the sale took, what the refund asks for, the amount and why.
+    RETURN_TENDER_MISMATCH = "E-RET-001"
+    VALIDATION_FAILED = "E-VAL-001"
+    UNAUTHORIZED = "E-AUTH-001"
+    PERMISSION_DENIED = "E-AUTH-002"
+    ACCOUNT_LOCKED = "E-AUTH-003"
+    CSRF_FAILED = "E-AUTH-004"
+    RATE_LIMITED = "E-AUTH-005"
+    # A USER WITH NO BRANCH IS NOT A FORBIDDEN USER. Every branch-scoped endpoint answered
+    # E-AUTH-002 when a signed-in account had no membership yet, which is the state a user
+    # created five minutes ago is in on their first morning: the screen said "you may not" when
+    # the truth was "nobody has assigned you a branch". One code for two problems sends whoever
+    # reads it to the wrong place, so this one names the missing assignment and the remedy.
+    NO_BRANCH_ASSIGNED = "E-AUTH-006"
+    USERNAME_TAKEN = "E-USR-001"
+    BARCODE_TAKEN = "E-CAT-001"
+    TRADE_NAME_TAKEN = "E-CAT-002"
+    # WAVE 3 / slice 1 — identity, packaging and commercial separation + pipeline
+    GTIN_INVALID = "E-CAT-003"
+    CATALOG_BATCH_STAGE = "E-CAT-004"
+    CATALOG_IDENTITY_MISMATCH = "E-CAT-005"
+    CATALOG_PRICE_MANAGED = "E-CAT-006"
+    CATALOG_BATCH_TRANSITION = "E-CAT-007"
+    CATALOG_BATCH_DUPLICATE_SOURCE = "E-CAT-008"
+    CATALOG_FACT_NOT_REVIEWABLE = "E-CAT-009"
+    CATALOG_BATCH_ROLLBACK_CONFLICT = "E-CAT-010"
+    # WAVE 3 / slice 3 — the quarantine review path
+    CATALOG_QUARANTINE_DECIDED = "E-CAT-011"
+    CATALOG_QUARANTINE_STILL_HELD = "E-CAT-012"
+    CATALOG_QUARANTINE_ALREADY_IN_CATALOG = "E-CAT-013"
+    CATALOG_QUARANTINE_NO_MATCH = "E-CAT-014"
+    DISCOUNT_LIMIT_EXCEEDED = "E-POS-001"
+    ERECEIPT_REJECTED = "E-ETA-001"
+    ERECEIPT_REFERENCE_MISSING = "E-ETA-002"
+    ERECEIPT_NOT_REISSUABLE = "E-ETA-003"
+    ERECEIPT_REAUTH_FAILED = "E-ETA-004"
+    ERECEIPT_REAUTH_THROTTLED = "E-ETA-005"
+    TT_REPORT_FAILED = "E-TT-001"
+    PACK_SERIAL_DUPLICATE = "E-TT-002"
+    PACK_SERIAL_MISMATCH = "E-TT-003"
+    SYNC_CONFLICT = "E-SYN-001"
+    PRINTER_NOT_CONFIGURED = "E-PRN-001"
+    PRINTER_UNREACHABLE = "E-PRN-002"
+    PAPER_NOT_THERMAL = "E-PRN-003"
+    SESSION_ALREADY_OPEN = "E-CSH-001"
+    SESSION_NOT_OPEN = "E-CSH-002"
+    CASH_MOVEMENT_EXCEEDS_DRAWER = "E-CSH-003"
+    CASH_MOVEMENT_REASON_INVALID = "E-CSH-004"
+    # A sale needs a drawer to belong to: the till can clear this itself, in one
+    # step, by opening the session (POST /cashier/sessions/open). It is not a
+    # dead end like a missing tax credential, which is why refusing is right
+    # here and wrong there.
+    SESSION_REQUIRED_FOR_SALE = "E-CSH-005"
+    # More than one drawer is open in the branch and this client is tied to none
+    # of them, so the sale cannot be attributed to a drawer without a guess. A
+    # guess does not fail loudly: it makes two Z reports wrong in opposite
+    # directions, which is why this refuses instead of picking the newest.
+    SESSION_AMBIGUOUS_FOR_SALE = "E-CSH-006"
+    # The owner's rule (accepted 2026-12-14 23:50): a shift close needs a written
+    # reason for any cash difference. Refused before anything is frozen, so the
+    # cashier keeps an open session and the count they typed, and can explain it.
+    CLOSE_DISCREPANCY_REASON_REQUIRED = "E-CSH-007"
+    # WAVE 2 / B19 — exchange (الاستبدال)
+    EXCHANGE_NOT_ALLOWED = "E-EXC-001"
+    EXCHANGE_EMPTY = "E-EXC-002"
+    EXCHANGE_DIFFERENCE_UNSETTLED = "E-EXC-003"
+    # WAVE 2 / B18 — parked / held sale (تعليق البيع)
+    PARKED_SALE_NOT_OPEN = "E-PRK-001"
+    PARKED_SALE_EMPTY = "E-PRK-002"
+    PRESCRIPTION_REQUIRED = "E-RX-001"
+    PRESCRIPTION_EXCEEDED = "E-RX-002"
+    PRESCRIPTION_INVALID = "E-RX-003"
+    NOT_FOUND = "E-GEN-001"
+    BACKUP_KEY_EXPORT_REQUIRED = "E-SET-001"
+    BACKUP_FAILED = "E-BKP-001"
+    BACKUP_BUSY = "E-BKP-002"
+    BACKUP_INVALID = "E-BKP-003"
+    BACKUP_RESTORE_REAUTH = "E-BKP-004"
+    MAINTENANCE_ACTIVE = "E-BKP-005"
+    BACKUP_RESTORE_FAILED = "E-BKP-006"
+    # The restore ran and was rolled back on purpose: a post-restore migration
+    # exceeded its deadline and the device was put back. Distinct from
+    # BACKUP_RESTORE_FAILED on purpose. The backup file was valid and the device
+    # is intact, so the operator's next move is to retry, not to hunt for another
+    # backup.
+    BACKUP_RESTORE_ROLLED_BACK = "E-BKP-007"
+    # P4-M1 (licensing) — statuses/HTTP mapping live in the gate (M2) and
+    # docs/phase4-execution-plan-licensing.md §7. Same commit closes the E-SYS-001
+    # precedent (used as a literal in main.py, defined in TS only until now).
+    UNEXPECTED = "E-SYS-001"
+    # Wave 1 §1: PostgreSQL died mid-operation. A stable code so the POS can
+    # say "the sale was not recorded, retry" instead of a generic failure.
+    DB_UNAVAILABLE = "E-SYS-002"
+    LICENSE_REQUIRED = "E-LIC-001"
+    LICENSE_READ_ONLY = "E-LIC-002"
+    LICENSE_INVALID_SIGNATURE = "E-LIC-003"
+    LICENSE_DEVICE_MISMATCH = "E-LIC-004"
+    LICENSE_EXPIRED = "E-LIC-005"
+    LICENSE_TAMPER_DETECTED = "E-LIC-006"
+    LICENSE_STATE_ERROR = "E-LIC-007"
+    LICENSE_KEY_LOST = "E-LIC-008"
+    LICENSE_KEYSTORE_UNAVAILABLE = "E-LIC-009"
+    LICENSE_REVOKED = "E-LIC-010"
+    LICENSE_HWID_UNAVAILABLE = "E-LIC-011"
+    DDI_ACK_REQUIRED = "E-DDI-001"
+    DDI_ACK_MISMATCH = "E-DDI-002"
+    DDI_PERMISSION_DENIED = "E-DDI-003"
+    DDI_CHECK_FAILED = "E-DDI-004"
+    DDI_REAUTH_FAILED = "E-DDI-005"
+    DDI_ACK_INVALID = "E-DDI-006"
+    DDI_REAUTH_LOCKED = "E-DDI-007"
+    CREDIT_CUSTOMER_REQUIRED = "E-CRD-001"
+    CREDIT_NOT_ALLOWED = "E-CRD-002"
+    CREDIT_LIMIT_EXCEEDED = "E-CRD-003"
+    COLLECTION_EXCEEDS_BALANCE = "E-CRD-004"
+    STORE_CREDIT_CUSTOMER_REQUIRED = "E-CRD-005"
+    STORE_CREDIT_INSUFFICIENT = "E-CRD-006"
+    DISCOUNT_APPROVAL_REQUIRED = "E-DSC-001"
+    DISCOUNT_APPROVAL_INVALID = "E-DSC-002"
+    DISCOUNT_APPROVER_NOT_AUTHORIZED = "E-DSC-003"
+
+    # First-run onboarding (installer): the catalog import job + the finish gate.
+    CATALOG_IMPORT_BUSY = "E-CAT-015"
+    CATALOG_IMPORT_RETRY_NOT_ALLOWED = "E-CAT-016"
+    CATALOG_IMPORT_INTERRUPTED = "E-CAT-017"
+    CATALOG_IMPORT_FAILED = "E-CAT-018"
+    SETUP_NOT_READY = "E-SET-002"
+
+    # Mobile (R1) — plan Rev 5.9 §5.6. Append-only: nothing above is redefined.
+    MOB_TOKEN_EXPIRED = "E-MOB-001"  # noqa: S105 - error code, not a secret
+    MOB_PROOF_REJECTED = "E-MOB-002"
+
+    # Multi-till gateway: the registry change could not be made true at the edge
+    # (gateway off, no secret, no active till, or the gateway did not reload).
+    TILL_GATEWAY_FAILED = "E-TIL-001"
+    TILL_ADDRESS_TAKEN = "E-TIL-002"
+    MOB_DEVICE_NOT_APPROVED = "E-MOB-003"
+    MOB_DEVICE_REVOKED = "E-MOB-004"
+    MOB_NO_ACCESS = "E-MOB-005"
+    MOB_BRANCH_REQUIRED = "E-MOB-006"
+    MOB_APP_OUTDATED = "E-MOB-007"
+    MOB_PAIRING_INVALID = "E-MOB-008"
+    MOB_REAPPROVAL_REQUIRED = "E-MOB-009"
+    MOB_REAPPROVAL_CODE_INVALID = "E-MOB-010"
+
+    # A create call that posts money or stock must be safe to retry: the key is
+    # what makes the retry land on the same row instead of a second one.
+    IDEMPOTENCY_KEY_REQUIRED = "E-IDM-001"
+    # Text that would reach a receipt carries a control character the printer
+    # would read as a command (printing/sanitize.py strips it; this refuses it).
+    UNPRINTABLE_TEXT = "E-VAL-002"
+    TAX_REGISTRATION_INVALID = "E-VAL-003"
+    ETA_QR_REQUIRED = "E-VAL-004"
+    ETA_SUBMISSION_UNAVAILABLE = "E-VAL-005"
+    ETA_SYSTEM_UNAVAILABLE = "E-VAL-006"
+
+
+# Fallback messages in English (the neutral request-language fallback; the
+# frontend translates codes via i18n — ar is the default locale there).
+_FALLBACK_MESSAGES: dict[str, str] = {
+    # THREE CODES HAD NO SENTENCE ON THE WIRE, and the web hid it: the screen translates the CODE, so
+    # these looked fine in Arabic and read "Unexpected error." in the mobile client, in a release-prep
+    # script, in an installer log, and to whoever answers the support call. The role code is the one a
+    # person meets (the roles screen raises it); the two stock ones are raised by the settings form.
+    ErrorCode.STOCK_CEILING_BELOW_TRIGGER: (
+        "The stock cap is below the reorder trigger, so an order can never reach it. "
+        "Raise the cap or lower the trigger."
+    ),
+    ErrorCode.STOCK_REORDER_BELOW_SAFETY: (
+        "The order point is below the safety stock, so the order is raised after the buffer is spent. "
+        "Raise the order point to the safety stock or more, or lower the safety stock."
+    ),
+    ErrorCode.NO_BRANCH_ASSIGNED: (
+        "This account has no branch assigned yet. Ask an administrator to assign one, then try again."
+    ),
+    ErrorCode.STOCK_INSUFFICIENT: "Insufficient stock.",
+    ErrorCode.STOCK_RECORDS_DISAGREE: (
+        "The stock screens and the shelf records disagree for this product: the screen shows "
+        "more than the till can dispense. Rebuild the stock cache (Inventory > rebuild) or "
+        "recount the product, then try again."
+    ),
+    ErrorCode.BATCH_EXPIRED: "Batch is expired or quarantined.",
+    # A refusal the till can clear itself. The sentence travels with the code, so a
+    # client that is not this web app (the mobile build, the release-prep scripts,
+    # an installer log) reads a reason instead of "Unexpected error." - which
+    # teaches support that a refusal with a reason is a crash.
+    ErrorCode.SESSION_REQUIRED_FOR_SALE: (
+        "No shift is open, so the sale cannot be recorded. Open a shift first, then try again."
+    ),
+    ErrorCode.SESSION_AMBIGUOUS_FOR_SALE: (
+        "More than one shift is open in this branch and this sale cannot be placed on a "
+        "drawer. Close the extra shifts, or open a shift of your own, then try again."
+    ),
+    # 17 Dec (0006b): four codes a person meets, not an operator working a process.
+    # E-SYS-002 is the one that matters most - it is what a dead database returns,
+    # and "Unexpected error." during an outage is the worst sentence in the product.
+    ErrorCode.DB_UNAVAILABLE: (
+        "The pharmacy database is not responding and the operation was not saved. "
+        "Try again in a moment."
+    ),
+    ErrorCode.TILL_GATEWAY_FAILED: (
+        "The change could not be applied at the gateway, so nothing was saved. "
+        "Check that the gateway service is running, then try again."
+    ),
+    ErrorCode.DISCOUNT_LIMIT_EXCEEDED: "The discount is over your limit. Ask a manager to approve it.",
+    ErrorCode.TRADE_NAME_TAKEN: (
+        "That trade name is already used by another product. Make the name distinct or use "
+        "the existing product."
+    ),
+    ErrorCode.VALIDATION_FAILED: "Validation failed.",
+    ErrorCode.IDEMPOTENCY_KEY_REQUIRED: (
+        "An Idempotency-Key header is required for this request so a retry cannot "
+        "create a second record. Send a unique key (8-80 characters)."
+    ),
+    ErrorCode.UNPRINTABLE_TEXT: ("This text contains control characters that cannot be printed."),
+    ErrorCode.TAX_REGISTRATION_INVALID: (
+        "The tax registration number must be 9 digits, as shown on the tax card."
+    ),
+    ErrorCode.ETA_QR_REQUIRED: (
+        "Turn on the receipt QR before enrolling this branch in ETA e-receipt."
+    ),
+    ErrorCode.ETA_SUBMISSION_UNAVAILABLE: (
+        "ETA e-receipt cannot be enabled for this branch until its setup is complete. "
+        "Complete the listed items, then retry."
+    ),
+    ErrorCode.ETA_SYSTEM_UNAVAILABLE: (
+        "The country e-invoice system is not ETA e-receipt."
+    ),
+    ErrorCode.ERECEIPT_REFERENCE_MISSING: (
+        "The ETA receipt reference is missing; this receipt cannot be printed as an e-receipt."
+    ),
+    ErrorCode.TILL_ADDRESS_TAKEN: "A till is already using this address.",
+    ErrorCode.UNAUTHORIZED: "Authentication required.",
+    ErrorCode.PERMISSION_DENIED: "Permission denied.",
+    ErrorCode.ACCOUNT_LOCKED: "Account temporarily locked after repeated failed attempts.",
+    ErrorCode.CSRF_FAILED: "CSRF verification failed.",
+    ErrorCode.RATE_LIMITED: "Too many requests. Try again later.",
+    ErrorCode.USERNAME_TAKEN: "Username is already taken.",
+    ErrorCode.BARCODE_TAKEN: "Barcode is already registered.",
+    ErrorCode.GTIN_INVALID: "The GTIN fails its GS1 check digit.",
+    ErrorCode.CATALOG_BATCH_STAGE: "The catalog batch is not in the stage this action needs.",
+    ErrorCode.CATALOG_IDENTITY_MISMATCH: (
+        "This product has an identity record; change the definition there."
+    ),
+    ErrorCode.CATALOG_PRICE_MANAGED: (
+        "This pack's price is managed by price versions; record a new version."
+    ),
+    ErrorCode.CATALOG_BATCH_TRANSITION: "That catalog batch stage change is not allowed.",
+    ErrorCode.CATALOG_BATCH_DUPLICATE_SOURCE: (
+        "A catalog batch with this exact source content already exists."
+    ),
+    ErrorCode.CATALOG_FACT_NOT_REVIEWABLE: "This fact cannot be reviewed in its current state.",
+    ErrorCode.CATALOG_BATCH_ROLLBACK_CONFLICT: (
+        "A newer released batch changed the same records; roll that one back first."
+    ),
+    ErrorCode.CATALOG_QUARANTINE_DECIDED: (
+        "This held row was already decided; a decision is not rewritten."
+    ),
+    ErrorCode.CATALOG_QUARANTINE_STILL_HELD: (
+        "This row is still held: no licence holder can be named for it."
+    ),
+    ErrorCode.CATALOG_QUARANTINE_ALREADY_IN_CATALOG: (
+        "This row names a product the catalog already holds; nothing was added or changed."
+    ),
+    ErrorCode.CATALOG_QUARANTINE_NO_MATCH: (
+        "No product in the catalog carries this name, so there is nothing to recognize."
+    ),
+    ErrorCode.ERECEIPT_REJECTED: "E-receipt was rejected.",
+    ErrorCode.ERECEIPT_REAUTH_FAILED: (
+        "Re-issuing a receipt replaces a document the authority already holds, so it needs the "
+        "password of the person doing it."
+    ),
+    ErrorCode.ERECEIPT_REAUTH_THROTTLED: (
+        "Too many failed password attempts. Wait a few minutes before trying again."
+    ),
+    ErrorCode.ERECEIPT_NOT_REISSUABLE: (
+        "This e-receipt cannot be re-issued. Only a receipt the authority marked Invalid is "
+        "re-issued, because that is the repair the authority documents for it."
+    ),
+    ErrorCode.TT_REPORT_FAILED: "Track & trace report failed.",
+    ErrorCode.PACK_SERIAL_DUPLICATE: "Duplicate pack serial (GTIN + serial).",
+    ErrorCode.PACK_SERIAL_MISMATCH: "Scanned serial is not from a batch dispensed in this sale.",
+    ErrorCode.SYNC_CONFLICT: "Synchronization conflict.",
+    ErrorCode.PRINTER_NOT_CONFIGURED: "No receipt printer is configured on this device.",
+    ErrorCode.PRINTER_UNREACHABLE: "Could not reach the receipt printer.",
+    ErrorCode.PAPER_NOT_THERMAL: "Branch paper size is not 80mm thermal.",
+    ErrorCode.SESSION_ALREADY_OPEN: "A cash session is already open for this cashier.",
+    ErrorCode.SESSION_NOT_OPEN: "The cash session is not open.",
+    ErrorCode.CASH_MOVEMENT_EXCEEDS_DRAWER: "The drawer does not hold that much cash.",
+    ErrorCode.CASH_MOVEMENT_REASON_INVALID: "The reason does not fit this cash movement.",
+    ErrorCode.CLOSE_DISCREPANCY_REASON_REQUIRED: (
+        "The drawer does not match its expected cash and a written reason is required."
+    ),
+    ErrorCode.EXCHANGE_NOT_ALLOWED: (
+        "This invoice was not paid at the counter; use a return and a new sale."
+    ),
+    ErrorCode.EXCHANGE_EMPTY: "An exchange needs returned lines and replacement lines.",
+    ErrorCode.EXCHANGE_DIFFERENCE_UNSETTLED: (
+        "The difference between the replacement and the returned goods must be settled."
+    ),
+    ErrorCode.PARKED_SALE_NOT_OPEN: "This parked sale is no longer open.",
+    ErrorCode.PARKED_SALE_EMPTY: "A parked sale needs at least one cart line.",
+    ErrorCode.PRESCRIPTION_REQUIRED: "This medication requires a linked prescription.",
+    ErrorCode.PRESCRIPTION_EXCEEDED: "Quantity exceeds what remains on the prescription.",
+    ErrorCode.PRESCRIPTION_INVALID: "Prescription item does not match this medication.",
+    ErrorCode.NOT_FOUND: "The requested resource was not found.",
+    ErrorCode.BACKUP_KEY_EXPORT_REQUIRED: (
+        "Export and store the offline backup key before finishing setup."
+    ),
+    ErrorCode.BACKUP_FAILED: "The backup operation failed.",
+    ErrorCode.BACKUP_BUSY: "Another maintenance operation is already running.",
+    ErrorCode.BACKUP_INVALID: "The selected backup file is invalid or incompatible.",
+    ErrorCode.BACKUP_RESTORE_REAUTH: "Owner password verification failed.",
+    ErrorCode.MAINTENANCE_ACTIVE: "The system is temporarily unavailable for maintenance.",
+    ErrorCode.BACKUP_RESTORE_FAILED: "The backup restore operation failed.",
+    ErrorCode.BACKUP_RESTORE_ROLLED_BACK: (
+        "The restore was rolled back: a post-restore migration exceeded its deadline. "
+        "The device is on its previous database and retrying is safe."
+    ),
+    ErrorCode.CREDIT_CUSTOMER_REQUIRED: "A credit sale needs a customer.",
+    ErrorCode.CREDIT_NOT_ALLOWED: "Credit is not enabled for this customer.",
+    ErrorCode.CREDIT_LIMIT_EXCEEDED: "The sale would exceed the customer's credit limit.",
+    ErrorCode.COLLECTION_EXCEEDS_BALANCE: "The collection is larger than the customer's balance.",
+    ErrorCode.STORE_CREDIT_CUSTOMER_REQUIRED: "Store credit needs a customer.",
+    ErrorCode.STORE_CREDIT_INSUFFICIENT: "The customer's store credit is not enough.",
+    ErrorCode.DISCOUNT_APPROVAL_REQUIRED: "This discount needs manager approval.",
+    ErrorCode.DISCOUNT_APPROVAL_INVALID: (
+        "The discount approval is invalid, expired or already used."
+    ),
+    ErrorCode.DISCOUNT_APPROVER_NOT_AUTHORIZED: "The approver cannot approve discounts.",
+    ErrorCode.CATALOG_IMPORT_BUSY: "Another catalog import is already running on this device.",
+    ErrorCode.CATALOG_IMPORT_RETRY_NOT_ALLOWED: "This import cannot be retried.",
+    ErrorCode.CATALOG_IMPORT_INTERRUPTED: "The import stopped before it finished.",
+    ErrorCode.CATALOG_IMPORT_FAILED: "The catalog import failed.",
+    ErrorCode.SETUP_NOT_READY: "The install is not ready yet; finish the open steps first.",
+    ErrorCode.UNEXPECTED: "Unexpected error.",
+    ErrorCode.LICENSE_REQUIRED: "License activation required.",
+    ErrorCode.LICENSE_READ_ONLY: "License expired — the system is in read-only mode.",
+    ErrorCode.LICENSE_INVALID_SIGNATURE: "The license file is invalid.",
+    ErrorCode.LICENSE_DEVICE_MISMATCH: "This license is bound to a different device.",
+    ErrorCode.LICENSE_EXPIRED: "This license has expired.",
+    ErrorCode.LICENSE_TAMPER_DETECTED: "License integrity check failed — contact support.",
+    ErrorCode.LICENSE_STATE_ERROR: "License state is temporarily unavailable — retrying.",
+    ErrorCode.LICENSE_KEY_LOST: (
+        "License key is missing from this device — restore it or contact support."
+    ),
+    ErrorCode.LICENSE_KEYSTORE_UNAVAILABLE: (
+        "Device security keys are unavailable — restore the device keys before activating."
+    ),
+    ErrorCode.LICENSE_REVOKED: ("This licence was revoked — the system is in read-only mode."),
+    ErrorCode.LICENSE_HWID_UNAVAILABLE: (
+        "Windows PowerShell could not be found on this machine, so the licence cannot be "
+        "checked here. Contact support."
+    ),
+    ErrorCode.DDI_ACK_REQUIRED: "Drug interaction acknowledgment is required before sale.",
+    ErrorCode.DDI_ACK_MISMATCH: "Basket changed after acknowledgment — re-check interactions.",
+    ErrorCode.DDI_PERMISSION_DENIED: "Permission denied to acknowledge drug interactions.",
+    ErrorCode.DDI_CHECK_FAILED: "Drug interaction check could not be completed.",
+    ErrorCode.DDI_REAUTH_FAILED: "Pharmacist re-authentication failed.",
+    ErrorCode.DDI_ACK_INVALID: "Interaction acknowledgment token is invalid, expired, or used.",
+    ErrorCode.DDI_REAUTH_LOCKED: "Too many failed re-authentication attempts.",
+    ErrorCode.MOB_TOKEN_EXPIRED: "Session expired. Sign in again.",
+    ErrorCode.MOB_PROOF_REJECTED: "Device proof was rejected.",
+    ErrorCode.MOB_DEVICE_NOT_APPROVED: "This device is waiting for approval.",
+    ErrorCode.MOB_DEVICE_REVOKED: "This device was revoked. Pair it again.",
+    ErrorCode.MOB_NO_ACCESS: "This account is not allowed to use the mobile app.",
+    ErrorCode.MOB_BRANCH_REQUIRED: "Choose a branch.",
+    ErrorCode.MOB_APP_OUTDATED: "This app version is no longer supported. Update it.",
+    ErrorCode.MOB_PAIRING_INVALID: "The pairing code is invalid or expired.",
+    ErrorCode.MOB_REAPPROVAL_REQUIRED: "A backup was restored. Re-approve this device.",
+    ErrorCode.MOB_REAPPROVAL_CODE_INVALID: "The re-approval code is invalid or expired.",
+}
+
+
+class ApiError(Exception):
+    """Raised by services/routers; converted to the unified envelope by main.py."""
+
+    def __init__(
+        self,
+        code: str,
+        http_status: int,
+        message: str | None = None,
+        details: Any = None,
+    ) -> None:
+        self.code = code
+        self.http_status = http_status
+        self.message = message or _FALLBACK_MESSAGES.get(code, "Unexpected error.")
+        self.details = details
+        super().__init__(self.message)
+
+
+def error_envelope(code: str, message: str, details: Any = None) -> dict[str, Any]:
+    """Unified ApiResponse error shape (CLAUDE.md)."""
+    body: dict[str, Any] = {"success": False, "error": {"code": code, "message": message}}
+    if details is not None:
+        body["error"]["details"] = details
+    return body
+
+
+def success_envelope(data: Any, meta: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Unified ApiResponse success shape (CLAUDE.md)."""
+    body: dict[str, Any] = {"success": True, "data": data}
+    if meta is not None:
+        body["meta"] = meta
+    return body

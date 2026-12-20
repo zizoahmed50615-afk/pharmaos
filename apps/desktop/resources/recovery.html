@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <title>PharmaOS - استعادة النظام</title>
+    <style>
+      /*
+       * This page renders before the app exists, so it cannot read the app's tokens. It carries its
+       * own token block instead - the values are the app's own where they overlap
+       * (apps/web/src/app/globals.css) - with a dark value for every colour, and reads
+       * var(--token) everywhere below it. The recovery screen is the one a person reaches when the
+       * app will not start, and a white flash on a dark machine is the wrong first answer.
+       */
+      :root {
+        color-scheme: light dark;
+        --page-bg: #f5f7fa;
+        --panel: #ffffff;
+        --text: #1a2332;
+        --text-muted: #5a6a7e;
+        --text-meta: #64748b;
+        --ink: #334155;
+        --ink-soft: #475569;
+        --border: #e2e8f0;
+        --border-input: #cbd5e1;
+        --border-strong: #ccd4de;
+        --surface-sunken: #f8fafc;
+        --surface-2: #eef2f6;
+        --surface-3: #f1f5f9;
+        --primary: #0e7c66;
+        --on-primary: #ffffff;
+        --primary-disabled: #9ab5af;
+        --ok: #0e7c66;
+        --danger: #b3261e;
+        --danger-disabled: #d69d9a;
+        --danger-soft: #fef2f2;
+        --danger-border: #fecaca;
+        --danger-ink: #7f1d1d;
+        --warn-bg: #fff7e6;
+        --warn-border: #f0d8a8;
+        --warn-ink: #7c4a03;
+        --code-bg: #0f172a;
+        --code-text: #e2e8f0;
+        --link: #1e3a5f;
+        --shadow-card: rgba(0, 0, 0, 0.08);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page-bg: #0b1220;
+          --panel: #111827;
+          --text: #e5e7eb;
+          --text-muted: #b6c2d1;
+          --text-meta: #94a3b8;
+          --ink: #cbd5e1;
+          --ink-soft: #b6c2d1;
+          --border: #334155;
+          --border-input: #475569;
+          --border-strong: #334155;
+          --surface-sunken: #0e1626;
+          --surface-2: #1a2338;
+          --surface-3: #1a2338;
+          --primary-disabled: #24544a;
+          --ok: #34d399;
+          --danger: #f87171;
+          --danger-disabled: #7f1d1d;
+          --danger-soft: #2a1214;
+          --danger-border: #7f1d1d;
+          --danger-ink: #fca5a5;
+          --warn-bg: #2a2007;
+          --warn-border: #78350f;
+          --warn-ink: #fcd34d;
+          --code-bg: #0b1220;
+          --link: #93c5fd;
+          --shadow-card: rgba(0, 0, 0, 0.5);
+        }
+      }
+
+
+      body {
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        background: var(--page-bg);
+        margin: 0;
+        padding: 20px;
+        color: var(--text);
+      }
+      .card {
+        max-width: 580px;
+        margin: 12px auto;
+        background: var(--panel);
+        border-radius: 12px;
+        padding: 24px 28px;
+        box-shadow: 0 2px 12px var(--shadow-card);
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 6px;
+        color: var(--text);
+      }
+      p.hint {
+        color: var(--text-muted);
+        font-size: 13px;
+        margin: 0 0 14px;
+        line-height: 1.6;
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 10px;
+      }
+      .tab {
+        flex: 1;
+        padding: 9px 12px;
+        border: 1px solid var(--border-input);
+        background: var(--surface-sunken);
+        color: var(--ink);
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .tab.active {
+        background: var(--primary);
+        color: var(--on-primary);
+        border-color: var(--ok);
+      }
+      .tab.danger-tab.active {
+        background: var(--danger);
+        border-color: var(--danger);
+        color: var(--on-primary);
+      }
+      .panel {
+        display: none;
+      }
+      .panel.active {
+        display: block;
+      }
+      label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        margin: 12px 0 6px;
+      }
+      input[type='text'],
+      input[type='password'],
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 9px 10px;
+        border: 1px solid var(--border-strong);
+        border-radius: 8px;
+        font-size: 13px;
+        font-family: inherit;
+        /* A native field keeps the platform's white box unless it is told otherwise, and a white
+           field on a dark card is the one part of the form that still looks like the light theme. */
+        background: var(--panel);
+        color: var(--text);
+      }
+      .mono {
+        font-family: Consolas, monospace;
+        direction: ltr;
+        text-align: left;
+      }
+      .backup-list {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        max-height: 145px;
+        overflow-y: auto;
+        background: var(--surface-sunken);
+        padding: 6px;
+      }
+      .backup-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .backup-item:hover {
+        background: var(--surface-2);
+      }
+      .backup-item input {
+        width: auto;
+        margin: 0;
+      }
+      .backup-meta {
+        color: var(--text-meta);
+        font-size: 11px;
+        margin-inline-end: auto;
+        direction: ltr;
+      }
+      .empty-backups {
+        padding: 10px;
+        font-size: 12px;
+        color: var(--text-meta);
+        text-align: center;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 8px;
+      }
+      .btn {
+        width: 100%;
+        padding: 11px;
+        background: var(--primary);
+        color: var(--on-primary);
+        border: 0;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        margin-top: 16px;
+      }
+      .btn:disabled {
+        background: var(--primary-disabled);
+        cursor: not-allowed;
+      }
+      .btn-secondary {
+        padding: 8px 12px;
+        background: var(--surface-2);
+        color: var(--text);
+        border: 1px solid var(--border-input);
+        border-radius: 8px;
+        font-size: 12px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .btn-danger {
+        background: var(--danger);
+      }
+      .btn-danger:disabled {
+        background: var(--danger-disabled);
+      }
+      .selected-path {
+        font-size: 11px;
+        color: var(--ink);
+        background: var(--surface-3);
+        padding: 6px 8px;
+        border-radius: 6px;
+        margin-top: 6px;
+        word-break: break-all;
+        direction: ltr;
+        text-align: left;
+      }
+      .warn {
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--warn-ink);
+      }
+      .danger-box {
+        background: var(--danger-soft);
+        border: 1px solid var(--danger-border);
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--danger-ink);
+      }
+      .err {
+        color: var(--danger);
+        font-size: 13px;
+        margin-top: 10px;
+        min-height: 18px;
+        line-height: 1.5;
+      }
+      .ok {
+        color: var(--ok);
+        font-size: 13px;
+        font-weight: 600;
+        margin-top: 10px;
+      }
+      .check-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+        font-size: 12px;
+      }
+      .check-row input {
+        width: auto;
+      }
+      .footer-links {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 14px;
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
+        font-size: 12px;
+        color: var(--text-meta);
+      }
+      .link-btn {
+        background: none;
+        border: 0;
+        color: var(--link);
+        cursor: pointer;
+        font-size: 12px;
+        padding: 0;
+        text-decoration: underline;
+      }
+      details {
+        margin-top: 8px;
+        font-size: 11px;
+        color: var(--ink-soft);
+      }
+      pre {
+        background: var(--code-bg);
+        color: var(--code-text);
+        padding: 8px;
+        border-radius: 6px;
+        overflow-x: auto;
+        direction: ltr;
+        text-align: left;
+        white-space: pre-wrap;
+        margin: 6px 0 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1 id="title">استعادة نظام PharmaOS</h1>
+      <p class="hint" id="subtitle">
+        قاعدة البيانات موجودة على الجهاز، لكن مفاتيح التشغيل الآمنة في مخزن ويندوز مفقودة. يمكنك
+        استعادة البيانات الآن باستخدام نسخة احتياطية ومفتاح الاستعادة، أو بدء تهيئة جديدة.
+      </p>
+
+      <div class="tabs">
+        <button type="button" class="tab active" id="tabRestore">الاستعادة من نسخة احتياطية</button>
+        <button type="button" class="tab danger-tab" id="tabReset">
+          بدء تهيئة جديدة (مسح البيانات)
+        </button>
+      </div>
+
+      <!-- RESTORE PANEL -->
+      <div class="panel active" id="panelRestore">
+        <label>1. اختر ملف النسخة الاحتياطية (<span class="mono">.pharmaos-backup</span>)</label>
+        <div class="backup-list" id="backupList">
+          <div class="empty-backups">جارٍ البحث عن النسخ المحفوظة...</div>
+        </div>
+        <div class="row">
+          <button type="button" class="btn-secondary" id="btnPickFile">
+            اختيار ملف نسخة من الجهاز أو USB...
+          </button>
+          <span style="font-size: 11px; color: var(--text-meta)" id="keyCountHint"></span>
+        </div>
+        <div class="selected-path" id="selectedPath" style="display: none"></div>
+
+        <label for="backupKey">2. أدخل مفتاح النسخ الاحتياطي (64 حرف Hex)</label>
+        <div class="row" style="margin-top: 0">
+          <input
+            id="backupKey"
+            type="password"
+            class="mono"
+            autocomplete="off"
+            placeholder="64 hex characters..."
+          />
+          <button type="button" class="btn-secondary" id="btnToggleKey">إظهار</button>
+        </div>
+        <div style="font-size: 11px; color: var(--text-meta); margin-top: 4px" id="keyStatus">
+          <bdi dir="ltr" id="keyCount">0 / 64</bdi> حرف<span id="keyValid"></span>
+        </div>
+
+        <div class="err" id="restoreErr"></div>
+        <div class="ok" id="restoreOk" style="display: none"></div>
+        <button type="button" class="btn" id="btnRestore" disabled>
+          استعادة البيانات والتشغيل
+        </button>
+      </div>
+
+      <!-- FRESH RESET PANEL -->
+      <div class="panel" id="panelReset">
+        <div class="danger-box">
+          <b>تنبيه هام:</b> استخدم هذا الخيار فقط إذا كانت البيانات الحالية تجريبية أو لم يعد لديك
+          مفتاح النسخ الاحتياطي. سيتم أرشفة قاعدة البيانات الحالية وبدء تهيئة جديدة من الصفر، مع
+          الإبقاء على ملفات النسخ الاحتياطي في مجلد <span class="mono">backups</span>.
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="resetAck" />
+          <span>أدرك أن قاعدة البيانات الحالية سيتم استبدالها بقاعدة بيانات جديدة فارغة</span>
+        </label>
+        <label for="resetConfirm">اكتب <span class="mono">RESET</span> للتأكيد</label>
+        <input id="resetConfirm" type="text" class="mono" autocomplete="off" placeholder="RESET" />
+        <div class="err" id="resetErr"></div>
+        <div class="ok" id="resetOk" style="display: none"></div>
+        <button type="button" class="btn btn-danger" id="btnReset" disabled>
+          إعادة التهيئة من الصفر
+        </button>
+      </div>
+
+      <details id="techDetails">
+        <summary style="cursor: pointer">تفاصيل تقنية للدعم الفني</summary>
+        <pre id="detailText">...</pre>
+      </details>
+
+      <div class="row">
+        <button type="button" class="btn-secondary" id="btnDiagnostics">حفظ ملف تشخيص للدعم</button>
+        <span id="diagnosticsStatus" class="hint" role="status"
+          >يُحفظ محلياً ولا يُرسل تلقائياً.</span
+        >
+      </div>
+      <div class="footer-links">
+        <button type="button" class="link-btn" id="btnOpenLogs">فتح مجلد السجلات</button>
+        <span id="logsPath" class="mono" style="font-size: 10px"></span>
+      </div>
+    </div>
+
+    <script>
+      const api = window.pharmaosRecovery;
+      const $ = (id) => document.getElementById(id);
+
+      let selectedFilePath = '';
+      let busy = false;
+
+      function normalizeKey(raw) {
+        return raw.replace(/[\s-]+/g, '').toLowerCase();
+      }
+
+      function formatSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+      }
+
+      function updateRestoreButton() {
+        const clean = normalizeKey($('backupKey').value);
+        const validHex = /^[0-9a-f]{64}$/.test(clean);
+        // The pair is isolated and laid out left to right, because in an Arabic paragraph a slash
+        // between two numbers with spaces around it is a neutral: the two numbers take the
+        // paragraph's direction and swap, so "0 / 64" printed as "64 / 0" - a counter that reads
+        // full when it is empty. The unit stays outside the isolation, in the paragraph's direction.
+        $('keyCount').textContent = clean.length + ' / 64';
+        $('keyValid').textContent = validHex ? ' ✓' : '';
+        $('keyStatus').style.color = validHex ? 'var(--ok)' : 'var(--text-meta)';
+        $('btnRestore').disabled = busy || !selectedFilePath || !validHex;
+      }
+
+      function updateResetButton() {
+        const ok = $('resetAck').checked && $('resetConfirm').value.trim() === 'RESET';
+        $('btnReset').disabled = busy || !ok;
+      }
+
+      function setSelectedPath(filePath) {
+        selectedFilePath = filePath || '';
+        const box = $('selectedPath');
+        if (selectedFilePath) {
+          box.style.display = 'block';
+          box.textContent = selectedFilePath;
+        } else {
+          box.style.display = 'none';
+          box.textContent = '';
+        }
+        updateRestoreButton();
+      }
+
+      function renderBackups(backups) {
+        const list = $('backupList');
+        list.innerHTML = '';
+        if (!backups || backups.length === 0) {
+          list.innerHTML =
+            '<div class="empty-backups">لا توجد نسخ احتياطية في مجلد البرنامج الافتراضي — اختر ملفاً من زر التصفح أدناه.</div>';
+          return;
+        }
+        backups.forEach((b, idx) => {
+          const label = document.createElement('label');
+          label.className = 'backup-item';
+          const radio = document.createElement('input');
+          radio.type = 'radio';
+          radio.name = 'backupChoice';
+          radio.value = b.path;
+          radio.checked = idx === 0;
+          radio.onchange = () => setSelectedPath(b.path);
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'mono';
+          nameSpan.textContent = b.name;
+          const metaSpan = document.createElement('span');
+          metaSpan.className = 'backup-meta';
+          const dateStr = new Date(b.modifiedAt).toLocaleString('ar-EG');
+          metaSpan.textContent = formatSize(b.sizeBytes) + ' · ' + dateStr;
+          label.appendChild(radio);
+          label.appendChild(nameSpan);
+          label.appendChild(metaSpan);
+          list.appendChild(label);
+        });
+        setSelectedPath(backups[0].path);
+      }
+
+      function switchTab(mode) {
+        if (busy) return;
+        const isRestore = mode === 'restore';
+        $('tabRestore').classList.toggle('active', isRestore);
+        $('tabReset').classList.toggle('active', !isRestore);
+        $('panelRestore').classList.toggle('active', isRestore);
+        $('panelReset').classList.toggle('active', !isRestore);
+      }
+
+      $('tabRestore').onclick = () => switchTab('restore');
+      $('tabReset').onclick = () => switchTab('reset');
+
+      $('btnToggleKey').onclick = () => {
+        const input = $('backupKey');
+        const showing = input.type === 'text';
+        input.type = showing ? 'password' : 'text';
+        $('btnToggleKey').textContent = showing ? 'إظهار' : 'إخفاء';
+      };
+
+      $('backupKey').oninput = updateRestoreButton;
+      $('resetAck').onchange = updateResetButton;
+      $('resetConfirm').oninput = updateResetButton;
+
+      $('btnPickFile').onclick = async () => {
+        if (busy) return;
+        const picked = await api.pickBackupFile();
+        if (!picked.canceled && picked.path) {
+          document.querySelectorAll('input[name="backupChoice"]').forEach((el) => {
+            el.checked = false;
+          });
+          setSelectedPath(picked.path);
+        }
+      };
+
+      $('btnDiagnostics').onclick = async () => {
+        const button = $('btnDiagnostics');
+        const status = $('diagnosticsStatus');
+        button.disabled = true;
+        status.textContent = 'جارٍ حفظ ملف التشخيص…';
+        try {
+          const result = await api.exportDiagnostics();
+          status.textContent =
+            result === 'saved' ? 'تم الحفظ محلياً. لم يُرسل الملف.' : 'تعذر حفظ ملف التشخيص.';
+        } catch {
+          status.textContent = 'تعذر حفظ ملف التشخيص.';
+        } finally {
+          button.disabled = false;
+        }
+      };
+
+      $('btnOpenLogs').onclick = () => {
+        void api.openLogs();
+      };
+
+      $('btnRestore').onclick = async () => {
+        $('restoreErr').textContent = '';
+        const cleanKey = normalizeKey($('backupKey').value);
+        if (!selectedFilePath || !/^[0-9a-f]{64}$/.test(cleanKey)) return;
+        busy = true;
+        updateRestoreButton();
+        updateResetButton();
+        $('btnRestore').textContent = 'جارٍ التحقق من المفتاح واستعادة البيانات...';
+        try {
+          const res = await api.restoreWithKey({
+            backupPath: selectedFilePath,
+            backupKey: cleanKey,
+          });
+          if (!res.ok) {
+            throw new Error(res.error || 'فشلت عملية الاستعادة.');
+          }
+          $('restoreOk').style.display = 'block';
+          $('restoreOk').textContent =
+            'تمت استعادة البيانات والمفاتيح بنجاح ✓ جارٍ تشغيل PharmaOS...';
+          setTimeout(() => void api.relaunch(), 1200);
+        } catch (e) {
+          $('restoreErr').textContent = e.message || String(e);
+          busy = false;
+          $('btnRestore').textContent = 'استعادة البيانات والتشغيل';
+          updateRestoreButton();
+          updateResetButton();
+        }
+      };
+
+      $('btnReset').onclick = async () => {
+        $('resetErr').textContent = '';
+        busy = true;
+        updateRestoreButton();
+        updateResetButton();
+        $('btnReset').textContent = 'جارٍ إعادة التهيئة...';
+        try {
+          const res = await api.resetDevice();
+          if (!res.ok) {
+            throw new Error(res.error || 'فشلت إعادة التهيئة.');
+          }
+          $('resetOk').style.display = 'block';
+          $('resetOk').textContent = 'تمت إعادة التهيئة بنجاح ✓ جارٍ فتح معالج الإعداد...';
+          setTimeout(() => void api.relaunch(), 1000);
+        } catch (e) {
+          $('resetErr').textContent = e.message || String(e);
+          busy = false;
+          $('btnReset').textContent = 'إعادة التهيئة من الصفر';
+          updateRestoreButton();
+          updateResetButton();
+        }
+      };
+
+      void api.getInfo().then((info) => {
+        if (info.reason === 'manual_restore') {
+          $('title').textContent = 'استعادة البيانات من نسخة احتياطية';
+          $('subtitle').textContent =
+            'اختر ملف النسخة الاحتياطية وأدخل مفتاح الاستعادة (64 حرفاً) لاسترجاع بيانات الصيدلية ومفاتيح التشغيل.';
+        }
+        renderBackups(info.backups);
+        const missing =
+          info.missingKeys && info.missingKeys.length
+            ? 'Missing keys: ' + info.missingKeys.join(', ')
+            : 'Reason: ' + info.reason;
+        $('detailText').textContent = missing + (info.detail ? '\n' + info.detail : '');
+        $('logsPath').textContent = info.logsDir || '';
+      });
+    </script>
+  </body>
+</html>

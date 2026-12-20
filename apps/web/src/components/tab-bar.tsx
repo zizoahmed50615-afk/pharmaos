@@ -1,0 +1,730 @@
+'use client';
+
+import { ConfirmDialog, Icon, cn } from '@pharmaos/ui';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+
+import { StripControls } from '@/components/strip-controls';
+import { t } from '@/lib/i18n';
+import { useNavOpenMode, useNavPrefs } from '@/lib/nav-prefs';
+import { NAV_ITEMS } from '@/lib/nav';
+import { iconOf, sectionOf, toneOf } from '@/lib/nav-groups';
+import { tabKeyTarget } from '@/lib/tab-keyboard';
+import { MAX_TABS, atTabLimit, type TabState, useTabs } from '@/lib/tabs-store';
+import { useFullscreen } from '@/lib/use-fullscreen';
+
+export { tabKeyTarget } from '@/lib/tab-keyboard';
+
+/**
+ * The tab strip (plan item 3). This is the only consumer of the tab store in
+ * the shell: it opens a tab for the route being viewed, draws the strip, and
+ * switches between tabs. The rules themselves (one tab per href, one sale tab,
+ * never closing a tab that holds work) live in tabs-store.ts; this file wires
+ * them to the router and nothing more.
+ *
+ * TabStrip takes its tabs as props so the markup it produces can be rendered
+ * and checked without a DOM; TabBar is the connected wrapper the shell mounts.
+ */
+
+/**
+ * The dictionary key for a route's tab label, or '' when the route has no
+ * navigation label (the tab then shows its path rather than a raw key).
+ */
+/**
+ * The dictionary key naming a route's tab.
+ *
+ * Every screen in the app has a sidebar entry, so the navigation label IS the
+ * page's name and there is nothing to look up a second way. A route added later
+ * without an entry returns '' and the strip shows its path: that is the visible
+ * signal that the navigation needs the entry, not a name invented here.
+ */
+export function tabTitleKey(href: string): string {
+  // A tab may point at a view inside a screen (/reports?tab=sales); its name is
+  // the screen's name, so the query is ignored here too.
+  const route = href.split('?')[0] ?? href;
+  return NAV_ITEMS.find((item) => item.href === route)?.labelKey ?? '';
+}
+
+// Fullscreen state lives in lib/use-fullscreen.ts: the strip (item 3) and the
+// icon rail (item 8) both hide themselves in fullscreen, and one listener for
+// both is one place to be right. The plan's criterion for the strip is that it
+// does not show in fullscreen: a fullscreen sale exists to remove chrome, and a
+// row of tabs is chrome. It reads the browser's own state rather than a flag of
+// ours, because Esc leaves fullscreen without telling the app.
+
+export function openRouteTab(pathname: string): string {
+  const store = useTabs.getState();
+  const active = store.tabs.find((tab) => tab.id === store.activeId);
+
+  // AN EMPTY LAUNCHER TAB IS FILLED, not left behind. Its id is `/#n` while it is empty and becomes
+  // the new href the moment it is filled, so the id is the whole test and it cannot drift - there is
+  // no stored `empty` flag to go stale. The check is `id.startsWith('/#')` and NOT `href === '/'`,
+  // because '/' is also the ordinary home tab: filling that one would be a no-op that silently
+  // swallows the navigation.
+  if (active && active.id.startsWith('/#')) {
+    return store.replaceActiveTab({ href: pathname, titleKey: tabTitleKey(pathname) });
+  }
+
+  // A filled launcher tab that navigates back to '/' becomes the home tab, which is a singleton. If
+  // a home tab already exists the store's own rule wins and that tab is activated rather than
+  // holding two tabs on one screen.
+  return store.openTab({ href: pathname, titleKey: tabTitleKey(pathname) });
+}
+
+/** Open the route in place of the active tab (plan item 6, "same tab" mode). */
+export function replaceRouteTab(pathname: string): string {
+  return useTabs.getState().replaceActiveTab({ href: pathname, titleKey: tabTitleKey(pathname) });
+}
+
+/** Switch to a tab and go to its screen. */
+export function selectTab(id: string, navigate: (href: string) => void): void {
+  useTabs.getState().activateTab(id);
+  navigate(id);
+}
+
+// THE STRIP'S WIDTHS, one input and the rest derived from it. The browser's three steps run in
+// order: shrink to fit, stop at a readable width, then scroll - and which step applies is decided
+// from the one measurement the strip takes.
+//
+// GAP is gap-1 between chips; CHIP_MAX is the widest a chip ever gets.
+export const GAP = 4;
+// The resting width of a tab, from his fourth screenshot: two tabs at about 265px
+// in a 1440 window, before any shrinking. 264 is the nearest whole number that
+// keeps two of them plus the + inside the strip.
+export const CHIP_MAX = 264;
+// MEASURED, NOT GUESSED. A chip spends 70px on everything that is not its label: 12px padding each
+// side, the 8px section dot and its 6px margin, the 8px gap, and the 24px close control. The longest
+// label in the navigation, "الأدوار والصلاحيات" at 12px Cairo, is 86.9px wide, so the narrowest chip
+// that shows a whole name is 157px; 160 keeps every label in the product intact and is the width the
+// design already used before CHIP_MAX was raised. The 104 this constant held for one round was a
+// guess, and it leaves 34px of text - three glyphs and an ellipsis, the same sliver the fifteen-tab
+// frame was rejected for. This is the WHOLE-NAME threshold: below it the name is truncated, down to
+// LABEL_TRUNCATE_MIN, rather than hidden.
+export const LABEL_MIN = 160;
+/**
+ * Below this the name stops being a name and the chip falls back to its glyph.
+ *
+ * Between LABEL_MIN and this, the name is shown TRUNCATED rather than hidden: a browser
+ * ellipsises a narrow tab, and hiding the label from seven tabs up turned the strip into a
+ * wall of icons - his objection on the delivered frames, 17 Dec.
+ *
+ * MEASURED ON THE REAL STRIP, NOT ON A RENDER. The app gives the strip 1264px inside a
+ * 1440 window - 1440 minus the 56px icon rail, the wrapper's 12px padding each side, and the
+ * pinned refresh/text-size controls - so the per-tab width at ten tabs is 119px, not the 134
+ * a bare 1440 container suggests. At 120 that meant ten tabs dropped every name while the
+ * label box was still 63px and most of the product's screen names are 40-59px wide (home 38,
+ * customers 37, inventory 40, shortages 42, purchases 49, returns 49, pos 51, finance 55,
+ * catalog/trust 59). Only catalog 68, prescriptions 76, receivables 78 and setup 79 would
+ * have been cut.
+ *
+ * 108 keeps names at ten tabs (119px chip, 63px label) and drops to the glyph at eleven
+ * (108px chip), where the label box falls to 51px and a name stops being a word. Ten tabs is
+ * the case he actually has open, so the threshold is set where the names run out rather than
+ * where a round number looked safe.
+ */
+export const LABEL_TRUNCATE_MIN = 108;
+// The floor a tab shrinks to: the section dot, a gap and a 24px close control.
+// Chrome's own floor is its favicon plus its close glyph; the close has to stay a
+// real target here, so 56 is the smallest a tab gets before the strip scrolls.
+// THE FLOOR IS THE DOT, THE CLOSE, AND NOTHING ELSE - so it is the CLOSE that sets it.
+// It was 56, sized when the close was 24 wide from md up. The close is 44 at every width now
+// (it measured 24x16 at 768 and 1440, and a control that small on the strip a cashier lives in
+// is the defect), so 56 no longer fits: 44 of close + 8 of chip padding + 16 of dot + 2 of gap
+// is 70, and a 56px chip clipped the dot it exists to show. 72 is that sum with 2 to spare.
+export const CHIP_FLOOR = 72;
+
+export function TabStrip({
+  tabs,
+  activeId,
+  onSelect,
+  onClose,
+  onNewTab,
+  actions,
+}: {
+  tabs: readonly TabState[];
+  activeId: string | null;
+  onSelect: (id: string) => void;
+  onClose: (id: string, force?: boolean) => void;
+  onNewTab?: () => void;
+  /** Controls pinned at the strip's visual left, after the +. Refresh and text size live here. */
+  actions?: React.ReactNode;
+}) {
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  // Where focus goes after a tab is closed. Closing the tab that has focus
+  // unmounts the focused button, and the browser drops focus to the body — a
+  // keyboard user then has to tab in from the top of the page to get back to the
+  // strip. The neighbour is remembered before the close and focused after it.
+  const focusAfterClose = useRef<string | null>(null);
+  const fullscreen = useFullscreen();
+  // Closing a tab that holds an unfinished sale asks first, in a dialog. His
+  // decision of 17 Dec, after the resting frames - «التابات كويس بس مفيش علامة ×
+  // الإغلاق التابة» - is that every chip carries a close, the active one
+  // included, so the control that could discard a half-rung-up basket is one
+  // click away on the tab being worked in. The question buys back the safety that
+  // 0008 got by removing the control: a tab with items asks, a tab with nothing in
+  // it closes on the first click because there is nothing to lose.
+  const [pendingCloseId, setPendingCloseId] = useState<string | null>(null);
+  useEffect(() => {
+    // A question armed on one tab is never inherited by another: switching tabs
+    // (or closing one) drops it. The dialog is modal, so this is the belt to its
+    // braces - it keeps the state from outliving the thing it is about.
+    setPendingCloseId(null);
+  }, [activeId]);
+
+  // HOW WIDE A CHIP MAY BE IS A FUNCTION OF THE SPACE IT HAS, not of how many chips there are.
+  // Opening a tab and narrowing the window are the same event to this layout, so both go through
+  // one measurement: the scrolling strip's own client width. A ResizeObserver on the strip rather
+  // than a window listener, because the strip also changes width when the icon rail collapses, a
+  // panel opens, or the text-size control changes every font on the page - none of which move the
+  // window.
+  const navRef = useRef<HTMLDivElement | null>(null);
+  const plusRef = useRef<HTMLButtonElement | null>(null);
+  const [navWidth, setNavWidth] = useState(0);
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const measure = () => setNavWidth(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [tabs.length]);
+
+  useEffect(() => {
+    const target = focusAfterClose.current;
+    if (!target) return;
+    const node = tabRefs.current[target];
+    if (node) {
+      focusAfterClose.current = null;
+      node.focus();
+    }
+  });
+
+  // THE ACTIVE CHIP IS ALWAYS IN VIEW. scrollIntoView is not used: it scrolls ancestors too, and
+  // this strip lives inside a shell that must not move. The arithmetic runs on the strip's own
+  // scrollLeft, and RTL is the trap - in Chrome and Firefox scrollLeft runs 0 -> NEGATIVE in a
+  // right-to-left scroller, so an LTR-written correction scrolls the wrong way in the only
+  // language this product speaks. Convention assumed and asserted here: negative.
+  useEffect(() => {
+    const nav = navRef.current;
+    const node = activeId ? tabRefs.current[activeId] : null;
+    if (!nav || !node) return;
+    // Two passes, because the first can run before the fonts and the + have settled: the strip's own
+    // width is measured once, but a label that reflows after a font swap changes the chip's rect. The
+    // second pass is on the next frame and is idempotent - a strip already in place does not move.
+    const place = () => {
+      const navRect = nav.getBoundingClientRect();
+      // The CHIP, not the button inside it: the button sits 12px in from the chip's edge, so measuring
+      // it left the chip's own border and padding underneath the sticky + (measured at 1440 with
+      // fifteen tabs: chip 20..180, + over 84..116).
+      const chipRect = (node.closest('[data-tab-chip]') ?? node).getBoundingClientRect();
+      // The + is sticky at the reading end, so it covers the last 32px of the scrollport. The visible
+      // window for a CHIP therefore stops where the + begins, or the chip scrolled into view ends up
+      // underneath the button - measured at 1440 with fifteen tabs before this: the last chip sat at
+      // -12..148 with the + painted over 84..116 of it.
+      const plusInset = plusRef.current?.offsetWidth ?? 0;
+      // Clipped at the reading start (the right edge in RTL): the chip's right is past the strip's.
+      const clippedAtStart = chipRect.right - navRect.right;
+      // Clipped at the reading end (the left edge in RTL), measured against the + rather than the edge.
+      const clippedAtEnd = navRect.left + plusInset - chipRect.left;
+      if (clippedAtStart > 0) nav.scrollLeft += clippedAtStart;
+      else if (clippedAtEnd > 0) nav.scrollLeft -= clippedAtEnd;
+    };
+    place();
+    const frame = requestAnimationFrame(place);
+    return () => cancelAnimationFrame(frame);
+  }, [activeId, navWidth, tabs.length]);
+
+  if (tabs.length === 0) return null;
+  if (fullscreen) return null;
+
+  // Moving focus is not activating a tab. Every tab here is a route, so
+  // activating on an arrow key would push a route on every keypress and remount
+  // the screen under the cashier, with an open sale on it. The arrow keys only
+  // move focus; Enter or Space on the focused tab activates it through the
+  // button's own click, which is the same path a mouse click takes.
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, id: string) => {
+    const dir =
+      (event.currentTarget.closest('[dir]')?.getAttribute('dir') as 'rtl' | 'ltr' | null) ?? 'rtl';
+    const target = tabKeyTarget(tabs, id, event.key, dir);
+    if (!target) return;
+    event.preventDefault();
+    const next = tabRefs.current[target];
+    next?.focus();
+    // A crowded strip scrolls, and focus that lands off-screen is focus the
+    // operator cannot see. Keep the newly focused control in view; no layout
+    // change, and nothing happens when the strip already fits.
+    next?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  };
+
+  const plusWidth = plusRef.current?.offsetWidth || 36;
+  const usable = Math.max(0, navWidth - plusWidth - GAP * tabs.length);
+  const perTab = tabs.length > 0 ? Math.floor(usable / tabs.length) : CHIP_MAX;
+  // Before the first measurement navWidth is 0, and 0 is not "no room" - it is "not measured yet".
+  // Treating it as no room collapsed every chip to its dot on the first paint and left it there
+  // wherever ResizeObserver does not exist (jsdom, an old webview). Unknown renders the widest chip.
+  const measured = navWidth > 0;
+  // Chrome's rule, which is what he asked for: tabs shrink as the count grows,
+  // down to a floor where only the section dot and the close control remain, and
+  // then the strip scrolls.
+  // THREE STEPS, decided from the same perTab the width comes from:
+  //   full      - the whole name, as it always was
+  //   truncated - the name with an ellipsis on the trailing side, which is what a browser
+  //               does to a narrow tab and what he asked for after the wall of icons
+  //   icon      - the glyph and the close only
+  const labelMode: 'full' | 'truncated' | 'icon' = !measured
+    ? 'full'
+    : perTab >= LABEL_MIN
+      ? 'full'
+      : perTab >= LABEL_TRUNCATE_MIN
+        ? 'truncated'
+        : 'icon';
+  const labelHidden = labelMode === 'icon';
+  const chipWidth = !measured ? CHIP_MAX : Math.min(CHIP_MAX, Math.max(CHIP_FLOOR, perTab));
+  // The dot is our favicon: a chip collapsed to its section dot is still identifiable, one
+  // collapsed to nothing is not. So the minimum IS the dot, and at the minimum the close control
+  // shows on every chip - a row of dots with no visible × would leave no way to close anything.
+  const atLimit = atTabLimit(tabs.length);
+
+  return (
+    // Route navigation, not an ARIA tablist: every item here is a URL, and the
+    // shell renders no tabpanel for any of them, so the tabs pattern would be
+    // half a pattern. A nav with aria-current="page" is what this actually is.
+    //
+    // These stay buttons, deliberately. A real anchor would let a modifier-click
+    // open the route in another browser tab, where this window's in-memory sale
+    // does not exist, and the cashier would land on an empty sale with no sign
+    // that one was left behind. A button keeps activation in this window and in
+    // this store. Every route control stays in the tab order; the arrow keys are
+    // an enhancement on top of that, not the only way through.
+    //
+    // The box model is the one the strip already had: padding and text size on
+    // the row, so the close control keeps its size and the strip its height.
+    // The strip is two parts, and which one scrolls is a decision, not a side effect: the chips
+    // scroll, the controls at the visual left do NOT. They are the two things an operator needs
+    // most when the strip is crowded - revalidate, and make the labels readable - so they cannot
+    // be the first thing that scrolls out of reach. The border and the height stay on this frame
+    // so the active chip's -mb-px still merges into it.
+    <>
+      {/* Below md there is NO STRIP ROW. There used to be a compact chip here: the open
+        document's name plus a +, in a 41px row of its own between the top bar and the
+        page. Measured on the real catalogue at 390, that row pushed the page's own title
+        and its first control 41px down the screen, and it repeated the name the page
+        states again immediately below it - the same words twice in 40px. On a phone the
+        hamburger is the way between screens and the page's H1 is the identity of the open
+        document, so the row was chrome that bought a duplicate.
+
+        The + went with it, deliberately: a control that opens a tab on a screen with no
+        strip and no way to see or reach the other tabs is worse than no control. His own
+        decision of 16 Dec is that the strip is a desktop control, and this restores it
+        rather than departing from it. */}
+      <div className="hidden shrink-0 items-end gap-1 border-b border-[var(--border)] bg-surface-2 px-3 pt-0 md:flex print:hidden">
+        <nav
+          aria-label={t('shell.tabs')}
+          ref={navRef}
+          data-tab-scroll=""
+          // flex-1 stays, and so does the hole in the middle: his words of 17 Dec are
+          // «اترك التكبير والتحديث أقصي اليسار» - leave the text-zoom and refresh controls
+          // at the far left - so the strip is still two clusters and only the vertical
+          // space above the chips changes in this patch.
+          className="flex min-w-0 flex-1 items-end gap-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {tabs.map((tab, index) => {
+            const selected = tab.id === activeId;
+            // The glyph the rail already uses to reach this route. Null for a route
+            // no nav group claims.
+            const routeIcon = iconOf(tab.href);
+            // THE ICON WEARS ITS SECTION'S TONE - the same vocabulary the rail and the fallback
+            // dot already teach, not a second palette for the strip. His words, 17 Dec: «خلي
+            // الايقونات ملونة».
+            //
+            // One exception, measured rather than assumed: the tone no section claims is #cbd5e1
+            // in the light theme, which is 1.42:1 on the strip's surface - fine for an 8px dot
+            // that sits beside a letter, invisible for a 16px glyph. Those routes keep the muted
+            // ink the strip already used. Every claimed tone clears 3:1 on both the strip and the
+            // active chip's panel, in both themes, which is what a 16px graphic needs.
+            const tone = toneOf(tab.href);
+            const iconColor = tone === '--tab-tone-none' ? 'var(--text-muted)' : `var(${tone})`;
+            // A browser draws the hairline between two INACTIVE tabs and never against
+            // the active one. Both sides are decided here, once, rather than by a CSS
+            // neighbour selector that cannot see the active flag.
+            const previous = tabs[index - 1];
+            const divider = index > 0 && !selected && previous?.id !== activeId;
+            return (
+              <>
+                {divider && (
+                  <span
+                    aria-hidden="true"
+                    data-tab-divider=""
+                    className="my-1 w-px shrink-0 self-stretch bg-[var(--border)]"
+                  />
+                )}
+                <div
+                  key={tab.id}
+                  data-tab-chip=""
+                  // gap-2, not gap-1: the close control is under 24px, and WCAG 2.2
+                  // 2.5.8's spacing exception needs a 24px circle centred on it to
+                  // clear its neighbour. 8px here keeps that true with the product's
+                  // real fonts and with fallback fonts alike, at the same 37px height.
+                  // His call: the tab is wider. It had no minimum, so it sized to its
+                  // label and read as a chip - 105px for الرئيسية. 160px fits the
+                  // section dot, the label up to 13 Arabic characters at 12px and the
+                  // close control without truncating, and three of them still fit
+                  // inside 768px. The label keeps its own 12rem ceiling for anything
+                  // longer.
+                  // The floor is inline, not a utility: min-w-[12rem] did not reach the
+                  // built CSS even after a clean rebuild, and a width that can vanish
+                  // from a scan is worse than no floor. 192px is 32px above the 160 he
+                  // complained about twice.
+                  title={tab.titleKey ? t(tab.titleKey) : tab.href}
+                  data-tab-dot-only={labelHidden ? 'true' : undefined}
+                  data-tab-label-mode={labelMode}
+                  data-tab-active={selected ? 'true' : undefined}
+                  style={{ width: chipWidth, flex: '0 0 auto', minWidth: 0 }}
+                  className={cn(
+                    // His screenshots, taken from Chrome: tabs sit ADJACENT with no gap,
+                    // not as pills with margins, and an inactive tab is separated from
+                    // its neighbour by a hairline rather than by space.
+                    // `group` is the hover subject for an inactive chip's close: his rule of
+                    // 17 Dec is that only the ACTIVE tab shows its x all the time, and the
+                    // rest reveal it when the pointer moves over them.
+                    // A BROWSER TAB, in his words of 17 Dec: «عايز تابات زي المتصفح».
+                    // Contiguous - no gap, no margin, no border of its own - so the chips are
+                    // segments of one band rather than pills with air around them. The
+                    // separation is the divider above, never a border on the chip.
+                    'group flex min-h-11 items-center overflow-hidden whitespace-nowrap text-xs md:h-[var(--strip-control-h)] md:min-h-0 md:py-0',
+                    labelHidden ? 'justify-center gap-0.5 px-1' : 'gap-2 px-1.5',
+                    // THE ACTIVE TAB IS CUT OUT OF THE PAGE: the content's own surface, its top
+                    // corners rounded, and no bottom edge at all - it covers the strip's bottom
+                    // rule with -mb-px instead of painting a border over it, which is what makes
+                    // it read as part of the page below rather than a button sitting on top.
+                    selected
+                      ? '-mb-px rounded-t-[8px] bg-[var(--panel)] text-[var(--text)]'
+                      : // An inactive tab recedes: the strip's own surface, no outline, no
+                        // radius, no shadow. Only its label is quieter.
+                        'text-[var(--text-muted)] hover:bg-[var(--panel)]/60',
+                  )}
+                >
+                  <button
+                    type="button"
+                    data-tab={tab.href}
+                    data-section={sectionOf(tab.href) ?? 'none'}
+                    data-dirty={tab.dirty ? 'true' : undefined}
+                    aria-current={selected ? 'page' : undefined}
+                    ref={(node) => {
+                      tabRefs.current[tab.id] = node;
+                    }}
+                    onClick={() => onSelect(tab.id)}
+                    onKeyDown={(event) => onTabKeyDown(event, tab.id)}
+                    // flex-1 min-w-0: the button takes whatever the chip has left after the
+                    // close, so the label's own flex-1 has space to distribute and the close sits
+                    // on the chip's TRAILING EDGE. Without it the button sized to its content and
+                    // the x stayed glued to the name with the chip's trailing half dead - his
+                    // words of 17 Dec, asking for the x to start from the other end.
+                    // The old 13rem ceiling went with it: the chip's width is set inline, the label
+                    // truncates, so a cap on the button only left dead space - measured at 8px of it
+                    // on every chip wide enough to hit the cap, which is the same complaint in
+                    // miniature.
+                    //
+                    // THE LABEL'S ARITHMETIC, measured at ten tabs on the app's 1264px strip: a
+                    // 119px chip spends 16 on its own padding, 16 on the icon, 6 on the icon's gap,
+                    // 8 on the gap to the close and 24 on the close, which left the label 49px -
+                    // and the names it cut were cut by 1 to 8px: نقطة البيع needs 50, المرتجعات 52,
+                    // المشتريات 53. The chip's padding is now 6 a side, so the label gets 53 and
+                    // those three fit. The close stays 24 and its 8px separation stays 8: those are
+                    // the touch contract, and reclaiming them would trade a cut name for a control
+                    // a thumb cannot hit.
+                    //
+                    // gap-1.5, and the number behind it: with no gap inside this button the painted
+                    // distance between the icon and the first glyph was 0.5px - the boxes touched
+                    // and the two inks nearly overlapped, which is what he saw as «ايقونة لازقة في
+                    // اسم التابة». The 8px gap-2 on the chip is between the button and the close,
+                    // not between the icon and the name. 6px of box gap paints as 6.5px of ink at
+                    // 16px and 12px, measured off the rendered pixels, and it costs the label 6px
+                    // at the truncated step where the label box is 70px.
+                    // THE FLOOR IS NOT DROPPED AT md ANY MORE. This button measured 220x19 at 768 and at
+                    // 1440 - the widest control in the shell and the one a person presses to change
+                    // screen - because md:min-h-0 cancelled min-h-11 the moment the strip appeared.
+                    // The chip around it is --strip-control-h tall (the design system's control height),
+                    // so the button fills it instead of shrinking to its own text.
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 truncate rounded-[var(--radius-sm)] focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
+                  >
+                    {/* At the floor the tab carries the ROUTE'S OWN ICON - the same glyph
+                  the rail uses to reach that screen - so the strip is readable in
+                  the vocabulary the product already taught the cashier, and two
+                  screens in one section stop looking identical. The section dot is
+                  the fallback for a route with no icon, with the label's first
+                  letter beside it. */}
+                    {routeIcon ? (
+                      // The screen's own glyph, 16px, on the leading side of the label - the
+                      // browser's favicon slot. It used to appear only at the floor; a browser
+                      // shows it at every width, and it is what lets two screens in one section
+                      // be told apart by eye.
+                      // The slot is declared, not inferred: this glyph is the tab's leading
+                      // affordance, and the label is a SIBLING rendered by the button below rather
+                      // than a child here - so the declaration is the attribute the IconSlot
+                      // primitive sets, with the reason it is not the primitive itself.
+                      <span
+                        data-tab-icon={routeIcon}
+                        data-icon-slot="start"
+                        style={{ color: iconColor }}
+                        className="inline-flex shrink-0"
+                      >
+                        <Icon name={routeIcon} size={16} />
+                      </span>
+                    ) : (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          data-tab-tone={sectionOf(tab.href) ?? 'none'}
+                          className="inline-block h-2 w-2 shrink-0 rounded-full align-middle"
+                          style={{ backgroundColor: `var(${toneOf(tab.href)})` }}
+                        />
+                        {labelHidden && (
+                          <span data-tab-initial="" aria-hidden className="text-2xs font-semibold">
+                            {(tab.titleKey ? t(tab.titleKey) : tab.href).slice(0, 1)}
+                          </span>
+                        )}
+                      </>
+                    )}
+                    {/* The label is a span so the dot state can collapse it without unmounting the
+                  chip: the dot stays, the words go, and the title attribute still carries the
+                  full name on hover. */}
+                    <span
+                      data-tab-label=""
+                      // Start-aligned, not centred: the name begins at the glyph and stays there
+                      // while the close travels to the far edge, and a truncated name puts its
+                      // ellipsis on the trailing side, next to the close.
+                      className={
+                        labelHidden
+                          ? 'sr-only'
+                          : 'min-w-0 flex-1 overflow-hidden whitespace-nowrap text-clip text-start'
+                      }
+                    >
+                      {tab.titleKey ? t(tab.titleKey) : tab.href}
+                    </span>
+                  </button>
+                  {(() => {
+                    // EVERY chip carries a close, the active one included, at every width
+                    // and on every pointer: no opacity classes, no hover gate, no
+                    // `pointer-coarse` fallback to cover a hover gate. That reverses two
+                    // earlier rules - 0008's "the strip never closes the tab you are
+                    // working in", and the hover gating that replaced the always-visible
+                    // control - on his word after he saw the resting frames. The safety
+                    // those rules bought is bought back by the dialog below instead of by
+                    // hiding the control.
+                    const pending = pendingCloseId === tab.id;
+                    return (
+                      <button
+                        type="button"
+                        aria-label={t('shell.close_tab')}
+                        // Kept for the harness probe that reads it: a tab awaiting its
+                        // confirmation says so here, whether the question is drawn on the
+                        // chip or in a dialog.
+                        data-confirming={pending ? 'true' : undefined}
+                        onClick={() => {
+                          // The next tab, or the previous one when this is the last.
+                          const index = tabs.findIndex((candidate) => candidate.id === tab.id);
+                          const neighbour = tabs[index + 1] ?? tabs[index - 1] ?? null;
+                          focusAfterClose.current = neighbour ? neighbour.id : null;
+                          // A tab holding an unfinished sale asks first; an empty one closes
+                          // on the first click, because there is nothing to lose.
+                          if (tab.dirty) {
+                            setPendingCloseId(tab.id);
+                            return;
+                          }
+                          onClose(tab.id, false);
+                        }}
+                        data-tab-close=""
+                        className={cn(
+                          // 44px at the floor and 24 from md, which is the target it had
+                          // before and never under the 24px minimum. A visible control on
+                          // every chip does not change its size: the floor chip is 56px,
+                          // the glyph is 16 and the target is 44, so both fit at the floor.
+                          // 44px at the floor and 24 from md, which is the target it had
+                          // before and never under the 24px minimum. A visible control on
+                          // every chip does not change its size: the floor chip is 56px, the
+                          // glyph is 16 and the target is 44, so both fit at the floor.
+                          //
+                          // THE GAP TO KNOW ABOUT: at md and up the control is 24px
+                          // (`md:min-w-6`), and a 768px touch tablet draws the strip, so on
+                          // that device the close is under the 44px touch minimum. It is not
+                          // new and it is not this rule's doing - the 44px floor below md
+                          // exists where the strip is hidden - but if the pilot runs on a
+                          // touch panel at 768 this is the control that will feel wrong, and
+                          // it is the first place to look.
+                          // 44 AT EVERY WIDTH. It used to keep the floor below md only, so from md up it
+                          // measured 24x16 - the comment that used to sit above this line even predicted
+                          // it ("if the pilot runs on a touch panel at 768 this is the control that will
+                          // feel wrong"), and a scorer confirmed it at both 768 and 1440. The strip's row
+                          // is now --strip-control-h tall, so the 44 fits without growing the chip.
+                          'min-h-11 min-w-11 px-1 text-[var(--text-faint)] hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none',
+                          // THE ACTIVE TAB'S x IS ALWAYS VISIBLE, THE REST ON HOVER. His
+                          // correction of 17 Dec, after the resting frames: «خليه ظاهر دايمة
+                          // للتابة النشطة أما الباقي بلما يتحرك بالتابة بتاعته» - always for the
+                          // active tab, the others when the pointer moves over them. That is
+                          // Chrome's behaviour, and it is what replaces 0008's rule that no chip
+                          // carried one. The pointer-coarse fallback stays for the inactive
+                          // ones: `group-hover` compiles inside `@media (hover: hover)`, so
+                          // without it a counter touchscreen would have no close on any tab it
+                          // is not working in.
+                          selected
+                            ? ''
+                            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
+                          pending && 'font-semibold text-danger',
+                        )}
+                      >
+                        <Icon name="close" size={16} />
+                      </button>
+                    );
+                  })()}
+                </div>
+              </>
+            );
+          })}
+          {/* THE + SITS BESIDE THE LAST CHIP AND STAYS ON SCREEN, and it takes both properties to say
+          that. It is the scroller's own last child, so with one tab it is next to the chip instead of
+          a thousand pixels away at the far edge; and it is sticky to the reading end of the
+          scrollport, so at fifteen tabs it is still visible instead of pushed off with the chips.
+          A sibling pinned outside the scroller satisfied the second and broke the first, which is the
+          frame he looked at. Sticky is the only shape that is both.
+          It carries the strip's own background because the chips scroll underneath it: a transparent
+          sticky button would show a tab's text through its own face. */}
+          {/* A new tab, in the strip's own component and its own tab order. It activates a new empty
+          tab and shows the launcher there. The screen the operator was on stays open as an
+          INACTIVE tab - nothing is closed - which is what keeps their place while the new tab
+          takes the next screen. It does navigate; the reason that is safe is that the screen is
+          still in the strip, not that they never left it. */}
+          {/* The gallery's measurements, kept because the chain is the useful part: a '+' character sat
+          -5.4px off centre; line-height alone made it -10.4px, because the taller line box made the
+          button the tallest child of an items-end strip, so the STRIP grew and the glyph did not
+          move; a 29px box brought it to -1.4px; and the last 0.4px was the button's own mb-px. An
+          SVG's box is its ink, so centring the box centres the glyph at every size and every
+          text-zoom step. The + and the chip's close come from the same icon set at the same size so
+          the strip has one visual weight for its controls. */}
+          {onNewTab && (
+            <button
+              type="button"
+              ref={plusRef}
+              data-tab-new=""
+              data-tab-new-disabled={atLimit ? 'true' : undefined}
+              // Disabled, not hidden: a vanished control makes people look for it, and a disabled one
+              // says the limit was reached. It carries the reason, because a disabled control with no
+              // reason is its own kind of lie.
+              disabled={atLimit}
+              aria-label={atLimit ? `${t('shell.new_tab')} (${MAX_TABS})` : t('shell.new_tab')}
+              title={atLimit ? `${t('shell.tab_limit_reached')} (${MAX_TABS})` : t('shell.new_tab')}
+              onClick={onNewTab}
+              // The target is the design system's own control height at every width -
+              // the md overrides dropped it to 32x29, under the minimum on the control
+              // a cashier presses most. The token, not a literal, so the touch minimum
+              // exists in one place. Sticky is untouched.
+              // A browser's new-tab control: a flat square immediately after the last tab, no
+              // border and no fill until the pointer is on it. It was a 44px boxed control,
+              // which is a button; this is a tab-strip affordance.
+              // BOTH SIDES READ THE TOKEN. It was 32 wide against the token's height, so the one
+              // control that opens a tab measured 32x32 while the two beside it measured less -
+              // three shapes for three controls that do the same job at the same size.
+              className="sticky end-0 z-10 ms-0.5 flex h-[var(--strip-control-h)] w-[var(--strip-control-h)] shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:bg-[var(--panel)]/70 hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+            >
+              <Icon name="plus" size={16} />
+            </button>
+          )}
+        </nav>
+        {/* Pinned OUTSIDE the scroller: refresh and text size at the visual left, where his 12:52am
+          correction puts them. They never needed to sit beside the chips, and unlike the + they do
+          not have to survive a crowded strip. */}
+        <div
+          className="flex h-[var(--strip-control-h)] shrink-0 items-center gap-1"
+          data-tab-actions=""
+        >
+          {actions}
+        </div>
+      </div>
+      {/* The question a tab with work in it gets before it closes. The app's own
+        ConfirmDialog, not a second one: one dialog component, one dismiss rule.
+        The message says what closing actually does - the basket is kept under the
+        tab's key and comes back when the screen is opened again - because a
+        warning that claimed the sale would be destroyed would be false, and a
+        false warning teaches people to dismiss warnings. */}
+      <ConfirmDialog
+        open={pendingCloseId !== null}
+        onClose={() => setPendingCloseId(null)}
+        onConfirm={() => {
+          const id = pendingCloseId;
+          setPendingCloseId(null);
+          if (id) onClose(id, true);
+        }}
+        title={t('shell.close_tab_title')}
+        message={t('shell.close_tab_holds_sale')}
+        confirmLabel={t('shell.close_tab')}
+        cancelLabel={t('common.cancel')}
+      />
+    </>
+  );
+}
+
+export function TabBar() {
+  const tabs = useTabs((s) => s.tabs);
+  const activeId = useTabs((s) => s.activeId);
+  const closeTab = useTabs((s) => s.closeTab);
+  const openTab = useTabs((s) => s.openTab);
+  const pathname = usePathname();
+  const router = useRouter();
+  const navMode = useNavOpenMode();
+  const hydrateNavPrefs = useNavPrefs((state) => state.hydrate);
+
+  // The device's stored choice is read after mount, never during render: the
+  // server has no localStorage, and reading it there would mismatch hydration.
+  useEffect(() => {
+    hydrateNavPrefs();
+  }, [hydrateNavPrefs]);
+
+  useEffect(() => {
+    if (!pathname) return;
+    // Plan item 6: the device chooses whether a navigation click opens a new
+    // tab or takes over the current one. The mode is a dependency, so flipping
+    // the setting applies to the next click without a reload.
+    if (navMode === 'same-tab') replaceRouteTab(pathname);
+    else openRouteTab(pathname);
+  }, [pathname, navMode]);
+
+  return (
+    <TabStrip
+      actions={<StripControls />}
+      tabs={tabs}
+      activeId={activeId}
+      onSelect={(id) => selectTab(id, (href) => router.push(href))}
+      onClose={(id, force) => {
+        // Closing the ACTIVE tab now exists, so the route has to move with it:
+        // otherwise the screen keeps showing a tab that is no longer in the strip,
+        // and the route effect would open it again on the next navigation. The
+        // neighbour the store will activate is the one to land on; with none left,
+        // home.
+        const before = useTabs.getState();
+        const index = before.tabs.findIndex((tab) => tab.id === id);
+        const wasActive = before.activeId === id;
+        const remaining = before.tabs.filter((tab) => tab.id !== id);
+        const neighbour = remaining[Math.max(0, index - 1)] ?? remaining[0] ?? null;
+        closeTab(id, { force });
+        if (wasActive) router.push(neighbour ? neighbour.href : '/');
+      }}
+      onNewTab={() => {
+        // An EMPTY launcher tab, and it is named الرئيسية - his call at 12:41am, which reversed
+        // the تبويب جديد label this was built with. allowMultiple is still what makes it a second
+        // tab: the id is /#<n>, so the one-tab-per-screen rule does not swallow it. It activates
+        // the new tab and pushes the launcher route - the operator leaves the screen they were on,
+        // which is safe because that screen stays open as an inactive tab. Navigating from here
+        // fills THIS tab, because its id starts with /#.
+        //
+        // The trade-off, written down because it will read as a bug to whoever meets it next: two
+        // tabs with the same name and the same content cannot be told apart by eye, which is why
+        // browsers label this New Tab. He chose الرئيسية knowing that; it is his word, not an
+        // oversight here.
+        openTab({ href: '/', titleKey: 'nav.home', allowMultiple: true });
+        router.push('/');
+      }}
+    />
+  );
+}

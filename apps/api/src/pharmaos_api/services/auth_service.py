@@ -1,0 +1,327 @@
+"""Authentication service: login (with lockout), token refresh, session invalidation.
+
+Lockout policy (CLAUDE.md): MAX_LOGIN_ATTEMPTS=5, then the account is locked
+for 15 minutes. Counters reset on successful login.
+"""
+
+import threading
+import time
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select, text, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from pharmaos_api.audit import AuditAction
+from pharmaos_api.config import get_settings
+from pharmaos_api.errors import ApiError, ErrorCode
+from pharmaos_api.models import User
+from pharmaos_api.security.jwt import create_token, decode_token
+from pharmaos_api.security.passwords import hash_password, validate_password_policy, verify_password
+from pharmaos_api.services import audit_service
+
+
+async def _get_active_user_by_username(session: AsyncSession, username: str) -> User | None:
+    stmt = select(User).where(
+        User.username == username,
+        User.is_deleted.is_(False),
+        User.is_active.is_(True),
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def get_active_user_by_id(session: AsyncSession, user_id: uuid.UUID) -> User | None:
+    stmt = select(User).where(
+        User.id == user_id,
+        User.is_deleted.is_(False),
+        User.is_active.is_(True),
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def _audit_login_failure(
+    user: User | None,
+    attempted_username: str,
+    *,
+    result: str,
+    metadata: dict[str, object] | None = None,
+) -> None:
+    """Record a refused login in its own transaction.
+
+    The request that failed is about to roll back, so this cannot ride in its
+    transaction: a failed login is exactly the event that must survive the
+    request that produced it. The row names the username that was tried (never
+    the password) and the client address, and carries no session because there
+    is none yet.
+    """
+    await audit_service.record_independent(
+        AuditAction.AUTH_LOGIN_FAILED,
+        actor=user,
+        actor_username=attempted_username[:50],
+        metadata={"result": result, **(metadata or {})},
+    )
+
+
+async def authenticate(session: AsyncSession, username: str, password: str) -> User:
+    """Verify credentials, enforcing the lockout policy. Raises ApiError on failure.
+
+    Every refusal is written to the audit trail before it is raised (ASVS 7.1.3 /
+    7.2.1): who was tried, from where, and whether it was a bad password, an
+    unknown account or a locked one.
+    """
+    s = get_settings()
+    now = datetime.now(UTC)
+    attempted = (username or "")[:50]
+    user = await _get_active_user_by_username(session, username)
+
+    if user is None:
+        # Same error as a wrong password — never reveal whether the account exists.
+        # The audit row records the difference, which is the point of an audit
+        # trail: the caller learns nothing, the owner can see the enumeration.
+        await _audit_login_failure(None, attempted, result="unknown_user")
+        raise ApiError(ErrorCode.UNAUTHORIZED, 401)
+
+    if user.locked_until is not None and user.locked_until > now:
+        await _audit_login_failure(
+            user,
+            attempted,
+            result="account_locked",
+            metadata={"locked_until": user.locked_until.isoformat()},
+        )
+        raise ApiError(ErrorCode.ACCOUNT_LOCKED, 423)
+
+    if not verify_password(user.password_hash, password):
+        # THE COUNTER IS NOT WRITTEN IN THIS TRANSACTION. Every path below raises,
+        # and a raise rolls this request's transaction back - so a counter set here
+        # would be discarded with the refusal it was counting. That is not a missing
+        # test: it is no lockout at all, and unlimited password attempts against any
+        # account. The counter is committed on its own connection first, the same
+        # shape as record_independent and the DDI refusal audit. See db.py,
+        # "WRITES THAT MUST SURVIVE A FAILURE".
+        attempts = (user.failed_login_attempts or 0) + 1
+        if attempts >= s.max_login_attempts:
+            locked_until = now + timedelta(minutes=s.lockout_minutes)
+            await _persist_login_failure(user.id, attempts=0, locked_until=locked_until)
+            await _audit_login_failure(
+                user, attempted, result="bad_password", metadata={"failed_attempts": attempts}
+            )
+            await audit_service.record_independent(
+                AuditAction.AUTH_LOGIN_LOCKED,
+                actor=user,
+                metadata={
+                    "failed_attempts": attempts,
+                    "lockout_minutes": s.lockout_minutes,
+                    "locked_until": locked_until.isoformat(),
+                },
+            )
+            raise ApiError(ErrorCode.ACCOUNT_LOCKED, 423)
+        await _persist_login_failure(user.id, attempts=attempts, locked_until=None)
+        await _audit_login_failure(
+            user, attempted, result="bad_password", metadata={"failed_attempts": attempts}
+        )
+        raise ApiError(ErrorCode.UNAUTHORIZED, 401)
+
+    # Success — reset counters.
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    await session.flush()
+    return user
+
+
+async def _persist_login_failure(
+    user_id: uuid.UUID, *, attempts: int, locked_until: datetime | None
+) -> None:
+    """Count one failed attempt, in a transaction that survives the refusal.
+
+    The caller raises immediately after this, which rolls the request's own
+    transaction back; anything written there is gone. This opens its own session
+    and commits before returning, so the increment and the lockout are durable
+    whether or not the login goes on to fail (it always does).
+
+    The lock timeout is the same backstop as everywhere else: a till must report a
+    failure rather than hang on a counter.
+    """
+    from pharmaos_api.db import get_session_factory
+
+    async with get_session_factory()() as own:
+        await own.execute(text("SET LOCAL lock_timeout = '3s'"))
+        await own.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(failed_login_attempts=attempts, locked_until=locked_until)
+        )
+        await own.commit()
+
+async def remember_refresh_jti(session: AsyncSession, refresh_token: str, user: User) -> None:
+    """Record the jti of a refresh token we just issued, so it can be spent once.
+
+    Without this the refresh token is a bearer credential valid for its whole
+    lifetime: rotation issues a new pair and leaves the old one working, so a
+    stolen copy is indistinguishable from the owner's. With it, the second use is
+    a refusal (see refresh_tokens).
+    """
+    payload = decode_token(refresh_token, expected_type="refresh")
+    await session.execute(
+        text(
+            "INSERT INTO refresh_token_jtis (jti, user_id, expires_at) "
+            "VALUES (CAST(:j AS uuid), :u, to_timestamp(:e)) "
+            "ON CONFLICT (jti) DO NOTHING"
+        ).bindparams(j=payload["jti"], u=user.id, e=int(payload["exp"]))
+    )
+
+
+def issue_token_pair(user: User) -> tuple[str, str]:
+    role_code = user.role.code if user.role is not None else None
+    access = create_token(
+        user_id=user.id,
+        token_version=user.token_version,
+        token_type="access",  # noqa: S106 — token TYPE discriminator, not a credential
+        role_code=role_code,
+    )
+    refresh = create_token(
+        user_id=user.id,
+        token_version=user.token_version,
+        token_type="refresh",  # noqa: S106 — token TYPE discriminator, not a credential
+        role_code=role_code,
+    )
+    return access, refresh
+
+
+async def refresh_tokens(session: AsyncSession, refresh_token: str) -> tuple[User, str, str]:
+    """Validate a refresh token (incl. token_version) and rotate the pair.
+
+    A refresh token minted for another audience — the mobile app's, which is
+    bound to a device session and to the mobile surface's field rules — must
+    never mint a web session here. The web pair carries no `aud` claim, so any
+    audience at all is a token that does not belong to this endpoint.
+    """
+    payload = decode_token(refresh_token, expected_type="refresh")
+    if payload.get("aud") is not None:
+        raise ApiError(ErrorCode.UNAUTHORIZED, 401)
+    user = await get_active_user_by_id(session, uuid.UUID(payload["sub"]))
+    if user is None or payload.get("token_version") != user.token_version:
+        raise ApiError(ErrorCode.UNAUTHORIZED, 401)
+    # Spend the jti. Zero rows means the token is unknown (issued before the jti
+    # table existed) or already used; either way it is refused, and a second use
+    # also revokes the family so a stolen copy cannot outlive its detection.
+    spent = (
+        await session.execute(
+            text(
+                "UPDATE refresh_token_jtis SET used_at = now() "
+                "WHERE jti = CAST(:j AS uuid) AND used_at IS NULL "
+                "RETURNING jti"
+            ).bindparams(j=payload["jti"])
+        )
+    ).first()
+    if spent is None:
+        await invalidate_sessions(session, user)
+        raise ApiError(ErrorCode.UNAUTHORIZED, 401)
+    access, refresh = issue_token_pair(user)
+    await remember_refresh_jti(session, refresh, user)
+    await session.flush()
+    return user, access, refresh
+
+
+async def invalidate_sessions(session: AsyncSession, user: User) -> None:
+    """Bump token_version — all outstanding tokens become invalid.
+
+    Used on password change (CLAUDE.md: session invalidation) and explicit
+    'log out everywhere'.
+    """
+    user.token_version = user.token_version + 1
+    await session.flush()
+
+
+# --- self-service password change -------------------------------------------
+#
+# Per-user throttle, not per-IP: a pharmacy shares one till, so an IP limit is
+# the same limit for every cashier and cannot tell them apart. The counter is
+# process-local (it resets on restart) and only guards the current-password
+# guess; the durable record of a change is the audit row.
+_PASSWORD_CHANGE_MAX = 5
+_PASSWORD_CHANGE_WINDOW_SECONDS = 900
+_password_change_attempts: dict[str, list[float]] = {}
+_password_change_lock = threading.Lock()
+
+
+def _password_change_guard(user_id: str) -> None:
+    now = time.monotonic()
+    with _password_change_lock:
+        hits = [
+            t
+            for t in _password_change_attempts.get(user_id, [])
+            if now - t < _PASSWORD_CHANGE_WINDOW_SECONDS
+        ]
+        if len(hits) >= _PASSWORD_CHANGE_MAX:
+            _password_change_attempts[user_id] = hits
+            raise ApiError(ErrorCode.RATE_LIMITED, 429)
+        hits.append(now)
+        _password_change_attempts[user_id] = hits
+
+
+def reset_password_change_limits() -> None:
+    """Clear the throttle (tests and process start)."""
+    with _password_change_lock:
+        _password_change_attempts.clear()
+
+
+async def change_password(
+    session: AsyncSession,
+    user: User,
+    *,
+    current_password: str,
+    new_password: str,
+) -> tuple[str, str]:
+    """Change the caller's own password and cut every other session loose.
+
+    Order matters. The current password is verified first (a caller holding only
+    a stolen access token cannot rotate the credential). The policy is checked
+    before the hash is written, so a rejected password leaves the account
+    untouched. Then token_version is bumped, which invalidates every access and
+    refresh token already issued for this user, and every outstanding refresh jti
+    is marked spent so a copy of one cannot be replayed. A fresh pair is issued
+    for the caller so the person who just changed their password stays signed in
+    on the device they are using; every other device must sign in again.
+    """
+    _password_change_guard(str(user.id))
+    if not verify_password(user.password_hash, current_password):
+        raise ApiError(ErrorCode.UNAUTHORIZED, 401, message="Current password is incorrect.")
+    if user.locked_until is not None:
+        raise ApiError(ErrorCode.ACCOUNT_LOCKED, 423)
+    violations = validate_password_policy(new_password)
+    if violations:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="Password does not meet the policy.",
+            details={"violations": violations},
+        )
+    if verify_password(user.password_hash, new_password):
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="The new password must be different from the current one.",
+        )
+
+    user.password_hash = hash_password(new_password)
+    user.token_version = user.token_version + 1
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    await session.execute(
+        text(
+            "UPDATE refresh_token_jtis SET used_at = now() "
+            "WHERE user_id = :u AND used_at IS NULL"
+        ).bindparams(u=user.id)
+    )
+    await audit_service.record(
+        session,
+        AuditAction.USER_PASSWORD_CHANGED,
+        actor=user,
+        entity_type="user",
+        entity_id=user.id,
+        metadata={"self_service": True},
+    )
+    access, refresh = issue_token_pair(user)
+    await remember_refresh_jti(session, refresh, user)
+    await session.flush()
+    return access, refresh

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PharmaOS</title>
+  <style>
+    /*
+     * This page renders before the app exists, so it cannot read the app's tokens. It carries its
+     * own token block instead - the values are the app's own (apps/web/src/app/globals.css) - with
+     * a dark value for every colour, and reads var(--token) everywhere below it. A white flash
+     * before a dark app reads as a fault, and this is the first thing a pharmacist sees.
+     */
+    :root {
+      color-scheme: light dark;
+      --page-bg: #f8fafc;
+      --panel: #ffffff;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --text-faint: #94a3b8;
+      --border: #e2e8f0;
+      --track: #e5eaf2;
+      --decor-a: #dbeafe;
+      --decor-b: #d9f9ea;
+      --brand-1: #2563eb;
+      --brand-2: #38a3ff;
+      --brand-3: #74e7b0;
+      --shadow-page: rgba(15, 23, 42, 0.16);
+      --shadow-logo: rgba(37, 99, 235, 0.12);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page-bg: #0b1220;
+        --panel: #111827;
+        --text: #e5e7eb;
+        --text-muted: #b6c2d1;
+        --text-faint: #94a3b8;
+        --border: #334155;
+        --track: #1a2338;
+        --decor-a: #172554;
+        --decor-b: #0c2417;
+        --brand-1: #3b82f6;
+        --brand-2: #60a5fa;
+        --brand-3: #34d399;
+        --shadow-page: rgba(0, 0, 0, 0.55);
+        --shadow-logo: rgba(37, 99, 235, 0.28);
+      }
+    }
+
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-app-region: drag;
+    }
+
+    body {
+      position: relative;
+      background: var(--page-bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Cairo", Tahoma, sans-serif;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 22px 45px var(--shadow-page);
+    }
+
+    body::before,
+    body::after {
+      content: "";
+      position: absolute;
+      width: 150px;
+      height: 150px;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    body::before {
+      top: -108px;
+      inset-inline-end: -48px;
+      background: var(--decor-a);
+    }
+
+    body::after {
+      bottom: -124px;
+      inset-inline-start: -48px;
+      background: var(--decor-b);
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 28px 32px 24px;
+      width: 100%;
+    }
+
+    .logo-box {
+      width: 84px;
+      height: 84px;
+      padding: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+      box-shadow: 0 12px 24px var(--shadow-logo);
+      animation: logo-in 520ms ease-out both;
+    }
+
+    .logo-icon {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .brand-title {
+      color: var(--text);
+      font-size: 27px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 4px;
+      line-height: 1.1;
+    }
+
+    .brand-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 26px;
+      font-weight: 500;
+      line-height: 1.5;
+    }
+
+    .progress-track {
+      width: min(270px, 100%);
+      height: 6px;
+      background: var(--track);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+      margin-bottom: 14px;
+    }
+
+    .progress-bar {
+      position: absolute;
+      top: 0;
+      inset-inline-start: 0;
+      height: 100%;
+      width: 40%;
+      background: linear-gradient(90deg, var(--brand-1), var(--brand-2), var(--brand-3));
+      border-radius: 999px;
+      animation: indeterminate 1.7s infinite cubic-bezier(0.65, 0.815, 0.735, 0.395);
+    }
+
+    @keyframes indeterminate {
+      0% {
+        inset-inline-start: -38%;
+        width: 28%;
+      }
+      50% {
+        width: 58%;
+      }
+      100% {
+        inset-inline-start: 100%;
+        width: 28%;
+      }
+    }
+
+    .status-text {
+      font-size: 12px;
+      color: var(--text-muted);
+      min-height: 18px;
+      font-weight: 500;
+      transition: color 0.2s ease;
+    }
+
+    .version-tag {
+      position: absolute;
+      bottom: 13px;
+      inset-inline-end: 18px;
+      font-size: 10px;
+      color: var(--text-faint);
+      font-family: monospace;
+      direction: ltr;
+    }
+
+    .brand-kicker {
+      color: var(--brand-1);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.8px;
+      line-height: 1;
+      margin-bottom: 7px;
+      direction: ltr;
+    }
+
+    @keyframes logo-in {
+      from { opacity: 0; transform: translateY(8px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .logo-box,
+      .progress-bar { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="logo-box">
+      <img class="logo-icon" src="brand/pharmaos-app-icon.png" alt="" />
+    </div>
+    <div class="brand-kicker">PHARMA OPERATING SYSTEM</div>
+    <div class="brand-title">PharmaOS</div>
+    <div class="brand-subtitle">نظام التشغيل للصيدليات</div>
+    <div class="progress-track">
+      <div class="progress-bar"></div>
+    </div>
+    <div class="status-text" id="status-text">جارٍ تجهيز بيئة الصيدلية...</div>
+  </div>
+  <div class="version-tag">v1.1.0</div>
+
+  <script>
+    if (window.splashApi && window.splashApi.onStatus) {
+      window.splashApi.onStatus(function(data) {
+        var el = document.getElementById('status-text');
+        if (el && data && data.message) {
+          el.textContent = data.message;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

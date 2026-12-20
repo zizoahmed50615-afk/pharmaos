@@ -1,0 +1,335 @@
+import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
+
+export const auditStates = {
+  A1pop: {
+    page: 'audit',
+    query: '',
+    // Two declared repetitions, each a fact about this screen rather than a second
+    // rendering of one fact:
+    //   - a person who did five of the twelve things is named on five rows. Each row states
+    //     its own actor; the same name on five rows is the ledger working.
+    //   - the newest-entry tile and the first row's position read the same number because
+    //     the newest entry IS the first row. Both are labelled («آخر قيد» / «رقم القيد»).
+    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    assert: `(() => {
+      const vis = (sel) => Array.from(document.querySelectorAll(sel)).filter((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
+      const rows = vis('[data-audit-row]');
+      const actions = vis('[data-audit-action]').map((el) => (el.textContent || '').trim());
+      const amounts = vis('[data-audit-amount]').map((el) => (el.textContent || '').trim());
+      // THE SAME FIGURE, PRINTED ONCE, WHEREVER THE COMPOSITION PUTS IT. Above sm the amount has
+      // its own column; at 390 it rides in the pinned cell. Count both routes, refuse both at once.
+      const pinnedAmounts = vis('[data-audit-amount-pinned]').map((el) => (el.textContent || '').trim());
+      const moneyCells = amounts.concat(pinnedAmounts);
+      const moneyWithUnitAll = moneyCells.filter((a) => /ج\.م/.test(a));
+      const printedTwice = amounts.length > 0 && pinnedAmounts.length > 0;
+      const glosses = vis('[data-audit-gloss]').map((el) => (el.textContent || '').trim());
+      const actors = vis('[data-audit-actor]');
+      const branches = vis('[data-audit-branch]').map((el) => (el.textContent || '').trim());
+      const times = vis('[data-audit-time]');
+      const entries = vis('[data-audit-summary-entries]');
+      // EVERY CELL, NOT THE CELLS THE CHECK WAS WRITTEN FOR. A raw license_state key
+      // reached a pharmacist inside the reference column while this assertion passed,
+      // because it only read the action labels. Snake_case anywhere on the sheet is a
+      // stored key, and a stored key is not a fact a reader can use.
+      const cellText = vis('[data-audit-row] td').map((el) => (el.textContent || '').trim());
+      const rawKeys = cellText.filter((t) => /[a-z][a-z0-9]*_[a-z0-9_]+/.test(t) || /audit\./.test(t));
+      const named = branches.filter((b) => !/مسجّل/.test(b));
+      const branchless = branches.length - named.length;
+      // THE HEIGHT IS MEASURED, NOT ARGUED: a frame that carries the row's own box turns the
+      // arithmetic into an observation.
+      const firstRow = rows[0];
+      const rowHeight = firstRow ? Math.round(firstRow.getBoundingClientRect().height) : null;
+      const gridEl = document.querySelector('[data-audit-grid]');
+      const sheetBox = gridEl ? gridEl.parentElement : null;
+      const rowsFitting = rowHeight && sheetBox ? Math.floor(sheetBox.clientHeight / rowHeight) : null;
+      const moneyWithUnit = amounts.filter((a) => /ج\.م/.test(a));
+      // One numeral system for data numbers: no Arabic-Indic digit may appear in the page.
+      const arabicIndic = (document.body.innerText.match(/[\u0660-\u0669]/g) || []);
+      return {
+        ok: rows.length === 12 && rawKeys.length === 0 && actors.length === 12
+          && branches.length === 12 && branchless === 3
+          && times.length === 12 && entries.length === 1
+          && glosses.length === rows.length && glosses.every((g) => g.length > 0)
+          && rowHeight !== null && rowHeight >= 40 && rowHeight <= 60
+          && moneyCells.length === 6 && moneyWithUnitAll.length === moneyCells.length
+          && !printedTwice
+          && arabicIndic.length === 0,
+        rows: rows.length, rawKeys, amounts: amounts.length, moneyWithUnit: moneyWithUnit.length,
+        glosses: glosses.length, actors: actors.length, branches: branches.length,
+        branchless, namedBranches: named.length, rowHeight, rowsFitting,
+        times: times.length, arabicIndic,
+      };
+    })()`,
+  },
+  // A PAST WEEK WITH NO ACTIVITY, in the ledger the populated state shows. The earlier frame
+  // claimed an empty 13-19 December beside a populated 13-19 December, which no pharmacy can
+  // produce; and its only act widened a window that already reached the newest entry, so the
+  // act could not change the answer. There is no act now: the sentence points at the date
+  // fields, which always can.
+  A2empty: {
+    page: 'audit',
+    query: 'audit-past-window',
+    assert: `(() => {
+      const text = document.body.innerText;
+      const empty = document.querySelector('[data-empty-state]');
+      const rows = document.querySelectorAll('[data-audit-row]').length;
+      const buttons = Array.from(document.querySelectorAll('[data-empty-state] button')).map((b) => (b.textContent || '').trim());
+      const arabicIndic = (text.match(/[\u0660-\u0669]/g) || []);
+      return {
+        ok: !!empty && rows === 0
+          && text.includes('لا توجد قيود في هذه الفترة')
+          && text.includes('غيّر الفترة من الحقلين')
+          && text.includes('01/11/2026') && text.includes('07/11/2026')
+          && buttons.length === 0
+          && arabicIndic.length === 0
+          && !document.body.hasAttribute('data-open-missing'),
+        empty: !!empty, rows, buttons, arabicIndic,
+        datesMoved: text.includes('01/11/2026') && text.includes('07/11/2026'),
+        clickMissed: document.body.hasAttribute('data-open-missing'),
+      };
+    })()`,
+  },
+  // THE STATE THE FACT TABLE CLAIMED AND NO FRAME CARRIED: a search with no match, in a window
+  // that has entries. Its headline is not the period's, its act is the one that can change the
+  // answer, and the actors tile is scoped by its own label while the filter beside it still
+  // offers the four people in the window - two populations, both stated.
+  A5filtered: {
+    page: 'audit',
+    query: 'audit-filtered',
+    assert: `(() => {
+      const text = document.body.innerText;
+      const empty = document.querySelector('[data-empty-state]');
+      const rows = document.querySelectorAll('[data-audit-row]').length;
+      const actorsTile = document.querySelector('[data-audit-summary-actors]');
+      const headTile = document.querySelector('[data-audit-summary-head]');
+      const windowLine = document.querySelector('[data-audit-summary-window]');
+      // No footer here on purpose: the table footer belongs to the list, and an empty list
+      // renders the empty state in its place. The count that has to be true in this state is
+      // the tile's, and the denominator beside it.
+      const options = document.querySelectorAll('#audit-actor option').length;
+      return {
+        ok: !!empty && rows === 0
+          && text.includes('مفيش قيد مطابق للفلتر')
+          && !text.includes('لا توجد قيود في هذه الفترة')
+          && (actorsTile ? (actorsTile.textContent || '').trim() === '0' : false)
+          && (headTile ? (headTile.textContent || '').trim() === 'مفيش مطابق' : false)
+          && options === 5
+          && !!windowLine && (windowLine.textContent || '').includes('1,204')
+          && !document.body.hasAttribute('data-open-missing'),
+        rows, options,
+        windowLine: windowLine ? (windowLine.textContent || '').trim() : null,
+        actorsTile: actorsTile ? (actorsTile.textContent || '').trim() : null,
+        headTile: headTile ? (headTile.textContent || '').trim() : null,
+        filteredHeadline: text.includes('مفيش قيد مطابق للفلتر'),
+        periodHeadline: text.includes('لا توجد قيود في هذه الفترة'),
+        clickMissed: document.body.hasAttribute('data-open-missing'),
+      };
+    })()`,
+  },
+  // The everyday state: no Z report has ever been printed, so the seal file does not
+  // exist. The chain is clean and the SEALS cannot be checked. A card that printed a zero
+  // here would be telling a pharmacist the seals are clean, which is the one thing it
+  // must not say.
+  A4seals: {
+    page: 'audit',
+    query: 'audit-seals',
+    clicks: 'css=[data-audit-chain-check]',
+    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    assert: `(() => {
+      const state = document.querySelector('[data-audit-chain-state]');
+      const text = document.body.innerText;
+      const kind = state ? state.getAttribute('data-audit-chain-state') : null;
+      // THE TWO CLAIMS MUST NOT CONTRADICT. The chain sentence covers an edit and a deletion
+      // in the middle; the seal line carries the tail, and in this state it has to say the
+      // tail is unprotected. The old pair said any deletion shows, one line above the
+      // sentence admitting nothing proves the last entries were not removed.
+      const chainClaim = text.includes('كل تعديل في قيد، وأي حذف في وسط السلسلة، بيان');
+      const overclaim = text.includes('فأي حذف أو تعديل في النص يبان');
+      const tailUnprotected = text.includes('آخر السجل مش محمي');
+      const noLastSealClaim = !text.includes('بعد آخر ختم') || text.includes('مفيش ختم واحد في السجل');
+      return {
+        ok: kind === 'seals-missing'
+          && text.includes('ملف الأختام مش موجود')
+          && !text.includes('السلسلة مكسورة')
+          && chainClaim && !overclaim && tailUnprotected && noLastSealClaim
+          && !document.body.hasAttribute('data-open-missing'),
+        state: kind, chainClaim, overclaim, tailUnprotected,
+        brokenClaim: text.includes('السلسلة مكسورة'),
+        clickMissed: document.body.hasAttribute('data-open-missing'),
+      };
+    })()`,
+  },
+  // The healthy chain: a seal at the head, nothing after it, so the tail is inside the seal.
+  A6intact: {
+    page: 'audit',
+    query: 'audit-intact',
+    clicks: 'css=[data-audit-chain-check]',
+    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    assert: `(() => {
+      const state = document.querySelector('[data-audit-chain-state]');
+      const text = document.body.innerText;
+      const kind = state ? state.getAttribute('data-audit-chain-state') : null;
+      return {
+        // The healthy ledger is sealed at 1,188 with sixteen rows written since the last
+        // seal, so the card says both things: the chain holds, and those sixteen sit outside
+        // every seal. The assertion reads the seal line rather than assuming which of its
+        // two variants this state produces.
+        ok: kind === 'intact'
+          && text.includes('السلسلة سليمة')
+          && text.includes('آخر ختم عند القيد 1,188')
+          && text.includes('مش مختومين')
+          && !document.body.hasAttribute('data-open-missing'),
+        state: kind,
+        gapOpen: text.includes('مش مختومين'),
+        clickMissed: document.body.hasAttribute('data-open-missing'),
+      };
+    })()`,
+  },
+  A3broken: {
+    page: 'audit',
+    query: 'audit-broken',
+    clicks: 'css=[data-audit-chain-check]',
+    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    assert: `(() => {
+      const state = document.querySelector('[data-audit-chain-state]');
+      const text = document.body.innerText;
+      // THE VERDICT HANDS OVER WHAT IT NAMES. Every position it prints carries a control
+      // that opens that entry; the card used to name 1,197 and give a reader no way to reach
+      // it short of paging back with only a number to go by.
+      const openers = Array.from(document.querySelectorAll('[data-audit-open-seq]')).map((b) => b.getAttribute('data-audit-open-seq'));
+      return {
+        ok: !!state && state.getAttribute('data-audit-chain-state') === 'broken'
+          && text.includes('السلسلة مكسورة') && text.includes('1,197')
+          && openers.includes('1197') && openers.includes('1201')
+          && !document.body.hasAttribute('data-open-missing'),
+        state: state ? state.getAttribute('data-audit-chain-state') : null,
+        broken: text.includes('السلسلة مكسورة'),
+        openers,
+        clickMissed: document.body.hasAttribute('data-open-missing'),
+      };
+    })()`,
+  },
+  // The verdict's own control, pressed: the list narrows to the entry the card named, and the
+  // filter chip says which one is being shown. This is the frame that proves the fix.
+  A7reach: {
+    page: 'audit',
+    query: 'audit-broken',
+    clicks: 'css=[data-audit-chain-check];css=[data-audit-open-seq];css=[data-audit-details-toggle]',
+    duplicates: {
+      text: [
+        ...AUDIT_SHEET_DUPLICATES,
+        {
+          pattern: '1,197',
+          reason:
+            'the list is narrowed to one entry, so the newest-entry tile and that entry position are the same number for the same reason they are in the populated state: the tile is the filtered window head and the row is that entry. Both are labelled.',
+        },
+      ],
+      role: [],
+    },
+    assert: `(() => {
+      const text = document.body.innerText;
+      const rows = document.querySelectorAll('[data-audit-row]').length;
+      const seq = document.querySelector('[data-audit-sentence]');
+      const chip = document.querySelector('[data-audit-seq-chip]');
+      return {
+        ok: rows === 1
+          && !!chip && (chip.textContent || '').includes('1,197')
+          && !!seq && (seq.textContent || '').includes('1,197')
+          && !document.body.hasAttribute('data-open-missing'),
+        rows,
+        chip: chip ? (chip.textContent || '').trim() : null,
+        seq: seq ? (seq.textContent || '').trim() : null,
+        clickMissed: document.body.hasAttribute('data-open-missing'),
+      };
+    })()`,
+  },
+  // THE SHEET, SCROLLED. The pinned time column is a claim about motion, and a still at the
+  // sheet's right edge cannot carry it: the drive records the x of the pinned cell and of an
+  // ordinary cell before scrolling, and this assertion compares them after. It fails if the
+  // sheet did not move, so a class name cannot stand in for the behaviour.
+  A9scrolled: {
+    page: 'audit',
+    query: 'audit-scrolled',
+    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    // THE CLAIM IS THE PAIRING, NOT THE FREEZE ON ITS OWN. At 390 the sheet scrolls sideways under
+    // a pinned time column, and the column is pinned so that WHEN and HOW MUCH are on screen
+    // together. So: the sheet really scrolled, the pinned cell did not move, the pinned cell
+    // carries the money with its unit, the amount column is not printed a second time, and the
+    // pinned cell is inside the viewport - a frame that cannot show the sheet is not a frame of
+    // this claim.
+    assert: `(() => {
+      const raw = document.body.getAttribute('data-scroll-before');
+      const after = document.body.getAttribute('data-scroll-after');
+      const pinned = document.querySelector('[data-audit-time]');
+      const pinnedAmount = document.querySelector('[data-audit-amount-pinned]');
+      const columnAmount = document.querySelector('[data-audit-amount]');
+      const grid = document.querySelector('[data-audit-grid]');
+      const box = grid ? grid.parentElement : null;
+      if (!raw || !after || !pinned || !box) {
+        return { ok: false, reason: 'the drive did not run', raw, after };
+      }
+      const before = JSON.parse(raw);
+      const moved = JSON.parse(after);
+      const pinnedBox = pinned.getBoundingClientRect();
+      const columnBox = columnAmount ? columnAmount.getBoundingClientRect() : null;
+      const columnShown = !!columnBox && columnBox.width > 0;
+      const text = (pinned.textContent || '').replace(/\\s+/g, ' ').trim();
+      const money = /ج\\.م/.test(text);
+      const onScreen = pinnedBox.top >= 0 && pinnedBox.bottom <= window.innerHeight;
+      return {
+        ok: moved.max > 50 && Math.abs(moved.left) > 50
+          && Math.round(pinnedBox.left) === before.time
+          && !!pinnedAmount && money && !columnShown && onScreen
+          && !document.body.hasAttribute('data-open-missing'),
+        scrolledBy: moved.left, maxScroll: moved.max,
+        pinnedBefore: before.time, pinnedAfter: Math.round(pinnedBox.left),
+        pinnedCarriesMoney: money, pinnedText: text.slice(0, 40),
+        columnAmountVisible: columnShown, pinnedOnScreen: onScreen,
+      };
+    })()`,
+  },
+  // The evidence block behind «التفاصيل»: the metadata and the source address, which no
+  // earlier frame carried because every one of them was shot with the disclosure closed.
+  A8details: {
+    page: 'audit',
+    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    query: '',
+    clicks: 'css=[data-audit-details-toggle]',
+    assert: `(() => {
+      const text = document.body.innerText;
+      const dl = document.querySelector('tbody dl');
+      return {
+        ok: !!dl && text.includes('192.168.1.24') && text.includes('رقم الفاتورة')
+          && !document.body.hasAttribute('data-open-missing'),
+        detailsOpen: !!dl,
+        clickMissed: document.body.hasAttribute('data-open-missing'),
+      };
+    })()`,
+  },
+  // A LONG DAY, SCROLLED INSIDE main. The sheet has its own scroll box, so a reader who scrolls the
+  // page instead loses the header and the tiles - and nothing had photographed that view. The claim
+  // is not "it looks fine": it is that the page really scrolled, the header is off screen, the rows
+  // are still there, and the pinned time column is still inside the viewport.
+  A10longday: {
+    page: 'audit',
+    query: 'audit-longday',
+    scroll: '900',
+    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    assert: `(() => {
+      const vis = (sel) => Array.from(document.querySelectorAll(sel)).filter((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
+      const main = document.querySelector('main');
+      const scrolled = main ? Math.round(main.scrollTop) : 0;
+      const header = document.querySelector('h1');
+      const headerBox = header ? header.getBoundingClientRect() : null;
+      const headerOffScreen = !!headerBox && headerBox.bottom < 0;
+      const rows = vis('[data-audit-row]');
+      const pinned = vis('[data-audit-time]');
+      const pinnedOnScreen = pinned.some((el) => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight; });
+      return {
+        ok: scrolled > 100 && headerOffScreen && rows.length >= 4 && pinnedOnScreen
+          && !document.body.hasAttribute('data-open-missing'),
+        scrolled, headerOffScreen, rowsOnScreen: rows.length, pinnedOnScreen,
+      };
+    })()`,
+  },
+};

@@ -1,0 +1,50 @@
+'use client';
+
+import { Button } from '@pharmaos/ui';
+
+import { formatApiErrorMessage, t } from '@/lib/i18n';
+
+/**
+ * A refusal is not a failure a retry can change.
+ *
+ * E-AUTH-002 is the API's "your account does not hold this permission";
+ * E-DDI-003 is the same answer on the drug-interaction acknowledge path. Both
+ * come back identically however many times they are asked, so a button whose
+ * only outcome is the same refusal teaches the user to keep pressing it and
+ * hides the real next step (ask someone who can grant the permission).
+ *
+ * Everything else - the local service unreachable, a timeout, a 5xx - may well
+ * succeed on a second attempt, and keeps its retry.
+ */
+export function isPermissionDenial(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+  return code === 'E-AUTH-002' || code === 'E-DDI-003';
+}
+
+export function QueryError({
+  error,
+  onRetry,
+  size = 'sm',
+}: {
+  error: unknown;
+  onRetry: () => void;
+  size?: 'sm' | 'md';
+}) {
+  if (isPermissionDenial(error)) {
+    return (
+      <div className="space-y-2 py-6 text-center">
+        <p className="text-sm font-medium text-ink">{t('common.no_permission_title')}</p>
+        <p className="mx-auto max-w-sm text-sm text-ink-muted">{t('common.no_permission_body')}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-3 py-6 text-center">
+      <p className="text-sm font-medium text-danger">{formatApiErrorMessage(error)}</p>
+      <Button variant="outline" size={size} onClick={onRetry}>
+        {t('common.retry')}
+      </Button>
+    </div>
+  );
+}

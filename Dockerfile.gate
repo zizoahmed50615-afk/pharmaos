@@ -1,0 +1,89 @@
+# syntax=docker/dockerfile:1
+# The API gate's image: the environment `apps/api/scripts/gate-api.sh` assumes.
+#
+# Why this file exists. The gate assumed a PostgreSQL 17 compiled with ICU at a path,
+# and stated that contract in a comment. On 2026-12-16 the assumption failed three
+# ways at once, in tests whose failures had nothing to do with the code they test:
+#
+#   * the PostgreSQL build had no ICU, so initdb refused the product's own contract
+#     (--locale-provider=icu --icu-locale=ar-EG) and four restore tests went red;
+#   * the system pg_dump was 14.25 against a 17 server, so six backup tests failed
+#     with "server version: 17.11; pg_dump version: 14.25";
+#   * celery was not installed, so the nightly backup task could only be READ.
+#
+# The last layer runs `pharmaos_api.services.gate_environment` inside the image - the same
+# checks `tests/test_gate_environment.py` runs - which makes the image self-proving: it
+# cannot be built unless it can do what the gate tests.
+#
+# Build (from the repository root):
+#   docker build -f Dockerfile.gate -t pharmaos-gate .
+# Run the gate in it (the cluster the gate builds lives in /tmp, so nothing is mounted
+# except the tree, which is baked in):
+#   docker run --rm pharmaos-gate bash apps/api/scripts/gate-api.sh
+#
+# Cost, measured from the parts on 2026-12-16: about 600-650 MB on disk (python:3.12-slim
+# ~130 MB, postgresql-17 + postgresql-client-17 + libicu72 ~150 MB installed, the
+# pinned Python dependencies ~240 MB of site-packages), 3-5 minutes to build cold and
+# under a minute with the layer cache warm. It was NOT built in the sandbox this was
+# written in - there is no container runtime there - so the first build is the first
+# real verification of the file itself; the capability test in the last layer is what
+# turns that into a red build rather than a surprise later.
+
+FROM python:3.12-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    DEBIAN_FRONTEND=noninteractive \
+    # The gate reads these: PGBIN for its own PATH, PG_BIN_DIR for the product's
+    # pg_bin.resolve(). Both point at the distribution's PostgreSQL 17, which is the
+    # build that carries ICU.
+    PGBIN=/usr/lib/postgresql/17/bin \
+    PG_BIN_DIR=/usr/lib/postgresql/17/bin
+
+# PostgreSQL 17 + client 17 from PGDG (Debian bookworm ships 15), with ICU: postgresql-17
+# depends on libicu72, which is what makes initdb --locale-provider=icu work.
+# policy-rc.d refuses the package's attempt to start a service during the build; the
+# cluster the gate needs is created by gate-api.sh itself, on its own port, and dropped
+# after the run. The package's default cluster is dropped here so nothing can bind 5432.
+RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
+ && chmod +x /usr/sbin/policy-rc.d \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl gnupg locales tzdata \
+ && install -d /usr/share/postgresql-common/pgdg \
+ && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+      -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+ && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] \
+https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+      > /etc/apt/sources.list.d/pgdg.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends postgresql-17 postgresql-client-17 \
+ && rm -f /usr/sbin/policy-rc.d \
+ && pg_dropcluster --stop 17 main \
+ && rm -rf /var/lib/apt/lists/*
+
+# initdb refuses to run as root, and the gate builds its own cluster, so the image runs
+# as a normal user. uid 1000 keeps file ownership predictable against a bind mount.
+RUN useradd --create-home --uid 1000 --shell /bin/bash gate
+
+WORKDIR /app
+COPY . /app
+
+# dev = pytest and the linters the suite imports; cloud = celery and redis, without
+# which the nightly backup task can only be read instead of executed.
+RUN python -m pip install --upgrade pip \
+ && python -m pip install -e '/app/apps/api[dev,cloud]' \
+ && chown -R gate:gate /app
+
+USER gate
+WORKDIR /app/apps/api
+
+# The image proves itself. This runs the same checks tests/test_gate_environment.py
+# runs - initdb with the product's locale contract, the client tools' major against the
+# server's, celery and the daily task - and exits non-zero naming whatever is missing.
+# It is the module rather than pytest because a build has no database for conftest.
+RUN python -m pharmaos_api.services.gate_environment
+
+CMD ["bash", "scripts/gate-api.sh"]

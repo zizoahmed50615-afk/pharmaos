@@ -1,0 +1,924 @@
+'use client';
+
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  EmptyState,
+  Input,
+  Label,
+  Modal,
+  Select,
+  Spinner,
+} from '@pharmaos/ui';
+import { dayReportChain } from '@/lib/day-report-chain';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+
+import {
+  type CashSessionInfo,
+  type CashSessionRow,
+  type CashSessionSummary,
+  closeCashSession,
+  getCurrentCashSession,
+  getZReport,
+  listTills,
+  listInventoryBranches,
+  openCashSession,
+  recordCashMovement,
+} from '@/lib/api';
+import { useAuth } from '@/lib/auth-store';
+import { closeDiscrepancy } from '@/lib/cashier-close';
+import { drawerIdentity } from '@/lib/cashier-drawer';
+import { currencySymbol, formatAmount, formatDateTime, formatMoney } from '@/lib/format';
+import { formatApiErrorMessage, t } from '@/lib/i18n';
+import { TillZReport } from '@/components/till-z-report';
+import { useSelectedBranch } from '@/lib/use-selected-branch';
+import { toast } from '@/lib/toast-store';
+
+const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
+
+// A DISCREPANCY IS MONEY, so it carries its currency like the three columns beside it. It used
+// `formatAmount`, which is the exemption for a cell whose header states the currency once - and this
+// column's header is «الفرق», which does not. The gate cannot read a header, so this one is the
+// page's obligation under packages/ui/src/money-render.md, found by checking that claim by eye.
+function DiscrepancyBadge({ value, currency }: { value: string; currency: string }) {
+  const n = Number(value);
+  if (n === 0) return <Badge tone="success">{t('cashier.balanced')}</Badge>;
+  return (
+    <Badge tone={n < 0 ? 'danger' : 'warning'}>
+      {n < 0 ? t('cashier.shortage') : t('cashier.overage')} {formatMoney(Math.abs(n), currency)}
+    </Badge>
+  );
+}
+
+/**
+ * Cash sessions (P1-M10). The cashier opens their drawer and watches its live
+ * summary; the branch manager counts and closes it (permission matrix), and
+ * reads the end-of-day Z report. Backend permissions stay authoritative.
+ */
+export default function CashierPage() {
+  const qc = useQueryClient();
+  const canClose = useAuth((s) => s.hasPermission('cashier.close_session'));
+  const canView = useAuth((s) => s.hasPermission('cashier.view_cash'));
+  const canMove = useAuth((s) => s.hasPermission('cashier.cash_movement'));
+
+  const [openingFloat, setOpeningFloat] = useState('');
+  const [moveDirection, setMoveDirection] = useState<'in' | 'out' | null>(null);
+  const [closeTarget, setCloseTarget] = useState<{
+    session: CashSessionInfo;
+    summary: CashSessionSummary;
+  } | null>(null);
+
+  const branchesQuery = useQuery({ queryKey: ['inv-branches'], queryFn: listInventoryBranches });
+  // F-06b: the counters on this branch, for the per-till Z report.
+  const tillsQuery = useQuery({ queryKey: ['tills'], queryFn: listTills });
+  const branches = branchesQuery.data ?? [];
+  // The branch the user last worked in, not simply the first one in the list.
+  const { branchId, selectBranch } = useSelectedBranch(branches);
+  const currency = branches.find((b) => b.id === branchId)?.currency_code ?? 'EGP';
+
+  const currentQuery = useQuery({
+    queryKey: ['cash-current', branchId],
+    queryFn: () => getCurrentCashSession(branchId),
+    enabled: !!branchId,
+  });
+  const zQuery = useQuery({
+    queryKey: ['z-report', branchId],
+    queryFn: () => getZReport(branchId),
+    enabled: !!branchId && canView,
+  });
+
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ['cash-current', branchId] });
+    qc.invalidateQueries({ queryKey: ['z-report', branchId] });
+  };
+
+  const openMut = useMutation({
+    mutationFn: () => openCashSession(branchId, String(Number(openingFloat) || 0)),
+    onSuccess: () => {
+      setOpeningFloat('');
+      invalidate();
+      toast.success(t('cashier.opened_ok'));
+    },
+    onError: onErr,
+  });
+
+  if (branchesQuery.isLoading) {
+    return (
+      <div className="flex justify-center py-16">
+        <Spinner />
+      </div>
+    );
+  }
+  // Same distinction as finance: no branch yet is a state, an unanswered read is not.
+  if (branchesQuery.isError) {
+    return (
+      <div className="mx-auto max-w-md space-y-4 py-12 text-center">
+        <p role="alert" className="font-medium text-danger">
+          {formatApiErrorMessage(branchesQuery.error)}
+        </p>
+        <Button variant="outline" onClick={() => void branchesQuery.refetch()}>
+          {t('common.retry')}
+        </Button>
+      </div>
+    );
+  }
+  if (branches.length === 0) {
+    return <p className="py-10 text-center text-ink-muted">{t('inventory.no_branch')}</p>;
+  }
+
+  const tills = (tillsQuery.data?.items ?? []).filter((row) => row.branch_id === branchId);
+  const current = currentQuery.data;
+  const session = current?.session ?? null;
+  const summary = current?.summary ?? null;
+  // A 200 WHOSE SHAPE IS NOT THE SHAPE THIS PANEL READS IS A FAILURE, NOT A DAY WITH NO TRADE.
+  // Measured 2026-12-19: with the endpoint answering 200 and `data: []`, `z.cash_in_session.total`
+  // threw during render and the WHOLE application went with it - no header, no rail, no shift
+  // controls, an empty body at 1440 and at 390. A 200 carries no error the request pipeline can
+  // see, so nothing showed a banner and nothing offered a retry. The panel already has three
+  // states; this only stops a wrong shape reaching them as if it were data.
+  const zReadable =
+    !!zQuery.data &&
+    typeof zQuery.data === 'object' &&
+    !Array.isArray(zQuery.data) &&
+    typeof (zQuery.data as { cash_in_session?: unknown }).cash_in_session === 'object' &&
+    (zQuery.data as { cash_in_session?: unknown }).cash_in_session !== null;
+  const z = zReadable ? zQuery.data : null;
+  // The failure branch below covers both: a request that failed, and an answer that arrived in a
+  // shape this screen cannot read. Neither is «لا توجد حركة في هذا اليوم».
+  const zFailed = zQuery.isError || (zQuery.data !== undefined && !zReadable);
+  // THE SHIFT'S OWN READ HAS THE SAME TWO FAILURES THE DAY PANEL ALREADY HANDLES, AND NO
+  // BRANCH FOR EITHER. Measured 2026-12-19 at 1440 and 390: when /cashier/sessions/current
+  // failed, `session` was null, so the card fell through to its "no open shift" form and
+  // invited the cashier to open a second drawer - a failed read rendered as the single most
+  // dangerous instruction this screen can give. A partial summary (session present, totals
+  // missing) took the same branch from the other side, and a summary missing a field the
+  // tiles read would throw during render, which is how this page once lost its whole body.
+  const summaryReadable =
+    !!summary &&
+    typeof summary === 'object' &&
+    typeof summary.expected_cash === 'string' &&
+    typeof summary.cash_count === 'number' &&
+    typeof summary.card_count === 'number';
+  const shiftFailed = currentQuery.isError || (!!session && !summaryReadable);
+
+  // The day's chain, computed once from the payload the card prints. See the note beside the warning
+  // below for why this exists and what it is a copy of.
+  const dayChain = dayReportChain({
+    cashInSession: z?.cash_in_session?.total ?? '0.00',
+    cardInSession: z?.card_in_session?.total ?? '0.00',
+    cashOutside: z?.cash_outside_sessions?.total ?? '0.00',
+    cardOutside: z?.card_outside_sessions?.total ?? '0.00',
+    creditSales: z?.credit_sales?.total ?? '0.00',
+    storeCreditSales: z?.store_credit_sales?.total ?? '0.00',
+    exchangeSales: z?.exchange_sales?.total ?? '0.00',
+    totalSales: z?.total_sales ?? '0.00',
+    netTotalSales: z?.net_total_sales ?? '0.00',
+    refunds: z?.total_refunds ?? '0.00',
+  });
+
+  return (
+    <div className="mx-auto max-w-content space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-ink">{t('cashier.title')}</h1>
+        <div className="flex items-center gap-2">
+          <Label className="text-xs">{t('inventory.branch')}</Label>
+          <Select
+            aria-label={t('inventory.branch')}
+            value={branchId}
+            onChange={(e) => selectBranch(e.target.value)}
+          >
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+
+      {/* Current session */}
+      <Card>
+        <CardContent className="pt-6">
+          <h2 className="mb-4 text-sm text-ink-muted">{t('cashier.current')}</h2>
+          {currentQuery.isLoading ? (
+            <div className="flex justify-center py-6">
+              <Spinner />
+            </div>
+          ) : shiftFailed ? (
+            <div className="space-y-3 py-6 text-center">
+              <p role="alert" className="text-sm font-medium text-danger">
+                {currentQuery.error
+                  ? formatApiErrorMessage(currentQuery.error)
+                  : t('common.unexpected_response')}
+              </p>
+              <Button variant="outline" onClick={() => void currentQuery.refetch()}>
+                {t('common.retry')}
+              </Button>
+            </div>
+          ) : session && summaryReadable ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-3 text-sm text-ink-muted">
+                <Badge tone="success">{t('cashier.status_open')}</Badge>
+                <span>
+                  {t('cashier.opened_at')}: <span>{formatDateTime(session.opened_at)}</span>
+                </span>
+              </div>
+              {/* THE DRAWER IS AN EQUATION AND THE SCREEN NOW PRINTS IT AS ONE. The scorer's
+                  arithmetic on 2026-12-19: float 500 + cash 1,240 - refund 60 + collection 120
+                  - expenses 180 + in 100 - out 50 = 1,670, while the headline said 1,610. The
+                  server is right and the card was unreadable: `cash_total` is the payments
+                  ledger's NET cash for the shift, already net of refunds and already holding
+                  the collections (cashier_service.py:293-335), so those two tiles are a
+                  breakdown INSIDE the sales figure and adding them again double counts. The
+                  cashier could not tell, and the 60.00 they would "find" at close is the refund
+                  they were shown as a separate subtraction.
+                  So: the terms are drawn in the order the server adds them, every term is
+                  always present (a zero here is a fact - nothing was paid out), the two groups
+                  that are not addends say so above themselves, and the headline is checked
+                  against its own terms on every render. */}
+              {(() => {
+                const drawer = drawerIdentity({
+                  openingFloat: session.opening_float,
+                  cashNet: summary.cash_total,
+                  cashExpenses: summary.cash_expenses,
+                  cashIn: summary.cash_in_total,
+                  cashOut: summary.cash_out_total,
+                  expected: summary.expected_cash,
+                });
+                return (
+                  <div className="space-y-2">
+                    <p className="text-xs text-ink-muted">{t('cashier.drawer_rule')}</p>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                      <Stat
+                        label={t('cashier.float')}
+                        money={session.opening_float}
+                        currency={currency}
+                      />
+                      <Stat
+                        label={t('cashier.cash_sales_net')}
+                        value={`${formatMoney(summary.cash_total, currency)} (${summary.cash_count})`}
+                      />
+                      <Stat
+                        label={t('cashier.cash_expenses')}
+                        value={`${formatMoney(summary.cash_expenses, currency)} (${summary.cash_expense_count})`}
+                      />
+                      <Stat
+                        label={t('cashier.cash_in')}
+                        value={`${formatMoney(summary.cash_in_total, currency)} (${summary.cash_in_count})`}
+                      />
+                      <Stat
+                        label={t('cashier.cash_out')}
+                        value={`${formatMoney(summary.cash_out_total, currency)} (${summary.cash_out_count})`}
+                      />
+                      <Stat
+                        label={t('cashier.expected')}
+                        money={summary.expected_cash}
+                        currency={currency}
+                        highlight
+                      />
+                    </div>
+                    {!drawer.agrees ? (
+                      <p role="alert" className="text-sm font-medium text-danger">
+                        {t('cashier.drawer_mismatch', {
+                          computed: drawer.computed,
+                          payload: drawer.expected,
+                        })}
+                      </p>
+                    ) : null}
+
+                    <p className="pt-2 text-xs text-ink-muted">{t('cashier.inside_sales')}</p>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                      {/* The detail group draws a tile only when there is something to
+                          detail. The six terms of the equation above are always present,
+                          because a zero there is a term the reader has to account for; a
+                          zero here is a row that did not happen, and four tiles reading
+                          0.00 in a row is noise around the three that matter. */}
+                      {summary.cash_refund_count > 0 ? (
+                        <Stat
+                          label={t('cashier.cash_refunded')}
+                          value={`${formatMoney(summary.cash_refunded, currency)} (${summary.cash_refund_count})`}
+                        />
+                      ) : null}
+                      {summary.card_refund_count > 0 ? (
+                        <Stat
+                          label={t('cashier.card_refunded')}
+                          value={`${formatMoney(summary.card_refunded, currency)} (${summary.card_refund_count})`}
+                        />
+                      ) : null}
+                      {Number(summary.store_credit_refunded) > 0 ? (
+                        <Stat
+                          label={t('cashier.store_credit_refunded')}
+                          money={summary.store_credit_refunded}
+                          currency={currency}
+                        />
+                      ) : null}
+                      {Number(summary.cash_collections) > 0 ? (
+                        <Stat
+                          label={t('cashier.cash_collections')}
+                          money={summary.cash_collections}
+                          currency={currency}
+                        />
+                      ) : null}
+                      {Number(summary.card_collections) > 0 ? (
+                        <Stat
+                          label={t('cashier.card_collections')}
+                          money={summary.card_collections}
+                          currency={currency}
+                        />
+                      ) : null}
+                    </div>
+
+                    <p className="pt-2 text-xs text-ink-muted">{t('cashier.sales_context')}</p>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                      <Stat
+                        label={t('cashier.card_sales')}
+                        value={`${formatMoney(summary.card_total, currency)} (${summary.card_count})`}
+                      />
+                      <Stat
+                        label={t('cashier.tendered_total')}
+                        money={summary.tendered_total}
+                        currency={currency}
+                      />
+                      <Stat
+                        label={t('cashier.change_total')}
+                        money={summary.change_total}
+                        currency={currency}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
+              {canMove && (
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" onClick={() => setMoveDirection('in')}>
+                    {t('cashier.cash_in_action')}
+                  </Button>
+                  <Button variant="outline" onClick={() => setMoveDirection('out')}>
+                    {t('cashier.cash_out_action')}
+                  </Button>
+                </div>
+              )}
+              {canClose && (
+                <div className="flex justify-end">
+                  <Button variant="danger" onClick={() => setCloseTarget({ session, summary })}>
+                    {t('cashier.close')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!openMut.isPending) openMut.mutate();
+              }}
+            >
+              <p className="w-full text-sm text-ink-muted">{t('cashier.no_session')}</p>
+              <div className="flex flex-col gap-1.5">
+                <Label>
+                  {t('cashier.opening_float')} ({currencySymbol(currency)})
+                </Label>
+                <Input
+                  aria-label={`${t('cashier.opening_float')} (${currency})`}
+                  inputMode="decimal"
+                  value={openingFloat}
+                  onChange={(e) => setOpeningFloat(e.target.value)}
+                  placeholder="0.00"
+                  autoFocus
+                />
+              </div>
+              <Button type="submit" disabled={openMut.isPending}>
+                {openMut.isPending ? t('cashier.opening') : t('cashier.open')}
+              </Button>
+            </form>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* F-06b: this counter's own Z — the report a cashier closes a shift with. */}
+      {canView && (
+        <TillZReport
+          branchId={branchId}
+          tills={tills}
+          sessionTillId={session?.till_id ?? null}
+          currency={currency}
+        />
+      )}
+
+      {/* End-of-day Z report */}
+      {canView && (
+        <Card>
+          <CardContent className="pt-6">
+            <h2 className="mb-4 text-sm text-ink-muted">{t('cashier.day_title')}</h2>
+            {zFailed ? (
+              <div className="space-y-3 py-6 text-center">
+                <p role="alert" className="text-sm font-medium text-danger">
+                  {zQuery.error
+                    ? formatApiErrorMessage(zQuery.error)
+                    : t('common.unexpected_response')}
+                </p>
+                <Button variant="outline" onClick={() => void zQuery.refetch()}>
+                  {t('common.retry')}
+                </Button>
+              </div>
+            ) : zQuery.isPending ? (
+              <div className="flex justify-center py-6">
+                <Spinner />
+              </div>
+            ) : !z ? (
+              <div className="space-y-1 py-6 text-center">
+                <p className="text-sm font-medium text-ink">{t('cashier.empty_day')}</p>
+                <p className="text-xs text-ink-muted">{t('cashier.empty_day_hint')}</p>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                  <Stat
+                    label={t('cashier.total_sales')}
+                    money={z.total_sales}
+                    currency={currency}
+                  />
+                  <Stat
+                    label={t('cashier.net_sales')}
+                    money={z.net_total_sales}
+                    currency={currency}
+                    highlight
+                  />
+                  <Stat label={t('cashier.invoices')} value={String(z.invoice_count)} />
+                  <Stat
+                    label={`${t('cashier.cash_sales')} — ${t('cashier.in_session')}`}
+                    money={z.cash_in_session.total}
+                    currency={currency}
+                  />
+                  <Stat
+                    label={`${t('cashier.card_sales')} — ${t('cashier.in_session')}`}
+                    money={z.card_in_session.total}
+                    currency={currency}
+                  />
+                  <Stat
+                    label={`${t('cashier.cash_sales')} — ${t('cashier.outside')}`}
+                    money={z.cash_outside_sessions.total}
+                    currency={currency}
+                  />
+                  <Stat
+                    label={`${t('cashier.card_sales')} — ${t('cashier.outside')}`}
+                    money={z.card_outside_sessions.total}
+                    currency={currency}
+                  />
+                  {Number(z.credit_sales.total) > 0 && (
+                    <Stat
+                      label={t('cashier.credit_sales')}
+                      money={z.credit_sales.total}
+                      currency={currency}
+                    />
+                  )}
+                  {Number(z.store_credit_sales.total) > 0 && (
+                    <Stat
+                      label={t('cashier.store_credit_sales')}
+                      money={z.store_credit_sales.total}
+                      currency={currency}
+                    />
+                  )}
+                  {Number(z.collections_cash.total) > 0 && (
+                    <Stat
+                      label={t('cashier.cash_collections')}
+                      money={z.collections_cash.total}
+                      currency={currency}
+                    />
+                  )}
+                  {Number(z.collections_card.total) > 0 && (
+                    <Stat
+                      label={t('cashier.card_collections')}
+                      money={z.collections_card.total}
+                      currency={currency}
+                    />
+                  )}
+                  {Number(z.refunds_debt_relief.total) > 0 && (
+                    <Stat
+                      label={t('cashier.refunds_debt_relief')}
+                      money={z.refunds_debt_relief.total}
+                      currency={currency}
+                    />
+                  )}
+                  {Number(z.total_refunds) > 0 && (
+                    <Stat
+                      label={t('cashier.total_refunds')}
+                      money={z.total_refunds}
+                      currency={currency}
+                    />
+                  )}
+                  {Number(z.total_expenses) > 0 && (
+                    <Stat
+                      label={t('cashier.total_expenses')}
+                      money={z.total_expenses}
+                      currency={currency}
+                    />
+                  )}
+                  {z.drawer_cash_in.count > 0 && (
+                    <Stat
+                      label={t('cashier.cash_in')}
+                      money={z.drawer_cash_in.total}
+                      currency={currency}
+                    />
+                  )}
+                  {z.drawer_cash_out.count > 0 && (
+                    <Stat
+                      label={t('cashier.cash_out')}
+                      money={z.drawer_cash_out.total}
+                      currency={currency}
+                    />
+                  )}
+                </div>
+
+                {/* THE DAY'S OWN ARITHMETIC, SHOWN WHEN IT DOES NOT HOLD. The card printed a gross
+                    and a net that came from the payload, and on 2026-12-19 the payload's halves were
+                    written independently so the two did not follow from the buckets beside them: four
+                    figures that were three unrelated numbers on one screen. `dayReportChain` is the
+                    server's identity (cashier_service.py:700-712, :827) in one place, and when the
+                    payload disagrees with it the disagreement is stated rather than printed as two
+                    numbers a reader has to reconcile by hand. When it agrees, nothing is added - a
+                    warning that always shows is furniture. */}
+                {!dayChain.grossAgrees || !dayChain.netAgrees ? (
+                  <p className="text-xs text-danger">
+                    {t('cashier.day_chain_mismatch', {
+                      gross: dayChain.gross,
+                      net: dayChain.net,
+                      shownGross: z.total_sales,
+                      shownNet: z.net_total_sales,
+                    })}
+                  </p>
+                ) : null}
+
+                <h3 className="text-xs text-ink-muted">{t('cashier.sessions_table')}</h3>
+                {z.sessions.length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon="cashier"
+                    title={t('cashier.empty_day')}
+                    description={t('cashier.empty_day_hint')}
+                  />
+                ) : (
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-xs text-ink-muted">
+                        <th className="p-2 text-start">{t('cashier.cashier')}</th>
+                        <th className="p-2 text-start">{t('users.status')}</th>
+                        <th className="p-2 text-start">{t('cashier.float')}</th>
+                        <th className="p-2 text-start">{t('cashier.expected')}</th>
+                        <th className="p-2 text-start">{t('cashier.counted')}</th>
+                        <th className="p-2 text-start">{t('cashier.discrepancy')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {z.sessions.map((s: CashSessionRow) => (
+                        <tr key={s.id} className="border-b border-border/60">
+                          <td className="p-2 font-medium text-ink">{s.cashier_full_name}</td>
+                          <td className="p-2">
+                            <Badge tone={s.status === 'open' ? 'success' : 'neutral'}>
+                              {s.status === 'open'
+                                ? t('cashier.status_open')
+                                : t('cashier.status_closed')}
+                            </Badge>
+                          </td>
+                          <td className="p-2 tabular-nums text-ink-muted">
+                            {formatMoney(s.opening_float, currency)}
+                          </td>
+                          <td className="p-2 tabular-nums text-ink-muted">
+                            {s.expected_cash ? formatMoney(s.expected_cash, currency) : '—'}
+                          </td>
+                          <td className="p-2 tabular-nums text-ink-muted">
+                            {s.counted_cash ? formatMoney(s.counted_cash, currency) : '—'}
+                          </td>
+                          <td className="p-2">
+                            {s.discrepancy !== null ? (
+                              <DiscrepancyBadge value={s.discrepancy} currency={currency} />
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {moveDirection && session && summary && (
+        <CashMovementModal
+          direction={moveDirection}
+          sessionId={session.id}
+          drawerCash={summary.expected_cash}
+          currency={currency}
+          onClose={() => setMoveDirection(null)}
+          onDone={() => {
+            setMoveDirection(null);
+            invalidate();
+          }}
+        />
+      )}
+      {closeTarget && (
+        <CloseModal
+          target={closeTarget}
+          currency={currency}
+          onClose={() => setCloseTarget(null)}
+          onClosed={() => {
+            setCloseTarget(null);
+            invalidate();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// A STAT TAKES MONEY AS MONEY, and the type will not let you pass it any other way. It used to take
+// `value: string` and print it, so the KPI grid on this page printed six figures with no currency and
+// no formatting while the header three lines above it printed the currency. Both money gates spare a
+// prop position on purpose - a component that formats what it is handed is right, and a check that
+// reads the call site cannot see inside one - so this is the place the right thing has to stop being
+// optional. `money` requires `currency`; `value` stays for the compound strings the page still builds
+// by hand, and those format their own money at the call site.
+type StatProps = { label: string; highlight?: boolean } & (
+  | { value: string; money?: never; currency?: never }
+  | { money: string | number; currency: string; value?: never }
+);
+
+function Stat({ label, highlight = false, ...rest }: StatProps) {
+  const shown =
+    'money' in rest && rest.money !== undefined
+      ? formatMoney(rest.money, rest.currency)
+      : rest.value;
+  return (
+    <div
+      className={`rounded-[var(--radius-md)] border p-3 ${
+        highlight ? 'border-primary-500 bg-primary-50/60' : 'border-border'
+      }`}
+    >
+      <p className="text-xs text-ink-muted">{label}</p>
+      <p className="tabular-nums text-lg font-semibold text-ink">{shown}</p>
+    </div>
+  );
+}
+
+// ------------------------------ close modal ------------------------------
+
+function CloseModal({
+  target,
+  currency,
+  onClose,
+  onClosed,
+}: {
+  target: { session: CashSessionInfo; summary: CashSessionSummary };
+  currency: string;
+  onClose: () => void;
+  onClosed: () => void;
+}) {
+  const [counted, setCounted] = useState('');
+  const [notes, setNotes] = useState('');
+  const notesRef = useRef<HTMLInputElement | null>(null);
+
+  const closeMut = useMutation({
+    mutationFn: () => closeCashSession(target.session.id, String(Number(counted)), notes),
+    onSuccess: (closed) => {
+      toast.success(t('cashier.closed_ok'));
+      const d = Number(closed.discrepancy ?? 0);
+      if (d !== 0) {
+        // A signed amount inside an Arabic sentence: the sign and the digits are one run, isolated with
+        // LRI/PDI, and the currency stays outside it in the paragraph's direction (bidi.md).
+        toast.info(
+          `${t('cashier.discrepancy')}: \u2066${d > 0 ? '+' : ''}${formatAmount(d)}\u2069 ${currency}`,
+        );
+      }
+      onClosed();
+    },
+    // A refused close keeps this dialog mounted, so the count the cashier typed is
+    // still here. Nothing to restore, and nothing to punish: the reason field is
+    // what gets the focus.
+    onError: (e) => {
+      onErr(e);
+      notesRef.current?.focus();
+    },
+  });
+
+  const expected = Number(target.summary.expected_cash);
+  const countedNum = Number(counted);
+  const hasCount = counted !== '' && Number.isFinite(countedNum);
+  // One computation of the difference, used by the sentence, the rule and the
+  // guard. Two of them can disagree, and then the screen asks for a reason the
+  // server does not want, or the reverse. The owner's rule (accepted 2026-12-14
+  // 23:50): a difference closes only with a written reason, and the screen asks as
+  // soon as the figures differ, so the server's refusal (E-CSH-007) is the backstop
+  // for a client that did not ask rather than the way a cashier learns the rule.
+  const gap = closeDiscrepancy(expected, hasCount ? countedNum : null);
+  const needsReason = gap.needsReason;
+
+  return (
+    <Modal open onClose={onClose} title={t('cashier.close_title')}>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!(counted !== '' && Number.isFinite(countedNum) && countedNum >= 0)) return;
+          if (needsReason && notes.trim() === '') {
+            notesRef.current?.focus();
+            return;
+          }
+          closeMut.mutate();
+        }}
+      >
+        <p className="text-sm text-ink-muted">
+          {t('cashier.expected')}:{' '}
+          <span className="tabular-nums font-semibold">
+            {formatMoney(target.summary.expected_cash, currency)}
+          </span>
+        </p>
+        <div className="space-y-1.5">
+          <Label>
+            {t('cashier.counted')} ({currency})
+          </Label>
+          <Input
+            aria-label={`${t('cashier.counted')} (${currency})`}
+            inputMode="decimal"
+            value={counted}
+            onChange={(e) => setCounted(e.target.value)}
+            autoFocus
+            required
+            className="h-12 text-center text-lg tabular-nums"
+          />
+          {hasCount && (
+            <p className="text-sm">
+              {gap.direction === 'none'
+                ? `${t('cashier.discrepancy')}: 0.00 ${currency}`
+                : t(gap.direction === 'short' ? 'cashier.short_by' : 'cashier.over_by', {
+                    amount: formatAmount(gap.amount),
+                    currency,
+                  })}
+            </p>
+          )}
+        </div>
+        <div className="space-y-1.5">
+          <Label>{needsReason ? t('cashier.reason_for_difference') : t('cashier.notes')}</Label>
+          <Input
+            ref={notesRef}
+            aria-label={needsReason ? t('cashier.reason_for_difference') : t('cashier.notes')}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+          {needsReason && (
+            <p className="text-xs text-danger">{t('cashier.reason_required_hint')}</p>
+          )}
+        </div>
+        <p className="text-xs text-ink-faint">{t('cashier.close_hint')}</p>
+        {/* THE ACTION BAR IS DECLARED, NOT IMPLIED. `check:dialog-reach` finds a dialog's controls by
+            the `[data-dialog-actions]` bar the primitives render; a form whose submit lives in a bare
+            div is a dialog whose actions no instrument can score, and it reported exactly that: "no
+            [data-dialog-actions] bar, and the panel has controls". The bar is the same element it
+            always was - it now says what it is. */}
+        <div data-dialog-actions className="flex justify-end gap-2 border-t border-border pt-4">
+          <Button type="button" variant="outline" onClick={onClose}>
+            {t('users.cancel')}
+          </Button>
+          <Button type="submit" variant="danger" disabled={closeMut.isPending}>
+            {closeMut.isPending ? t('cashier.closing') : t('cashier.close')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// ------------------------- cash in / out modal (B-16) -------------------------
+
+const REASONS = {
+  in: ['float_topup', 'owner_deposit', 'other_in'],
+  out: ['safe_drop', 'change_purchase', 'other_out'],
+} as const;
+
+function CashMovementModal({
+  direction,
+  sessionId,
+  drawerCash,
+  currency,
+  onClose,
+  onDone,
+}: {
+  direction: 'in' | 'out';
+  sessionId: string;
+  drawerCash: string;
+  currency: string;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState<string>(REASONS[direction][0]);
+  const [note, setNote] = useState('');
+
+  const mut = useMutation({
+    mutationFn: () =>
+      recordCashMovement(sessionId, {
+        direction,
+        amount: String(Number(amount)),
+        reason_code: reason,
+        note: note.trim(),
+      }),
+    onSuccess: () => {
+      toast.success(t('cashier.cash_move_ok'));
+      onDone();
+    },
+    onError: onErr,
+  });
+
+  const amountNum = Number(amount);
+  const isOther = reason.startsWith('other');
+  const tooMuch = direction === 'out' && amountNum > Number(drawerCash);
+  const canSubmit =
+    amount !== '' &&
+    Number.isFinite(amountNum) &&
+    amountNum > 0 &&
+    !tooMuch &&
+    (!isOther || note.trim() !== '') &&
+    !mut.isPending;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={direction === 'in' ? t('cashier.cash_in_action') : t('cashier.cash_out_action')}
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canSubmit) mut.mutate();
+        }}
+      >
+        <p className="text-sm text-ink-muted">
+          {t('cashier.expected')}: <span className="tabular-nums font-semibold">{drawerCash}</span>{' '}
+          {currency}
+        </p>
+        <div className="space-y-1.5">
+          <Label>
+            {t('cashier.cash_move_amount')} ({currency})
+          </Label>
+          <Input
+            aria-label={`${t('cashier.cash_move_amount')} (${currency})`}
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            autoFocus
+            required
+            className="h-12 text-center text-lg tabular-nums"
+          />
+          {tooMuch && <p className="text-sm text-danger">{t('errors.E-CSH-003')}</p>}
+        </div>
+        <div className="space-y-1.5">
+          <Label>{t('cashier.cash_move_reason')}</Label>
+          <Select
+            aria-label={t('cashier.cash_move_reason')}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          >
+            {REASONS[direction].map((r) => (
+              <option key={r} value={r}>
+                {t(`cashier.reason_${r}`)}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label>
+            {t('cashier.notes')}
+            {isOther ? ' *' : ''}
+          </Label>
+          <Input
+            aria-label={t('cashier.notes')}
+            value={note}
+            maxLength={300}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </div>
+        {/* THE ACTION BAR IS DECLARED, NOT IMPLIED. `check:dialog-reach` finds a dialog's controls by
+            the `[data-dialog-actions]` bar the primitives render; a form whose submit lives in a bare
+            div is a dialog whose actions no instrument can score, and it reported exactly that: "no
+            [data-dialog-actions] bar, and the panel has controls". The bar is the same element it
+            always was - it now says what it is. */}
+        <div data-dialog-actions className="flex justify-end gap-2 border-t border-border pt-4">
+          <Button type="button" variant="outline" onClick={onClose}>
+            {t('users.cancel')}
+          </Button>
+          <Button type="submit" disabled={!canSubmit}>
+            {t('cashier.cash_move_confirm')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

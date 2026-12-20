@@ -80,7 +80,8 @@ const EDITING = `(() => {
   const dialog = document.querySelector('[role="dialog"]');
   const typed = input ? input.getAttribute('data-harness-typed-value') : null;
   const focusCell = document.activeElement ? document.activeElement.getAttribute('data-cell') : null;
-  return { ok: !!input && value === '40.00' && !dialog, value, dialog: !!dialog, typed, focusCell };
+  const probe = document.querySelector('[data-harness-edit-probe]');
+  return { ok: !!input && value === '40.00' && !dialog, value, dialog: !!dialog, typed, focusCell, probe: probe ? probe.textContent : null };
 })()`;
 
 const REFUSED = `(() => {

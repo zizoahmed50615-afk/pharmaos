@@ -4202,6 +4202,25 @@ if (params.get('open') === 'palette') {
       // the node it typed into was replaced under it. A flake with no name costs a whole round.
       input.setAttribute('data-harness-typed', '1');
       input.setAttribute('data-harness-typed-value', input.value);
+      // WHAT HAPPENED AFTER THE TYPING: whether the node survived, what holds focus, and how many cells
+      // claim the same address. A failure that names these costs one run instead of three.
+      await new Promise((resolve) => setTimeout(resolve, 160));
+      const after = document.querySelector<HTMLInputElement>('[data-cell="0-5"] input');
+      const probe = document.createElement('div');
+      probe.setAttribute('data-harness-edit-probe', '');
+      probe.style.cssText = 'position:fixed;left:-9999px;top:0';
+      probe.textContent = JSON.stringify({
+        typedConnected: input.isConnected,
+        afterIsTyped: after === input,
+        afterValue: after ? after.value : null,
+        inputsInCell: document.querySelectorAll('[data-cell="0-5"] input').length,
+        cellsAt05: document.querySelectorAll('[data-cell="0-5"]').length,
+        grids: document.querySelectorAll('[role="grid"]').length,
+        active: document.activeElement
+          ? `${document.activeElement.tagName.toLowerCase()}${document.activeElement.getAttribute('data-cell') ? ':' + document.activeElement.getAttribute('data-cell') : ''}`
+          : 'none',
+      });
+      document.body.appendChild(probe);
       if (SHEET_OPEN === 'grid-edit') return;
       press(input, 'Enter');
       if (SHEET_OPEN === 'grid-edit-refused') {

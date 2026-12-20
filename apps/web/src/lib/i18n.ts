@@ -1588,7 +1588,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'about.scope_body':
       'يساعد PharmaOS في إدارة الأصناف والمخزون والتشغيلات والمبيعات والمرتجعات والتقارير والنسخ الاحتياطية.',
     'about.limitations':
-      'تنبيه: النظام لا يفحص التداخلات الدوائية ولا يقرأ الوصفات عبر OCR. مسؤولية الفحص والتحقق من الوصفة على الصيدلي.',
+      'تنبيه: النظام يفحص التداخلات الدوائية المعتمدة فقط، ولا يظهر تنبيه إذا لم يكن التداخل معتمدًا في قاعدة البيانات. لا يقرأ الوصفات عبر OCR. مسؤولية الفحص والتحقق من الوصفة على الصيدلي.',
     'about.credits_title': 'مصادر البيانات والتراخيص',
     'about.credits_intro':
       'بيانات الكتالوج والأسماء العلمية مبنية على المصدرين التاليين، وكلاهما يشترط ذكر الإسناد.',
@@ -5686,7 +5686,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'about.scope_body':
       'PharmaOS helps manage products, inventory, batches, sales, returns, reports, and backups.',
     'about.limitations':
-      'Notice: the system does not check drug interactions or read prescriptions through OCR. The pharmacist is responsible for checking interactions and prescriptions.',
+      'Notice: the system checks approved drug interactions only, and shows no alert for an interaction that is not in the approved dataset. It does not read prescriptions through OCR. The pharmacist remains responsible for checking interactions and prescriptions.',
     'about.credits_title': 'Data sources and licences',
     'about.credits_intro':
       'The catalogue and its ingredient names are built on the two sources below, and both require attribution.',

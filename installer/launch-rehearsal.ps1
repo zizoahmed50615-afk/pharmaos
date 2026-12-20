@@ -1294,7 +1294,12 @@ try {
     $Headers = @{ Authorization = "Bearer $($login.data.access_token)"; 'X-CSRF-Token' = $csrfCookie.Value }
     Assert ([bool]$login.data.access_token) "the owner can sign in"
 
-    $cashier = @{ username = "cashier1"; full_name = "Launch Cashier"; password = "Pharma#Cashier2026"; role_code = "cashier" }
+    # GENERATED PER RUN. This rehearsal creates a real cashier account on the device; a
+    # password written into the repository is a credential, not a fixture.
+    $cashierBytes = New-Object byte[] 18
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($cashierBytes)
+    $cashierPassword = ([Convert]::ToBase64String($cashierBytes) -replace '[^A-Za-z0-9]', '') + '!Aa1'
+    $cashier = @{ username = "cashier1"; full_name = "Launch Cashier"; password = $cashierPassword; role_code = "cashier" }
     # The request takes role_code; the response serialises the same value as
     # "role" (routers/users.py _serialize). Run 49204938854 asserted the request's
     # field name against the response and failed on a user that had been created

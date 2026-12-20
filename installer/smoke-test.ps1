@@ -141,7 +141,17 @@ if ($LASTEXITCODE -ne 0) { throw "migrate failed (rc=$LASTEXITCODE)" }
 if ($LASTEXITCODE -ne 0) { throw "PostgreSQL durability settings do not match the runtime contract" }
 
 Write-Host "=== 3. bootstrap admin + branch ==="
-$env:PHARMAOS_ADMIN_PASSWORD = "Sm0ke@Test!2026"
+# A PASSWORD GENERATED PER RUN, NOT A CONSTANT IN THE REPOSITORY. The smoke test bootstraps a
+# real super_admin on a real database; a fixed password in a tracked file is a credential anyone
+# who reads the repository already knows. It is generated here, used once, and removed below -
+# and an operator can still supply one through the environment when a rehearsal needs to sign in
+# by hand afterwards.
+if (-not $env:PHARMAOS_ADMIN_PASSWORD) {
+    $bytes = New-Object byte[] 18
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $env:PHARMAOS_ADMIN_PASSWORD = ([Convert]::ToBase64String($bytes) -replace '[^A-Za-z0-9]', '') + '!Aa1'
+}
+$env:PHARMAOS_ADMIN_PASSWORD_IS_GENERATED = "1"
 & $ApiExe bootstrap-admin --username smoke-admin --full-name "Smoke Tester"
 if ($LASTEXITCODE -ne 0) { throw "bootstrap-admin failed" }
 & $ApiExe bootstrap-branch --name "Pharmacy-Smoke"

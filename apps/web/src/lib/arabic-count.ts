@@ -145,7 +145,7 @@ export const PERMISSIONS: CountedNoun = {
   two: 'صلاحيتان',
   twoOblique: 'صلاحيتين',
   few: 'صلاحيات',
-  many: 'صلاحية',
+  many: 'صلاحيةً',
   oneEn: '1 permission',
   pluralEn: 'permissions',
 };

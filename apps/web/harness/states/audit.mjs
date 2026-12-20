@@ -1,5 +1,12 @@
-import { visibleAssertion, OV_DUPLICATES, AUDIT_SHEET_DUPLICATES } from './_shared.mjs';
+import { visibleAssertion, OV_DUPLICATES } from './_shared.mjs';
 
+// NO STATE HERE DECLARES A DUPLICATE REPETITION ANY MORE. Five were declared when the screen was a
+// composed list - one person named on five rows, the newest-entry tile reading the same number as
+// the first row's position. The grid groups a repetition by the unit it repeats in and this page
+// produces none: the pack reports `duplicates.text: []` on every arm. render.mjs refuses a
+// declaration with no unit (it exempts nothing), and a declaration that matches nothing is a note
+// about a defect that is no longer there, so they are gone rather than carried as coverage. If a
+// repetition returns, the pack names it undeclared and the fix is to name the unit it turns on.
 export const auditStates = {
   A1pop: {
     page: 'audit',
@@ -10,7 +17,7 @@ export const auditStates = {
     //     its own actor; the same name on five rows is the ledger working.
     //   - the newest-entry tile and the first row's position read the same number because
     //     the newest entry IS the first row. Both are labelled («آخر قيد» / «رقم القيد»).
-    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    duplicates: { text: [], role: [] },
     assert: `(() => {
       const vis = (sel) => Array.from(document.querySelectorAll(sel)).filter((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
       const rows = vis('[data-audit-row]');
@@ -163,7 +170,7 @@ export const auditStates = {
     page: 'audit',
     query: 'audit-seals',
     clicks: 'css=[data-audit-chain-check]',
-    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    duplicates: { text: [], role: [] },
     assert: `(() => {
       const state = document.querySelector('[data-audit-chain-state]');
       const text = document.body.innerText;
@@ -193,7 +200,7 @@ export const auditStates = {
     page: 'audit',
     query: 'audit-intact',
     clicks: 'css=[data-audit-chain-check]',
-    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    duplicates: { text: [], role: [] },
     assert: `(() => {
       const state = document.querySelector('[data-audit-chain-state]');
       const text = document.body.innerText;
@@ -218,7 +225,7 @@ export const auditStates = {
     page: 'audit',
     query: 'audit-broken',
     clicks: 'css=[data-audit-chain-check]',
-    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    duplicates: { text: [], role: [] },
     assert: `(() => {
       const state = document.querySelector('[data-audit-chain-state]');
       const text = document.body.innerText;
@@ -244,17 +251,7 @@ export const auditStates = {
     page: 'audit',
     query: 'audit-broken',
     clicks: 'css=[data-audit-chain-check];css=[data-audit-open-seq];css=[data-audit-details-toggle]',
-    duplicates: {
-      text: [
-        ...AUDIT_SHEET_DUPLICATES,
-        {
-          pattern: '1,197',
-          reason:
-            'the list is narrowed to one entry, so the newest-entry tile and that entry position are the same number for the same reason they are in the populated state: the tile is the filtered window head and the row is that entry. Both are labelled.',
-        },
-      ],
-      role: [],
-    },
+    duplicates: { text: [], role: [] },
     assert: `(() => {
       const text = document.body.innerText;
       const rows = document.querySelectorAll('[data-audit-row]').length;
@@ -283,7 +280,7 @@ export const auditStates = {
     // scroll it exists to prove had run, so it read "the drive did not run" on a page that was
     // about to run it. The state asks for its own beat instead of the harness guessing.
     settle_ms: '3500',
-    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    duplicates: { text: [], role: [] },
     // THE CLAIM IS THE PAIRING, NOT THE FREEZE ON ITS OWN. At 390 the sheet scrolls sideways under
     // a pinned time column, and the column is pinned so that WHEN and HOW MUCH are on screen
     // together. So: the sheet really scrolled, the pinned cell did not move, the pinned cell
@@ -346,7 +343,7 @@ export const auditStates = {
   // earlier frame carried because every one of them was shot with the disclosure closed.
   A8details: {
     page: 'audit',
-    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    duplicates: { text: [], role: [] },
     query: '',
     clicks: 'css=[data-audit-details-toggle]',
     // THE BLOCK IS READ, NOT JUST FOUND. This assertion used to record that the disclosure opened
@@ -408,7 +405,7 @@ export const auditStates = {
     page: 'audit',
     query: 'audit-longday',
     scroll: '900',
-    duplicates: { text: AUDIT_SHEET_DUPLICATES, role: [] },
+    duplicates: { text: [], role: [] },
     assert: `(() => {
       const vis = (sel) => Array.from(document.querySelectorAll(sel)).filter((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
       const main = document.querySelector('main');

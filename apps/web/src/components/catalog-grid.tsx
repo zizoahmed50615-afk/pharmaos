@@ -113,6 +113,21 @@ function rowLabel(row: CatalogRow): string {
   return (row.trade_name_ar ?? '').trim() || (row.trade_name ?? '').trim() || row.id;
 }
 
+/**
+ * WHERE A ROW CAME FROM, AS A KEY AN AUTHOR CAN SEE.
+ *
+ * `t(`catalog.provenance_${row.provenance}`)` is a key assembled at runtime: nothing in the dictionary
+ * knows it exists, so a renamed value renders the raw key on screen and no test fails. The three states are
+ * a closed set in the API's own type, so they are written out here and a fourth value renders nothing
+ * rather than a key.
+ */
+function provenanceLabel(provenance: CatalogRow['provenance']): string {
+  if (provenance === 'imported') return t('catalog.provenance_imported');
+  if (provenance === 'imported_record_cleared') return t('catalog.provenance_imported_record_cleared');
+  if (provenance === 'manual') return t('catalog.provenance_manual');
+  return '';
+}
+
 function cellText(row: CatalogRow, key: ColumnKey, currency: string): string {
   switch (key) {
     case 'name':
@@ -970,7 +985,7 @@ function CellBody({
                 footnote to the name rather than a fact of its own. */}
             {row.provenance && (
               <span className="ms-1.5 whitespace-nowrap text-xs font-normal text-ink-muted">
-                {t(`catalog.provenance_${row.provenance}`)}
+                {provenanceLabel(row.provenance)}
               </span>
             )}
           </span>

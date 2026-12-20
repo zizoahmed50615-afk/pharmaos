@@ -74,10 +74,13 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  *     returned total_count 0), and every job asked for `windows-latest`, a hosted label a private repo
  *     without hosted runners cannot serve: each job died in about two seconds with zero steps. Format,
  *     lint, typecheck, build, i18n and the design gates have therefore never produced a verdict here.
- *   - 7 of the 16 wired ones are RED on this tree today (direction, format, numeral-system, money,
- *     leading, contrast, states), so a runner alone does not make the design-gates step green. check:tokens
- *     left this list when its last three unresolved tokens were closed: two were classes the vocabulary
- *     never had, and the third was a t() key the reader was taking for a class.
+ *   - 6 of the 16 wired ones are RED on this tree today (direction, format, numeral-system, money,
+ *     leading, contrast), so a runner alone does not make the design-gates step green. check:tokens left
+ *     this list when its last three unresolved tokens were closed: two were classes the vocabulary never
+ *     had, and the third was a t() key the reader was taking for a class. check:states left it on
+ *     2026-12-20, when its count-keyed ratchet was re-keyed to identities and re-measured on the cutover
+ *     tree: it was one over a total it could not explain, and it is now a list that names a newcomer and
+ *     subtracts a fix.
  *
  * A gate in this array is a command, not an enforcement. Read those numbers before treating a green run as
  * coverage. When a runner exists and this list has run once, replace this block with that date.

@@ -1,6 +1,7 @@
 'use client';
 
 import { Modal, Button, Label, Select, Spinner } from '@pharmaos/ui';
+import { BranchReadFailedInline } from '@/components/branch-read-failed';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
@@ -222,13 +223,26 @@ export function CatalogImportModal({ open, onClose }: { open: boolean; onClose: 
           <div className="flex flex-col gap-1.5">
             <Label>{t('catalog.import_branch')}</Label>
             <Select aria-label={t('catalog.import_branch')} value={effectiveBranch} onChange={(e) => setBranchId(e.target.value)}>
-              {branches.length === 0 && <option value="">{t('common.loading_short')}</option>}
+              {branches.length === 0 && (
+                // A FAILED READ IS NOT A LIST THAT IS STILL COMING. This option said «جارٍ التحميل»
+                // forever when the branch read answered 500, so the import form sat there looking
+                // busy with its one required field empty and nothing to press.
+                <option value="">
+                  {branchesQuery.isError ? t('branch_read.option') : t('common.loading_short')}
+                </option>
+              )}
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
               ))}
             </Select>
+            {branchesQuery.isError && (
+              <BranchReadFailedInline
+                error={branchesQuery.error}
+                onRetry={() => void branchesQuery.refetch()}
+              />
+            )}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>{t('catalog.import_file_label')}</Label>

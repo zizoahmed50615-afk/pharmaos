@@ -66,17 +66,13 @@
     "src/app/(app)/users/page.tsx: rolesQuery",
     "src/app/login/page.tsx: licenseQuery",
     "src/components/app-settings-card.tsx: prefs",
-    "src/components/catalog-import-modal.tsx: branchesQuery",
-    "src/components/command-palette-mount.tsx: branchesQuery",
     "src/components/ddi-confirm-modal.tsx: reasonsQuery",
     "src/components/medication-editor.tsx: detailQuery",
     "src/components/medication-editor.tsx: ingSearchQuery",
     "src/components/medication-editor.tsx: unitsQuery",
-    "src/components/shelf-import-modal.tsx: branchesQuery",
     "src/components/tamper-recovery.tsx: historyQuery",
     "src/components/tamper-recovery.tsx: stateQuery",
     "src/components/till-z-report.tsx: sealQuery",
-    "src/components/topbar.tsx: branchesQuery",
     "src/components/topbar.tsx: settingsQuery"
   ],
   "allowances": [

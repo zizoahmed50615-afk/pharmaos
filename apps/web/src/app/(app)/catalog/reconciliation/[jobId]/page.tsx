@@ -206,7 +206,7 @@ function ReconciliationView() {
                             // Wide enough for the longest figure the column can
                             // hold: an input narrower than its own value clips a
                             // digit and 50,000.00 reads as 5,000.00.
-                            className="numeric h-9 w-full min-w-24 sm:min-w-36"
+                            className="numeric h-11 precise:h-9 w-full min-w-24 sm:min-w-36"
                             dir="ltr"
                             inputMode="decimal"
                             aria-label={lineLabel(line)}

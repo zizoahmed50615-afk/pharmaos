@@ -188,7 +188,7 @@ function PrescriptionsTab({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <Select
-            className="h-9 w-56"
+            className="h-11 precise:h-9 w-56"
             aria-label={t('prescriptions.status')}
             value={status}
             onChange={(e) => setStatus(e.target.value as PrescriptionStatus | '')}
@@ -592,7 +592,7 @@ function CreatePrescriptionModal({
                   <td className="p-2 text-ink">{it.label}</td>
                   <td className="p-2">
                     <Select
-                      className="h-8"
+                      className="h-11 precise:h-8"
                       value={it.packaging_id}
                       onChange={(e) => updateItem(it.uid, { packaging_id: e.target.value })}
                     >
@@ -605,7 +605,7 @@ function CreatePrescriptionModal({
                   </td>
                   <td className="p-2">
                     <Input
-                      className="h-8 w-24"
+                      className="h-11 precise:h-8 w-24"
                       inputMode="decimal"
                       value={it.qty}
                       onChange={(e) => updateItem(it.uid, { qty: e.target.value })}
@@ -996,7 +996,7 @@ function ControlledLogTab({
         ) : (
           <div className="relative w-64">
             <Input
-              className="h-9"
+              className="h-11 precise:h-9"
               aria-label={t('controlled.filter_medication')}
               value={medTerm}
               onChange={(e) => setMedTerm(e.target.value)}

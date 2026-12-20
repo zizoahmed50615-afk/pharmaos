@@ -570,7 +570,7 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
                                 {/* 32px tall was the smallest select in any pack here. The floor
                                     is 44 and it applies to a unit picker as much as to a button. */}
                                 <Select
-                                  className="h-11"
+                                  className="h-11 precise:h-8"
                                   aria-label={`${line.name} — ${t('pos.unit')}`}
                                   value={line.packagingId}
                                   onChange={(e) => switchUnit(line.key, e.target.value)}

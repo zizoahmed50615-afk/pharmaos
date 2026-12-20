@@ -3272,7 +3272,7 @@ export default function PosPage() {
                                     </span>
                                   ) : (
                                     <Select
-                                      className="h-8"
+                                      className="h-11 precise:h-8"
                                       aria-label={t('pos.unit')}
                                       value={l.packagingId}
                                       onChange={(e) => switchUnit(i, e.target.value)}
@@ -6504,7 +6504,7 @@ function PaymentModal({
                   // hand, and «150» beside a total of «1,230.00 ج.م» invites the wrong magnitude. The
                   // mark goes on the label - the Input primitive has no adornment slot, and inventing
                   // one for a single field is worse than naming the unit beside it.
-                  className="h-10 text-center tabular-nums"
+                  className="h-11 text-center tabular-nums precise:h-10"
                 />
                 {change !== null && (
                   <p className="text-sm text-primary-700">
@@ -6556,7 +6556,7 @@ function PaymentModal({
                         inputMode="decimal"
                         value={tendered}
                         onChange={(e) => setTendered(e.target.value)}
-                        className="h-10 text-center tabular-nums"
+                        className="h-11 precise:h-10 text-center tabular-nums"
                       />
                       {change !== null && (
                         <p className="text-sm text-primary-700">

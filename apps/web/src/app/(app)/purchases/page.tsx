@@ -214,7 +214,7 @@ function OrdersTab() {
             aria-label={t('po.branch')}
             value={branchId}
             onChange={(e) => setBranchId(e.target.value)}
-            className="h-9"
+            className="h-11 precise:h-9"
           >
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
@@ -724,7 +724,7 @@ function CreateOrderModal({
                   <td className="p-2 text-ink">{l.label}</td>
                   <td className="p-2">
                     <Select
-                      className="h-8"
+                      className="h-11 precise:h-8"
                       value={l.packaging_id}
                       onChange={(e) => updateLine(l.uid, { packaging_id: e.target.value })}
                     >
@@ -737,7 +737,7 @@ function CreateOrderModal({
                   </td>
                   <td className="p-2">
                     <Input
-                      className="numeric h-8 w-24"
+                      className="numeric h-11 precise:h-8 w-24"
                       placeholder={t('po.qty_placeholder')}
                       value={l.qty}
                       onChange={(e) => updateLine(l.uid, { qty: e.target.value })}
@@ -760,7 +760,7 @@ function CreateOrderModal({
                       ref={(el) => {
                         costRefs.current[l.uid] = el;
                       }}
-                      className="numeric h-8 w-24"
+                      className="numeric h-11 precise:h-8 w-24"
                       placeholder={t('po.cost_placeholder')}
                       value={l.cost}
                       onChange={(e) => updateLine(l.uid, { cost: e.target.value })}
@@ -950,7 +950,7 @@ function OrderDetailModal({
                     <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
                       <Field label={t('po.batch_number')}>
                         <Input
-                          className="h-9"
+                          className="h-11 precise:h-9"
                           placeholder={t('po.batch_placeholder')}
                           value={rows[it.id]?.batch ?? ''}
                           onChange={(e) => setRow(it.id, { batch: e.target.value })}
@@ -958,7 +958,7 @@ function OrderDetailModal({
                       </Field>
                       <Field label={t('po.expiry')}>
                         <DateInput
-                          className="h-9"
+                          className="h-11 precise:h-9"
                           value={rows[it.id]?.expiry ?? ''}
                           onChange={(e) => setRow(it.id, { expiry: e.target.value })}
                           aria-label={t('po.expiry')}
@@ -966,7 +966,7 @@ function OrderDetailModal({
                       </Field>
                       <Field label={t('po.qty_to_receive')}>
                         <Input
-                          className="numeric h-9"
+                          className="numeric h-11 precise:h-9"
                           placeholder={it.packaging_name_ar ?? ''}
                           value={rows[it.id]?.qty ?? ''}
                           onChange={(e) => setRow(it.id, { qty: e.target.value })}

@@ -289,6 +289,13 @@ export const PACK_EXPR = `(() => {
     // nothing coarse is attached - and a frame that records neither is a frame whose floor nobody can check.
     pointerFine: matchMedia('(pointer: fine)').matches,
     anyCoarse: matchMedia('(any-pointer: coarse)').matches,
+    // WHAT THE COARSE FRAME PROVES, AND WHAT IT DOES NOT. The floor rule is
+    // (pointer: fine) and (not (any-pointer: coarse)): compact only when NOTHING coarse is attached. A coarse-only
+    // device fails that conjunction because pointer: fine is false; a HYBRID till - mouse plus touchscreen - fails
+    // it because any-pointer: coarse is true. Both take the 44px branch for different halves of the same
+    // condition, so the hybrid till is proved by the coarse arm plus the shape of the rule, not by emulating a
+    // hybrid this browser cannot be told to be. The branch left unexercised is mouse-only at 36, which is the one
+    // that matters least.
     targets: (() => {
       const SEL = 'button, a[href], input, select, textarea, [role="button"], [role="menuitem"], [role="option"], [tabindex]';
       const out = [];

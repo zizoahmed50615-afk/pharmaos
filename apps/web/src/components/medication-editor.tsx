@@ -451,7 +451,7 @@ export function MedicationEditor({
                   >
                     <Field label={t('catalog.level')}>
                       <Select
-                        className="h-9 w-full"
+                        className="h-11 precise:h-9 w-full"
                         value={String(lvl.level)}
                         onChange={(e) => setLevel(i, { level: Number(e.target.value) })}
                       >
@@ -464,7 +464,7 @@ export function MedicationEditor({
                     </Field>
                     <Field label={t('catalog.unit')}>
                       <Select
-                        className="h-9 w-full"
+                        className="h-11 precise:h-9 w-full"
                         value={lvl.unit_id}
                         onChange={(e) => setLevel(i, { unit_id: e.target.value })}
                       >
@@ -480,7 +480,7 @@ export function MedicationEditor({
                     </Field>
                     <Field label={t('catalog.qty_in_parent')}>
                       <Input
-                        className="h-9"
+                        className="h-11 precise:h-9"
                         inputMode="decimal"
                         value={lvl.qty_in_parent ?? ''}
                         onChange={(e) => setLevel(i, { qty_in_parent: e.target.value || null })}
@@ -488,7 +488,7 @@ export function MedicationEditor({
                     </Field>
                     <Field label={t('catalog.price')}>
                       <Input
-                        className="h-9"
+                        className="h-11 precise:h-9"
                         inputMode="decimal"
                         value={lvl.selling_price}
                         onChange={(e) => setLevel(i, { selling_price: e.target.value })}
@@ -576,14 +576,14 @@ export function MedicationEditor({
             >
               <Field label={t('catalog.barcode')}>
                 <Input
-                  className="h-9 font-mono"
+                  className="h-11 precise:h-9 font-mono"
                   value={newBarcode}
                   onChange={(e) => setNewBarcode(e.target.value)}
                 />
               </Field>
               <Field label={t('catalog.barcode_type')}>
                 <Select
-                  className="h-9"
+                  className="h-11 precise:h-9"
                   value={newBarcodeType}
                   onChange={(e) => setNewBarcodeType(e.target.value)}
                 >

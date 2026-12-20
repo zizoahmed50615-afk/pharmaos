@@ -1582,9 +1582,13 @@ def _durable_state_files(pgdata_dir: Path) -> dict[str, bytes]:
     non-internal entry into .pgdata.previous and deletes that rollback point
     once the promotion is confirmed."""
     from pharmaos_api.licensing import highwater
+    from pharmaos_api.services import numbering
 
     saved: dict[str, bytes] = {}
-    for name in (highwater.FILE_NAME,):
+    # The licence mark keeps a restore from un-expiring a licence; the numbering
+    # mark keeps it from reissuing a number this device already printed. Both are
+    # only useful if the swap carries them across.
+    for name in (highwater.FILE_NAME, numbering.MARK_FILE_NAME):
         try:
             saved[name] = (pgdata_dir / name).read_bytes()
         except OSError:
@@ -1914,6 +1918,21 @@ def restore_to_cluster(
                 _dsn(db_user, db_password, live_port, db_name),
                 seeds_dir=None,  # default seeds dir — same as the CLI
             )
+            # The database is now the snapshot; the numbers this device printed
+            # are in the durable mark. Raise every counter to it, so the first
+            # sale after a restore cannot reissue a number that is already on a
+            # receipt (the UNIQUE index cannot catch that: the restored snapshot
+            # no longer holds the row that carried the number).
+            from pharmaos_api.services import numbering as _numbering
+            from pharmaos_api.utils_async import run_coro_sync as _run_coro_sync
+
+            raised = _run_coro_sync(
+                _numbering.reconcile_after_restore(
+                    _dsn(db_user, db_password, live_port, db_name), pgdata_dir
+                )
+            )
+            if raised:
+                logger.warning("restore raised %s document-number counter(s) to the mark", raised)
             if start_api is not None:
                 start_api()
         except Exception as exc:

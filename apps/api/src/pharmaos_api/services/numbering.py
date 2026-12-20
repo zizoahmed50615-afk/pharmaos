@@ -32,8 +32,12 @@ recovery path and an instruction to the till to try again.
 """
 
 import datetime
+import json
+import logging
+import os
 import uuid
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
@@ -42,6 +46,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.timeutil import pharmacy_today
+
+logger = logging.getLogger(__name__)
 
 INVOICE = "invoice"
 RETURN = "return"
@@ -128,6 +134,153 @@ def _source(doc_type: str) -> tuple[str, str, str]:
         raise ValueError(f"unknown document type: {doc_type!r}") from None
 
 
+# ---------------------------------------------------------------------------
+# The durable mark: what this device has already issued, kept OUTSIDE the database
+# ---------------------------------------------------------------------------
+#
+# The counter table is the working value and its row lock is what makes two tills
+# safe. It is not restore-safe: the counter is a row, so a restore puts it back to
+# the snapshot's value and the next allocation returns a number the pharmacy has
+# already printed. The UNIQUE index cannot stop that - the restored snapshot does
+# not contain the row that carried the number.
+#
+# So the highest value issued per (kind, branch, day) is mirrored to a JSON file
+# in pgdata, exactly like the licence high-water mark, and the cluster restore
+# carries it across the swap (``backup_service._durable_state_files``). After a
+# restore, ``reconcile_after_restore`` raises every counter to its mark.
+#
+# A gap is the accepted cost: numbering skips ahead to the mark instead of
+# repeating a number. A duplicate document is a tax problem; a gap with a reason
+# is a note in the audit trail.
+
+MARK_FILE_NAME = ".document-number-mark.json"
+
+_RAISE_TO_MARK = """
+UPDATE document_number_counters
+SET last_value = :mark + 1, updated_at = NOW()
+WHERE branch_id = :branch_id AND doc_type = :doc_type AND local_day = :local_day
+RETURNING last_value
+"""
+
+
+def default_pgdata() -> Path:
+    from pharmaos_api.config import default_data_dir
+
+    return default_data_dir() / "pgdata"
+
+
+def mark_path(pgdata_dir: Path) -> Path:
+    return pgdata_dir / MARK_FILE_NAME
+
+
+def _read_marks(pgdata_dir: Path) -> dict[str, dict[str, object]]:
+    try:
+        raw = mark_path(pgdata_dir).read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        logger.warning("document numbering mark unreadable; counter table alone")
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    marks: dict[str, dict[str, object]] = {}
+    for key, value in parsed.items():
+        if isinstance(value, dict) and "day" in value and "value" in value:
+            marks[str(key)] = {"day": str(value["day"]), "value": int(value["value"])}
+    return marks
+
+
+def _write_marks(pgdata_dir: Path, marks: dict[str, dict[str, object]]) -> None:
+    target = mark_path(pgdata_dir)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_suffix(f".{os.getpid()}.tmp")
+        temporary.write_text(json.dumps(marks, sort_keys=True), encoding="utf-8")
+        os.replace(temporary, target)
+    except OSError:
+        # Never stop a sale for this: the counter table still numbers the
+        # document, only the restore protection is missing for this value.
+        logger.warning("could not persist the document numbering mark")
+
+
+def _mark_key(doc_type: str, branch_id: uuid.UUID) -> str:
+    return f"{doc_type}:{branch_id}"
+
+
+def marked_value(
+    pgdata_dir: Path, *, doc_type: str, branch_id: uuid.UUID, day: datetime.date
+) -> int:
+    """The highest value this device issued for that kind, branch and day."""
+    entry = _read_marks(pgdata_dir).get(_mark_key(doc_type, branch_id))
+    if entry is None or str(entry["day"]) != day.isoformat():
+        return 0
+    return int(entry["value"])  # type: ignore[arg-type]
+
+
+def record_mark(
+    pgdata_dir: Path,
+    *,
+    doc_type: str,
+    branch_id: uuid.UUID,
+    day: datetime.date,
+    value: int,
+) -> None:
+    """Advance the mark. Never lowered; its day never moves backwards."""
+    marks = _read_marks(pgdata_dir)
+    key = _mark_key(doc_type, branch_id)
+    entry = marks.get(key)
+    if entry is not None:
+        if str(entry["day"]) > day.isoformat():
+            return
+        if str(entry["day"]) == day.isoformat() and int(entry["value"]) >= value:
+            return
+    marks[key] = {"day": day.isoformat(), "value": value}
+    _write_marks(pgdata_dir, marks)
+
+
+async def reconcile_after_restore(dsn: str, pgdata_dir: Path) -> int:
+    """Raise every counter to its durable mark after a restore.
+
+    The mark is what the device issued; the restored database is what it still
+    holds. The counter takes the later of the two, so the next allocation is past
+    every number already printed. Returns how many counters were touched.
+    """
+    import asyncpg
+
+    marks = _read_marks(pgdata_dir)
+    if not marks:
+        return 0
+    touched = 0
+    conn = await asyncpg.connect(dsn)
+    try:
+        for key, entry in marks.items():
+            doc_type, _, branch_id = key.partition(":")
+            if doc_type not in _SOURCES:
+                continue
+            await conn.execute(
+                """
+                INSERT INTO document_number_counters
+                    (branch_id, doc_type, local_day, last_value)
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (branch_id, doc_type, local_day)
+                DO UPDATE SET
+                    last_value = GREATEST(document_number_counters.last_value,
+                                          EXCLUDED.last_value),
+                    updated_at = NOW()
+                """,
+                uuid.UUID(branch_id),
+                doc_type,
+                datetime.date.fromisoformat(str(entry["day"])),
+                int(entry["value"]),  # type: ignore[arg-type]
+            )
+            touched += 1
+    finally:
+        await conn.close()
+    return touched
+
+
 def format_number(doc_type: str, day: datetime.date, value: int) -> str:
     """PREFIX-YYYYMMDD-NNNN. Four digits, more when a day needs more."""
     prefix, _, _ = _source(doc_type)
@@ -149,18 +302,35 @@ async def next_number(
     """
     prefix, _, _ = _source(doc_type)
     local_day = day if day is not None else pharmacy_today()
-    value = (
-        await session.execute(
-            text(_ALLOCATE_SQL[doc_type]),
-            {
-                "branch_id": branch_id,
-                "doc_type": doc_type,
-                "local_day": local_day,
-                "prefix_like": f"{prefix}-{local_day:%Y%m%d}-%",
-            },
+    params = {
+        "branch_id": branch_id,
+        "doc_type": doc_type,
+        "local_day": local_day,
+        "prefix_like": f"{prefix}-{local_day:%Y%m%d}-%",
+    }
+    value = int((await session.execute(text(_ALLOCATE_SQL[doc_type]), params)).scalar_one())
+    pgdata = default_pgdata()
+    mark = marked_value(pgdata, doc_type=doc_type, branch_id=branch_id, day=local_day)
+    if value <= mark:
+        # The database is behind the numbers this device printed (a restore).
+        # Skip past the mark rather than reissue one of them.
+        logger.warning(
+            "document numbering jumped past %s to %s for %s on %s (restore?)",
+            value,
+            mark + 1,
+            doc_type,
+            local_day,
         )
-    ).scalar_one()
-    return format_number(doc_type, local_day, int(value))
+        value = int(
+            (
+                await session.execute(
+                    text(_RAISE_TO_MARK),
+                    {**params, "mark": mark},
+                )
+            ).scalar_one()
+        )
+    record_mark(pgdata, doc_type=doc_type, branch_id=branch_id, day=local_day, value=value)
+    return format_number(doc_type, local_day, value)
 
 
 async def resync(

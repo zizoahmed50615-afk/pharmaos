@@ -18,6 +18,7 @@ import { renderAlertMessage } from '@/lib/alert-message';
 import { formatDateTime } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
+import { BranchReadFailed } from '@/components/branch-read-failed';
 import { NoBranchState } from '@/components/no-branch-state';
 
 const SEV_TONE: Record<AlertSeverity, 'warning' | 'danger'> = {
@@ -77,6 +78,14 @@ export default function AlertsPage() {
       <div className="flex justify-center py-16">
         <Spinner />
       </div>
+    );
+  }
+  if (branchesQuery.isError) {
+    // A FAILED READ IS NOT AN EMPTY LIST. Without this the screen fell through to the branch
+    // list's empty state and told the pharmacy it had no branch - over a database that did not
+    // answer - and offered to create one. Only a successful empty read may say that.
+    return (
+      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
     );
   }
   if (branches.length === 0) {

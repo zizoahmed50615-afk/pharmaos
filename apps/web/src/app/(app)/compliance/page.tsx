@@ -2,6 +2,7 @@
 
 import { Ltr, Tabs } from '@pharmaos/ui';
 import { Badge, Button, Card, CardContent, EmptyState, Label, Select, Spinner } from '@pharmaos/ui';
+import { BranchReadFailed } from '@/components/branch-read-failed';
 import { EreceiptReissueModal } from '@/components/ereceipt-reissue-modal';
 import { OversellVariances } from '@/components/oversell-variances';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -102,6 +103,14 @@ export default function CompliancePage() {
       <div className="flex justify-center py-16">
         <Spinner />
       </div>
+    );
+  }
+  if (branchesQuery.isError) {
+    // A FAILED READ IS NOT AN EMPTY LIST. Without this the screen fell through to the branch
+    // list's empty state and told the pharmacy it had no branch - over a database that did not
+    // answer - and offered to create one. Only a successful empty read may say that.
+    return (
+      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
     );
   }
   if (branches.length === 0) {

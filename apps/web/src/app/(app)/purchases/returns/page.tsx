@@ -35,6 +35,7 @@ import { formatMoney, todayKey } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
+import { BranchReadFailed } from '@/components/branch-read-failed';
 import {
   Badge,
   Button,
@@ -139,6 +140,14 @@ export default function PurchaseReturnsPage() {
 
   const canDraft = supplierId !== '' && batchId !== '' && Number(quantity) > 0;
 
+  if (branchesQuery.isError) {
+    // A FAILED READ IS NOT AN EMPTY LIST. Without this the screen rendered as a branch screen
+    // with no branch: the branch field empty and the list below it empty, both true of a
+    // pharmacy whose branch read did not answer. Only a successful empty read may say that.
+    return (
+      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
+    );
+  }
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">

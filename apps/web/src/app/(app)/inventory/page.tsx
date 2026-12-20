@@ -22,6 +22,7 @@ import {
 
 import { canSeeFinancial } from '@pharmaos/shared';
 
+import { BranchReadFailed } from '@/components/branch-read-failed';
 import { DateInput } from '@/components/date-input';
 import { ShelfImportModal } from '@/components/shelf-import-modal';
 import { NoBranchState } from '@/components/no-branch-state';
@@ -126,6 +127,17 @@ export default function InventoryPage() {
       <div className="flex justify-center py-16">
         <Spinner />
       </div>
+    );
+  }
+  if (branchesQuery.isError) {
+    // A FAILED READ IS NOT AN EMPTY LIST. Without this the screen fell through to the branch
+    // list's empty state and told the pharmacy it had no branch - over a database that did not
+    // answer - and offered to create one. Only a successful empty read may say that.
+    return (
+      <BranchReadFailed
+        error={branchesQuery.error}
+        onRetry={() => void branchesQuery.refetch()}
+      />
     );
   }
   if (branches.length === 0) {

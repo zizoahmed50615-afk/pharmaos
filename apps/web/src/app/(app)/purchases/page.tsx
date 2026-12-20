@@ -15,6 +15,7 @@ import {
   Tabs,
 } from '@pharmaos/ui';
 
+import { BranchReadFailed, BranchReadFailedInline } from '@/components/branch-read-failed';
 import { DateInput } from '@/components/date-input';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -199,6 +200,14 @@ function OrdersTab() {
       <div className="flex justify-center py-8">
         <Spinner />
       </div>
+    );
+  }
+  if (branchesQuery.isError) {
+    // A FAILED READ IS NOT AN EMPTY LIST. Without this the screen fell through to the branch
+    // list's empty state and told the pharmacy it had no branch - over a database that did not
+    // answer - and offered to create one. Only a successful empty read may say that.
+    return (
+      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
     );
   }
   if (branches.length === 0) {
@@ -1668,6 +1677,15 @@ function SupplierLedgerPanel({
             </Field>
           </div>
           <div className="flex flex-col items-start gap-2">
+            {/* A DISABLED BUTTON WITH NO REASON IS A DEAD END. The branch decides which ledger the
+                money lands on, so a failed branch read disables the button - and until this line
+                nothing on the panel said why it was disabled or that the reason was a read. */}
+            {branchesQuery.isError && (
+              <BranchReadFailedInline
+                error={branchesQuery.error}
+                onRetry={() => void branchesQuery.refetch()}
+              />
+            )}
             <Button
               type="submit"
               // No branch resolved yet means nowhere to post the money: better a

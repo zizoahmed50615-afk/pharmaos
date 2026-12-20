@@ -4132,30 +4132,21 @@ if (params.get('open') === 'palette') {
         return;
       }
       // THE STATE HAS TO BE VISIBLE AT EVERY ARM, AND THE WAY THERE IS THE PERSON'S WAY. At 390 the sheet
-      // opens on one whole column and snaps, so the price cell exists and is off-screen: the assertion found
-      // the input while the frame showed nothing of it. scrollIntoView is pulled back by the snap, so the
-      // driver walks the sheet the way a person does - the «أعمدة أخرى» control, pressed until the price
-      // column is in the window - and only then edits.
-      for (let step = 0; step < 6; step += 1) {
-        const cell = document.querySelector<HTMLElement>('[data-cell="0-5"]');
-        const scroller = document.querySelector<HTMLElement>('[data-catalog-scroller]');
-        if (!cell || !scroller) break;
-        const c = cell.getBoundingClientRect();
-        const s = scroller.getBoundingClientRect();
-        const clearOfFrozen = c.left >= s.left + 210 && c.right <= s.right;
-        if (clearOfFrozen) break;
-        // A SMOOTH SCROLL IS PULLED BACK BY THE SNAP, so the walk sets the offset outright and lets the
-        // browser settle on the nearest column boundary - the same resting place a person reaches with the
-        // control, without depending on an animation finishing inside a driver wait.
-        const rtl = getComputedStyle(scroller).direction === 'rtl';
-        const stepPx = Math.round(scroller.clientWidth * 0.8);
-        const next = Math.abs(scroller.scrollLeft) + stepPx;
-        scroller.scrollLeft = rtl ? -next : next;
-        await new Promise((resolve) => setTimeout(resolve, 260));
+      // opens on one whole column, so the price cell exists and is off-screen: the assertion found the input
+      // while the frame showed nothing of it. The driver walks there with the grid's own arrows - which is
+      // what a keyboard user does and what scrolls the cell into view - then opens the editor.
+      const startCell = document.querySelector<HTMLElement>('[data-cell="0-0"]');
+      if (!startCell) return fail('the first cell is not on the page');
+      startCell.focus();
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      for (let step = 0; step < 5; step += 1) {
+        const here = document.activeElement as HTMLElement | null;
+        if (!here) break;
+        press(here, 'ArrowLeft');
+        await new Promise((resolve) => setTimeout(resolve, 90));
       }
-      priceCell.focus();
-      await new Promise((resolve) => setTimeout(resolve, 160));
-      press(priceCell, 'Enter');
+      press(document.activeElement ?? startCell, 'Enter');
+      await new Promise((resolve) => setTimeout(resolve, 120));
       const input = await waitFor<HTMLInputElement>('[data-cell="0-5"] input');
       if (!input) return fail('Enter did not open an editor in the price cell');
       typeInto(input, '40.00');

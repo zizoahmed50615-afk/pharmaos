@@ -213,6 +213,12 @@ export default function PosPage() {
   // edge is set from the bar's measured height instead of a guess, so it can
   // never end behind it.
   const [barHeight, setBarHeight] = useState(0);
+  // HOW MANY CART LINES THE PHONE CAN SEE. Measured against the list's own scroll container and
+  // the bar's top edge, whichever is nearer: a row inside the container but under the bar is not
+  // visible to the cashier, and on desktop the container ends well above the bar. The first
+  // attempt counted against the viewport alone and reported «0 of 20» over twenty visible rows,
+  // which is why this is measured before anything is drawn.
+  const [hiddenLines, setHiddenLines] = useState(0);
   const barObserver = useRef<ResizeObserver | null>(null);
   // A ref callback, not a mount effect. The bar does not exist when this page
   // mounts in the alternatives flow - the line is added afterwards - so a mount
@@ -240,6 +246,43 @@ export default function PosPage() {
   // not rendered, rather than rendered and covered.
 
   const [cart, setCart] = useTabCart(POS_HREF);
+
+  useEffect(() => {
+    const measure = () => {
+      const list = document.querySelector('[data-pos-line-list]');
+      if (!list) {
+        setHiddenLines(0);
+        return;
+      }
+      // THE BOUNDARY IS THE SCROLL CONTAINER'S RECT AND THE BAR'S TOP, WHICHEVER IS NEARER.
+      let top = 0;
+      let bottom = window.innerHeight;
+      for (let el = list.parentElement; el; el = el.parentElement) {
+        const style = getComputedStyle(el);
+        if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+          const box = el.getBoundingClientRect();
+          top = box.top;
+          bottom = box.bottom;
+          break;
+        }
+      }
+      const barTop = barHeight > 0 ? window.innerHeight - barHeight : window.innerHeight;
+      const limit = Math.min(bottom, barTop);
+      const rows = Array.from(list.querySelectorAll('[data-pos-line]'));
+      const shown = rows.filter((row) => {
+        const box = row.getBoundingClientRect();
+        return box.height > 0 && box.top >= top - 1 && box.bottom <= limit + 1;
+      }).length;
+      setHiddenLines(Math.max(0, rows.length - shown));
+    };
+    measure();
+    window.addEventListener('scroll', measure, { passive: true, capture: true });
+    window.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('scroll', measure, { capture: true } as EventListenerOptions);
+      window.removeEventListener('resize', measure);
+    };
+  }, [barHeight, cart.length]);
   // The scan hint is one line of text in a fixed-width field, so which sentence
   // it can hold depends on the width it is drawn at.
   const wide = useMinWidth();
@@ -4552,6 +4595,24 @@ export default function PosPage() {
             {/* A ROW UNDER THE BAR READS AS CONTINUING, NOT AS ENDING. With the list padded clear, the
           bar's top edge was a hard line where a row could be cut mid-glyph with nothing saying so.
           A short gradient in the page colour above the bar makes the cut read as "there is more". */}
+            {/* THE LIST SAYS WHEN IT CONTINUES. At 390 the sticky bar sits over the cart and a row
+                rests under it with nothing on screen saying more exist; the parked-sales lane measured
+                that as an affordance gap, not a clip (172px of clearance at max scroll). A gradient
+                alone reads as a shadow, so this counts the lines below the boundary - the list's own
+                scroll container or the bar's top edge, whichever is nearer - and states it. Nothing is
+                drawn when every line is visible, so it is a fact rather than furniture. */}
+            {hiddenLines > 0 && (
+              <div
+                aria-hidden="true"
+                data-pos-more=""
+                className="pointer-events-none fixed inset-x-0 z-20 flex justify-center sm:hidden"
+                style={{ bottom: barHeight > 0 ? barHeight : 224 }}
+              >
+                <span className="mb-1 rounded-full border border-border bg-panel px-2 py-0.5 text-2xs text-ink-muted shadow-sm">
+                  {counted(hiddenLines, LINES)} {t('pos.cart_more_below')}
+                </span>
+              </div>
+            )}
             <div
               aria-hidden="true"
               className="pointer-events-none fixed inset-x-0 z-20 h-4 bg-gradient-to-t from-page to-transparent sm:hidden"

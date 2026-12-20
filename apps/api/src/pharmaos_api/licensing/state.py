@@ -330,13 +330,41 @@ async def _evaluate(
             )
 
         # --- authenticate external stores ------------------------------------
+        # A STORE BELONGS TO THIS INSTALLATION ONLY IF IT AUTHENTICATES UNDER THIS
+        # INSTALLATION'S KEY. The store is machine-wide ($XDG_STATE_HOME/pharmaos/
+        # license-store.json, or %PROGRAMDATA%\PharmaOS\license-store.json on Windows)
+        # while the clock key that signs it belongs to one installation's keystore, so
+        # the store outlives the key. A fresh install then finds the previous
+        # installation's store, fails its MAC, and used to record rollback_detected
+        # statefile:mac and answer TAMPER — before anyone touched the device and before
+        # it had ever held a licence, so the first licence file the customer received
+        # was refused. Measured on six databases with a control (20 Dec 2026).
+        #
+        # One that does not authenticate is ABSENT for this data dir, not tampered with.
+        # Absent-with-history is still evidence: the directional rules below fire on the
+        # sync snapshot, so a store this installation synced and then lost still answers
+        # tamper (test_a_store_this_installation_synced_and_cannot_authenticate_is_still_tamper).
+        #
+        # WHY IT IS LOGGED RATHER THAN DROPPED SILENTLY. "No trace" and "logged as absent"
+        # are different things: a support call about a machine that has been re-installed
+        # needs to see that a store was found and why it was set aside. The log line names
+        # the provider, the MAC reason and the decision; the incident list stays clean so
+        # that a diagnostic is not also an accusation, and the file is left where it is so
+        # it can still be inspected. Writing an audit row here would need a session and a
+        # transaction on a boot that may have no licence at all, and would put a rollback
+        # record in a fresh install's ledger for something that never happened.
         records: dict[str, dict[str, Any] | None] = {}
         for provider in external_providers:
             try:
                 records[provider.name] = read_store(provider, resolved_ext_key)
             except LicensingError as exc:
                 records[provider.name] = None
-                incidents.append(("rollback_detected", exc.reason or provider.name))
+                logger.warning(
+                    "licensing boot: %s store does not authenticate under this data dir's "
+                    "key (%s) — treated as absent here, not as a rollback",
+                    provider.name,
+                    exc.reason,
+                )
 
         # AN EMPTY CHAIN CANNOT BE BEHIND ITSELF. The anchor is only meaningful when
         # there is a head to anchor to: a stored verified_from_seq with no events is
@@ -449,7 +477,21 @@ async def _evaluate(
 
         persisted_tamper = bool(row.tamper_flag) if row is not None else False
         hard_incidents = [i for i in incidents if i[0] == "rollback_detected"]
-        tamper_flag = persisted_tamper or bool(hard_incidents)
+        # AN ACCUSATION NEEDS SOMETHING TO HAVE BEEN ROLLED BACK FROM. A device with no
+        # licence row and no chain head has never held a licence, so a hard incident on it
+        # is evidence about the machine, not about this installation: it is recorded and
+        # logged, but it cannot make the device tamper. This is the second guard, and it is
+        # what keeps the rule honest for a store that authenticates under this key and then
+        # fails its chain — that boot has a head row, so it is still tamper.
+        # The witnesses are the device's OWN record that it has existed before: a licence
+        # row, a chain head, or a clock key file that predates this boot. The key file is the
+        # one that survives a wiped database (`test_a_wiped_state_with_a_key_file_is_not_a_virgin_install`),
+        # which is why it counts here even though it is not a row. A fresh install whose key
+        # was minted by activation or a restore has it too, and that is correct: such a device
+        # HAS local history, so an incident on it is still an accusation. What has no witness
+        # at all is the machine that never held a licence, and only that one is excused.
+        has_local_state = row is not None or head_row is not None or clock_key_preexisting
+        tamper_flag = persisted_tamper or (bool(hard_incidents) and has_local_state)
 
         # --- withdrawn licence (licensing/revocation.py) ----------------------
         # Checked against the licence actually installed here, and read from the

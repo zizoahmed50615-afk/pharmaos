@@ -4,10 +4,7 @@
   "command": "node scripts/check-three-states.mjs",
   "identities": [
     "src/app/(app)/audit/page.tsx: actorsQuery",
-    "src/app/(app)/audit/page.tsx: branchesQuery",
     "src/app/(app)/cashier/page.tsx: tillsQuery",
-    "src/app/(app)/catalog/page.tsx: branchesQuery",
-    "src/app/(app)/catalog/trust/page.tsx: branchesQuery",
     "src/app/(app)/compliance/page.tsx: backlogQuery",
     "src/app/(app)/compliance/page.tsx: missingQuery",
     "src/app/(app)/compliance/page.tsx: settingsQuery",
@@ -66,7 +63,6 @@
     "src/app/(app)/stocktake/page.tsx: linesQuery",
     "src/app/(app)/stocktake/page.tsx: sessionQuery",
     "src/app/(app)/stocktake/page.tsx: sessionQuery",
-    "src/app/(app)/tills/page.tsx: branchesQuery",
     "src/app/(app)/users/page.tsx: rolesQuery",
     "src/app/login/page.tsx: licenseQuery",
     "src/components/app-settings-card.tsx: prefs",

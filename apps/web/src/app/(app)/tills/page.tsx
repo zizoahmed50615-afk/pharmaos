@@ -47,6 +47,7 @@ import {
   type TillPrinterTestResult,
   type TillStatusRow,
 } from '@/lib/api';
+import { BranchReadFailedInline } from '@/components/branch-read-failed';
 import { counted, CHARACTERS } from '@/lib/arabic-count';
 import { useAuth } from '@/lib/auth-store';
 import { formatDateTime } from '@/lib/format';
@@ -595,6 +596,16 @@ function TillsScreen() {
           </CardTitle>
         </CardHeader>
         <CardContent>
+          {/* THE CELLS SAY «تعذر قراءة الفرع» AND THE SCREEN SAID NOTHING ELSE. Every row already
+              refused to invent a branch name for a failed read; what was missing is the reason and
+              a way to try again, so the failure is stated once above the table. */}
+          {branchesQuery.isError && (
+            <BranchReadFailedInline
+              error={branchesQuery.error}
+              onRetry={() => void branchesQuery.refetch()}
+              className="pb-3"
+            />
+          )}
           <QueryState
             isLoading={false}
             isError={false}

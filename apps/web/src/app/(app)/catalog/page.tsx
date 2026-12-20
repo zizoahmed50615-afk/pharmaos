@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { CatalogGrid } from '@/components/catalog-grid';
 import { CatalogImportModal } from '@/components/catalog-import-modal';
+import { BranchReadFailedInline } from '@/components/branch-read-failed';
 import { counted, ITEMS, RESULTS } from '@/lib/arabic-count';
 import { MedicationEditor } from '@/components/medication-editor';
 import { QueryError } from '@/components/query-error';
@@ -321,7 +322,15 @@ export default function CatalogPage() {
           </>
         }
       />
-      {canExport && exportBranches.length === 0 && (
+      {/* «أنشئ فرعًا أولًا» IS THE EMPTY SENTENCE, and it was printed for a failed read too: the
+          one instruction on the screen told a pharmacy with branches to create another one. */}
+      {branchesQuery.isError && (
+        <BranchReadFailedInline
+          error={branchesQuery.error}
+          onRetry={() => void branchesQuery.refetch()}
+        />
+      )}
+      {canExport && !branchesQuery.isError && exportBranches.length === 0 && (
         <p className="text-xs text-ink-muted">{t('catalog.export_no_branch')}</p>
       )}
 

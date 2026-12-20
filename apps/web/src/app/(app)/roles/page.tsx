@@ -285,8 +285,15 @@ export default function RolesPage() {
           </Link>
         </header>
         <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--border)] p-6 text-center">
-          <p className="text-sm font-medium text-danger">{t('roles.loadFailed')}</p>
-          <p className="text-sm text-ink-muted">{t('roles.loadFailedHint')}</p>
+          {/* A FAILED READ IS ANNOUNCED, NOT ONLY DRAWN. The sentence was right and a screen reader
+              never heard it: the only live region on this state was an empty hidden one, while the
+              grant form two sections down already announced its refusal through role="alert". Same
+              path, same screen - so the load failure takes it too, and the two sentences that say
+              what happened and what to do next are one announcement. */}
+          <div role="alert">
+            <p className="text-sm font-medium text-danger">{t('roles.loadFailed')}</p>{' '}
+            <p className="text-sm text-ink-muted">{t('roles.loadFailedHint')}</p>
+          </div>
           <Button
             variant="outline"
             size="sm"
@@ -648,12 +655,12 @@ export default function RolesPage() {
                 {canManage && editingRoleId === role.id ? (
                   <div className="space-y-2 pt-1" data-role-edit={role.code}>
                     {permGroups.map(([prefix, codes]) => (
-                      <div
+                      <fieldset
                         key={prefix}
                         data-perm-group={prefix}
-                        className="space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
+                        className="min-w-0 space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
                       >
-                        <h3 className="text-xs font-medium text-ink-muted">
+                        <legend className="px-1 text-xs font-medium text-ink-muted">
                           {prefix === 'inventory'
                             ? t('perm.group.inventory')
                             : prefix === 'sales'
@@ -661,7 +668,7 @@ export default function RolesPage() {
                               : prefix === 'settings'
                                 ? t('perm.group.settings')
                                 : prefix}
-                        </h3>
+                        </legend>
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
                           {codes.map((code) => (
                             <Checkbox
@@ -678,7 +685,7 @@ export default function RolesPage() {
                             />
                           ))}
                         </div>
-                      </div>
+                      </fieldset>
                     ))}
                     {roleError ? (
                       <p className="text-sm text-danger" role="alert">
@@ -792,12 +799,12 @@ export default function RolesPage() {
                   // the most destructive code in the list, read as a sales permission. The heading is
                   // the only thing that lets a manager tick by meaning instead of by code, so a group
                   // that can bleed into the next one defeats the only thing the heading does.
-                  <div
+                  <fieldset
                     key={prefix}
                     data-perm-group={prefix}
-                    className="space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
+                    className="min-w-0 space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
                   >
-                    <h3 className="text-xs font-medium text-ink-muted">
+                    <legend className="px-1 text-xs font-medium text-ink-muted">
                           {prefix === 'inventory'
                             ? t('perm.group.inventory')
                             : prefix === 'sales'
@@ -805,7 +812,7 @@ export default function RolesPage() {
                               : prefix === 'settings'
                                 ? t('perm.group.settings')
                                 : prefix}
-                        </h3>
+                    </legend>
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                       {codes.map((code) => (
                         <Checkbox
@@ -818,7 +825,7 @@ export default function RolesPage() {
                         />
                       ))}
                     </div>
-                  </div>
+                  </fieldset>
                 ))}
               </div>
               {newRoleError ? (

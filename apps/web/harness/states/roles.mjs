@@ -209,7 +209,27 @@ export const rolesStates = {
       const text = document.body.textContent || '';
       const diagnosis = text.includes('تأكد أن برنامج الصيدلية يعمل');
       const people = document.querySelectorAll('[data-person]').length;
-      return { ok: Boolean(retry) && title && !diagnosis && people === 0, retry: Boolean(retry), title, diagnosis, people };
+      // DRAWN IS NOT ANNOUNCED. This state passed while the sentence was painted and the only live
+      // region on it was an empty hidden one, so the assertion now reads the announcement itself: an
+      // alert that carries the failure words and the way out, which is the path the grant refusal on
+      // the same screen already used.
+      const alerts = Array.from(document.querySelectorAll('[role="alert"]')).filter((el) => {
+        const style = getComputedStyle(el);
+        const shown = style.display !== 'none' && style.visibility !== 'hidden';
+        return shown && (el.textContent || '').trim().length > 0;
+      });
+      const announced = alerts.some(
+        (el) => (el.textContent || '').includes('تعذر تحميل') && (el.textContent || '').includes('كلّم الدعم'),
+      );
+      return {
+        ok: Boolean(retry) && title && !diagnosis && people === 0 && announced,
+        retry: Boolean(retry),
+        title,
+        diagnosis,
+        people,
+        announced,
+        alerts: alerts.length,
+      };
     })()`,
   },
 
@@ -332,8 +352,34 @@ export const rolesStates = {
       const warning = document.querySelector('[data-empty-role-warning]');
       const boxes = document.querySelectorAll('[data-new-role] input[type="checkbox"]').length;
       const groups = document.querySelectorAll('[data-perm-group]').length;
+      // A GROUP HEADING THAT IS ONLY PAINTED IS A STRAY WORD. The boxes are inside a bordered block and
+      // the block's name is text a sighted manager reads; without a binding a screen reader hears four
+      // checkboxes and four group names with nothing joining them. So the state requires each group's
+      // accessible name to COME FROM its own heading - a fieldset's legend, or role=group labelled by
+      // the heading - and a group that loses that binding fails here instead of passing on paint.
+      const bound = Array.from(document.querySelectorAll('[data-perm-group]')).map((el) => {
+        const heading = el.querySelector('legend, h3');
+        const headingText = heading ? (heading.textContent || '').trim() : '';
+        const labelledby = el.getAttribute('aria-labelledby');
+        const referenced = labelledby ? document.getElementById(labelledby) : null;
+        const name = el.matches('fieldset')
+          ? ((el.querySelector('legend') || { textContent: '' }).textContent || '').trim()
+          : referenced
+            ? (referenced.textContent || '').trim()
+            : (el.getAttribute('aria-label') || '').trim();
+        return { tag: el.tagName.toLowerCase(), headingText, name, ok: headingText.length > 0 && name === headingText };
+      });
+      const groupsBound = bound.length > 0 && bound.every((b) => b.ok);
       return {
-        ok: roles >= 2 && chips > 0 && Boolean(create) && create.disabled === true && Boolean(warning) && boxes > 0 && groups >= 2,
+        ok:
+          roles >= 2 &&
+          chips > 0 &&
+          Boolean(create) &&
+          create.disabled === true &&
+          Boolean(warning) &&
+          boxes > 0 &&
+          groups >= 2 &&
+          groupsBound,
         roles,
         chips,
         create: Boolean(create),
@@ -341,6 +387,9 @@ export const rolesStates = {
         warning: Boolean(warning),
         boxes,
         groups,
+        groupsBound,
+        groupTags: bound.map((b) => b.tag).join(','),
+        groupNames: bound.map((b) => b.name).join('|'),
       };
     })()`,
   },
@@ -388,7 +437,41 @@ export const rolesStates = {
       const checked = editor ? editor.querySelectorAll('input[type="checkbox"]:checked').length : 0;
       const save = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'حفظ الصلاحيات');
       const groups = editor ? editor.querySelectorAll('[data-perm-group]').length : 0;
-      return { ok: Boolean(editor) && boxes.length > 0 && checked > 0 && Boolean(save) && save.disabled === false && groups >= 2, editor: Boolean(editor), boxes: boxes.length, checked, save: Boolean(save), groups };
+      // Same requirement as R9roles, on the editor's own groups: the block's accessible name has to
+      // come from its heading, or the four names are stray words beside four checkboxes.
+      const bound = editor
+        ? Array.from(editor.querySelectorAll('[data-perm-group]')).map((el) => {
+            const heading = el.querySelector('legend, h3');
+            const headingText = heading ? (heading.textContent || '').trim() : '';
+            const labelledby = el.getAttribute('aria-labelledby');
+            const referenced = labelledby ? document.getElementById(labelledby) : null;
+            const name = el.matches('fieldset')
+              ? ((el.querySelector('legend') || { textContent: '' }).textContent || '').trim()
+              : referenced
+                ? (referenced.textContent || '').trim()
+                : (el.getAttribute('aria-label') || '').trim();
+            return { tag: el.tagName.toLowerCase(), headingText, name, ok: headingText.length > 0 && name === headingText };
+          })
+        : [];
+      const groupsBound = bound.length > 0 && bound.every((b) => b.ok);
+      return {
+        ok:
+          Boolean(editor) &&
+          boxes.length > 0 &&
+          checked > 0 &&
+          Boolean(save) &&
+          save.disabled === false &&
+          groups >= 2 &&
+          groupsBound,
+        editor: Boolean(editor),
+        boxes: boxes.length,
+        checked,
+        save: Boolean(save),
+        groups,
+        groupsBound,
+        groupTags: bound.map((b) => b.tag).join(','),
+        groupNames: bound.map((b) => b.name).join('|'),
+      };
     })()`,
   },
 

@@ -4131,11 +4131,25 @@ if (params.get('open') === 'palette') {
         if (!preview) return fail('the paste produced no preview');
         return;
       }
+      // THE STATE HAS TO BE VISIBLE AT EVERY ARM, AND THE WAY THERE IS THE PERSON'S WAY. At 390 the sheet
+      // opens on one whole column and snaps, so the price cell exists and is off-screen: the assertion found
+      // the input while the frame showed nothing of it. scrollIntoView is pulled back by the snap, so the
+      // driver walks the sheet the way a person does - the «أعمدة أخرى» control, pressed until the price
+      // column is in the window - and only then edits.
+      for (let step = 0; step < 6; step += 1) {
+        const cell = document.querySelector<HTMLElement>('[data-cell="0-5"]');
+        const scroller = document.querySelector<HTMLElement>('[data-catalog-scroller]');
+        if (!cell || !scroller) break;
+        const c = cell.getBoundingClientRect();
+        const s = scroller.getBoundingClientRect();
+        const clearOfFrozen = c.left >= s.left + 210 && c.right <= s.right;
+        if (clearOfFrozen) break;
+        const more = document.querySelector<HTMLButtonElement>('[aria-label="أعمدة أخرى"]');
+        if (!more) break;
+        more.click();
+        await new Promise((resolve) => setTimeout(resolve, 420));
+      }
       priceCell.focus();
-      // THE STATE HAS TO BE VISIBLE AT EVERY ARM. At 390 the sheet opens on one whole column, so the price
-      // cell exists and is off-screen: the assertion passed while the frame showed nothing of the editor,
-      // which is a frame that cannot prove its own state. Scroll it into view first, then edit.
-      priceCell.scrollIntoView({ inline: 'center', block: 'nearest' });
       await new Promise((resolve) => setTimeout(resolve, 160));
       press(priceCell, 'Enter');
       const input = await waitFor<HTMLInputElement>('[data-cell="0-5"] input');

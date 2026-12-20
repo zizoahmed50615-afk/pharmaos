@@ -110,3 +110,18 @@ automated OWASP gate.
 Remaining before pilot sign-off: the on-device hardware pass —
 follow **`docs/pilot-checklist.md`** on the pharmacy machine.
 See `docs/versions.md` for the pinned version matrix and upgrade log.
+
+## First run: known gaps (as of 2026-12-20, branch `firstrun/login-branch-path`)
+
+- **No receipt frame in the journey evidence.** The sale is recorded and `POST
+  /api/v1/pos/invoices/{id}/print` renders through `printing/escpos.render_receipt`
+  and then `send_raw` to a printer host. This sandbox has no printer, so the
+  rendered ESC/POS bytes and the 80 mm output have not been captured. Capturing
+  them needs `render_receipt` called for a real invoice with the send step stubbed,
+  plus whatever `harness/check-receipt-print.mjs` uses to lay the sheet out.
+- **No 390 frame of the wizard's till step.** The 390 pass ran after the branch
+  already existed, so the step it lands on is the printer step.
+- **`setup_complete` is not reachable here.** Its printer test needs paper and a
+  person to confirm it, so the home strip's "setup finished, drawer closed" arm is
+  proved by `first-run-strip.test.tsx`, not by a frame.
+

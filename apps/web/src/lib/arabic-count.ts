@@ -145,6 +145,10 @@ export const PERMISSIONS: CountedNoun = {
   two: 'صلاحيتان',
   twoOblique: 'صلاحيتين',
   few: 'صلاحيات',
+  // Accusative singular, like ITEMS' «صنفاً» and RESULTS' «نتيجةً». Without the tanween
+  // this was the same string as `zero`, so the table had one word for two bands and a
+  // reader could not tell «0 صلاحية» from «11 صلاحية» - which is exactly what the
+  // table exists to distinguish.
   many: 'صلاحيةً',
   oneEn: '1 permission',
   pluralEn: 'permissions',

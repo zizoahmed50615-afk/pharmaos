@@ -378,6 +378,11 @@ html {
  */
 [data-theme='dark'] {
   color-scheme: dark;
+  /* PRINT INK IS PAPER'S, NOT THE THEME'S. The receipt is black on white whatever the
+     screen is set to, and the @media print block below re-points every token for it -
+     but the dark block is where a token that exists in light must also exist, or it
+     silently keeps its light value everywhere else. Same value as :root, on purpose. */
+  --print-ink: #0f172a;
 
   --primary-50: #172554;
   --primary-500: #60a5fa;

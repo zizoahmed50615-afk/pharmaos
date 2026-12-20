@@ -35,8 +35,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.db import settle
 from pharmaos_api.audit import AuditAction
+from pharmaos_api.db import settle
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import StockMovement, User
 from pharmaos_api.services import audit_service, inventory_service
@@ -105,19 +105,81 @@ async def create_draft(
                 message="A return line needs a quantity above zero.",
             )
         batch = (
-            await session.execute(
-                text(
-                    "SELECT id, medication_id, quantity, held_quantity, purchase_price"
-                    " FROM medication_batches"
-                    " WHERE id = :b AND branch_id = :br AND NOT is_deleted"
-                ).bindparams(b=line.batch_id, br=branch_id)
+            (
+                await session.execute(
+                    text(
+                        "SELECT id, medication_id, quantity, held_quantity, purchase_price,"
+                        "       supplier_id"
+                        " FROM medication_batches"
+                        " WHERE id = :b AND branch_id = :br AND NOT is_deleted"
+                    ).bindparams(b=line.batch_id, br=branch_id)
+                )
             )
-        ).mappings().first()
+            .mappings()
+            .first()
+        )
         if batch is None:
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED,
                 404,
                 message="The batch this line names is not in this branch.",
+            )
+        # Whose goods are these? A purchase return lowers the payable of the
+        # supplier who delivered the lot, so the batch's own supplier and the
+        # supplier named on the document must be the same party. They used to be
+        # two independent facts - the batch was looked up by id + branch only - so
+        # goods from one distributor could be returned against another's account:
+        # that balance fell for a delivery it never made, and the real supplier
+        # kept a debt for goods that went back.
+        #
+        # Whose goods are these? A purchase return lowers the payable of the
+        # supplier who delivered the lot, so the batch's own supplier and the
+        # supplier named on the document must be the same party. They used to be
+        # two independent facts - the batch was looked up by id + branch only - so
+        # goods from one distributor could be returned against another's account:
+        # that balance fell for a delivery it never made, and the real supplier
+        # kept a debt for goods that went back.
+        #
+        # Two refusals, because the two cases are different facts:
+        #   * the lot names a DIFFERENT supplier - a wrong document;
+        #   * the lot names NO supplier - unknown provenance. A guess here is
+        #     silent, and a return moves money against a named distributor, so the
+        #     lot has to be attributed before it can go back.
+        if batch["supplier_id"] is None:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                409,
+                message=(
+                    f"Batch {batch['id']} has no supplier recorded, so this return "
+                    "cannot say whose balance to reduce. Record the supplier on the "
+                    "batch first."
+                ),
+                details={"batch_id": str(batch["id"])},
+            )
+        if batch["supplier_id"] is not None and uuid.UUID(str(batch["supplier_id"])) != uuid.UUID(
+            str(supplier_id)
+        ):
+            actual = (
+                await session.execute(
+                    text("SELECT name FROM suppliers WHERE id = :s").bindparams(
+                        s=batch["supplier_id"]
+                    )
+                )
+            ).scalar_one_or_none()
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                409,
+                message=(
+                    f"This batch came from {actual or 'another supplier'}, not from the "
+                    "supplier named on this return. A return reduces the balance of the "
+                    "supplier who delivered the goods."
+                ),
+                details={
+                    "batch_id": str(batch["id"]),
+                    "batch_supplier_id": str(batch["supplier_id"]),
+                    "batch_supplier_name": actual,
+                    "return_supplier_id": str(supplier_id),
+                },
             )
         unit_cost = _q(Decimal(str(batch["purchase_price"])), _COST)
         amount = _q(quantity * unit_cost)
@@ -190,13 +252,17 @@ async def post(
 ) -> dict[str, Any]:
     """The moment: the units leave the batch, and the payable goes down by their cost."""
     header = (
-        await session.execute(
-            text(
-                "SELECT id, branch_id, supplier_id, status, currency_code, total_amount"
-                " FROM purchase_returns WHERE id = :i AND NOT is_deleted FOR UPDATE"
-            ).bindparams(i=return_id)
+        (
+            await session.execute(
+                text(
+                    "SELECT id, branch_id, supplier_id, status, currency_code, total_amount"
+                    " FROM purchase_returns WHERE id = :i AND NOT is_deleted FOR UPDATE"
+                ).bindparams(i=return_id)
+            )
         )
-    ).mappings().first()
+        .mappings()
+        .first()
+    )
     if header is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Purchase return not found.")
     if header["status"] != "draft":
@@ -210,14 +276,18 @@ async def post(
         )
 
     items = (
-        await session.execute(
-            text(
-                "SELECT id, batch_id, medication_id, quantity, unit_cost, amount"
-                " FROM purchase_return_items WHERE purchase_return_id = :r AND NOT is_deleted"
-                " ORDER BY created_at, id"
-            ).bindparams(r=return_id)
+        (
+            await session.execute(
+                text(
+                    "SELECT id, batch_id, medication_id, quantity, unit_cost, amount"
+                    " FROM purchase_return_items WHERE purchase_return_id = :r AND NOT is_deleted"
+                    " ORDER BY created_at, id"
+                ).bindparams(r=return_id)
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     if not items:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="The return carries no lines.")
 
@@ -225,13 +295,17 @@ async def post(
     for item in items:
         quantity = _q(Decimal(str(item["quantity"])), _QTY)
         batch = (
-            await session.execute(
-                text(
-                    "SELECT id, quantity, held_quantity, status FROM medication_batches"
-                    " WHERE id = :b FOR UPDATE"
-                ).bindparams(b=item["batch_id"])
+            (
+                await session.execute(
+                    text(
+                        "SELECT id, quantity, held_quantity, status FROM medication_batches"
+                        " WHERE id = :b FOR UPDATE"
+                    ).bindparams(b=item["batch_id"])
+                )
             )
-        ).mappings().first()
+            .mappings()
+            .first()
+        )
         if batch is None:
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED,
@@ -331,13 +405,17 @@ async def cancel(
     if not reason.strip():
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="A cancellation needs a reason.")
     header = (
-        await session.execute(
-            text(
-                "SELECT id, branch_id, status FROM purchase_returns"
-                " WHERE id = :i AND NOT is_deleted FOR UPDATE"
-            ).bindparams(i=return_id)
+        (
+            await session.execute(
+                text(
+                    "SELECT id, branch_id, status FROM purchase_returns"
+                    " WHERE id = :i AND NOT is_deleted FOR UPDATE"
+                ).bindparams(i=return_id)
+            )
         )
-    ).mappings().first()
+        .mappings()
+        .first()
+    )
     if header is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Purchase return not found.")
     if header["status"] != "draft":
@@ -373,32 +451,40 @@ async def cancel(
 
 async def get(session: AsyncSession, *, return_id: uuid.UUID) -> dict[str, Any]:
     header = (
-        await session.execute(
-            text(
-                "SELECT id, branch_id, supplier_id, purchase_order_id, status, return_date,"
-                " reason, currency_code, total_amount, posted_at, cancel_reason"
-                " FROM purchase_returns WHERE id = :i AND NOT is_deleted"
-            ).bindparams(i=return_id)
+        (
+            await session.execute(
+                text(
+                    "SELECT id, branch_id, supplier_id, purchase_order_id, status, return_date,"
+                    " reason, currency_code, total_amount, posted_at, cancel_reason"
+                    " FROM purchase_returns WHERE id = :i AND NOT is_deleted"
+                ).bindparams(i=return_id)
+            )
         )
-    ).mappings().first()
+        .mappings()
+        .first()
+    )
     if header is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Purchase return not found.")
     items = (
-        await session.execute(
-            text(
-                "SELECT id, medication_id, batch_id, quantity, unit_cost, amount"
-                " FROM purchase_return_items WHERE purchase_return_id = :r AND NOT is_deleted"
-                " ORDER BY created_at, id"
-            ).bindparams(r=return_id)
+        (
+            await session.execute(
+                text(
+                    "SELECT id, medication_id, batch_id, quantity, unit_cost, amount"
+                    " FROM purchase_return_items WHERE purchase_return_id = :r AND NOT is_deleted"
+                    " ORDER BY created_at, id"
+                ).bindparams(r=return_id)
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     return {
         "id": str(header["id"]),
         "branch_id": str(header["branch_id"]),
         "supplier_id": str(header["supplier_id"]),
-        "purchase_order_id": str(header["purchase_order_id"])
-        if header["purchase_order_id"]
-        else None,
+        "purchase_order_id": (
+            str(header["purchase_order_id"]) if header["purchase_order_id"] else None
+        ),
         "status": header["status"],
         "return_date": header["return_date"].isoformat(),
         "reason": header["reason"],
@@ -437,15 +523,19 @@ async def list_returns(
         clauses.append("status = :st")
         params["st"] = status
     rows = (
-        await session.execute(
-            text(
-                "SELECT id, supplier_id, status, return_date, total_amount,"  # noqa: S608
-                " currency_code"
-                f" FROM purchase_returns WHERE {' AND '.join(clauses)}"
-                " ORDER BY created_at DESC, id DESC LIMIT :l"
-            ).bindparams(**params)
+        (
+            await session.execute(
+                text(
+                    "SELECT id, supplier_id, status, return_date, total_amount,"  # noqa: S608
+                    " currency_code"
+                    f" FROM purchase_returns WHERE {' AND '.join(clauses)}"
+                    " ORDER BY created_at DESC, id DESC LIMIT :l"
+                ).bindparams(**params)
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     return {
         "count": len(rows),
         "returns": [

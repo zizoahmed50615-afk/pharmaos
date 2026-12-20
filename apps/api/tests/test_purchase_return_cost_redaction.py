@@ -62,13 +62,18 @@ async def _draft(db_session: AsyncSession, branch: Branch) -> uuid.UUID:
         expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal("10"),
         purchase_price=Decimal("7.5000"),
+        # The lot has to name the supplier it came from: a return lowers that
+        # supplier's balance, and a lot with no provenance cannot go back.
+        supplier_id=supplier_id,
     )
     draft = await purchase_return_service.create_draft(
         db_session,
         actor=admin,
         branch_id=branch.id,
         supplier_id=supplier_id,
-        lines=[purchase_return_service.PurchaseReturnLine(batch_id=batch.id, quantity=Decimal("2"))],
+        lines=[
+            purchase_return_service.PurchaseReturnLine(batch_id=batch.id, quantity=Decimal("2"))
+        ],
         return_date=dt.date.today(),
         reason="expired box going back",
     )
@@ -133,7 +138,9 @@ async def test_the_cost_cannot_be_recovered_from_what_is_left(
     assert data["total_amount"] is None
     quantities = [Decimal(line["quantity"]) for line in data["lines"]]
     assert sum(quantities) == Decimal("2.000")
-    money_left = [value for value in (data["total_amount"], *[ln["amount"] for ln in data["lines"]])]
+    money_left = [
+        value for value in (data["total_amount"], *[ln["amount"] for ln in data["lines"]])
+    ]
     assert all(value is None for value in money_left)
     assert all(line["unit_cost"] is None for line in data["lines"])
 

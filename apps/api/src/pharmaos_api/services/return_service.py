@@ -534,7 +534,29 @@ async def create_return(
         .scalars()
         .all()
     )
-    if total > 0 and sale_tenders and refund_method not in sale_tenders:
+    # TWO EXCEPTIONS TO THE TENDER RULE, both decided rather than discovered:
+    #
+    # * a STORE-CREDIT refund never takes money out of a drawer - it pays into a
+    #   balance the pharmacy already owes - so it is always allowed, whatever the
+    #   sale took. Refusing it only pushed the counter into a manager override for
+    #   the safest refund there is.
+    # * a CREDIT sale that has since been PAID OFF carries money the pharmacy took
+    #   after the invoice; refusing the refund because the invoice's own tender was
+    #   "credit" forces an override on every ordinary case. When the customer owes
+    #   nothing, the refund may leave by the requested tender.
+    paid_off = False
+    if invoice.customer_id is not None:
+        paid_off = await receivables_service.balance(session, invoice.customer_id) <= Decimal(
+            "0.00"
+        )
+    tender_needs_override = (
+        total > 0
+        and sale_tenders
+        and refund_method not in sale_tenders
+        and refund_method != "store_credit"
+        and not (sale_tenders == {"credit"} and paid_off)
+    )
+    if tender_needs_override:
         if not tender_override_reason:
             raise ApiError(
                 ErrorCode.RETURN_TENDER_MISMATCH,

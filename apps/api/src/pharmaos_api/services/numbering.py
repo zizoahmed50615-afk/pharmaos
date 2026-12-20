@@ -73,9 +73,12 @@ WHERE branch_id = :branch_id
   AND {column} LIKE :prefix_like
 """
 
-_ALLOCATE = """
+_ALLOCATE = (
+    """
 WITH existing AS (
-""" + _MAX_EXISTING + """
+"""
+    + _MAX_EXISTING
+    + """
 )
 INSERT INTO document_number_counters (branch_id, doc_type, local_day, last_value)
 SELECT :branch_id, :doc_type, :local_day, existing.last_value + 1
@@ -85,10 +88,14 @@ DO UPDATE SET last_value = document_number_counters.last_value + 1,
               updated_at = NOW()
 RETURNING last_value
 """
+)
 
-_RESYNC = """
+_RESYNC = (
+    """
 WITH existing AS (
-""" + _MAX_EXISTING + """
+"""
+    + _MAX_EXISTING
+    + """
 )
 INSERT INTO document_number_counters (branch_id, doc_type, local_day, last_value)
 SELECT :branch_id, :doc_type, :local_day, existing.last_value
@@ -97,6 +104,7 @@ ON CONFLICT (branch_id, doc_type, local_day)
 DO UPDATE SET last_value = GREATEST(document_number_counters.last_value, EXCLUDED.last_value),
               updated_at = NOW()
 """
+)
 
 # COMPOSED ONCE, AT IMPORT, from the closed map above - never from a caller's
 # value. `text()` must receive a finished string: a statement assembled inside the
@@ -233,4 +241,14 @@ async def insert_numbered(
             await resync(session, branch_id=branch_id, doc_type=doc_type)
             continue
         return row
+    # Only a real collision on THIS constraint is retryable. Any other integrity
+    # refusal (a CHECK such as chk_invoice_amounts, a foreign key, a NOT NULL) used
+    # to reach the client as "invoice number collision - retry the sale", which the
+    # till honours by resending the same impossible payload forever.
+    if last_error is not None and not is_collision(last_error, constraint):
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="The document was refused by the database and retrying it will not help.",
+        ) from last_error
     raise ApiError(ErrorCode.SYNC_CONFLICT, 409, message=conflict_message) from last_error

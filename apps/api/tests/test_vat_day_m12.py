@@ -10,6 +10,11 @@ and checks:
   T3  the day report's VAT on sales = the invoices' tax_amount, and its VAT on
       returns = the credit notes' tax_amount
   T4  the drawer still reconciles with VAT in the prices
+
+The tax profile is a SHARED reference row. The rate is set for the day and put
+back in a finally block: an earlier version of this file left it at 5% and made
+two unrelated money tests fail, which is exactly the kind of pollution that makes
+a suite stop being read.
 """
 
 import uuid
@@ -41,15 +46,26 @@ async def test_a_day_with_vat_files_the_right_number(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     env = await _env(client, db_session, branch)
-
     profile = await tax_service.resolve_for_branch(db_session, branch.id)
     assert profile is not None, "the branch has no tax profile"
+
+    original_rate = profile.medicine_vat_rate
     await db_session.execute(
         text("UPDATE tax_profiles SET medicine_vat_rate = 5.00 WHERE name = :n"),
         {"n": profile.name},
     )
     await db_session.commit()
+    try:
+        await _trade_a_vat_day(client, db_session, branch, env)
+    finally:
+        await db_session.execute(
+            text("UPDATE tax_profiles SET medicine_vat_rate = :r WHERE name = :n"),
+            {"r": original_rate, "n": profile.name},
+        )
+        await db_session.commit()
 
+
+async def _trade_a_vat_day(client, db_session, branch, env) -> None:  # type: ignore[no-untyped-def]
     drawer = await cashier_service.get_open_session(
         db_session, branch_id=branch.id, cashier_id=env.seller.id
     )

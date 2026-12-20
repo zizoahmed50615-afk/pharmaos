@@ -24,7 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError
 from pharmaos_api.models import Branch, Medication, User
-from pharmaos_api.services import inventory_service, purchase_return_service as svc
+from pharmaos_api.services import inventory_service
+from pharmaos_api.services import purchase_return_service as svc
 from pharmaos_api.timeutil import pharmacy_today
 
 
@@ -55,7 +56,12 @@ async def supplier_id(db_session: AsyncSession) -> uuid.UUID:
 
 
 async def _stock(
-    db_session: AsyncSession, actor: User, branch: Branch, quantity: str, price: str
+    db_session: AsyncSession,
+    actor: User,
+    branch: Branch,
+    quantity: str,
+    price: str,
+    supplier_id: uuid.UUID | None = None,
 ) -> tuple[uuid.UUID, uuid.UUID]:
     med = Medication(trade_name=f"دوا {uuid.uuid4().hex[:6]}", trade_name_ar=None)
     db_session.add(med)
@@ -70,6 +76,15 @@ async def _stock(
         quantity=Decimal(quantity),
         purchase_price=Decimal(price),
     )
+    if supplier_id is not None:
+        # A purchase return names the distributor the lot came from, so the lot has
+        # to carry that provenance (purchase_return_service.create_draft refuses a
+        # return against a supplier the batch did not come from).
+        await db_session.execute(
+            text("UPDATE medication_batches SET supplier_id = :s WHERE id = :b").bindparams(
+                s=supplier_id, b=batch.id
+            )
+        )
     await db_session.commit()
     return med.id, batch.id
 
@@ -106,7 +121,9 @@ async def _batch_quantity(db_session: AsyncSession, batch_id: uuid.UUID) -> Deci
 async def test_a_draft_moves_nothing_and_posting_moves_both_books(
     db_session: AsyncSession, actor: User, branch: Branch, supplier_id: uuid.UUID
 ) -> None:
-    med_id, batch_id = await _stock(db_session, actor, branch, "10", "5.00")
+    med_id, batch_id = await _stock(
+        db_session, actor, branch, "10", "5.00", supplier_id=supplier_id
+    )
     # What the pharmacy owes for that delivery, written the way receiving writes it.
     await db_session.execute(
         text(
@@ -162,7 +179,7 @@ async def test_a_draft_moves_nothing_and_posting_moves_both_books(
 async def test_posting_the_same_return_twice_is_refused(
     db_session: AsyncSession, actor: User, branch: Branch, supplier_id: uuid.UUID
 ) -> None:
-    _, batch_id = await _stock(db_session, actor, branch, "10", "5.00")
+    _, batch_id = await _stock(db_session, actor, branch, "10", "5.00", supplier_id=supplier_id)
     draft = await svc.create_draft(
         db_session,
         actor=actor,
@@ -184,7 +201,7 @@ async def test_posting_the_same_return_twice_is_refused(
 async def test_a_line_cannot_take_more_than_the_lot_holds(
     db_session: AsyncSession, actor: User, branch: Branch, supplier_id: uuid.UUID
 ) -> None:
-    _, batch_id = await _stock(db_session, actor, branch, "3", "5.00")
+    _, batch_id = await _stock(db_session, actor, branch, "3", "5.00", supplier_id=supplier_id)
     draft = await svc.create_draft(
         db_session,
         actor=actor,
@@ -207,7 +224,7 @@ async def test_a_return_worth_more_than_we_owe_leaves_the_supplier_in_credit(
 ) -> None:
     """Real, and storable: they owe the pharmacy. Refusing it would push the
     pharmacy to record a payment it never made."""
-    _, batch_id = await _stock(db_session, actor, branch, "10", "5.00")
+    _, batch_id = await _stock(db_session, actor, branch, "10", "5.00", supplier_id=supplier_id)
     draft = await svc.create_draft(
         db_session,
         actor=actor,
@@ -223,7 +240,7 @@ async def test_a_return_worth_more_than_we_owe_leaves_the_supplier_in_credit(
 async def test_a_cancelled_draft_leaves_no_trace_in_either_book(
     db_session: AsyncSession, actor: User, branch: Branch, supplier_id: uuid.UUID
 ) -> None:
-    _, batch_id = await _stock(db_session, actor, branch, "10", "5.00")
+    _, batch_id = await _stock(db_session, actor, branch, "10", "5.00", supplier_id=supplier_id)
     draft = await svc.create_draft(
         db_session,
         actor=actor,

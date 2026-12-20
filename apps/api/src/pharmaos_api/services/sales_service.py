@@ -422,9 +422,7 @@ async def _next_invoice_number(session: AsyncSession, branch_id: uuid.UUID) -> s
     lives in `services/numbering.py`, once for invoices, credit notes and
     purchase orders; this wrapper is the sale's name for it.
     """
-    return await numbering.next_number(
-        session, branch_id=branch_id, doc_type=numbering.INVOICE
-    )
+    return await numbering.next_number(session, branch_id=branch_id, doc_type=numbering.INVOICE)
 
 
 async def _insert_invoice(
@@ -1164,6 +1162,17 @@ async def create_sale(
                 raise ApiError(
                     ErrorCode.VALIDATION_FAILED, 422, message="Discount exceeds the sale total."
                 )
+            # Two concessions, one ceiling. A loyalty redemption and an exact
+            # amount are each checked against the gross on their own, so without
+            # this line a 60.00 sale could take 500 points (50.00) AND a 50.00
+            # discount and compute a total of -40.00. The database refuses that
+            # row (chk_invoice_amounts), and the refusal used to reach the till as
+            # "invoice number collision - retry the sale". The percent path above
+            # already had the check; this path did not.
+            if loyalty_discount + manual_amount > gross_total:
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED, 422, message="Discounts exceed the sale total."
+                )
             branch_settings = await get_branch_settings(session, branch_id)
             cap_percent = (
                 Decimal(branch_settings.max_discount_percent)
@@ -1322,9 +1331,15 @@ async def create_sale(
         # The variance row references the invoice item that carries the shortfall, so it needs
         # that row's id: flush inside the same transaction, never a second one.
         await session.flush()
-        for item, sold, allocated, shortfall, unit_cost, cost_source, cost_batch_id in (
-            pending_variances
-        ):
+        for (
+            item,
+            sold,
+            allocated,
+            shortfall,
+            unit_cost,
+            cost_source,
+            cost_batch_id,
+        ) in pending_variances:
             session.add(
                 OversellVariance(
                     branch_id=branch_id,
@@ -1404,9 +1419,7 @@ async def create_sale(
     # C1: each serial must belong to a batch this sale actually decremented.
     if serials:
         # None is the unbatched oversell slice: it has no batch for a serial to belong to.
-        dispensed_batch_ids = {
-            item.batch_id for item in pending_items if item.batch_id is not None
-        }
+        dispensed_batch_ids = {item.batch_id for item in pending_items if item.batch_id is not None}
         await pack_serial_service.link_dispensed(
             session,
             actor=cashier,

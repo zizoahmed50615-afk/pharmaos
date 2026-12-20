@@ -193,7 +193,13 @@ export const posStates = {
       const text = (dialog?.innerText || '').replace(/\s+/g, ' ');
       const percent = /25/.test(text);
       const asks = Boolean(dialog?.querySelector('input[type="password"], input#discount-approver-password, input'));
-      return { ok: Boolean(dialog) && percent && asks, percent, asks, text: text.slice(0, 90) };
+      // THE REFUSAL, NOT ONLY THE DIALOG. A dialog can be opened by a disabled control or by the client's own
+      // arithmetic; the 409 recorded against POST /api/v1/pos/sale is the evidence that the SERVER rejected the
+      // sale, and it is the difference between "approval was demanded" and "a modal appeared".
+      const refused = (window.__requests || []).some(
+        (r) => r.path === '/api/v1/pos/sale' && r.status === 409 && r.code === 'E-DSC-001',
+      );
+      return { ok: Boolean(dialog) && percent && asks && refused, percent, asks, refused, text: text.slice(0, 90) };
     }),
   },
 

@@ -1491,6 +1491,16 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     } catch {}
     const percent = Number(body.discount_percent ?? 0);
     if (Number.isFinite(percent) && percent >= 15 && !body.discount_approval_token) {
+      // THE REFUSAL IS RECORDED, SO A FRAME CAN PROVE IT CAME FROM THE SERVER. A dialog on screen is
+      // indistinguishable from a dialog opened by a disabled control or by the client's own arithmetic; the
+      // request that got a 409 is the evidence that the SALE was rejected.
+      (window as unknown as { __requests: unknown[] }).__requests ??= [];
+      (window as unknown as { __requests: unknown[] }).__requests.push({
+        path,
+        status: 409,
+        code: 'E-DSC-001',
+        discount_percent: body.discount_percent,
+      });
       return new Response(
         JSON.stringify({
           success: false,
@@ -2600,7 +2610,17 @@ if (posOpen === 'discount-approval') {
     ) as HTMLButtonElement | undefined;
     if (!submit) return markOpenMissing('discount-approval: the tender dialog has no enabled submit');
     submit.click();
-    await new Promise((r) => setTimeout(r, 900));
+    // POLL ON THE OBSERVABLE. A fixed wait lost this race at every width: the sale has to be sent, refused,
+    // and the modal rendered, and the shutter does not wait for any of it. Waiting for the refusal itself is
+    // the only version that cannot be early - and the recorded 409 is what the assertion reads.
+    // A REAL POLL. `waitForRendered` gives up after one second, which is shorter than a POST plus a
+    // re-render, and the shutter does not wait for either. This waits for the refusal to become a dialog,
+    // and gives up loudly rather than photographing the tender dialog under the state's name.
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      if (renderedNode('[data-discount-approval]')) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    markOpenMissing('discount-approval: the sale was sent and no approval dialog appeared');
   }, 1600);
 }
 

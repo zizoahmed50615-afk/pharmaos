@@ -51,6 +51,7 @@ export function DiscountApprovalModal({
   return (
     <Modal open onClose={onCancel} title={t('pos.discount_approval_title')}>
       <form
+        data-discount-approval=""
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();

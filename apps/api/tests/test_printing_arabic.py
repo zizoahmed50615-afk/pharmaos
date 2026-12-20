@@ -339,6 +339,64 @@ def test_raster_line_is_full_paper_width_on_the_font_a_cell() -> None:
     assert max(columns) <= raster.PAPER_DOTS - raster.RIGHT_INSET - 1
 
 
+#: The band sentence state C prints: a sentence, not a name, and wider than the paper at Font A.
+_LONG_BAND = (
+    "الإيصال الإلكتروني غير مكتمل — لم يُسجَّل رقم ضريبي لهذه الفاتورة، "
+    "أعد الطباعة بعد إكمال بيانات الفرع"
+)
+
+
+def _blocks(payload: bytes) -> list[bytes]:
+    """Every GS v 0 block in a payload, in stream order."""
+    out, i = [], 0
+    while i < len(payload):
+        if payload[i : i + 3] == RASTER_IMAGE_PREFIX:
+            stride = payload[i + 4] | (payload[i + 5] << 8)
+            height = payload[i + 6] | (payload[i + 7] << 8)
+            out.append(payload[i : i + 8 + stride * height])
+            i += 8 + stride * height
+        else:
+            i += 1
+    return out
+
+
+def _assert_no_ink_at_the_edge(block: bytes) -> None:
+    """No glyph may touch column 0 or the last column.
+
+    A run that is wider than the paper is clipped, not refused, so the first thing it loses is its
+    start - which is what the state-C note did («بر مكتمل» where the sentence begins «الإيصال
+    الإلكتروني غير مكتمل»). This is the assertion that catches it: ink at either edge means a glyph
+    was cut, and a receipt is a legal document.
+    """
+    width, _height, rows = _raster_rows(block)
+    assert not any(row[0] for row in rows), "ink in column 0: the start of the line was cut"
+    assert not any(row[width - 1] for row in rows), "ink in the last column: the line was cut"
+
+
+def test_a_band_sentence_wider_than_the_paper_wraps_instead_of_losing_its_start() -> None:
+    payload, missing = raster.render_line(_LONG_BAND, align=raster.RIGHT)
+    assert not missing
+    blocks = _blocks(payload)
+    assert len(blocks) > 1, "a sentence wider than the paper must wrap into more than one block"
+    for block in blocks:
+        _assert_no_ink_at_the_edge(block)
+
+
+def test_a_line_that_fits_is_unchanged_by_the_wrap() -> None:
+    # The wrap is inert for a line that fits: one block, the same bytes the goldens hold.
+    short, _ = raster.render_line("بنادول", align=raster.RIGHT)
+    assert len(_blocks(short)) == 1
+
+
+def test_no_row_of_a_whole_receipt_has_ink_at_the_edge() -> None:
+    """The edge assertion over an entire receipt, not one line: every band, every item, every total."""
+    rendered = render_receipt(_receipt(ereceipt_note=_LONG_BAND))
+    blocks = _blocks(rendered.payload)
+    assert len(blocks) > 10
+    for block in blocks:
+        _assert_no_ink_at_the_edge(block)
+
+
 def test_tax_breakdown_prints_each_rate_and_its_amount() -> None:
     rendered = render_receipt(
         _receipt(

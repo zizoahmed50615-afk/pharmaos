@@ -379,7 +379,11 @@ export function ComplianceServiceBanner({ branchId }: { branchId: string }) {
       {unavailable && <p className="pt-1">{t('compliance.services_unavailable_detail')}</p>}
       {stalled && (
         <p className="pt-1" data-ereceipt-stalled="">
-          {t('compliance.services_stalled', { at: (oldest ?? '—').slice(0, 10) })}
+          {t('compliance.services_stalled_before')}{' '}
+          <span dir="ltr" className="numeric inline-block whitespace-nowrap">
+            {(oldest ?? '—').slice(0, 10)}
+          </span>
+          {t('compliance.services_stalled_after')}
         </p>
       )}
       {blocked && <p className="pt-1">{t('compliance.services_blocked')}</p>}
@@ -398,9 +402,17 @@ export function ComplianceServiceBanner({ branchId }: { branchId: string }) {
         </summary>
         {!unavailable && missing && missing.total > 0 && (
           <p className="pt-1" data-ereceipt-missing-excluded="">
-            {missing.window_from
-              ? t('compliance.missing_ereceipts_window', { date: missing.window_from })
-              : t('compliance.missing_ereceipts_no_window')}{' '}
+            {missing.window_from ? (
+              <>
+                {t('compliance.missing_ereceipts_window_before')}{' '}
+                <span dir="ltr" className="numeric inline-block whitespace-nowrap">
+                  {missing.window_from}
+                </span>
+                {t('compliance.missing_ereceipts_window_after')}
+              </>
+            ) : (
+              t('compliance.missing_ereceipts_no_window')
+            )}{' '}
             {t('compliance.missing_ereceipts_excluded')}
           </p>
         )}

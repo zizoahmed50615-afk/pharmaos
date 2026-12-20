@@ -1543,9 +1543,13 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.services_unavailable_detail':
       'تعذّر قراءة حالة العمليات الخارجية، فلا تُعرض أعداد. الصفر هنا سيكون ادعاءً لا معرفة.',
     'compliance.services_stalled_badge': 'الإرسال المجدول متوقف',
-    'compliance.services_stalled':
-      'الإرسال المجدول لا يعمل: أقدم إيصال معلّق منذ {at}. لن يتحرك شيء حتى يعود المجدول.',
-    'compliance.missing_ereceipts_window': 'يُحسب هذا الرقم منذ {date} فقط.',
+    // The date is not interpolated into the sentence: it renders in its own ltr span between
+    // these two halves, because a bare date inside an Arabic paragraph is ordered by it
+    // (design contract 9a, and harness/check-bidi.mjs caught it on this exact line).
+    'compliance.services_stalled_before': 'الإرسال المجدول لا يعمل: أقدم إيصال معلّق منذ',
+    'compliance.services_stalled_after': '. لن يتحرك شيء حتى يعود المجدول.',
+    'compliance.missing_ereceipts_window_before': 'يُحسب هذا الرقم منذ',
+    'compliance.missing_ereceipts_window_after': ' فقط.',
     'compliance.missing_ereceipts_no_window':
       'يُحسب هذا الرقم على كامل سجل الفرع، لأن الفرع لم يصدر إيصالًا بعد.',
     'compliance.missing_includes_attention':
@@ -5557,9 +5561,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.services_unavailable_detail':
       'The external-operations state could not be read, so no counts are shown. A zero here would be a claim, not knowledge.',
     'compliance.services_stalled_badge': 'Scheduled drain stopped',
-    'compliance.services_stalled':
-      'The scheduled drain is not running: the oldest pending receipt dates from {at}. Nothing moves until it runs again.',
-    'compliance.missing_ereceipts_window': 'Counted from {date} only.',
+    'compliance.services_stalled_before':
+      'The scheduled drain is not running: the oldest pending receipt dates from',
+    'compliance.services_stalled_after': '. Nothing moves until it runs again.',
+    'compliance.missing_ereceipts_window_before': 'Counted from',
+    'compliance.missing_ereceipts_window_after': ' only.',
     'compliance.missing_ereceipts_no_window':
       'Counted over the branch record, because the branch has not issued a receipt yet.',
     'compliance.missing_includes_attention':

@@ -141,7 +141,11 @@ describe('a dead scheduled drain is visible', () => {
     const markup = render();
 
     expect(markup).toContain(t('compliance.services_stalled_badge'));
-    expect(markup).toContain(t('compliance.services_stalled', { at: '2026-12-16' }));
+    // The sentence is split around the date, which renders in its own ltr span: a bare date
+    // inside an Arabic paragraph is ordered by it (design contract 9a).
+    expect(markup).toContain(t('compliance.services_stalled_before'));
+    expect(markup).toContain(t('compliance.services_stalled_after'));
+    expect(markup).toMatch(/dir="ltr"[^>]*whitespace-nowrap[^>]*>2026-12-16/);
     // The stalled sentence is the one the API computed and the product never showed.
     expect(markup).toContain('data-ereceipt-stalled');
   });

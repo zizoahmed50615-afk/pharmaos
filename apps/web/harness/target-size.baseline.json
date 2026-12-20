@@ -1,7 +1,7 @@
 {
   "generated_by": "node harness/check-target-size.mjs --write-baseline",
-  "measured_at_commit": "e95a8a9e09eed5fdb27b31f962503e64d7676f87",
-  "measured_at_utc": "2026-12-20T23:46:05.861Z",
+  "measured_at_commit": "727224e550b2fe0349ee93f34235f9f326a51510",
+  "measured_at_utc": "2026-12-20T23:55:21.113Z",
   "command": "node harness/check-target-size.mjs --widths 390,768,1024,1440 --pointers default,coarse",
   "widths": [
     390,

@@ -48,6 +48,35 @@ export const inventoryStates = {
         panelText: body.length, rawKey };
     })()`,
   },
+  // THE TWO FINDINGS A STRUCTURAL ASSERTION COULD NOT HOLD. The stock table's header row was short of its
+  // body - four label clusters over six content columns, with the drug-name column and the action block
+  // unlabelled - and a separator was orphaned at the end of the first meta line on every stock card at 390.
+  // Both are counted here rather than looked at: a header count against a body count, and a text that ends
+  // with the separator.
+  invFixStock: {
+    page: 'inventory',
+    tab: 'stock',
+    assertionText:
+      'Every drawn column has a label, the header count equals the body count on the first row, and no meta line ends with an orphaned separator.',
+    assert: `(() => {
+      const table = document.querySelector('main table') ?? document.querySelector('table');
+      const heads = table ? Array.from(table.querySelectorAll('thead th')).filter((th) => th.getBoundingClientRect().width > 0) : [];
+      const firstRow = table ? table.querySelector('tbody tr') : null;
+      const cells = firstRow ? Array.from(firstRow.querySelectorAll('td')).filter((td) => td.getBoundingClientRect().width > 0) : [];
+      const emptyHeads = heads.filter((th) => !(th.innerText || '').trim()).length;
+      const body = (document.querySelector('main')?.innerText ?? '').replace(/\s+/g, ' ');
+      // A SEPARATOR AT THE END OF A LINE IS A DANGLING ONE: the value it separated is absent.
+      const orphaned = /·\s*(?=$|[\n\r])/m.test(document.querySelector('main')?.innerText ?? '');
+      return {
+        ok: heads.length > 0 && cells.length > 0 && heads.length === cells.length && emptyHeads === 0 && !orphaned,
+        heads: heads.length,
+        cells: cells.length,
+        emptyHeads,
+        orphaned,
+        panelText: body.length,
+      };
+    })()`,
+  },
   invReport: {
     page: 'inventory',
     tab: 'report',

@@ -117,6 +117,25 @@ Two sweeps ride the end of every pass, and **a finding exits the run non-zero**:
 `HARNESS_SKIP_BIDI=1` and `HARNESS_SKIP_RAWKEYS=1` exist for a run chasing one layout problem.
 Using them for evidence means the evidence does not carry the sweeps, and the log will say so.
 
+### Two states cost a run each until they were given their own time
+
+Both on the audit screen, both measured on 2026-12-20, and both read as "the state is broken" to
+whoever hits them next unless the numbers are written down.
+
+- **A7reach needs more than 55 seconds.** It drives three controls in order - the chain check, then
+  the seq opener the verdict hands over, then the details toggle - and each waits for the previous
+  one's result before the next fires. At `timeout 55` the run was killed mid-capture (exit 124) and
+  wrote no pack; at `timeout 110` it produced all ten arms and passed. The drive is right and the
+  clock was wrong: a state that clicks three times is not a state that clicks once.
+- **A9scrolled declares `settle_ms: '3500'` for a reason.** Its drive fires at 1,600ms and the
+  default settle is 1,500, so without its own beat the state is judged before the scroll it exists
+  to prove has run - and it reports "the drive did not run" on a page that was about to run it. The
+  same shape as the audit period-empty state, which needs 3,000ms for the same reason.
+
+A capture pass that gives every state one timeout is measuring its own patience. Where a state
+declares its own beat, that is the state saying how long it takes; where it does not, and the
+state drives more than one control, the timeout is the thing to raise before the state is blamed.
+
 ## The stamp
 
 Every frame carries a strip in the corner: pair id, frame id, a random nonce, the pair's time, and

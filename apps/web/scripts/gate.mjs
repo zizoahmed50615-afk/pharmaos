@@ -274,6 +274,13 @@ const GATES = [
   // text on every failed list, pushed the retry control to 875 in an 844 viewport on the reports error state,
   // and looked like a screen defect in a file nobody had touched. Measured before wiring: 0 findings in 222
   // files here, and 1 finding (4 painted lines) at f0969cc with --root.
+  // A GATE MUST PRINT THE NUMBER IT COMPARED. Five instruments compared one value and printed another: the
+  // target-size floor compared a raw rect and printed the rounded one, so a 43.5px control was reported as
+  // UNDER 44; arabicRatio compared a ratio and printed a whole percent, so 0.804 and 0.796 printed the same;
+  // a contrast finding compared 4.496 < 4.5 and printed "4.5:1" - the finding's own line said it passed. The
+  // fix is one rounding at the declaration; this walks 79 gate files for the shape. Measured before wiring: 0
+  // findings here, 4 at 828b9050; --plant proves it both ways (raw-vs-rounded caught, rounded-once cleared).
+  'check:printed-equals-compared',
   'check:jsx-comment-text',
   'check:hidden-facts',
   'check:fixture-money',

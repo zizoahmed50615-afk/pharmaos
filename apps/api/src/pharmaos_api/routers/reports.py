@@ -837,7 +837,19 @@ class OversellLinesOut(BaseModel):
     data: OversellLinesData
 
 
-@router.get("/reports/inventory/oversell/lines", response_model=OversellLinesOut)
+# THE SCHEMA WAS PUTTING THE COST BACK. `inventory_svc.oversell_variance_lines` builds the item
+# without the three money keys when the caller may not see them, and this model declared them
+# `str | None = None`, so FastAPI filled each one in as null: a caller without reports.financial
+# received `unit_cost: null` where the service meant "not for you". A field that is always present
+# and sometimes null reads as unknown, which is the same lie as the zero this payload was built to
+# avoid. `response_model_exclude_none` is the narrow fix: the keys the service did not build are
+# not emitted, and the keys it did build (including unit_cost_source, which is provenance and not
+# money) travel unchanged.
+@router.get(
+    "/reports/inventory/oversell/lines",
+    response_model=OversellLinesOut,
+    response_model_exclude_none=True,
+)
 async def oversell_variance_lines(
     branch_id: uuid.UUID = Query(),
     date_from: dt.date | None = Query(default=None),
@@ -913,7 +925,11 @@ async def inventory_movement_report(
     return success_envelope(data)
 
 
-@router.get("/reports/inventory/expiry-waste", response_model=ExpiryWasteReportOut)
+@router.get(
+    "/reports/inventory/expiry-waste",
+    response_model=ExpiryWasteReportOut,
+    response_model_exclude_none=True,
+)
 async def inventory_expiry_waste_report(
     branch_id: uuid.UUID = Query(),
     date_from: dt.date = Query(),

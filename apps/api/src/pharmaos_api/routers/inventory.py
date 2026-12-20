@@ -662,7 +662,11 @@ class ShelfImportOut(BaseModel):
     data: ShelfImportData
 
 
-@router.get("/inventory/price-checks", response_model=PriceCheckListOut)
+@router.get(
+    "/inventory/price-checks",
+    response_model=PriceCheckListOut,
+    response_model_exclude_none=True,
+)
 async def list_price_checks(
     branch_id: uuid.UUID = Query(),
     verdict: str | None = Query(
@@ -812,7 +816,11 @@ async def update_batch_purchase_price(
     return success_envelope(_batch(batch))
 
 
-@router.post("/inventory/batches/{batch_id}/adjust", response_model=BatchOut)
+@router.post(
+    "/inventory/batches/{batch_id}/adjust",
+    response_model=BatchOut,
+    response_model_exclude_none=True,
+)
 async def adjust_batch(
     batch_id: uuid.UUID,
     body: AdjustIn,
@@ -835,7 +843,11 @@ async def adjust_batch(
     )
 
 
-@router.post("/inventory/batches/{batch_id}/status", response_model=BatchOut)
+@router.post(
+    "/inventory/batches/{batch_id}/status",
+    response_model=BatchOut,
+    response_model_exclude_none=True,
+)
 async def set_batch_status(
     batch_id: uuid.UUID,
     body: StatusIn,
@@ -856,7 +868,11 @@ async def set_batch_status(
     )
 
 
-@router.post("/inventory/batches/{batch_id}/release-hold", response_model=BatchOut)
+@router.post(
+    "/inventory/batches/{batch_id}/release-hold",
+    response_model=BatchOut,
+    response_model_exclude_none=True,
+)
 async def release_batch_hold(
     batch_id: uuid.UUID,
     body: HoldReleaseIn,
@@ -1094,7 +1110,11 @@ async def rebuild_cache(
 # ------------------------------ batch tracking (M4) ------------------------------
 
 
-@router.get("/inventory/expiry-alerts", response_model=InventoryExpiryAlertsOut)
+@router.get(
+    "/inventory/expiry-alerts",
+    response_model=InventoryExpiryAlertsOut,
+    response_model_exclude_none=True,
+)
 async def expiry_alerts(
     branch_id: uuid.UUID = Query(),
     session: AsyncSession = Depends(get_session),

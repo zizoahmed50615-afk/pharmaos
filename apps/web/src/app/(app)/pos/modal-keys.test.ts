@@ -10,6 +10,7 @@ const none: PosModalState = {
   invoicesOpen: false,
   parkOpen: false,
   parkedOpen: false,
+  alternativesOpen: false,
 };
 
 describe('modalOwnsScreen', () => {
@@ -39,5 +40,13 @@ describe('modalOwnsScreen', () => {
     for (const key of Object.keys(none) as (keyof PosModalState)[]) {
       expect(modalOwnsScreen({ ...none, [key]: true })).toBe(true);
     }
+  });
+});
+
+// THE SHEET THAT WAS NEVER A MODAL. It had a scrim, a Tab trap and an exit labelled «رجوع (Esc)»,
+// with no Escape handler and no entry here - so the F-keys acted on the cart underneath it.
+describe('the substitutes sheet', () => {
+  it('owns the screen while it is open', () => {
+    expect(modalOwnsScreen({ ...none, alternativesOpen: true })).toBe(true);
   });
 });

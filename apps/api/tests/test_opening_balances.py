@@ -47,7 +47,12 @@ async def branch(db_session: AsyncSession) -> Branch:
 async def _customer(db_session: AsyncSession) -> uuid.UUID:
     return (
         await db_session.execute(
-            text("INSERT INTO customers (name) VALUES (:n) RETURNING id"),
+            # customers.name moved to data_subjects in 20261220000400 (the customer is the
+            # account, the subject is the person).
+            text(
+                "WITH s AS (INSERT INTO data_subjects (full_name) VALUES (:n) RETURNING id) "
+                "INSERT INTO customers (subject_id) SELECT id FROM s RETURNING id"
+            ),
             {"n": f"عميل {uuid.uuid4().hex[:6]}"},
         )
     ).scalar_one()

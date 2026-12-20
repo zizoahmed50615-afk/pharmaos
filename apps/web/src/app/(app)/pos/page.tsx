@@ -34,7 +34,7 @@ import { InvoiceReprintModal } from '@/components/invoice-reprint';
 import { PosDraftBanner, type DraftBannerState } from '@/components/pos-draft-banner';
 import { PosDrawerGate } from '@/components/pos-drawer-gate';
 import { PosUndoBar } from '@/components/pos-undo-bar';
-import { cartPayBlocker, ddiOutcome } from './pay-gate';
+import { cartPayBlocker, ddiOutcome, tenderState } from './pay-gate';
 import { modalOwnsScreen as modalOwnsScreenFor } from './modal-keys';
 import { checkSerial } from './serial-accept';
 import { DdiOverrideDialog } from '@/components/ddi-override-dialog';
@@ -380,6 +380,7 @@ export default function PosPage() {
     invoicesOpen,
     parkOpen,
     parkedOpen,
+    alternativesOpen: altLine !== null,
   });
 
   // The draft this till was building, kept on the server (pos_draft_invoices). The
@@ -394,6 +395,18 @@ export default function PosPage() {
   // One draft is evaluated once. Without this the restore's own setCart re-runs the
   // effect, which then sees a cart with lines and offers a draft it just restored.
   const draftEvaluated = useRef<string | null>(null);
+  // THE AUTOSAVE TIMER, HELD WHERE THE SALE CAN REACH IT. The effect's own cleanup only ran when
+  // its dependencies changed, and a sale completing is not a cart change it can see: a cart edited
+  // less than 700ms before the commit left a timer armed, it fired after the server had already
+  // cleared the draft in the sale's transaction, and savePosDraft re-created one - so the SOLD cart
+  // was on the server again and came back on the next reload.
+  const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // True while the server holds a draft this screen wrote or restored. It is what makes "the
+  // cashier emptied the cart" a discard rather than nothing: autosave returns early on an empty
+  // cart and used to leave the stored draft behind, so an emptied sale came back on reload.
+  const serverDraft = useRef(false);
+  // Set the moment a sale completes, is cancelled or is parked. Nothing may write a draft after it.
+  const autosaveBlocked = useRef(false);
 
   const branchesQuery = useQuery({ queryKey: ['inv-branches'], queryFn: listInventoryBranches });
   const branches = branchesQuery.data ?? [];
@@ -494,12 +507,32 @@ export default function PosPage() {
    * with a confident total, and the cashier will not catch it because the number
    * looks plausible.
    */
+  /** Disarm the pending server write. Called before anything that ends this cart's life. */
+  const stopAutosave = () => {
+    if (autosaveTimer.current !== null) {
+      clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = null;
+    }
+    autosaveBlocked.current = true;
+  };
+
   const discardDraft = async (clearCart: boolean) => {
+    // THE TIMER GOES FIRST. A discard that leaves a save armed is a discard the save undoes.
+    stopAutosave();
+    let failed = false;
     try {
       await discardPosDraft();
-    } catch {
-      // The row may already be gone (expired, or discarded at the other screen); the
-      // device copy still has to go, or the next mount restores a cart nobody holds.
+      serverDraft.current = false;
+    } catch (e) {
+      // A ROW THAT IS ALREADY GONE IS NOT A FAILURE; a server that did not answer is. This used to
+      // swallow both, clear the device copy and say nothing - so a discard that never happened
+      // looked exactly like one that did, and the cart came back on the next mount with no
+      // explanation. The device copy still goes (the server copy is the one that restores), but the
+      // cashier is told the draft may return instead of being left to discover it.
+      // The endpoint answers 200 with `discarded: false` when there was nothing to discard
+      // (pos_draft.py:295), so anything thrown here is a real failure: no answer, or a refusal.
+      failed = true;
+      serverDraft.current = true;
     }
     clearStoredDraft(draftStorage());
     draftEvaluated.current = 'discarded';
@@ -508,6 +541,7 @@ export default function PosPage() {
       setCart([]);
       setSel(0);
     }
+    if (failed) toast.error(t('pos.draft_discard_failed'));
   };
 
   useEffect(() => {
@@ -543,6 +577,7 @@ export default function PosPage() {
       // explicit choice, never an automatic union, because a union produces a cart
       // nobody built.
       draftEvaluated.current = serverDraft.id;
+      serverDraft.current = true;
       setDraftBanner({
         kind: 'offer',
         cashierName: serverDraft.cashier_name,
@@ -625,12 +660,31 @@ export default function PosPage() {
    * write is not, because the dangerous moment is a power cut.
    */
   useEffect(() => {
-    if (!branchId || !canSell || cart.length === 0) return;
+    if (!branchId || !canSell) return;
+    // A CART EMPTIED LINE BY LINE IS A CANCELLED SALE. Autosave used to return here and leave the
+    // draft it had already stored, so removing the last line looked like a cancel and behaved like
+    // a save: the cart was back on the next reload. Removing the lines is now the discard.
+    if (cart.length === 0) {
+      if (!serverDraft.current || autosaveBlocked.current) return;
+      serverDraft.current = false;
+      clearStoredDraft(draftStorage());
+      void discardPosDraft().catch(() => {
+        // The row may be gone already; there is nothing on screen to tell the cashier about,
+        // because the cart they emptied is already empty.
+      });
+      return;
+    }
+    // A SALE THAT COMPLETED MUST NOT BE RE-SAVED. The timer is armed below only for a live cart,
+    // and the completion path calls stopAutosave before the server clears its copy.
+    if (autosaveBlocked.current) return;
     const payload = toParkedLines(cart);
     const timer = setTimeout(() => {
+      autosaveTimer.current = null;
+      if (autosaveBlocked.current) return;
       void savePosDraft({ branch_id: branchId, cart: { lines: payload }, currency_code: currency })
         .then((result) => {
           const saved = result.draft;
+          serverDraft.current = true;
           writeStoredDraft(draftStorage(), {
             draftId: saved.id,
             cashierName: saved.cashier_name,
@@ -643,7 +697,11 @@ export default function PosPage() {
           // banner already says which copy the cashier is looking at.
         });
     }, 700);
-    return () => clearTimeout(timer);
+    autosaveTimer.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (autosaveTimer.current === timer) autosaveTimer.current = null;
+    };
   }, [cart, branchId, canSell, currency]);
 
   /**
@@ -1315,6 +1373,18 @@ export default function PosPage() {
        none, and the sheet's own hint says Tab moves between its options. Measured false at both
        widths before this. */
     panel?.focus({ preventScroll: true });
+    /* ESCAPE LEAVES THE SHEET. Its own exit button has been labelled «رجوع (Esc)» since the day it
+       was drawn, and no handler ever existed: Escape did nothing on the only overlay drawn over the
+       cart. A listener on the document rather than a keydown on the panel, because the label is a
+       promise about the keyboard, not about where focus happens to be. */
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      setAltLine(null);
+    };
+    document.addEventListener('keydown', onEscape, true);
+    return () => document.removeEventListener('keydown', onEscape, true);
   }, [altLine]);
   const altMedicationId = altLine === null ? null : (cart[altLine]?.medicationId ?? null);
   const altQuery = useQuery({
@@ -1503,6 +1573,13 @@ export default function PosPage() {
   };
 
   const newSale = () => {
+    // The previous sale's autosave is disarmed; the next cart gets its own.
+    if (autosaveTimer.current !== null) {
+      clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = null;
+    }
+    autosaveBlocked.current = false;
+    serverDraft.current = false;
     setCart([]);
     setSel(0);
     // THE NEXT CUSTOMER'S SALE STARTS WITH NOTHING FROM THIS ONE. A discount that survived a sale
@@ -5362,6 +5439,10 @@ export default function PosPage() {
           }}
           onDone={(info) => {
             setPayOpen(false);
+            // THE TIMER DIES WITH THE SALE. A cart edited less than 700ms before this ran had a
+            // save armed; it fired after clear_for_till and re-created the draft the sale had just
+            // deleted, so the sold cart was restored on the next reload.
+            stopAutosave();
             setDone(info);
             setStockByMed({});
             // The sale and its draft died in the same transaction server-side; the
@@ -5424,6 +5505,10 @@ export default function PosPage() {
           }}
           onParked={() => {
             setParkOpen(false);
+            // THE PARKED CART IS NO LONGER THIS TILL'S DRAFT. ParkSaleModal writes a parked sale and
+            // this called newSale without discarding the draft autosave had already stored, so the
+            // cart the cashier had just parked came back on reload as their current sale.
+            void discardDraft(false);
             newSale();
             qc.invalidateQueries({ queryKey: ['parked-sales', branchId] });
           }}
@@ -6326,40 +6411,31 @@ function PaymentModal({
     },
   });
 
+  // ONE GUARD, FROM ONE PLACE. This dialog used to compute `blocked` from three terms and
+  // `amountMissing` beside it, so a mixed sale with the cash portion typed and the amount received
+  // left blank printed «أدخل المبلغ المستلم» on an ENABLED commit button: the sale posted, and
+  // sales_service wrote tendered_amount and change_amount NULL. The guard that answers the same
+  // question the button asks now lives in pay-gate.ts, is tested there, and is the only copy -
+  // adding a fourth term to an inline expression is how the two came apart in the first place.
+  const tender = tenderState({
+    method,
+    tendered,
+    clientTotal,
+    splitCash,
+    scRemainder,
+    scRest,
+  });
+  const { cashDue, cashShort, splitInvalid, splitTenderedShort, blocked, amountMissing } = tender;
   const tenderedNum = Number(tendered);
-  const splitInvalid =
-    method === 'mixed' &&
-    (!Number.isFinite(splitCashNum) || splitCashNum <= 0 || splitCashNum >= clientTotal);
-  // Cash tendered is checked against the cash portion only (a card tender is exact).
-  const scCashRest = method === 'store_credit' && scRemainder > 0 && scRest === 'cash';
-  const cashDue = method === 'mixed' ? splitCashNum : scCashRest ? scRemainder : clientTotal;
-  const cashShort =
-    method === 'cash' && (!Number.isFinite(tenderedNum) || tenderedNum < clientTotal);
-  const splitTenderedShort =
-    (method === 'mixed' || scCashRest) &&
-    tendered !== '' &&
-    (!Number.isFinite(tenderedNum) || tenderedNum < cashDue);
   const change =
     method === 'cash' && !cashShort
       ? tenderedNum - clientTotal
-      : (method === 'mixed' || scCashRest) &&
+      : (method === 'mixed' || method === 'store_credit' && scRemainder > 0 && scRest === 'cash') &&
           tendered !== '' &&
           !splitInvalid &&
           !splitTenderedShort
         ? tenderedNum - cashDue
         : null;
-  const blocked = cashShort || splitInvalid || splitTenderedShort;
-  // What the commit is waiting for, in words, when what it waits for is an amount: the empty
-  // field is the answer, and the button says it rather than leaving the cashier to compare a
-  // pale button against a blank box.
-  const amountMissing =
-    method === 'cash'
-      ? tendered === ''
-      : method === 'mixed'
-        ? splitCash === '' || tendered === ''
-        : scCashRest
-          ? tendered === ''
-          : false;
 
   return (
     <>

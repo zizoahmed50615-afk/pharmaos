@@ -432,7 +432,9 @@ async def test_a_customer_balance_becomes_one_signed_ledger_entry(
             text(
                 "SELECT COALESCE(SUM(l.amount), 0), count(*)"
                 " FROM customer_ledger_entries l JOIN customers c ON c.id = l.customer_id"
-                " WHERE c.name = :n AND l.branch_id = :br AND l.entry_type = 'opening_balance'"
+                " JOIN data_subjects s ON s.id = c.subject_id"
+                " WHERE s.full_name = :n AND l.branch_id = :br"
+                " AND l.entry_type = 'opening_balance'"
             ).bindparams(n="Ahmed Mahmoud", br=cutover["branch_id"])
         )
     ).one()

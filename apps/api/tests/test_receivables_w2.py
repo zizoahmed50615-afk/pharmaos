@@ -84,7 +84,7 @@ async def _env(client: httpx.AsyncClient, db: AsyncSession, branch: Branch) -> E
 async def _customer(
     db: AsyncSession, branch: Branch, *, limit: str | None, active: bool = True
 ) -> Customer:
-    c = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}", is_active=active)
+    c = await new_customer(db, name=f"عميل {uuid.uuid4().hex[:6]}", is_active=active)
     if limit is not None:
         c.credit_limit = Decimal(limit)
     db.add(c)

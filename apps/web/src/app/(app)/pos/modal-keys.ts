@@ -15,6 +15,16 @@ export type PosModalState = {
   invoicesOpen: boolean;
   parkOpen: boolean;
   parkedOpen: boolean;
+  /**
+   * THE SUBSTITUTES SHEET, which was not a Modal and therefore never named here.
+   *
+   * It draws its own scrim, traps Tab inside itself, and has no Escape handler at all - while its
+   * own exit button is labelled «رجوع (Esc)». So Escape did nothing on the one overlay drawn over
+   * the cart, and F8, Delete, F4 and F9 acted on the sale underneath it: a shortcut that deletes a
+   * line, or takes payment, behind a sheet the cashier is still deciding in. It is in the predicate
+   * now, and the sheet listens for Escape itself (the key handler is not the only way in).
+   */
+  alternativesOpen: boolean;
 };
 
 /** True when a dialog owns the screen: the bar is not drawn and the keys do nothing. */
@@ -27,6 +37,7 @@ export function modalOwnsScreen(s: PosModalState): boolean {
     s.rxPickerOpen ||
     s.invoicesOpen ||
     s.parkOpen ||
-    s.parkedOpen
+    s.parkedOpen ||
+    s.alternativesOpen
   );
 }

@@ -40,7 +40,11 @@ async def _customer(db_session: AsyncSession, limit: str) -> uuid.UUID:
     return (
         await db_session.execute(
             text(
-                "INSERT INTO customers (name, credit_limit) VALUES (:n, :l) RETURNING id"
+                # A customer is an ACCOUNT for a person: the name lives on data_subjects since
+                # 20261220000400, and customers.name has not existed since that migration.
+                "WITH s AS (INSERT INTO data_subjects (full_name) VALUES (:n) RETURNING id) "
+                "INSERT INTO customers (subject_id, credit_limit) SELECT id, :l FROM s "
+                "RETURNING id"
             ).bindparams(n=f"عميل {uuid.uuid4().hex[:6]}", l=Decimal(limit))
         )
     ).scalar_one()

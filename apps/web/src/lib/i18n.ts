@@ -4072,6 +4072,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.complete_key': '(F4)',
     'pos.cancel_key': '(Esc)',
     'pos.complete_needs_amount': 'أدخل المبلغ المستلم',
+    // A discard that did not happen is not a discard. The cart can come back on reload, and the
+    // cashier is the only one who can decide what to do about it.
+    'pos.draft_discard_failed': 'لم تُحذف المسودة: قد تعود هذه السلة عند إعادة تحميل الصفحة.',
     'pos.tendered_required': 'أدخل المبلغ المستلم لإتمام البيع',
     'pos.more_actions': 'المزيد',
     // The acknowledged oversell (20261218000100). The confirmation names the item, the quantity
@@ -8136,6 +8139,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.complete_key': '(F4)',
     'pos.cancel_key': '(Esc)',
     'pos.complete_needs_amount': 'Enter the amount received',
+    'pos.draft_discard_failed': 'The draft was not discarded: this cart may come back on reload.',
     'pos.tendered_required': 'Enter the amount received to complete the sale',
     'pos.more_actions': 'More',
     'settings.software_license.clearances_title': 'Flag clearances on this device',

@@ -119,6 +119,12 @@ execFileSync('node', [`${APP}harness/render.mjs`], {
     HARNESS_BUILD_ONLY: '1',
     HARNESS_PAGE: 'home',
     HARNESS_OUT: '/tmp/harness/dist',
+    // THIS CALLER WANTS A BUILD, NOT EVIDENCE. render.mjs refuses a run with no HARNESS_PACK because every frame
+    // it writes would carry no measurement - a guard added for the packs, and right for them. This gate uses the
+    // build and reads the rendered page itself; it writes no frame anybody scores, so it declares that and takes
+    // the escape hatch rather than inventing a pack directory. Before this line the two disagreed and the gate
+    // could not pass for any branch: 'REFUSING: HARNESS_PACK is not set', exit 78.
+    HARNESS_ALLOW_BARE_FRAMES: '1',
   },
   stdio: 'pipe',
 });

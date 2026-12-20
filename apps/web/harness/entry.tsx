@@ -1701,28 +1701,6 @@ if (SETUP_STEP_VARIANT === 'tax') {
 
 // THE STATE AFTER «أنهيت التجهيز» IS PRESSED. Every owner ends here and no frame showed it: the
 // wizard's own success state, where the finish button has become the sentence that it is done.
-// A BLOCKING CONDITION WITH NO FRAME. `backup_key` in `open_blocking` is a first-run condition that
-// stops a fresh install, and no state reached it - so the screen that renders it, including the
-// «افتح الإعدادات» link that was a bare text-height target, has never been photographed.
-if (SETUP_STEP_VARIANT === 'backup-key') {
-  const base = fixtures['/api/v1/setup/readiness'] as {
-    success: true;
-    data: { checks: Array<Record<string, unknown>> } & Record<string, unknown>;
-  };
-  fixtures['/api/v1/setup/readiness'] = {
-    success: true,
-    data: {
-      ...base.data,
-      overall: 'not_ready',
-      ready: false,
-      setup_complete: false,
-      next_action: 'backup_key',
-      open_blocking: ['backup_key'],
-      checks: base.data.checks.map((c) => ({ ...c, status: 'verified' })),
-    },
-  };
-}
-
 if (SETUP_STEP_VARIANT === 'done') {
   const base = fixtures['/api/v1/setup/readiness'] as {
     success: true;
@@ -1744,6 +1722,34 @@ if (SETUP_STEP_VARIANT === 'done') {
         blocking: false,
         action: null,
       })),
+    },
+  };
+}
+
+// A BLOCKING CONDITION WITH NO FRAME. `backup_key` in `open_blocking` is a first-run condition that
+// stops a fresh install, and no state reached it - so the screen that renders it, including the
+// «افتح الإعدادات» link that was a bare text-height target, has never been photographed. It rides the
+// verdict step (`contact_supplier`), which is where the page draws the blocking list.
+if (SETUP_STEP_VARIANT === 'backup-key') {
+  const base = fixtures['/api/v1/setup/readiness'] as {
+    success: true;
+    data: { checks: Array<Record<string, unknown>>; warnings?: string[] } & Record<string, unknown>;
+  };
+  fixtures['/api/v1/setup/readiness'] = {
+    success: true,
+    data: {
+      ...base.data,
+      overall: 'ready_with_warnings',
+      ready: true,
+      setup_complete: false,
+      next_action: 'contact_supplier',
+      open_blocking: ['backup_key'],
+      warnings: [...new Set([...(base.data.warnings ?? []), 'tax_credentials'])],
+      checks: base.data.checks.map((c) =>
+        c.key === 'tax_credentials'
+          ? { key: 'tax_credentials', status: 'warning', blocking: false, action: 'contact_supplier', facts: { eta: 'credentials_missing', eda: 'channel_configured' } }
+          : { ...c, status: 'verified' },
+      ),
     },
   };
 }

@@ -163,13 +163,13 @@ def test_ascii_lines_never_change_path() -> None:
 # --------------------------------------------------------------------------
 
 #: sha256 of ``raster.render_line("بنادول 500 مجم أقراص", align=RIGHT)``.
-GOLDEN_RASTER_LINE = "b79605c59d1a7f493e600569e04f5fd7ab9c3314e3bd043639c130afa15e083d"
+GOLDEN_RASTER_LINE = "fb63c31b9ae7e9880a7b3e983f402cd0c72fd8cbe4241fe7becbef1e9ebc918c"
 #: sha256 of the double-size bold header line ``"صيدلية النور"``.
-GOLDEN_RASTER_HEADER = "cf75c8563041b23f84e9b63e530bfb48f496603995d5a8b92d08a6941719dac4"
+GOLDEN_RASTER_HEADER = "b05ac69f4e96186a9aab8a07811a2da97ae66e2b668984daf68ee655145dfc89"
 #: sha256 of ``raster.render_columns("60.00 ج.م", "الإجمالي الفرعي")``.
-GOLDEN_RASTER_AMOUNT_ROW = "074cc7fa4bd5ed9192d2fee79dad14ec9ecbd8e4c39a3e4bae11f2c0da8806ea"
+GOLDEN_RASTER_AMOUNT_ROW = "1b12b1477b59fc5779eab608b59bc5bd12661d22d35a277af7a7c6b04c1789ab"
 #: sha256 of the whole raster receipt from ``_receipt()`` on an unknown printer.
-GOLDEN_RASTER_RECEIPT = "a3e28be3a653be8494a0ef53c184d43cceca00947be20ce0c6f3cff371ddc5f7"
+GOLDEN_RASTER_RECEIPT = "152883b298bd60c549b9063b8a5c3af081305eb1a979742f6c72bf4c69d32079"
 # Re-cut on 2026-12-18 for one change to what the paper says: every line now carries its
 # number at the head of the name, so the bytes differ on every receipt that has lines.
 # The text-level test above pins the numbers themselves, which is what makes this hash a
@@ -360,17 +360,46 @@ def _blocks(payload: bytes) -> list[bytes]:
     return out
 
 
-def _assert_no_ink_at_the_edge(block: bytes) -> None:
-    """No glyph may touch column 0 or the last column.
+def _band_extent(block: bytes) -> tuple[int, int] | None:
+    """The leftmost and rightmost inked dot of one raster block, or None when it is blank."""
+    _width, _height, rows = _raster_rows(block)
+    xs = [x for row in rows for x, on in enumerate(row) if on]
+    return (min(xs), max(xs)) if xs else None
 
-    A run that is wider than the paper is clipped, not refused, so the first thing it loses is its
-    start - which is what the state-C note did («بر مكتمل» where the sentence begins «الإيصال
-    الإلكتروني غير مكتمل»). This is the assertion that catches it: ink at either edge means a glyph
-    was cut, and a receipt is a legal document.
+
+def _assert_inside_the_inset(block: bytes) -> None:
+    """No ink outside the paper's inset - on either side, on any row of the block.
+
+    THIS IS A CHECK ON THE PAPER, NOT ON THE CANVAS, and the difference cost a night. The previous
+    assertion was "no ink at column 0 or 575": it passed on a sheet whose widest line ended two dots
+    from the right edge and whose centred bands sat 36 dots right of centre, because the canvas is
+    576 wide and the paper is 576 wide and nothing ever reached the boundary. A measurement whose
+    population is narrower than its name is worse than no measurement, so this one asserts the
+    inset the sheet is supposed to leave: 24 dots each side, 528 usable, 24..551.
     """
-    width, _height, rows = _raster_rows(block)
-    assert not any(row[0] for row in rows), "ink in column 0: the start of the line was cut"
-    assert not any(row[width - 1] for row in rows), "ink in the last column: the line was cut"
+    extent = _band_extent(block)
+    if extent is None:
+        return
+    left, right = extent
+    assert left >= raster.PAPER_INSET, f"ink at x={left}, inside the {raster.PAPER_INSET}-dot left inset"
+    assert right <= raster.PAPER_DOTS - raster.PAPER_INSET - 1, (
+        f"ink at x={right}, inside the {raster.PAPER_INSET}-dot right inset"
+    )
+
+
+def _assert_centred_on_the_paper(block: bytes, tolerance: int = 2) -> None:
+    """A centred band's ink centre sits on the paper's centre, within tolerance dots.
+
+    Per band, not per sheet: one band that is centred correctly must not be able to hide one that is
+    36 dots to the right, which is what a whole-sheet average would do.
+    """
+    extent = _band_extent(block)
+    assert extent is not None, "a centred band with no ink proves nothing"
+    centre = (extent[0] + extent[1]) // 2
+    assert abs(centre - raster.PAPER_CENTRE) <= tolerance, (
+        f"band centre {centre} is {centre - raster.PAPER_CENTRE:+d} dots from the paper's centre "
+        f"{raster.PAPER_CENTRE}"
+    )
 
 
 def test_a_band_sentence_wider_than_the_paper_wraps_instead_of_losing_its_start() -> None:
@@ -379,7 +408,7 @@ def test_a_band_sentence_wider_than_the_paper_wraps_instead_of_losing_its_start(
     blocks = _blocks(payload)
     assert len(blocks) > 1, "a sentence wider than the paper must wrap into more than one block"
     for block in blocks:
-        _assert_no_ink_at_the_edge(block)
+        _assert_inside_the_inset(block)
 
 
 def test_a_line_that_fits_is_unchanged_by_the_wrap() -> None:
@@ -394,7 +423,36 @@ def test_no_row_of_a_whole_receipt_has_ink_at_the_edge() -> None:
     blocks = _blocks(rendered.payload)
     assert len(blocks) > 10
     for block in blocks:
-        _assert_no_ink_at_the_edge(block)
+        _assert_inside_the_inset(block)
+
+
+def test_every_band_of_a_receipt_stays_inside_the_paper_inset() -> None:
+    rendered = render_receipt(_receipt(ereceipt_note=_LONG_BAND))
+    blocks = _blocks(rendered.payload)
+    assert len(blocks) > 10
+    for block in blocks:
+        _assert_inside_the_inset(block)
+
+
+def test_a_centred_line_is_centred_on_the_paper_not_on_the_grid() -> None:
+    # The grid used to be anchored to the right edge (504 dots at x=72), so centring inside it put
+    # every centred band 36 dots right of the paper's centre.
+    payload, _missing = raster.render_line("صيدلية النور", bold=True, scale=2, align=raster.CENTER)
+    _assert_centred_on_the_paper(_blocks(payload)[0])
+
+
+def test_the_logo_is_centred_on_the_paper() -> None:
+    # It used to be a block of its own width printed at the left margin: x 45..95 on a 576-dot head.
+    payload = build_receipt(_receipt(), open_drawer=False)
+    first = _blocks(payload)[0]
+    _assert_centred_on_the_paper(first)
+
+
+def test_an_amount_row_touches_neither_margin() -> None:
+    payload, _missing = raster.render_columns("60.00 ج.م", "الإجمالي الفرعي")
+    left, right = _band_extent(_blocks(payload)[0]) or (0, 0)
+    assert left == raster.PAPER_INSET, f"the amount's left edge is {left}, not the {raster.PAPER_INSET}-dot inset"
+    assert right <= raster.PAPER_DOTS - raster.PAPER_INSET - 1
 
 
 def test_tax_breakdown_prints_each_rate_and_its_amount() -> None:
@@ -585,24 +643,24 @@ def test_receipt_line_order_is_pinned() -> None:
         "هاتف: 0101111111",
         "ترخيص: LIC-2026-9",
         "رقم التسجيل الضريبي: TAX-556-77",
-        "------------------------------------------",
+        "--------------------------------------------",
         "فاتورة: INV-20261210-0042",
         "2026-12-10 22:14",
-        "------------------------------------------",
+        "--------------------------------------------",
         # The line number is printed at the head of the name so a customer can say
         # "line 1" without the paper changing hands.
         "1. بنادول 500 مجم أقراص",
-        "2 × شريط                         60.00 ج.م",
+        "2 × شريط                           60.00 ج.م",
         "2. شراب توسيفين ١٢٠ مل",
-        "1 × زجاجة                        45.50 ج.م",
-        "------------------------------------------",
-        "الإجمالي الفرعي                 105.50 ج.م",
-        "الخصم                             5.00 ج.م",
-        "ض.ق.م                            15.08 ج.م",
-        "الإجمالي                        115.58 ج.م",
+        "1 × زجاجة                          45.50 ج.م",
+        "--------------------------------------------",
+        "الإجمالي الفرعي                   105.50 ج.م",
+        "الخصم                               5.00 ج.م",
+        "ض.ق.م                              15.08 ج.م",
+        "الإجمالي                          115.58 ج.م",
         "طريقة الدفع: نقدي",
-        "المدفوع                         120.00 ج.م",
-        "الباقي                            4.42 ج.م",
+        "المدفوع                           120.00 ج.م",
+        "الباقي                              4.42 ج.م",
         "الرقم الضريبي للإيصال (ETA)",
         # The reference wraps at 32 characters: a 64-hex ETA uuid does not fit one line at the
         # receipt's font, and printing half of it would be worse than printing none.

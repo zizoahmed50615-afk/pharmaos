@@ -31,11 +31,28 @@ from pharmaos_api.printing.sanitize import sanitize_text
 RASTER_IMAGE_PREFIX = b"\x1d\x76\x30"  # GS v 0 — raster bit-image
 
 PAPER_DOTS = 576
-GRID_COLUMNS = 42
 CELL_WIDTH = 12
-GRID_WIDTH = GRID_COLUMNS * CELL_WIDTH  # 504
-GRID_LEFT = PAPER_DOTS - GRID_WIDTH  # 72
-RIGHT_INSET = CELL_WIDTH  # Keep ink clear of the paper edge on right-justified runs.
+
+# ONE SYMMETRIC GRID, AND NOTHING DRAWS OUTSIDE IT.
+#
+# Measured on the four state receipts, 2026-12-20: the grid was 504 dots anchored at 72, so it ran
+# 72..576 - flush to the right edge. Centring inside it put every centred band 36 dots right of the
+# paper's centre (324 against 288), right-aligned text stopped at 576 minus an inset while the dashed
+# separators, drawn on their own basis, ended at 571 and 573, and the left margin ran 39, 72, 75 or
+# 89 depending on which element you measured. Three margins from one sheet, and a logo pinned to the
+# left corner because nothing had ever centred it.
+#
+# The paper is 576 dots. An inset of 24 each side leaves 528 usable, running 24..552, centred on 288.
+# Every element - logo, header, separators, item rows, totals, bands, footer - is drawn on this one
+# grid. A receipt is read by a customer comparing figures down a column, and a column that drifts by
+# a character between rows is the kind of wrong nobody can name but everybody can see.
+PAPER_INSET = 24
+USABLE_DOTS = PAPER_DOTS - 2 * PAPER_INSET  # 528
+PAPER_CENTRE = PAPER_DOTS // 2  # 288
+GRID_COLUMNS = USABLE_DOTS // CELL_WIDTH  # 44 - the ASCII line width that fills the grid
+GRID_WIDTH = USABLE_DOTS
+GRID_LEFT = PAPER_INSET
+RIGHT_INSET = PAPER_INSET
 
 LEFT = "left"
 CENTER = "center"
@@ -120,9 +137,9 @@ def _ink_bounds(ops: list[_Op]) -> tuple[int, int]:
 
 
 def _right_align_origin(ops: list[_Op], scale: int) -> int:
-    """Place the run's actual glyph ink before the paper's safety inset."""
+    """Place the run's actual glyph ink before the paper's inset on the right."""
     _left, right = _ink_bounds(ops)
-    return PAPER_DOTS - RIGHT_INSET - right * scale
+    return PAPER_DOTS - PAPER_INSET - right * scale
 
 
 class _Canvas:
@@ -214,9 +231,12 @@ def render_line(
     canvas = _Canvas(PAPER_DOTS, CELL_HEIGHT * scale)
 
     if align == LEFT:
-        x0 = GRID_LEFT
+        x0 = PAPER_INSET
     elif align == CENTER:
-        x0 = GRID_LEFT + max(0, (GRID_WIDTH - width * scale) // 2)
+        # Centre the INK on the paper's centre. Centring inside the grid's box put every centred band
+        # 36 dots right of 288, because the grid itself was anchored to the right edge.
+        left, right = _ink_bounds(ops)
+        x0 = PAPER_CENTRE - ((left + right) * scale) // 2
     else:
         x0 = _right_align_origin(ops, scale)
 
@@ -244,10 +264,16 @@ def render_columns(
     baseline = BASELINE_ROW * scale
     label_x0 = _right_align_origin(label_ops, scale)
 
+    # THE AMOUNT'S LEFT EDGE IS THE PAPER'S LEFT INSET, NOT ITS ANCHOR. An RTL run carries negative
+    # dx, so blitting at an x0 places the ink to the LEFT of it: anchoring at GRID_LEFT put the
+    # amount hard against the paper's left edge (measured: ink from -1). The origin is solved from
+    # the run's own ink so the left edge lands on PAPER_INSET.
+    amount_left = _ink_bounds(amount_ops)[0]
+    amount_x0 = PAPER_INSET - amount_left * scale
     for op in label_ops:
         canvas.blit(op, label_x0, baseline, scale)
     for op in amount_ops:
-        canvas.blit(op, GRID_LEFT, baseline, scale)
+        canvas.blit(op, amount_x0, baseline, scale)
     return canvas.to_escpos(), label_missing | amount_missing
 
 

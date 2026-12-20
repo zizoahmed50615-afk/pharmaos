@@ -44,7 +44,7 @@ from pharmaos_api.printing.capabilities import (
     encode_for_printer,
     mode_for_line,
 )
-from pharmaos_api.printing.raster import RASTER_IMAGE_PREFIX
+from pharmaos_api.printing.raster import PAPER_DOTS, RASTER_IMAGE_PREFIX
 from pharmaos_api.printing.sanitize import sanitize_text
 
 # Core ESC/POS commands
@@ -61,7 +61,7 @@ CUT = b"\x1dV\x42\x03"  # GS V B — partial cut with feed
 DRAWER_PULSE = b"\x1bp\x00\x19\xfa"  # ESC p — open cash drawer (pin 2)
 QR_PREFIX = b"\x1d\x28\x6b"  # GS ( k — QR model/size/EC/store/print family
 
-_LINE_WIDTH = 42  # characters at font A on 80mm paper
+_LINE_WIDTH = raster.GRID_COLUMNS  # 44 characters at Font A fill the paper's 528 usable dots
 _QR_MAX_BYTES = 700  # stay well under model-2 symbol capacity
 # 144 dots = 18mm at 203dpi. At 96 the mark reads as a smudge: the capsule is
 # solid and the dot grid beside it collapses to a few specks. The geometry is the
@@ -115,6 +115,35 @@ def _logo_pixel(x: int, y: int, width: int, height: int, scale: float = 0.76) ->
         (84, 57, 2.3),
     )
     return any((local_x - cx) ** 2 + (local_y - cy) ** 2 <= radius**2 for cx, cy, radius in dots)
+
+
+def _centre_on_paper(block: bytes) -> bytes:
+    """Re-emit a GS v 0 block centred on the paper.
+
+    The logo is drawn as a block of its own width, and the printer prints a raster block at the left
+    margin - measured at x 45..95 on a 576-dot head: a 51-dot mark in the corner of the paper, under
+    a header that is centred. Centring means padding the block to the full paper width with white,
+    which is what the head would burn anyway.
+    """
+    assert block.startswith(RASTER_IMAGE_PREFIX)
+    stride = block[4] | (block[5] << 8)
+    height = block[6] | (block[7] << 8)
+    data = block[8:]
+    width = stride * 8
+    if width >= PAPER_DOTS:
+        return block
+    pad_left = (PAPER_DOTS - width) // 2
+    new_stride = PAPER_DOTS // 8
+    out = bytearray(new_stride * height)
+    for y in range(height):
+        for x in range(width):
+            if data[y * stride + x // 8] & (0x80 >> (x % 8)):
+                px = pad_left + x
+                out[y * new_stride + px // 8] |= 0x80 >> (px % 8)
+    header = bytes(
+        (0, new_stride & 0xFF, (new_stride >> 8) & 0xFF, height & 0xFF, (height >> 8) & 0xFF)
+    )
+    return RASTER_IMAGE_PREFIX + header + bytes(out)
 
 
 def pharmaos_logo_raster(*, width: int = _LOGO_WIDTH, height: int = _LOGO_HEIGHT) -> bytes:
@@ -397,7 +426,7 @@ def render_receipt(
 
     out += INIT
 
-    out += renderer.set_align(ALIGN_CENTER) + pharmaos_logo_raster() + FEED
+    out += renderer.set_align(ALIGN_CENTER) + _centre_on_paper(pharmaos_logo_raster()) + FEED
     out += ALIGN_CENTER + DOUBLE_SIZE + BOLD_ON
     line(receipt.pharmacy_name, bold=True, double=True)
     out += NORMAL_SIZE + BOLD_OFF

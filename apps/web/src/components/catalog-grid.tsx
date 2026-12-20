@@ -1111,7 +1111,10 @@ function CellBody({
             {row.on_hand ?? '0'}
           </Badge>
         ) : (
-          <span className="block truncate text-ink-muted">{row.on_hand ?? '—'}</span>
+          // ON-HAND IS AN ANSWER, NOT A CAPTION. It sits beside the frozen name now - the column that
+          // answers "can I sell it" - and it was drawing in muted grey, which is the weight this screen
+          // uses for a detail nobody is reading. A pharmacist reads this number.
+          <span className="block truncate tabular-nums text-ink">{row.on_hand ?? '—'}</span>
         )}
       </div>
     );

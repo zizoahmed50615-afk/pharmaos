@@ -54,6 +54,7 @@ from pharmaos_api.printing.escpos import (
     build_receipt,
     render_receipt,
 )
+from pharmaos_api.printing import escpos
 from pharmaos_api.printing.glyphs import BASELINE_ROW, CELL_HEIGHT, REGULAR, WEIGHTS
 
 # --------------------------------------------------------------------------
@@ -169,7 +170,7 @@ GOLDEN_RASTER_HEADER = "b05ac69f4e96186a9aab8a07811a2da97ae66e2b668984daf68ee655
 #: sha256 of ``raster.render_columns("60.00 ج.م", "الإجمالي الفرعي")``.
 GOLDEN_RASTER_AMOUNT_ROW = "1b12b1477b59fc5779eab608b59bc5bd12661d22d35a277af7a7c6b04c1789ab"
 #: sha256 of the whole raster receipt from ``_receipt()`` on an unknown printer.
-GOLDEN_RASTER_RECEIPT = "152883b298bd60c549b9063b8a5c3af081305eb1a979742f6c72bf4c69d32079"
+GOLDEN_RASTER_RECEIPT = "ca18ff67e937970486863cc848474278338ef64ef5c7e017857ca04f256b4eb2"
 # Re-cut on 2026-12-18 for one change to what the paper says: every line now carries its
 # number at the head of the name, so the bytes differ on every receipt that has lines.
 # The text-level test above pins the numbers themselves, which is what makes this hash a
@@ -219,7 +220,9 @@ def test_the_reference_wraps_and_is_not_dropped_at_the_seam() -> None:
     receipt = _receipt()
     rendered = render_receipt(receipt)
     printed = [
-        line.text for line in rendered.lines if line.text and line.text in receipt.eta_uuid
+        line.text.strip()
+        for line in rendered.lines
+        if line.text.strip() and line.text.strip() in receipt.eta_uuid
     ]
     assert len(printed) == 2, printed
     assert all(len(piece) == 32 for piece in printed), printed
@@ -473,7 +476,7 @@ def test_tax_breakdown_prints_each_rate_and_its_amount() -> None:
     assert any("ض.ق.م 14%" in line and "14.00" in line for line in tax_lines)
     amounts = []
     for line in tax_lines:
-        match = re.search(r"(\d+\.\d{2}) ج\.م$", line)
+        match = re.search(r"(\d+\.\d{2}) ج\.م\s*$", line)
         assert match is not None, line
         amounts.append(Decimal(match.group(1)))
     assert sum(amounts) == Decimal("14.00")
@@ -635,7 +638,10 @@ def test_receipt_structure_is_identical_across_paths(printer: PrinterProfile | N
 
 def test_receipt_line_order_is_pinned() -> None:
     """A dropped or reordered line is a legal problem, not a cosmetic one."""
-    texts = [line.text for line in render_receipt(_receipt()).lines]
+    # The words and their order, without the grid padding: every ASCII line is padded by the paper's
+    # inset now (see test_every_printed_ascii_line_is_padded_onto_the_grid), so comparing the padded
+    # strings here would make this test a copy of the padding rule rather than a check on the order.
+    texts = [line.text.strip() for line in render_receipt(_receipt()).lines]
     assert texts == [
         "صيدلية النور",
         "الفرع الرئيسي",
@@ -670,6 +676,33 @@ def test_receipt_line_order_is_pinned() -> None:
         "توقيع الصيدلاني",
         "شكراً لزيارتكم — نتمنى لكم الشفاء العاجل",
     ]
+
+
+def test_every_printed_ascii_line_is_padded_onto_the_grid() -> None:
+    """The bytes path is placed by the printer's own alignment, so the inset has to be in the run.
+
+    Measured before this: the right-aligned date line ended at 573 and the separators ran 51..571 -
+    two dots of margin on one and an origin nobody chose on the other - while the raster rows were
+    on the 24..551 grid. Two implementations, two margins, one sheet.
+    """
+    rendered = render_receipt(_receipt())
+    pad = " " * escpos._INSET_CELLS
+    for line in rendered.lines:
+        if line.mode != "plain":
+            continue
+        # A right-aligned run is padded on the right and a left-aligned one on the left, so the
+        # assertion is "the inset is in the run", not "on both sides".
+        assert line.text.startswith(pad) or line.text.endswith(pad), line.text
+        assert len(line.text) * raster.CELL_WIDTH <= raster.PAPER_DOTS, line.text
+    # The separator is the widest run on the sheet: 44 cells of ink between two cells of inset.
+    separators = [line.text for line in rendered.lines if set(line.text.strip()) == {"-"}]
+    assert separators
+    for text in separators:
+        # The ink is 44 cells (528 dots) whatever alignment carries it; the padding puts its first
+        # cell on the inset, so the run is 24..551 on the paper either way.
+        assert len(text.strip()) == raster.GRID_COLUMNS, text
+        assert text.startswith(pad) or text.endswith(pad), text
+        assert len(text) * raster.CELL_WIDTH <= raster.PAPER_DOTS, text
 
 
 def test_drawer_stays_closed_when_asked() -> None:

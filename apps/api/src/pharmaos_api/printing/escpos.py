@@ -62,6 +62,22 @@ DRAWER_PULSE = b"\x1bp\x00\x19\xfa"  # ESC p — open cash drawer (pin 2)
 QR_PREFIX = b"\x1d\x28\x6b"  # GS ( k — QR model/size/EC/store/print family
 
 _LINE_WIDTH = raster.GRID_COLUMNS  # 44 characters at Font A fill the paper's 528 usable dots
+
+#: Font A is a fixed cell, so the paper's 24-dot inset is exactly two cells. A run printed as bytes
+#: is placed by the PRINTER's alignment, which knows nothing about our grid - it right-aligns to its
+#: own edge. Padding the run with the inset in cells is what puts the ASCII path on the same grid as
+#: the raster path: right-aligned text ends at 576 - 24 with two trailing spaces, left-aligned starts
+#: at 24 with two leading, and centred is centred because the padding is symmetric.
+_INSET_CELLS = raster.PAPER_INSET // raster.CELL_WIDTH  # 2
+
+
+def _place_on_grid(value: str, align: str) -> str:
+    """Pad an ASCII run so the printer's own alignment lands it on the receipt's grid."""
+    if align == raster.LEFT:
+        return " " * _INSET_CELLS + value
+    if align == raster.RIGHT:
+        return value + " " * _INSET_CELLS
+    return " " * _INSET_CELLS + value + " " * _INSET_CELLS
 _QR_MAX_BYTES = 700  # stay well under model-2 symbol capacity
 # 144 dots = 18mm at 203dpi. At 96 the mark reads as a smudge: the capsule is
 # solid and the dot grid beside it collapses to a few specks. The geometry is the
@@ -297,9 +313,13 @@ class _LineRenderer:
         value = sanitize_text(value)
         mode = mode_for_line(self.profile, value)
         if mode is TextMode.PLAIN:
+            # Placed on the receipt's grid by padding, because the printer aligns a byte run to its
+            # own edge and knows nothing about our 24-dot inset. Without this the sheet had two
+            # right-align implementations: the raster rows ended at 550 and the ASCII date line at 573.
+            placed = _place_on_grid(value, self.align)
             self._record(mode)
-            self.lines.append(RenderedLine(value, mode))
-            return value.encode("utf-8")
+            self.lines.append(RenderedLine(placed, mode))
+            return placed.encode("utf-8")
 
         encoded = encode_for_printer(value, mode, page=self.profile.codepage_page)
         if encoded is not None:
@@ -330,7 +350,9 @@ class _LineRenderer:
         double: bool = False,
     ) -> bytes:
         padding = max(1, _LINE_WIDTH - len(label) - len(amount_text))
-        plain = label + " " * padding + amount_text
+        # The row is drawn as two columns and its edges are the grid's, so the padding only has to
+        # fill between them: the leading inset is the row's left edge, not a space count.
+        plain = " " * _INSET_CELLS + label + " " * padding + amount_text + " " * _INSET_CELLS
         mode = mode_for_line(self.profile, plain)
         if mode is TextMode.PLAIN:
             return self.text(plain, bold=bold, double=double)

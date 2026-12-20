@@ -33,13 +33,14 @@ from pharmaos_api.services import stock_rules
 from pharmaos_api.services.financial_redaction import can_see_financial, redact_params
 from pharmaos_api.services.stock_rules import (
     EXPIRY_BUCKETS,
+    IS_LOW_STOCK_SQL,
+    IS_OUT_OF_STOCK_SQL,
+    LOW_STOCK_THRESHOLD_SQL,
     expiring_horizon,
     expiring_soon_sql,
     expiry_bucket,
     expiry_bucket_sql,
     is_low_stock,
-    is_low_stock_sql,
-    is_out_of_stock_sql,
 )
 from pharmaos_api.timeutil import pharmacy_today
 
@@ -322,7 +323,7 @@ async def overview(session: AsyncSession, branch_id: uuid.UUID) -> dict[str, Any
     alert board answer with the same numbers by construction.
     """
     today = pharmacy_today()
-    low_stock_predicate = is_low_stock_sql()
+    low_stock_predicate = IS_LOW_STOCK_SQL
     expiring_predicate = expiring_soon_sql(alias="mb")
     row = (
         (
@@ -513,8 +514,8 @@ async def inventory(
     # The row's status and the status filter are the same expression, built from
     # services/stock_rules.py: out first (nothing left), then low, then ok — so a
     # row's status can never contradict the filter that selected it.
-    low_predicate = is_low_stock_sql()
-    out_predicate = is_out_of_stock_sql()
+    low_predicate = IS_LOW_STOCK_SQL
+    out_predicate = IS_OUT_OF_STOCK_SQL
     status_case = (
         f"CASE WHEN {out_predicate} THEN 'out' "
         f"WHEN {low_predicate} THEN 'low' "  # noqa: S608 (module constants)
@@ -527,7 +528,7 @@ async def inventory(
                     f"SELECT bi.medication_id, "  # noqa: S608 (module constants)
                     "COALESCE(m.trade_name_ar, m.trade_name) AS name, "
                     "bi.cached_quantity, bi.reorder_point, bi.min_stock_level, "
-                    f"{stock_rules.LOW_STOCK_THRESHOLD_SQL} AS threshold, "
+                    f"{LOW_STOCK_THRESHOLD_SQL} AS threshold, "
                     f"{status_case} AS status "
                     "FROM branch_inventory bi JOIN medications m ON m.id = bi.medication_id "
                     "WHERE bi.branch_id = :b AND NOT m.is_deleted "
@@ -834,7 +835,7 @@ async def barcode_lookup(
                 text(
                     f"SELECT bi.shelf_location, bi.cached_quantity, bi.reorder_point, "  # noqa: S608
                     "bi.min_stock_level, "
-                    f"{stock_rules.LOW_STOCK_THRESHOLD_SQL} AS threshold "
+                    f"{LOW_STOCK_THRESHOLD_SQL} AS threshold "
                     "FROM branch_inventory bi "
                     "WHERE bi.branch_id = :b AND bi.medication_id = :m"
                 ),

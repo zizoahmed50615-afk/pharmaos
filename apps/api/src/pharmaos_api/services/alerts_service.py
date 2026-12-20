@@ -61,6 +61,7 @@ from pharmaos_api.services import (
     notification_service,
     stock_rules,
 )
+from pharmaos_api.services.stock_rules import IS_LOW_STOCK_SQL, IS_OUT_OF_STOCK_SQL, TRACKED_SQL
 
 logger = logging.getLogger(__name__)
 
@@ -193,8 +194,8 @@ async def _eval_low_stock(session: AsyncSession, branch_id: uuid.UUID) -> list[F
                 FROM branch_inventory bi
                 JOIN medications m ON m.id = bi.medication_id
                 WHERE bi.branch_id = :b AND NOT bi.is_deleted AND NOT m.is_deleted
-                  AND {stock_rules.tracked_sql()}
-                  AND {stock_rules.is_low_stock_sql()}
+                  AND {TRACKED_SQL}
+                  AND {IS_LOW_STOCK_SQL}
                 """  # noqa: S608 (interpolated fragments are module constants; values are bound)
             ).bindparams(b=branch_id)
         )
@@ -228,8 +229,8 @@ async def _eval_out_of_stock(session: AsyncSession, branch_id: uuid.UUID) -> lis
                 FROM branch_inventory bi
                 JOIN medications m ON m.id = bi.medication_id
                 WHERE bi.branch_id = :b AND NOT bi.is_deleted AND NOT m.is_deleted
-                  AND {stock_rules.tracked_sql()}
-                  AND {stock_rules.is_out_of_stock_sql()}
+                  AND {TRACKED_SQL}
+                  AND {IS_OUT_OF_STOCK_SQL}
                 """).bindparams(b=branch_id))).all()  # noqa: S608 (module constants)
     return [
         Finding(

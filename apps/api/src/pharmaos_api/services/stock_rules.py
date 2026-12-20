@@ -57,6 +57,7 @@ different alias passes it and nothing else about the rule changes.
 from __future__ import annotations
 
 import datetime as dt
+import re
 import uuid
 from decimal import Decimal
 
@@ -70,12 +71,40 @@ from sqlalchemy.ext.asyncio import AsyncSession
 #: reorder point if set, else the minimum level, else 0 ("no policy").
 LOW_STOCK_THRESHOLD_SQL = "COALESCE(NULLIF(bi.reorder_point, 0), NULLIF(bi.min_stock_level, 0), 0)"
 
+#: The three predicates for the default alias ``bi``, as module CONSTANTS.
+#:
+#: A caller that embeds one of these in its own query is interpolating SQL text, and
+#: what it interpolates has to read as a constant rather than as a value: the A03 gate
+#: (``tests/test_hardening_m8.py::test_no_sql_is_built_by_interpolating_runtime_values``)
+#: cannot tell a fragment that arrives as a function call from one that arrives as
+#: input, and it is right to refuse the call form — a query built by calling something
+#: is a query whose shape depends on a runtime answer. The functions below return these
+#: same strings, so the rule still has exactly one definition.
+TRACKED_SQL = "bi.is_tracked"
+IS_OUT_OF_STOCK_SQL = "bi.cached_quantity <= 0"
+IS_LOW_STOCK_SQL = (
+    f"{LOW_STOCK_THRESHOLD_SQL} > 0 AND bi.cached_quantity > 0 "
+    f"AND bi.cached_quantity <= {LOW_STOCK_THRESHOLD_SQL}"
+)
+
+#: A table alias reaches SQL as an identifier, and an identifier cannot be a bound
+#: parameter, so it is checked where it is interpolated instead of trusted from the
+#: caller: a plain (optionally schema-free, dotted) lowercase identifier or nothing.
+_IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)?\Z")
+
+
+def _checked(identifier: str) -> str:
+    """Refuse anything that is not a plain SQL identifier — loudly, not by escaping."""
+    if not _IDENTIFIER.match(identifier):
+        raise ValueError(f"refusing a SQL identifier that is not plain: {identifier!r}")
+    return identifier
+
 
 def low_stock_threshold_sql(alias: str = "bi") -> str:
     """The threshold expression for ``alias`` (default ``bi``)."""
     if alias == "bi":
         return LOW_STOCK_THRESHOLD_SQL
-    return LOW_STOCK_THRESHOLD_SQL.replace("bi.", f"{alias}.")
+    return LOW_STOCK_THRESHOLD_SQL.replace("bi.", f"{_checked(alias)}.")
 
 
 def is_low_stock_sql(*, quantity: str | None = None, alias: str = "bi") -> str:
@@ -90,7 +119,9 @@ def is_low_stock_sql(*, quantity: str | None = None, alias: str = "bi") -> str:
       never count the same item in both, which is what the old web count (which
       excluded zero) and the old mobile count (which did not) disagreed about.
     """
-    qty = quantity or f"{alias}.cached_quantity"
+    if quantity is None and alias == "bi":
+        return IS_LOW_STOCK_SQL
+    qty = quantity or f"{_checked(alias)}.cached_quantity"
     threshold = low_stock_threshold_sql(alias)
     return f"{threshold} > 0 AND {qty} > 0 AND {qty} <= {threshold}"
 
@@ -103,13 +134,17 @@ def is_out_of_stock_sql(*, quantity: str | None = None, alias: str = "bi") -> st
     negative cache is a bug and not a fourth state — and a row that said -4
     would still be out of stock.
     """
-    qty = quantity or f"{alias}.cached_quantity"
+    if quantity is None and alias == "bi":
+        return IS_OUT_OF_STOCK_SQL
+    qty = quantity or f"{_checked(alias)}.cached_quantity"
     return f"{qty} <= 0"
 
 
 def tracked_sql(alias: str = "bi") -> str:
     """The F4 switch: the branch has stock tracking ON for this item."""
-    return f"{alias}.is_tracked"
+    if alias == "bi":
+        return TRACKED_SQL
+    return f"{_checked(alias)}.is_tracked"
 
 
 def low_stock_threshold(
@@ -189,7 +224,7 @@ def expiry_bucket_sql(bucket: str, *, column: str = "expiry_date", today: str = 
     predicate reads as the rule and the bound ``:today`` is unambiguously a date.
     """
     low, high = expiry_window_days(bucket)
-    days_left = f"({column} - CAST({today} AS date))"
+    days_left = f"({_checked(column)} - CAST({today} AS date))"
     if low is None:
         return f"{days_left} < 0"
     return f"{days_left} BETWEEN {low} AND {high}"
@@ -207,6 +242,7 @@ def expiring_soon_sql(
     ``today + EXPIRY_WARNING_DAYS`` — the same window ``expiry_alerts`` reports
     and the same window the dashboard badge counts.
     """
+    alias = _checked(alias)
     return (
         f"{alias}.status = 'active' AND {alias}.quantity > 0 AND NOT {alias}.is_deleted "
         f"AND {alias}.expiry_date >= {today} AND {alias}.expiry_date <= {horizon}"
@@ -296,6 +332,9 @@ def _pharmacy_today() -> dt.date:
 
 
 __all__: list[str] = [
+    "IS_LOW_STOCK_SQL",
+    "IS_OUT_OF_STOCK_SQL",
+    "TRACKED_SQL",
     "EXPIRY_BUCKETS",
     "EXPIRY_CRITICAL_DAYS",
     "EXPIRY_MID_DAYS",

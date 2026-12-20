@@ -345,6 +345,11 @@ async def list_entries(
         allowed=allowed,
     )
     expression, descending = order_by(sort)
+    # THE DIRECTION IS A KEYWORD, NOT A VALUE. `DESC` and `ASC` are the only two things
+    # this can be, and neither can travel as a bind parameter, so the pair is chosen here
+    # from the boolean the allowlist already returned: what the query interpolates is a
+    # name bound to one of two literals, never an expression evaluated at query time.
+    order_clause = f"{expression} DESC NULLS LAST" if descending else f"{expression} ASC NULLS LAST"
     # THE CURSOR ONLY WORKS FOR THE ORDER IT WAS BUILT FOR. Paging a position-ordered list
     # by `chain_seq < cursor` is right; paging an amount-ordered list the same way would
     # drop rows and repeat others, so a sorted view pages by how many it has already shown.
@@ -358,8 +363,10 @@ async def list_entries(
         page_where = where
         page_offset = cursor
     params["limit"] = limit
-    if page_offset is not None:
-        params["offset"] = int(page_offset)
+    # The offset is ALWAYS bound — 0 when this is the first page. A clause whose presence
+    # depends on a runtime answer is a statement whose shape changes at runtime, and
+    # `OFFSET 0` selects the same page as no OFFSET at all.
+    params["offset"] = int(page_offset) if page_offset is not None else 0
 
     rows = (
         await session.execute(
@@ -376,9 +383,8 @@ async def list_entries(
                   LEFT JOIN users u ON u.id = a.actor_user_id
                   LEFT JOIN branches b ON b.id = a.branch_id
                  WHERE {page_where}
-                 ORDER BY {expression} {'DESC' if descending else 'ASC'} NULLS LAST,
-                          a.chain_seq DESC
-                 LIMIT :limit{' OFFSET :offset' if page_offset is not None else ''}
+                 ORDER BY {order_clause}, a.chain_seq DESC
+                 LIMIT :limit OFFSET :offset
                 """  # noqa: S608 - the WHERE clause is built from constants above
             ),
             params,

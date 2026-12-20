@@ -32,7 +32,11 @@ from pharmaos_api.models import Medication, ShortageItem, User
 from pharmaos_api.services import audit_service, catalog_service
 from pharmaos_api.services.csv_safe import csv_safe
 from pharmaos_api.services.inventory_service import LOW_STOCK_THRESHOLD_SQL
-from pharmaos_api.services.stock_rules import is_low_stock_sql, is_out_of_stock_sql, tracked_sql
+from pharmaos_api.services.stock_rules import (
+    IS_LOW_STOCK_SQL,
+    IS_OUT_OF_STOCK_SQL,
+    TRACKED_SQL,
+)
 
 KINDS = ("pharmacy", "market")
 SOURCES = ("auto_out_of_stock", "auto_low_stock", "manual", "customer_request")
@@ -661,14 +665,14 @@ async def sync_auto(session: AsyncSession, *, branch_id: uuid.UUID) -> dict[str,
         WITH candidates AS (
             SELECT bi.medication_id,
                    COALESCE(m.trade_name_ar, m.trade_name) AS name,
-                   CASE WHEN {is_out_of_stock_sql()} THEN 'auto_out_of_stock'
+                   CASE WHEN {IS_OUT_OF_STOCK_SQL} THEN 'auto_out_of_stock'
                         ELSE 'auto_low_stock' END AS src,
                    GREATEST({LOW_STOCK_THRESHOLD_SQL} - bi.cached_quantity, 1) AS need
             FROM branch_inventory bi
             JOIN medications m ON m.id = bi.medication_id
             WHERE bi.branch_id = :b AND NOT bi.is_deleted AND NOT m.is_deleted
-              AND {tracked_sql()}
-              AND ({is_out_of_stock_sql()} OR ({is_low_stock_sql()}))
+              AND {TRACKED_SQL}
+              AND ({IS_OUT_OF_STOCK_SQL} OR ({IS_LOW_STOCK_SQL}))
         )
         INSERT INTO shortage_items (branch_id, kind, source, medication_id, name_text,
                                     qty_needed)
@@ -718,16 +722,16 @@ async def close_on_receive(
     # this medication, and any received quantity satisfies a shortage that was opened for it.
     tracked = (
         await session.execute(
-            text("""
+            text(
+                f"""
                 SELECT CASE
-                    WHEN {threshold} > 0 THEN :new_total >= {threshold}
+                    WHEN {LOW_STOCK_THRESHOLD_SQL} > 0 THEN :new_total >= {LOW_STOCK_THRESHOLD_SQL}
                     ELSE :new_total > 0
                 END
                 FROM branch_inventory bi
                 WHERE bi.branch_id = :b AND bi.medication_id = :m AND NOT bi.is_deleted
-                """.format(threshold=LOW_STOCK_THRESHOLD_SQL)).bindparams(
-                b=branch_id, m=medication_id, new_total=new_total
-            )
+                """
+            ).bindparams(b=branch_id, m=medication_id, new_total=new_total)
         )
     ).scalar_one_or_none()
     passed = (new_total > 0) if tracked is None else bool(tracked)

@@ -53,9 +53,9 @@ from pharmaos_api.services.stock_rules import (
     EXPIRY_CRITICAL_DAYS,
     EXPIRY_MID_DAYS,
     EXPIRY_WARNING_DAYS,
+    IS_LOW_STOCK_SQL,
+    IS_OUT_OF_STOCK_SQL,
     LOW_STOCK_THRESHOLD_SQL,
-    is_low_stock_sql,
-    is_out_of_stock_sql,
 )
 from pharmaos_api.timeutil import pharmacy_today
 
@@ -2087,7 +2087,7 @@ async def list_inventory(
         where.append("bi.shelf_location LIKE :zone_pf")
         params["zone_pf"] = z + "%"
     if low_stock_only:
-        where.append(f"({is_low_stock_sql()})")
+        where.append(f"({IS_LOW_STOCK_SQL})")
     where_sql = " AND ".join(where)
     if sort == "location":
         order_sql = (
@@ -2115,7 +2115,7 @@ async def list_inventory(
                 SELECT bi.medication_id, m.trade_name, m.trade_name_ar, bi.cached_quantity,
                        bi.min_stock_level, bi.max_stock_level, bi.reorder_point,
                        bi.shelf_location,
-                       ({is_low_stock_sql()}) AS low_stock,
+                       ({IS_LOW_STOCK_SQL}) AS low_stock,
                        (
                            SELECT mp.selling_price
                            FROM medication_packaging mp
@@ -2730,8 +2730,8 @@ async def stock_level_report(
 
     counts = (await session.execute(text(f"""
                 SELECT
-                    COUNT(*) FILTER (WHERE {is_out_of_stock_sql()}) AS out_of_stock,
-                    COUNT(*) FILTER (WHERE {is_low_stock_sql()}) AS low_stock,
+                    COUNT(*) FILTER (WHERE {IS_OUT_OF_STOCK_SQL}) AS out_of_stock,
+                    COUNT(*) FILTER (WHERE {IS_LOW_STOCK_SQL}) AS low_stock,
                     COUNT(*) AS total_skus
                 FROM branch_inventory bi
                 JOIN medications m ON m.id = bi.medication_id
@@ -2766,12 +2766,12 @@ async def stock_level_report_csv(
     WHERE-fragment convention rather than paging through it in a loop."""
     where = ["bi.branch_id = :b", "NOT bi.is_deleted", "NOT m.is_deleted"]
     if low_stock_only:
-        where.append(f"({is_low_stock_sql()})")
+        where.append(f"({IS_LOW_STOCK_SQL})")
     where_sql = " AND ".join(where)
     rows = (await session.execute(text(f"""
                 SELECT m.trade_name, m.trade_name_ar, bi.cached_quantity, bi.reorder_point,
                        bi.shelf_location,
-                       ({is_low_stock_sql()}) AS low_stock
+                       ({IS_LOW_STOCK_SQL}) AS low_stock
                 FROM branch_inventory bi JOIN medications m ON m.id = bi.medication_id
                 WHERE {where_sql}
                 ORDER BY m.trade_name
@@ -3037,7 +3037,7 @@ async def oversell_variance_lines(
     rows = (
         await session.execute(
             text(
-                """
+                f"""
                 SELECT ov.id, ov.acknowledged_at, ov.invoice_id, i.invoice_number,
                        ov.medication_id, m.trade_name, m.trade_name_ar,
                        ov.quantity_sold, ov.quantity_allocated,
@@ -3048,9 +3048,7 @@ async def oversell_variance_lines(
                 JOIN medications m ON m.id = ov.medication_id
                 JOIN invoices i ON i.id = ov.invoice_id
                 LEFT JOIN users u ON u.id = ov.acknowledged_by
-                """
-                + where
-                + """
+                {where}
                 ORDER BY ov.acknowledged_at DESC, ov.id DESC
                 LIMIT :lim OFFSET :off
                 """
@@ -3063,7 +3061,7 @@ async def oversell_variance_lines(
     totals = (
         await session.execute(
             text(
-                """
+                f"""
                 SELECT COUNT(*) AS lines,
                        COALESCE(SUM(ov.shortfall), 0) AS shortfall_qty,
                        COALESCE(SUM(ov.shortfall_returned), 0) AS returned_qty,
@@ -3081,8 +3079,8 @@ async def oversell_variance_lines(
                        ), 0) AS uncosted_units
                 FROM oversell_variances ov
                 JOIN medications m ON m.id = ov.medication_id
+                {where}
                 """
-                + where
             ).bindparams(**p_totals)
         )
     ).one()
@@ -3102,12 +3100,12 @@ async def oversell_variance_lines(
         priced = (
             await session.execute(
                 text(
-                    """
+                    f"""
                     SELECT (ov.shortfall - ov.shortfall_returned) * ov.unit_cost AS product
                     FROM oversell_variances ov
                     JOIN medications m ON m.id = ov.medication_id
+                    {where}
                     """
-                    + where
                 ).bindparams(**p_totals)
             )
         ).all()

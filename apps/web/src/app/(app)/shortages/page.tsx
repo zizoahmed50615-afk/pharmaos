@@ -136,10 +136,9 @@ export default function ShortagesPage() {
       setSelected(new Set());
       queryClient.invalidateQueries({ queryKey: ['shortages', branchId] });
     },
-    onError: (e: unknown) => {
-      setBulkError(formatApiErrorMessage(e, 'shortages.bulk_failed'));
-      onErr(e);
-    },
+    // ONE SENTENCE, IN ONE PLACE. The bar states the refusal; a toast on top of it says the same thing
+    // twice and is gone in three seconds, which is the worse half of both.
+    onError: (e: unknown) => setBulkError(formatApiErrorMessage(e, 'shortages.bulk_failed')),
   });
 
   function toggle(id: string) {
@@ -961,10 +960,8 @@ function AddItemModal({
       queryClient.invalidateQueries({ queryKey: ['shortages', branchId] });
       onClose();
     },
-    onError: (e: unknown) => {
-      setSubmitError(formatApiErrorMessage(e, 'shortages.add_failed'));
-      onErr(e);
-    },
+    // Same rule as the bulk bar: the dialog states the refusal and does not also toast it.
+    onError: (e: unknown) => setSubmitError(formatApiErrorMessage(e, 'shortages.add_failed')),
   });
 
   const needsPhone = customerName.trim() !== '' && customerPhone.trim() === '';

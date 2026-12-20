@@ -684,6 +684,9 @@ const worst = [];
 // that only compares totals is a ratchet a swap can satisfy, and the per-page numbers have until now
 // lived on a branch rather than on the tip.
 const perPage = new Map();
+// LABELS GET THEIR OWN MAP. They are accepted rather than fixed - the field beside them is the press - so they
+// must never be summed into the number the ratchet moves. See the note where `offenders` is accumulated.
+const perPageLabels = new Map();
 const measuredPages = new Set();
 
   if (process.argv.includes('--plant-covered')) {
@@ -788,13 +791,18 @@ for (const pointer of POINTER_MODES) {
       const bad = all.filter((o) => o.kind === 'small');
       const labelOnly = all.filter((o) => o.kind === 'label');
       const clippedOnly = all.filter((o) => o.kind === 'clipped');
-      // The ratchet counts presses and accepted labels together, because the baseline it is compared against was
-      // measured before the label arm had a word of its own and counted them together. Decomposing the number is
-      // not the same as shrinking it, and a baseline cannot be compared to a population it never measured.
-      offenders += bad.length + labelOnly.length;
+      // A LABEL IS NOT A PRESS, IN THE HEADLINE NUMBER TOO. This counted presses and accepted labels together,
+      // because the baseline it was compared against had been measured before the label arm had a word of its
+      // own. That baseline is disqualified and is being rewritten from scratch, so the reason expired with it:
+      // the number this gate prints as "under the floor" is presses, and the labels are their own number beside
+      // it. The per-page line separated them while the summary did not - the same defect as one count over two
+      // populations - and on the 2026-12-20 coarse run it would have written 28 phantom controls into the new
+      // baseline, every one of them a word beside a field that already clears 44.
+      offenders += bad.length;
       clippedCount += clippedOnly.length;
       labelCount += labelOnly.length;
-      perPage.set(page, (perPage.get(page) ?? 0) + bad.length + labelOnly.length);
+      perPage.set(page, (perPage.get(page) ?? 0) + bad.length);
+      perPageLabels.set(page, (perPageLabels.get(page) ?? 0) + labelOnly.length);
       measuredPages.add(page);
       console.log(
         `  ${page}: ${data.total} targets hittable in the viewport, ` +
@@ -902,7 +910,7 @@ if (worst.length) {
 }
 if (labelCount) {
   console.log(
-    `  ${labelCount} LABEL row(s) above: a label is not a press. The field it labels is the press, and that field ` +
+    `  ${labelCount} LABEL row(s) above: a label is not a press, and it is not in the floor number. The field it labels is the press, and that field ` +
       'clears the floor on its own box - checked per label, not assumed. A label whose field is missing, disabled ' +
       'or under the floor is counted as a press instead, so this line can never excuse a small control.',
   );
@@ -961,15 +969,18 @@ if (writeBaseline) {
     pages: PAGES,
     pointer_modes: POINTER_MODES,
     under_floor: offenders,
-    // WHAT THE NUMBER IS MADE OF. `under_floor` is presses plus accepted labels, because that is the population
-    // the previous baseline measured and the ratchet compares like with like; these two fields say how much of it
-    // is which, so a reader never has to guess how many of the N are words beside a field.
-    under_floor_presses: offenders - labelCount,
+    // WHAT THE NUMBER IS MADE OF. `under_floor` is PRESSES: a target a thumb has to hit. `under_floor_labels_accepted`
+    // is a separate population - a label whose field is the press - and it is recorded beside the ratchet rather
+    // than inside it, because a label cannot be fixed and must not be able to make the ratchet look like it moved.
+    under_floor_presses: offenders,
     under_floor_labels_accepted: labelCount,
     clipped_by_viewport_edge: clippedCount,
     measured_rows: measuredRows,
     per_page: Object.fromEntries(
       [...perPage.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+    ),
+    per_page_labels: Object.fromEntries(
+      [...perPageLabels.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
     ),
     note: 'A RATCHET: it may only go down. Raising it is a decision with a reason, written in the commit that raises it.',
   };
@@ -1009,7 +1020,7 @@ if (!baseline.measured_at_commit) {
 // it just refuses to grade itself against a file that says it cannot be graded.
 if (baseline._read_me_first) {
   console.log(
-    `\nNO VERDICT: ${offenders} control(s) under the floor, ${clippedCount} clipped, ${labelCount} label(s) - measured ` +
+    `\nNO VERDICT: ${offenders} press target(s) under the floor, ${clippedCount} clipped, ${labelCount} label(s) accepted - measured ` +
       `on ${planBranch} at ${planCommit}, and that is all this run claims. The baseline is disqualified, so nothing ` +
       'here is called fixed and nothing is called a regression. Re-measure it with --write-baseline in one full run ' +
       'and write it in the same commit as the fixes.',

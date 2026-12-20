@@ -1102,7 +1102,7 @@ function CellBody({
   if (column.key === 'on_hand') {
     const count = Number(row.on_hand ?? 0);
     return (
-      <div className="px-2 py-0.5">
+      <div className="px-2 py-0.5 text-start">
         {count === 0 ? (
           // Out of stock differs by SHAPE, not only by colour: the zero is the one number on this
           // screen a pharmacist must see without reading it, and the badge is what survives a
@@ -1119,7 +1119,7 @@ function CellBody({
           // edge, under the overflow fade that says "more columns that way" - so the one number the second
           // column exists for was drawn at the lowest contrast on the screen. The header above it starts at
           // the same edge, so the value now starts there too.
-          <span className="block truncate text-start tabular-nums text-ink">{row.on_hand ?? '—'}</span>
+          <span className="block truncate tabular-nums text-ink">{row.on_hand ?? '—'}</span>
         )}
       </div>
     );

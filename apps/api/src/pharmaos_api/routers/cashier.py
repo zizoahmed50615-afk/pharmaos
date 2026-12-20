@@ -193,6 +193,13 @@ class DayReportData(BaseModel):
     cash_outside_sessions: CountTotalData
     card_outside_sessions: CountTotalData
     invoice_count: int
+    # The day's VAT. day_report computes it and this model was dropping it, so the
+    # Z report carried no tax figure on the wire at all - the number a pharmacy
+    # files through the Tax Authority. Pinned by tests/test_z_report_vat_m12.py,
+    # which reads the RESPONSE rather than the service's dict.
+    vat_on_sales: str
+    vat_on_returns: str
+    vat_net: str
     total_sales: str
 
 

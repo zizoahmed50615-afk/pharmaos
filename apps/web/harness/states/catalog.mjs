@@ -78,7 +78,9 @@ const EDITING = `(() => {
   const input = cell ? cell.querySelector('input') : null;
   const value = input ? input.value : '';
   const dialog = document.querySelector('[role="dialog"]');
-  return { ok: !!input && value === '40.00' && !dialog, value, dialog: !!dialog };
+  const typed = input ? input.getAttribute('data-harness-typed-value') : null;
+  const focusCell = document.activeElement ? document.activeElement.getAttribute('data-cell') : null;
+  return { ok: !!input && value === '40.00' && !dialog, value, dialog: !!dialog, typed, focusCell };
 })()`;
 
 const REFUSED = `(() => {

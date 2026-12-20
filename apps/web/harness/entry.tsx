@@ -4198,6 +4198,10 @@ if (params.get('open') === 'palette') {
       const input = await waitFor<HTMLInputElement>('[data-cell="0-5"] input');
       if (!input) return fail('Enter did not open an editor in the price cell');
       typeInto(input, '40.00');
+      // THE TYPED NODE IS MARKED, so an assertion that reads 35.00 can say whether the value was refused or
+      // the node it typed into was replaced under it. A flake with no name costs a whole round.
+      input.setAttribute('data-harness-typed', '1');
+      input.setAttribute('data-harness-typed-value', input.value);
       if (SHEET_OPEN === 'grid-edit') return;
       press(input, 'Enter');
       if (SHEET_OPEN === 'grid-edit-refused') {

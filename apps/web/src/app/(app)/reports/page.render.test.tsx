@@ -267,7 +267,9 @@ describe('reports screen: a failed valuation read is not an empty valuation', ()
     const text = container.textContent ?? '';
     // THE ASSERTION THAT MATTERS, both halves: the failure is named, and the empty sentence is not
     // used to describe it. A test that only checks that something rendered passes on a blank panel.
-    expect(text).toContain(t('errors.E-SYS-001'));
+    // THE NAME IS THE PANEL'S OWN. 828b9050 decided E-SYS-001 per site and the valuation panel now says
+    // which read failed; this assertion was written against the generic sentence and stayed behind.
+    expect(text).toContain(t('reports.load_valuation'));
     expect(text).not.toContain(t('reports.empty_range'));
 
     const retry = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
@@ -294,7 +296,7 @@ describe('reports screen: a failed valuation read is not an empty valuation', ()
     expect(plan.valuationCalls, 'the retry did not reach the API').toBeGreaterThan(
       plan.valuationFails,
     );
-    expect(container.textContent ?? '').not.toContain(t('errors.E-SYS-001'));
+    expect(container.textContent ?? '').not.toContain(t('reports.load_valuation'));
   });
 });
 

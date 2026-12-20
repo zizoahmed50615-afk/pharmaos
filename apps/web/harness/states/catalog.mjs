@@ -122,7 +122,9 @@ const SCROLL_END = `(() => {
   const lr = lastTh ? lastTh.getBoundingClientRect() : null;
   const visible = lr ? lr.left >= sr.left - 1 && lr.right <= sr.right + 1 : false;
   const last = lastTh ? (lastTh.textContent || '').replace(/\s+/g, ' ').trim() : '';
-  return { ok: max > 0 && max - at <= 1 && visible && last.includes('الحالة'), max, at, last, visible };
+  // A SHEET WITH NOTHING TO SCROLL IS ALREADY AT ITS END. At 1440 the table fits the card, so max is 0 and
+  // the reach claim is true without travelling; the arm exists for the widths where it is not.
+  return { ok: (max === 0 || max - at <= 1) && visible && last.includes('الحالة'), max, at, last, visible };
 })()`;
 
 const PINNED = `(() => {

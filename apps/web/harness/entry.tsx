@@ -2584,6 +2584,17 @@ if (posOpen === 'discount-approval') {
     // sale that had never been attempted - the state was photographing the wrong moment.
     const tender = await waitForRendered('[role="dialog"]');
     if (!tender) return markOpenMissing('discount-approval: the tender dialog did not open');
+    // THE TENDER NEEDS AN AMOUNT BEFORE IT WILL SEND. The submit is disabled while the cash amount is
+    // empty, so a driver that clicks it without filling the field records "no approval" about a sale
+    // that was never attempted. The dialog's own total is on screen; the field gets exactly that.
+    const amountField = tender.querySelector('input[inputmode="decimal"], input[inputmode="numeric"]') as
+      | HTMLInputElement
+      | null;
+    const totalText = (tender.textContent || '').match(/الإجمالي[^0-9]*([0-9][0-9.,]*)/);
+    if (amountField && totalText) {
+      setValue(amountField, totalText[1].replace(/,/g, ''));
+      await new Promise((r) => setTimeout(r, 250));
+    }
     const submit = [...(tender.querySelectorAll('button') ?? [])].find(
       (b) => (b as HTMLButtonElement).type === 'submit' && !(b as HTMLButtonElement).disabled,
     ) as HTMLButtonElement | undefined;

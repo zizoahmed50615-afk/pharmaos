@@ -216,6 +216,7 @@ const EXPLAIN = process.argv.includes('--explain');
 // a fix that clears the floor can be looked at: three controls grew to 44px tonight and the arithmetic cannot
 // say whether the row around them still reads as one line.
 const SHOT = process.argv.includes('--shot');
+const STATE_SUFFIX = value('--suffix', '');
 const floorFor = (pointer) => (pointer === 'coarse' ? 44 : 32);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -613,7 +614,11 @@ const openPage = async (page, width, pointer = 'default') => {
     mobile: width < 500,
   });
   await emulateForPage(send, page);
-  await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${page}` });
+  // A PAGE IS NOT A STATE. The default navigation renders whatever tab the screen opens on - for reports
+  // that is the inventory tab - so a gate that only ever opens the default measured one of sixteen declared
+  // states and reported the page clean. `--suffix` reaches a declared state the same way check-bidi's state map
+  // does; the reports tablet arm's three 36px controls live in `&tab=sales`, which this gate had never opened.
+  await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${page}${STATE_SUFFIX}` });
   await sleep(1700);
   // THE FRAME IS TAKEN WHERE THE MEASUREMENT IS TAKEN: same page, same width, same pointer mode, after load. A
   // capture requested before the page settled came back empty and printed nothing, which is why the failure is

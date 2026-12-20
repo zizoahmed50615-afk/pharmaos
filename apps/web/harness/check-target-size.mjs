@@ -172,15 +172,34 @@ if (unknownPages.length) {
 // PAGES IS THE POPULATION, MEASURED_PAGES IS THIS PASS. They were one variable, so a narrowed
 // run wrote a baseline whose own `pages` field claimed a population it had never rendered - and
 // the comparison against that baseline then concluded something about pages nobody had measured.
-const PAGES = ALL_PAGES;
+// A PRINT-ONLY PAGE IS NOT ON THE DISPLAY, SO IT IS NOT IN THE POPULATION. SWEEP_PAGES was computed at line 148
+// and then never used: PAGES and MEASURED_PAGES both came from ALL_PAGES, so every sweep walked receipt and
+// rxprint, found nothing (`.receipt-print` is display:none on a display) and printed "receipt: NOT MEASURED" -
+// a page reported as unmeasured on every run because the subtraction that exists for it was dead code. The
+// population is the sweepable pages; the print-only ones are named in the plan and measured by render.mjs under
+// print emulation.
+const PAGES = SWEEP_PAGES;
 const MEASURED_PAGES = requestedPages
-  ? ALL_PAGES.filter((p) =>
+  ? SWEEP_PAGES.filter((p) =>
       requestedPages
         .split(',')
         .map((x) => x.trim())
         .includes(p),
     )
-  : ALL_PAGES;
+  : SWEEP_PAGES;
+// A NAME THAT EXISTS BUT IS NOT ON THE DISPLAY SAYS SO. `--pages zreport` used to select nothing and report
+// "an empty subject set", which reads as a typo; the page exists and is print-only, and the caller needs to know
+// which of the two it hit.
+const requestedPrintOnly = requestedPages
+  ? requestedPages.split(',').map((p) => p.trim()).filter((p) => PRINT_ONLY.has(p))
+  : [];
+if (MEASURED_PAGES.length === 0 && requestedPrintOnly.length) {
+  console.error(
+    `\nREFUSING: ${requestedPrintOnly.join(', ')} is print-only - its content is on paper, not on the display. ` +
+      'render.mjs measures it under print emulation; a page sweep of it would find nothing and call that a pass.',
+  );
+  process.exit(2);
+}
 if (MEASURED_PAGES.length === 0) {
   console.error(
     'REFUSING: --pages selected no page at all - an empty subject set is not a clean tree',

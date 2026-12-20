@@ -68,7 +68,8 @@
   "harness_only_note": "Pages the harness renders that are NOT routes: the printed 80mm receipt, the exchange panel on its own, the counter Z sheet, the design stage and grid, the licence recovery card. They are measured because a capture can reach them and a person can print them; they are listed here rather than in the route mapping so the route check stays a route check. login: the one page with no auth in front of it, and the one a pharmacy meets every morning on the till with a thumb. It has no server data of its own; its licence-status query answers through the harness fetch shim.",
   "print_only": [
     "receipt",
-    "rxprint"
+    "rxprint",
+    "zreport"
   ],
-  "print_only_note": "Pages whose content is on paper, not on screen - receipt and the prescription sheet. They are in the harness and they must be measured, but not by a page sweep: .receipt-print is display:none on a display, so a sweep that walks them finds nothing and reports a pass on an empty page, which is the failure harness/print-only.mjs was written for. render.mjs renders them under print media emulation. Every page sweep subtracts this list and says so."
+  "print_only_note": "Pages whose content is on paper, not on screen - receipt, the prescription sheet, and the counter Z sheet (measured on 2026-12-20: its harness page renders the Z sheet as a monospace report with no control in the predicate set at any of the four widths, so a page sweep found nothing and reported NOT MEASURED on every run). They are in the harness and they must be measured, but not by a page sweep: .receipt-print is display:none on a display, so a sweep that walks them finds nothing and reports a pass on an empty page, which is the failure harness/print-only.mjs was written for. render.mjs renders them under print media emulation. Every page sweep subtracts this list and says so."
 }

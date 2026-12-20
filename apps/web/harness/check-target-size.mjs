@@ -299,6 +299,13 @@ const PROBE = (floor, explain = false) => `(() => {
   // element is a row that cannot be re-measured - so the element is kept here rather than looked up by label later,
   // where two controls can share one.
   const clippedEls = [];
+  // A CONTROL INSIDE A CLOSED DISCLOSURE IS NOT ON SCREEN, AND IT IS NOT CLIPPED EITHER. Chrome 128+ renders a
+  // closed <details> with content-visibility: hidden, so its descendants KEEP their layout boxes: the copy-tool
+  // button on the licence card measures 49x44, nothing paints it, and the hit test finds the page behind it. The
+  // arm called it covered - a fact about what is on top - when the fact is that this state does not show it at
+  // all. Declared here, before the walk, because the walk classifies it first. Never counted as passing: the open
+  // state is not one this gate walks.
+  const hiddenInDisclosure = [];
   const add = (el, tag, opts) => {
     // A CHECKBOX INSIDE ITS LABEL IS ONE TARGET, AND THE ROW IS IT.
     // A 16px box is the glyph, not the pressed area: the label around it toggles it, the row takes the
@@ -360,6 +367,31 @@ const PROBE = (floor, explain = false) => `(() => {
     // viewport, and this gate counted it as below the fold, not counted, on every screen at 390 and 320. A clipped
     // control is a defect - it is reachable only partly, and where the document does not scroll the clipped part is
     // unreachable for good. Only a control ENTIRELY outside the viewport is legitimately out.
+    // A CONTROL INSIDE A CLOSED DISCLOSURE IS NOT ON SCREEN, AND IT IS NOT CLIPPED, COVERED OR OFF-SCREEN EITHER.
+    // Chrome 128+ renders a closed <details> with content-visibility: hidden, so its descendants KEEP their layout
+    // boxes and nothing paints them. The licence card's copy-tool button measures 49x44 there, sits outside the
+    // closed details' own box, and the hit test found the page behind it - so it was counted COVERED, a fact about
+    // what is on top, when the fact is that this state does not show it at all. Classified here, before any
+    // geometry that assumes the box is painted, and never counted as passing: the open state is not one this gate
+    // walks.
+    // THE SUMMARY IS THE ONE CONTROL A CLOSED DISCLOSURE SHOWS. closest() walks from the element itself, so the
+    // <summary> of a closed <details> matched its own parent and was reported as hidden inside the disclosure it
+    // opens - three of the thirteen in the first run of this arm. A summary is measured like any other control.
+    const closedDetails = el.tagName === 'SUMMARY' ? null : el.closest('details:not([open])');
+    if (closedDetails) {
+      hiddenInDisclosure.push({
+        label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
+        w: Math.round(b.width),
+        h: Math.round(b.height),
+        min: Math.round(Math.min(b.width, b.height)),
+        tag: tag || el.tagName.toLowerCase(),
+        disclosure: (closedDetails.querySelector('summary')?.textContent ?? '')
+          .replace(/\\s+/g, ' ')
+          .trim()
+          .slice(0, 40),
+      });
+      return;
+    }
     const intersects = b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
     const fullyIn = b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && b.right <= innerWidth;
     if (!intersects) {
@@ -560,6 +592,9 @@ const PROBE = (floor, explain = false) => `(() => {
     reachableSample: reachableByScroll.slice(0, 5),
     // THE LABELS, COMPLETE, so a plant can find its own control without depending on a sample's ordering.
     reachableLabels: reachableByScroll.map((r) => r.label),
+    hiddenInDisclosure: hiddenInDisclosure.length,
+    hiddenSample: hiddenInDisclosure.slice(0, 5),
+    hiddenLabels: hiddenInDisclosure.map((r) => r.label),
     covered: covered.length,
     coveredUnder: covered.filter((c) => c.under).length,
     coveredSticky: covered.filter((c) => c.reason === 'covered-by-header').length,
@@ -672,6 +707,33 @@ const PLANT = `(() => {
   const spacer = document.createElement('div');
   spacer.style.cssText = 'height:' + (innerHeight + 600) + 'px';
   document.body.appendChild(spacer);
+  // THE DISCLOSURE ARM'S PLANT, BOTH DIRECTIONS. A closed <details> keeps its children's layout boxes and paints
+  // none of them, so a control inside one is neither small nor clipped - it is not on screen in this state. The
+  // arm must say HIDDEN for the closed one and must still MEASURE the open one, or "hidden" becomes a way to
+  // lose a real 20px button. Two 20px buttons, one behind each kind of disclosure:
+  //   in-closed  must come back HIDDEN and must NOT appear as an offender;
+  //   in-open    must appear as a small offender and must NOT be called hidden.
+  const mkDisclosure = (open, id, top) => {
+    const d = document.createElement('details');
+    if (open) d.open = true;
+    d.style.cssText = 'position:fixed;top:' + top + ';inset-inline-start:0;z-index:2147483647;background:#eee';
+    const summary = document.createElement('summary');
+    summary.textContent = 'plant summary ' + id;
+    // The summary is a control too, and a bare one is 18px tall: at the floor it stays out of the plant's
+    // assertion list, which is about the buttons inside the disclosure and not about the disclosure's own row.
+    summary.style.cssText = 'min-height:44px;display:flex;align-items:center';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('data-plant', id);
+    b.textContent = 'plant ' + id;
+    b.style.cssText = 'width:20px;height:20px;padding:0;border:0;background:#0f0';
+    d.appendChild(summary);
+    d.appendChild(b);
+    document.body.appendChild(d);
+    return b;
+  };
+  mkDisclosure(false, 'in-closed', '66%');
+  mkDisclosure(true, 'in-open', '74%');
   const fold = document.createElement('button');
   fold.type = 'button';
   fold.setAttribute('data-plant', 'clip-fold');
@@ -737,6 +799,9 @@ let clippedCount = 0;
 // became fully visible once scrolled to is reachable and is not a defect, and it gets its own word here so the
 // clipped number means what it says.
 let reachableCount = 0;
+// A CONTROL INSIDE A CLOSED DISCLOSURE: not on screen in this state, and not a size or an edge defect either.
+// Counted and printed so it can never be read as passing - the state it lives in is not one this gate walks.
+let hiddenCount = 0;
 let labelCount = 0;
 let measuredRows = 0;
 // THE PLAN, BEFORE ANY CAPTURE. A run that is killed at the command window cannot print a summary, so the only
@@ -884,6 +949,7 @@ for (const pointer of POINTER_MODES) {
       offenders += bad.length;
       clippedCount += clippedOnly.length;
       reachableCount += data.reachableByScroll ?? 0;
+      hiddenCount += data.hiddenInDisclosure ?? 0;
       labelCount += labelOnly.length;
       perPage.set(page, (perPage.get(page) ?? 0) + bad.length);
       perPageLabels.set(page, (perPageLabels.get(page) ?? 0) + labelOnly.length);
@@ -924,6 +990,11 @@ for (const pointer of POINTER_MODES) {
             (c.afterScroll ? ` (${c.afterScroll} after the scroll)` : ''),
         );
       }
+      for (const c of data.hiddenSample ?? []) {
+        console.log(
+          `     HIDDEN ${c.w}x${c.h} ${c.tag} «${c.label}» - inside the closed disclosure «${c.disclosure}»; not on screen in this state, not counted and not passing`,
+        );
+      }
       for (const c of data.reachableSample ?? []) {
         console.log(
           `     REACHABLE ${c.w}x${c.h} ${c.tag} «${c.label}» - across the fold at rest, fully visible once scrolled to; not counted`,
@@ -961,16 +1032,27 @@ for (const pointer of POINTER_MODES) {
     const rowSmall = data.offenders.filter((o) => o.label === 'plant row-small');
     const clipWider = data.offenders.filter((o) => o.label === 'plant clip-wider');
     const clipFoldReachable = (data.reachableLabels ?? []).includes('plant clip-fold');
+    const hiddenClosed = (data.hiddenLabels ?? []).includes('plant in-closed');
+    const openDetailsMeasured = data.offenders.some(
+      (o) => o.label === 'plant in-open' && o.kind === 'small',
+    );
+    const closedNotCounted = !data.offenders.some((o) => o.label === 'plant in-closed');
+    // ...and the summary that OPENS the closed one is not hidden by it: it is the only control that state shows.
+    const summaryMeasured = !(data.hiddenLabels ?? []).includes('plant summary in-closed');
     if (
       tooSmall.length === 1 &&
       compliant.length === 0 &&
       rowCompliant.length === 0 &&
       rowSmall.length === 1 &&
       clipWider.length === 1 &&
-      clipFoldReachable
+      clipFoldReachable &&
+      hiddenClosed &&
+      openDetailsMeasured &&
+      closedNotCounted &&
+      summaryMeasured
     ) {
       console.log(
-        `\nPLANT CAUGHT on ${page} at ${width}px: the 20px button was flagged, the 44px twin was not, a 16px box in a 44px row was not, the same box in a 22px row was, a control wider than the viewport stayed CLIPPED, and one across the fold came back REACHABLE`,
+        `\nPLANT CAUGHT on ${page} at ${width}px: the 20px button was flagged, the 44px twin was not, a 16px box in a 44px row was not, the same box in a 22px row was, a control wider than the viewport stayed CLIPPED, one across the fold came back REACHABLE, a 20px button behind a closed disclosure came back HIDDEN and was not counted, and the same button behind an open one was measured and flagged`,
       );
     } else {
       chrome.kill();
@@ -981,7 +1063,7 @@ for (const pointer of POINTER_MODES) {
           ` | total ${data.total}, offscreen ${data.offscreen}, covered ${data.covered}, clipped ${data.clipped}, reachable ${data.reachableByScroll}, reachableLabels ${JSON.stringify(data.reachableLabels)}`,
       );
       console.error(
-        `\nPLANT NOT CAUGHT on ${page} at ${width}px: too-small flagged ${tooSmall.length} (want 1), compliant flagged ${compliant.length} (want 0), row-compliant flagged ${rowCompliant.length} (want 0), row-small flagged ${rowSmall.length} (want 1), clip-wider still clipped ${clipWider.length} (want 1), clip-fold reachable ${clipFoldReachable} (want true). The gate cannot prove it measures anything.`,
+        `\nPLANT NOT CAUGHT on ${page} at ${width}px: too-small flagged ${tooSmall.length} (want 1), compliant flagged ${compliant.length} (want 0), row-compliant flagged ${rowCompliant.length} (want 0), row-small flagged ${rowSmall.length} (want 1), clip-wider still clipped ${clipWider.length} (want 1), clip-fold reachable ${clipFoldReachable} (want true), in-closed hidden ${hiddenClosed} (want true), in-open measured ${openDetailsMeasured} (want true), in-closed not counted ${closedNotCounted} (want true), its summary measured ${summaryMeasured} (want true). The gate cannot prove it measures anything.`,
       );
       process.exit(2);
     }
@@ -1008,6 +1090,13 @@ if (labelCount) {
     `  ${labelCount} LABEL row(s) above: a label is not a press, and it is not in the floor number. The field it labels is the press, and that field ` +
       'clears the floor on its own box - checked per label, not assumed. A label whose field is missing, disabled ' +
       'or under the floor is counted as a press instead, so this line can never excuse a small control.',
+  );
+}
+if (hiddenCount) {
+  console.log(
+    `  ${hiddenCount} HIDDEN control(s) above live inside a closed disclosure. They are not on screen in the state ` +
+      'this run rendered, and this gate does not walk the open state, so nothing here says they pass. Opening the ' +
+      'disclosure is a state, and a state the gate does not walk is a state nobody measured.',
   );
 }
 if (reachableCount) {
@@ -1122,7 +1211,7 @@ if (!baseline.measured_at_commit) {
 // it just refuses to grade itself against a file that says it cannot be graded.
 if (baseline._read_me_first) {
   console.log(
-    `\nNO VERDICT: ${offenders} press target(s) under the floor, ${clippedCount} clipped, ${reachableCount} reachable-by-scroll, ${labelCount} label(s) accepted - measured ` +
+    `\nNO VERDICT: ${offenders} press target(s) under the floor, ${clippedCount} clipped, ${reachableCount} reachable-by-scroll, ${hiddenCount} hidden-in-disclosure, ${labelCount} label(s) accepted - measured ` +
       `on ${planBranch} at ${planCommit}, and that is all this run claims. The baseline is disqualified, so nothing ` +
       'here is called fixed and nothing is called a regression. Re-measure it with --write-baseline in one full run ' +
       'and write it in the same commit as the fixes.',

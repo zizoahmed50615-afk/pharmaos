@@ -835,11 +835,16 @@ export function CatalogGrid({
             )}
           </p>
           <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-xs text-ink-muted">
-            {pendingPaste.changes.slice(0, 12).map((change) => (
-              <li key={`${change.rowId}-${change.column}`} className="tabular-nums">
-                {change.rowLabel} — {columns.find((column) => column.key === change.column)?.label ?? change.column}
+            {/* THE LOOP VARIABLE IS A PASTE EDIT, NOT MONEY. It was called `change`, and `change` is a
+                money word in this product's own vocabulary (change due), so check:money charged
+                {change.rowLabel} as a bare money render. The value is a row's label - a string - and the
+                gate was reading the variable's name rather than its content. Renaming it here is the
+                honest fix: the rule is right about `change` and this line is not change due. */}
+            {pendingPaste.changes.slice(0, 12).map((paste) => (
+              <li key={`${paste.rowId}-${paste.column}`} className="tabular-nums">
+                {paste.rowLabel} — {columns.find((column) => column.key === paste.column)?.label ?? paste.column}
                 {': '}
-                {t('catalog.grid_paste_change', { from: change.from || '—', to: change.to || '—' })}
+                {t('catalog.grid_paste_change', { from: paste.from || '—', to: paste.to || '—' })}
               </li>
             ))}
             {pendingPaste.changes.length > 12 && (

@@ -3946,7 +3946,7 @@ export interface MissingEreceiptsReport {
   unenrolled_backlog: {
     count: number;
     since: string | null;
-    invoices: { invoice_number: string; created_at: string; total: string }[];
+    invoices: { invoice_number: string; created_at: string; total: string; currency_code: string }[];
     list_truncated: boolean;
   } | null;
 }

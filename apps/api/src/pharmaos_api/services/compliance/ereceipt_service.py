@@ -1617,7 +1617,7 @@ async def unenrolled_backlog(
     first = await session.scalar(select(func.min(Invoice.created_at)).where(*scope))
     rows = (
         await session.execute(
-            select(Invoice.invoice_number, Invoice.created_at, Invoice.total)
+            select(Invoice.invoice_number, Invoice.created_at, Invoice.total, Invoice.currency_code)
             .where(*scope)
             .order_by(Invoice.created_at.desc())
             .limit(_BACKLOG_LIST_LIMIT)
@@ -1631,8 +1631,13 @@ async def unenrolled_backlog(
                 "invoice_number": number,
                 "created_at": created.isoformat() if hasattr(created, "isoformat") else str(created),
                 "total": str(total),
+                # THE INVOICE'S OWN CURRENCY, because the row is a money value and a money value
+                # carries its unit. Without it the screen printed a bare «50.00» and check:money
+                # was right to charge it: on the screen where a pharmacy reads what it is owed,
+                # the reader could not tell which currency the arrears were in.
+                "currency_code": code,
             }
-            for number, created, total in rows
+            for number, created, total, code in rows
         ],
         "list_truncated": count > len(rows),
     }

@@ -78,6 +78,11 @@ function enforced(rel) {
 }
 
 const IGNORED_DIRS = new Set([
+  // A SCORING SCRIPT IS NOT A PRODUCT SURFACE. skills/design-hillclimb/scripts/council.mjs was inside
+  // this walk and two of the four findings this gate reported were in it: an instrument that charges a
+  // judge's own script for printing a number without its unit is measuring the wrong population, which
+  // is the same defect as a gate that reads a subset and calls it coverage - one layer over.
+  'skills',
   'node_modules',
   '.git',
   '.next',

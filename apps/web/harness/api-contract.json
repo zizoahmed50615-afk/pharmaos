@@ -4,7 +4,7 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 218,
+      "object": 219,
       "list": 37,
       "map-of-records": 1
     }
@@ -452,6 +452,7 @@
         "counts",
         "created_at",
         "error_code",
+        "error_detail",
         "file_name",
         "finished_at",
         "id",
@@ -470,6 +471,7 @@
         "counts",
         "created_at",
         "error_code",
+        "error_detail",
         "file_name",
         "finished_at",
         "id",
@@ -583,16 +585,20 @@
         "batch_id",
         "batch_number",
         "created_at",
+        "customer_name",
         "dispensed_by",
         "dispensed_by_name",
         "id",
         "invoice_id",
         "invoice_number",
         "medication_id",
+        "prescription_date",
+        "prescription_doctor_name",
         "prescription_id",
         "quantity_dispensed",
         "trade_name",
-        "trade_name_ar"
+        "trade_name_ar",
+        "unit_name"
       ]
     },
     "/api/v1/customers": {
@@ -602,9 +608,11 @@
         "has_national_id",
         "id",
         "is_active",
+        "is_anonymised",
         "loyalty_points",
         "name",
-        "phone"
+        "phone",
+        "subject_id"
       ]
     },
     "/api/v1/customers/{customer_id}/branches": {
@@ -943,7 +951,9 @@
         "requires_serial",
         "route",
         "scientific_name",
+        "selling_packaging_id",
         "selling_price",
+        "shelf_location",
         "storage_conditions",
         "strength",
         "trade_name",
@@ -1631,6 +1641,13 @@
         "total"
       ]
     },
+    "/api/v1/subjects/{subject_id}/erasure": {
+      "kind": "object",
+      "properties": [
+        "events",
+        "requests"
+      ]
+    },
     "/api/v1/system/audit-integrity": {
       "kind": "object",
       "properties": [
@@ -2229,6 +2246,7 @@
         "counts",
         "created_at",
         "error_code",
+        "error_detail",
         "file_name",
         "finished_at",
         "id",
@@ -2248,6 +2266,7 @@
         "counts",
         "created_at",
         "error_code",
+        "error_detail",
         "file_name",
         "finished_at",
         "id",
@@ -3258,6 +3277,9 @@
     "GET /api/v1/finance/expenses/{expense_id}": "duplicate-path",
     "GET /api/v1/medications/{medication_id}": "duplicate-path",
     "GET /api/v1/pos/draft": "duplicate-path",
+    "GET /api/v1/privacy/notices": "list-of-object",
+    "GET /api/v1/privacy/retention": "map",
+    "GET /api/v1/subjects/{subject_id}/consents": "list-of-object",
     "GET /api/v1/users/{user_id}": "duplicate-path",
     "GET /api/v1/users/{user_id}/permissions": "map",
     "PATCH /api/v1/branches/{branch_id}": "duplicate-path",
@@ -3285,6 +3307,7 @@
     "POST /api/v1/medications": "duplicate-path",
     "POST /api/v1/pos/parked": "duplicate-path",
     "POST /api/v1/prescriptions": "duplicate-path",
+    "POST /api/v1/privacy/retention/run": "map",
     "POST /api/v1/purchases/orders": "duplicate-path",
     "POST /api/v1/purchases/returns": "duplicate-path",
     "POST /api/v1/purchases/suppliers": "duplicate-path",
@@ -3292,6 +3315,9 @@
     "POST /api/v1/roles": "duplicate-path",
     "POST /api/v1/shortages": "duplicate-path",
     "POST /api/v1/stocktake/sessions": "duplicate-path",
+    "POST /api/v1/subjects/{subject_id}/consents": "map",
+    "POST /api/v1/subjects/{subject_id}/consents/{purpose}/withdraw": "map",
+    "POST /api/v1/subjects/{subject_id}/erasure": "duplicate-path",
     "POST /api/v1/tills": "duplicate-path",
     "POST /api/v1/tills/lan-access": "duplicate-path",
     "POST /api/v1/users": "duplicate-path",

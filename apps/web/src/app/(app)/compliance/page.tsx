@@ -23,7 +23,7 @@ import {
   type TtEventRow,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatMoney } from '@/lib/format';
 import {
   ERECEIPT_ACCEPTED,
   ERECEIPT_NOT_ACCEPTED,
@@ -232,7 +232,9 @@ export function EreceiptBacklog({ branchId }: { branchId: string }) {
                   <span className="numeric inline-block whitespace-nowrap" dir="ltr">
                     {row.created_at.slice(0, 10)}
                   </span>
-                  <span className="numeric inline-block whitespace-nowrap">{row.total}</span>
+                  <span className="numeric inline-block whitespace-nowrap" dir="ltr">
+                    {formatMoney(row.total, row.currency_code)}
+                  </span>
                 </li>
               ))}
             </ul>

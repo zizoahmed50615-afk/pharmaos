@@ -53,8 +53,8 @@ describe('the pre-enrolment backlog record', () => {
       count: 2,
       since: '2026-12-05',
       invoices: [
-        { invoice_number: 'INV-1', created_at: '2026-12-06T10:00:00Z', total: '50.00' },
-        { invoice_number: 'INV-2', created_at: '2026-12-05T09:00:00Z', total: '75.00' },
+        { invoice_number: 'INV-1', created_at: '2026-12-06T10:00:00Z', total: '50.00', currency_code: 'EGP' },
+        { invoice_number: 'INV-2', created_at: '2026-12-05T09:00:00Z', total: '75.00', currency_code: 'EGP' },
       ],
       list_truncated: false,
     });

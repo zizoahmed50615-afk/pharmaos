@@ -396,7 +396,10 @@ export const auditStates = {
       const bareCodes = values.filter((value) => ISO_WITH_SYMBOL.includes(value));
       const money = Array.from(dl.querySelectorAll('[data-audit-meta-value]')).map((el) => (el.textContent || '').trim());
       const moneyWithUnit = money.filter((value) => /ج\\.م/.test(value));
-      const blockText = dl.innerText || '';
+      // THE BLOCK IS THE EXPANSION, NOT THE DEFINITION LIST. The sentence and the whole reason are
+      // siblings of the dl inside the same colSpan cell, so reading the dl alone missed the very
+      // quotation this assertion exists to protect and failed a panel that was correct.
+      const blockText = (dl.closest('td') || dl).innerText || '';
       // THE ROW ABOVE, IN WHICHEVER SLOT THIS ARM USES: the amount has its own column above sm and
       // rides in the pinned time cell at 390. One of the two is visible at each width.
       const rowAmount = (vis('[data-audit-row] [data-audit-amount], [data-audit-row] [data-audit-amount-pinned]')[0] || { textContent: '' }).textContent.trim();

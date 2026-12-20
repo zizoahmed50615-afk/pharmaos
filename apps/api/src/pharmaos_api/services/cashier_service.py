@@ -230,15 +230,19 @@ async def _open_clash(
     row = own
     if row is None and till_id is not None:
         row = (
-            await session.execute(
-                select(CashSession).where(
-                    CashSession.branch_id == branch_id,
-                    CashSession.till_id == till_id,
-                    CashSession.status == "open",
-                    CashSession.is_deleted.is_(False),
+            (
+                await session.execute(
+                    select(CashSession).where(
+                        CashSession.branch_id == branch_id,
+                        CashSession.till_id == till_id,
+                        CashSession.status == "open",
+                        CashSession.is_deleted.is_(False),
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
     if row is None:
         return None
     return {
@@ -290,9 +294,7 @@ async def open_session(
     # drawer a drawer. The check is deliberately not trusted to win: the insert below runs inside
     # a SAVEPOINT so that when another cashier takes the till first, the violation costs the
     # savepoint and not the transaction - the refusal can still be read out of the database.
-    clash = await _open_clash(
-        session, branch_id=branch_id, cashier_id=actor.id, till_id=till_id
-    )
+    clash = await _open_clash(session, branch_id=branch_id, cashier_id=actor.id, till_id=till_id)
     if clash is not None:
         raise ApiError(ErrorCode.SESSION_ALREADY_OPEN, 409, details=[clash])
 
@@ -340,7 +342,9 @@ async def open_session(
     return row
 
 
-async def closed_by_display(session: AsyncSession, ids: set[uuid.UUID | None]) -> dict[uuid.UUID, str]:
+async def closed_by_display(
+    session: AsyncSession, ids: set[uuid.UUID | None]
+) -> dict[uuid.UUID, str]:
     """The name for each `closed_by` id, in ONE query.
 
     A read payload that carries `closed_at` has to carry who closed it, and a screen that has to make a second
@@ -1007,6 +1011,26 @@ async def day_report(
     bank_exp_n, bank_exp = _expense_bucket("bank_transfer")
     total_expenses = _q2(cash_exp + card_exp + bank_exp)
 
+    vat_row = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(SUM(tax_amount), 0) FROM invoices"
+                " WHERE branch_id = :b AND NOT is_deleted AND status = 'completed'"
+                "   AND CAST(created_at AS date) = :d"
+            ).bindparams(b=branch_id, d=day)
+        )
+    ).scalar_one()
+    vat_ret_row = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(SUM(tax_amount), 0) FROM returns"
+                " WHERE branch_id = :b AND NOT is_deleted AND CAST(created_at AS date) = :d"
+            ).bindparams(b=branch_id, d=day)
+        )
+    ).scalar_one()
+    vat_sales = Decimal(str(vat_row))
+    vat_returns = Decimal(str(vat_ret_row))
+
     return {
         "date": day.isoformat(),
         "sessions": await list_sessions(session, branch_id=branch_id, day=day),
@@ -1039,6 +1063,13 @@ async def day_report(
         + credit_n
         + store_credit_sales_n
         + exchange_sales_n,
+        # VAT FOR THE DAY. Every pharmacy in Egypt files through the Tax
+        # Authority, so the day's VAT is not an accounting nicety - it is the
+        # number that goes on a return. It was on the invoices and on the credit
+        # notes and nowhere on the report the pharmacist actually reads.
+        "vat_on_sales": str(_q2(vat_sales)),
+        "vat_on_returns": str(_q2(vat_returns)),
+        "vat_net": str(_q2(vat_sales - vat_returns)),
         "total_sales": str(total_sales),
     }
 
@@ -1069,8 +1100,11 @@ async def till_day_report(
                 ErrorCode.VALIDATION_FAILED, 422, message="Unknown till for this branch."
             )
 
-    session_filter = [CashSession.branch_id == branch_id, CashSession.is_deleted.is_(False),
-                      func.date(CashSession.opened_at) == day]
+    session_filter = [
+        CashSession.branch_id == branch_id,
+        CashSession.is_deleted.is_(False),
+        func.date(CashSession.opened_at) == day,
+    ]
     if till_id is not None:
         session_filter.append(CashSession.till_id == till_id)
     sessions = list(
@@ -1148,7 +1182,9 @@ async def till_day_report(
 
     return {
         "till": (
-            {"id": str(till.id), "code": till.code, "label": till.label} if till is not None else None
+            {"id": str(till.id), "code": till.code, "label": till.label}
+            if till is not None
+            else None
         ),
         "day": day.isoformat(),
         "sessions": rows,

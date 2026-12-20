@@ -106,6 +106,9 @@ export default function CatalogPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [exportBranch, setExportBranch] = useState(''); // '' = pure catalog
+  // What the sheet is actually showing, reported by the sheet. The footer used to say "all results" on a
+  // frame with five rows and a filter note above them, and the footer is the line a pharmacist reads last.
+  const [sheetCount, setSheetCount] = useState<{ visible: number; loaded: number } | null>(null);
   // Pagination without an API change: request PAGE_SIZE+1 and treat the extra
   // row as a hasMore signal (the endpoint supports skip/limit+meta, but the
   // shared apiFetch only surfaces `data`).
@@ -529,6 +532,7 @@ export default function CatalogPage() {
             ) : null}
             <CatalogGrid
               rows={meds}
+              onVisibleCountChange={(visible, loaded) => setSheetCount({ visible, loaded })}
               sort={{
                 column: sort,
                 direction,
@@ -568,11 +572,15 @@ export default function CatalogPage() {
                 which is where it belongs: there is nothing to page when there are
                 no rows. Removed rather than kept as a branch that cannot run. */}
             <span className="min-w-0" data-catalog-count="">
-              {hasMore
-                ? t('catalog.showing_page')
-                    .replace('{from}', String(page * PAGE_SIZE + 1))
-                    .replace('{to}', String(page * PAGE_SIZE + meds.length))
-                : t('catalog.showing_all').replace('{n}', counted(meds.length, RESULTS))}
+              {sheetCount && sheetCount.visible !== sheetCount.loaded
+                ? t('catalog.showing_filtered')
+                    .replace('{shown}', String(sheetCount.visible))
+                    .replace('{loaded}', String(sheetCount.loaded))
+                : hasMore
+                  ? t('catalog.showing_page')
+                      .replace('{from}', String(page * PAGE_SIZE + 1))
+                      .replace('{to}', String(page * PAGE_SIZE + meds.length))
+                  : t('catalog.showing_all').replace('{n}', counted(meds.length, RESULTS))}
             </span>
             {/* NO PAGER ON A SINGLE PAGE. Measured on the one-result search: two buttons
                 whose only disabled cue was a text colour at 0.6 opacity, with border and fill

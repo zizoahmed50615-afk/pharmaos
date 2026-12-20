@@ -712,9 +712,27 @@ process.on('uncaughtException', (err) => {
   process.exit(1);
 });
 
+/**
+ * WHICH POINTER AN ARM IS SHOT UNDER, DECLARED AND THEN VERIFIED IN THE TAB.
+ *
+ * Every capture in this harness enabled touch emulation unconditionally, so every arm reported
+ * `pointerRule: coarse` - including 1440 - and the target floor that keys on the pointer was applied to
+ * desktop frames as if a finger were on them. That is an instrument state, not a device class, and a
+ * report that reads it as one measures the wrong rule. The arms say what they are: 390, 768 and 320 are
+ * finger widths; 1024 and 1440 are pointer screens. Each launch sets Blink's own pointer enums and the
+ * tab is asked afterwards, because a flag that silently did not take is a frame with the wrong label.
+ */
+const FINGER_ARMS = new Set(['narrow', 'small', 'tablet']);
+function pointerModeFor(label) {
+  if (process.env.HARNESS_COARSE_POINTER === '1') return 'coarse';
+  if (process.env.HARNESS_HOVER_MEDIA === '1') return 'fine';
+  return FINGER_ARMS.has(String(label).split('/')[0]) ? 'coarse' : 'fine';
+}
+
 async function captureViaCdp(size, url, png, label) {
   const width = Number(size.split(',')[0]);
   const height = Number(size.split(',')[1]);
+  const pointerMode = pointerModeFor(label);
   // A CAPTURE MUST NOT INHERIT THE PREVIOUS ONE'S BROWSER STATE. The cart is client
   // state and it survives in this profile, so the same command produced different
   // frames depending on what ran before it - and a frame named "empty" could hold a
@@ -740,11 +758,14 @@ async function captureViaCdp(size, url, png, label) {
       // numbers are Blink's own enums - hover none 1 / hover 2, pointer none 1 / coarse 2 / fine 4 -
       // and they are verified in the tab below rather than trusted, because a wrong number would
       // produce a frame labelled hover with no hover style in it.
-      ...(process.env.HARNESS_HOVER_MEDIA === '1'
+      // Blink's enums: hover none 1 / hover 2, pointer none 1 / coarse 2 / fine 4.
+      ...(pointerMode === 'fine'
         ? [
             '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
           ]
-        : []),
+        : [
+            '--blink-settings=primaryHoverType=1,availableHoverTypes=1,primaryPointerType=2,availablePointerTypes=2',
+          ]),
       // THE OTHER POINTER. The same launch property, set the other way: no hover, and a COARSE pointer -
       // Blink's enums are hover none 1 / hover 2, pointer none 1 / coarse 2 / fine 4. Without a coarse path
       // every capture in this harness has been a mouse capture, so a `@media (pointer: coarse)` block was
@@ -819,7 +840,10 @@ async function captureViaCdp(size, url, png, label) {
   // (pointer: none) unless a touch device is emulated, so every height in a pack was the desktop
   // branch read at a phone width and `targets` was rightly refused as NOT MEASURED. One emulated
   // touch point makes (pointer: coarse) true, which is what a till's counter is.
-  await tSend('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  await tSend('Emulation.setTouchEmulationEnabled', {
+    enabled: pointerMode === 'coarse',
+    maxTouchPoints: pointerMode === 'coarse' ? 1 : 0,
+  });
   // Headless Chrome reports (hover: none), (any-hover: none) and (pointer: coarse) even at a
   // desktop width, and Tailwind puts its `hover:` utilities inside `@media (hover: hover)`. So in
   // every capture this harness took before this, no hover style existed at all - which is the real
@@ -827,33 +851,24 @@ async function captureViaCdp(size, url, png, label) {
   // (measured: still (hover: none) after setting), because a pointer that can hover is a launch
   // property of the browser, not of a page. HARNESS_HOVER_MEDIA=1 therefore launches Chrome with
   // Blink's own pointer and hover settings, and this asserts in the tab that they took.
-  if (process.env.HARNESS_COARSE_POINTER === '1') {
+  {
     const media = await tSend('Runtime.evaluate', {
       expression:
-        "JSON.stringify({hover: matchMedia('(hover: hover)').matches, anyHover: matchMedia('(any-hover: hover)').matches, coarse: matchMedia('(pointer: coarse)').matches, anyCoarse: matchMedia('(any-pointer: coarse)').matches, fine: matchMedia('(pointer: fine)').matches})",
+        "JSON.stringify({hover: matchMedia('(hover: hover)').matches, coarse: matchMedia('(pointer: coarse)').matches, anyCoarse: matchMedia('(any-pointer: coarse)').matches, fine: matchMedia('(pointer: fine)').matches})",
       returnByValue: true,
     });
     const state = JSON.parse(media?.result?.value ?? '{}');
-    stamp(`coarse pointer  ${label} ${JSON.stringify(state)}`);
-    if (state.coarse !== true || state.fine === true || state.hover === true) {
+    stamp(`pointer ${pointerMode}  ${label} ${JSON.stringify(state)}`);
+    if (pointerMode === 'coarse' && (state.coarse !== true || state.fine === true || state.anyCoarse !== true)) {
       throw new Error(
-        `HARNESS_COARSE_POINTER=1 asked for a coarse pointer and this browser reports ${JSON.stringify(state)} at ${label}: ` +
-          'the launch settings did not take, so any touch frame from this run would be a mouse frame with a touch label on it',
+        `this arm asked for a coarse pointer and the browser reports ${JSON.stringify(state)} at ${label}: ` +
+          'the launch settings did not take, so the frame would be a mouse frame with a finger label on it',
       );
     }
-  }
-  if (process.env.HARNESS_HOVER_MEDIA === '1') {
-    const media = await tSend('Runtime.evaluate', {
-      expression:
-        "JSON.stringify({hover: matchMedia('(hover: hover)').matches, anyHover: matchMedia('(any-hover: hover)').matches, pointer: matchMedia('(pointer: fine)').matches, anyPointer: matchMedia('(any-pointer: fine)').matches})",
-      returnByValue: true,
-    });
-    const state = JSON.parse(media?.result?.value ?? '{}');
-    stamp(`hover media     ${label} ${JSON.stringify(state)}`);
-    if (state.hover !== true || state.pointer !== true) {
+    if (pointerMode === 'fine' && (state.fine !== true || state.coarse === true || state.anyCoarse === true || state.hover !== true)) {
       throw new Error(
-        `HARNESS_HOVER_MEDIA=1 asked for a hover-capable pointer and this browser reports ${JSON.stringify(state)} at ${label}: ` +
-          'the launch settings did not take, so any hover frame from this run would be a resting frame with a state label on it',
+        `this arm asked for a fine pointer and the browser reports ${JSON.stringify(state)} at ${label}: ` +
+          'the touch emulation or the launch settings did not take, so the frame would carry a finger state on a pointer arm',
       );
     }
   }

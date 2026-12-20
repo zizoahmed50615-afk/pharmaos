@@ -197,6 +197,12 @@ interface CatalogGridProps {
   totalInCatalogue?: number | null;
   onOpenRow: (id: string) => void;
   onSaved: () => void;
+  /**
+   * How many rows the sheet is showing out of the rows it was given, so the line under the sheet cannot
+   * claim "all results" while a column filter is hiding fourteen of them. The grid owns the filter; the
+   * footer owns the sentence; this is the fact that crosses between them.
+   */
+  onVisibleCountChange?: (visible: number, loaded: number) => void;
 }
 
 export function CatalogGrid({
@@ -208,6 +214,7 @@ export function CatalogGrid({
   totalInCatalogue,
   onOpenRow,
   onSaved,
+  onVisibleCountChange,
 }: CatalogGridProps) {
   const columns: ColumnDef[] = useMemo(
     () => [
@@ -311,6 +318,8 @@ export function CatalogGrid({
   }, [columns, fingerLayout]);
   const gridRef = useRef<HTMLTableElement | null>(null);
   const [edit, setEdit] = useState<EditState | null>(null);
+  // The column a refusal belongs to, so the sentence above the sheet can name the field.
+  const editColumn = edit ? (columns.find((column) => column.key === edit.column) ?? null) : null;
   // A COMMIT IS ONE WRITE. Enter commits and unmounts the input, which fires blur; without this the
   // same cell would be written twice and a price would get two versions for one keystroke.
   const committed = useRef(false);
@@ -335,6 +344,10 @@ export function CatalogGrid({
   useEffect(() => {
     setActive((current) => clampActive(current));
   }, [clampActive]);
+
+  useEffect(() => {
+    onVisibleCountChange?.(visible.length, rows.length);
+  }, [visible.length, rows.length, onVisibleCountChange]);
 
   const startEdit = useCallback(
     (r: number, c: number, seed?: string) => {
@@ -687,14 +700,15 @@ export function CatalogGrid({
     const apply = () => {
       const cols = table.querySelectorAll('colgroup > col');
       const firstCol = cols[0];
-      const onHandCol = cols[4];
+      const onHandCol = cols[1];
       if (!(firstCol instanceof HTMLElement) || !(onHandCol instanceof HTMLElement)) return;
-      // THE SPLIT IS A QUESTION ABOUT ROOM, NOT ABOUT THE POINTER. It was keyed on `(pointer: coarse)` too,
-      // and headless Chrome reports a coarse pointer with no mouse attached - so the two-column split ran at
-      // 1440 as well, and the desktop sheet drew two columns and a scroller where the earlier pack drew eight
-      // columns. A person with a wide screen gets the whole sheet whatever they are pointing with; a narrow
-      // screen gets the pair. So the signal is the scroller's own measured width.
-      const finger = scroller.clientWidth > 0 && scroller.clientWidth < 1024;
+      // THE SPLIT IS A QUESTION ABOUT THE WINDOW, NOT ABOUT THE POINTER AND NOT ABOUT THE CARD.
+      // It was keyed on `(pointer: coarse)` as well as width, and headless Chrome reports a coarse pointer
+      // with no mouse attached - so the pair ran at 1440 too, and the desktop sheet drew two columns where
+      // the earlier pack drew eight. Keyed on the scroller's own width it then ran at a 1024 window, because
+      // the card leaves that scroller 858px: the back-office screen got the phone layout and 952px of scroll,
+      // worse than 1440. The window is the thing the arm names, so the window decides.
+      const finger = window.matchMedia('(max-width: 1023px)').matches;
       setFingerLayout(finger);
       if (finger && scroller.clientWidth > 0) {
         // THE FROZEN COLUMN DOES NOT TAKE THE WHOLE WINDOW. It took it once, and every other column then
@@ -745,7 +759,7 @@ export function CatalogGrid({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-11 lg:h-8"
+            className="h-11 lg:h-9"
             onClick={() => {
               setFilters({});
               setOpenFilter(null);
@@ -773,14 +787,14 @@ export function CatalogGrid({
             )}
           </ul>
           <div className="mt-2 flex gap-2">
-            <Button type="button" size="sm" className="h-11 lg:h-8" disabled={pasteBusy} onClick={() => void applyPaste()}>
+            <Button type="button" size="sm" className="h-11 lg:h-9" disabled={pasteBusy} onClick={() => void applyPaste()}>
               {pasteBusy ? t('catalog.grid_paste_applying') : t('catalog.grid_paste_apply')}
             </Button>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="h-11 lg:h-8"
+              className="h-11 lg:h-9"
               disabled={pasteBusy}
               onClick={() => {
                 setPendingPaste(null);
@@ -799,12 +813,26 @@ export function CatalogGrid({
         {announcement}
       </p>
 
+      {/* A REFUSED WRITE NAMES ITS FIELD AND ITS REASON, ON A LINE THAT CAN HOLD A SENTENCE. */}
+      {edit?.error && editColumn && (
+        <p
+          role="alert"
+          data-catalog-refusal=""
+          className="rounded-sm border border-danger-border bg-danger-soft px-2 py-1.5 text-sm leading-6 text-danger-ink"
+        >
+          {t('catalog.grid_refused', { field: editColumn.label, message: edit.error })}
+        </p>
+      )}
+
       {/* THE EDGE THAT HAS MORE COLUMNS SAYS SO. The frozen name column is the start edge, so only the end
           can ever be the one with content beyond it - and the fade is drawn in the card's own colour, not
           the page's, because a fade in another surface's colour is a stripe that reads as a defect. */}
       <div
         ref={scrollRef}
-        className="relative overflow-auto rounded-md border border-border"
+        // A SHEET KEEPS ITS HEADINGS WHILE THE ROWS MOVE. The header row is sticky to the sheet's own
+        // scroller, and the scroller had no height - so nothing ever scrolled inside it and the heading
+        // could not pin anywhere. It is a pane at every width now, with the filter row riding under it.
+        className="relative max-h-[calc(100dvh-15rem)] overflow-auto rounded-md border border-border lg:max-h-[calc(100vh-17rem)]"
         data-hscroll="intended"
         data-catalog-scroller=""
       >
@@ -865,7 +893,7 @@ export function CatalogGrid({
                       <button
                         type="button"
                         className={[
-                          'flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-50 lg:h-12 lg:w-8',
+                          'flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-50 lg:h-12 lg:w-9',
                           filterValue ? 'text-primary-600' : '',
                         ].join(' ')}
                         aria-label={t('catalog.grid_filter_column', { column: column.label })}
@@ -881,7 +909,7 @@ export function CatalogGrid({
               })}
             </tr>
             {openFilter && (
-              <tr className="h-11 lg:h-8" data-catalog-filter-row="">
+              <tr className="h-11 lg:h-9" data-catalog-filter-row="">
                 {orderedColumns.map((column, c) => (
                   <th
                     key={column.key}
@@ -894,7 +922,7 @@ export function CatalogGrid({
                         value={filters[column.key] ?? ''}
                         aria-label={t('catalog.grid_filter_column', { column: column.label })}
                         placeholder={t('catalog.grid_filter_placeholder')}
-                        className="h-11 px-2 text-xs lg:h-7"
+                        className="h-11 px-2 text-xs lg:h-9"
                         onChange={(event) =>
                           setFilters((current) => ({ ...current, [column.key]: event.target.value }))
                         }
@@ -916,7 +944,7 @@ export function CatalogGrid({
             {visible.map((row, r) => {
               const editingHere = edit && edit.rowId === row.id ? edit : null;
               return (
-                <tr key={row.id} className="group h-11 border-b border-border last:border-b-0 hover:bg-primary-50 lg:h-8">
+                <tr key={row.id} className="group h-11 border-b border-border last:border-b-0 hover:bg-primary-50 lg:h-9">
                   {orderedColumns.map((column, c) => {
                     const isActive = active.r === r && active.c === c;
                     const editing = editingHere && editingHere.column === column.key;
@@ -961,7 +989,7 @@ export function CatalogGrid({
                                 // THE CELL A PHARMACIST TYPES A PRICE INTO IS 44 TALL WHERE THE FINGER IS. It was 40 at 390 and 768 -
                                 // the two arms where a thumb does the typing - and a missed digit on a money field is a
                                 // wrong price on the shelf. 28 with a pointer at 1024 and up, where the grid is dense.
-                                'h-11 w-full min-w-0 rounded-sm border bg-panel px-1.5 text-sm lg:h-7',
+                                'h-11 w-full min-w-0 rounded-sm border bg-panel px-1.5 text-sm lg:h-9',
                                 edit.error ? 'border-danger text-ink' : 'border-border-control text-ink',
                                 column.numeric ? 'text-end tabular-nums' : '',
                               ].join(' ')}
@@ -991,7 +1019,13 @@ export function CatalogGrid({
                               }}
                             />
                             {edit.error && (
-                              <span className="mt-0.5 block text-xs leading-tight text-danger">{edit.error}</span>
+                              // THE SENTENCE DOES NOT FIT IN THE CELL, SO IT DOES NOT LIVE THERE. At 390 the
+                              // refusal was severed mid-word inside a 124px price cell («راج» / «الحقو») and
+                              // named neither the field nor a reason. The cell carries a marker; the sentence
+                              // is announced and drawn above the sheet, where a person can read it.
+                              <span className="mt-0.5 block text-xs leading-tight text-danger">
+                                {t('catalog.grid_refused_short')}
+                              </span>
                             )}
                           </div>
                         ) : (
@@ -1004,14 +1038,14 @@ export function CatalogGrid({
               );
             })}
             {visible.length === 0 && (
-              <tr className="h-11 lg:h-8">
+              <tr className="h-11 lg:h-9">
                 <td colSpan={orderedColumns.length} className="p-3 text-sm text-ink-muted">
                   <span className="me-2">{t('catalog.grid_filter_empty')}</span>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-11 lg:h-8"
+                    className="h-11 lg:h-9"
                     onClick={() => {
                       setFilters({});
                       setOpenFilter(null);
@@ -1080,7 +1114,16 @@ function CellBody({
               would be the one thing a spreadsheet is worse at than a table, and a pharmacist cannot
               tell which form is out when the form is the part that was cut. */}
           <span dir="auto" className="block break-words font-semibold leading-normal text-ink">
-            {row.trade_name_ar?.trim() ? row.trade_name_ar : t('catalog.arabic_without')}
+            {/* A ROW WITHOUT AN ARABIC NAME STILL HAS A NAME. This cell printed «بلا اسم عربي» while its
+                own aria-label, built from the same row, said «الدواء: Panadol Extra 24 tabs» - the screen
+                told a pharmacist there was no name when it knew the name. The Latin trade name is what the
+                box says and what the customer says, so it is what the column shows; the missing Arabic name
+                stays a fact for the review queue, which is where somebody can act on it. */}
+            {row.trade_name_ar?.trim()
+              ? row.trade_name_ar
+              : row.trade_name?.trim()
+                ? row.trade_name
+                : t('catalog.arabic_without')}
             {/* WHERE THE ROW CAME FROM RIDES ON THE NAME'S OWN LAST LINE, not on a line of its own:
                 a second line per row is a third of the rows on a dense sheet, and the provenance is a
                 footnote to the name rather than a fact of its own. */}
@@ -1093,7 +1136,7 @@ function CellBody({
         </div>
         <button
           type="button"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-100 hover:text-primary-700 lg:h-7 lg:w-7"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-primary-100 hover:text-primary-700 lg:h-9 lg:w-9"
           aria-label={t('catalog.grid_open_row', { row: rowLabel(row) })}
           onClick={() => onOpenRow(row.id)}
         >

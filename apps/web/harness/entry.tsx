@@ -1407,7 +1407,16 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, string>;
       if (params.get('open') === 'grid-edit-refused') {
         return json(
-          { success: false, error: { code: 'E-VAL-001', message: 'السعر ليس عدداً صحيحاً من القروش.' } },
+          {
+            success: false,
+            error: {
+              code: 'E-VAL-001',
+              // A REFUSAL A PERSON CAN ACT ON: it names the price and the rule it broke. The old message
+              // was «السعر ليس عدداً صحيحاً من القروش» while the cell held 40.00 - a value that IS whole
+              // piastres - so the screen refused a good number for a reason that did not apply to it.
+              message: 'السعر 40.00 أقل من سعر الشراء المسجّل لهذا المستوى (41.00).',
+            },
+          },
           422,
         );
       }
@@ -4057,7 +4066,7 @@ if (params.get('open') === 'palette') {
 // driver that cannot reach its state paints a red bar so the frame cannot pass as the state it is not.
 {
   const SHEET_OPEN = params.get('open') ?? '';
-  const SHEET_STATES = ['grid-filter', 'grid-edit', 'grid-edit-refused', 'grid-saved', 'grid-paste', 'grid-scroll', 'grid-search'];
+  const SHEET_STATES = ['grid-filter', 'grid-edit', 'grid-edit-refused', 'grid-saved', 'grid-paste', 'grid-scroll', 'grid-pinned', 'grid-search'];
   if (SHEET_STATES.includes(SHEET_OPEN)) {
     const fail = (why: string) => {
       const note = document.createElement('div');
@@ -4108,6 +4117,15 @@ if (params.get('open') === 'palette') {
         typeInto(field, term);
         field.form?.requestSubmit();
         await new Promise((resolve) => setTimeout(resolve, 500));
+        return;
+      }
+      if (SHEET_OPEN === 'grid-pinned') {
+        // THE HEADER ROW IS A CLAIM UNTIL SOMEBODY SCROLLS. Drive the sheet's own pane down and leave it
+        // there, so the frame shows rows moving under a heading that stayed.
+        const scroller = document.querySelector<HTMLElement>('[data-catalog-scroller]');
+        if (!scroller) return fail('the sheet has no scroller');
+        scroller.scrollTop = 320;
+        await new Promise((resolve) => setTimeout(resolve, 160));
         return;
       }
       if (SHEET_OPEN === 'grid-scroll') {

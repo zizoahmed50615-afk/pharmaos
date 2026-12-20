@@ -108,6 +108,33 @@ const IMPORT = `(() => {
   return { ok: !!dialog && body.includes('استيراد'), dialog: !!dialog };
 })()`;
 
+// THE TWO ARMS THE SCORER COULD NOT REACH: the far end of the sheet at a phone width, where الرف and
+// الحالة live, and a scrolled pane showing the header row pinned. A reach claim with no frame behind it
+// is the same as no claim.
+const SCROLL_END = `(() => {
+  const s = document.querySelector('[data-catalog-scroller]');
+  if (!s) return { ok: false, why: 'no scroller' };
+  const max = s.scrollWidth - s.clientWidth;
+  const at = Math.abs(s.scrollLeft);
+  const ths = [...document.querySelectorAll('[role="grid"] thead th')];
+  const lastTh = ths[ths.length - 1];
+  const sr = s.getBoundingClientRect();
+  const lr = lastTh ? lastTh.getBoundingClientRect() : null;
+  const visible = lr ? lr.left >= sr.left - 1 && lr.right <= sr.right + 1 : false;
+  const last = lastTh ? (lastTh.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  return { ok: max > 0 && max - at <= 1 && visible && last.includes('الحالة'), max, at, last, visible };
+})()`;
+
+const PINNED = `(() => {
+  const s = document.querySelector('[data-catalog-scroller]');
+  const th = document.querySelector('[role="grid"] thead th');
+  if (!s || !th) return { ok: false, why: 'no sheet' };
+  const sr = s.getBoundingClientRect();
+  const tr = th.getBoundingClientRect();
+  const gap = Math.round(tr.top - sr.top);
+  return { ok: s.scrollTop > 40 && Math.abs(gap) <= 2, scrollTop: s.scrollTop, gap };
+})()`;
+
 export const catalogSheetStates = {
   Csheet: { page: 'catalog', assert: SHEET },
   Csearch: { page: 'catalog', query: 'أوجمنتين', open: 'grid-search', settle_ms: 400, assert: SEARCH_ROWS },
@@ -118,4 +145,6 @@ export const catalogSheetStates = {
   CeditRefused: { page: 'catalog', open: 'grid-edit-refused', assert: REFUSED },
   Cpaste: { page: 'catalog', open: 'grid-paste', assert: PASTE },
   Cimport: { page: 'catalog', open: 'import', assert: IMPORT },
+  CscrollEnd: { page: 'catalog', open: 'grid-scroll', assert: SCROLL_END },
+  Cpinned: { page: 'catalog', open: 'grid-pinned', assert: PINNED },
 };

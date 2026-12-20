@@ -689,9 +689,12 @@ export function CatalogGrid({
       const firstCol = cols[0];
       const onHandCol = cols[4];
       if (!(firstCol instanceof HTMLElement) || !(onHandCol instanceof HTMLElement)) return;
-      const finger =
-        window.matchMedia('(max-width: 1023px)').matches ||
-        window.matchMedia('(pointer: coarse)').matches;
+      // THE SPLIT IS A QUESTION ABOUT ROOM, NOT ABOUT THE POINTER. It was keyed on `(pointer: coarse)` too,
+      // and headless Chrome reports a coarse pointer with no mouse attached - so the two-column split ran at
+      // 1440 as well, and the desktop sheet drew two columns and a scroller where the earlier pack drew eight
+      // columns. A person with a wide screen gets the whole sheet whatever they are pointing with; a narrow
+      // screen gets the pair. So the signal is the scroller's own measured width.
+      const finger = scroller.clientWidth > 0 && scroller.clientWidth < 1024;
       setFingerLayout(finger);
       if (finger && scroller.clientWidth > 0) {
         // THE FROZEN COLUMN DOES NOT TAKE THE WHOLE WINDOW. It took it once, and every other column then

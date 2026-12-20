@@ -16,6 +16,14 @@ const keys = {
   // same term after a switch to b2 whose fixture answers a different shelf.
   'search-branch-a': 'pos-search-branch-a',
   'search-branch-b': 'pos-search-branch-b',
+  // THE REST OF THE DECLARED POS STATES. A pack of the resting screen and two searches is not the screen.
+  'ddi-alert': 'ddi-alert',
+  'ddi-clean': 'ddi-clean',
+  'ddi-inflight': 'ddi-inflight',
+  'ddi-heavy': 'ddi-inflight-heavy',
+  'ddi-blocked': 'ddi-blocked',
+  'discount-approval': 'pos-discount-approval',
+  'discount-panel': 'pos-discount-panel',
 };
 const destination = process.argv[2];
 const selected = process.argv.slice(3);

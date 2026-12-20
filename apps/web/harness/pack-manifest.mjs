@@ -191,6 +191,47 @@ const manifest = {
 };
 
 writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+
+// PACK.md IS A RENDERING, NOT A DOCUMENT. The stale "what changed" paragraph and the manufacturer
+// sentence no chip counted were both prose a human kept beside numbers a script derived, and the
+// prose drifted because nothing compared it. There is no hand-written section here at all: every
+// line is a field of manifest.json, so a reader can check the page against the manifest and a lane
+// with something to say that is not in the numbers says it in docs/design-rounds/, which carries its
+// own date and its own tree and cannot be mistaken for the pack's account of itself.
+const md = [];
+md.push('# Pack', '');
+md.push('Rendered from `manifest.json` by `harness/pack-manifest.mjs`. Do not edit: regenerate.', '');
+md.push('| | |', '| --- | --- |');
+md.push(`| commit | \`${manifest.commit}\` |`);
+md.push(`| tree | \`${manifest.tree}\` |`);
+md.push(`| build | ${manifest.build ?? 'not recorded by the sidecars'} |`);
+md.push(`| captured | ${manifest.capturedAt ? `${manifest.capturedAt.first} .. ${manifest.capturedAt.last}` : 'not recorded'} |`);
+md.push(`| frames | ${manifest.frames.length} |`);
+md.push(`| arms | ${manifest.arms.join(', ')} |`);
+md.push(`| themes | ${uniq(manifest.frames.map((f) => f.theme)).sort().join(', ')} |`);
+md.push(`| pointers | ${uniq(manifest.frames.map((f) => f.pointerRule)).sort().join(', ')} |`);
+md.push(`| aggregate | \`${manifest.aggregate}\` |`);
+md.push('');
+md.push('## States', '');
+md.push('| state | ' + manifest.arms.join(' | ') + ' |');
+md.push('| --- |' + manifest.arms.map(() => ' --- |').join(''));
+for (const [state, byArm] of Object.entries(manifest.state_matrix)) {
+  const cells = manifest.arms.map((arm) => {
+    const themes = byArm[arm];
+    return themes ? Object.entries(themes).sort().map(([theme, n]) => `${theme}${n > 1 ? ` x${n}` : ''}`).join(', ') : '';
+  });
+  md.push(`| ${state} | ${cells.join(' | ')} |`);
+}
+md.push('');
+md.push('## Frames', '');
+md.push('| frame | arm | viewport | theme | pointer | bytes | sha256 |');
+md.push('| --- | --- | --- | --- | --- | --- | --- |');
+for (const f of manifest.frames) {
+  md.push(`| ${f.frame} | ${f.arm} | ${f.viewport.width}x${f.viewport.height} | ${f.theme} | ${f.pointerRule} | ${f.bytes} | \`${String(f.sha256).slice(0, 12)}\` |`);
+}
+md.push('');
+writeFileSync(join(dir, 'PACK.md'), `${md.join('\n')}\n`);
 console.log(`pack-manifest: wrote ${join(dir, 'manifest.json')}`);
 console.log(`  ${manifest.note}`);
+console.log(`  PACK.md rendered from the same fields`);
 console.log(`  aggregate ${aggregate}; verify with: node harness/verify-pack.mjs ${dir}`);

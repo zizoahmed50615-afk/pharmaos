@@ -56,6 +56,20 @@ extraResources:
       - '!lib/**/*.lib'
       - '!lib/pgxs/**/*'
       - 'share/**/*'
+  # THE TILL GATEWAY SHIPS WITH THE PRODUCT. A pharmacy with a second till must not
+  # have to run an elevated script out of a README before that till can reach the API;
+  # the gate's first run on a fresh install (50757850015) found the gateway simply
+  # absent - no binary, no helper, no config, nothing on :9443.
+  # caddy.exe is the pinned, hashed runtime from installer/fetch-binaries.ps1; the
+  # helper files are installer/till-gateway/'s, and install-steps.ps1 puts both where
+  # the API runs them (C:\ProgramData\PharmaOS\caddy and \till-gateway).
+  - from: ../../installer/vendor/caddy
+    to: caddy
+  - from: ../../installer/till-gateway
+    to: till-gateway
+    filter:
+      - 'Reload-TillGateway.ps1'
+      - 'Install-TillGatewayHelper.ps1'
   - from: resources/watchdog.ps1
     to: watchdog.ps1
   - from: resources/task-runner.ps1

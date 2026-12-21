@@ -272,6 +272,45 @@ try {
     # blind spot for malware. Signed binaries and a clean VM test are preferred;
     # any site-specific Defender policy belongs to the administrator.
 
+    # THE TILL GATEWAY IS PART OF THE INSTALL. The gate's first run on a fresh install
+    # (50757850015) found it absent entirely: no binary, no helper, no config, nothing
+    # on :9443 - because this script never laid it down and the helper's own README
+    # asked a person to run an elevated script once, after the data root existed. A
+    # pharmacy with a second till cannot start its day inside a README, so both
+    # artifacts ship in resources\ and land here.
+    #
+    # THE CADDYFILE IS NOT WRITTEN HERE, DELIBERATELY. The API generates it from
+    # installation_state.till_lan_access and rewrites it when that switch moves; a
+    # second writer of the file that decides which tills reach the API would be two
+    # sources of truth for the same fact. The installer puts the binary and the helper
+    # where that generator expects them, and the first API run writes the config in
+    # the OFF state, which is what a fresh install must be.
+    $step = 'install-till-gateway'
+    Write-Status "step=$step"
+    $caddyDir = Join-Path $data 'caddy'
+    New-Item -ItemType Directory -Force -Path $caddyDir | Out-Null
+    Assert-Exit 'New-Item caddy'
+    $shippedCaddy = Join-Path $productRoot 'PharmaOS\resources\caddy\caddy.exe'
+    if (-not (Test-Path -LiteralPath $shippedCaddy -PathType Leaf)) {
+        throw "the installer shipped no caddy.exe at $shippedCaddy; the till gateway cannot run without it"
+    }
+    Copy-Item -LiteralPath $shippedCaddy -Destination (Join-Path $caddyDir 'caddy.exe') -Force
+    # The app account replaces the generated config in caddy\, so that folder needs
+    # Modify - and Modify carries delete-child, which is exactly why the helper lives in
+    # its own folder (see installer/till-gateway/README.md). The binary gets an explicit
+    # read+execute grant as well; the gate's TG.8 prints this folder's ACL so a human can
+    # judge it rather than a green hiding it.
+    icacls $caddyDir /grant '*S-1-5-32-545:(OI)(CI)M' /T | Out-Null
+    Assert-Exit 'icacls caddy'
+    icacls (Join-Path $caddyDir 'caddy.exe') /grant '*S-1-5-32-545:RX' | Out-Null
+    Assert-Exit 'icacls caddy.exe'
+    $helperInstaller = Join-Path $productRoot 'PharmaOS\resources\till-gateway\Install-TillGatewayHelper.ps1'
+    if (-not (Test-Path -LiteralPath $helperInstaller -PathType Leaf)) {
+        throw "the installer shipped no till-gateway helper installer at $helperInstaller"
+    }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $helperInstaller -Root $data -SourceDir (Split-Path -Parent $helperInstaller)
+    Assert-Exit 'Install-TillGatewayHelper'
+
     # Tasks are registered by FIRST-RUN (daily user, decision 2).
     # Test hook: a deliberate failure proves the exit path is wired end to end.
     # Set PHARMAOS_INSTALL_STEPS_FORCE_FAIL=1 to make this script fail on purpose.

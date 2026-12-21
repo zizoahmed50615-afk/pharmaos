@@ -139,8 +139,21 @@ try {
 } finally {
     $client.Dispose()
 }
-Write-Check -Id 'TG.7' -Name 'gateway-listening' -Expected (':' + $GatewayPort + ' accepts a connection') `
-    -Actual $(if ($listening) { 'connected' } else { 'refused' }) -Pass $listening
+# TG.7 IS TWO STATES, NOT ONE CHECK, and one check could only say the wrong thing about
+# one of them. A fresh install has LAN access OFF by design: the port must REFUSE, and
+# that is the product working, not failing. Measured 21 Dec, run 50757850015: TG.7 read
+# FAIL "refused" on a box whose switch was absent - a red about a product behaving
+# correctly. So the off state gets its own check and the on state keeps the old meaning.
+# The expectation did not move; it was split, because it named two different facts.
+if ($lanOff) {
+    Write-Check -Id 'TG.7a' -Name 'gateway-closed-when-lan-off' -Expected ('LAN access off and :' + $GatewayPort + ' refuses') `
+        -Actual $(if ($listening) { (':' + $GatewayPort + ' accepts with LAN access off') } else { 'refused' }) -Pass (-not $listening)
+} elseif ($admitsTills) {
+    Write-Check -Id 'TG.7b' -Name 'gateway-serving-when-lan-on' -Expected ('LAN access on and :' + $GatewayPort + ' accepts') `
+        -Actual $(if ($listening) { 'connected' } else { 'refused' }) -Pass $listening
+} else {
+    Write-Raw -Id 'TG.7' -Name 'gateway-listening' -Text ('neither state is provable here: switch=' + $lanSwitch + ', listening=' + $listening)
+}
 
 # The file carries the gateway secret, and the app account has to be able to replace
 # it, so its ACL is a judgement call rather than a pass/fail.

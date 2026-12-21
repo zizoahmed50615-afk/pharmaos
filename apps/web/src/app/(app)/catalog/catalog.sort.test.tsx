@@ -174,12 +174,12 @@ describe('catalog list: the order is a column on the screen', () => {
     expect(lastUrl()).toContain('sort=name');
     expect(lastUrl()).toContain('direction=asc');
     // And the heading states it, in the place a screen reader reads it.
-    expect(header('الاسم العربي').getAttribute('aria-sort')).toBe('ascending');
-    expect(header('الشركة المصنعة').getAttribute('aria-sort')).toBe('none');
+    expect(header('الدواء').getAttribute('aria-sort')).toBe('ascending');
+    expect(header('الشركة').getAttribute('aria-sort')).toBe('none');
   });
 
   it('catalog.clicking-a-heading-reorders-from-the-first-page', async () => {
-    const price = header('السعر');
+    const price = header('سعر البيع');
     const button = price.querySelector('button');
     expect(button).not.toBeNull();
     await act(async () => {
@@ -189,18 +189,18 @@ describe('catalog list: the order is a column on the screen', () => {
     expect(lastUrl()).toContain('sort=selling_price');
     expect(lastUrl()).toContain('direction=asc');
     expect(lastUrl()).toContain('skip=0');
-    expect(header('السعر').getAttribute('aria-sort')).toBe('ascending');
-    expect(header('الاسم العربي').getAttribute('aria-sort')).toBe('none');
+    expect(header('سعر البيع').getAttribute('aria-sort')).toBe('ascending');
+    expect(header('الدواء').getAttribute('aria-sort')).toBe('none');
 
     // The same heading again reverses it, rather than re-selecting the column.
     await act(async () => {
-      header('السعر')
+      header('سعر البيع')
         .querySelector('button')
         ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     await settle();
     expect(lastUrl()).toContain('direction=desc');
-    expect(header('السعر').getAttribute('aria-sort')).toBe('descending');
+    expect(header('سعر البيع').getAttribute('aria-sort')).toBe('descending');
   });
 
   it('catalog.a-search-turns-the-order-off-and-the-screen-says-why', async () => {
@@ -232,12 +232,9 @@ describe('catalog list: the order is a column on the screen', () => {
     // expect: 1250.00 in the column and 1,250.00 ج.م in the phone line under it
     // reads as two different prices. The header carries the currency, the cell
     // carries the grouped number.
-    // The grid marks every cell with data-catalog-cell="<column key>" (catalog-grid.test.tsx
-    // reads the shelf and price cells the same way); this test asked for data-catalog-price,
-    // an attribute the product has never had, so it read null and called the cell empty.
     const cell = container.querySelector('[data-catalog-cell="price"]');
     expect(cell?.textContent?.trim()).toBe('1,250.00');
-    expect(header('السعر').textContent ?? '').toContain('ج.م');
+    expect(header('سعر البيع').textContent ?? '').toContain('ج.م');
   });
 
   it('catalog.the-order-note-is-not-printed-over-an-empty-result', async () => {

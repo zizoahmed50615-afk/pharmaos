@@ -379,6 +379,19 @@ def _override_from_constraint(
     import re
 
     literals = re.findall(r"'([^']*)'", definition)
+    # A positive clause first: `full_name IS NOT NULL` is satisfied by any value,
+    # while `status <> 'active'` is satisfied by everything EXCEPT the one literal
+    # in it. Reading the first literal in the definition would hand back exactly
+    # the value the schema refuses, so the IS NOT NULL branch is answered first.
+    for column in columns:
+        name = column["column_name"]
+        if not re.search(rf"\b{re.escape(name)}\b\s+IS\s+NOT\s+NULL", definition, re.I):
+            continue
+        kind = types.get(name, column["udt_name"])
+        if kind in ("int2", "int4", "int8", "numeric", "float4", "float8"):
+            return name, "1"
+        if kind in ("text", "varchar", "bpchar"):
+            return name, "'x'"
     for column in columns:
         name = column["column_name"]
         if not re.search(rf"\b{re.escape(name)}\b", definition):
@@ -419,16 +432,34 @@ async def _ensure_row(
 
     columns = await conn.fetch(_COLUMNS_SQL, table)
     required = [c for c in columns if _needs_value(c)]
-    if not required:
-        row = await conn.fetchrow(
-            f"INSERT INTO {table} DEFAULT VALUES RETURNING *"  # noqa: S608 (catalog name)
-        )
-        cache[table] = dict(row) if row else {}
-        return True, "default row"
-
-    foreign_keys = await conn.fetch(_FOREIGN_KEYS_SQL, table)
+    checks = {row["conname"]: row["definition"] for row in await conn.fetch(_CHECK_SQL, table)}
+    types = {c["column_name"]: c["udt_name"] for c in columns}
     names: list[str] = []
     values: list[str] = []
+    if not required:
+        # A table whose columns all have defaults still has CHECKs, and its
+        # defaults can break one: `data_subjects` defaults to status 'active',
+        # which its own check refuses without a name. So the default row goes
+        # through a savepoint like every other attempt, and a check it fails is
+        # answered the same way - by naming the column the check allows.
+        try:
+            async with conn.transaction():
+                row = await conn.fetchrow(
+                    f"INSERT INTO {table} DEFAULT VALUES RETURNING *"  # noqa: S608
+                )
+            cache[table] = dict(row) if row else {}
+            return True, "default row"
+        except Exception as exc:  # noqa: BLE001 - classified by SQLSTATE
+            constraint = getattr(exc, "constraint_name", None)
+            if constraint not in checks:
+                return False, f"{table}: {str(exc).splitlines()[0][:120]}"
+            override = _override_from_constraint(checks[constraint], columns, types)
+            if override is None:
+                return False, f"{table}: {constraint} is a rule no single value satisfies"
+            names.append(override[0])
+            values.append(override[1])
+
+    foreign_keys = await conn.fetch(_FOREIGN_KEYS_SQL, table)
     for column in required:
         fk = next((f for f in foreign_keys if column["column_name"] in list(f["child_cols"])), None)
         if fk is not None:
@@ -451,8 +482,6 @@ async def _ensure_row(
         names.append(column["column_name"])
         values.append(literal)
 
-    checks = {row["conname"]: row["definition"] for row in await conn.fetch(_CHECK_SQL, table)}
-    types = {c["column_name"]: c["udt_name"] for c in columns}
     row = None
     tried: set[str] = set()
     for _attempt in range(4):

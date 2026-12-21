@@ -74,7 +74,14 @@ cleanup() {
   local code=$?
   if [ -n "$API_PID" ] && kill -0 "$API_PID" 2>/dev/null; then
     kill "$API_PID" 2>/dev/null || true
-    wait "$API_PID" 2>/dev/null || true
+    # BOUNDED, because a bare `wait` hung the first end-to-end run after the frames were
+    # written: the script had done its work and never returned, so a caller waiting on it
+    # saw a shoot that never finished. Five seconds, then SIGKILL, then stop caring.
+    for _ in $(seq 1 10); do
+      kill -0 "$API_PID" 2>/dev/null || break
+      sleep 0.5
+    done
+    kill -9 "$API_PID" 2>/dev/null || true
   fi
   # real-route.mjs kills its own `next start`; a listener left on the port is what makes the
   # next shoot capture the previous build, so it is checked rather than assumed.
@@ -147,7 +154,7 @@ mkdir -p "$OUT_DIR"
   # The tokens the seeder wrote are the browser's session; real-route.mjs reads them from
   # the environment so no cookie is ever typed on a command line.
   eval "$("${PYTHON:-python3}" "$REPO/tools/rig/tokens_to_env.py" --tokens /tmp/rig-tokens.json)"
-  PHARMAOS_API_INTERNAL_URL="http://127.0.0.1:${API_PORT}" REAL_PORT="$WEB_PORT" \
+  PHARMAOS_API_INTERNAL_URL="http://127.0.0.1:${API_PORT}" REAL_PORT="$WEB_PORT" REAL_COMMIT="$SHA" \
   node harness/real-route.mjs "$ROUTE" --widths "$WIDTHS" --themes "$THEMES" \
     --out "$OUT_DIR" --tag "${TAG}-${SHA}"
 ) 2>&1 | tee /tmp/shoot-capture.log

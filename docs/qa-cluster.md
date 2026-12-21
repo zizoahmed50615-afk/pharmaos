@@ -179,3 +179,16 @@ psql -h 127.0.0.1 -p 55445 -U postgres -d postgres -c 'drop database <database>'
 vault. **`mi9092921-alt/pharmaos` is the old public repository**: it has no `integration` branch, and
 pushing there, or reading a run from there, is a wasted run rather than a failed one. Two lanes lost
 time to this on 21 Dec 2026, so it is written down here rather than remembered.
+
+## One database, one run
+
+An ad-hoc `pytest` session must never be pointed at a database a chunk run is using. Every
+test session starts by sweeping connections left idle in a transaction - a connection
+holding row locks poisons the next test, so the sweep is right - and the sweep cannot tell
+whose connection it is ending. On 21 Dec 2026 a second session on the same database killed
+the chunk run's connections mid-test, and four tests in three chunks failed with an
+asyncpg connection error that looked like a product defect and was not.
+
+Give an ad-hoc session its own database (create it, migrate it, drop it), or wait for the
+chunk run to finish. `apps/api/scripts/run-suite-manifest.sh` says the same thing in its
+header, where someone about to run one chunk at a time will read it.

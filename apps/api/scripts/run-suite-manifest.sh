@@ -15,6 +15,15 @@
 #   scripts/run-suite-manifest.sh --report <db>  # print the aggregate from what is recorded
 #
 # State and logs: /tmp/suite-manifest/<db>/{state.jsonl,chunk-NN.log}
+#
+# ONE DATABASE, ONE RUN. An ad-hoc pytest session must never be pointed at a database a
+# chunk run is using. The test session's start sweeps connections left idle in a
+# transaction - which is right, because a connection holding row locks poisons the next
+# test - and that sweep does not know whose connection it is ending, so it kills the
+# chunk run's connections mid-test. Measured 21 Dec 2026: four tests in three chunks died
+# with asyncpg "Connection..." and none of them was a product defect; the cause was a
+# second pytest session on the same database. Give an ad-hoc session its own database,
+# created and dropped for it, or wait for the chunk run to finish.
 set -uo pipefail
 
 API_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

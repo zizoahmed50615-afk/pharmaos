@@ -51,6 +51,14 @@ const RXNORM_URI = 'https://www.nlm.nih.gov/research/umls/rxnorm/';
  */
 function numericDate(iso: string | null | undefined): string | null {
   if (!iso) return null;
+  // A LICENCE'S VALID-UNTIL IS A CALENDAR DATE, NOT AN INSTANT. The server sends the day the
+  // licence was issued for with the pharmacy's offset on it (2027-03-31T00:00:00+02:00). Reading
+  // it back with getDate()/getMonth()/getFullYear() answers "which day is that instant in THIS
+  // machine's timezone", so a device whose OS timezone is behind the issuer's printed the licence
+  // one day early - an expiry shown before it happens. CI caught it because CI runs in UTC and the
+  // test asserted the Cairo day: green on a laptop in Cairo, red on every machine that is not.
+  const calendar = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (calendar) return `${calendar[3]}/${calendar[2]}/${calendar[1]}`;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
   const pad = (n: number) => String(n).padStart(2, '0');

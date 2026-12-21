@@ -120,17 +120,28 @@ def _git_show(ref: str, path: str, repo_root: Path) -> str:
     # S603 and S607 are false positives here, in the form this repo already uses: the command is a
     # fixed argv list whose only outside values are a git ref and a path the release tooling chose,
     # and "git" is taken from PATH on purpose so the operator's own git runs.
-    result = subprocess.run(  # noqa: S603 - fixed argv; ref and path are the caller's
-        [  # noqa: S607 - "git" from PATH is intended; this runs on the operator's machine
-            "git",
-            "show",
-            f"{ref}:{path}",
-        ],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    # A `git show` that hangs - a lock held by another process, a filesystem that stopped
+    # answering, a credential prompt on a tty we did not expect - would block the rotation with
+    # no way for the caller to tell a hang from slow work. test_no_unbounded_subprocess is right:
+    # every call needs a ceiling, so this one has 30 seconds and says so when it fires.
+    try:
+        result = subprocess.run(  # noqa: S603 - fixed argv; ref and path are the caller's
+            [  # noqa: S607 - "git" from PATH is intended; this runs on the operator's machine
+                "git",
+                "show",
+                f"{ref}:{path}",
+            ],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RotationError(
+            f"git show {path} on {ref} did not answer within 30 seconds"
+        ) from exc
+
     stderr = result.stderr.strip()
     if result.returncode != 0:
         raise RotationError(

@@ -30,6 +30,7 @@ from pharmaos_api.models import (
     Medication,
     MedicationPackaging,
     Payment,
+    Settings,
 )
 from pharmaos_api.printing.capabilities import resolve_printer
 from pharmaos_api.printing.escpos import ReceiptData, ReceiptLine, build_receipt
@@ -336,7 +337,7 @@ async def ereceipt_state_inputs(
     *,
     invoice_id: uuid.UUID,
     branch_id: uuid.UUID,
-    settings: object | None,
+    settings: Settings | None,
 ) -> tuple[dict[str, object] | None, str | None, bool]:
     """The two inputs `select_receipt_qr` needs, and whether the branch is enrolled.
 
@@ -346,16 +347,22 @@ async def ereceipt_state_inputs(
     That is where POST /api/v1/pos/sale's extra queries came from; a second copy of this
     decision in the route would have been the same defect in a new place.
     """
-    eta_enrolled = settings is not None and getattr(settings, "eta_enrolled", False)
+    # TYPED, NOT getattr(..., default). `settings` here is the branch's settings ROW
+    # (config_service.get_settings), and every field this function reads is a column on it.
+    # Reading them through getattr with a default made a renamed column look like "this
+    # branch is not enrolled" instead of failing, which is the defect the settings guard
+    # exists to catch - and the guard cannot tell an app setting from a branch row, so it
+    # read these four as app settings that do not exist. Direct attribute access is the
+    # fix for both: the field either exists on the row or the read raises.
+    eta_enrolled = settings is not None and settings.eta_enrolled
     state: dict[str, object] | None = None
     branch_state: str | None = None
-    if not eta_enrolled:
+    if settings is None or not settings.eta_enrolled:
         # OUTSIDE THE GUARD ON PURPOSE. Every state of (tax number on file or not) x (enrolled or
         # not) now says one sentence on the paper, and the two halves of this one are decided here
         # rather than left to two bands that could disagree.
         has_tax_no = settings is not None and (
-            normalize_tax_registration_no(str(getattr(settings, "tax_registration_no", "") or ""))
-            is not None
+            normalize_tax_registration_no(str(settings.tax_registration_no or "")) is not None
         )
         branch_state = (
             ERECEIPT_STATE_NOT_ENROLLED if has_tax_no else ERECEIPT_STATE_NOT_ENROLLED_NO_TAX
@@ -371,14 +378,11 @@ async def ereceipt_state_inputs(
         profile = await config_service.get_tax_profile(session, branch_id)
         if profile is None or profile.einvoice_system != config_service.ETA_SYSTEM:
             branch_state = ERECEIPT_STATE_PROFILE
-        elif (
-            normalize_tax_registration_no(str(getattr(settings, "tax_registration_no", "") or ""))
-            is None
-        ):
+        elif normalize_tax_registration_no(str(settings.tax_registration_no or "")) is None:
             # Nine digits or nothing: the reference the QR is built from cannot be honest without
             # it, and the seller block on the queued row names the same column.
             branch_state = ERECEIPT_STATE_MISSING
-        elif not getattr(settings, "show_qr_code", False):
+        elif not settings.show_qr_code:
             branch_state = ERECEIPT_STATE_QR_OFF
         # The row is ALWAYS read, even when the branch's own form already decided what the paper
         # says. Skipping it made the selector answer "missing" for a branch whose QR is switched

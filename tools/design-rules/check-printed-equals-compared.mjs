@@ -192,8 +192,17 @@ if (PLANT) {
 }
 
 const files = gateFiles();
+// NOT RUN RATHER THAN A CLEAN SWEEP OF NOTHING. gateFiles() walks DIRS and returns what
+// it found; if a directory moved or a rename stopped the pattern matching, an empty list
+// would print a pass over zero files. A walk that can be empty has to say so.
+if (!files.length) {
+  console.error(`NOT RUN: no check-*.mjs under ${DIRS.join(', ')} - nothing was compared`);
+  process.exit(2);
+}
 if (LIST) {
-  console.log(`  population: ${files.length} check file(s) under ${DIRS.join(', ')}`);
+  console.log(
+    `  population: ${files.length} check file(s) under ${DIRS.length} director(ies): ${DIRS.join(', ')}`,
+  );
   for (const f of files) console.log(`    ${f}`);
 }
 const total = report(files);

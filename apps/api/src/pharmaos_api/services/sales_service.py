@@ -20,6 +20,7 @@ P2-M8 — prescriptions + controlled substances (same one transaction):
   controlled_substance_log row per batch slice, regardless of Rx linkage
 """
 
+import datetime as dt
 import hashlib
 import json
 import uuid
@@ -414,7 +415,7 @@ async def _resolve_sale_packaging(
     return packaging
 
 
-async def _next_invoice_number(session: AsyncSession, branch_id: uuid.UUID) -> str:
+async def _next_invoice_number(session: AsyncSession, branch_id: uuid.UUID, day: dt.date) -> str:
     """INV-YYYYMMDD-NNNN, allocated from the branch-day counter.
 
     LOCAL device date — the pharmacy's daily sequence resets at local midnight
@@ -422,7 +423,9 @@ async def _next_invoice_number(session: AsyncSession, branch_id: uuid.UUID) -> s
     lives in `services/numbering.py`, once for invoices, credit notes and
     purchase orders; this wrapper is the sale's name for it.
     """
-    return await numbering.next_number(session, branch_id=branch_id, doc_type=numbering.INVOICE)
+    return await numbering.next_number(
+        session, branch_id=branch_id, doc_type=numbering.INVOICE, day=day
+    )
 
 
 async def _insert_invoice(
@@ -438,15 +441,20 @@ async def _insert_invoice(
     `numbering.insert_numbered`, shared with credit notes and purchase orders so
     there is one answer to a collision, not three.
     """
+    # ONE CLOCK: the day is computed once, here, at issue - and the number's day
+    # component comes from that same value. A device whose timezone changes later
+    # cannot move the document to a second day, because the day is recorded on it.
+    business_day = pharmacy_today()
     invoice: Invoice = await numbering.insert_numbered(
         session,
         branch_id=branch_id,
         doc_type=numbering.INVOICE,
         constraint="uq_invoices_number",
-        allocate=lambda: _next_invoice_number(session, branch_id),
+        allocate=lambda: _next_invoice_number(session, branch_id, business_day),
         build=lambda number: Invoice(
             branch_id=branch_id,
             invoice_number=number,
+            business_day=business_day,
             tax_profile_resolved=tax_profile_resolved,
             **fields,
         ),

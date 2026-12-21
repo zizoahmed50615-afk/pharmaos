@@ -261,11 +261,13 @@ async def test_high_discount_fires_above_limit_and_inert_at_zero(
         """).bindparams(b=branch.id))
     invoice_id = (await db_session.execute(text("""
             INSERT INTO invoices (branch_id, invoice_number, currency_code, subtotal,
-                                  discount_amount, tax_amount, total, status, created_at)
+                                  discount_amount, tax_amount, total, status, created_at,
+                                  business_day)
             -- no line items, so subtotal must be 0.00: the ledger-subtotal
             -- constraint trigger refuses a summary that disagrees with its lines.
             -- This fixture only exercises the discount-rate rule (total+discount).
-            VALUES (:b, :num, 'EGP', 0.00, 30.00, 0, 100.00, 'completed', NOW())
+            VALUES (:b, :num, 'EGP', 0.00, 30.00, 0, 100.00, 'completed', NOW(),
+                    NOW()::date)
             RETURNING id
             """).bindparams(b=branch.id, num=f"INV-DISC-{uuid.uuid4().hex[:8]}"))).scalar_one()
     await db_session.commit()
@@ -338,10 +340,11 @@ async def test_ereceipt_backlog_and_tt_failed(
     _, _, _ = await _make_med(db_session, branch.id)
     await db_session.execute(text("""
         INSERT INTO invoices (branch_id, invoice_number, currency_code, subtotal,
-                              tax_amount, total, status, created_at)
+                              tax_amount, total, status, created_at, business_day)
         -- itemless fixture: subtotal 0.00 keeps it consistent with its (absent)
         -- lines; the ereceipt rule only reads status/created_at
-        VALUES (:b, :num, 'EGP', 0.00, 0, 10.00, 'completed', NOW() - interval '25 hours')
+        VALUES (:b, :num, 'EGP', 0.00, 0, 10.00, 'completed', NOW() - interval '25 hours',
+                (NOW() - interval '25 hours')::date)
         """).bindparams(b=branch.id, num=f"INV-ETA-{uuid.uuid4().hex[:8]}"))
     await db_session.execute(text("""
         INSERT INTO ereceipt_queue (branch_id, invoice_id, status, created_at)
@@ -381,8 +384,10 @@ async def test_a_rejected_receipt_rings_the_bell_without_an_age_threshold(
     for status, hours in (("rejected", 30), ("invalid", 2)):
         await db_session.execute(text("""
             INSERT INTO invoices (branch_id, invoice_number, currency_code, subtotal,
-                                  tax_amount, total, status, created_at)
-            VALUES (:b, :num, 'EGP', 0.00, 0, 10.00, 'completed', NOW() - (:h || ' hours')::interval)
+                                  tax_amount, total, status, created_at, business_day)
+            VALUES (:b, :num, 'EGP', 0.00, 0, 10.00, 'completed',
+                    NOW() - (:h || ' hours')::interval,
+                    (NOW() - (:h || ' hours')::interval)::date)
             """).bindparams(b=branch.id, num=f"INV-REJ-{uuid.uuid4().hex[:8]}", h=hours))
         await db_session.execute(text("""
             INSERT INTO ereceipt_queue (branch_id, invoice_id, status, created_at)

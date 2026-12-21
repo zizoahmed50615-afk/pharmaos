@@ -318,10 +318,11 @@ async def test_daily_reports_meet_the_3s_budget_at_pilot_scale(
     await db_session.execute(
         text(
             "INSERT INTO invoices (branch_id, invoice_number, status, currency_code, subtotal, "
-            "tax_amount, total, payment_method, created_at) "
+            "tax_amount, total, payment_method, created_at, business_day) "
             "SELECT :b, 'PERF-' || g, 'completed', 'EGP', 30.00, 0, 30.00, "
             "(ARRAY['cash','card'])[1 + g % 2], "
-            "date_trunc('day', NOW()) + interval '10 hours' + (g % 600) * interval '1 minute' "
+            "date_trunc('day', NOW()) + interval '10 hours' + (g % 600) * interval '1 minute', "
+            "date_trunc('day', NOW())::date "
             "FROM generate_series(1, 2000) g"
         ),
         {"b": b},
@@ -329,10 +330,11 @@ async def test_daily_reports_meet_the_3s_budget_at_pilot_scale(
     await db_session.execute(
         text(
             "INSERT INTO invoices (branch_id, invoice_number, status, currency_code, subtotal, "
-            "tax_amount, total, payment_method, created_at) "
+            "tax_amount, total, payment_method, created_at, business_day) "
             "SELECT :b, 'PERF-' || g, 'completed', 'EGP', 30.00, 0, 30.00, "
             "(ARRAY['cash','card'])[1 + g % 2], "
-            "NOW() - (g % 365) * interval '1 day' - (g % 24) * interval '1 hour' "
+            "NOW() - (g % 365) * interval '1 day' - (g % 24) * interval '1 hour', "
+            "(NOW() - (g % 365) * interval '1 day' - (g % 24) * interval '1 hour')::date "
             "FROM generate_series(2001, 22000) g"
         ),
         {"b": b},
@@ -352,9 +354,9 @@ async def test_daily_reports_meet_the_3s_budget_at_pilot_scale(
     await db_session.execute(
         text(
             "INSERT INTO returns (branch_id, original_invoice_id, return_number, currency_code, "
-            "subtotal, total, refund_method, created_at) "
+            "subtotal, total, refund_method, created_at, business_day) "
             "SELECT :b, i.id, 'PERFRET-' || i.invoice_number, 'EGP', 10.00, 10.00, 'cash', "
-            "i.created_at FROM invoices i WHERE i.branch_id = :b "
+            "i.created_at, i.business_day FROM invoices i WHERE i.branch_id = :b "
             "AND i.invoice_number LIKE 'PERF-2%' LIMIT 2000"
         ),
         {"b": b},

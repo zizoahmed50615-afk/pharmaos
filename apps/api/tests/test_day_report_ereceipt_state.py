@@ -20,9 +20,10 @@ async def _sell(db_session: AsyncSession, branch_id, count: int = 1) -> None:  #
     for n in range(count):
         await db_session.execute(
             text(
-                "INSERT INTO invoices (branch_id, invoice_number, currency_code, subtotal, total, "
-                "status, payment_method) VALUES (:b, :n, 'EGP', 0, 0, 'completed', 'cash')"
-            ).bindparams(b=branch_id, n=f"ZR-{str(branch_id)[:8]}-{n}")
+                "INSERT INTO invoices (branch_id, invoice_number, business_day, currency_code, "
+                "subtotal, total, status, payment_method) "
+                "VALUES (:b, :n, :d, 'EGP', 0, 0, 'completed', 'cash')"
+            ).bindparams(b=branch_id, n=f"ZR-{str(branch_id)[:8]}-{n}", d=dt.date.today())
         )
     await db_session.commit()
 

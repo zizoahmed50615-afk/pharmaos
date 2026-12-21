@@ -64,6 +64,7 @@ from pharmaos_api.services import (
     tax_service,
 )
 from pharmaos_api.services.compliance import ereceipt_service
+from pharmaos_api.timeutil import pharmacy_today
 
 _CENTS = Decimal("0.01")
 _QTY = Decimal("0.001")
@@ -655,6 +656,8 @@ async def create_return(
             branch_id=invoice.branch_id,
             original_invoice_id=invoice.id,
             return_number=number,
+            # The credit note records its own day at issue (one clock, see sales_service).
+            business_day=pharmacy_today(),
             reason=(reason.strip() or None) if reason else None,
             currency_code=invoice.currency_code,
             subtotal=subtotal,

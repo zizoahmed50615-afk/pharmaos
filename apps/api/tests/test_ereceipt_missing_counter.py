@@ -7,6 +7,7 @@ owes no document, and a sale issued outside the product has no invoice to count.
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -45,6 +46,9 @@ async def _sale(db: AsyncSession, branch: Branch, user: User) -> Invoice:
         currency_code="EGP",
         payment_method="cash",
         created_by=user.id,
+        # A document records the day it belongs to, so a hand-built invoice sets it like
+        # any other writer. Nothing derives it later from a clock that may have moved.
+        business_day=dt.date(2026, 12, 21),
     )
     db.add(invoice)
     await db.commit()

@@ -50,6 +50,7 @@ from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, CashMovement, CashSession, Till, User
 from pharmaos_api.services import anchor_log_service, audit_service, idempotency
+from pharmaos_api.timeutil import pharmacy_today
 
 _ZERO = Decimal("0.00")
 
@@ -303,6 +304,9 @@ async def open_session(
         cashier_id=actor.id,
         till_id=till_id,
         opening_float=_q2(opening_float),
+        # The day the drawer belongs to is recorded when it opens: a drawer open across
+        # midnight holds two calendar days' sales, and its Z is about the session.
+        business_day=pharmacy_today(),
         created_by=actor.id,
     )
     session.add(row)
@@ -806,7 +810,7 @@ async def list_sessions(
     where = ["cs.branch_id = :b", "NOT cs.is_deleted"]
     params: dict[str, object] = {"b": branch_id}
     if day is not None:
-        where.append("CAST(cs.opened_at AS date) = :d")
+        where.append("cs.business_day = :d")
         params["d"] = day
     if status is not None:
         where.append("cs.status = :st")
@@ -864,7 +868,7 @@ async def day_report(
                 FROM invoices
                 WHERE branch_id = :b AND NOT is_deleted AND status = 'completed'
                   AND payment_method <> 'mixed'
-                  AND CAST(created_at AS date) = :d
+                  AND business_day = :d
                 GROUP BY payment_method, (cash_session_id IS NOT NULL)
                 UNION ALL
                 SELECT p.method, (p.cash_session_id IS NOT NULL) AS in_session,
@@ -873,7 +877,7 @@ async def day_report(
                 JOIN invoices i ON i.id = p.invoice_id
                 WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
                   AND i.payment_method = 'mixed' AND NOT p.is_deleted AND p.amount > 0
-                  AND CAST(i.created_at AS date) = :d
+                  AND i.business_day = :d
                 GROUP BY p.method, (p.cash_session_id IS NOT NULL)
                 """).bindparams(b=branch_id, d=day))).all()
 
@@ -946,7 +950,7 @@ async def day_report(
                       AND NOT is_deleted
                     GROUP BY return_id
                 ) rel ON rel.return_id = r.id
-                WHERE r.branch_id = :b AND NOT r.is_deleted AND CAST(r.created_at AS date) = :d
+                WHERE r.branch_id = :b AND NOT r.is_deleted AND r.business_day = :d
                 GROUP BY r.refund_method
                 """).bindparams(b=branch_id, d=day))).all()
     relief_row = (await session.execute(text("""
@@ -954,7 +958,7 @@ async def day_report(
                 FROM payments p
                 JOIN returns r ON r.id = p.return_id
                 WHERE r.branch_id = :b AND NOT r.is_deleted AND NOT p.is_deleted
-                  AND p.method = 'credit' AND CAST(r.created_at AS date) = :d
+                  AND p.method = 'credit' AND r.business_day = :d
                 """).bindparams(b=branch_id, d=day))).one()
     relief_n, relief_total = int(relief_row[0]), _q2(Decimal(relief_row[1]))
 
@@ -976,7 +980,7 @@ async def day_report(
                 FROM payments p
                 JOIN returns r ON r.id = p.return_id
                 WHERE r.branch_id = :b AND NOT r.is_deleted AND NOT p.is_deleted
-                  AND p.method = 'exchange' AND CAST(r.created_at AS date) = :d
+                  AND p.method = 'exchange' AND r.business_day = :d
                 """).bindparams(b=branch_id, d=day))).one()
     exchange_refund_n, exchange_refund = int(exchange_refund_row[0]), _q2(
         Decimal(exchange_refund_row[1])
@@ -1003,7 +1007,8 @@ async def day_report(
                        COUNT(*) FILTER (WHERE amount < 0),
                        COALESCE(-SUM(amount) FILTER (WHERE amount < 0), 0)
                 FROM cash_movements
-                WHERE branch_id = :b AND NOT is_deleted AND CAST(created_at AS date) = :d
+                WHERE branch_id = :b AND NOT is_deleted
+                  AND CAST(created_at AS date) = :d
                 """).bindparams(b=branch_id, d=day))).one()
 
     cash_exp_n, cash_exp = _expense_bucket("cash")
@@ -1016,7 +1021,7 @@ async def day_report(
             text(
                 "SELECT COALESCE(SUM(tax_amount), 0) FROM invoices"
                 " WHERE branch_id = :b AND NOT is_deleted AND status = 'completed'"
-                "   AND CAST(created_at AS date) = :d"
+                "   AND business_day = :d"
             ).bindparams(b=branch_id, d=day)
         )
     ).scalar_one()
@@ -1024,7 +1029,7 @@ async def day_report(
         await session.execute(
             text(
                 "SELECT COALESCE(SUM(tax_amount), 0) FROM returns"
-                " WHERE branch_id = :b AND NOT is_deleted AND CAST(created_at AS date) = :d"
+                " WHERE branch_id = :b AND NOT is_deleted AND business_day = :d"
             ).bindparams(b=branch_id, d=day)
         )
     ).scalar_one()
@@ -1067,7 +1072,7 @@ async def day_report(
                      AND q.status = 'validated'
                      AND NOT q.is_deleted
                     WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
-                      AND CAST(i.created_at AS date) = :d
+                      AND i.business_day = :d
                       AND q.id IS NULL
                 """).bindparams(b=branch_id, d=day))).scalar_one())
     return {

@@ -374,3 +374,18 @@ Rule applied to the whole workbook, with the importer's own function, no databas
 accepted 27,548 | quarantined 5,826 (5,095 no_licence_holder + 731 has_source_error). The import
 that ran: accepted 27,556 | quarantined 5,818, all no_licence_holder. Both partitions sum to
 33,374.
+
+## Backfilling a financial table means editing a table that refuses edits
+
+The financial tables are append-only: a trigger refuses `UPDATE` on `invoices`, `returns` and
+`cash_sessions` by design, because a document that can be edited after issue is not a document.
+A migration that adds a `NOT NULL` column to one of them still has to fill the rows that already
+exist, so it must disable `USER` triggers for the duration of the fill, inside the same
+transaction, and re-enable them immediately - a failure then leaves them enabled and nothing
+half-filled. `20261221000600_document_business_day.sql` is the first migration that does this
+(`business_day`), and its comment says so in the migration itself.
+
+Any future backfill of a financial table has to do the same and has to say so in its own comment:
+which guarantee it is stepping around, and why the fill cannot be avoided. A backfill that turns
+the triggers off quietly turns "this table cannot be edited" into a claim nobody can check, and
+the next reader has no way to tell a sanctioned fill from a bug that edits history.

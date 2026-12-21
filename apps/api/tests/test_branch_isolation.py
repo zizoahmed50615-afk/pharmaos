@@ -210,8 +210,8 @@ async def test_entity_by_id_in_other_branch_is_404(
     cash_b = (
         await db_session.execute(
             text(
-                "INSERT INTO cash_sessions (branch_id, cashier_id) "
-                "SELECT :b, id FROM users WHERE username = :u RETURNING id"
+                "INSERT INTO cash_sessions (branch_id, cashier_id, business_day) "
+                "SELECT :b, id, CURRENT_DATE FROM users WHERE username = :u RETURNING id"
             ).bindparams(b=world.branch_b, u=world.member_a)
         )
     ).scalar_one()
@@ -247,7 +247,8 @@ async def test_reissuing_a_receipt_in_another_branch_is_404_and_untouched(
         await db_session.execute(
             text(
                 "INSERT INTO invoices (branch_id, invoice_number, currency_code, subtotal, "
-                "tax_amount, total, status) VALUES (:b, :n, 'EGP', 0.00, 0, 10.00, 'completed') "
+                "tax_amount, total, status, business_day) VALUES (:b, :n, 'EGP', 0.00, 0, "
+                "10.00, 'completed', CURRENT_DATE) "
                 "RETURNING id"
             ).bindparams(b=world.branch_b, n=f"INV-ISO-{uuid.uuid4().hex[:8]}")
         )

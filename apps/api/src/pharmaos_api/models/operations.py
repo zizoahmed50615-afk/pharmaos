@@ -88,6 +88,10 @@ class CashSession(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     opened_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("NOW()")
     )
+    #: The day this drawer belongs to, recorded when it opened. NOT derivable from its
+    #: documents: a drawer open across midnight holds two calendar days' sales, and the Z
+    #: is about the session - the day it opened is the day it reports.
+    business_day: Mapped[dt.date] = mapped_column(Date, nullable=False)
     closed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
@@ -123,6 +127,10 @@ class Invoice(MandatoryColumnsMixin, Base):
         UUID(as_uuid=True), ForeignKey("branches.id"), nullable=False
     )
     invoice_number: Mapped[str] = mapped_column(String(30), nullable=False)
+    #: The day this document belongs to, recorded when it was issued from the device
+    #: timezone in force at that moment. The number's day and every report's day come
+    #: from here, so a clock that moves later cannot put the document in a second day.
+    business_day: Mapped[dt.date] = mapped_column(Date, nullable=False)
     invoice_type: Mapped[str] = mapped_column(
         String(20), nullable=False, server_default=text("'retail'")
     )
@@ -312,6 +320,8 @@ class Return(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
         UUID(as_uuid=True), ForeignKey("invoices.id"), nullable=False
     )
     return_number: Mapped[str] = mapped_column(String(30), nullable=False)
+    #: The day the credit note belongs to, recorded at issue (see Invoice.business_day).
+    business_day: Mapped[dt.date] = mapped_column(Date, nullable=False)
     reason: Mapped[str | None] = mapped_column(String, nullable=True)
     currency_code: Mapped[str] = mapped_column(String(3), nullable=False)
     subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)

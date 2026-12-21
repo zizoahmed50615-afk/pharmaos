@@ -18,8 +18,8 @@ Keys use the non-production dev-store fallback in a temp directory.
 import os
 import signal
 import sys
-from pathlib import Path
 from collections.abc import Iterator
+from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
@@ -203,9 +203,8 @@ async def _no_leaked_transaction() -> AsyncIterator[None]:
     last statement so the owner is findable. Proved by leaving a transaction open on
     purpose (see tests/test_pool_hygiene.py) and watching the next test go red.
     """
-    from sqlalchemy import text as _text
 
-    from pharmaos_api.db import get_engine, get_session_factory
+    from pharmaos_api.db import get_engine
 
     engine = get_engine()
     checked_out = engine.pool.checkedout()
@@ -494,7 +493,9 @@ def _leaked_connections() -> list[tuple]:
     try:
         out = _sp.run(
             ["psql", url.replace("postgresql+asyncpg://", "postgresql://"), "-t", "-A", "-c", sql],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True,
+            text=True,
+            timeout=10,
         ).stdout
     except Exception:
         return []

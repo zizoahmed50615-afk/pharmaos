@@ -16,7 +16,6 @@ Two directions, and the second is the one that gets skipped when a guard is narr
 
 from __future__ import annotations
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 

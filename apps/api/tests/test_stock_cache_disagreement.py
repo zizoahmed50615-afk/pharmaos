@@ -272,7 +272,13 @@ async def test_the_cadence_heal_repairs_it_and_the_code_stops(
     again = await inventory_service.heal_cache_drift(db_session)
     assert again[str(branch.id)]["healed"] is False
 
-    # And the till now answers the ordinary shortfall again.
+    # And the disagreement is gone: the till stops naming records that disagree. What it answers
+    # now is E-STK-009, not E-STK-001, and that is the decided behaviour rather than drift: this
+    # product has no batch rows and no receipt, and "no stock and no receipt" is what E-STK-009
+    # means. E-STK-001 would tell the pharmacist to order more of something this branch has never
+    # stocked; the remedy is to receive the delivery. The guard asks the cache too, so a shelf the
+    # cache still claims stock for keeps the disagreement code - which is why the assertion above
+    # (cached == 0) has to hold before this one can.
     with pytest.raises(ApiError) as exc:
         await sales_service.create_sale(
             db_session,
@@ -280,7 +286,7 @@ async def test_the_cadence_heal_repairs_it_and_the_code_stops(
             lines=[SaleLine(barcode=barcode, quantity=Decimal(1))],
             cashier=cashier,
         )
-    assert exc.value.code == "E-STK-001"
+    assert exc.value.code == "E-STK-009"
     await db_session.rollback()
 
 

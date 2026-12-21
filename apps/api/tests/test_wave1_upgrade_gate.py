@@ -62,6 +62,27 @@ def _no_leftover_probe() -> None:
     _clear_leftover_probe()
 
 
+def _owner_dsn() -> str:
+    """The OWNER connection, or the only DSN the suite runner exports.
+
+    This file used to fall back to CALLING ITSELF (`... or _owner_url()`), so with
+    PHARMAOS_QA_OWNER_URL unset - which is how the runner exports it - every test here died at
+    setup with RecursionError and never ran an assertion. On a single-role QA cluster the owner
+    and serving DSNs are the same string, so falling back to TEST_DATABASE_URL is correct rather
+    than convenient.
+    """
+    owner = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
+    if owner:
+        return owner
+    fallback = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not fallback:
+        raise RuntimeError(
+            "no owner DSN: set PHARMAOS_QA_OWNER_URL or TEST_DATABASE_URL - this file needs the "
+            "owner connection to disable triggers and run DDL"
+        )
+    return fallback
+
+
 def _owner_url() -> str:
     """The OWNER connection for the migration calls in this file (2026-12-21).
 
@@ -71,7 +92,7 @@ def _owner_url() -> str:
     reached. The reads stay readable by either role; this only decides who
     migrates.
     """
-    return os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or _owner_url()
+    return _owner_dsn()
 
 
 @pytest.fixture
@@ -86,7 +107,7 @@ def drill_db_url() -> str:
     # OWNER CONNECTION, deliberately (2026-12-21): the drill database is created
     # and dropped with psql, which is CREATE DATABASE - the owner's work. The
     # upgrade path itself still runs through the product's own code.
-    base = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or _owner_url()
+    base = _owner_dsn()
     admin_url = base.rsplit("/", 1)[0] + "/postgres"
     drill_url = base.rsplit("/", 1)[0] + "/pharmaos_drill_gate"
     subprocess.run(

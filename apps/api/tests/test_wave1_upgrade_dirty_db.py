@@ -62,7 +62,24 @@ def _owner_url() -> str:
     file failed with "must be owner of table invoices" before reaching its
     subject, which is what the upgrade gate does with a dirty database.
     """
-    return os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or _owner_url()
+    # THE FALLBACK USED TO CALL THIS FUNCTION. With PHARMAOS_QA_OWNER_URL unset - which is how
+    # the suite runner exports it - that was infinite recursion, so all six tests in this file
+    # died at setup and never ran an assertion under the runner. They were green only on a
+    # machine that happened to export the owner URL, which is why nobody noticed that the
+    # upgrade and backup path has not been exercised by the suite at all.
+    owner = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
+    if owner:
+        return owner
+    # The suite runner exports TEST_DATABASE_URL and nothing else, and on a single-role QA
+    # cluster the owner and the serving DSN are the same string. Falling back to it is what
+    # makes these six run under the runner at all.
+    fallback = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not fallback:
+        raise RuntimeError(
+            "no owner DSN: set PHARMAOS_QA_OWNER_URL or TEST_DATABASE_URL - this file needs the "
+            "owner connection to disable triggers and run DDL"
+        )
+    return fallback
 
 
 @pytest.fixture(autouse=True)

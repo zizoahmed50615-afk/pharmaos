@@ -912,7 +912,19 @@ async def create_sale(
                         )
                     )
                 ).scalar_one()
-                if ever_received == 0:
+                # NO STOCK AND NO RECEIPT, not "no receipt". Stock legitimately exists without a
+                # receipt row - opening stock on a switch, a migrated balance from the old system,
+                # an import - and the first morning after a pharmacy switches, every imported shelf
+                # would otherwise read as never received. So the guard asks the cache too: a shelf
+                # the cache claims stock for is not a shelf nobody received, and where the cache and
+                # batch truth disagree the disagreement code is the diagnostic a pharmacist can act
+                # on, so it stays the answer when anything at all says there is stock here.
+                from pharmaos_api.services import inventory_service as _inv
+
+                claimed_stock = await _inv.get_cached_quantity(
+                    session, branch_id=branch_id, medication_id=scan.medication_id
+                )
+                if ever_received == 0 and (claimed_stock is None or claimed_stock <= 0):
                     raise ApiError(
                         ErrorCode.STOCK_NOT_RECEIVED,
                         409,

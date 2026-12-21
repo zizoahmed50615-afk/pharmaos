@@ -488,3 +488,30 @@ element, a `body-attr-check` whose root walked nothing. Every one of them would 
 asking "does this fail when I break the thing it is for". Written down on 2026-12-19 by the roles
 lane, whose role-change test was verified this way: with the refetch removed it failed on the stale
 source, not on a timeout.
+
+## An assertion must be able to fail, and you prove it by breaking the thing it asserts about
+
+A check that has only ever been green is a claim, not an instrument. The way to find out which one you have is
+to break the property on purpose, run the check, and watch it go red on that property - then put it back.
+
+Two shipped instrument defects from 2026-12-21, both found this way and neither visible by reading the check:
+
+- **An escape that ate the pattern.** A state asserted `!/\bمفتوحة\b/.test(text)`, inside a template literal,
+  where `\b` is a backspace character. The regex could never match the Arabic word it was written for, so the
+  assertion held whatever the product did: `!open` was permanently true inside a pack that had already shipped.
+  `eslint` could not see it, `check:escapes` could. The assertion was green for the whole life of the state.
+- **An assertion measuring a position it never reached.** The post-close state asserted the marker was in view,
+  and it was: the marker's own scrollable ancestor was `main` (659 client / 1723 scroll at 1024), and the marker
+  sat 275px below the fold of a panel that scrolls. Nothing was clipped and nothing was wrong with the layout -
+  the assertion simply measured a coordinate no reader could see. The fix was `scrollIntoView({block:'center'})`
+  before measuring, and the tell was that the numbers were stable at every width: a measurement that never moves
+  when the thing moves is not measuring the thing.
+
+The rule: **before an assertion counts as evidence, break its subject and watch it fail.** The red has to name
+the property, not a timeout and not a missing element. If you cannot make it fail, the check is decoration and
+the frame it guards is unverified. This is the same rule as "a wiring test is proved by removing the wiring",
+applied to the assertions inside the harness rather than to the product's own tests.
+
+**And the corollary, which cost a night:** when a harness normalizes text, an eaten escape shows up as a
+character the reader can see in the diff - a U+00A0 where a space belongs - not as a crash. A pack that reports
+text it never normalized is a harness that reported a normalization it did not perform. Read the bytes.

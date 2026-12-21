@@ -3599,7 +3599,7 @@ async def shelf_contents(
                     "LEFT JOIN medication_batches mb ON mb.medication_id = m.id "
                     "  AND mb.branch_id = bi.branch_id AND NOT mb.is_deleted "
                     "WHERE bi.branch_id = :b AND NOT bi.is_deleted AND bi.shelf_location = :s "
-                "ORDER BY mb.expiry_date NULLS LAST, m.trade_name_ar, mb.id "
+                    "ORDER BY mb.expiry_date NULLS LAST, m.trade_name_ar, mb.id "
                     "LIMIT :n"
                 ).bindparams(b=branch_id, s=code, n=min(max(limit, 1), 500))
             )

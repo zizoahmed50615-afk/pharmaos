@@ -96,19 +96,21 @@ async def test_a_return_cannot_land_on_another_branch(
     before_b = await _stock(db_session, other.id, ids["med_id"])
 
     item = (
-        await db_session.execute(
-            text("SELECT id FROM invoice_items WHERE invoice_id = :i AND NOT is_deleted"),
-            {"i": sale_id},
+        (
+            await db_session.execute(
+                text("SELECT id FROM invoice_items WHERE invoice_id = :i AND NOT is_deleted"),
+                {"i": sale_id},
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     note = await return_service.create_return(
         db_session,
         actor=who,
         original_invoice_id=sale_id,
         lines=[
-            return_service.ReturnLine(
-                invoice_item_id=item, quantity=Decimal(1), condition="sound"
-            )
+            return_service.ReturnLine(invoice_item_id=item, quantity=Decimal(1), condition="sound")
         ],
         refund_method="cash",
     )
@@ -117,9 +119,9 @@ async def test_a_return_cannot_land_on_another_branch(
 
     after_a = await _stock(db_session, branch.id, ids["med_id"])
     after_b = await _stock(db_session, other.id, ids["med_id"])
-    assert str(note_branch) == str(branch.id), (
-        f"the credit note landed on {note_branch}, not the selling branch {branch.id}"
-    )
+    assert str(note_branch) == str(
+        branch.id
+    ), f"the credit note landed on {note_branch}, not the selling branch {branch.id}"
     assert after_a == before_a + Decimal("10"), (
         f"the selling branch's stock went {before_a} -> {after_a}; the returned units did "
         "not come back to the shelf they left"
@@ -179,7 +181,7 @@ async def test_a_purchase_return_cannot_be_posted_for_units_the_lot_does_not_hol
         lines=[PurchaseReturnLine(batch_id=batch_id, quantity=Decimal("1"), reason="damaged")],
         return_date=pharmacy_today(),
     )
-    with pytest.raises(ApiError) as refused:
+    with pytest.raises(ApiError):
         await purchase_return_service.post(
             db_session, actor=who, return_id=uuid.UUID(str(second["id"]))
         )
@@ -225,6 +227,5 @@ async def test_a_tender_that_rounds_cannot_short_the_invoice(
     cheaper["lines"] = [dict(cheaper["lines"][0], quantity="1")]
     under = await _post(client, env, cheaper)
     assert under.status_code == 422, (
-        "a tender of 29.99 against a 30.00 sale was accepted as paid in full: "
-        + under.text
+        "a tender of 29.99 against a 30.00 sale was accepted as paid in full: " + under.text
     )

@@ -441,13 +441,15 @@ async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
     for code, sql in (
         (
             "shortage_contact_details",
-            "SELECT COUNT(*) FROM shortage_items WHERE created_at < NOW() - make_interval(days => :d)"
+            "SELECT COUNT(*) FROM shortage_items WHERE created_at < NOW()"
+            " - make_interval(days => :d)"
             " AND updated_at < NOW() - make_interval(days => :d)"
             " AND (customer_name IS NOT NULL OR customer_phone IS NOT NULL)",
         ),
         (
             "access_export_log",
-            "SELECT COUNT(*) FROM subject_access_exports WHERE produced_at < NOW() - make_interval(days => :d)",
+            "SELECT COUNT(*) FROM subject_access_exports WHERE produced_at < NOW()"
+            " - make_interval(days => :d)",
         ),
     ):
         eligible[code] = (

@@ -363,7 +363,8 @@ async def test_an_opening_balance_is_a_ledger_entry_the_first_payment_nets_again
         await db_session.execute(
             text(
                 "SELECT COALESCE(SUM(amount), 0) FROM customer_ledger_entries "
-                "WHERE customer_id = (SELECT c.id FROM customers c JOIN data_subjects s ON s.id = c.subject_id WHERE s.full_name = :n)"
+                "WHERE customer_id = (SELECT c.id FROM customers c JOIN data_subjects s"
+                " ON s.id = c.subject_id WHERE s.full_name = :n)"
             ).bindparams(n=name)
         )
     ).scalar_one()
@@ -373,7 +374,8 @@ async def test_an_opening_balance_is_a_ledger_entry_the_first_payment_nets_again
         await db_session.execute(
             text(
                 "SELECT COALESCE(SUM(amount), 0) FROM customer_ledger_entries "
-                "WHERE customer_id = (SELECT c.id FROM customers c JOIN data_subjects s ON s.id = c.subject_id WHERE s.full_name = :n)"
+                "WHERE customer_id = (SELECT c.id FROM customers c JOIN data_subjects s"
+                " ON s.id = c.subject_id WHERE s.full_name = :n)"
             ).bindparams(n=name)
         )
     ).scalar_one()
@@ -383,9 +385,9 @@ async def test_an_opening_balance_is_a_ledger_entry_the_first_payment_nets_again
     customer_id = (
         await db_session.execute(
             text(
-            "SELECT c.id FROM customers c JOIN data_subjects s ON s.id = c.subject_id "
-            "WHERE s.full_name = :n"
-        ).bindparams(n=name)
+                "SELECT c.id FROM customers c JOIN data_subjects s ON s.id = c.subject_id "
+                "WHERE s.full_name = :n"
+            ).bindparams(n=name)
         )
     ).scalar_one()
     await db_session.execute(

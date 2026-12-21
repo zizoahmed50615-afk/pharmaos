@@ -76,19 +76,21 @@ async def test_a_cash_refund_after_the_close_is_a_named_adjustment(
     await db_session.commit()
 
     item = (
-        await db_session.execute(
-            text("SELECT id FROM invoice_items WHERE invoice_id = :i AND NOT is_deleted"),
-            {"i": sale_id},
+        (
+            await db_session.execute(
+                text("SELECT id FROM invoice_items WHERE invoice_id = :i AND NOT is_deleted"),
+                {"i": sale_id},
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     note = await return_service.create_return(
         db_session,
         actor=who,
         original_invoice_id=sale_id,
         lines=[
-            return_service.ReturnLine(
-                invoice_item_id=item, quantity=Decimal(1), condition="sound"
-            )
+            return_service.ReturnLine(invoice_item_id=item, quantity=Decimal(1), condition="sound")
         ],
         refund_method="cash",
     )
@@ -107,9 +109,9 @@ async def test_a_cash_refund_after_the_close_is_a_named_adjustment(
     assert moved["applies"] is True, moved
     # The section states the size of what moved (30.00 for a 30.00 refund); the Z's own
     # running total carries the sign, because it is a term in the drawer equation.
-    assert Decimal(moved["cash_total"]) == refunded, (
-        f"the post-close section reports {moved['cash_total']} for a {refunded} refund"
-    )
+    assert (
+        Decimal(moved["cash_total"]) == refunded
+    ), f"the post-close section reports {moved['cash_total']} for a {refunded} refund"
     assert moved["as_of"] is not None and moved["closed_at"] is not None, moved
     assert moved["as_of"] > moved["closed_at"], (
         "the adjustment's as_of is not later than the close: "

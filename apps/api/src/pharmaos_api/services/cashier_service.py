@@ -1151,7 +1151,9 @@ async def till_day_report(
     sessions = list(
         (
             await session.execute(
-                select(CashSession).where(*session_filter).order_by(CashSession.opened_at, CashSession.id)
+                select(CashSession)
+                .where(*session_filter)
+                .order_by(CashSession.opened_at, CashSession.id)
             )
         )
         .scalars()

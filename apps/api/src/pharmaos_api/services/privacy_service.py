@@ -686,7 +686,10 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
             session,
             select(CustomerStoreCreditEntry)
             .where(CustomerStoreCreditEntry.customer_id.in_(customer_ids))
-            .order_by(CustomerStoreCreditEntry.created_at.desc(), CustomerStoreCreditEntry.id.desc()),
+            .order_by(
+                CustomerStoreCreditEntry.created_at.desc(),
+                CustomerStoreCreditEntry.id.desc(),
+            ),
         )
         if customer_ids
         else []

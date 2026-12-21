@@ -1183,7 +1183,11 @@ async def poll_validation(
     if branch_id is not None:
         query = query.where(EReceiptQueue.branch_id == branch_id)
     rows = (
-        (await session.execute(query.order_by(EReceiptQueue.accepted_at, EReceiptQueue.id).limit(limit)))
+        (
+            await session.execute(
+                query.order_by(EReceiptQueue.accepted_at, EReceiptQueue.id).limit(limit)
+            )
+        )
         .scalars()
         .all()
     )

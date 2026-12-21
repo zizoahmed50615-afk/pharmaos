@@ -57,9 +57,7 @@ def drill_db_url() -> str:
     # OWNER CONNECTION, deliberately (2026-12-21): the drill database is created
     # and dropped with psql, which is CREATE DATABASE - the owner's work. The
     # upgrade path itself still runs through the product's own code.
-    base = (
-        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or _owner_url()
-    )
+    base = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or _owner_url()
     admin_url = base.rsplit("/", 1)[0] + "/postgres"
     drill_url = base.rsplit("/", 1)[0] + "/pharmaos_drill_gate"
     subprocess.run(

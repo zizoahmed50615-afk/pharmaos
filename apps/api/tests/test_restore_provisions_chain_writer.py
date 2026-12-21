@@ -24,8 +24,7 @@ def _admin_dsn() -> str:
     # CREATE ROLE, which the serving role may not do; the claim is about what a
     # restore leaves behind, not about what app_user is allowed to create.
     url = (
-        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
-        or os.environ["TEST_DATABASE_URL"]
+        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or os.environ["TEST_DATABASE_URL"]
     ).replace("postgresql+asyncpg://", "postgresql://", 1)
     parts = urlsplit(url)
     return f"postgresql://{parts.username}:{parts.password}@{parts.hostname}:{parts.port}/postgres"

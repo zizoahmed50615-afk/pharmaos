@@ -28,10 +28,7 @@ def _owner_url() -> str:
     leaves behind, not what the serving role may do. When PHARMAOS_QA_OWNER_URL is
     unset the suite already runs as the owner and TEST_DATABASE_URL is the same.
     """
-    return (
-        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
-        or os.environ["TEST_DATABASE_URL"]
-    )
+    return os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or os.environ["TEST_DATABASE_URL"]
 
 
 async def test_failed_role_provisioning_stops_the_migrate(

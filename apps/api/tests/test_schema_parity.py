@@ -48,10 +48,7 @@ def test_a_freshly_migrated_database_has_every_table_and_column_the_code_uses() 
     # migrates it, which is CREATE DATABASE and DDL - the owner's work by
     # definition. PHARMAOS_QA_OWNER_URL is that connection; when it is unset the
     # suite already runs as the owner and TEST_DATABASE_URL is the same thing.
-    base = (
-        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
-        or os.environ["TEST_DATABASE_URL"]
-    )
+    base = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or os.environ["TEST_DATABASE_URL"]
     dsn = base.rsplit("/", 1)[0] + "/" + name
     admin = base.rsplit("/", 1)[0] + "/postgres"
 

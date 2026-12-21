@@ -147,9 +147,7 @@ async def test_a_line_cannot_be_deleted_from_a_completed_invoice(
     """
     invoice_id = await _sold_invoice(db_session, actor, branch)
     with pytest.raises(DBAPIError) as exc:
-        await owner_session.execute(
-            delete(InvoiceItem).where(InvoiceItem.invoice_id == invoice_id)
-        )
+        await owner_session.execute(delete(InvoiceItem).where(InvoiceItem.invoice_id == invoice_id))
         await owner_session.commit()
     await owner_session.rollback()
     assert "final" in str(exc.value).lower()

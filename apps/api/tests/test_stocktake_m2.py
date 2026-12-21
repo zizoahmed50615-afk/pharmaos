@@ -10,9 +10,9 @@ picks as victim, so both angles are covered).
 """
 
 import asyncio
-from collections.abc import AsyncIterator
 import datetime as dt
 import uuid
+from collections.abc import AsyncIterator
 from decimal import Decimal
 
 import httpx

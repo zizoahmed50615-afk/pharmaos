@@ -35,9 +35,7 @@ async def scratch_dsn() -> object:
     # and which app_user may not do. PHARMAOS_QA_OWNER_URL is that connection;
     # when it is unset the suite already runs as the owner and DATABASE_URL is
     # the same thing.
-    base = (
-        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or os.environ["DATABASE_URL"]
-    )
+    base = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or os.environ["DATABASE_URL"]
     admin_dsn = base.rsplit("/", 1)[0] + "/postgres"
     dbname = f"pharmaos_deadline_{uuid.uuid4().hex[:8]}"
     dsn = base.rsplit("/", 1)[0] + f"/{dbname}"

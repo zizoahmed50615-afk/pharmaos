@@ -220,8 +220,7 @@ def owner_dsn() -> str:
     PHARMAOS_QA_OWNER_URL is unset the suite runs as the owner anyway.
     """
     return _asyncpg_dsn(
-        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
-        or os.environ["TEST_DATABASE_URL"]
+        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or os.environ["TEST_DATABASE_URL"]
     )
 
 

@@ -199,7 +199,7 @@ async def test_a_deleted_invoice_never_reissues_its_number(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
     owner_session: AsyncSession,
-    branch,
+    branch,  # noqa: F811
     cashier,  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
     """The 409 loop, at the level that caused it.

@@ -112,7 +112,9 @@ async def test_the_file_catches_a_tail_cut_and_re_seal(
                 text("ALTER TABLE audit_chain_anchors ENABLE TRIGGER trg_audit_anchors_immutable")
             )
             # Re-seal what is left: the database now looks consistent.
-            await owner_session.execute(text("SELECT audit_chain_anchor(NULL, NULL, 'cadence', NULL)"))
+            await owner_session.execute(
+                text("SELECT audit_chain_anchor(NULL, NULL, 'cadence', NULL)")
+            )
             rows = (
                 await owner_session.execute(
                     text("SELECT chain_seq, row_hash FROM audit_chain_anchors")

@@ -350,7 +350,14 @@ for (const file of walk(srcDir)) {
       }
       continue;
     }
-    opaque.push({ file: rel, expr: arg.replace(/\s+/g, ' ') });
+    // WHITESPACE AROUND A DOT IS NOT PART OF THE EXPRESSION. The registry in
+    // src/lib/i18n-dynamic-keys.ts names the argument as it reads on one line, and
+    // prettier will break a long call so the dot starts the next line - which
+    // collapsed to a space before the dot and then matched no declaration, so a call
+    // site that was declared read as both unverifiable and stale. A formatter must
+    // not be able to change what this gate sees.
+    const normalized = arg.replace(/\s+/g, ' ').replace(/\s*\.\s*/g, '.');
+    opaque.push({ file: rel, expr: normalized });
   }
 }
 

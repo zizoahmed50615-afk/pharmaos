@@ -28,6 +28,7 @@ from pharmaos_api.errors import ApiError
 from pharmaos_api.models import Branch, CashSession, Role, Till, User
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import cashier_service
+from pharmaos_api.timeutil import pharmacy_local
 
 
 async def _seed_role_user(db_session: AsyncSession, role_code: str) -> User:
@@ -396,8 +397,16 @@ async def test_a_closed_drawer_reports_the_expected_it_was_closed_against(
     )
     await db_session.commit()
 
+    # THE DAY THE TILL REPORTS ON IS THE PHARMACY'S DAY, NOT THE UTC DATE OF opened_at. opened_at
+    # is a timestamp with an offset, and .date() reads it in UTC; the report filters sessions by
+    # the device timezone's day, so between 00:00 and 02:00 Cairo the two are different days and
+    # this row was simply absent from the report - StopIteration, measured in the certification
+    # run at 00:50 Cairo on 22 Dec. Asked for the way the product defines a day.
     report = await cashier_service.till_day_report(
-        db_session, branch_id=branch.id, till_id=till.id, day=closed.opened_at.date()
+        db_session,
+        branch_id=branch.id,
+        till_id=till.id,
+        day=pharmacy_local(closed.opened_at).date(),
     )
     row = next(r for r in report["sessions"] if r["session_id"] == str(closed.id))
     # The frozen record, not a recomputation: the refund lowered the live drawer, not the record.

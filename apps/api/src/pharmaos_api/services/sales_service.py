@@ -894,6 +894,30 @@ async def create_sale(
         oversell_shortfall = Decimal("0.000")
 
         if available < needed:
+            # WAS THIS PRODUCT EVER RECEIVED HERE? A product the pharmacy added to its catalogue
+            # and has never received has no batch rows and no cache row. Nothing is short - nothing
+            # was ever stocked - and the remedy is to receive the delivery, not to order more, so
+            # it answers with its own code instead of E-STK-001. Asked first because neither of the
+            # questions below can be true on a product with no batches at all. An acknowledged
+            # oversell still goes through: a cashier holding the box outranks the map here too.
+            if not line.acknowledge_oversell:
+                ever_received = (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(MedicationBatch)
+                        .where(
+                            MedicationBatch.branch_id == branch_id,
+                            MedicationBatch.medication_id == scan.medication_id,
+                            MedicationBatch.is_deleted.is_(False),
+                        )
+                    )
+                ).scalar_one()
+                if ever_received == 0:
+                    raise ApiError(
+                        ErrorCode.STOCK_NOT_RECEIVED,
+                        409,
+                        details={"medication_id": str(scan.medication_id)},
+                    )
             # WHICH shortage is this? E-STK-002 (expired/quarantined) is a different problem
             # from E-STK-001 (not enough) and sends the pharmacist to a different screen, so
             # the question is not "does a blocked batch exist somewhere" - it is "would the

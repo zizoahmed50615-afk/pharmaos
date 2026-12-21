@@ -2210,6 +2210,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.locked_value': 'قيمة المخزون غير القابل للبيع',
     'inventory.total_batches': 'إجمالي التشغيلات',
     'errors.E-STK-001': 'الكمية غير كافية في المخزون',
+    // The product was never received here: nothing is short, nothing was stocked.
+    'errors.E-STK-009': 'هذا المنتج لم يُستلم في هذا الفرع بعد. استلم الشحنة أولًا ثم يمكن بيعه',
     'errors.E-STK-002': 'التشغيلة منتهية الصلاحية أو محجورة، فمش ممكن تستلمها ولا تبيعها.',
     'errors.E-STK-008':
       'سجلات المخزون والرف مختلفين على الصنف ده: الشاشة بتقول فيه رصيد، والكاشير مش قادر يبيع منه. أعد بناء رصيد المخزون من شاشة المخزون، أو أعد جرد الصنف، وبعدها جرّب تاني.',
@@ -6460,6 +6462,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.locked_value': 'Unsellable stock value',
     'inventory.total_batches': 'Total batches',
     'errors.E-STK-001': 'Insufficient stock',
+    'errors.E-STK-009': 'This product has not been received into this branch yet. Receive the delivery and it can be sold',
     'errors.E-STK-002': 'The batch is expired or quarantined, so it cannot be received or sold.',
     'errors.E-STK-008':
       'The stock screens and the shelf records disagree for this product: the screen shows more than the till can dispense. Rebuild the stock cache from Inventory, or recount the product, then try again.',

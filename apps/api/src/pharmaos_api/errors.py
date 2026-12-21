@@ -36,6 +36,12 @@ class ErrorCode:
     # ("Insufficient stock") sends the pharmacist to buy stock they already have, and names a
     # shortfall when the answer is that the two records need to be reconciled.
     STOCK_RECORDS_DISAGREE = "E-STK-008"
+    # THE SHELF WAS NEVER STOCKED, WHICH IS NOT THE SAME AS EMPTY. A product the pharmacy added
+    # to its catalogue and has never received has no batch rows and no cache row: nothing can
+    # come off a shelf because nothing ever went on one. E-STK-001 ("Insufficient stock") is a
+    # false statement there - it sends the pharmacist to buy more of a product they are holding
+    # the delivery note for - so the state gets its own code and a sentence naming the remedy.
+    STOCK_NOT_RECEIVED = "E-STK-009"
     SHORTAGE_DUPLICATE = "E-SRT-001"
     SHORTAGE_INVALID_STATE = "E-SRT-002"
     # A REFUND LEAVES THE WAY THE MONEY CAME IN. A card sale refunded in cash takes cash out
@@ -235,6 +241,10 @@ _FALLBACK_MESSAGES: dict[str, str] = {
         "recount the product, then try again."
     ),
     ErrorCode.BATCH_EXPIRED: "Batch is expired or quarantined.",
+    ErrorCode.STOCK_NOT_RECEIVED: (
+        "This product has not been received into this branch yet. Receive the delivery and it "
+        "can be sold; there is no stock to sell before that."
+    ),
     # A refusal the till can clear itself. The sentence travels with the code, so a
     # client that is not this web app (the mobile build, the release-prep scripts,
     # an installer log) reads a reason instead of "Unexpected error." - which

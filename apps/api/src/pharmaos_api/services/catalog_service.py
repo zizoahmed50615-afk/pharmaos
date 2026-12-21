@@ -226,6 +226,7 @@ def with_sale_facts(
     stock: Mapping[str, Decimal],
     facts: Mapping[str, SaleFacts],
     shelf: Mapping[str, str | None] | None = None,
+    received: Collection[str] | None = None,
 ) -> list[dict[str, object]]:
     """Add on_hand / selling_price / primary_barcode to serialised rows.
 
@@ -251,6 +252,15 @@ def with_sale_facts(
         # was cleared is also None, and the two read the same to a pharmacist who has to put the box
         # somewhere, so the column states the absence either way.
         merged["shelf_location"] = None if shelf is None else shelf.get(med_id)
+        # NEVER RECEIVED IS NOT ZERO ON HAND. A product with no batch row and no cache row at this
+        # branch has not been received yet; a product received and sold out has batch rows at 0
+        # and a cache row, and is empty. Both print 0 in a quantity column, and a pharmacist who
+        # reads "0" on a product they have never received goes looking for stock that was never
+        # ordered. None means the caller did not ask (the pure-function tests), so the key is
+        # absent rather than false.
+        if received is not None:
+            merged["received"] = med_id in received
+            merged["never_received"] = med_id not in received
         out.append(merged)
     return out
 

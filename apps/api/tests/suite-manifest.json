@@ -261,6 +261,7 @@
   "test_printing_arabic.py",
   "test_printing_m9.py",
   "test_printing_raster_golden.py",
+  "test_product_create_and_never_received.py",
   "test_profit_documents_m12.py",
   "test_purchase_price_precision.py",
   "test_purchase_return_cost_redaction.py",
@@ -695,6 +696,7 @@
   [
    "test_printing_m9.py",
    "test_printing_raster_golden.py",
+   "test_product_create_and_never_received.py",
    "test_profit_documents_m12.py",
    "test_purchase_price_precision.py",
    "test_purchase_return_cost_redaction.py",
@@ -702,11 +704,11 @@
    "test_purchase_returns.py",
    "test_purchase_settlement.py",
    "test_purchases_m1.py",
-   "test_purchases_po_m2.py",
-   "test_query_plans.py",
-   "test_rate_limit.py"
+   "test_purchases_po_m2.py"
   ],
   [
+   "test_query_plans.py",
+   "test_rate_limit.py",
    "test_rbac.py",
    "test_rbac_seed_parser.py",
    "test_receipt_control_bytes.py",
@@ -724,10 +726,10 @@
    "test_reconciliation_endpoint.py",
    "test_ref_schema_migration.py",
    "test_refresh_reuse_detection.py",
-   "test_refund_batch_identity.py",
-   "test_refund_tender_m12.py"
+   "test_refund_batch_identity.py"
   ],
   [
+   "test_refund_tender_m12.py",
    "test_rehearsal_cli_calls.py",
    "test_rehearsal_step_markers.py",
    "test_report_export_precision.py",

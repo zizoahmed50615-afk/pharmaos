@@ -163,6 +163,15 @@ jobs:
         run: |
           set -euo pipefail
           export HARNESS_BUILD_ONLY=1
+          # THIS STEP WANTS A PICTURE, NOT EVIDENCE, AND NOW SAYS SO. render.mjs refuses to run
+          # without HARNESS_PACK or this flag: a frame with no measurement beside it is not
+          # evidence, and that guard is right. But this step reads RENDERED RECTS - the icon's
+          # position against its label - and never quotes a measurement, so it is exactly the
+          # "probe that wants a picture and knows it is not evidence" the refusal names. Without
+          # the flag the render exits 78 (EX_CONFIG), `set -e` ends the step there, and the icon
+          # check has not run in CI since the guard landed - which is how a step becomes a red
+          # nobody reads. Found on 21 Dec: run 50723207624, step 13, exit 78.
+          export HARNESS_ALLOW_BARE_FRAMES=1
           node harness/render.mjs
           # The tile-label gate reads the same rendered bundle and REFUSES a verdict
           # without one. Exit 2 from this step and from check:icons below means "no

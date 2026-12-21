@@ -479,7 +479,7 @@ def build_receipt(
     if not isinstance(buyer, dict) or not buyer.get("type"):
         # A walk-in pharmacy customer: a natural person, no id needed below ETA's configured
         # threshold (a setting, not a figure in the law, so it is never hard-coded here).
-        threshold = Decimal(str(getattr(get_settings(), "eta_national_id_threshold", "150000")))
+        threshold = Decimal(str(get_settings().eta_national_id_threshold))
         if total_amount >= threshold:
             raise EtaAdapterError(
                 f"a sale of {threshold} EGP or more to a person needs the buyer's national ID"

@@ -18,6 +18,7 @@ Runtime path contract (installer M1, decisions 3/4):
 
 import logging
 import os
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -208,6 +209,11 @@ class Settings(BaseSettings):
     eta_pos_os_version: str | None = None
     eta_pos_model_framework: str | None = None
     eta_timeout_seconds: float = 30.0
+    #: The total at which a walk-in buyer - a natural person with no id on the payload - must
+    #: give a national ID before ETA will take the receipt. It is a setting and NOT a figure in
+    #: the law, so it lives here and never in the adapter; 150000 is the value this device has
+    #: been sending, kept as the default so the field changes nothing until someone sets it.
+    eta_national_id_threshold: Decimal = Decimal("150000")
     #: Development only. The local ETA/EDA simulator is unreachable unless this is set, so a
     #: missing credential cannot silently fall back to a simulator that "accepts" receipts: the
     #: default must be the state a production device is in, and that state has no simulator.

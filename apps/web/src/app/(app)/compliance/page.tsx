@@ -3,7 +3,7 @@
 import { Ltr, Tabs } from '@pharmaos/ui';
 import { Badge, Button, Card, CardContent, EmptyState, Label, Select, Spinner } from '@pharmaos/ui';
 import { BranchReadFailed } from '@/components/branch-read-failed';
-import { EreceiptReissueModal } from '@/components/ereceipt-reissue-modal';
+import { EreceiptReissueModal, type EreceiptRepairMode } from '@/components/ereceipt-reissue-modal';
 import { OversellVariances } from '@/components/oversell-variances';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
@@ -476,7 +476,10 @@ export function ComplianceServiceBanner({ branchId }: { branchId: string }) {
  * same reason.
  */
 function EreceiptsTab({ branchId }: { branchId: string }) {
-  const canDrain = useAuth((s) => s.hasPermission('compliance.ereceipt'));
+  // The re-issue and the repair both need compliance.ereceipt, so the screen does not offer either
+  // to somebody the server would refuse: a button that ends in "permission denied" taught the
+  // pharmacist nothing and cost them the password they typed to reach it.
+  const canEreceipt = useAuth((s) => s.hasPermission('compliance.ereceipt'));
   const qc = useQueryClient();
   const [filter, setFilter] = useState<string>('all');
   // A returned sale is two queue rows under ONE invoice number: the receipt and the credit
@@ -484,10 +487,10 @@ function EreceiptsTab({ branchId }: { branchId: string }) {
   // saying which row is which, and "which sales did the authority not accept" cannot be
   // answered by reading it. Filtered on the server, like the status filter.
   const [docFilter, setDocFilter] = useState<'all' | 'receipt' | 'credit_note'>('all');
-  // The row being re-issued, or null. The action is offered ONLY where the row's state makes it
-  // legal: an Invalid verdict is replaced by a new document naming it, while a rejection is
-  // repaired by correcting the payload, which is a different repair and not this button.
-  const [reissueRow, setReissueRow] = useState<EReceiptRow | null>(null);
+  // The row being repaired, and which repair it is: an Invalid verdict is replaced by a new
+  // document that names it, a receipt the authority refused at submission is corrected and sent
+  // again in its own chain position. Offered ONLY where the row's state makes it legal.
+  const [repair, setRepair] = useState<{ row: EReceiptRow; mode: EreceiptRepairMode } | null>(null);
   const listQuery = useQuery({
     queryKey: ['ereceipts', branchId, filter, docFilter],
     queryFn: () =>
@@ -593,7 +596,7 @@ function EreceiptsTab({ branchId }: { branchId: string }) {
             </Button>
           ))}
         </div>
-        {canDrain && (
+        {canEreceipt && (
           <Button onClick={() => drainMut.mutate()} disabled={drainMut.isPending}>
             {drainMut.isPending ? t('compliance.draining') : t('compliance.drain')}
           </Button>
@@ -717,20 +720,41 @@ function EreceiptsTab({ branchId }: { branchId: string }) {
                             <td colSpan={6} className="px-2 pb-2 text-xs text-danger" dir="auto">
                               {reason}
                               {reason !== null && nextAttempt !== null && ' · '}
-                              {r.status === 'invalid' && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="ms-2"
-                                  onClick={() => setReissueRow(r)}
-                                >
-                                  {t('compliance.reissue')}
-                                </Button>
-                              )}
+                              {r.status === 'invalid' &&
+                                (canEreceipt ? (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="ms-2"
+                                    onClick={() => setRepair({ row: r, mode: 'reissue' })}
+                                  >
+                                    {t('compliance.reissue')}
+                                  </Button>
+                                ) : (
+                                  <span className="ms-2 text-ink-muted">
+                                    {t('compliance.reissue_needs_permission')}
+                                  </span>
+                                ))}
                               {r.status === 'rejected' && (
-                                <span className="ms-2 text-ink-muted">
-                                  {t('compliance.reissue_only_invalid')}
-                                </span>
+                                <>
+                                  {canEreceipt ? (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="ms-2"
+                                      onClick={() => setRepair({ row: r, mode: 'repair' })}
+                                    >
+                                      {t('compliance.repair')}
+                                    </Button>
+                                  ) : (
+                                    <span className="ms-2 text-ink-muted">
+                                      {t('compliance.repair_needs_permission')}
+                                    </span>
+                                  )}
+                                  <span className="ms-2 text-ink-muted">
+                                    {t('compliance.reissue_only_invalid')}
+                                  </span>
+                                </>
                               )}
                               {nextAttempt !== null && (
                                 <span className="text-ink-muted">
@@ -753,12 +777,12 @@ function EreceiptsTab({ branchId }: { branchId: string }) {
           )}
         </CardContent>
       </Card>
-      {reissueRow !== null && (
+      {repair !== null && (
         <EreceiptReissueModal
-          row={reissueRow}
-          onClose={() => setReissueRow(null)}
+          row={repair.row}
+          mode={repair.mode}
+          onClose={() => setRepair(null)}
           onDone={() => {
-            setReissueRow(null);
             void listQuery.refetch();
           }}
         />

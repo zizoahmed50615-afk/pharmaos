@@ -5504,6 +5504,19 @@ export function reissueEreceipt(rowId: string, body: { password: string; reason:
   );
 }
 
+/** The other repair: a receipt the authority REFUSED at submission is corrected and sent again.
+ *
+ * It is not a re-issue. The authority holds nothing that refers to a refused document, so the
+ * corrected one takes the refused one's place in the device chain (`requeued_in_place`) instead of
+ * being appended after it, and the document names no earlier uuid.
+ */
+export function repairEreceipt(rowId: string, body: { password: string; reason: string }) {
+  return apiFetch<EReceiptRow & { supersedes_uuid: string; requeued_in_place: boolean }>(
+    `/api/v1/compliance/ereceipts/${rowId}/repair`,
+    { method: 'POST', body: JSON.stringify(body) },
+  );
+}
+
 export function releaseBatchHold(batchId: string, quantity: string, reason: string) {
   return apiFetch<Batch>(`/api/v1/inventory/batches/${batchId}/release-hold`, {
     method: 'POST',

@@ -4175,7 +4175,25 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.reissue_confirm': 'إعادة الإصدار',
     'compliance.reissue_cancel': 'إلغاء',
     'compliance.reissuing': 'جارٍ الإصدار...',
-    'compliance.reissue_only_invalid': 'الإيصال المرفوض يُصلَح بتصحيح بياناته، ولا يُعاد إصداره.',
+    'compliance.reissue_only_invalid':
+      'الإيصال المرفوض لا يُعاد إصداره: صحّح ما ذكره الرفض أولًا (رمز الصنف مثلًا) ثم أعد إرساله.',
+    'compliance.repair': 'إعادة إرسال بعد التصحيح',
+    'compliance.repair_title': 'إعادة إرسال إيصال رفضته السلطة',
+    'compliance.repair_explainer':
+      'السلطة لم تقبل هذا المستند، فلا يوجد لديها ما يشير إليه. يُبنى المستند من جديد بعد التصحيح ويأخذ موضع الإيصال المرفوض في سلسلة الجهاز، ولا يشير إلى إيصال سابق. الرفض يبقى في سجل التدقيق.',
+    'compliance.repair_confirm': 'إعادة الإرسال',
+    'compliance.resending': 'جارٍ الإرسال...',
+    'compliance.repair_done': 'أُعيد إرسال الإيصال',
+    'compliance.repair_done_body':
+      'معرّف المستند الجديد {uuid}، في نفس موضع السلسلة. الإيصال المرفوض {refused} وسببه باقيان في سجل التدقيق.',
+    'compliance.reissue_done': 'صدر إيصال جديد',
+    'compliance.reissue_done_body':
+      'معرّف الإيصال الجديد {uuid}، وهو يشير إلى الإيصال الذي رفضته السلطة {refused}. الإيصال القديم باقٍ كما هو.',
+    'compliance.done_close': 'تم',
+    'compliance.reissue_needs_permission':
+      'إعادة الإصدار تحتاج صلاحية الامتثال (compliance.ereceipt). اطلبها من المدير.',
+    'compliance.repair_needs_permission':
+      'إعادة الإرسال تحتاج صلاحية الامتثال (compliance.ereceipt). اطلبها من المدير.',
     'pos.invoices': 'الفواتير السابقة',
     'pos.invoices_short': 'الفواتير',
     'pos.invoices_title': 'إعادة طباعة فاتورة',
@@ -4197,6 +4215,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'لا يُعاد إصدار هذا الإيصال. الإيصال المرفوض يُصلَح بتصحيح بياناته، والإيصال غير الصالح فقط هو ما يُعاد إصداره',
     'errors.E-ETA-004': 'كلمة المرور غير صحيحة، ولم يُنشأ أي إيصال جديد',
     'errors.E-ETA-005': 'محاولات كلمة مرور فاشلة كثيرة. انتظر دقائق ثم أعد المحاولة',
+    'errors.E-ETA-006':
+      'إصدار بديل لإيصال إلكتروني يحتاج صلاحية الامتثال (compliance.ereceipt). اطلبها من المدير أو من صاحب الحساب.',
     // A CHECK THAT COULD NOT RUN IS NOT A CHECK THAT PASSED. The pay screen does not open while the
     // interaction check is unavailable, and the sentence says which check and why.
     'pos.ddi_still_checking': 'الفحص قيد التنفيذ الآن. انتظر لحظة ثم اضغط «دفع» مرة أخرى.',
@@ -8346,7 +8366,24 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.reissue_cancel': 'Cancel',
     'compliance.reissuing': 'Re-issuing...',
     'compliance.reissue_only_invalid':
-      'A rejected receipt is repaired by correcting its data, not re-issued.',
+      'A rejected receipt is not re-issued: correct what the refusal names (an item code, for example), then send it again.',
+    'compliance.repair': 'Correct and resend',
+    'compliance.repair_title': 'Resend a receipt the authority refused',
+    'compliance.repair_explainer':
+      'The authority never accepted this document, so it holds nothing that refers to it. The document is rebuilt after the correction and takes the refused receipt place in the device chain; it names no earlier receipt. The refusal stays in the audit log.',
+    'compliance.repair_confirm': 'Resend',
+    'compliance.resending': 'Resending...',
+    'compliance.repair_done': 'The receipt was sent again',
+    'compliance.repair_done_body':
+      'The new document is {uuid}, in the same chain position. The refused receipt {refused} and its reason stay in the audit log.',
+    'compliance.reissue_done': 'A new receipt was issued',
+    'compliance.reissue_done_body':
+      'The new receipt is {uuid}, and it names the one the authority rejected ({refused}). The old receipt is unchanged.',
+    'compliance.done_close': 'Done',
+    'compliance.reissue_needs_permission':
+      'Re-issuing needs the compliance permission (compliance.ereceipt). Ask a manager.',
+    'compliance.repair_needs_permission':
+      'Resending needs the compliance permission (compliance.ereceipt). Ask a manager.',
     'pos.invoices': 'Past invoices',
     'pos.invoices_short': 'Invoices',
     'pos.invoices_title': 'Reprint an invoice',
@@ -8368,6 +8405,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'This receipt cannot be re-issued. A rejected receipt is repaired by correcting its data; only a receipt the authority marked Invalid is re-issued.',
     'errors.E-ETA-004': 'The password is not correct, and no new receipt was created.',
     'errors.E-ETA-005': 'Too many failed password attempts. Wait a few minutes, then try again.',
+    'errors.E-ETA-006':
+      'Issuing a replacement for an e-receipt needs the compliance permission (compliance.ereceipt). Ask a manager or the account owner.',
     'pos.pay_blocked_branch':
       'Choose a branch first - a sale cannot be made before one is selected',
     'pos.pay_blocked_expired':

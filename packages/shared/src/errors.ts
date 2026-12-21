@@ -148,6 +148,7 @@ export const ERROR_CODES = {
   ERECEIPT_NOT_REISSUABLE: 'E-ETA-003', // لا يُعاد إصدار إلا إيصال حكمت السلطة بأنه غير صالح
   ERECEIPT_REAUTH_FAILED: 'E-ETA-004', // كلمة المرور غير صحيحة
   ERECEIPT_REAUTH_THROTTLED: 'E-ETA-005', // محاولات كلمة مرور فاشلة كثيرة
+  ERECEIPT_PERMISSION_DENIED: 'E-ETA-006', // إصدار بديل يحتاج صلاحية الامتثال
   // The three the roles screen and the stock ceilings raise. They existed in errors.py and not here, so the
   // desktop shell and the web client could not name them: the screen fell back to the general sentence while
   // the API knew exactly what had happened. Found by test_error_code_registry_parity, which is the only check

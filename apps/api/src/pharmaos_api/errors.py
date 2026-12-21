@@ -85,6 +85,7 @@ class ErrorCode:
     ERECEIPT_NOT_REISSUABLE = "E-ETA-003"
     ERECEIPT_REAUTH_FAILED = "E-ETA-004"
     ERECEIPT_REAUTH_THROTTLED = "E-ETA-005"
+    ERECEIPT_PERMISSION_DENIED = "E-ETA-006"
     TT_REPORT_FAILED = "E-TT-001"
     PACK_SERIAL_DUPLICATE = "E-TT-002"
     PACK_SERIAL_MISMATCH = "E-TT-003"
@@ -354,6 +355,11 @@ _FALLBACK_MESSAGES: dict[str, str] = {
     ErrorCode.ERECEIPT_NOT_REISSUABLE: (
         "This e-receipt cannot be re-issued. Only a receipt the authority marked Invalid is "
         "re-issued, because that is the repair the authority documents for it."
+    ),
+    ErrorCode.ERECEIPT_PERMISSION_DENIED: (
+        "Issuing a replacement for an e-receipt needs the compliance permission "
+        "(compliance.ereceipt). Ask a manager or the account owner to do it, or to give your "
+        "role that permission."
     ),
     ErrorCode.TT_REPORT_FAILED: "Track & trace report failed.",
     ErrorCode.PACK_SERIAL_DUPLICATE: "Duplicate pack serial (GTIN + serial).",

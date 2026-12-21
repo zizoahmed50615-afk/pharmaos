@@ -64,6 +64,39 @@ describe('compliance: the e-receipt column and filter', () => {
     expect(modal).toContain('reason.trim().length < 3');
   });
 
+  it('repair.a-refused-receipt-can-be-corrected-and-sent-again-from-here', () => {
+    // The other repair, and the one that had no route at all: a refusal at submission used to be
+    // a sentence with nothing beside it, because "correct the payload" is not a button.
+    const modal = read('../components/ereceipt-reissue-modal.tsx');
+    expect(api).toContain('export function repairEreceipt');
+    expect(api).toContain('/repair');
+    expect(compliance).toContain("r.status === 'rejected'");
+    expect(compliance).toContain("t('compliance.repair')");
+    expect(modal).toContain("t('compliance.repair_explainer')");
+    expect(modal).toContain("t('compliance.repair_confirm')");
+    // It says what the authority will hold afterwards: the same chain position, no earlier uuid.
+    expect(modal).toContain("t('compliance.repair_done_body'");
+  });
+
+  it('permission.both-actions-are-hidden-from-someone-who-cannot-use-them', () => {
+    // A button that ends in "permission denied" costs the pharmacist the password they typed to
+    // reach it, and tells them nothing. The screen asks the same permission the route demands.
+    expect(compliance).toContain('hasPermission(');
+    expect(compliance).toContain('canEreceipt ?');
+    expect(compliance).toContain("t('compliance.reissue_needs_permission')");
+    expect(compliance).toContain("t('compliance.repair_needs_permission')");
+  });
+
+  it('result.the-outcome-of-an-attempt-is-on-the-screen-not-inferred', () => {
+    // The uuid is the only handle anyone has on a document at the authority, so it is shown.
+    const modal = read('../components/ereceipt-reissue-modal.tsx');
+    expect(modal).toContain('data-ereceipt-result=""');
+    expect(modal).toContain("t('compliance.reissue_done')");
+    expect(modal).toContain("t('compliance.repair_done')");
+    expect(modal).toContain('repaired.eta_uuid');
+    expect(modal).toContain('reissued.eta_uuid');
+  });
+
   it('cannot-issue.an-empty-table-cannot-read-as-a-clean-one', () => {
     // The table is queue rows, so a branch that cannot issue at all shows nothing. The
     // line states which of the two facts stops it, from the same branch configuration the
@@ -180,6 +213,19 @@ describe('dictionary text', () => {
       'compliance.reissue_cancel',
       'compliance.reissuing',
       'compliance.reissue_only_invalid',
+      'compliance.repair',
+      'compliance.repair_title',
+      'compliance.repair_explainer',
+      'compliance.repair_confirm',
+      'compliance.resending',
+      'compliance.repair_done',
+      'compliance.repair_done_body',
+      'compliance.reissue_done',
+      'compliance.reissue_done_body',
+      'compliance.done_close',
+      'compliance.reissue_needs_permission',
+      'compliance.repair_needs_permission',
+      'errors.E-ETA-006',
       'receipt.ereceipt_not_sent',
       'receipt.ereceipt_qr_missing',
     ]) {

@@ -247,9 +247,11 @@ async def test_log_rotation_and_latest_job_and_receipt_limits(
             """
             WITH invoices_in AS (
                 INSERT INTO public.invoices (branch_id, invoice_number, currency_code, subtotal,
-                                             total, created_at)
+                                             total, created_at, business_day)
                 SELECT $1, $2 || n, 'EGP', 0, 0,
-                    '2026-12-16T00:00:00Z'::timestamptz + n * interval '1 minute'
+                    '2026-12-16T00:00:00Z'::timestamptz + n * interval '1 minute',
+                    -- a document records the day it belongs to; a hand-built row sets it too
+                    ('2026-12-16T00:00:00Z'::timestamptz + n * interval '1 minute')::date
                 FROM generate_series(1, 60) n RETURNING id, created_at
             )
             INSERT INTO public.ereceipt_queue

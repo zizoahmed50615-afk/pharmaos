@@ -26,6 +26,35 @@ from pharmaos_api.services import backup_service, upgrade_gate
 from tests.drill_db_support import drill_database
 
 
+def _clear_leftover_probe() -> None:
+    """Delete a probe row a KILLED run left in the shared database.
+
+    These tests plant a fake migration version in _pharmaos_migrations and drop it again
+    at the end. A run killed at the shell ceiling never reaches that cleanup, and the
+    leftover then fails a completely different file: test_wave1_part_b_ops saw
+    "schema_version 20991231000000_wave1_probe does not start with 20261221000800".
+    A test that writes to shared state must clean up, and it must also survive not being
+    able to - so the next run clears what the last one could not.
+    """
+    import asyncio as _asyncio
+
+    async def _clear() -> None:
+        conn = await asyncpg.connect(_owner_url())
+        try:
+            await conn.execute("DROP TABLE IF EXISTS wave1_upgrade_probe")
+            await conn.execute("DROP TABLE IF EXISTS wave1_dirty_probe")
+            await conn.execute("DELETE FROM _pharmaos_migrations WHERE version LIKE '2099%'")
+        finally:
+            await conn.close()
+
+    _asyncio.run(_clear())
+
+
+@pytest.fixture(autouse=True)
+def _no_leftover_probe() -> None:
+    _clear_leftover_probe()
+
+
 def _owner_url() -> str:
     """The OWNER connection (2026-12-21): this file disables triggers on invoices
     and runs a migration over a deliberately dirty database - trigger disable is

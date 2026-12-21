@@ -33,6 +33,35 @@ def _lock_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 _PROBE_VERSION = "20991231000000_wave1_probe"
 
 
+def _clear_leftover_probe() -> None:
+    """Delete a probe row a KILLED run left in the shared database.
+
+    These tests plant a fake migration version in _pharmaos_migrations and drop it again
+    at the end. A run killed at the shell ceiling never reaches that cleanup, and the
+    leftover then fails a completely different file: test_wave1_part_b_ops saw
+    "schema_version 20991231000000_wave1_probe does not start with 20261221000800".
+    A test that writes to shared state must clean up, and it must also survive not being
+    able to - so the next run clears what the last one could not.
+    """
+    import asyncio as _asyncio
+
+    async def _clear() -> None:
+        conn = await asyncpg.connect(_owner_url())
+        try:
+            await conn.execute("DROP TABLE IF EXISTS wave1_upgrade_probe")
+            await conn.execute("DROP TABLE IF EXISTS wave1_dirty_probe")
+            await conn.execute("DELETE FROM _pharmaos_migrations WHERE version LIKE '2099%'")
+        finally:
+            await conn.close()
+
+    _asyncio.run(_clear())
+
+
+@pytest.fixture(autouse=True)
+def _no_leftover_probe() -> None:
+    _clear_leftover_probe()
+
+
 def _owner_url() -> str:
     """The OWNER connection for the migration calls in this file (2026-12-21).
 

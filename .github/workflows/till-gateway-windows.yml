@@ -106,8 +106,14 @@ jobs:
           $logs = Join-Path $env:ProgramData 'PharmaOS\logs'
           if (-not (Test-Path $logs)) { Write-Host '::error title=Install::no installer log directory on this runner'; exit 0 }
           $lines = @()
+          # The direct record first: install-steps writes install-failure.txt outside its
+          # best-effort status append, so it survives a locked status file or a transcript
+          # that never started (both happened on 21 Dec, run 50763952067).
+          $failure = Join-Path $logs 'install-failure.txt'
+          if (Test-Path $failure) { $lines += Get-Content $failure }
           $status = Join-Path $logs 'install-status.txt'
           if (Test-Path $status) { $lines += Get-Content $status -Tail 25 }
+          $lines += (Get-ChildItem $logs -ErrorAction SilentlyContinue | ForEach-Object { 'log file: ' + $_.Name + ' (' + $_.Length + ' bytes)' })
           $newest = Get-ChildItem $logs -Filter 'install-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
           if ($newest) { $lines += Get-Content $newest.FullName -Tail 40 }
           if ($lines.Count -eq 0) { Write-Host '::error title=Install::the installer left no log behind'; exit 0 }

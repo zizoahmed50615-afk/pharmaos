@@ -323,8 +323,24 @@ try {
     $step = 'done'
     Write-Status "step=$step"
 } catch {
-    Write-Status ("step={0} FAILED: {1}" -f $step, $_.Exception.Message)
-    Write-Host "install-steps failed at ${step}: $($_.Exception.Message)"
+    $failure = $_.Exception.Message
+    Write-Status ("step={0} FAILED: {1}" -f $step, $failure)
+    # A SECOND COPY, BECAUSE THE FIRST ONE IS BEST-EFFORT. Write-Status swallows its own
+    # failure so that a locked status file cannot mask the original error - which also
+    # means a failed append leaves the reason nowhere at all. Measured 21 Dec, run
+    # 50763952067: step 10 went red, the status file ended at "step=install-till-gateway"
+    # with no FAILED line, Start-Transcript had never started, and the only thing anyone
+    # could see was the step's name. This file is written directly, and the workflow step
+    # that reports an install failure reads it.
+    try {
+        Set-Content -Path (Join-Path $logDir 'install-failure.txt') -Encoding UTF8 -Value @(
+            "step=$step",
+            "message=$failure",
+            "stack=$($_.ScriptStackTrace)",
+            "at=$((Get-Date).ToUniversalTime().ToString('o'))"
+        )
+    } catch { }
+    Write-Host "install-steps failed at ${step}: $failure"
     $code = 1
 }
 

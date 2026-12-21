@@ -13,7 +13,7 @@ and the restore drill already existed; these tests pin the Wave 1 additions:
 
 import asyncio
 import os
-import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
 import asyncpg
@@ -21,6 +21,7 @@ import pytest
 
 from pharmaos_api.config import get_settings
 from pharmaos_api.services import backup_service
+from tests.drill_db_support import drill_database
 from tests.rbac_seed_support import (
     fetch_permission_codes,
 )
@@ -51,21 +52,19 @@ def settings_env(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture
-def drill_db_url() -> str:
-    """A disposable database for the restore drill."""
-    base = os.environ["DATABASE_URL"]
-    admin_url = base.rsplit("/", 1)[0] + "/postgres"
-    drill_url = base.rsplit("/", 1)[0] + "/pharmaos_drill_wave1"
-    subprocess.run(
-        ["psql", admin_url, "-qc", "DROP DATABASE IF EXISTS pharmaos_drill_wave1;"], check=True
-    )
-    subprocess.run(["psql", admin_url, "-qc", "CREATE DATABASE pharmaos_drill_wave1;"], check=True)
-    return drill_url
+def drill_db_url() -> Iterator[str]:
+    """A disposable database for the restore drill, named for this run.
+
+    A fixed name plus a DROP made it a shared resource: a killed run leaves a
+    backend connected, the next DROP waits on it, and the suite wedges before a
+    test line prints. The name is this run's, the teardown drops it, and a blocked
+    statement fails in two seconds instead of hanging (tests/drill_db_support.py).
+    """
+    with drill_database("pharmaos_drill_wave1") as url:
+        yield url
 
 
-def test_second_destination_is_written_verified_and_pruned(
-    tmp_path: Path, settings_env
-) -> None:  # type: ignore[no-untyped-def]
+def test_second_destination_is_written_verified_and_pruned(tmp_path: Path, settings_env) -> None:  # type: ignore[no-untyped-def]
     primary = tmp_path / "primary"
     secondary = tmp_path / "usb"
     settings_env(BACKUP_PATH=primary, BACKUP_SECONDARY_PATH=secondary, BACKUP_KEEP_COUNT=2)

@@ -3,27 +3,28 @@ into a scratch DB succeeds, unconfigured cloud is a clean no-op."""
 
 import json
 import os
-import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
 import asyncpg
 import pytest
 
 from pharmaos_api.services import backup_service
+from tests.drill_db_support import drill_database
 from tests.rbac_seed_support import seeded_permission_codes
 
 
 @pytest.fixture
-def drill_db_url() -> str:
-    """A disposable database for the restore drill."""
-    base = os.environ["DATABASE_URL"]  # ...:5433/pharmaos_test
-    admin_url = base.rsplit("/", 1)[0] + "/postgres"
-    drill_url = base.rsplit("/", 1)[0] + "/pharmaos_drill"
-    subprocess.run(
-        ["psql", admin_url, "-qc", "DROP DATABASE IF EXISTS pharmaos_drill;"], check=True
-    )
-    subprocess.run(["psql", admin_url, "-qc", "CREATE DATABASE pharmaos_drill;"], check=True)
-    return drill_url
+def drill_db_url() -> Iterator[str]:
+    """A disposable database for the restore drill, named for this run.
+
+    A fixed name plus a DROP made it a shared resource: a killed run leaves a
+    backend connected, the next DROP waits on it, and the suite wedges before a
+    test line prints. The name is this run's, the teardown drops it, and a blocked
+    statement fails in two seconds instead of hanging (tests/drill_db_support.py).
+    """
+    with drill_database("pharmaos_drill") as url:
+        yield url
 
 
 async def test_backup_roundtrip_and_restore_drill(

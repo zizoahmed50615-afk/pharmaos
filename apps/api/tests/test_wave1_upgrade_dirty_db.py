@@ -12,8 +12,9 @@ Two things must both be true here:
 """
 
 import asyncio
+import contextlib
 import os
-import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
 import asyncpg
@@ -21,6 +22,7 @@ import pytest
 
 from pharmaos_api.migrations_runner import _load_migrations, default_migrations_dir, run_migrations
 from pharmaos_api.services import backup_service, upgrade_gate
+from tests.drill_db_support import drill_database
 
 
 @pytest.fixture(autouse=True)
@@ -63,15 +65,11 @@ def _fetchval(sql: str, *args: object, dsn: str | None = None) -> object:
     return asyncio.run(_go())
 
 
-def _drill_url() -> str:
-    base = os.environ["DATABASE_URL"]
-    admin_url = base.rsplit("/", 1)[0] + "/postgres"
-    drill_url = base.rsplit("/", 1)[0] + "/pharmaos_drill_dirty"
-    subprocess.run(
-        ["psql", admin_url, "-qc", "DROP DATABASE IF EXISTS pharmaos_drill_dirty;"], check=True
-    )
-    subprocess.run(["psql", admin_url, "-qc", "CREATE DATABASE pharmaos_drill_dirty;"], check=True)
-    return drill_url
+@contextlib.contextmanager
+def _drill_url() -> Iterator[str]:
+    """A drill database named for this run, dropped after (tests/drill_db_support.py)."""
+    with drill_database("pharmaos_drill_dirty") as url:
+        yield url
 
 
 def _make_a_real_mismatch() -> tuple[str, str]:
@@ -151,9 +149,9 @@ def test_dirty_ledger_warns_on_migrate_and_still_gets_its_backup(backup_dir: Pat
 
         # 4. The backup captured the dirty state, not a cleaned-up one: the
         #    rollback point still shows the mismatch, so a restore is honest.
-        drill_url = _drill_url()
-        backup_service.restore_drill(backup_file, drill_database_url=drill_url)
-        assert _mismatch_count(dsn=drill_url) >= baseline + 1
+        with _drill_url() as drill_url:
+            backup_service.restore_drill(backup_file, drill_database_url=drill_url)
+            assert _mismatch_count(dsn=drill_url) >= baseline + 1
     finally:
         _heal(invoice_id, original)
 

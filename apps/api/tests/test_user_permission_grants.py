@@ -273,24 +273,37 @@ async def test_the_users_list_carries_the_effective_set(
         headers={"X-CSRF-Token": admin_csrf},
         json={"code": "settings.roles", "reason": "تغطية مؤقتة"},
     )
-    listed = await client.get("/api/v1/users", headers={"X-CSRF-Token": admin_csrf})
-    assert listed.status_code == 200, listed.text
-    body = listed.json()
-    rows = body["data"]
-    # THE LIST IS PAGINATED (limit 50, skip 0) AND THIS TEST PICKED ITSELF OUT OF PAGE ONE.
-    # On a database earlier runs have written to, the viewer is past page one: `next(...)`
-    # found nothing, StopIteration inside a coroutine became RuntimeError, and the failure
-    # looked nothing like its cause - a test that passes until the data grows. The numbers
-    # are in the message now, so the next reader sees the population rather than a
-    # traceback. (The gate builds a fresh database, so this is a lane-database symptom; the
-    # message is what makes it legible when it happens.)
-    matches = [u for u in rows if u["id"] == str(viewer.id)]
-    assert matches, (
-        f"the users list returned {len(rows)} row(s) of {body.get('meta', {}).get('total', '?')} "
-        f"and this test's user is not among them: the list is paginated (limit 50, skip 0) and "
-        "the viewer is past the first page on a database other tests have written to."
+    # THE LIST IS PAGINATED (limit 50, skip 0) AND THE GATE RUNS EVERY CHUNK AGAINST ONE
+    # DATABASE, so users accumulate and page one stops containing this test's own user. Paging
+    # here is the test asking the API for its own row - not a workaround - and the assertion
+    # stays for the case where every page has been read and the row genuinely is not there,
+    # because then something else is wrong and the numbers are the only thing that says what.
+    row = None
+    seen = 0
+    skip = 0
+    total: object = "?"
+    while True:
+        page = await client.get(
+            "/api/v1/users",
+            params={"skip": skip, "limit": 50},
+            headers={"X-CSRF-Token": admin_csrf},
+        )
+        assert page.status_code == 200, page.text
+        body = page.json()
+        rows = body["data"]
+        total = body.get("meta", {}).get("total", total)
+        seen += len(rows)
+        row = next((u for u in rows if u["id"] == str(viewer.id)), None)
+        if row is not None:
+            break
+        if not rows or (isinstance(total, int) and seen >= total):
+            break
+        skip += len(rows)
+    assert row is not None, (
+        f"the users list returned {seen} row(s) of {total} across every page and this test's "
+        "user is not among them: the viewer should be on one of the pages, so either the page "
+        "walk is wrong or this caller cannot see the user it just created."
     )
-    row = matches[0]
     assert _codes(row).get("settings.roles") == "grant"
     # An account with no role is a real answer, not a missing field.
     assert isinstance(row["permissions"], list)

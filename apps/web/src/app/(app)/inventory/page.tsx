@@ -439,7 +439,7 @@ function StockTab({
                 aria-hidden
                 className="pointer-events-none absolute inset-y-0 start-2 flex items-center text-xs font-medium text-ink-muted"
               >
-                {t('inventory.shelf')} ·
+                {t('inventory.shelf')}
               </span>
               <Input
                 className="w-32 tabular-nums ps-14"
@@ -464,7 +464,7 @@ function StockTab({
                 aria-hidden
                 className="pointer-events-none absolute inset-y-0 start-2 flex items-center text-xs font-medium text-ink-muted"
               >
-                {t('inventory.zone')} ·
+                {t('inventory.zone')}
               </span>
               <Input
                 className="w-28 tabular-nums ps-16"

@@ -482,6 +482,10 @@ def pytest_report_header(config: pytest.Config) -> str:
 # turn into a guard assertion about a connection nobody leaked.
 
 _SYNC_CONN: list = []
+# When this session started, in epoch seconds. A backend that predates it cannot be a
+# leak this run caused - it is a leftover from a run that was killed - so the guard
+# ignores it rather than blaming the first test of the next run for it.
+_SESSION_STARTED_AT: list = []
 
 
 def _sync_conn():  # noqa: ANN202
@@ -510,6 +514,31 @@ def _sync_conn():  # noqa: ANN202
     return conn
 
 
+def pytest_sessionstart(session):  # noqa: ANN001, ARG001
+    """Record the session's start and sweep the previous run's leftovers.
+
+    A killed run leaves two things behind: backends still idle in transaction, which the
+    guard would otherwise blame on this run's first test, and the row locks those
+    transactions hold, which is the "hang" we spent the night chasing. The floor in
+    _leaked_connections stops them being blamed; this sweep stops them holding locks.
+    """
+    import time as _time
+
+    _SESSION_STARTED_AT.append(_time.time())
+    conn = _sync_conn()
+    if conn is None:
+        return
+    with contextlib.suppress(Exception):
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                "WHERE datname = current_database() AND pid <> pg_backend_pid() "
+                "AND state LIKE 'idle in transaction%' "
+                "AND extract(epoch FROM backend_start) < %s",
+                (_SESSION_STARTED_AT[0],),
+            )
+
+
 def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001, ARG001
     while _SYNC_CONN:
         with contextlib.suppress(Exception):
@@ -521,11 +550,13 @@ def _leaked_connections() -> list[tuple]:
     conn = _sync_conn()
     if conn is None:
         return []
+    started = _SESSION_STARTED_AT[0] if _SESSION_STARTED_AT else 0.0
     sql = (
         "SELECT pid, coalesce(application_name, ''), state, backend_start::text, "
         "left(regexp_replace(coalesce(query, ''), '\\s+', ' ', 'g'), 120) "
         "FROM pg_stat_activity WHERE datname = current_database() "
-        "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%'"
+        "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%' "
+        f"AND extract(epoch FROM backend_start) >= {float(started)}"
     )
     try:
         with conn.cursor() as cur:

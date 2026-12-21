@@ -42,3 +42,35 @@ async def test_a_leaked_connection_is_reported() -> None:
 async def test_an_ordinary_session_is_not_blamed(db_session) -> None:  # type: ignore[no-untyped-def]
     """The other direction: a test using the pool normally must not trip the guard."""
     await db_session.execute(text("SELECT 1"))
+
+
+async def test_a_connection_older_than_this_session_is_not_blamed() -> None:
+    """The floor: a backend that predates this run is a dead run's leftover.
+
+    A run killed at the shell ceiling leaves backends behind, and the next run's first
+    test used to inherit the blame for them. The floor ignores anything older than the
+    session, and this test moves the session's start into the future to prove the floor
+    is doing the ignoring - the leak below is real, and it is still not reported.
+    """
+    import os
+    import time
+
+    import tests.conftest as conftest_module
+    from tests.conftest import _leaked_connections
+
+    url = os.environ["TEST_DATABASE_URL"].replace("postgresql://", "postgresql+asyncpg://", 1)
+    engine = create_async_engine(url)
+    conn = await engine.connect()
+    await conn.execute(text("SELECT 1"))
+    saved = list(conftest_module._SESSION_STARTED_AT)
+    try:
+        # A session that started an hour in the future: every live backend is older.
+        conftest_module._SESSION_STARTED_AT[:] = [time.time() + 3600]
+        assert _leaked_connections() == [], (
+            "the floor did not ignore a backend that predates the session, so a killed "
+            "run would still blame the next one"
+        )
+    finally:
+        conftest_module._SESSION_STARTED_AT[:] = saved
+        await conn.close()
+        await engine.dispose()

@@ -157,6 +157,8 @@ export const ERROR_CODES = {
   STOCK_REORDER_BELOW_SAFETY: 'E-STK-007',
   // الشاشة والرف مختلفان على نفس الرصيد: الشاشة تقول موجود والكاشير لا يستطيع البيع
   STOCK_RECORDS_DISAGREE: 'E-STK-008',
+  // المنتج لم يُستلم في هذا الفرع بعد: لا مخزون لبيعه حتى تُسجَّل التوريدة
+  STOCK_NOT_RECEIVED: 'E-STK-009',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

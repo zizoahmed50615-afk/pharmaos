@@ -36,7 +36,16 @@ if (!targets.length && !PLANT_ONLY) {
   console.error('usage: node check-overflow.mjs <cookieHeader> <url> <width> [...] | --plant');
   process.exit(2);
 }
-const commit = execSync('git rev-parse --short HEAD', { cwd: REPO }).toString().trim();
+let commit;
+try {
+  commit = execSync('git rev-parse --short HEAD', { cwd: REPO }).toString().trim();
+} catch (error) {
+  // NOT RUN: without a commit there is no provenance for a row, and a row nobody can
+  // attribute is a number without a tree. The check abstains rather than reporting a
+  // measurement it cannot name.
+  console.error(`NOT RUN: git rev-parse failed in ${REPO}: ${error.message}`);
+  process.exit(2);
+}
 // THE PLANT: A GATE THAT HAS ONLY EVER SAID PASS CANNOT BE TOLD FROM A BROKEN ONE.
 // Two rows, one the scroller can reach and one it cannot. The reachable one must NOT be charged -
 // a gate that calls a row it can scroll to a fault gets routed around by the next person, and then

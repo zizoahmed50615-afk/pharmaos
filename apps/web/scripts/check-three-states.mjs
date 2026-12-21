@@ -116,6 +116,12 @@ if (has('--self-test')) {
         ],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
       );
+      if (out.trim() === '') {
+        // NOT RUN: the child exited 0 and printed nothing. A self-test that treats an
+        // empty report as a clean one is the defect this file exists to catch, applied
+        // to itself - so it abstains instead of passing.
+        return { code: 2, out: 'NOT RUN: the child produced no output, so no case was measured' };
+      }
       return { code: 0, out };
     } catch (error) {
       return { code: error.status ?? 1, out: `${error.stdout ?? ''}${error.stderr ?? ''}` };

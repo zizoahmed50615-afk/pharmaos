@@ -98,16 +98,33 @@ export function UnreadBadge({
           : { 'data-unread-badge': '', 'data-phone-unread': '' }
         : { 'data-mobile-unread-unknown': '' };
 
+  // THE MARK SITS WHERE THE COUNT SITS, AND THAT IS THE POINT. Both states use this one
+  // component, so a badge at the icon's end corner means "state of this icon" whether it
+  // carries a number or the unknown mark - the position itself is the thing that teaches
+  // the reader what the mark is about. It is pulled in towards the glyph rather than the
+  // control's corner, so it overlaps the icon instead of floating in the button's padding.
   const placement =
     surface === 'rail'
-      ? 'absolute end-0.5 top-0.5 h-4 min-w-4 px-1'
+      ? 'absolute end-1 top-1 h-4 min-w-4 px-1'
       : surface === 'phone'
         ? 'absolute end-1 bottom-1 px-1 leading-tight'
-        : 'ms-auto px-1';
+        : 'ms-2 px-1';
 
+  // AMBER, NOT GREY AND NOT RED. Grey on the panel is a speck a pharmacist walks past; red is
+  // the colour of "there are twelve waiting", and a failed read is not that claim. The amber
+  // ring survives peripheral vision, and the two states stay distinguishable without reading.
   const tone = unknown
-    ? 'border border-[var(--border)] bg-[var(--panel)] text-[var(--text-muted)]'
+    ? 'border-2 border-[var(--warning)] bg-[var(--panel)] text-[var(--warning-ink)]'
     : 'bg-danger text-on-danger';
+
+  // A QUESTION MARK ASKS A QUESTION; AN EXCLAMATION SAYS SOMETHING IS WRONG, which is what a
+  // failed read is. The drawer row has the width for words, so it says them: a menu row is read
+  // as a list of destinations, and a word beats a symbol when nobody is looking for a symbol.
+  const mark = unknown
+    ? surface === 'drawer'
+      ? t('notifications.unread_unknown_short')
+      : '!'
+    : unreadBadgeText(view.count);
 
   return (
     <span
@@ -116,7 +133,7 @@ export function UnreadBadge({
       title={unknown ? sentence : undefined}
       className={`${placement} ${tone} flex items-center justify-center rounded-full text-2xs font-bold tabular-nums`}
     >
-      {unknown ? '؟' : unreadBadgeText(view.count)}
+      {mark}
     </span>
   );
 }

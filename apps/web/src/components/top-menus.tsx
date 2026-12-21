@@ -845,7 +845,7 @@ export function TopMenus({
                               onClick={() => setMobileOpen(false)}
                               className="flex min-h-11 items-center gap-2 px-3 py-1.5 text-sm text-[var(--text)] hover:bg-surface"
                             >
-                              <span className="min-w-0 flex-1">{t(item.labelKey)}</span>
+                              <span className="min-w-0">{t(item.labelKey)}</span>
                               {/* The drawer repeats the failure, not the number: a menu row is a
                                   destination, and the count is on the phone bell one tap away. The
                                   mark comes from the same component as the other two surfaces. */}

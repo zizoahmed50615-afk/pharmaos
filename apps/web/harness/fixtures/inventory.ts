@@ -51,6 +51,7 @@ export const inventoryFixtures: Record<string, unknown> = {
         },
         batch_code: 'WB-2026-1215-01',
         error_code: null,
+        error_detail: null,
         started_at: '2026-12-15T09:18:00Z',
         finished_at: '2026-12-15T09:20:00Z',
         created_at: '2026-12-15T09:18:00Z',

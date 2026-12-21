@@ -45,6 +45,8 @@ export const posFixtures: Record<string, unknown> = {
     data: [
       {
         id: 'm1',
+        selling_packaging_id: null,
+        shelf_location: null,
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
         requires_serial: false,
@@ -70,6 +72,8 @@ export const posFixtures: Record<string, unknown> = {
       },
       {
         id: 'm2',
+        selling_packaging_id: null,
+        shelf_location: null,
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
         requires_serial: false,
@@ -98,6 +102,8 @@ export const posFixtures: Record<string, unknown> = {
         // 168px tall at 390 before the clipping policy changed. A state matrix that
         // has no long name cannot test the cut.
         id: 'm4',
+        selling_packaging_id: null,
+        shelf_location: null,
         requires_serial: false,
         on_hand: '9',
         selling_price: '184.00',
@@ -122,6 +128,8 @@ export const posFixtures: Record<string, unknown> = {
       },
       {
         id: 'm3',
+        selling_packaging_id: null,
+        shelf_location: null,
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
         requires_serial: false,
@@ -147,6 +155,8 @@ export const posFixtures: Record<string, unknown> = {
       },
       {
         id: 'm4',
+        selling_packaging_id: null,
+        shelf_location: null,
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
         requires_serial: false,
@@ -172,6 +182,8 @@ export const posFixtures: Record<string, unknown> = {
       },
       {
         id: 'm5',
+        selling_packaging_id: null,
+        shelf_location: null,
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
         requires_serial: false,
@@ -197,6 +209,8 @@ export const posFixtures: Record<string, unknown> = {
       },
       {
         id: 'm6',
+        selling_packaging_id: null,
+        shelf_location: null,
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
         requires_serial: false,
@@ -222,6 +236,8 @@ export const posFixtures: Record<string, unknown> = {
       },
       {
         id: 'm7',
+        selling_packaging_id: null,
+        shelf_location: null,
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
         requires_serial: false,
@@ -247,6 +263,8 @@ export const posFixtures: Record<string, unknown> = {
       },
       {
         id: 'm8',
+        selling_packaging_id: null,
+        shelf_location: null,
         // on_hand, price and barcode are what GET /medications now returns
         // for a branch (verified in tests/test_catalog_list_overlay.py).
         requires_serial: false,
@@ -706,6 +724,8 @@ export const posFixtures: Record<string, unknown> = {
         is_active: true,
         has_national_id: true,
         has_insurance_number: false,
+        is_anonymised: false,
+        subject_id: null,
       },
     ],
   },

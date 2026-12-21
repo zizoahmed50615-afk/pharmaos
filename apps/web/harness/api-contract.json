@@ -4,7 +4,7 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 222,
+      "object": 224,
       "list": 38,
       "map-of-records": 1
     }
@@ -973,9 +973,11 @@
         "is_active",
         "is_medicine",
         "manufacturer",
+        "never_received",
         "on_hand",
         "primary_barcode",
         "provenance",
+        "received",
         "requires_prescription",
         "requires_serial",
         "route",
@@ -1266,8 +1268,21 @@
         "doctor_name",
         "id",
         "prescription_date",
+        "reference",
         "remaining_lines",
-        "status"
+        "status",
+        "valid_until"
+      ]
+    },
+    "/api/v1/prescriptions/lookup": {
+      "kind": "object",
+      "properties": [
+        "customer_name",
+        "item_id",
+        "prescription_id",
+        "reference",
+        "remaining_lines",
+        "remaining_qty_smallest"
       ]
     },
     "/api/v1/prescriptions/{prescription_id}": {
@@ -1282,7 +1297,9 @@
         "items",
         "notes",
         "prescription_date",
-        "status"
+        "reference",
+        "status",
+        "valid_until"
       ]
     },
     "/api/v1/printer": {
@@ -2341,6 +2358,30 @@
         "status",
         "submission_attempts",
         "submitted_at",
+        "validated_at"
+      ]
+    },
+    "/api/v1/compliance/ereceipts/{row_id}/repair": {
+      "kind": "object",
+      "properties": [
+        "created_at",
+        "document_type",
+        "eta_uuid",
+        "id",
+        "invalid_reasons",
+        "invoice_id",
+        "invoice_number",
+        "last_error",
+        "next_attempt_at",
+        "original_eta_uuid",
+        "payload_version",
+        "qr_data",
+        "requeued_in_place",
+        "return_id",
+        "status",
+        "submission_attempts",
+        "submitted_at",
+        "supersedes_uuid",
         "validated_at"
       ]
     },

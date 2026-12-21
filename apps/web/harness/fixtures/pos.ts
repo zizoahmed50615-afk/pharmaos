@@ -69,6 +69,8 @@ export const posFixtures: Record<string, unknown> = {
         is_active: true,
         requires_prescription: true,
         controlled_substance: false,
+        received: true,
+        never_received: false,
       },
       {
         id: 'm2',
@@ -96,6 +98,8 @@ export const posFixtures: Record<string, unknown> = {
         is_active: true,
         requires_prescription: true,
         controlled_substance: false,
+        received: true,
+        never_received: false,
       },
       {
         // S4 heavy: a real pack name of 79 characters, the length that made a row
@@ -125,6 +129,8 @@ export const posFixtures: Record<string, unknown> = {
         is_active: true,
         requires_prescription: true,
         controlled_substance: false,
+        received: true,
+        never_received: false,
       },
       {
         id: 'm3',
@@ -152,6 +158,8 @@ export const posFixtures: Record<string, unknown> = {
         is_active: true,
         requires_prescription: false,
         controlled_substance: false,
+        received: true,
+        never_received: false,
       },
       {
         id: 'm4',
@@ -179,6 +187,8 @@ export const posFixtures: Record<string, unknown> = {
         is_active: true,
         requires_prescription: false,
         controlled_substance: false,
+        received: true,
+        never_received: false,
       },
       {
         id: 'm5',
@@ -206,6 +216,8 @@ export const posFixtures: Record<string, unknown> = {
         is_active: true,
         requires_prescription: true,
         controlled_substance: true,
+        received: true,
+        never_received: false,
       },
       {
         id: 'm6',
@@ -233,6 +245,8 @@ export const posFixtures: Record<string, unknown> = {
         is_active: true,
         requires_prescription: false,
         controlled_substance: false,
+        received: true,
+        never_received: false,
       },
       {
         id: 'm7',
@@ -260,6 +274,8 @@ export const posFixtures: Record<string, unknown> = {
         is_active: true,
         requires_prescription: true,
         controlled_substance: false,
+        received: true,
+        never_received: false,
       },
       {
         id: 'm8',
@@ -287,6 +303,8 @@ export const posFixtures: Record<string, unknown> = {
         is_active: true,
         requires_prescription: true,
         controlled_substance: false,
+        received: true,
+        never_received: false,
       },
     ],
   },

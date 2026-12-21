@@ -11,6 +11,15 @@ Run it with the API's own interpreter, from anywhere:
 The file it writes is what the web side's fixture guard reads, so a response model
 that changes without this being re-run fails `tests/test_harness_contract.py` rather
 than quietly disagreeing with the harness.
+
+THE BETTER ARRANGEMENT, NOT YET DONE. The staleness test compares this file BYTE FOR BYTE
+against `render(...)`, which is why the file is in .prettierignore: a formatter and a
+byte-comparison cannot both own it, and today the generator wins. The arrangement that
+removes the exception is this script emitting prettier-canonical JSON and the staleness
+test comparing parsed structures instead of text - and that change is only worth making
+with a red test that proves the parse comparison still catches a stale field (drop a
+property from a response model, re-run nothing, watch it fail). Until then the exclusion
+in .prettierignore is the honest record of the conflict rather than a hole in the gate.
 """
 
 from __future__ import annotations

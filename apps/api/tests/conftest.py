@@ -102,6 +102,7 @@ from collections.abc import AsyncIterator, Iterator  # noqa: E402
 from urllib.parse import urlsplit  # noqa: E402
 
 import pytest  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -299,6 +300,30 @@ async def client() -> AsyncIterator[object]:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as c:
         yield c
+
+
+@pytest.fixture
+async def owner_session() -> AsyncIterator[AsyncSession]:
+    """A session connected as the OWNER, for tests that forge or administer.
+
+    When the suite runs against the serving role, a test that proves the chain notices a
+    forged row has to forge it - UPDATE, DELETE and TRUNCATE on audit_logs are exactly what
+    app_user must not be able to do, so the attack comes from the owner's connection. Named
+    rather than implicit: a test that needs the owner's rights says so in its signature, and
+    a test that does not, does not get them.
+    """
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    url = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or _TEST_DB
+    if url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    engine = create_async_engine(url)
+    try:
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            yield session
+    finally:
+        await engine.dispose()
 
 
 # ---------------------------------------------------------------------------

@@ -82,7 +82,9 @@ async def _delete_last_row(owner_session: AsyncSession) -> int:
     """Delete the newest ledger row the way an owner with the trigger off would."""
     seq, _ = await _head(owner_session)
     await owner_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
-    await owner_session.execute(text("DELETE FROM audit_logs WHERE chain_seq = :s").bindparams(s=seq))
+    await owner_session.execute(
+        text("DELETE FROM audit_logs WHERE chain_seq = :s").bindparams(s=seq)
+    )
     await owner_session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
     return seq
 
@@ -273,7 +275,9 @@ class _RollBackDamageError(Exception):
     """Raised inside the savepoint so the damage never reaches the database."""
 
 
-async def test_deleting_the_sealed_row_is_detected(owner_session: AsyncSession, actor: User) -> None:
+async def test_deleting_the_sealed_row_is_detected(
+    owner_session: AsyncSession, actor: User
+) -> None:
     """The seal is only useful if breaking it shows up in the integrity answer.
 
     The damage is done inside a savepoint and rolled back: the audit tables are

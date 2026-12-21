@@ -41,9 +41,9 @@ async def test_a_counter_in_a_branch_that_does_not_exist_is_refused(
         headers={"X-CSRF-Token": csrf},
         json={"branch_id": str(uuid.uuid4()), "label": "counter"},
     )
-    assert r.status_code == 404, (
-        f"a branch that does not exist answered {r.status_code}: {r.text[:200]}"
-    )
+    assert (
+        r.status_code == 404
+    ), f"a branch that does not exist answered {r.status_code}: {r.text[:200]}"
     body = r.json()
     assert body["success"] is False
     assert body["error"]["code"] == "E-VAL-001", body

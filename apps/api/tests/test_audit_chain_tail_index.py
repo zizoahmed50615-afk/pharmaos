@@ -83,7 +83,9 @@ async def test_the_chain_still_names_a_gap(owner_session: AsyncSession) -> None:
     # exactly the attacker this chain is built to catch.
     await owner_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
     try:
-        await owner_session.execute(text("DELETE FROM audit_logs WHERE id = :i").bindparams(i=middle))
+        await owner_session.execute(
+            text("DELETE FROM audit_logs WHERE id = :i").bindparams(i=middle)
+        )
         await owner_session.commit()
         problems = (
             await owner_session.execute(

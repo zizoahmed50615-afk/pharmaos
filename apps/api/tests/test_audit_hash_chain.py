@@ -141,7 +141,9 @@ async def test_deleting_a_row_breaks_the_chain_at_the_gap(owner_session: AsyncSe
     # Rolled back: a deleted ledger row cannot be restored, and this database is
     # shared with the rest of the suite.
     await owner_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
-    await owner_session.execute(text("DELETE FROM audit_logs WHERE id = :i").bindparams(i=target.id))
+    await owner_session.execute(
+        text("DELETE FROM audit_logs WHERE id = :i").bindparams(i=target.id)
+    )
     await owner_session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
 
     problems = await _problems_for(owner_session, [after])

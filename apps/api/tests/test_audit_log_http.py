@@ -20,9 +20,9 @@ import json
 import uuid
 
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
 import pytest
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.db import get_session_factory
 from pharmaos_api.timeutil import pharmacy_today

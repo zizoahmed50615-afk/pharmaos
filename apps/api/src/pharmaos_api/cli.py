@@ -1990,8 +1990,14 @@ def main(argv: list[str] | None = None) -> int:
         "eta-provision",
         "notifications-drain-email",
     }
+    # `backup restore` takes the lock inside restore_to_cluster, so the CLI must not
+    # take it again: the device lock is not re-entrant, and a second acquisition in
+    # this process would refuse a restore that nothing else is holding.
+    owns_its_own_lock = args.command == "backup" and (
+        getattr(args, "backup_command", "") == "restore"
+    )
     try:
-        if args.command in maintenance_commands:
+        if args.command in maintenance_commands and not owns_its_own_lock:
             with maintenance_lock():
                 return _dispatch(args)
         return _dispatch(args)

@@ -50,6 +50,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from pharmaos_api import __version__, pg_bin
+from pharmaos_api.maintenance import maintenance_lock
 from pharmaos_api.security import keystore
 from pharmaos_api.services import db_roles
 from pharmaos_api.utils_async import run_coro_sync
@@ -1746,6 +1747,35 @@ def _restore_rollback_reason(exc: BaseException) -> str | None:
 
 
 def restore_to_cluster(
+    backup_file: Path,
+    *,
+    pgdata_dir: Path,
+    live_port: int = LIVE_PORT,
+    staging_port: int | None = None,
+    stop_api: Callable[[], None] | None = None,
+    start_api: Callable[[], None] | None = None,
+) -> dict[str, object]:
+    """Restore a backup over this device, holding the device maintenance lock.
+
+    The lock lives here rather than in the CLI that happened to call it: a second
+    process, a scheduled job or a future route that restores must either hold the
+    lock or be refused with a sentence a pharmacist can read. Without it two
+    restores ran at once, raced for the same staging port, and the loser died with
+    ``pg_ctl start failed (rc=1)`` - which reads as a broken installation rather
+    than "another restore is running on this device".
+    """
+    with maintenance_lock():
+        return _restore_to_cluster_locked(
+            backup_file,
+            pgdata_dir=pgdata_dir,
+            live_port=live_port,
+            staging_port=staging_port,
+            stop_api=stop_api,
+            start_api=start_api,
+        )
+
+
+def _restore_to_cluster_locked(
     backup_file: Path,
     *,
     pgdata_dir: Path,

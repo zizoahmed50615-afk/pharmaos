@@ -121,7 +121,7 @@ async def license_status(
 async def license_device() -> dict[str, Any]:
     """The device code alone, so a failed status read cannot take it down (P4 §6).
 
-    Deliberately NOT `license_status`: no `Depends(get_session, scope="function")`, so no database connection is
+    Deliberately NOT `license_status`: no `Depends(get_session)`, so no database connection is
     opened for a fact the process already holds, and `recovery.live_view` is not consulted because
     the correction it applies only ever rewrites the status, never the hwid. A device that cannot
     read its licence can still read its own code, which is what the pharmacy reads out to get

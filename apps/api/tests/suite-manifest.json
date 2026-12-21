@@ -15,6 +15,7 @@
   "licensing/test_hwid_fallback.py",
   "licensing/test_hwid_identity_tiers.py",
   "licensing/test_key_lost_does_not_hide_a_tamper.py",
+  "licensing/test_key_rotation.py",
   "licensing/test_license_activation.py",
   "licensing/test_license_chain.py",
   "licensing/test_license_device_binding_boot.py",
@@ -31,6 +32,7 @@
   "licensing/test_login_confinement_payload.py",
   "licensing/test_tamper_boot_logs_its_reasons.py",
   "licensing/test_tamper_login_confinement.py",
+  "licensing/test_unknown_kid_message.py",
   "test_admin_totp.py",
   "test_adversary_clock.py",
   "test_alerts_dedup_index.py",
@@ -408,6 +410,7 @@
    "licensing/test_hwid_fallback.py",
    "licensing/test_hwid_identity_tiers.py",
    "licensing/test_key_lost_does_not_hide_a_tamper.py",
+   "licensing/test_key_rotation.py",
    "licensing/test_license_activation.py",
    "licensing/test_license_chain.py",
    "licensing/test_license_device_binding_boot.py",
@@ -423,7 +426,8 @@
    "licensing/test_license_status_view.py",
    "licensing/test_login_confinement_payload.py",
    "licensing/test_tamper_boot_logs_its_reasons.py",
-   "licensing/test_tamper_login_confinement.py"
+   "licensing/test_tamper_login_confinement.py",
+   "licensing/test_unknown_kid_message.py"
   ],
   [
    "test_admin_totp.py",

@@ -5329,6 +5329,30 @@ export function readFailure(details: unknown): FailureFacts | null {
   return { failureClass: raw as FailureClass, incidentId: incident };
 }
 
+/**
+ * A LICENCE SIGNED BY A KEY THIS BUILD DOES NOT KNOW, read as facts.
+ *
+ * The activation screen has to say the file is fine and name the release that reads it, in the user's own
+ * language. That sentence cannot be built from the English message the API sends, so the envelope carries
+ * the two values it needs and this reads them. Absent or malformed reads as null: a screen that cannot
+ * name the key still has the generic sentence, which is wrong but not invented.
+ */
+export interface UnknownKidFacts {
+  kid: string;
+  readableFromVersion: string | null;
+}
+
+export function readUnknownKid(details: unknown): UnknownKidFacts | null {
+  const d = (details && typeof details === 'object' ? details : {}) as Record<string, unknown>;
+  if (d.reason !== 'unknown_kid') return null;
+  const kid = typeof d.kid === 'string' ? d.kid.trim() : '';
+  const readable =
+    typeof d.readable_from_version === 'string' && d.readable_from_version.trim() !== ''
+      ? d.readable_from_version.trim()
+      : null;
+  return { kid, readableFromVersion: readable };
+}
+
 export type TamperCause =
   | 'chain_damaged'
   | 'store_ahead'

@@ -25,9 +25,52 @@ LICENSE_HTTP_STATUS: dict[str, int] = {
 class LicensingError(Exception):
     """Raised by the licensing core; converted to the unified envelope by the
     gate/router. `reason` feeds error.details.reason (P4 §7 — e.g.
-    `issued_at_in_future` must not read as a corrupt file to the client)."""
+    `issued_at_in_future` must not read as a corrupt file to the client).
 
-    def __init__(self, code: str, reason: str | None = None, message: str | None = None) -> None:
+    `details` carries the structured facts a screen needs to say something more
+    specific than the code's own sentence (the unknown-kid case: which kid, and
+    which release can read the file). It is merged under `reason`, never over it,
+    so `reason` stays the frozen field clients already branch on.
+    """
+
+    def __init__(
+        self,
+        code: str,
+        reason: str | None = None,
+        message: str | None = None,
+        details: dict[str, str] | None = None,
+    ) -> None:
         self.code = code
         self.reason = reason
+        self.details = details
         super().__init__(message or f"Licensing error: {code}")
+
+
+def licence_error_parts(
+    exc: LicensingError,
+) -> tuple[str, int, str | None, dict[str, str] | None]:
+    (
+        """The unified envelope's four parts, built where they can be tested without FastAPI.
+
+    The router is a one-line caller of this. It used to build the parts itself, which meant the"""
+        """ words a
+    pharmacy reads could only be asserted through a running app - and the words are the whole"""
+        """ point of
+    the unknown-kid case.
+    """
+    )
+    status = LICENSE_HTTP_STATUS.get(exc.code, 400)
+    details: dict[str, str] = {}
+    if exc.reason is not None:
+        details["reason"] = exc.reason
+    for key, value in (exc.details or {}).items():
+        details.setdefault(key, value)
+    message = str(exc)
+    # The default text is a class name, not a sentence; anything the core wrote deliberately is
+    # kept.
+    return (
+        exc.code,
+        status,
+        None if message.startswith("Licensing error:") else message,
+        details or None,
+    )

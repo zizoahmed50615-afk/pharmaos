@@ -2692,6 +2692,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'قاعدة البيانات تحتاج تحديثًا قبل الاستخدام. شغّل التحديث أو تواصل مع الدعم، ثم أعد المحاولة.',
     'settings.software_license.fail_unclassified':
       'تعذر التحقق من ترخيص البرنامج. تواصل مع الدعم الفني',
+    'settings.software_license.fail_unknown_kid_version':
+      'ملف الترخيص سليم: موقّع بمفتاح {kid} لا تعرفه هذه النسخة بعد. النسخة {version} أو أحدث تقرأه. ثبّت التحديث ثم افتح نفس الملف، لا حاجة لملف جديد.',
+    'settings.software_license.fail_unknown_kid_latest':
+      'ملف الترخيص سليم: موقّع بمفتاح {kid} لا تعرفه هذه النسخة بعد. الملف صدر بعد إصدار هذه النسخة، فالمطلوب تحديث البرنامج وليس ملفاً جديداً: ثبّت آخر تحديث ثم افتح نفس الملف. وإن لم يظهر تحديث فاذكر المفتاح {kid} للدعم.',
     'settings.software_license.fail_incident': 'رقم الحادث: {id}',
     'settings.software_license.tamper_cause_chain':
       'سجل الترخيص تالف: فحص السلسلة فشل عند القيد رقم {seq} ({failure}). المسح وحده لا يعالج هذا؛ يلزم قبول السجل التالف صراحةً.',
@@ -6891,6 +6895,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'The database needs updating before it can be used. Run the update or contact support, then try again.',
     'settings.software_license.fail_unclassified':
       'Could not verify the software licence - contact support',
+    'settings.software_license.fail_unknown_kid_version':
+      'The licence file is fine: it was signed with key {kid}, which this version does not know yet. PharmaOS {version} or later reads it. Install that update, then open the same file - it needs no replacement.',
+    'settings.software_license.fail_unknown_kid_latest':
+      'The licence file is fine: it was signed with key {kid}, which this version does not know yet. The file was issued after this build, so what it needs is an update, not a new file: install the latest update and open the same file. If no update is offered, quote key {kid} to support.',
     'settings.software_license.fail_incident': 'Incident: {id}',
     'settings.software_license.tamper_cause_chain':
       'The licence record is damaged: the chain check failed at entry {seq} ({failure}). Clearing alone does not answer this; the damaged record has to be accepted explicitly.',
@@ -8593,6 +8601,24 @@ export function formatApiErrorMessage(e: unknown, fallbackKey = 'errors.E-SYS-00
     if (details.direction === 'short') return t('errors.E-CSH-007-short', { amount });
     if (details.direction === 'over') return t('errors.E-CSH-007-over', { amount });
     return t('errors.E-CSH-007');
+  }
+  if (code === 'E-LIC-003') {
+    // A FILE SIGNED BY A NEWER KEY IS NOT A BROKEN FILE, and every screen that formats this code has to say
+    // so. The API sends the same words in `message`, but a Latin sentence on an Arabic page is its own
+    // defect, so the sentence is composed here from the facts the envelope carries: which key signed it,
+    // and which release reads it.
+    const details =
+      typeof err.details === 'object' && err.details !== null && !Array.isArray(err.details)
+        ? (err.details as Record<string, unknown>)
+        : {};
+    if (details.reason === 'unknown_kid') {
+      const kid = typeof details.kid === 'string' ? details.kid : '';
+      const version =
+        typeof details.readable_from_version === 'string' ? details.readable_from_version : '';
+      return version
+        ? t('settings.software_license.fail_unknown_kid_version', { kid, version })
+        : t('settings.software_license.fail_unknown_kid_latest', { kid });
+    }
   }
   if (code) {
     const localized = errorTextForCode(code);

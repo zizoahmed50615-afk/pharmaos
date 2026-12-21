@@ -19,7 +19,7 @@ from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.licensing import recovery, runtime
 from pharmaos_api.licensing.activation import activate_license
-from pharmaos_api.licensing.errors import LICENSE_HTTP_STATUS, LicensingError
+from pharmaos_api.licensing.errors import LicensingError, licence_error_parts
 from pharmaos_api.licensing.external_stores import default_providers
 from pharmaos_api.licensing.hwid import HwidCollectionError, compute_hwid
 from pharmaos_api.licensing.payload import validate_license_container
@@ -93,11 +93,9 @@ class LicenseDeviceOut(BaseModel):
 
 
 def _lic_error_to_api(exc: LicensingError) -> ApiError:
-    status_code = LICENSE_HTTP_STATUS.get(exc.code, 400)
-    details = {"reason": exc.reason} if exc.reason is not None else None
-    msg = str(exc)
-    message = None if msg.startswith("Licensing error:") else msg
-    return ApiError(exc.code, status_code, message=message, details=details)
+    """The envelope, built by licensing.errors so the words can be tested without a running app."""
+    code, status_code, message, details = licence_error_parts(exc)
+    return ApiError(code, status_code, message=message, details=details)
 
 
 @router.get("/status", response_model=LicenseStatusOut)

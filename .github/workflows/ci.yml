@@ -202,7 +202,14 @@ jobs:
                       check:token-params \
                       check:use-before-define; do
             echo "== $gate"
-            if ! pnpm run "$gate"; then failed+=("$gate"); fi
+            if ! pnpm run "$gate"; then
+              failed+=("$gate")
+              # One annotation per failing gate, because the job log needs a token to
+              # read and a list nobody can read is the same as no list. Measured 21 Dec:
+              # the first run of this step failed and its output was invisible from
+              # outside the runner.
+              echo "::error title=$gate::$gate failed - its own output is in the job log under '$gate'"
+            fi
           done
           if [ ${#failed[@]} -gt 0 ]; then
             echo ""

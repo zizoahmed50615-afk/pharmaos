@@ -22,7 +22,9 @@ const SHAPE: Record<StateMark, string> = {
   // Hollow ring - "look at this". The hole is the difference; it reads at 6px where a second hue does not.
   warning: 'rounded-full border-2 border-[var(--warning)] bg-transparent',
   // Filled square - "stop". A square against a disc is a corner, and a corner survives greyscale.
-  danger: 'rounded-[1px] bg-[var(--danger)]',
+  // rounded-none, not rounded-[1px]: a square is the absence of a radius, and a raw 1px
+  // value is a design value nobody chose (the design gate says so, and it is right).
+  danger: 'rounded-none bg-[var(--danger)]',
 };
 
 const NAME: Record<StateMark, string> = {

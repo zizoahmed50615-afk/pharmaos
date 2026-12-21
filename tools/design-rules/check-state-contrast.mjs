@@ -260,7 +260,6 @@ for (const site of sites) {
   }
 }
 
-const key = (r) => `${r.theme}:${r.a}:${r.b}`;
 const failing = rows.filter((r) => r.ratio < FLOOR && !(r.family === 'mark beside neutral ink' && r.shape));
 
 const show = (list, title) => {

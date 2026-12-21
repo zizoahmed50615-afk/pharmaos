@@ -14,6 +14,7 @@ Two things must both be true here:
 import asyncio
 import contextlib
 import os
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -72,6 +73,61 @@ def _drill_url() -> Iterator[str]:
         yield url
 
 
+def _create_a_sale() -> None:
+    """Ring up one sale through the product's own path.
+
+    The schema refuses a hand-written invoice (the subtotal must equal its lines and
+    every line must carry a batch allocation), so the only honest way to have an
+    invoice here is the sale path itself - the same one the till uses.
+    """
+    asyncio.run(_create_a_sale_async())
+
+
+async def _create_a_sale_async() -> None:
+    from decimal import Decimal
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from pharmaos_api.models import Branch
+    from pharmaos_api.services import sales_service
+    from pharmaos_api.services.sales_service import SaleLine
+    from tests.drawer_support import open_drawer
+    from tests.test_ddi_flow import _seed_user
+    from tests.test_pos_api import _make_pos_med, _stock_tablets
+
+    url = os.environ["DATABASE_URL"].replace("postgresql://", "postgresql+asyncpg://", 1)
+    engine = create_async_engine(url)
+    try:
+        maker = async_sessionmaker(engine, expire_on_commit=False)
+        async with maker() as session:
+            branch = Branch(
+                name=f"فرع dirty {uuid.uuid4().hex[:6]}",
+                country_code="EG",
+                currency_code="EGP",
+            )
+            session.add(branch)
+            await session.commit()
+            user, _pw = await _seed_user(session, "super_admin")
+            await open_drawer(session, user, branch.id)
+            ids = await _make_pos_med(session)
+            await _stock_tablets(session, branch.id, ids["med_id"], 10)
+            await sales_service.create_sale(
+                session,
+                branch_id=branch.id,
+                lines=[
+                    SaleLine(
+                        quantity=Decimal(1),
+                        barcode=ids["barcode"],
+                        packaging_id=uuid.UUID(ids["tablet_id"]),
+                    )
+                ],
+                cashier=user,
+            )
+            await session.commit()
+    finally:
+        await engine.dispose()
+
+
 def _make_a_real_mismatch() -> tuple[str, str]:
     """Dirty one invoice the way history would be dirty: written before the
     constraint trigger existed. Returns (invoice_id, original_subtotal)."""
@@ -82,7 +138,17 @@ def _make_a_real_mismatch() -> tuple[str, str]:
         "ORDER BY i.created_at DESC LIMIT 1"
     )
     if invoice_id is None:
-        pytest.skip("no invoice with line items in the QA database")
+        # A clean machine has no sale, and this is the check that matters most on a
+        # clean machine: a restore of real history is where a dirty ledger is found.
+        # So make the sale here rather than skipping because a neighbour did not.
+        _create_a_sale()
+        invoice_id = _fetchval(
+            "SELECT i.id::text FROM invoices i "
+            "WHERE EXISTS (SELECT 1 FROM invoice_items ii WHERE ii.invoice_id = i.id) "
+            "AND i.id NOT IN (SELECT id FROM ledger_subtotal_mismatches() WHERE kind = 'invoice') "
+            "ORDER BY i.created_at DESC LIMIT 1"
+        )
+    assert invoice_id is not None, "a sale was created but no invoice with lines is readable"
     original = _fetchval("SELECT subtotal::text FROM invoices WHERE id = $1::uuid", invoice_id)
     # The constraint trigger is what keeps a *new* mismatch out; disabling it is
     # exactly the "row written before the invariant" case, not a bypass of the

@@ -550,16 +550,22 @@ def _leaked_connections() -> list[tuple]:
     if conn is None:
         return []
     started = _SESSION_STARTED_AT[0] if _SESSION_STARTED_AT else 0.0
-    sql = (  # noqa: S608 - the only interpolation is a float
+    # The session start goes in as a bound parameter, not interpolated: the query is a
+    # constant string, so there is nothing for a SQL-injection check to object to and
+    # nothing for a noqa to excuse.
+    sql = (
         "SELECT pid, coalesce(application_name, ''), state, backend_start::text, "
         "left(regexp_replace(coalesce(query, ''), '\\s+', ' ', 'g'), 120) "
         "FROM pg_stat_activity WHERE datname = current_database() "
-        "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%' "
-        f"AND extract(epoch FROM backend_start) >= {float(started)}"
+        # %% because psycopg2 reads a bare % as a placeholder once parameters are
+        # passed; without it the LIKE pattern swallows the placeholder and the call
+        # raises, which the "cannot check" path below would have reported as no leak.
+        "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%%' "
+        "AND extract(epoch FROM backend_start) >= %s"
     )
     try:
         with conn.cursor() as cur:
-            cur.execute(sql)
+            cur.execute(sql, (float(started),))
             return [tuple(row) for row in cur.fetchall()]
     except Exception:
         # Cannot check is not a leak: a test that killed the database must not read as

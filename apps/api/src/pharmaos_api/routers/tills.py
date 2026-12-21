@@ -17,13 +17,14 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.config import get_settings
 from pharmaos_api.db import commit_request_now, get_session
 from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
-from pharmaos_api.models import Till, TillPrinter, User
+from pharmaos_api.models import Branch, Till, TillPrinter, User
 from pharmaos_api.security import client_identity
 from pharmaos_api.security.csrf import enforce_csrf
 from pharmaos_api.services import till_gateway_service, till_printer_service, till_service
@@ -513,6 +514,23 @@ async def create_till(
     enforce_csrf(request)
     address = (body.client_address or client_identity.effective_address() or "").strip()
     branch_id = _branch_uuid(body.branch_id) if body.branch_id else None
+    if branch_id is not None:
+        # A COUNTER NAMED IN A BRANCH THAT DOES NOT EXIST IS A REFUSED REQUEST, NOT A CRASH.
+        # Without this the foreign key refuses the row at INSERT and the caller gets E-SYS-001
+        # "Unexpected error" with an incident id - and before the boundary commit was fixed it
+        # got no response at all, because the failure happened after the route had returned.
+        # The branch is the caller's input, so the answer is about the input.
+        known_branch = (
+            await session.execute(
+                select(Branch.id).where(Branch.id == branch_id, Branch.is_deleted.is_(False))
+            )
+        ).scalar_one_or_none()
+        if known_branch is None:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                404,
+                message="That branch does not exist, so a counter cannot be named in it.",
+            )
     # First run has no branch yet: naming the counter names the pharmacy's one
     # branch at the same time, so the install never needs a second screen (or a
     # command line) before it can sell.

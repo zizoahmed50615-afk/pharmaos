@@ -1399,7 +1399,13 @@ def _receipt_json(r: receipt_service.InvoiceReceipt, *, thermal_ready: bool) -> 
             {
                 "name": line.name,
                 "unit_name": line.unit_name,
-                "quantity": str(line.quantity),
+                # THE SAME NUMBER THE PAPER CARRIES. The ESC/POS renderer prints
+                # f"{quantity.normalize()} × {unit_name}" - "2 × علبة" - while this field
+                # carried str(quantity), which is "2.000" for the same sale. A screen
+                # composing quantity and unit_name from this payload therefore showed a
+                # different figure from the receipt in the customer's hand, and the two
+                # notations read as two different quantities.
+                "quantity": str(line.quantity.normalize()),
                 "unit_price": str(line.unit_price),
                 "line_total": str(line.line_total),
             }

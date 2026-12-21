@@ -93,8 +93,21 @@ def collect_ids(name: str, dsn: str | None) -> list[str]:
 def measure(args: argparse.Namespace) -> int:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    rows = []
+    rows: list[dict[str, object]] = []
+    # RESUMABLE, AND WRITTEN AS IT GOES. This machine's shell has a ceiling shorter
+    # than a full measurement run, so a run that wrote only at the end wrote nothing
+    # when it was killed - and the packer then refused to write, correctly, because
+    # nothing was measured. Each row is persisted as it lands and --resume skips the
+    # files already recorded, so an interrupted measurement continues instead of
+    # restarting.
+    done: set[str] = set()
+    if args.resume and out.exists():
+        rows = json.loads(out.read_text("utf-8")).get("files", [])
+        done = {str(row["file"]) for row in rows}
+        print(f"resuming: {len(done)} file(s) already measured", flush=True)
     for name in files():
+        if name in done:
+            continue
         rc, seconds, over = run_pytest([f"tests/{name}"], args.dsn, args.cap)
         row = {"file": name, "seconds": seconds, "rc": rc, "over_cap": over}
         if over:
@@ -105,6 +118,7 @@ def measure(args: argparse.Namespace) -> int:
         else:
             row["tests"] = None
         rows.append(row)
+        out.write_text(json.dumps({"cap": args.cap, "dsn": args.dsn, "files": rows}, indent=1) + "\n")
         print(f"  {name}: {seconds}s rc={rc}{' (over cap)' if over else ''}", flush=True)
     out.write_text(json.dumps({"cap": args.cap, "dsn": args.dsn, "files": rows}, indent=1) + "\n")
     print(f"measurements -> {out}")
@@ -172,6 +186,7 @@ def main() -> int:
     ap.add_argument("--pack", action="store_true")
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--dsn", default=None)
+    ap.add_argument("--resume", action="store_true", help="keep files already measured in --out")
     ap.add_argument("--cap", type=int, default=240, help="a file slower than this is split into test ids")
     ap.add_argument("--budget", type=int, default=90, help="target measured seconds per chunk")
     ap.add_argument("--out", default="/tmp/suite-manifest/measurements.json")

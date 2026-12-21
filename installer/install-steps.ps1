@@ -308,8 +308,18 @@ try {
     if (-not (Test-Path -LiteralPath $helperInstaller -PathType Leaf)) {
         throw "the installer shipped no till-gateway helper installer at $helperInstaller"
     }
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $helperInstaller -Root $data -SourceDir (Split-Path -Parent $helperInstaller)
-    Assert-Exit 'Install-TillGatewayHelper'
+    # THE HELPER'S OWN PASS/FAIL LINES ARE THE REASON IT REFUSED, so they are kept. It exits 1
+    # with a list of checks it failed, and on a runner that list was going nowhere: measured
+    # 21 Dec, run 50771032907, step 10 failed with "Install-TillGatewayHelper exited 1" and
+    # the checks that produced it were not readable from anywhere. Redirected to a file the
+    # workflow's failure step prints.
+    $helperLog = Join-Path $logDir 'till-gateway-helper.log'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $helperInstaller -Root $data -SourceDir (Split-Path -Parent $helperInstaller) *> $helperLog
+    $helperCode = $LASTEXITCODE
+    Get-Content -LiteralPath $helperLog -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+    if ($helperCode -ne 0) {
+        throw "Install-TillGatewayHelper exited $helperCode; its own checks are in $helperLog"
+    }
 
     # Tasks are registered by FIRST-RUN (daily user, decision 2).
     # Test hook: a deliberate failure proves the exit path is wired end to end.

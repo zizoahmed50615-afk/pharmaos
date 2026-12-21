@@ -111,6 +111,9 @@ jobs:
           # that never started (both happened on 21 Dec, run 50763952067).
           $failure = Join-Path $logs 'install-failure.txt'
           if (Test-Path $failure) { $lines += Get-Content $failure }
+          # The helper's own PASS/FAIL list, when the gateway step is what refused.
+          $helperLog = Join-Path $logs 'till-gateway-helper.log'
+          if (Test-Path $helperLog) { $lines += Get-Content $helperLog -Tail 40 }
           $status = Join-Path $logs 'install-status.txt'
           if (Test-Path $status) { $lines += Get-Content $status -Tail 25 }
           $lines += (Get-ChildItem $logs -ErrorAction SilentlyContinue | ForEach-Object { 'log file: ' + $_.Name + ' (' + $_.Length + ' bytes)' })

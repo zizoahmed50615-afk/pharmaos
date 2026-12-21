@@ -232,7 +232,10 @@ describe('catalog list: the order is a column on the screen', () => {
     // expect: 1250.00 in the column and 1,250.00 ج.م in the phone line under it
     // reads as two different prices. The header carries the currency, the cell
     // carries the grouped number.
-    const cell = container.querySelector('[data-catalog-price]');
+    // The grid marks every cell with data-catalog-cell="<column key>" (catalog-grid.test.tsx
+    // reads the shelf and price cells the same way); this test asked for data-catalog-price,
+    // an attribute the product has never had, so it read null and called the cell empty.
+    const cell = container.querySelector('[data-catalog-cell="price"]');
     expect(cell?.textContent?.trim()).toBe('1,250.00');
     expect(header('السعر').textContent ?? '').toContain('ج.م');
   });

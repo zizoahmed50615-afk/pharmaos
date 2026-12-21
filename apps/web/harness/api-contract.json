@@ -4,8 +4,8 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 219,
-      "list": 37,
+      "object": 222,
+      "list": 38,
       "map-of-records": 1
     }
   },
@@ -99,6 +99,7 @@
       "properties": [
         "next_cursor",
         "rows",
+        "sort",
         "summary",
         "total",
         "window"
@@ -857,6 +858,25 @@
         "tt_report_status"
       ]
     },
+    "/api/v1/inventory/shelf-contents": {
+      "kind": "object",
+      "properties": [
+        "basis",
+        "medicines",
+        "rows",
+        "shelf"
+      ]
+    },
+    "/api/v1/inventory/shelf-history": {
+      "kind": "list",
+      "properties": [
+        "actor_username",
+        "created_at",
+        "shelf_new",
+        "shelf_old",
+        "source"
+      ]
+    },
     "/api/v1/inventory/suppliers": {
       "kind": "list",
       "properties": [
@@ -930,6 +950,15 @@
         "clearances",
         "count",
         "hwid"
+      ]
+    },
+    "/api/v1/me/preferences": {
+      "kind": "object",
+      "properties": [
+        "font_size",
+        "locale",
+        "stored",
+        "theme"
       ]
     },
     "/api/v1/medications": {
@@ -1460,6 +1489,7 @@
         "returned_quantity",
         "shortfall_quantity",
         "skip",
+        "uncosted_units",
         "value"
       ]
     },
@@ -1819,6 +1849,7 @@
         "ask_count",
         "branch_id",
         "created_at",
+        "created_by",
         "created_by_name",
         "customer_name",
         "customer_phone",
@@ -2729,6 +2760,16 @@
         "unidentified"
       ]
     },
+    "/api/v1/pos/ddi-override": {
+      "kind": "object",
+      "properties": [
+        "approved_by_name",
+        "expires_at",
+        "failure",
+        "review_id",
+        "token"
+      ]
+    },
     "/api/v1/pos/discount-approval": {
       "kind": "object",
       "properties": [
@@ -3030,6 +3071,7 @@
         "ask_count",
         "branch_id",
         "created_at",
+        "created_by",
         "created_by_name",
         "customer_name",
         "customer_phone",
@@ -3327,6 +3369,7 @@
     "PUT /api/v1/branches/{branch_id}/settings": "union",
     "PUT /api/v1/catalog/medications/{medication_id}/identity": "duplicate-path",
     "PUT /api/v1/customers/{customer_id}/branches": "duplicate-path",
+    "PUT /api/v1/me/preferences": "duplicate-path",
     "PUT /api/v1/pos/draft": "duplicate-path",
     "PUT /api/v1/till-printers/{address}": "duplicate-path",
     "PUT /api/v1/users/{user_id}/branches": "duplicate-path"

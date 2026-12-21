@@ -200,7 +200,7 @@ const lineTotalCents = (l: CartLine): number => lineCents(l.qty, l.unitPrice);
  */
 // A MODULE CONSTANT, NOT A COMPONENT ONE. A regex literal is a new object on every render, so an effect that
 // reads it has a dependency whose identity changes - which is why the rule named it. At module scope it has
-  const BARCODE_SHAPE = /^\d{6,}$/;
+const BARCODE_SHAPE = /^\d{6,}$/;
 // no identity to change, so the effect lists it honestly and nobody needs to suppress anything.
 export default function PosPage() {
   const qc = useQueryClient();
@@ -446,7 +446,6 @@ export default function PosPage() {
   // directions: F-keys stayed live behind the cancel confirmation and the invoices dialog, and the
   // bar stayed live behind the parked dialogs. See modal-keys.ts.
 
-
   // The draft this till was building, kept on the server (pos_draft_invoices). The
   // cart used to die with the page: a refresh, a walk to another screen and back, a
   // closed tab or a restarted browser took the whole sale with it, with a patient
@@ -493,14 +492,18 @@ export default function PosPage() {
       .then((answer) => {
         if (cancelled) return;
         setStockByMed((prev) => mergeStockMap(prev, branchId, answer));
-        setStockChecked((prev) => new Set([...prev, ...missing.map((id) => stockKey(branchId, id))]));
+        setStockChecked(
+          (prev) => new Set([...prev, ...missing.map((id) => stockKey(branchId, id))]),
+        );
       })
       .catch(() => {
         // Server sale endpoint remains authoritative if stock refresh fails. The ids
         // are marked resolved anyway: a failed call means "we do not know", and an
         // unresolved line would keep the checking sentence on screen forever.
         if (cancelled) return;
-        setStockChecked((prev) => new Set([...prev, ...missing.map((id) => stockKey(branchId, id))]));
+        setStockChecked(
+          (prev) => new Set([...prev, ...missing.map((id) => stockKey(branchId, id))]),
+        );
       });
     return () => {
       cancelled = true;
@@ -974,7 +977,9 @@ export default function PosPage() {
       // holding a barcode and a message that does not say which one, and the next scan
       // clears it before they can compare.
       setScanError(
-        code === 'E-VAL-001' ? t('pos.unknown_code', { code: scanned }) : formatApiErrorMessage({ code }),
+        code === 'E-VAL-001'
+          ? t('pos.unknown_code', { code: scanned })
+          : formatApiErrorMessage({ code }),
       );
       // ROUND 1, found by the parent reading r1-refused-cart-390: the confirmation for the
       // PREVIOUS scan («أضيف: …») stayed on screen directly above this refusal, so the two
@@ -986,58 +991,60 @@ export default function PosPage() {
     },
   });
 
-
   // A STABLE IDENTITY, BECAUSE THE LIVE-SEARCH EFFECT DEPENDS ON IT. A bare dependency add
   // would re-fire the effect on every render - this function is new on each one - so the
   // effect's honesty depends on this being memoized on the branch it searches.
-  const runSearch = useCallback(async (raw: string, opts: { fallbackToScan?: boolean } = {}) => {
-    const term = raw.trim();
-    if (term.length < 2 || !branchId) return;
-    // Last write wins: a fast typist or an Enter pressed mid-flight must not
-    // have an older response overwrite the newer list.
-    const seq = ++searchSeq.current;
-    setSearching(true);
-    try {
-      // Search the global catalog, then overlay branch shelf and on-hand stock
-      // so an out-of-stock item can still be identified or requested.
-      const rows = await searchPosMedications(branchId, term);
-      if (seq !== searchSeq.current) return;
-      const found: PosSearchHit[] = rows.map((r) => ({
-        id: r.medication_id,
-        trade_name: r.trade_name,
-        trade_name_ar: r.trade_name_ar,
-        shelf_location: r.shelf_location,
-        on_hand: r.available_quantity ?? r.cached_quantity,
-        // Carried through rather than dropped: the API sends them and a screen that
-        // discards them is how a field the contract gained stays invisible.
-        price: r.price,
-        strength: r.strength,
-        scientific_name: r.scientific_name,
-        // The tier the search matched in, carried through rather than dropped: the
-        // row has to be able to say that a hit is approximate.
-        match: r.match,
-      }));
-      // A fuzzy hit is a guess, so it goes under its own heading rather than into the
-      // list of medicines: a cashier scanning under time pressure reads a list as
-      // "these are the results", and a badge is not read by most people most of the
-      // time. Stable partition, so the ranking inside each group is untouched and the
-      // array order still matches the keyboard highlight.
-      found.sort((a, b) => Number(a.match === 'fuzzy') - Number(b.match === 'fuzzy'));
-      setResults(found);
-      setResultsBranch(branchId);
-      setResultIdx(0);
-      // Nothing matched the name. On an explicit Enter this may be a barcode the
-      // catalog does not index (an in-house code, or a Code128 label the import
-      // accepted), so try the scan endpoint. Live typing NEVER falls back: it
-      // would toast "unknown code" on every partial number the cashier types and
-      // pull the cursor back to the scan box each time.
-      if (found.length === 0 && opts.fallbackToScan) scanMut.mutate(term);
-    } catch (e) {
-      toast.error(formatApiErrorMessage(e));
-    } finally {
-      if (seq === searchSeq.current) setSearching(false);
-    }
-  }, [branchId, scanMut]);
+  const runSearch = useCallback(
+    async (raw: string, opts: { fallbackToScan?: boolean } = {}) => {
+      const term = raw.trim();
+      if (term.length < 2 || !branchId) return;
+      // Last write wins: a fast typist or an Enter pressed mid-flight must not
+      // have an older response overwrite the newer list.
+      const seq = ++searchSeq.current;
+      setSearching(true);
+      try {
+        // Search the global catalog, then overlay branch shelf and on-hand stock
+        // so an out-of-stock item can still be identified or requested.
+        const rows = await searchPosMedications(branchId, term);
+        if (seq !== searchSeq.current) return;
+        const found: PosSearchHit[] = rows.map((r) => ({
+          id: r.medication_id,
+          trade_name: r.trade_name,
+          trade_name_ar: r.trade_name_ar,
+          shelf_location: r.shelf_location,
+          on_hand: r.available_quantity ?? r.cached_quantity,
+          // Carried through rather than dropped: the API sends them and a screen that
+          // discards them is how a field the contract gained stays invisible.
+          price: r.price,
+          strength: r.strength,
+          scientific_name: r.scientific_name,
+          // The tier the search matched in, carried through rather than dropped: the
+          // row has to be able to say that a hit is approximate.
+          match: r.match,
+        }));
+        // A fuzzy hit is a guess, so it goes under its own heading rather than into the
+        // list of medicines: a cashier scanning under time pressure reads a list as
+        // "these are the results", and a badge is not read by most people most of the
+        // time. Stable partition, so the ranking inside each group is untouched and the
+        // array order still matches the keyboard highlight.
+        found.sort((a, b) => Number(a.match === 'fuzzy') - Number(b.match === 'fuzzy'));
+        setResults(found);
+        setResultsBranch(branchId);
+        setResultIdx(0);
+        // Nothing matched the name. On an explicit Enter this may be a barcode the
+        // catalog does not index (an in-house code, or a Code128 label the import
+        // accepted), so try the scan endpoint. Live typing NEVER falls back: it
+        // would toast "unknown code" on every partial number the cashier types and
+        // pull the cursor back to the scan box each time.
+        if (found.length === 0 && opts.fallbackToScan) scanMut.mutate(term);
+      } catch (e) {
+        toast.error(formatApiErrorMessage(e));
+      } finally {
+        if (seq === searchSeq.current) setSearching(false);
+      }
+    },
+    [branchId, scanMut],
+  );
 
   // Live name search: results appear while typing, so a name sale is
   // "type → Enter" instead of "type → F3 → Enter → ↓ → Enter". Barcode-shaped
@@ -1155,9 +1162,7 @@ export default function PosPage() {
       // A SERIAL FROM ANOTHER BOX IS NOT THIS LINE'S SERIAL. It was accepted on any line, so it
       // reached the patient's track-and-trace record as a pack nobody dispensed. The parse names
       // the drug the pack belongs to; the refusal names it too.
-      const line = medicationId
-        ? cart.find((l) => l.medicationId === medicationId)
-        : undefined;
+      const line = medicationId ? cart.find((l) => l.medicationId === medicationId) : undefined;
       const verdict = checkSerial({
         lineMedicationId: medicationId ?? '',
         lineGtin: line?.gtin ?? null,
@@ -1363,23 +1368,23 @@ export default function PosPage() {
     : drawerClosed
       ? t('pos.pay_blocked_drawer')
       : hasExpiredLine
-      ? t('pos.pay_blocked_expired')
-      : hasUnlinkedRx
-      ? t('pos.pay_blocked_rx')
-      : hasInvalidQty
-        ? t('pos.pay_blocked_qty')
-        : // AN EMPTY CART IS A BLOCKED PAY, NOT AN ABSENT ONE. The control used to be removed
-          // entirely, which left a reserved region with nothing in it and read as a missing
-          // button rather than a disabled one. The screen blocks pay everywhere else with a
-          // sentence and a control that cannot be pressed; the empty cart does the same.
-          cart.length === 0
-            ? t('pos.pay_blocked_empty')
-            : // THE CHECK IS THE LAST REASON, NOT THE FIRST. It is transient and it is not the
-              // cashier's to act on; an expired line or an unlinked prescription outranks it, and a
-              // bar that printed "checking" over a real blocker would hide the one thing they can fix.
-              !drawerClosed && ddiChecking
-              ? t('pos.pay_blocked_checking')
-              : null;
+        ? t('pos.pay_blocked_expired')
+        : hasUnlinkedRx
+          ? t('pos.pay_blocked_rx')
+          : hasInvalidQty
+            ? t('pos.pay_blocked_qty')
+            : // AN EMPTY CART IS A BLOCKED PAY, NOT AN ABSENT ONE. The control used to be removed
+              // entirely, which left a reserved region with nothing in it and read as a missing
+              // button rather than a disabled one. The screen blocks pay everywhere else with a
+              // sentence and a control that cannot be pressed; the empty cart does the same.
+              cart.length === 0
+              ? t('pos.pay_blocked_empty')
+              : // THE CHECK IS THE LAST REASON, NOT THE FIRST. It is transient and it is not the
+                // cashier's to act on; an expired line or an unlinked prescription outranks it, and a
+                // bar that printed "checking" over a real blocker would hide the one thing they can fix.
+                !drawerClosed && ddiChecking
+                ? t('pos.pay_blocked_checking')
+                : null;
 
   // THE KEY MAP IS NAMED ONCE AND DRAWN TWICE: as a legend pinned above the bar at sm and up,
   // and as the «المفاتيح» sheet at 390 where there is no keyboard to read a legend off and no
@@ -1917,10 +1922,7 @@ export default function PosPage() {
     // list's empty state and told the pharmacy it had no branch - over a database that did not
     // answer - and offered to create one. Only a successful empty read may say that.
     return (
-      <BranchReadFailed
-        error={branchesQuery.error}
-        onRetry={() => void branchesQuery.refetch()}
-      />
+      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
     );
   }
   if (branches.length === 0) {
@@ -2013,19 +2015,19 @@ export default function PosPage() {
         // stacks at that width (count row, total, then a full-width pay button)
         // and the undo bar rides above it.
         fullscreen
-          // THE PAGE NEEDS A HEIGHT FOR THE CART TO HAVE A BOTTOM. Three attempts at keeping the
-          // interaction row off the last cart line failed while this wrapper was min-h-full: the
-          // column was content-tall, so lg:flex-1 on the cart body had nothing to divide and the
-          // scroller measured 374 for 374 - it never scrolled, and the sticky row above it was
-          // pulled up over the list instead. Measured at 1440 with the new instrument: main was
-          // ch=891 sh=982, so the page was the only thing scrolling and the row was the occluder.
-          // A HEIGHT MINUS THE BAR, NOT A HEIGHT. The first pass bounded the page at h-full and
-          // dropped the bottom padding in the same move, so the pinned bar had nothing reserved for
-          // it and the heavy cart's last row measured top 810 bottom 837 against a bar starting at
-          // 815 - 22px of a control under a bar the cashier cannot move. The reserve is subtracted
-          // from the height instead of added to the bottom, so the column ends where the bar begins.
-          // Below lg the page still grows with its content, which is what a phone should do.
-          ? `mx-auto flex min-h-full max-w-none flex-col gap-4 max-sm:gap-3 pb-[var(--pos-bar-reserve)] lg:h-[calc(100%_-_var(--pos-bar-reserve))] lg:min-h-0 lg:pb-16`
+          ? // THE PAGE NEEDS A HEIGHT FOR THE CART TO HAVE A BOTTOM. Three attempts at keeping the
+            // interaction row off the last cart line failed while this wrapper was min-h-full: the
+            // column was content-tall, so lg:flex-1 on the cart body had nothing to divide and the
+            // scroller measured 374 for 374 - it never scrolled, and the sticky row above it was
+            // pulled up over the list instead. Measured at 1440 with the new instrument: main was
+            // ch=891 sh=982, so the page was the only thing scrolling and the row was the occluder.
+            // A HEIGHT MINUS THE BAR, NOT A HEIGHT. The first pass bounded the page at h-full and
+            // dropped the bottom padding in the same move, so the pinned bar had nothing reserved for
+            // it and the heavy cart's last row measured top 810 bottom 837 against a bar starting at
+            // 815 - 22px of a control under a bar the cashier cannot move. The reserve is subtracted
+            // from the height instead of added to the bottom, so the column ends where the bar begins.
+            // Below lg the page still grows with its content, which is what a phone should do.
+            `mx-auto flex min-h-full max-w-none flex-col gap-4 max-sm:gap-3 pb-[var(--pos-bar-reserve)] lg:h-[calc(100%_-_var(--pos-bar-reserve))] lg:min-h-0 lg:pb-16`
           : `mx-auto flex min-h-full max-w-content flex-col gap-4 max-sm:gap-3 pb-[var(--pos-bar-reserve)] lg:h-[calc(100%_-_var(--pos-bar-reserve))] lg:min-h-0 lg:pb-16`
       }
       // The reserve at the bottom of the page is the height of the bar that is
@@ -2618,7 +2620,10 @@ export default function PosPage() {
                             shortage remedies with it - the state exists to show a shortage and could not
                             show it. The scroll area now reserves the footer's own height (151px at 390)
                             so the last line can always be scrolled clear. */}
-            <CardContent data-pos-cart-scroll="" className="min-h-32 pt-6 max-sm:min-h-0 max-sm:pb-2 max-sm:pt-2 sm:max-h-none sm:min-h-0 sm:overflow-auto lg:min-h-0 lg:flex-1 lg:pb-24">
+            <CardContent
+              data-pos-cart-scroll=""
+              className="min-h-32 pt-6 max-sm:min-h-0 max-sm:pb-2 max-sm:pt-2 sm:max-h-none sm:min-h-0 sm:overflow-auto lg:min-h-0 lg:flex-1 lg:pb-24"
+            >
               {cart.length === 0 ? (
                 <EmptyState
                   compact
@@ -2775,7 +2780,9 @@ export default function PosPage() {
                                     className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border bg-panel px-2 py-0.5 text-2xs font-medium text-ink"
                                   >
                                     {t('pos.serials_short')}
-                                    <span className="tabular-nums">{serialCountFor(l.medicationId)}</span>
+                                    <span className="tabular-nums">
+                                      {serialCountFor(l.medicationId)}
+                                    </span>
                                   </span>
                                 )}
                                 {l.requiresPrescription && (
@@ -3726,7 +3733,8 @@ export default function PosPage() {
                                 <tr
                                   data-pos-consequence={i}
                                   data-pos-consequence-acked={
-                                    stockAcks[`${l.medicationId}:${l.packagingId}:${l.qty}`] !== undefined
+                                    stockAcks[`${l.medicationId}:${l.packagingId}:${l.qty}`] !==
+                                    undefined
                                       ? ''
                                       : undefined
                                   }
@@ -3738,7 +3746,8 @@ export default function PosPage() {
                                     // short lines there was nothing to tell the one they had decided
                                     // from the one they had not. The red and the way out belong to the
                                     // undecided line; the decided one keeps one quiet fact.
-                                    stockAcks[`${l.medicationId}:${l.packagingId}:${l.qty}`] !== undefined
+                                    stockAcks[`${l.medicationId}:${l.packagingId}:${l.qty}`] !==
+                                    undefined
                                       ? 'border-b border-border/60 bg-surface'
                                       : 'border-b border-border/60 bg-danger-soft/70'
                                   }
@@ -3787,7 +3796,8 @@ export default function PosPage() {
                                           {stockIssue.noValidStock
                                             ? stockIssue.entry?.state === 'unsellable'
                                               ? t(
-                                                  unusableKeys(stockIssue.entry.unusable.reason).sentence,
+                                                  unusableKeys(stockIssue.entry.unusable.reason)
+                                                    .sentence,
                                                   {
                                                     batch: stockIssue.entry.unusable.batchNumber,
                                                     date: formatDate(
@@ -4053,30 +4063,31 @@ export default function PosPage() {
                             const line = cart[altLine];
                             const issue = stockIssues[altLine];
                             const total = formatMoney(lineTotal(line), currency);
-                            const facts = issue?.smallestUnit && issue.smallestUnit !== line.unitName
-                              ? t('pos.alternatives_line_facts_small', {
-                                  qty: countedUnit(Number(line.qty), line.unitName, getLocale()),
-                                  qtySmallest: countedUnit(
-                                    Number(line.qty) * lineFactor(line),
-                                    issue.smallestUnit,
-                                    getLocale(),
-                                  ),
-                                  available: countedUnit(
-                                    Number(issue.availableFormatted),
-                                    line.unitName,
-                                    getLocale(),
-                                  ),
-                                  availableSmallest: countedUnit(
-                                    Number(issue.availableSmallest),
-                                    issue.smallestUnit,
-                                    getLocale(),
-                                  ),
-                                  total,
-                                })
-                              : t('pos.alternatives_line_facts', {
-                                  qty: countedUnit(Number(line.qty), line.unitName, getLocale()),
-                                  total,
-                                });
+                            const facts =
+                              issue?.smallestUnit && issue.smallestUnit !== line.unitName
+                                ? t('pos.alternatives_line_facts_small', {
+                                    qty: countedUnit(Number(line.qty), line.unitName, getLocale()),
+                                    qtySmallest: countedUnit(
+                                      Number(line.qty) * lineFactor(line),
+                                      issue.smallestUnit,
+                                      getLocale(),
+                                    ),
+                                    available: countedUnit(
+                                      Number(issue.availableFormatted),
+                                      line.unitName,
+                                      getLocale(),
+                                    ),
+                                    availableSmallest: countedUnit(
+                                      Number(issue.availableSmallest),
+                                      issue.smallestUnit,
+                                      getLocale(),
+                                    ),
+                                    total,
+                                  })
+                                : t('pos.alternatives_line_facts', {
+                                    qty: countedUnit(Number(line.qty), line.unitName, getLocale()),
+                                    total,
+                                  });
                             // THE CHIPS' EXPLANATIONS LIVE HERE, NOT ON HOVER. «افتراضي» and a negative
                             // balance each carried a `title` that was the only copy of WHY - unreachable on
                             // a touch screen at any width. The sheet already restates the line's facts, so
@@ -4115,7 +4126,9 @@ export default function PosPage() {
                       to guess at. The label alone was not enough - the glyph was still what a person
                       saw - so the word is what is drawn. */}
                       {t('pos.pay_back')}
-                      <span className="ms-1 hidden text-2xs text-ink-faint sm:inline">{t('pos.key_esc')}</span>
+                      <span className="ms-1 hidden text-2xs text-ink-faint sm:inline">
+                        {t('pos.key_esc')}
+                      </span>
                     </button>
                   </div>
                   <div className="max-h-80 min-h-0 flex-1 overflow-y-auto p-2 max-sm:max-h-none sm:max-h-[calc(100dvh_-_var(--pos-bar-reserve)_-_12rem)]">
@@ -4128,7 +4141,9 @@ export default function PosPage() {
                     {altQuery.isPending && (
                       <div className="flex items-center justify-center gap-2 py-3">
                         <Spinner />
-                        <span className="text-xs text-ink-muted">{t('pos.alternatives_loading')}</span>
+                        <span className="text-xs text-ink-muted">
+                          {t('pos.alternatives_loading')}
+                        </span>
                       </div>
                     )}
                     {altQuery.isError && (
@@ -4170,201 +4185,206 @@ export default function PosPage() {
                     pharmacist to the shelf; a sheet with three wrong options sends them somewhere
                     worse. The link lives in the catalogue, and the options come back when the data
                     is real. */}
-                    {altQuery.data && (altQuery.data.items.length === 0 || altQuery.data.basis === 'none') && (
-                      // A DEAD END IS NOT AN EMPTY LIST. The chip says «بدائل متاحة» and this panel
-                      // answered "there are none", with nothing to press and one way out - so the
-                      // cashier was told to choose an alternative and given nothing to choose, while
-                      // the sale stayed stuck at the counter. The panel now offers the three things
-                      // that actually exist at this point in the sale, and the third of them opens the
-                      // same confirmation F4 opens rather than a second copy of it: one decision, one
-                      // place to make it.
-                      <div data-pos-alternatives-empty="" className="p-2">
-                        <p className="text-xs text-ink-muted">
-                          {altQuery.data.basis === 'none'
-                            ? t('pos.alternatives_basis_none')
-                            : altQuery.data.basis === 'scientific_name'
-                              ? t('pos.alternatives_empty_by_name')
-                              : t('pos.alternatives_empty')}
-                        </p>
-                        {altLine !== null && cart[altLine] && (
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            {/* A WHOLE LINE UNIT, OR NOTHING TO REDUCE TO. Measured with half a strip
+                    {altQuery.data &&
+                      (altQuery.data.items.length === 0 || altQuery.data.basis === 'none') && (
+                        // A DEAD END IS NOT AN EMPTY LIST. The chip says «بدائل متاحة» and this panel
+                        // answered "there are none", with nothing to press and one way out - so the
+                        // cashier was told to choose an alternative and given nothing to choose, while
+                        // the sale stayed stuck at the counter. The panel now offers the three things
+                        // that actually exist at this point in the sale, and the third of them opens the
+                        // same confirmation F4 opens rather than a second copy of it: one decision, one
+                        // place to make it.
+                        <div data-pos-alternatives-empty="" className="p-2">
+                          <p className="text-xs text-ink-muted">
+                            {altQuery.data.basis === 'none'
+                              ? t('pos.alternatives_basis_none')
+                              : altQuery.data.basis === 'scientific_name'
+                                ? t('pos.alternatives_empty_by_name')
+                                : t('pos.alternatives_empty')}
+                          </p>
+                          {altLine !== null && cart[altLine] && (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {/* A WHOLE LINE UNIT, OR NOTHING TO REDUCE TO. Measured with half a strip
                             on the shelf: the button offered «خفض الكمية إلى المتاح (0 علبة)»,
                             because 0.5 formatted as 0 - an action that would set the quantity to
                             zero and call it reducing. */}
-                            {/* REDUCE TO WHAT IS ACTUALLY THERE, INCLUDING A FRACTION OF A STRIP.
+                              {/* REDUCE TO WHAT IS ACTUALLY THERE, INCLUDING A FRACTION OF A STRIP.
                             The guard used to be `>= 1`, added when 0.5 formatted as 0 and the button
                             offered «خفض إلى 0». The rounding was the bug and the guard was the wrong
                             fix: a line asking for 40 strips with 0.3 on the shelf is the exact case
                             this action exists for, and at `>= 1` the panel offered no way to reach
                             0.3. formatQty carries three places, so the label reads 0.3 and the
                             button is offered whenever anything is left. */}
-                            {Number(stockIssues[altLine]?.availableFormatted ?? 0) > 0 && (
+                              {Number(stockIssues[altLine]?.availableFormatted ?? 0) > 0 && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="max-sm:h-11"
+                                  data-pos-alt-reduce=""
+                                  onClick={() => {
+                                    setQty(
+                                      altLine,
+                                      String(stockIssues[altLine]?.availableFormatted ?? ''),
+                                    );
+                                    setAltLine(null);
+                                  }}
+                                >
+                                  {t('pos.alt_reduce_to_money', {
+                                    qty: countedUnit(
+                                      Number(stockIssues[altLine]?.availableFormatted ?? 0),
+                                      cart[altLine]?.unitName ?? '',
+                                      getLocale(),
+                                    ),
+                                    total: formatMoney(
+                                      Number(stockIssues[altLine]?.availableFormatted ?? 0) *
+                                        Number(cart[altLine]?.unitPrice ?? 0),
+                                      currency,
+                                    ),
+                                  })}
+                                </Button>
+                              )}
                               <Button
                                 size="sm"
-                                variant="outline"
                                 className="max-sm:h-11"
-                                data-pos-alt-reduce=""
+                                data-pos-alt-variance=""
                                 onClick={() => {
-                                  setQty(
-                                    altLine,
-                                    String(stockIssues[altLine]?.availableFormatted ?? ''),
-                                  );
+                                  const line = cart[altLine];
+                                  const issue = stockIssues[altLine];
+                                  if (!line || !issue) return;
+                                  setOversell({
+                                    lines: [
+                                      {
+                                        index: altLine,
+                                        key: `${line.medicationId}:${line.packagingId}`,
+                                        name: line.name,
+                                        asked: formatQty(Number(line.qty)),
+                                        available: issue.availableFormatted ?? '',
+                                        unit: line.unitName,
+                                        askedSmallest: formatQty(
+                                          Number(line.qty) * lineFactor(line),
+                                        ),
+                                        availableSmallest: issue.availableSmallest ?? '',
+                                        smallestUnit: issue.smallestUnit ?? '',
+                                      },
+                                    ],
+                                  });
                                   setAltLine(null);
                                 }}
                               >
-                                {t('pos.alt_reduce_to_money', {
-                                  qty: countedUnit(
-                                    Number(stockIssues[altLine]?.availableFormatted ?? 0),
-                                    cart[altLine]?.unitName ?? '',
-                                    getLocale(),
-                                  ),
-                                  total: formatMoney(
-                                    Number(stockIssues[altLine]?.availableFormatted ?? 0) *
-                                      Number(cart[altLine]?.unitPrice ?? 0),
-                                    currency,
-                                  ),
-                                })}
-                              </Button>
-                            )}
-                            <Button
-                              size="sm"
-                              className="max-sm:h-11"
-                              data-pos-alt-variance=""
-                              onClick={() => {
-                                const line = cart[altLine];
-                                const issue = stockIssues[altLine];
-                                if (!line || !issue) return;
-                                setOversell({
-                                  lines: [
-                                    {
-                                      index: altLine,
-                                      key: `${line.medicationId}:${line.packagingId}`,
-                                      name: line.name,
-                                      asked: formatQty(Number(line.qty)),
-                                      available: issue.availableFormatted ?? '',
-                                      unit: line.unitName,
-                                      askedSmallest: formatQty(Number(line.qty) * lineFactor(line)),
-                                      availableSmallest: issue.availableSmallest ?? '',
-                                      smallestUnit: issue.smallestUnit ?? '',
-                                    },
-                                  ],
-                                });
-                                setAltLine(null);
-                              }}
-                            >
-                              {/* BOTH EXITS CARRY THEIR MONEY. The variance exit named the shortfall and
+                                {/* BOTH EXITS CARRY THEIR MONEY. The variance exit named the shortfall and
                               stopped, so a cashier choosing between «خفض» and «تسجيل الفرق» compared a
                               quantity with a figure. The line's total after the reduction is the number
                               the choice is about, and it comes from the same formatter as every other
                               amount on the screen. */}
-                              {t('pos.alt_action_variance', {
-                                short: `${formatQty(
-                                  Math.max(
-                                    0,
-                                    Number(cart[altLine]?.qty ?? 0) -
-                                      Number(stockIssues[altLine]?.availableFormatted ?? 0),
-                                  ),
-                                )} ${cart[altLine]?.unitName ?? ''}`,
-                                // THE LINE STAYS AT ITS OWN TOTAL. Recording a variance does not reduce
-                                // the quantity: the line keeps all 40 strips at 1,200.00 and the shortfall
-                                // is booked against the shelf. Computed from the reduced quantity instead,
-                                // this label promised 72.00 - the same money as «خفض إلى» - so the two
-                                // exits read as the same choice with different words.
-                                total: formatMoney(lineTotal(cart[altLine]!), currency),
-                              })}
-                            </Button>
-                            {/* THE DESTRUCTIVE EXIT IS LAST AND LOOKS LIKE IT. In reading order it stood
+                                {t('pos.alt_action_variance', {
+                                  short: `${formatQty(
+                                    Math.max(
+                                      0,
+                                      Number(cart[altLine]?.qty ?? 0) -
+                                        Number(stockIssues[altLine]?.availableFormatted ?? 0),
+                                    ),
+                                  )} ${cart[altLine]?.unitName ?? ''}`,
+                                  // THE LINE STAYS AT ITS OWN TOTAL. Recording a variance does not reduce
+                                  // the quantity: the line keeps all 40 strips at 1,200.00 and the shortfall
+                                  // is booked against the shelf. Computed from the reduced quantity instead,
+                                  // this label promised 72.00 - the same money as «خفض إلى» - so the two
+                                  // exits read as the same choice with different words.
+                                  total: formatMoney(lineTotal(cart[altLine]!), currency),
+                                })}
+                              </Button>
+                              {/* THE DESTRUCTIVE EXIT IS LAST AND LOOKS LIKE IT. In reading order it stood
                             first in a row of equal outline buttons, so the eye met «حذف السطر»
                             before «خفض الكمية» and both were drawn the same. It moves to the trailing
                             end of the row, it is a text control in the danger colour rather than an
                             outlined peer of the safe action, and it keeps its 44px target. */}
-                            <button
-                              type="button"
-                              data-pos-alt-remove=""
-                              onClick={() => {
-                                removeLine(altLine);
-                                setAltLine(null);
-                              }}
-                              /* Same correction as the exit: 44px box, no surface. The control that
+                              <button
+                                type="button"
+                                data-pos-alt-remove=""
+                                onClick={() => {
+                                  removeLine(altLine);
+                                  setAltLine(null);
+                                }}
+                                /* Same correction as the exit: 44px box, no surface. The control that
                              deletes a line now looks like a control. */
-                              className="ms-auto inline-flex h-11 items-center rounded-[var(--radius-md)] border border-danger-border px-3 text-xs font-semibold text-danger-ink hover:bg-danger-soft"
-                            >
-                              {t('pos.alt_action_remove')}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                                className="ms-auto inline-flex h-11 items-center rounded-[var(--radius-md)] border border-danger-border px-3 text-xs font-semibold text-danger-ink hover:bg-danger-soft"
+                              >
+                                {t('pos.alt_action_remove')}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     {altQuery.data?.basis !== 'none' &&
                       altQuery.data?.items.map((alt) => (
-                      <div
-                        key={alt.medication_id}
-                        data-alternative={alt.medication_id}
-                        // THE OPTION ITSELF, NAMED FOR A PROBE. `data-alternative` was the only hook
-                        // on this row, and a state assertion that cannot count the options cannot
-                        // tell a sheet that lists four alternatives from one that lists none - the
-                        // difference a seat had to find by reading 560px of white at 5x.
-                        data-pos-alt-option={alt.medication_id}
-                        className="flex items-start justify-between gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 hover:bg-surface"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm text-ink">
-                            {westernDigitsInName(alt.name)}
-                          </p>
-                          {/* Every other price on this screen ends in ج.م and every
+                        <div
+                          key={alt.medication_id}
+                          data-alternative={alt.medication_id}
+                          // THE OPTION ITSELF, NAMED FOR A PROBE. `data-alternative` was the only hook
+                          // on this row, and a state assertion that cannot count the options cannot
+                          // tell a sheet that lists four alternatives from one that lists none - the
+                          // difference a seat had to find by reading 560px of white at 5x.
+                          data-pos-alt-option={alt.medication_id}
+                          className="flex items-start justify-between gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 hover:bg-surface"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm text-ink">
+                              {westernDigitsInName(alt.name)}
+                            </p>
+                            {/* Every other price on this screen ends in ج.م and every
                           other quantity names its unit. This line used to read
                           "المتاح 24 · 76.50" - a bare count and a bare number - so
                           the cashier had to infer both. 12px rather than 11px:
                           measured on white, 11px of this grey is the faintest text
                           in the panel. */}
-                          <p className="text-xs text-ink-muted" data-alternative-stock="">
-                            {t('pos.alternatives_stock', {
-                              on_hand: counted(Number(alt.on_hand), PACKS),
-                            })}
-                          </p>
-                          {alt.selling_price && (
-                            <p className="text-xs text-ink-muted" data-alternative-price="">
-                              {t('pos.alternatives_price', {
-                                price: formatMoney(alt.selling_price, currency),
+                            <p className="text-xs text-ink-muted" data-alternative-stock="">
+                              {t('pos.alternatives_stock', {
+                                on_hand: counted(Number(alt.on_hand), PACKS),
                               })}
                             </p>
-                          )}
-                          {/* The warning that the substitute is not equivalent is the
+                            {alt.selling_price && (
+                              <p className="text-xs text-ink-muted" data-alternative-price="">
+                                {t('pos.alternatives_price', {
+                                  price: formatMoney(alt.selling_price, currency),
+                                })}
+                              </p>
+                            )}
+                            {/* The warning that the substitute is not equivalent is the
                           sentence that stops a wrong substitution, so it is the
                           one line in this panel that must clear AA: #d97706 on
                           white measures 3.19:1, the ink token of the same family
                           measures 7.09:1. */}
-                          {alt.warning && <p className="text-sm text-warning-ink">{alt.warning}</p>}
-                        </div>
-                        {/* A substitute the shelf does not hold cannot resolve a
+                            {alt.warning && (
+                              <p className="text-sm text-warning-ink">{alt.warning}</p>
+                            )}
+                          </div>
+                          {/* A substitute the shelf does not hold cannot resolve a
                         shortage. Two of the three judges caught this and called it
                         functional rather than cosmetic: the zero-stock row carried
                         the same live أضف as the row with 24 on hand, so the panel
                         could send the cashier straight back into the blocked sale. */}
-                        <Button
-                          size="sm"
-                          className="h-11"
-                          variant="outline"
-                          data-alternative-add={alt.medication_id}
-                          disabled={Number(alt.on_hand) <= 0}
-                          onClick={() => {
-                            setAltLine(null);
-                            void pickResult({
-                              id: alt.medication_id,
-                              trade_name: alt.trade_name,
-                              trade_name_ar: alt.name,
-                            } as MedOption);
-                          }}
-                        >
-                          <span className="whitespace-nowrap">
-                            {Number(alt.on_hand) <= 0
-                              ? t('pos.alternatives_unavailable')
-                              : t('pos.alternatives_add')}
-                          </span>
-                        </Button>
-                      </div>
-                    ))}
+                          <Button
+                            size="sm"
+                            className="h-11"
+                            variant="outline"
+                            data-alternative-add={alt.medication_id}
+                            disabled={Number(alt.on_hand) <= 0}
+                            onClick={() => {
+                              setAltLine(null);
+                              void pickResult({
+                                id: alt.medication_id,
+                                trade_name: alt.trade_name,
+                                trade_name_ar: alt.name,
+                              } as MedOption);
+                            }}
+                          >
+                            <span className="whitespace-nowrap">
+                              {Number(alt.on_hand) <= 0
+                                ? t('pos.alternatives_unavailable')
+                                : t('pos.alternatives_add')}
+                            </span>
+                          </Button>
+                        </div>
+                      ))}
                   </div>
                   {/* The rule for substituting is the one line on this sheet that must
                   never be the thing that falls behind a bar, so it is outside the
@@ -4463,7 +4483,6 @@ export default function PosPage() {
                 copy of it (visible only below sm), and the card carries it too, so at 390 the same
                 sentence was drawn twice and at 1440 the counts were. The row states the verdict and
                 holds the control; the card states the rule and carries the numbers. */}
-
                       </>
                     )}
                   </p>
@@ -4496,28 +4515,30 @@ export default function PosPage() {
                         control next to it, and the heading is the one a pharmacist acts on. The
                         in-flight state gets its own words, and the no-data sentence returns if the
                         check completes with nothing. */}
-                    {ddiChecking ? (
-                      // ONE COPY, AND IT IS THE BAR'S. The bar holds the disabled control and the
-                      // sentence beside it, so this row no longer repeats the waiting state: at 1440
-                      // the same fact was printed twice, 700px apart, which reads as two problems.
-                      // The card's own button still says «جارٍ فحص التداخلات…» - a disabled control
-                      // that does not name what it is waiting for is the defect we fixed on pay.
-                      null
-                    ) : (
+                    {/* ONE COPY, AND IT IS THE BAR'S. The bar holds the disabled control and the
+                        sentence beside it, so this row no longer repeats the waiting state: at 1440
+                        the same fact was printed twice, 700px apart, which reads as two problems.
+                        The card's own button still says «جارٍ فحص التداخلات…» - a disabled control
+                        that does not name what it is waiting for is the defect we fixed on pay.
+                        A JSX comment, not a run of `//` lines after the `?`: prettier could not
+                        settle on where those lines broke, and rewrote them differently on every
+                        pass, so this one file never reached a fixed point. The sentence is
+                        documentation either way; nothing about it is rendered. */}
+                    {ddiChecking ? null : (
                       <>
                         {t('pos.ddi_not_checked')} · {t('pos.ddi_not_checked_reason')} ·{' '}
-                    {/* THE SENTENCE ENDS WITH WHAT HAPPENS NEXT AND WHO DOES IT. «Not checked» on its own
+                        {/* THE SENTENCE ENDS WITH WHAT HAPPENS NEXT AND WHO DOES IT. «Not checked» on its own
                 leaves the cashier holding a gap they cannot close and cannot hand to anyone: the
                 check needs data only an administrator can load, so the sentence names that person
                 and the route carries them to it. */}
-                    <Link
-                      href="/settings"
-                      /* A LINK INSIDE A SENTENCE STILL NEEDS A THUMB. Measured 180x42: it looked like a
+                        <Link
+                          href="/settings"
+                          /* A LINK INSIDE A SENTENCE STILL NEEDS A THUMB. Measured 180x42: it looked like a
                  link because it is one, and it was 2px short of the floor with no padding of its
                  own. The box grows, the sentence does not move. */
-                      className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline-offset-2 hover:underline"
-                    >
-                        {t('pos.ddi_next_step')}
+                          className="inline-flex min-h-11 items-center font-semibold text-primary-700 underline-offset-2 hover:underline"
+                        >
+                          {t('pos.ddi_next_step')}
                         </Link>
                       </>
                     )}
@@ -4666,24 +4687,24 @@ export default function PosPage() {
               screen's control, not the card's) and the interior takes the page's own width
               and centring, so the totals line up with the column that produced them. */}
               <div className="max-sm:contents md:mx-auto md:flex md:w-full md:max-w-content md:flex-wrap md:items-center md:justify-between md:gap-4">
-              {/* Plan item 15: the last deleted line can come back, once. Anchored above the
+                {/* Plan item 15: the last deleted line can come back, once. Anchored above the
             sticky bar rather than below the cart: at 1440 it was 544px below the fold and
             at 390 it was 2,866px below it, so the recovery for the screen's one
             irreversible action was invisible at both widths. */}
-              {/* Below sm that anchor does not hold, and S10 measured it: the bar is in flow
+                {/* Below sm that anchor does not hold, and S10 measured it: the bar is in flow
             under the cart card there, not sticky, so anchoring above it puts the undo at
             the end of a long page - at 390 a delete left it at top -123, height 115,
             entirely above the viewport. The cashier could not see the undo for the one
             irreversible action on the screen. Below sm it is a fixed bar at the viewport
             bottom instead, where the totals bar itself is pinned at sm and up. */}
-              {/* The rule is not "the error sits next to pay", it is "the reason for the last
+                {/* The rule is not "the error sits next to pay", it is "the reason for the last
             failure is visible at the moment the pay control is reachable". At sm and up the
             banner above is already on screen with the button, so a second copy would be
             noise. Below sm the totals bar is in flow under a long cart, the cashier scrolls
             down to pay, and S12 measured the banner 694px above the viewport by then - so the
             reason travels with the control. aria-hidden because the banner already announces
             itself as an alert; this copy is for the eye, not for a second announcement. */}
-              {/* ROUND 1, small_screen: the bar carried a second copy of the scan refusal, on the
+                {/* ROUND 1, small_screen: the bar carried a second copy of the scan refusal, on the
             theory that the first one scrolls away before the cashier reaches pay. It does
             not. The scan box and its message sit in a `sticky top-0` header - measured, the
             first copy's ancestor is div.relative.sticky.top-0 - so the refusal is on screen
@@ -4691,33 +4712,33 @@ export default function PosPage() {
             same sentence, the second inside this card at top 691-710, 85px above the total;
             at 1440 the same element was in the DOM with a 0x0 rect, which is why no desktop
             frame ever showed it. Deleted: the bar is total, count and pay. */}
-              <span
-                aria-hidden
-                className="pointer-events-none absolute inset-x-0 -top-px h-px bg-border"
-              />
-              {/* The total and the control that ends the sale are one block, at the end
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 -top-px h-px bg-border"
+                />
+                {/* The total and the control that ends the sale are one block, at the end
             of the bar the pay button ends: measured before this, at 1440, the
             button was 105x48 in the far corner of a 1283px card and the total sat
             about 370px away at three times its size, so the eye landed on the
             number and had to hunt for the action. */}
-              {/* AT 390 THE TOTAL AND THE PAY CONTROL SHARE A ROW, and the count and the
+                {/* AT 390 THE TOTAL AND THE PAY CONTROL SHARE A ROW, and the count and the
             shortage sentence become one line under them. Measured before this: the bar was
             146px with the total stacked above the buttons and the meta on a row of its own,
             and the cart it costs is the one the cashier is reading. `max-sm:contents` lets the
             two blocks below take part in the bar's own row without moving any of them in the
             tree at sm and up. */}
-              {/* THE KEY MAP IS A ROW OF THE BAR, NOT A LINE AFTER THE CART. Pinned to the
+                {/* THE KEY MAP IS A ROW OF THE BAR, NOT A LINE AFTER THE CART. Pinned to the
                   viewport's bottom edge it was painted behind the fixed bar and invisible; offset
                   by the bar's reserve it was visible and drawn over the third cart row's stepper.
                   Both readings of the same defect - judge-b could not find it at all, I found it
                   in the wrong place - and both are answered by giving it a row of its own inside
                   the element that never scrolls. At 390 it is the «المفاتيح» control in the meta
                   line instead, because a phone has no F-keys to read a legend off. */}
-              <p
-                className="hidden w-full py-1 text-center text-sm text-ink-muted sm:block"
-                data-pos-legend=""
-              >
-                {/* THE LEGEND SAYS IT THE WAY THE BUTTON SAYS IT: LABEL, THEN KEY IN PARENTHESES.
+                <p
+                  className="hidden w-full py-1 text-center text-sm text-ink-muted sm:block"
+                  data-pos-legend=""
+                >
+                  {/* THE LEGEND SAYS IT THE WAY THE BUTTON SAYS IT: LABEL, THEN KEY IN PARENTHESES.
                 It used to run «F4 دفع» - a Latin key, then an Arabic label - while the pay button
                 runs «دفع (F4)». Read right-to-left, a key-then-label legend puts «دفع» immediately
                 before the NEXT key, so a cashier can pair the pay label with the delete key; the
@@ -4725,57 +4746,57 @@ export default function PosPage() {
                 rendering was the lie. Each pair is its own bdi, ordered right-to-left like the
                 sentence, and inside a pair the label comes first, so reading right-to-left gives
                 «العميل (F1) · المسح (F2)» - label then its own key, every time. */}
-                {t(shortcutsKey)
-                  .split(' · ')
-                  .map((pair, index) => (
-                    <span key={pair} className="inline-flex items-baseline gap-1">
-                      {index > 0 && <span aria-hidden="true">·</span>}
-                      <bdi>{pair}</bdi>
+                  {t(shortcutsKey)
+                    .split(' · ')
+                    .map((pair, index) => (
+                      <span key={pair} className="inline-flex items-baseline gap-1">
+                        {index > 0 && <span aria-hidden="true">·</span>}
+                        <bdi>{pair}</bdi>
+                      </span>
+                    ))}
+                </p>
+                <div className="flex flex-1 flex-wrap items-end justify-between gap-3 max-sm:contents">
+                  <div className="text-sm text-ink-muted max-sm:order-1 max-sm:me-auto max-sm:w-auto max-sm:text-xs">
+                    {t('pos.items_count')}:{' '}
+                    <span className="tabular-nums" data-pos-items-count="">
+                      {cart.length}
                     </span>
-                  ))}
-              </p>
-              <div className="flex flex-1 flex-wrap items-end justify-between gap-3 max-sm:contents">
-                <div className="text-sm text-ink-muted max-sm:order-1 max-sm:me-auto max-sm:w-auto max-sm:text-xs">
-                  {t('pos.items_count')}:{' '}
-                  <span className="tabular-nums" data-pos-items-count="">
-                    {cart.length}
-                  </span>
-                  {/* THE KEY MAP AT 390 IS ONE CONTROL. A phone has no F-keys and the bar has no
+                    {/* THE KEY MAP AT 390 IS ONE CONTROL. A phone has no F-keys and the bar has no
                       room for eleven of them, but the map is not optional: a cashier on a tablet
                       with a keyboard case is exactly who needs it, and four seats found it absent
                       in every 390 state. One word in the bar opens the same string the 1440 legend
                       prints. */}
-                  <button
-                    type="button"
-                    data-pos-keys=""
-                    className="ms-3 h-11 rounded-[var(--radius-sm)] border border-border px-2 text-xs font-medium text-ink-muted sm:hidden"
-                    onClick={() => setKeysOpen(true)}
-                  >
-                    {t('pos.keys')}
-                  </button>
-                </div>
-                <div className="flex items-center gap-4">
-                  <div
-                    className="text-end whitespace-nowrap max-sm:order-1 max-sm:w-auto max-sm:min-w-0 max-sm:max-w-full"
-                    data-pos-total-surface=""
-                  >
-                    {/* HOW MANY LINES ARE BELOW, ON ITS OWN LINE ABOVE THE TOTAL. A fact about the
+                    <button
+                      type="button"
+                      data-pos-keys=""
+                      className="ms-3 h-11 rounded-[var(--radius-sm)] border border-border px-2 text-xs font-medium text-ink-muted sm:hidden"
+                      onClick={() => setKeysOpen(true)}
+                    >
+                      {t('pos.keys')}
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <div
+                      className="text-end whitespace-nowrap max-sm:order-1 max-sm:w-auto max-sm:min-w-0 max-sm:max-w-full"
+                      data-pos-total-surface=""
+                    >
+                      {/* HOW MANY LINES ARE BELOW, ON ITS OWN LINE ABOVE THE TOTAL. A fact about the
                         list, drawn inside the bar: the bar is the one thing on this screen that is
                         always on screen, and a count drawn inside it cannot sit over a row at any
                         scroll position or width. It reads «20 صنفًا أسفل» and then the total beneath
                         it, on the same edge, so the bar states its two facts in one column. Nothing
                         is drawn when every line is visible. aria-hidden because it changes on every
                         scroll and the cart list already announces itself; this copy is for the eye. */}
-                    {hiddenLines > 0 && (
-                      <div
-                        aria-hidden="true"
-                        data-pos-more=""
-                        className="text-2xs font-normal leading-normal text-ink-muted"
-                      >
-                        {counted(hiddenLines, LINES)} {t('pos.cart_more_below')}
-                      </div>
-                    )}
-                    {/* ONE DISCOUNT, ONE LINE. Measured on the discount state at 390 and at 1440
+                      {hiddenLines > 0 && (
+                        <div
+                          aria-hidden="true"
+                          data-pos-more=""
+                          className="text-2xs font-normal leading-normal text-ink-muted"
+                        >
+                          {counted(hiddenLines, LINES)} {t('pos.cart_more_below')}
+                        </div>
+                      )}
+                      {/* ONE DISCOUNT, ONE LINE. Measured on the discount state at 390 and at 1440
                   (discount-390-light and discount-1440-light, tree 1ed48319): this surface
                   printed the manual discount here as «الخصم: −21.00 ج.م» and the breakdown
                   below printed the same figure again as «الخصم −21.00 ج.م», with the subtotal
@@ -4784,13 +4805,13 @@ export default function PosPage() {
                   composition in the order the layout promises - subtotal, the discounts that
                   were applied, then the total - and it is the copy that stays. Loyalty
                   redemption went the same way: stated once, in the breakdown. */}
-                    {/* A total that counts a line the shelf cannot supply is a money
+                      {/* A total that counts a line the shelf cannot supply is a money
                   statement that is not true yet. The amount stays as the basket's
                   own sum - it is what the customer would owe if the short line
                   were resolved - and it says so in words here, beside the number,
                   instead of leaving the reader to infer it from a red banner
                   further up the page. */}
-                    {/* THE REASON TRAVELS WITH THE CONTROL AT EVERY WIDTH. This was `sm:hidden`
+                      {/* THE REASON TRAVELS WITH THE CONTROL AT EVERY WIDTH. This was `sm:hidden`
                   on the reasoning that at sm and up the gate card is on screen too, so the bar's
                   copy is noise. Measured on the rx state: at 390 the bar said «صنف واحد يحتاج
                   وصفة طبية، اربطه من السطر» and at 1440 it said only «صنف واحد: المخزون غير
@@ -4799,11 +4820,11 @@ export default function PosPage() {
                   well above the fold - and the bar is the one place that is always visible, which
                   is the argument that put the bar there. A fact added at one width and not the
                   other is the same defect as one deleted at one width, read backwards. */}
-                    {payBlocker && (
-                      <div
-                        data-pos-pay-reason=""
-                        role="status"
-                        /* THE WARNING WRAPS. The row this sits in is `whitespace-nowrap` so the
+                      {payBlocker && (
+                        <div
+                          data-pos-pay-reason=""
+                          role="status"
+                          /* THE WARNING WRAPS. The row this sits in is `whitespace-nowrap` so the
                            totals figures never break from their unit, and that nowrap was inherited
                            by this sentence: when the cart rows became cards below `xl`, the scroller
                            that used to hold a 640px table went away and the sentence that used to
@@ -4812,214 +4833,220 @@ export default function PosPage() {
                            its instruction is not a warning. `whitespace-normal` is the whole fix:
                            the sentence wraps to two lines inside the same 288px cap and the
                            figures above keep their nowrap. */
-                        className={`mb-1 max-w-72 whitespace-normal text-xs font-medium max-sm:order-0 max-sm:w-full ${
-                          // WAITING IS NOT A FAULT. Red here is the colour of «إلغاء البيع» and of
-                          // «17 صنفاً بحاجة إلى مراجعة»; a normal waiting state drawn in it teaches a
-                          // cashier that red sometimes means nothing is wrong. The e-receipt banner
-                          // already carries attention without alarm - amber - and this borrows it.
-                          !drawerClosed && ddiChecking && payBlocker === t('pos.pay_blocked_checking')
-                            ? 'text-warning-ink'
-                            : 'text-danger-ink'
-                        }`}
-                      >
-                        {/* S3, round seven: the bar carries the full sentence only where the card
+                          className={`mb-1 max-w-72 whitespace-normal text-xs font-medium max-sm:order-0 max-sm:w-full ${
+                            // WAITING IS NOT A FAULT. Red here is the colour of «إلغاء البيع» and of
+                            // «17 صنفاً بحاجة إلى مراجعة»; a normal waiting state drawn in it teaches a
+                            // cashier that red sometimes means nothing is wrong. The e-receipt banner
+                            // already carries attention without alarm - amber - and this borrows it.
+                            !drawerClosed &&
+                            ddiChecking &&
+                            payBlocker === t('pos.pay_blocked_checking')
+                              ? 'text-warning-ink'
+                              : 'text-danger-ink'
+                          }`}
+                        >
+                          {/* S3, round seven: the bar carries the full sentence only where the card
                       cannot be seen - at 390 with a cart, where the card is not drawn at all.
                       Everywhere else the card says it and the bar carries the label alone, so
                       one condition is stated once per screen. */}
-                        {drawerClosed ? (
-                          <>
-                            <span className="max-sm:inline sm:hidden">
-                              {cart.length > 0
-                                ? t('pos.pay_blocked_drawer_full')
-                                : t('pos.pay_blocked_drawer')}
-                            </span>
-                            <span className="hidden sm:inline">{t('pos.pay_blocked_drawer')}</span>
-                          </>
-                        ) : (
-                          payBlocker
-                        )}
-                      </div>
-                    )}
-                    {/* Round three, three seats: a bold total with no composition. Every number
+                          {drawerClosed ? (
+                            <>
+                              <span className="max-sm:inline sm:hidden">
+                                {cart.length > 0
+                                  ? t('pos.pay_blocked_drawer_full')
+                                  : t('pos.pay_blocked_drawer')}
+                              </span>
+                              <span className="hidden sm:inline">
+                                {t('pos.pay_blocked_drawer')}
+                              </span>
+                            </>
+                          ) : (
+                            payBlocker
+                          )}
+                        </div>
+                      )}
+                      {/* Round three, three seats: a bold total with no composition. Every number
                   that contributes to the total is visible next to it, in the order the
                   layout promises - subtotal, the discounts that were applied, then the
                   total. A cashier asked "why is it that much" answers from the screen. */}
-                    <div className="text-xs text-ink-muted" data-pos-totals-breakdown="">
-                      {/* Seat 3, round three: label and number sat 230px apart at 390 because the
+                      <div className="text-xs text-ink-muted" data-pos-totals-breakdown="">
+                        {/* Seat 3, round three: label and number sat 230px apart at 390 because the
                     row was justified across the surface. They are one unit - a pair, not two
                     columns - and the subtotal appears only when something makes it differ
                     from the total, because two identical numbers labelled differently spend a
                     line on nothing. */}
-                      {(manualDiscount > 0 || redeemDiscount > 0) && (
-                        <div className="flex items-baseline justify-end gap-2">
-                          <span>{t('pos.subtotal')}</span>
-                          <span className="tabular-nums">{formatMoney(clientTotal, currency)}</span>
-                        </div>
-                      )}
-                      {manualDiscount > 0 && (
-                        <div className="flex items-baseline justify-end gap-2 text-success-ink">
-                          <span>{t('pos.discount_line')}</span>
-                          {/* THE MINUS IS PART OF THE NUMBER. A signed amount is a numeric run, and a run that
+                        {(manualDiscount > 0 || redeemDiscount > 0) && (
+                          <div className="flex items-baseline justify-end gap-2">
+                            <span>{t('pos.subtotal')}</span>
+                            <span className="tabular-nums">
+                              {formatMoney(clientTotal, currency)}
+                            </span>
+                          </div>
+                        )}
+                        {manualDiscount > 0 && (
+                          <div className="flex items-baseline justify-end gap-2 text-success-ink">
+                            <span>{t('pos.discount_line')}</span>
+                            {/* THE MINUS IS PART OF THE NUMBER. A signed amount is a numeric run, and a run that
                         starts with U+2212 in an RTL line is exactly the shape bidi reorders: the discount
                         read as a positive figure in the other column. One dir="ltr" isolate keeps the sign
                         attached to the digits, and the row's own direction still places the group. */}
-                          <span
-                            dir="ltr"
-                            className="inline-block tabular-nums [unicode-bidi:isolate]"
-                          >
-                            −{formatMoney(manualDiscount, currency)}
-                          </span>
-                        </div>
-                      )}
-                      {redeemDiscount > 0 && (
-                        <div className="flex items-baseline justify-end gap-2 text-success-ink">
-                          <span>{t('pos.redeem_discount')}</span>
-                          <span
-                            dir="ltr"
-                            className="inline-block tabular-nums [unicode-bidi:isolate]"
-                          >
-                            −{formatMoney(redeemDiscount, currency)}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <div
-                      data-shout
-                      className="whitespace-nowrap text-3xl font-bold leading-normal text-ink max-sm:text-2xl"
-                    >
-                      {t('pos.total')}:{' '}
-                      <span className="tabular-nums" data-pos-bar-total-amount="">
-                        {formatMoney(netTotal, currency)}
-                      </span>
-                    </div>
-                    {/* THE STATE SURVIVES BEING SCROLLED AWAY. With the cart scrolled the shortage sentence
+                            <span
+                              dir="ltr"
+                              className="inline-block tabular-nums [unicode-bidi:isolate]"
+                            >
+                              −{formatMoney(manualDiscount, currency)}
+                            </span>
+                          </div>
+                        )}
+                        {redeemDiscount > 0 && (
+                          <div className="flex items-baseline justify-end gap-2 text-success-ink">
+                            <span>{t('pos.redeem_discount')}</span>
+                            <span
+                              dir="ltr"
+                              className="inline-block tabular-nums [unicode-bidi:isolate]"
+                            >
+                              −{formatMoney(redeemDiscount, currency)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      <div
+                        data-shout
+                        className="whitespace-nowrap text-3xl font-bold leading-normal text-ink max-sm:text-2xl"
+                      >
+                        {t('pos.total')}:{' '}
+                        <span className="tabular-nums" data-pos-bar-total-amount="">
+                          {formatMoney(netTotal, currency)}
+                        </span>
+                      </div>
+                      {/* THE STATE SURVIVES BEING SCROLLED AWAY. With the cart scrolled the shortage sentence
                   is above the fold and the footer is the only thing on screen; it used to say nothing
                   about it. One line, beside the total, naming how many lines cannot be supplied. */}
-                    {unreliableCount > 0 && (
-                      <div
-                        data-pos-bar-shortage=""
-                        role="status"
-                        // THE NUMBER BLOCK MUST FIT THE BAR IT SITS IN. At 390 the block measured
-                        // x=-35 with w=416 in a 390 viewport: the rollup ink stopped mid-word at
-                        // x0 losing «مؤكد», and the total painted without its «ج.م». The one-reason
-                        // states kept their currency, so the rule held until the block overflowed
-                        // and then stopped holding - broken by arithmetic, not by design. Two lines
-                        // and a bound width now, and the currency cannot separate from the number.
-                        className="max-w-full break-words text-sm font-semibold leading-normal text-danger-ink max-sm:line-clamp-2 max-sm:max-w-full max-w-88 max-sm:whitespace-normal"
-                      >
-                        {t('pos.bar_unreliable', {
-                          lines: counted(unreliableCount, LINES),
-                          reasons: reasonText,
-                        })}
-                      </div>
-                    )}
-                    {/* THE STATE SURVIVES THE DIALOG BEING CLOSED, and at 390 it has to live
+                      {unreliableCount > 0 && (
+                        <div
+                          data-pos-bar-shortage=""
+                          role="status"
+                          // THE NUMBER BLOCK MUST FIT THE BAR IT SITS IN. At 390 the block measured
+                          // x=-35 with w=416 in a 390 viewport: the rollup ink stopped mid-word at
+                          // x0 losing «مؤكد», and the total painted without its «ج.م». The one-reason
+                          // states kept their currency, so the rule held until the block overflowed
+                          // and then stopped holding - broken by arithmetic, not by design. Two lines
+                          // and a bound width now, and the currency cannot separate from the number.
+                          className="max-w-full break-words text-sm font-semibold leading-normal text-danger-ink max-sm:line-clamp-2 max-sm:max-w-full max-w-88 max-sm:whitespace-normal"
+                        >
+                          {t('pos.bar_unreliable', {
+                            lines: counted(unreliableCount, LINES),
+                            reasons: reasonText,
+                          })}
+                        </div>
+                      )}
+                      {/* THE STATE SURVIVES THE DIALOG BEING CLOSED, and at 390 it has to live
                   here to be seen at all: the bar is pinned to the bottom of the phone, and a
                   card in the column sits behind it. Same sentence, same slot as the shortage
                   rollup above - the bar's own line is the place this screen already says why
                   the sale is not going through. */}
-                    {saleBusy && <ServerBusyLine state={saleBusy} />}
+                      {saleBusy && <ServerBusyLine state={saleBusy} />}
+                    </div>
                   </div>
                 </div>
-              </div>
-              {/* 24px, not 12 - AND THE CLASS SAID 12. The comment above recorded the intent and the
+                {/* 24px, not 12 - AND THE CLASS SAID 12. The comment above recorded the intent and the
             utility recorded the old value, so the gap a thumb actually met was 12px, and judge C
             felt it: the control that throws the sale away beside the control that completes it,
             one thumb-width apart. max-sm:gap-6 is the 24 the comment promised; at 390 the row is
             366px of content, so cancel 55 + 24 leaves pay 287 - still by far the widest control
             in the bar, which is the hierarchy rule. */}
-              <div className="flex items-center gap-3 max-sm:order-2 max-sm:w-full max-sm:flex-none max-sm:gap-6">
-                {cart.length > 0 && !drawerClosed && (
-                  /* Apart from pay at both widths, and two words at both widths. It sat
+                <div className="flex items-center gap-3 max-sm:order-2 max-sm:w-full max-sm:flex-none max-sm:gap-6">
+                  {cart.length > 0 && !drawerClosed && (
+                    /* Apart from pay at both widths, and two words at both widths. It sat
              8px from pay at the same weight with a label that wraps to two lines
              at 390, which is a mis-tap on the one control in the bar that throws
              the basket away. At 1440 it now takes the far end of the row
              (me-auto); at 390 it takes its own full-width row above pay. */
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    data-pos-cancel-sale=""
-                    disabled={modalOwnsScreen}
-                    /* TWO WORDS AT BOTH WIDTHS, AND THE BAR RE-BALANCES INSTEAD OF THE LABEL SHRINKING.
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      data-pos-cancel-sale=""
+                      disabled={modalOwnsScreen}
+                      /* TWO WORDS AT BOTH WIDTHS, AND THE BAR RE-BALANCES INSTEAD OF THE LABEL SHRINKING.
                «إلغاء» alone is the word Arabic UI puts on the button that closes a dialog without
                doing anything, so beside «دفع» it reads as "cancel the payment step" - the opposite
                of what this control does, on the one control that throws a basket away. The earlier
                fix shortened the label because the button was being squeezed; the squeeze was the
                defect. `max-sm:shrink-0` gives it its content width (~95px) and pay, which is
                `flex-1`, keeps the rest (~247px) and stays the widest thing in the bar. */
-                    className="h-11 whitespace-nowrap border-danger-border text-danger hover:bg-danger-soft max-sm:order-last max-sm:shrink-0 max-sm:px-3 md:me-auto"
-                    onClick={() => setCancelSaleOpen(true)}
-                  >
-                    {!modalOwnsScreen && t('pos.cancel_sale')}
-                  </Button>
-                )}
-                {/* The reason a sale cannot be paid for, on the same line as the control
+                      className="h-11 whitespace-nowrap border-danger-border text-danger hover:bg-danger-soft max-sm:order-last max-sm:shrink-0 max-sm:px-3 md:me-auto"
+                      onClick={() => setCancelSaleOpen(true)}
+                    >
+                      {!modalOwnsScreen && t('pos.cancel_sale')}
+                    </Button>
+                  )}
+                  {/* The reason a sale cannot be paid for, on the same line as the control
             that cannot be pressed. It used to sit above the total, which put the
             number between the sentence and the button; below sm it stays above the
             total, where the bar is stacked and there is no line to share. */}
-                {/* NO PAY CONTROL OVER AN EMPTY CART. It sat there pale and disabled with a reason
+                  {/* NO PAY CONTROL OVER AN EMPTY CART. It sat there pale and disabled with a reason
             sentence, which is a control that cannot do the thing it names: there is nothing to
             pay for. The bar says what to do instead. */}
-                {(
-                  <Button
-                    size="lg"
-                    className={
-                      fullscreen
-                        ? 'h-16 min-w-56 text-xl'
-                        : 'mt-2 w-full whitespace-nowrap disabled:border-control disabled:bg-surface disabled:text-ink-muted max-sm:w-auto max-sm:flex-1 md:mt-0 md:h-14 md:min-w-56 md:w-auto md:text-base'
-                    }
-                    // The primary control is always the next possible action and its label always
-                    // names it: with the drawer closed the next step is opening the shift, so this
-                    // is that button - same place, same weight - rather than a dead Pay above a
-                    // sentence about a shift, or a Pay that opens a drawer when it says "pay".
-                    disabled={
-                      modalOwnsScreen ||
-                      // A CHECK THAT IS OUT IS A REASON THE CONTROL CANNOT BE PRESSED, and the press used to
-                      // reach the handler and come back as a toast. A toast is not in the DOM a second later,
-                      // so the cashier saw a button that did nothing and said nothing - the round-1 oversell
-                      // defect in a second costume. The control now carries the state itself.
-                      (!drawerClosed && ddiChecking) ||
-                      (!drawerClosed &&
-                        cartPayBlocker({
-                  lineCount: cart.length,
-                  checking: checkingPay,
-                  hasInvalidQty,
-                  hasUnlinkedRx,
-                  hasExpiredLine,
-                }) !== null)
-                    }
-                    onClick={() => (drawerClosed ? setGateOpen(true) : void openPay())}
-                    /* A stable hook for the harness. It used to find this control as the first enabled
+                  {
+                    <Button
+                      size="lg"
+                      className={
+                        fullscreen
+                          ? 'h-16 min-w-56 text-xl'
+                          : 'mt-2 w-full whitespace-nowrap disabled:border-control disabled:bg-surface disabled:text-ink-muted max-sm:w-auto max-sm:flex-1 md:mt-0 md:h-14 md:min-w-56 md:w-auto md:text-base'
+                      }
+                      // The primary control is always the next possible action and its label always
+                      // names it: with the drawer closed the next step is opening the shift, so this
+                      // is that button - same place, same weight - rather than a dead Pay above a
+                      // sentence about a shift, or a Pay that opens a drawer when it says "pay".
+                      disabled={
+                        modalOwnsScreen ||
+                        // A CHECK THAT IS OUT IS A REASON THE CONTROL CANNOT BE PRESSED, and the press used to
+                        // reach the handler and come back as a toast. A toast is not in the DOM a second later,
+                        // so the cashier saw a button that did nothing and said nothing - the round-1 oversell
+                        // defect in a second costume. The control now carries the state itself.
+                        (!drawerClosed && ddiChecking) ||
+                        (!drawerClosed &&
+                          cartPayBlocker({
+                            lineCount: cart.length,
+                            checking: checkingPay,
+                            hasInvalidQty,
+                            hasUnlinkedRx,
+                            hasExpiredLine,
+                          }) !== null)
+                      }
+                      onClick={() => (drawerClosed ? setGateOpen(true) : void openPay())}
+                      /* A stable hook for the harness. It used to find this control as the first enabled
              button whose className contains 'h-', which is a class fragment any layout change
              can move - and a state capture that lands on the wrong control produces a frame
              that looks like the state and is not. */
-                    data-pos-pay=""
-                  >
-                    {drawerClosed
-                      ? t('pos.drawer_open_action')
-                      : ddiChecking
-                        ? t('pos.pay_waiting_check')
-                        : t('pos.pay')}
-                    {/* The key hint is an accelerator, and this screen runs on a touchscreen till
+                      data-pos-pay=""
+                    >
+                      {drawerClosed
+                        ? t('pos.drawer_open_action')
+                        : ddiChecking
+                          ? t('pos.pay_waiting_check')
+                          : t('pos.pay')}
+                      {/* The key hint is an accelerator, and this screen runs on a touchscreen till
               with no keyboard at all. Below sm it is not rendered: a cashier told to
               press F4 on a tablet is being told about a device they are not holding. */}
-                    {!drawerClosed && (
-                      <span className="ms-1 hidden sm:inline">{t('pos.pay_key')}</span>
-                    )}
-                    {/* Tabbing straight to pay is the common path, and it arrives at the
+                      {!drawerClosed && (
+                        <span className="ms-1 hidden sm:inline">{t('pos.pay_key')}</span>
+                      )}
+                      {/* Tabbing straight to pay is the common path, and it arrives at the
               moment of committing. The visible label is the action alone, so the
               amount the cashier is about to charge rides in the accessible name
               through this hidden span: a live region that spoke minutes ago
               cannot be re-heard from the button. */}
-                    <span className="sr-only" hidden={drawerClosed}>
-                      {' — '}
-                      {t('pos.total')}: {formatMoney(netTotal, currency)}
-                    </span>
-                  </Button>
-                )}
+                      <span className="sr-only" hidden={drawerClosed}>
+                        {' — '}
+                        {t('pos.total')}: {formatMoney(netTotal, currency)}
+                      </span>
+                    </Button>
+                  }
+                </div>
               </div>
             </div>
-              </div>
           </Card>
         </div>
 
@@ -5067,7 +5094,12 @@ export default function PosPage() {
                     setRedeemPoints(Number.isFinite(n) && n > 0 ? n : 0);
                   }}
                 />
-                <Button size="sm" className="h-11" variant="outline" onClick={() => setRedeemPoints(maxRedeem)}>
+                <Button
+                  size="sm"
+                  className="h-11"
+                  variant="outline"
+                  onClick={() => setRedeemPoints(maxRedeem)}
+                >
                   {t('pos.redeem_max')}
                 </Button>
               </div>
@@ -6173,7 +6205,11 @@ export function PrintableReceipt({ receipt }: { receipt: InvoiceReceipt }) {
           tax number above is one: rules above and below make it an element of
           the receipt instead of a third line of the pharmacy's description. */}
       {isEreceiptUnsent(receipt.ereceipt_state) && (
-        <div data-receipt-ereceipt="" data-ereceipt-state={receipt.ereceipt_state ?? ''} className="border-y py-1 text-xs">
+        <div
+          data-receipt-ereceipt=""
+          data-ereceipt-state={receipt.ereceipt_state ?? ''}
+          className="border-y py-1 text-xs"
+        >
           {ereceiptBandText(receipt.ereceipt_state)}
         </div>
       )}
@@ -6588,7 +6624,8 @@ export function PaymentModal({
   const change =
     method === 'cash' && !cashShort
       ? tenderedNum - clientTotal
-      : (method === 'mixed' || method === 'store_credit' && scRemainder > 0 && scRest === 'cash') &&
+      : (method === 'mixed' ||
+            (method === 'store_credit' && scRemainder > 0 && scRest === 'cash')) &&
           tendered !== '' &&
           !splitInvalid &&
           !splitTenderedShort

@@ -375,17 +375,26 @@ accepted 27,548 | quarantined 5,826 (5,095 no_licence_holder + 731 has_source_er
 that ran: accepted 27,556 | quarantined 5,818, all no_licence_holder. Both partitions sum to
 33,374.
 
-## Backfilling a financial table means editing a table that refuses edits
+## Backfilling a financial table means stepping around its own guard
 
-The financial tables are append-only: a trigger refuses `UPDATE` on `invoices`, `returns` and
-`cash_sessions` by design, because a document that can be edited after issue is not a document.
-A migration that adds a `NOT NULL` column to one of them still has to fill the rows that already
-exist, so it must disable `USER` triggers for the duration of the fill, inside the same
-transaction, and re-enable them immediately - a failure then leaves them enabled and nothing
-half-filled. `20261221000600_document_business_day.sql` is the first migration that does this
-(`business_day`), and its comment says so in the migration itself.
+`invoices`, `returns` and `customer_ledger_entries` are append-only: a trigger refuses UPDATE with
+"correct invoices by a reversing entry, not by UPDATE", which is the rule the ledger depends on. A
+migration that adds a column to one of them and has to fill it for existing rows therefore cannot
+run as written - the first `UPDATE` is refused.
 
-Any future backfill of a financial table has to do the same and has to say so in its own comment:
-which guarantee it is stepping around, and why the fill cannot be avoided. A backfill that turns
-the triggers off quietly turns "this table cannot be edited" into a claim nobody can check, and
-the next reader has no way to tell a sanctioned fill from a bug that edits history.
+The precedent is `20261221000600_document_business_day.sql`: it disables the table's USER triggers
+for the duration of the backfill and re-enables them inside the same transaction, so a failure
+leaves them enabled and nothing half-filled. Any future backfill of a financial table must do the
+same and say so in the migration, rather than finding a quieter way around the guard - and it must
+leave the trigger enabled at the end, because a migration that quietly disables an invariant is
+worse than the backfill it was written for.
+
+Two things anyone probing this shape will get wrong, both found by hurting ourselves:
+
+- The window is the transaction. `ALTER TABLE ... DISABLE TRIGGER USER` takes ACCESS EXCLUSIVE and
+  holds it until commit, so no second connection can write a ledger row while the backfill runs -
+  measured, not assumed: a second connection's INSERT blocked and died on lock timeout.
+- A manual `DISABLE TRIGGER` that COMMITs is a persistent change. A two-line probe left the
+  ledger's append-only guard off in a scratch database until someone noticed. The migration is
+  safe only because it re-enables inside the same transaction; a probe that does not is not a
+  probe, it is a schema change.

@@ -36,7 +36,11 @@ def _psql(url: str, statement: str, *, check: bool = True) -> None:
 @contextlib.contextmanager
 def drill_database(prefix: str) -> Iterator[str]:
     """Create a drill database nobody else can be holding, and drop it after."""
-    base = os.environ["DATABASE_URL"]
+    # CREATING A DRILL DATABASE IS AN INSTALLER ACTION. On a device the drill is run by the
+    # installer, not by the serving role, so the admin connection is the owner's: app_user is
+    # forbidden to CREATE DATABASE and must be. PHARMAOS_QA_OWNER_URL names it when the suite
+    # runs as app_user; without it the two are the same connection, as they always were.
+    base = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or os.environ["DATABASE_URL"]
     admin_url = base.rsplit("/", 1)[0] + "/postgres"
     name = f"{prefix}_{os.getpid()}_{uuid.uuid4().hex[:8]}"
     _psql(admin_url, f'CREATE DATABASE "{name}";')

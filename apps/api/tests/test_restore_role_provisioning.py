@@ -265,7 +265,13 @@ def test_provisioning_is_idempotent_and_creates_only_what_is_missing(tmp_path: P
 
     # Uses the QA database (already migrated) rather than a new cluster: the point
     # is the CREATE-IF-MISSING behaviour, not the restore.
-    qa = os.environ.get("TEST_DATABASE_URL")
+    # CREATING A ROLE IS AN INSTALLER ACTION. app_user is forbidden to CREATE ROLE and must
+    # be, so this test runs its provisioning on the owner's connection when the suite itself
+    # runs as the serving role.
+    qa = (
+        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
+        or os.environ.get("TEST_DATABASE_URL")
+    )
     if not qa:
         pytest.skip("needs TEST_DATABASE_URL")
 

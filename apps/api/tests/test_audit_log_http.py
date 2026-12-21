@@ -20,6 +20,7 @@ import json
 import uuid
 
 import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
 import pytest
 from sqlalchemy import text
 
@@ -407,7 +408,10 @@ async def test_a_branch_manager_reads_their_own_branch_and_is_refused_another(
 
 
 async def test_the_integrity_route_finds_a_row_whose_hash_no_longer_matches(
-    client: httpx.AsyncClient, seeded_user: dict, written_rows: dict[str, str]
+    client: httpx.AsyncClient,
+    seeded_user: dict,
+    written_rows: dict[str, str],
+    owner_session: AsyncSession,
 ) -> None:
     """The verifier catches a hand-edit: one row's metadata changed, its hashes left alone.
 
@@ -451,21 +455,25 @@ async def test_the_integrity_route_finds_a_row_whose_hash_no_longer_matches(
         "fail for a reason that has nothing to do with the route: recreate the database."
     )
 
+    # THE FORGE COMES FROM THE OWNER'S CONNECTION. Disabling a trigger and editing a ledger
+    # row are exactly what the serving role must not be able to do, so a test that proves the
+    # route notices the edit has to make it as the owner. `owner_session` is that connection
+    # and falls back to the test URL when the suite already runs as the owner.
     try:
         # Edit one row's metadata and leave chain_seq / prev_hash / row_hash alone: the shape
         # of a hand-edit in the database, which is what the chain exists to catch.
-        async with factory() as s, s.begin():
-            await s.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
-        async with factory() as s, s.begin():
-            await s.execute(
-                text(
-                    'update audit_logs set metadata = metadata || \'{"total": "1.00"}\'::jsonb '
-                    "where id = :i"
-                ),
-                {"i": row_id},
-            )
-        async with factory() as s, s.begin():
-            await s.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
+        await owner_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
+        await owner_session.commit()
+        await owner_session.execute(
+            text(
+                'update audit_logs set metadata = metadata || \'{"total": "1.00"}\'::jsonb '
+                "where id = :i"
+            ),
+            {"i": row_id},
+        )
+        await owner_session.commit()
+        await owner_session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
+        await owner_session.commit()
 
         after = await client.get(INTEGRITY_URL)
         assert after.status_code == 200, after.text
@@ -480,15 +488,15 @@ async def test_the_integrity_route_finds_a_row_whose_hash_no_longer_matches(
         assert isinstance(reported["problem"], str) and reported["problem"]
     finally:
         # THE LEDGER IS LEFT AS IT WAS FOUND, on every path out of here.
-        async with factory() as s, s.begin():
-            await s.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
-        async with factory() as s, s.begin():
-            await s.execute(
-                text("update audit_logs set metadata = cast(:m as jsonb) where id = :i"),
-                {"m": json.dumps(original), "i": row_id},
-            )
-        async with factory() as s, s.begin():
-            await s.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
+        await owner_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
+        await owner_session.commit()
+        await owner_session.execute(
+            text("update audit_logs set metadata = cast(:m as jsonb) where id = :i"),
+            {"m": json.dumps(original), "i": row_id},
+        )
+        await owner_session.commit()
+        await owner_session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
+        await owner_session.commit()
 
 
 async def test_one_entry_opens_by_its_chain_position(

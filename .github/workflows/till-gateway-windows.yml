@@ -93,6 +93,29 @@ jobs:
             throw "the installer reported success but laid down no API binary"
           }
 
+      # WHEN THE INSTALL FAILS, THE INSTALLER'S OWN ACCOUNT OF WHY IS ON DISK AND NOWHERE A
+      # READER WITHOUT A TOKEN CAN SEE. install-steps.ps1 appends every step it enters to
+      # install-status.txt before running it and keeps a transcript per run; both are on the
+      # runner and both vanish with it. Measured 21 Dec, run 50761258351: step 10 went red
+      # after the till-gateway install step was added, and the only thing visible from
+      # outside was the step's name. This turns those two files into annotations.
+      - name: Say why the install failed (the installer's own log, as annotations)
+        if: failure()
+        shell: pwsh
+        run: |
+          $logs = Join-Path $env:ProgramData 'PharmaOS\logs'
+          if (-not (Test-Path $logs)) { Write-Host '::error title=Install::no installer log directory on this runner'; exit 0 }
+          $lines = @()
+          $status = Join-Path $logs 'install-status.txt'
+          if (Test-Path $status) { $lines += Get-Content $status -Tail 25 }
+          $newest = Get-ChildItem $logs -Filter 'install-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+          if ($newest) { $lines += Get-Content $newest.FullName -Tail 40 }
+          if ($lines.Count -eq 0) { Write-Host '::error title=Install::the installer left no log behind'; exit 0 }
+          foreach ($line in $lines) {
+            $safe = ($line -replace '%', '%25') -replace "`r", '' -replace "`n", ' '
+            if ($safe.Trim()) { Write-Host ("::error title=Install::{0}" -f $safe) }
+          }
+
       - name: Run the till-gateway acceptance gate
         shell: pwsh
         timeout-minutes: 20

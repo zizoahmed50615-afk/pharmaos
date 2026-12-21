@@ -1529,9 +1529,11 @@ function ShelfContentsModal({
                 <span aria-hidden="true">·</span>
                 <span>
                   {t('inventory.expiry')}{' '}
-                  {r.expiry_date
-                    ? new Date(r.expiry_date).toLocaleDateString('en-GB')
-                    : t('inventory.reorder_unset')}
+                  {r.expiry_date ? (
+                    <Ltr>{formatDate(r.expiry_date)}</Ltr>
+                  ) : (
+                    t('inventory.reorder_unset')
+                  )}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -1569,9 +1571,11 @@ function ShelfContentsModal({
                     {r.batch_number ?? t('inventory.reorder_unset')}
                   </td>
                   <td className="p-2 tabular-nums">
-                    {r.expiry_date
-                      ? new Date(r.expiry_date).toLocaleDateString('en-GB')
-                      : t('inventory.reorder_unset')}
+                    {r.expiry_date ? (
+                      <Ltr>{formatDate(r.expiry_date)}</Ltr>
+                    ) : (
+                      t('inventory.reorder_unset')
+                    )}
                   </td>
                   <td className="p-2 tabular-nums">
                     {r.quantity === null
@@ -1755,7 +1759,7 @@ function StockSettingsModal({
                     .replace('{from}', m.shelf_old ?? t('inventory.no_location'))
                     .replace('{to}', m.shelf_new ?? t('inventory.no_location'))
                     .replace('{who}', m.actor_username ?? '—')
-                    .replace('{when}', new Date(m.created_at).toLocaleDateString('en-GB'))}
+                    .replace('{when}', formatDate(m.created_at))}
                 </li>
               ))}
             </ul>
@@ -2676,10 +2680,7 @@ function ExpiryAlertsTab({
         <div className="flex items-center gap-3">
           <span className="text-xs text-ink-muted">
             {data.last_sweep_at
-              ? t('inventory.last_sweep').replace(
-                  '{date}',
-                  new Date(data.last_sweep_at).toLocaleDateString('en-GB'),
-                )
+              ? t('inventory.last_sweep').replace('{date}', formatDate(data.last_sweep_at))
               : t('inventory.no_sweep_record')}
           </span>
           {canAdjust && (

@@ -134,15 +134,54 @@ function firstArg(text, openParenIndex) {
 
 const lineAt = (text, index) => text.slice(0, index).split('\n').length;
 
+/**
+ * The names bound to a locale expression that pins the numeral system.
+ *
+ * READ ACROSS LINES ON PURPOSE, because a formatter may move the text and the verdict must not move
+ * with it. This began as a one-line pattern - a declaration, then anything but a semicolon or a newline,
+ * then `nu-latn` on the same line - which asked whether the pin and the `const` share a line, a fact
+ * about formatting rather than about the code. Prettier wraps a long template, `const locale =` ends the line and `${getLocale()}-u-nu-latn`
+ * starts the next one, the local stops being recognised as pinned, and every reuse of it is reported
+ * as an unpinned formatter. That is the i18n gate's failure (`unusableKeys(...)` then `.sentence` on
+ * the next line) in the other direction: the same class, the formatter owning the gate. So the
+ * initializer is scanned to its own terminator - the `;` or an unbalanced closing bracket, or the line
+ * that begins a new declaration - instead of to the end of the line. `--self-test` carries the wrapped
+ * declaration as a case, so a reflow that breaks this is a red self-test rather than a wrong verdict.
+ */
+export function pinnedLocaleNames(text) {
+  const names = new Set();
+  const decl = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/g;
+  let d;
+  while ((d = decl.exec(text))) {
+    let depth = 0;
+    let i = decl.lastIndex;
+    for (; i < text.length; i++) {
+      const c = text[i];
+      if (c === '(' || c === '[' || c === '{') depth++;
+      else if (c === ')' || c === ']' || c === '}') {
+        if (depth === 0) break;
+        depth--;
+      } else if (c === ';' && depth === 0) break;
+      else if (
+        c === '\n' &&
+        depth === 0 &&
+        /^\s*(?:const|let|var|export|function|class|return|if|for|while|import)\b/.test(
+          text.slice(i + 1, i + 80),
+        )
+      )
+        break;
+    }
+    if (/nu-latn/.test(text.slice(decl.lastIndex, i))) names.add(d[1]);
+  }
+  return names;
+}
+
 /** The mechanism: a formatter whose locale does not pin the numeral system. */
 export function scanMechanisms(text, file) {
   const findings = [];
   // A locale built once and reused is the shape this codebase uses, so a bare identifier is safe when
   // the same file assigns it from an expression that pins the system.
-  const pinnedLocals = new Set();
-  const assign = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[^;\n]*nu-latn[^;\n]*/g;
-  let a;
-  while ((a = assign.exec(text))) pinnedLocals.add(a[1]);
+  const pinnedLocals = pinnedLocaleNames(text);
 
   const ok = (arg) => {
     if (/nu-latn/.test(arg)) return true;
@@ -372,6 +411,51 @@ function selfTest() {
     'mechanism: a bare toLocaleString is caught',
     scanMechanisms('const s = n.toLocaleString();', 'x.ts').length,
     1,
+  );
+
+  // THE REFLOW THE FORMATTER IS ALLOWED TO MAKE. A gate that matches source text has to see the text
+  // the formatter writes, or the formatter owns the gate. Five cases: a declaration wrapped after the
+  // `=`, a pin that lands on a CONTINUATION line (prettier puts the operator at the start of the next
+  // line when a long expression is broken), a wrapped declaration that pins nothing, a member access
+  // that starts a new line, and a pinned argument on its own line. The second and the third are what
+  // make the fix honest: the first shape was already tolerated by the old pattern, the second was not
+  // (measured - it reported the reuse of a pinned local as an unpinned formatter), and the third
+  // proves the fix is not "every wrapped declaration counts as pinned".
+  t(
+    'mechanism: a pinned local wrapped after the `=` and reused is clean',
+    scanMechanisms(
+      'const locale =\n  `${getLocale()}-u-nu-latn`;\nconst f = new Intl.NumberFormat(locale, {});',
+      'x.ts',
+    ).length,
+    0,
+  );
+  t(
+    'mechanism: a pin on a CONTINUATION line and reused is clean',
+    scanMechanisms(
+      "const locale = getLocale() +\n  '-u-nu-latn';\nconst f = new Intl.NumberFormat(locale, {});",
+      'x.ts',
+    ).length,
+    0,
+  );
+  t(
+    'mechanism: a wrapped declaration that pins nothing is still caught',
+    scanMechanisms(
+      'const locale =\n  `${getLocale()}`;\nconst f = new Intl.NumberFormat(locale, {});',
+      'x.ts',
+    ).length,
+    1,
+  );
+  t(
+    'mechanism: a member access that starts a new line is still caught',
+    scanMechanisms("const s = new Date(x)\n  .toLocaleDateString(\n    'en-GB',\n  );", 'x.ts')
+      .length,
+    1,
+  );
+  t(
+    'mechanism: a pinned argument on its own line is clean',
+    scanMechanisms("const s = new Date(x).toLocaleDateString(\n  'ar-u-nu-latn',\n);", 'x.ts')
+      .length,
+    0,
   );
   t(
     'mechanism: a pinned toLocaleString is clean',

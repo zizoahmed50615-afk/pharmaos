@@ -178,9 +178,16 @@ async def test_erasure_scrubs_every_identifier_and_writes_the_event(
     assert retained["dispensing_record"]["basis"] is None
     assert retained["dispensing_record"]["legal_question"] is not None
 
-    # It is audited, and the audit row carries the token rather than the name.
+    # It is audited, and the audit row carries the token rather than the name. Scoped to
+    # THIS subject: the suite runs on a database other tests have already written to, so a
+    # count over every erasure ever recorded asserts that the database is empty, not that
+    # this erasure was audited - and it fails the moment anything else has run.
     audit = (
-        await db_session.execute(select(AuditLog).where(AuditLog.action == "subject.erased"))
+        await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "subject.erased", AuditLog.entity_id == subject.id
+            )
+        )
     ).scalars()
     audit_rows = list(audit)
     assert len(audit_rows) == 1
@@ -283,11 +290,14 @@ async def test_access_export_answers_what_we_hold_in_one_document(
     ).scalar_one()
     assert row.byte_size == len(payload)
     assert row.produced_by == actor.id
-    # A copy left the device, so the trail says so.
+    # A copy left the device, so the trail says so - scoped to this subject, for the same
+    # reason as the erasure row above.
     exported = list(
         (
             await db_session.execute(
-                select(AuditLog).where(AuditLog.action == "subject.data_exported")
+                select(AuditLog).where(
+                    AuditLog.action == "subject.data_exported", AuditLog.entity_id == subject.id
+                )
             )
         ).scalars()
     )
@@ -426,10 +436,39 @@ async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
     )
     await db_session.commit()
 
+    rules = {rule.code: rule for rule in await privacy_service.retention_rules(db_session)}
+    eligible = {}
+    for code, sql in (
+        (
+            "shortage_contact_details",
+            "SELECT COUNT(*) FROM shortage_items WHERE created_at < NOW() - make_interval(days => :d)"
+            " AND updated_at < NOW() - make_interval(days => :d)"
+            " AND (customer_name IS NOT NULL OR customer_phone IS NOT NULL)",
+        ),
+        (
+            "access_export_log",
+            "SELECT COUNT(*) FROM subject_access_exports WHERE produced_at < NOW() - make_interval(days => :d)",
+        ),
+    ):
+        eligible[code] = (
+            await db_session.execute(text(sql), {"d": rules[code].retention_days})
+        ).scalar_one()
     result = await privacy_service.run_retention_sweep(db_session, trigger="manual", actor=actor)
     by_code = {row["code"]: row for row in result["rules"]}
-    assert by_code["shortage_contact_details"]["purged"] == 1
-    assert by_code["access_export_log"]["purged"] == 1
+    # THE SWEEP IS GLOBAL BY DESIGN - it has no scope parameter - so the honest check is not
+    # "it purged exactly one row" (that asserts the database held nothing else) but "it
+    # purged exactly the rows that were eligible", counted here from the same rule periods
+    # the sweep reads. That still fails if the sweep purges the wrong population, and it
+    # passes on a database other tests have already written to.
+    assert by_code["shortage_contact_details"]["purged"] == eligible["shortage_contact_details"], (
+        "the sweep purged "
+        f"{by_code['shortage_contact_details']['purged']} contact rows but "
+        f"{eligible['shortage_contact_details']} were past the period"
+    )
+    assert by_code["access_export_log"]["purged"] == eligible["access_export_log"], (
+        f"the sweep purged {by_code['access_export_log']['purged']} export records but "
+        f"{eligible['access_export_log']} were past the period"
+    )
     # The mandated classes are skipped BY NAME, with the question that keeps them waiting.
     assert by_code["dispensing_record"]["skipped"] is True
     assert "no retention period" in by_code["dispensing_record"]["reason"]

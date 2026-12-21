@@ -245,6 +245,31 @@ _FALLBACK_MESSAGES: dict[str, str] = {
         "More than one shift is open in this branch and this sale cannot be placed on a "
         "drawer. Close the extra shifts, or open a shift of your own, then try again."
     ),
+    # 21 Dec: six codes a person meets with no sentence on the wire. The web already
+    # had both languages, so the Arabic screen read fine while the mobile client, the
+    # release-prep scripts and the support engineer's log read "Unexpected error." The
+    # server sentences say the same thing as the screen, so the two cannot contradict
+    # each other when a client shows the wire text instead of translating the code.
+    ErrorCode.RETURN_TENDER_MISMATCH: (
+        "This refund leaves in a different way from how the sale was paid. It needs the "
+        "branch manager's approval and a reason; write the reason and create it again."
+    ),
+    ErrorCode.SUBJECT_NOT_FOUND: (
+        "There is no record for this person. It may have been deleted, or their identity "
+        "erased already."
+    ),
+    ErrorCode.SUBJECT_ALREADY_ERASED: (
+        "This person's identity is already erased, and it cannot be erased a second time."
+    ),
+    ErrorCode.CONSENT_ALREADY_RECORDED: (
+        "A consent for this purpose is already on file. Withdraw it first, then record "
+        "the new one."
+    ),
+    ErrorCode.CONSENT_NOT_FOUND: "There is no consent on file for this purpose to withdraw.",
+    ErrorCode.NOTICE_VERSION_UNKNOWN: (
+        "That privacy notice version is not known here. Update the app, then record the "
+        "consent again."
+    ),
     # 17 Dec (0006b): four codes a person meets, not an operator working a process.
     # E-SYS-002 is the one that matters most - it is what a dead database returns,
     # and "Unexpected error." during an outage is the worst sentence in the product.

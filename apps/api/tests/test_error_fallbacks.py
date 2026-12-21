@@ -65,6 +65,56 @@ def test_the_sale_gate_refusals_say_why_on_the_wire(code: str, sentence: str) ->
     assert raised.message.endswith(".")
 
 
+@pytest.mark.parametrize(
+    ("code", "sentence"),
+    [
+        (
+            ErrorCode.RETURN_TENDER_MISMATCH,
+            "This refund leaves in a different way from how the sale was paid. It needs the "
+            "branch manager's approval and a reason; write the reason and create it again.",
+        ),
+        (
+            ErrorCode.SUBJECT_NOT_FOUND,
+            "There is no record for this person. It may have been deleted, or their identity "
+            "erased already.",
+        ),
+        (
+            ErrorCode.SUBJECT_ALREADY_ERASED,
+            "This person's identity is already erased, and it cannot be erased a second time.",
+        ),
+        (
+            ErrorCode.CONSENT_ALREADY_RECORDED,
+            "A consent for this purpose is already on file. Withdraw it first, then record "
+            "the new one.",
+        ),
+        (
+            ErrorCode.CONSENT_NOT_FOUND,
+            "There is no consent on file for this purpose to withdraw.",
+        ),
+        (
+            ErrorCode.NOTICE_VERSION_UNKNOWN,
+            "That privacy notice version is not known here. Update the app, then record the "
+            "consent again.",
+        ),
+    ],
+)
+def test_the_six_codes_a_person_meets_say_why_on_the_wire(code: str, sentence: str) -> None:
+    """21 Dec: the refund tender refusal and the five privacy refusals.
+
+    The web had both languages for all six, so the Arabic screen read fine while
+    every other client - the mobile build, a release-prep script, an installer log -
+    read "Unexpected error." Each sentence says what happened and what to do next,
+    and says the same thing as the screen, so the two cannot contradict each other.
+    None of the six is allowlisted: a pharmacist can reach every one of them from
+    the returns screen or the privacy screen.
+    """
+    raised = ApiError(code, 409)
+    assert raised.message == sentence
+    assert raised.message != _GENERIC
+    assert code not in raised.message
+    assert raised.message.endswith(".")
+
+
 def test_no_new_code_arrives_without_a_sentence() -> None:
     """The next code someone adds fails here instead of reaching a counter silently."""
     missing = [

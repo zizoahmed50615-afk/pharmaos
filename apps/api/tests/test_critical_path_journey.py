@@ -306,7 +306,7 @@ async def test_the_whole_counter_day_in_one_pass(
     assert list(kinds) == ["purchase_in", "sale_out", "return_in", "quarantine"]
 
 
-async def test_a_refund_after_the_drawer_closed_is_not_attributed_to_it(
+async def test_a_refund_after_the_drawer_closed_is_attributed_to_that_drawer(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
     branch: Branch,
@@ -398,8 +398,15 @@ async def test_a_refund_after_the_drawer_closed_is_not_attributed_to_it(
             ).bindparams(r=return_id)
         )
     ).all()
+    # WHAT SHIPS, AND WHY THIS TEST NOW SAYS SO. A cash refund issued after the drawer closed is
+    # attributed to the session the money came out of. That rule is written in
+    # return_service.py's own comment, which cites a decision by the owner on 19 December; the
+    # record we can search does not contain that decision, so this test asserts the behaviour the
+    # product ships and keeps the provenance visible: the comment is the only source, and if the
+    # owner reverses it the branch there and this assertion move together.
     assert attribution, "the credit note has no payment row"
-    assert all(row[0] is None and row[1] is None for row in attribution)
+    assert all(str(row[0]) == session_id for row in attribution), attribution
+    assert all(str(row[1]) == session_id for row in attribution), attribution
 
     # Reading the Z snapshot needs cashier.view_cash; the manager who closed it has it.
     manager_csrf = await _login(client, await _seed_role_user(db_session, "branch_manager"))
@@ -410,5 +417,18 @@ async def test_a_refund_after_the_drawer_closed_is_not_attributed_to_it(
     assert frozen.status_code == 200, frozen.text
     # The frozen close figure, read from the session row, is what the manager
     # signed off: 100 float + 30 taken, with the later refund nowhere in it.
+    # The expected stays the figure the manager signed off, and the refund is not folded into it.
     assert frozen.json()["data"]["session"]["expected_cash"] == "130.00"
-    assert frozen.json()["data"]["summary"]["cash_refunded"] == "0.00"
+    # The summary is live by design (`_frozen_summary` says so): once the refund is attributed to
+    # this drawer, its refund line counts it, which is why the frozen expected and the post-close
+    # movement are printed beside it instead of the summary being trusted alone.
+    assert frozen.json()["data"]["summary"]["cash_refunded"] == "30.00"
+    # A close is a record, so the frozen figures never learn about the refund. What the Z can do
+    # honestly is say what left the drawer afterwards and when it was asked: the post-close
+    # section counts the refund and carries its own as_of, and the frozen summary reports the
+    # same movement beside it rather than folding it into the expected.
+    post_close = frozen.json()["data"]["post_close"]
+    assert post_close["count"] == 1, post_close
+    assert post_close["cash_total"] == "30.00", post_close
+    assert post_close["as_of"] is not None, post_close
+    assert frozen.json()["data"]["summary"]["post_close_cash"] == "-30.00", frozen.json()

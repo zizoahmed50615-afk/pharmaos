@@ -62,7 +62,22 @@ async def admin(client: httpx.AsyncClient, db_session: AsyncSession):  # type: i
 
 
 async def _run_as_owner(statements: tuple[str, ...]) -> None:
-    engine = create_async_engine(get_settings().async_database_url)
+    """Run DDL and trigger installation as the database OWNER (2026-12-21).
+
+    The name was already the intent: installing qa_refuse_at_commit() is DDL, and
+    app_user holds no CREATE on the schema, so on the serving role this fixture
+    failed before any product path was reached. PHARMAOS_QA_OWNER_URL is the
+    owner's connection; when it is unset the suite is running as the owner anyway
+    and DATABASE_URL is the same thing.
+    """
+    import os
+
+    owner_url = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or (
+        get_settings().async_database_url
+    )
+    if owner_url.startswith("postgresql://"):
+        owner_url = owner_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    engine = create_async_engine(owner_url)
     try:
         async with engine.begin() as conn:
             for statement in statements:

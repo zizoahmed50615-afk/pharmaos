@@ -78,7 +78,7 @@ async def _reprice(db: AsyncSession, actor: User, branch: Branch, price: str) ->
 
 
 async def test_backfill_restores_the_cost_in_force_at_sale_time(
-    db_session: AsyncSession, actor: User, branch: Branch
+    db_session: AsyncSession, owner_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
     # The drawer this file never opened. A real float, not 0.00: the test pays a CASH refund out
     # through return_service, which goes through require_drawer_covers against the session the
@@ -144,11 +144,18 @@ async def test_backfill_restores_the_cost_in_force_at_sale_time(
     # ledger). Replaying them in a shared QA database can touch rows another file
     # left deliberately inconsistent, so the replay runs the way the migration did:
     # with the deferred invariant out of the way for the length of the transaction.
-    await db_session.execute(text("SET LOCAL session_replication_role = replica"))
-    for statement in _backfill_updates():
-        await db_session.execute(text(statement))
-    await db_session.execute(text("SET LOCAL session_replication_role = origin"))
+    # OWNER CONNECTION, deliberately (2026-12-21): the replay is the migration's
+    # own act - global statements with the replication role dropped, a superuser
+    # setting app_user may not use. The fixture's rows are committed first so the
+    # owner connection reads them instead of waiting on the open transaction's
+    # locks (the second-connection hazard: a share lock plus ACCESS EXCLUSIVE
+    # reads as a hang, not as an error). Assertions after this read db_session.
     await db_session.commit()
+    await owner_session.execute(text("SET LOCAL session_replication_role = replica"))
+    for statement in _backfill_updates():
+        await owner_session.execute(text(statement))
+    await owner_session.execute(text("SET LOCAL session_replication_role = origin"))
+    await owner_session.commit()
     db_session.expire_all()
 
     costs = {

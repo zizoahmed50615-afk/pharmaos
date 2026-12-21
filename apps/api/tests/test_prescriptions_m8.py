@@ -404,10 +404,17 @@ async def test_controlled_substance_with_prescription_links_both(
 
 
 async def test_controlled_substance_log_is_immutable(
-    db_session: AsyncSession, actor: User, branch: Branch
+    db_session: AsyncSession, owner_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
     """The DB trigger blocks UPDATE and DELETE for every role — the strongest,
-    role-independent enforcement of CLAUDE.md's 'never truly delete'."""
+    role-independent enforcement of CLAUDE.md's 'never truly delete'.
+
+    The two probes below run on the OWNER connection (2026-12-21): app_user holds
+    no UPDATE or DELETE grant on the log, so on the serving role the privilege
+    refuses before the trigger speaks, and the claim "the trigger blocks every
+    role" would never be tested for the role that could otherwise do it. The
+    product's own write path stays on db_session.
+    """
     med_id, _pkg, barcode = await _make_med(db_session, controlled_substance=True)
     await _receive(db_session, actor, branch, med_id, qty="10")
     invoice = await sales_service.create_sale(
@@ -430,18 +437,18 @@ async def test_controlled_substance_log_is_immutable(
     ).scalar_one()
 
     with pytest.raises(DBAPIError, match="append-only"):
-        await db_session.execute(
+        await owner_session.execute(
             text(
                 "UPDATE controlled_substance_log SET quantity_dispensed = 99 WHERE id = :i"
             ).bindparams(i=log_id)
         )
-    await db_session.rollback()
+    await owner_session.rollback()
 
     with pytest.raises(DBAPIError, match="append-only"):
-        await db_session.execute(
+        await owner_session.execute(
             text("DELETE FROM controlled_substance_log WHERE id = :i").bindparams(i=log_id)
         )
-    await db_session.rollback()
+    await owner_session.rollback()
 
 
 # ------------------------------ API layer ------------------------------

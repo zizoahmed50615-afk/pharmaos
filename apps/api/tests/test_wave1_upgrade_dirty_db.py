@@ -26,6 +26,16 @@ from pharmaos_api.services import backup_service, upgrade_gate
 from tests.drill_db_support import drill_database
 
 
+def _owner_url() -> str:
+    """The OWNER connection (2026-12-21): this file disables triggers on invoices
+    and runs a migration over a deliberately dirty database - trigger disable is
+    ALTER TABLE and the migration is DDL, both the owner's work. On app_user the
+    file failed with "must be owner of table invoices" before reaching its
+    subject, which is what the upgrade gate does with a dirty database.
+    """
+    return os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or _owner_url()
+
+
 @pytest.fixture(autouse=True)
 def _lock_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Dev `default_data_dir()` is the CWD, so the POSIX maintenance lock would be
@@ -46,7 +56,7 @@ def backup_dir(tmp_path: Path) -> Path:
 
 def _run_sql(sql: str, *args: object, dsn: str | None = None) -> None:
     async def _go() -> None:
-        conn = await asyncpg.connect(dsn or os.environ["DATABASE_URL"])
+        conn = await asyncpg.connect(dsn or _owner_url())
         try:
             await conn.execute(sql, *args)
         finally:
@@ -57,7 +67,7 @@ def _run_sql(sql: str, *args: object, dsn: str | None = None) -> None:
 
 def _fetchval(sql: str, *args: object, dsn: str | None = None) -> object:
     async def _go() -> object:
-        conn = await asyncpg.connect(dsn or os.environ["DATABASE_URL"])
+        conn = await asyncpg.connect(dsn or _owner_url())
         try:
             return await conn.fetchval(sql, *args)
         finally:
@@ -95,7 +105,7 @@ async def _create_a_sale_async() -> None:
     from tests.test_ddi_flow import _seed_user
     from tests.test_pos_api import _make_pos_med, _stock_tablets
 
-    url = os.environ["DATABASE_URL"].replace("postgresql://", "postgresql+asyncpg://", 1)
+    url = _owner_url().replace("postgresql://", "postgresql+asyncpg://", 1)
     engine = create_async_engine(url)
     try:
         maker = async_sessionmaker(engine, expire_on_commit=False)
@@ -187,7 +197,7 @@ def test_dirty_ledger_warns_on_migrate_and_still_gets_its_backup(backup_dir: Pat
         assert _mismatch_count() == baseline + 1
 
         # 1. The migrate path reports the dirty rows instead of staying silent.
-        report = run_migrations(os.environ["DATABASE_URL"])
+        report = run_migrations(_owner_url())
         assert int(report["ledger_mismatches"] or 0) >= baseline + 1
 
         # 2. A pending upgrade on the dirty database is still upgradeable: the
@@ -195,7 +205,7 @@ def test_dirty_ledger_warns_on_migrate_and_still_gets_its_backup(backup_dir: Pat
         migrations = [*_load_migrations(default_migrations_dir()), (_PROBE_VERSION, "SELECT 1;")]
         preflight = asyncio.run(
             upgrade_gate.preflight(
-                os.environ["DATABASE_URL"],
+                _owner_url(),
                 migrations=migrations,
                 backup_dir=backup_dir,
                 min_free_bytes=1,

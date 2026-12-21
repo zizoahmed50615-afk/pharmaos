@@ -53,7 +53,14 @@ TOP_KEYS = {
 
 @pytest.fixture
 async def on_disk_install() -> AsyncIterator[str]:
-    base = os.environ["TEST_DATABASE_URL"].rsplit("/", 1)[0]
+    # OWNER CONNECTION, deliberately (2026-12-21): the fixture creates and drops a
+    # database for the diagnostics to report on - CREATE DATABASE is the owner's
+    # work and app_user may not do it. PHARMAOS_QA_OWNER_URL is that connection;
+    # when it is unset the suite already runs as the owner.
+    base = (
+        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
+        or os.environ["TEST_DATABASE_URL"]
+    ).rsplit("/", 1)[0]
     name = f"pharmaos_qa_support_{uuid.uuid4().hex}"
     admin = await asyncpg.connect(base + "/postgres")
     await admin.execute(f'CREATE DATABASE "{name}"')

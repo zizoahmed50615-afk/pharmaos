@@ -196,7 +196,11 @@ async def test_every_document_number_is_allocated_by_the_one_numbering_function(
 
 
 async def test_a_deleted_invoice_never_reissues_its_number(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    owner_session: AsyncSession,
+    branch,
+    cashier,  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
     """The 409 loop, at the level that caused it.
 
@@ -241,13 +245,17 @@ async def test_a_deleted_invoice_never_reissues_its_number(
     # is right — so the row cannot be deleted the ordinary way. A restore CAN drop
     # it: pg_restore --disable-triggers is what "a restore that drops an invoice"
     # actually is. This is that, narrowed to one row.
-    await db_session.execute(text("SET session_replication_role = replica"))
+    # OWNER CONNECTION, deliberately (2026-12-21): this block IS a restore that
+    # drops an invoice - SET session_replication_role is superuser-only and the
+    # deletes need the owner's rights, which is the situation being modelled. The
+    # product's own sales and reads stay on db_session (app_user).
+    await owner_session.execute(text("SET session_replication_role = replica"))
     # Every row that names this invoice, found through the FK catalog rather than
     # from a list in this test: a table added later is covered without an edit
     # here, and a child row left behind would be an orphan that breaks the next
     # pg_dump/pg_restore of this database (it did, once: 33 orphan payments).
     referencing = (
-        await db_session.execute(
+        await owner_session.execute(
             text(
                 "SELECT c.conrelid::regclass::text AS tbl, a.attname AS col "
                 "FROM pg_constraint c "
@@ -258,10 +266,10 @@ async def test_a_deleted_invoice_never_reissues_its_number(
         )
     ).all()
     for table, column in referencing:
-        await db_session.execute(text(f"DELETE FROM {table} WHERE {column} = :i"), {"i": middle})
-    await db_session.execute(text("DELETE FROM invoices WHERE id=:i"), {"i": middle})
-    await db_session.execute(text("SET session_replication_role = origin"))
-    await db_session.commit()
+        await owner_session.execute(text(f"DELETE FROM {table} WHERE {column} = :i"), {"i": middle})
+    await owner_session.execute(text("DELETE FROM invoices WHERE id=:i"), {"i": middle})
+    await owner_session.execute(text("SET session_replication_role = origin"))
+    await owner_session.commit()
 
     fourth = await client.post(
         "/api/v1/pos/sale",

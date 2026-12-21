@@ -167,7 +167,7 @@ async def test_a_cashier_gets_the_permission_refusal_before_any_amount_detail(
 
 
 async def test_a_dirty_header_row_still_refunds_exactly_what_was_paid(
-    db_session: AsyncSession, seeded_user: dict[str, str]
+    db_session: AsyncSession, owner_session: AsyncSession, seeded_user: dict[str, str]
 ) -> None:
     """Item 6: migration 000300 lists (and does not repair) rows whose stored
     subtotal disagrees with their line items. On such a row the header formula
@@ -261,13 +261,17 @@ async def test_a_dirty_header_row_still_refunds_exactly_what_was_paid(
     # write, exactly as rows written before the invariant existed were.
     original_subtotal = invoice.subtotal
     original_tax = invoice.tax_amount
-    await db_session.execute(text("SET LOCAL session_replication_role = replica"))
-    await db_session.execute(
+    # OWNER CONNECTION, deliberately (2026-12-21): SET session_replication_role is
+    # superuser-only, and these writes exist to manufacture a row from before the
+    # invariant - a maintenance act, not a product path. The sale, the refund and
+    # every assertion stay on db_session (app_user).
+    await owner_session.execute(text("SET LOCAL session_replication_role = replica"))
+    await owner_session.execute(
         text("UPDATE invoices SET subtotal = :s, tax_amount = :t WHERE id = :i"),
         {"s": Decimal("100.00"), "t": Decimal("14.00"), "i": invoice.id},
     )
-    await db_session.execute(text("SET LOCAL session_replication_role = origin"))
-    await db_session.commit()
+    await owner_session.execute(text("SET LOCAL session_replication_role = origin"))
+    await owner_session.commit()
     dirty = (
         await db_session.execute(
             select(Invoice)
@@ -287,17 +291,22 @@ async def test_a_dirty_header_row_still_refunds_exactly_what_was_paid(
         lines=[ReturnLine(invoice_item_id=item.id, quantity=item.quantity, condition="sound")],
     )
     assert credit.total == invoice.total
+    await db_session.commit()  # the owner connection must see the credit, not wait on it
 
     # Put the header back before leaving: the QA database is shared, and a row left
     # deliberately inconsistent makes every later global UPDATE in the suite fail
     # the ledger invariant (test_cost_snapshot_backfill's backfill replay is one).
-    await db_session.execute(text("SET LOCAL session_replication_role = replica"))
-    await db_session.execute(
+    # OWNER CONNECTION, deliberately (2026-12-21): SET session_replication_role is
+    # superuser-only, and these writes exist to manufacture a row from before the
+    # invariant - a maintenance act, not a product path. The sale, the refund and
+    # every assertion stay on db_session (app_user).
+    await owner_session.execute(text("SET LOCAL session_replication_role = replica"))
+    await owner_session.execute(
         text("UPDATE invoices SET subtotal = :s, tax_amount = :t WHERE id = :i"),
         {"s": original_subtotal, "t": original_tax, "i": invoice.id},
     )
-    await db_session.execute(text("SET LOCAL session_replication_role = origin"))
-    await db_session.commit()
+    await owner_session.execute(text("SET LOCAL session_replication_role = origin"))
+    await owner_session.commit()
 
 
 # --------------------------------------------------------------------------

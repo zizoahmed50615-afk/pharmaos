@@ -10,6 +10,7 @@ picks as victim, so both angles are covered).
 """
 
 import asyncio
+from collections.abc import AsyncIterator
 import datetime as dt
 import uuid
 from decimal import Decimal
@@ -61,6 +62,28 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 async def admin(client: httpx.AsyncClient, db_session: AsyncSession):
     csrf = await _login(client, await _seed_user(db_session, "super_admin"))
     return client, csrf
+
+
+@pytest.fixture
+async def app_user_deadlock_timeout(owner_session: AsyncSession) -> AsyncIterator[None]:
+    """Give the serving role a 100 ms deadlock detector for one test.
+
+    PG aborts whichever waiter's deadlock_timeout fires first, and the race below
+    needs the attacker - a second app_user connection - to be the deterministic
+    victim. SET deadlock_timeout is superuser-only at session level, so the value
+    is put on the ROLE through the owner connection and every app_user session
+    inherits it. The reset is in a finally: a failing test must not leave the QA
+    database's serving role with a 100 ms detector, or later files would start
+    aborting differently and nothing would say why. Role-level rather than
+    database-level because it is narrower - only app_user, only for this test.
+    """
+    await owner_session.execute(text("ALTER ROLE app_user SET deadlock_timeout = '100ms'"))
+    await owner_session.commit()
+    try:
+        yield
+    finally:
+        await owner_session.execute(text("ALTER ROLE app_user RESET deadlock_timeout"))
+        await owner_session.commit()
 
 
 @pytest.fixture
@@ -553,7 +576,9 @@ async def test_count_needs_csrf_and_rejects_bad_input(admin, branch, db_session:
 # ------------------------------ deadlock (real) ------------------------------
 
 
-async def test_approval_vs_opposite_order_locks_no_hang(admin, branch, db_session: AsyncSession):
+async def test_approval_vs_opposite_order_locks_no_hang(
+    admin, branch, db_session: AsyncSession, app_user_deadlock_timeout: None
+):
     """Two REAL connections: an attacker transaction locks the batches in the
     OPPOSITE of the approval's collective order, then asks for the batch the
     approval holds — a genuine 40P01 cycle on PostgreSQL. Whichever side PG
@@ -593,10 +618,10 @@ async def test_approval_vs_opposite_order_locks_no_hang(admin, branch, db_sessio
     approval_task: asyncio.Task | None = None
     try:
         # DETERMINISTIC victim selection: PG aborts whichever waiter's
-        # deadlock_timeout fires first. Give the attacker a 100ms detector so
-        # IT is always the victim — under load the default 1s could otherwise
-        # fire on the approval first, twice, exhausting the single retry.
-        await attacker.execute(text("SET deadlock_timeout = '100ms'"))
+        # deadlock_timeout fires first. The attacker is a second app_user
+        # connection, so the 100 ms detector comes from the app_user_deadlock_timeout
+        # fixture, which sets it on the ROLE (session-level SET is superuser-only,
+        # and the attacker must stay the role the product actually runs as).
         # attacker takes the SECOND batch the approval will want, in its own
         # uncommitted transaction (simulating a concurrent writer mid-flight)
         await attacker.execute(

@@ -342,7 +342,7 @@ async def test_profit_loss_refunds_net_out_revenue_and_cogs(
 
 
 async def test_profit_loss_excludes_cancelled_and_deleted_invoices(
-    db_session: AsyncSession, actor: User, branch: Branch
+    db_session: AsyncSession, owner_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
     """Only completed invoices are revenue — a cancelled invoice and a
     soft-deleted one must both vanish from every P&L line.
@@ -358,12 +358,18 @@ async def test_profit_loss_excludes_cancelled_and_deleted_invoices(
         text("UPDATE invoices SET status = 'cancelled' WHERE id = :i").bindparams(i=cancelled.id)
     )
     deleted = await _sell(db_session, actor, branch, barcode, strips=1)
-    await db_session.execute(text("SET LOCAL session_replication_role = replica"))
-    await db_session.execute(
+    # OWNER CONNECTION, deliberately (2026-12-21): the row is written the way a
+    # maintenance row is written, with the replication role dropped - a superuser
+    # setting app_user may not use. The sale is committed first so the owner
+    # connection can see it instead of waiting on a lock in the fixture's open
+    # transaction. The report itself still reads through db_session (app_user).
+    await db_session.commit()
+    await owner_session.execute(text("SET LOCAL session_replication_role = replica"))
+    await owner_session.execute(
         text("UPDATE invoices SET is_deleted = TRUE WHERE id = :i").bindparams(i=deleted.id)
     )
-    await db_session.execute(text("SET LOCAL session_replication_role = origin"))
-    await db_session.commit()
+    await owner_session.execute(text("SET LOCAL session_replication_role = origin"))
+    await owner_session.commit()
 
     today = pharmacy_today()
     report = await reporting_service.profit_loss_report(

@@ -41,7 +41,13 @@ MANIFEST = TESTS / "suite-manifest.json"
 
 
 def files() -> list[str]:
-    return sorted(p.name for p in TESTS.glob("test_*.py"))
+    # RECURSIVE, AND THE PATH, NOT THE NAME. This was `TESTS.glob("test_*.py")`
+    # with `p.name`, so the tool that writes the manifest could not see a test file in
+    # a subdirectory at all - 31 files under tests/catalog/ and tests/licensing/ were
+    # invisible to every measurement and every pack - and it discarded the directory
+    # of any it did see. The guard had already been repaired for this same bug; the
+    # writer had not.
+    return sorted(str(p.relative_to(TESTS)) for p in TESTS.rglob("test_*.py"))
 
 
 def run_pytest(args: list[str], dsn: str | None, cap: int | None) -> tuple[int, float, bool]:
@@ -136,12 +142,20 @@ def pack(args: argparse.Namespace) -> int:
     if unknown:
         print(f"refusing to write: {len(unknown)} file(s) have no measurement: {', '.join(unknown[:5])}")
         return 2
+    # METADATA LIVES UNDER "meta", BESIDE THE FILE LIST AND NOT IN IT. Written flat,
+    # `packed_by: measured-time` and the measurements path were strings at the same
+    # level as the file names, and a reader that walked every string in the document
+    # counted them as test files - the population gate did exactly that. A file list
+    # that can contain things that are not files is the same defect as a walk that
+    # cannot see subdirectories.
     manifest = {
-        "packed_by": "measured-time",
-        "budget_seconds": args.budget,
-        "measured_from": str(args.measurements),
         "files": order,
         "chunks": chunks,
+        "meta": {
+            "packed_by": "measured-time",
+            "budget_seconds": args.budget,
+            "measured_from": str(args.measurements),
+        },
     }
     text = json.dumps(manifest, indent=1) + "\n"
     if args.write:

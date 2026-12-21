@@ -1,5 +1,4 @@
 {
- "size": 12,
  "files": [
   "catalog/test_alarm.py",
   "catalog/test_integration_pipeline.py",
@@ -184,6 +183,7 @@
   "test_maintenance_lock.py",
   "test_medication_ingredient_review_guard.py",
   "test_medication_name_key_collapse.py",
+  "test_migrate_requires_utf8.py",
   "test_migrate_role_provisioning.py",
   "test_migration_deadlines.py",
   "test_migration_immutability.py",
@@ -342,6 +342,7 @@
   "test_store_credit_w2.py",
   "test_substitutes_strength_form_w1.py",
   "test_suite_manifest_matches_the_tree.py",
+  "test_suite_population_sources_agree.py",
   "test_supplier_documents_m12.py",
   "test_supplier_ledger_receiving.py",
   "test_support_diagnostics.py",
@@ -393,9 +394,7 @@
    "licensing/test_activation_without_a_data_directory.py",
    "licensing/test_clear_looks_at_the_cause.py",
    "licensing/test_device_binding.py",
-   "licensing/test_flag_is_persisted_with_its_reason.py"
-  ],
-  [
+   "licensing/test_flag_is_persisted_with_its_reason.py",
    "licensing/test_hwid_fallback.py",
    "licensing/test_hwid_identity_tiers.py",
    "licensing/test_key_lost_does_not_hide_a_tamper.py",
@@ -407,9 +406,7 @@
    "licensing/test_license_first_run_foreign_store.py",
    "licensing/test_license_hwid.py",
    "licensing/test_license_payload.py",
-   "licensing/test_license_revocation.py"
-  ],
-  [
+   "licensing/test_license_revocation.py",
    "licensing/test_license_rotation.py",
    "licensing/test_license_state.py",
    "licensing/test_license_status_reads_the_live_flag.py",
@@ -421,9 +418,7 @@
    "test_alerts_dedup_index.py",
    "test_alerts_f06.py",
    "test_alerts_m6.py",
-   "test_anchor_log.py"
-  ],
-  [
+   "test_anchor_log.py",
    "test_app_user_privilege.py",
    "test_arabic_names.py",
    "test_audit.py",
@@ -433,11 +428,11 @@
    "test_audit_chain_anchor.py",
    "test_audit_chain_concurrent_append.py",
    "test_audit_chain_lock.py",
-   "test_audit_chain_tail_index.py",
-   "test_audit_hash_chain.py",
-   "test_audit_log_http.py"
+   "test_audit_chain_tail_index.py"
   ],
   [
+   "test_audit_hash_chain.py",
+   "test_audit_log_http.py",
    "test_audit_regressions.py",
    "test_auth_audit.py",
    "test_auth_flow.py",
@@ -449,26 +444,25 @@
    "test_backup_keys_envelope.py",
    "test_backup_pgdata_guard.py",
    "test_backup_restore_cluster.py",
-   "test_backup_schema_privileges.py"
-  ],
-  [
+   "test_backup_schema_privileges.py",
    "test_backup_staging_port.py",
    "test_batch_tracking_m4.py",
    "test_boot_keystore_diagnostic.py",
    "test_boot_migration_deadline_reason.py",
    "test_branch_guard_content_type.py",
    "test_branch_isolation.py",
-   "test_business_date.py",
+   "test_business_date.py"
+  ],
+  [
    "test_cashier_close_reason.py",
    "test_cashier_closed_by.py",
    "test_cashier_m10.py",
    "test_catalog.py",
-   "test_catalog_coverage_plans.py"
+   "test_catalog_coverage_plans.py",
+   "test_catalog_identity_pipeline.py",
+   "test_catalog_import_jobs.py"
   ],
   [
-   "test_catalog_identity_pipeline.py",
-   "test_catalog_import_jobs.py",
-   "test_catalog_io.py",
    "test_catalog_list_overlay.py",
    "test_catalog_resolver_guard.py",
    "test_catalog_search_similarity.py",
@@ -477,9 +471,7 @@
    "test_client_identity.py",
    "test_client_identity_audit_db.py",
    "test_commit_boundary.py",
-   "test_compliance_fail_closed.py"
-  ],
-  [
+   "test_compliance_fail_closed.py",
    "test_config.py",
    "test_config_runtime.py",
    "test_cookie_secure_guard.py",
@@ -491,10 +483,10 @@
    "test_critical_path_journey.py",
    "test_crypto.py",
    "test_customer_branch_scope.py",
-   "test_customer_identifiers.py"
+   "test_customer_identifiers.py",
+   "test_customers_m5.py"
   ],
   [
-   "test_customers_m5.py",
    "test_cutover_import.py",
    "test_day_report_ereceipt_state.py",
    "test_db_pool_is_declared.py",
@@ -505,9 +497,7 @@
    "test_ddi_override.py",
    "test_ddi_override_e2e.py",
    "test_ddi_review_attestation_w1.py",
-   "test_ddi_review_basis.py"
-  ],
-  [
+   "test_ddi_review_basis.py",
    "test_ddi_runtime_staging.py",
    "test_ddi_service.py",
    "test_device_busy_refusal.py",
@@ -515,13 +505,13 @@
    "test_drawer_movements_w2.py",
    "test_drawer_one_till_and_close_retry.py",
    "test_duplicate_definitions_check.py",
-   "test_egypt_ids.py",
+   "test_egypt_ids.py"
+  ],
+  [
    "test_ereceipt_m10.py",
    "test_ereceipt_missing_counter.py",
    "test_ereceipt_readiness_route.py",
-   "test_ereceipt_send_time_document.py"
-  ],
-  [
+   "test_ereceipt_send_time_document.py",
    "test_ereceipt_slice_a.py",
    "test_ereceipt_validation.py",
    "test_error_code_registry_parity.py",
@@ -533,9 +523,7 @@
    "test_eta_item_type.py",
    "test_eta_line_arithmetic.py",
    "test_eta_provisioning.py",
-   "test_eta_receipt_uuid.py"
-  ],
-  [
+   "test_eta_receipt_uuid.py",
    "test_eta_recorded_verdict.py",
    "test_eta_seller_block.py",
    "test_eta_seller_block_heals.py",
@@ -545,11 +533,11 @@
    "test_expenses_m9.py",
    "test_expiry_sweep_cadence.py",
    "test_expiry_sweep_run_record.py",
-   "test_failure_class.py",
-   "test_financial_cost_gate.py",
-   "test_financial_delete_guards.py"
+   "test_failure_class.py"
   ],
   [
+   "test_financial_cost_gate.py",
+   "test_financial_delete_guards.py",
    "test_financial_immutability.py",
    "test_financial_redaction_single_source.py",
    "test_first_run_readiness.py",
@@ -561,23 +549,21 @@
    "test_hardening_m8.py",
    "test_harness_contract.py",
    "test_health_ready.py",
-   "test_health_ready_scope.py"
-  ],
-  [
+   "test_health_ready_scope.py",
    "test_import_interrupted.py",
    "test_initdb_secret_location.py",
    "test_installation_state.py",
    "test_installer_failure_propagation.py",
-   "test_inventory.py",
+   "test_inventory.py"
+  ],
+  [
    "test_inventory_api.py",
    "test_inventory_batch_code.py",
    "test_inventory_fixes_m1.py",
    "test_invoice_amount_immutability.py",
    "test_invoice_amount_immutability_bypass.py",
    "test_jwt.py",
-   "test_keystore_absent_secret.py"
-  ],
-  [
+   "test_keystore_absent_secret.py",
    "test_keystore_read_failure.py",
    "test_licence_gate_exemptions.py",
    "test_license_accept_damaged_history_http.py",
@@ -589,23 +575,22 @@
    "test_lint_ratchet.py",
    "test_lockout_counter.py",
    "test_login_refusal_availability.py",
-   "test_loyalty_constant_parity.py"
-  ],
-  [
+   "test_loyalty_constant_parity.py",
    "test_maintenance_lock.py",
    "test_medication_ingredient_review_guard.py",
    "test_medication_name_key_collapse.py",
+   "test_migrate_requires_utf8.py",
    "test_migrate_role_provisioning.py",
    "test_migration_deadlines.py",
    "test_migration_immutability.py",
    "test_migrations_no_own_transactions.py",
    "test_migrations_one_transaction_each.py",
-   "test_migrations_runner.py",
-   "test_mobile_api.py",
-   "test_mobile_app_version.py",
-   "test_mobile_auth.py"
+   "test_migrations_runner.py"
   ],
   [
+   "test_mobile_api.py",
+   "test_mobile_app_version.py",
+   "test_mobile_auth.py",
    "test_mobile_client_contract.py",
    "test_mobile_error_map.py",
    "test_mobile_license_modes.py",
@@ -617,10 +602,10 @@
    "test_mobile_screen_coverage.py",
    "test_mobile_session_cases.py",
    "test_money_adversaries_m12.py",
-   "test_money_rounding.py"
+   "test_money_rounding.py",
+   "test_movement_idempotency_wiring.py"
   ],
   [
-   "test_movement_idempotency_wiring.py",
    "test_near_expiry_warning.py",
    "test_no_unbounded_subprocess.py",
    "test_notifications_m7.py",
@@ -631,23 +616,21 @@
    "test_numbering_resync.py",
    "test_opening_balances.py",
    "test_operation_idempotency.py",
-   "test_order_totality.py"
-  ],
-  [
+   "test_order_totality.py",
    "test_oversell_lines_route_redaction.py",
    "test_oversell_reader_rounding.py",
    "test_oversell_rounding.py",
    "test_oversell_variance_lines.py",
    "test_pack_serials_m3.py",
    "test_park_idempotency_api.py",
-   "test_parked_sales_w2.py",
+   "test_parked_sales_w2.py"
+  ],
+  [
    "test_password_change.py",
    "test_passwords.py",
    "test_pdpl_subject_rights.py",
    "test_penny_split_property.py",
-   "test_percent_fields.py"
-  ],
-  [
+   "test_percent_fields.py",
    "test_permissions_audit.py",
    "test_pg_bin.py",
    "test_pharmacy_clock_one_answer.py",
@@ -659,13 +642,13 @@
    "test_pos_api.py",
    "test_pos_discount_vat.py",
    "test_pos_draft_api.py",
-   "test_pos_stock_counted.py"
-  ],
-  [
+   "test_pos_stock_counted.py",
    "test_pos_stock_unusable.py",
    "test_post_close_adjustment_m12.py",
    "test_powershell_encoding.py",
-   "test_pre_upgrade_backup_uses_owner.py",
+   "test_pre_upgrade_backup_uses_owner.py"
+  ],
+  [
    "test_prescriptions_m8.py",
    "test_price_precision.py",
    "test_printed_text_validation.py",
@@ -673,23 +656,21 @@
    "test_printer_test.py",
    "test_printing_arabic.py",
    "test_printing_m9.py",
-   "test_printing_raster_golden.py"
-  ],
-  [
+   "test_printing_raster_golden.py",
    "test_profit_documents_m12.py",
    "test_purchase_price_precision.py",
    "test_purchase_return_cost_redaction.py",
    "test_purchase_return_supplier_m12.py",
    "test_purchase_returns.py",
    "test_purchase_settlement.py",
-   "test_purchases_m1.py",
+   "test_purchases_m1.py"
+  ],
+  [
    "test_purchases_po_m2.py",
    "test_query_plans.py",
    "test_rate_limit.py",
    "test_rbac.py",
-   "test_rbac_seed_parser.py"
-  ],
-  [
+   "test_rbac_seed_parser.py",
    "test_receipt_control_bytes.py",
    "test_receipt_lines_m12.py",
    "test_receipt_local_time.py",
@@ -701,13 +682,13 @@
    "test_receipt_tax_rows.py",
    "test_receipt_two_batch_sale.py",
    "test_receivables_documents_m12.py",
-   "test_receivables_w2.py"
-  ],
-  [
+   "test_receivables_w2.py",
    "test_reconciliation_endpoint.py",
    "test_ref_schema_migration.py",
    "test_refresh_reuse_detection.py",
-   "test_refund_batch_identity.py",
+   "test_refund_batch_identity.py"
+  ],
+  [
    "test_refund_tender_m12.py",
    "test_rehearsal_cli_calls.py",
    "test_rehearsal_step_markers.py",
@@ -715,12 +696,12 @@
    "test_reports_loyalty_discount.py",
    "test_reports_m1.py",
    "test_reports_m2.py",
-   "test_reports_m3.py"
-  ],
-  [
+   "test_reports_m3.py",
    "test_reports_m4.py",
    "test_reports_m5.py",
-   "test_requires_serial.py",
+   "test_requires_serial.py"
+  ],
+  [
    "test_response_key_audit_cycle.py",
    "test_response_model_keys.py",
    "test_response_models.py",
@@ -729,10 +710,10 @@
    "test_restore_provisions_chain_writer.py",
    "test_restore_review_wiring.py",
    "test_restore_role_provisioning.py",
-   "test_restore_rollback_error_code.py"
+   "test_restore_rollback_error_code.py",
+   "test_restore_rollback_reason.py"
   ],
   [
-   "test_restore_rollback_reason.py",
    "test_return_lock.py",
    "test_returns_audit.py",
    "test_returns_condition.py",
@@ -743,9 +724,7 @@
    "test_roles_admin.py",
    "test_route_contract.py",
    "test_route_guard_inventory.py",
-   "test_route_query_budget.py"
-  ],
-  [
+   "test_route_query_budget.py",
    "test_runtime_role.py",
    "test_runtime_role_visibility.py",
    "test_sale_discount_floor_m12.py",
@@ -754,12 +733,11 @@
    "test_sbom.py",
    "test_schema_parity.py",
    "test_schema_version_constant.py",
-   "test_search_key.py",
-   "test_security_alerts.py",
-   "test_security_audience_schema.py",
-   "test_seed.py"
+   "test_search_key.py"
   ],
   [
+   "test_security_audience_schema.py",
+   "test_seed.py",
    "test_settings_attr_guard.py",
    "test_settings_not_nullable_matches_the_schema.py",
    "test_settings_null_semantics.py",
@@ -768,40 +746,41 @@
    "test_shelf_location_m4.py",
    "test_shelf_location_m5.py",
    "test_shortages_m4.py",
-   "test_skeleton_sale.py",
-   "test_split_payments_w2.py",
-   "test_sql_interpolation_shape.py",
-   "test_stock_cache_disagreement.py"
+   "test_skeleton_sale.py"
   ],
   [
+   "test_split_payments_w2.py",
+   "test_sql_interpolation_shape.py",
+   "test_stock_cache_disagreement.py",
    "test_stock_rules_agree.py",
    "test_stocktake_m2.py",
    "test_store_credit_w2.py",
    "test_substitutes_strength_form_w1.py",
    "test_suite_manifest_matches_the_tree.py",
+   "test_suite_population_sources_agree.py",
    "test_supplier_documents_m12.py",
    "test_supplier_ledger_receiving.py",
    "test_support_diagnostics.py",
    "test_tax_inspection_bundle.py",
-   "test_till_gateway.py",
-   "test_till_gateway_sync.py",
-   "test_till_lan_access_authority.py"
+   "test_till_gateway.py"
   ],
   [
+   "test_till_gateway_sync.py",
+   "test_till_lan_access_authority.py",
    "test_till_printers.py",
    "test_till_status.py",
    "test_till_unknown_branch.py",
    "test_till_z_report.py",
    "test_tills.py",
-   "test_trading_day_m12.py",
+   "test_trading_day_m12.py"
+  ],
+  [
    "test_transaction_boundary.py",
    "test_tt_events_m11.py",
    "test_update_manifest.py",
    "test_upload_cap.py",
    "test_user_permission_grants.py",
-   "test_users_admin.py"
-  ],
-  [
+   "test_users_admin.py",
    "test_valuation_documents_m12.py",
    "test_vat_day_m12.py",
    "test_vat_m6.py",
@@ -813,15 +792,20 @@
    "test_wave1_offline_assets.py",
    "test_wave1_offline_sale.py",
    "test_wave1_part_b_ops.py",
-   "test_wave1_upgrade_dirty_db.py"
+   "test_wave1_upgrade_dirty_db.py",
+   "test_wave1_upgrade_gate.py"
   ],
   [
-   "test_wave1_upgrade_gate.py",
    "test_wave2_money_paths.py",
    "test_wave3_alternatives.py",
    "test_wave3_arabic_search.py",
    "test_writeoff_never_sellable_m12.py",
    "test_z_report_vat_m12.py"
   ]
- ]
+ ],
+ "meta": {
+  "packed_by": "measured-time",
+  "budget_seconds": 90,
+  "measured_from": "/tmp/suite-manifest/measurements.json"
+ }
 }

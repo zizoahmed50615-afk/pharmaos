@@ -225,6 +225,7 @@ INSERT INTO _rbac_matrix (role_code, permission_code) VALUES
     ('super_admin', 'notifications.manage'),
     ('super_admin', 'notifications.view'),
     ('super_admin', 'prescriptions.create'),
+    ('super_admin', 'prescriptions.dispense'),
     ('super_admin', 'prescriptions.edit'),
     ('super_admin', 'prescriptions.view'),
     ('super_admin', 'privacy.consent'),

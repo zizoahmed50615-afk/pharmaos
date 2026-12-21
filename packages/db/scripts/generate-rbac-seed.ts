@@ -35,9 +35,34 @@ const permissionCodes = Object.keys(PERMISSIONS).sort();
 
 const pairs: Array<[string, string]> = [];
 for (const permission of permissionCodes) {
-  for (const role of PERMISSIONS[permission] ?? []) {
+  const roles = PERMISSIONS[permission] ?? [];
+  for (const role of roles) {
     pairs.push([role, permission]);
   }
+  // SUPER ADMIN HAS EVERY PERMISSION, AND THIS IS WHERE THAT IS TRUE.
+  // It was true by convention and false in fact: `prescriptions.dispense` was mapped to
+  // ['cashier'] alone, so the seed granted it to nobody's super_admin and the owner of a
+  // pharmacy could not dispense until someone noticed at the counter. A convention that lives
+  // in a reviewer's head is not a rule; the grant is emitted here for every code, whatever the
+  // mapping says, and the guard below refuses to emit a seed that misses one.
+  if (!roles.includes('super_admin' as SystemRoleCode)) {
+    pairs.push(['super_admin', permission]);
+  }
+}
+
+// AND THE GUARD, because a generator that can emit the defect is a generator that will.
+const ungranted = permissionCodes.filter(
+  (p) => !pairs.some(([r, code]) => r === 'super_admin' && code === p),
+);
+if (ungranted.length > 0) {
+  throw new Error(
+    `super_admin would lack ${ungranted.length} permission code(s): ${ungranted.join(', ')} - ` +
+      'every code must be granted to super_admin; see the note above the pairs loop',
+  );
+}
+const orphaned = permissionCodes.filter((p) => !pairs.some(([, code]) => code === p));
+if (orphaned.length > 0) {
+  throw new Error(`no role grants ${orphaned.length} permission code(s): ${orphaned.join(', ')}`);
 }
 pairs.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
 

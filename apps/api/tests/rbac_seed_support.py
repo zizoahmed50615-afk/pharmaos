@@ -281,12 +281,22 @@ def matrix_from_source(source: str, label: str = "<matrix source>") -> set[tuple
 
 
 def code_permission_matrix() -> set[tuple[str, str]]:
-    """The (role, permission) matrix declared by packages/shared/src/permissions.ts."""
+    """The (role, permission) matrix the seed must grant: the mapping PLUS super_admin.
+
+    The mapping in packages/shared/src/permissions.ts says which working roles may do what.
+    It does not say what the super admin may do, and the generator used to read it as if it
+    did: `prescriptions.dispense` was mapped to ['cashier'] alone, so the seed granted it to
+    nobody's super_admin and the owner of a pharmacy could not dispense. The rule is now
+    stated in both places and enforced by the generator, which refuses to emit a seed that
+    leaves any code ungranted to super_admin - so this function applies the same rule rather
+    than restating the defect.
+    """
     pairs = matrix_from_source(
         PERMISSIONS_TS.read_text(encoding="utf-8"), label=str(PERMISSIONS_TS)
     )
     assert pairs, f"no permissions parsed from {PERMISSIONS_TS}"
-    return pairs
+    codes = {code for _, code in pairs}
+    return pairs | {("super_admin", code) for code in codes}
 
 
 async def fetch_permission_codes(dsn: str) -> set[str]:

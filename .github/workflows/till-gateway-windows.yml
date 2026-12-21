@@ -126,4 +126,17 @@ jobs:
           Write-Host "  - a real EDA connection (no Egyptian Drug Authority endpoint is reachable)"
           Write-Host "  - the commit-failure window (it needs a database intervention mid-sale)"
           Write-Host "Those four are the part that still needs a real device."
-          if ($code -ne 0) { throw "Verify-TillGateway.ps1 exited $code" }
+          if ($code -ne 0) {
+            # A RED THAT SAYS ONLY "exit code 1" IS THE RED NOBODY CAN ACT ON. The gate's
+            # own FAIL lines are printed above, but the job log needs a token to read; a
+            # workflow-command annotation is the one part of this output that is visible
+            # from outside. Measured on 21 Dec, run 50755503604: steps 1-10 green, the gate
+            # exited 1, and the only annotation was "Process completed with exit code 1."
+            $detail = @($out | Select-String -Pattern '^(FAIL|RAW)\s+TG\.' | ForEach-Object { $_.Line })
+            if ($detail.Count -eq 0) { $detail = @($out | Select-Object -Last 20 | ForEach-Object { "$_" }) }
+            foreach ($line in $detail) {
+              $safe = ($line -replace '%', '%25') -replace "`r", '' -replace "`n", ' '
+              Write-Host ("::error title=TillGateway::{0}" -f $safe)
+            }
+            throw "Verify-TillGateway.ps1 exited $code"
+          }

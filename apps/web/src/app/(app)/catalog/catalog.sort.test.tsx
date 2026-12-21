@@ -107,12 +107,6 @@ const restoreList = () => {
   }));
 };
 
-const sortControl = (): HTMLSelectElement => {
-  const found = container.querySelector('select[aria-label="الترتيب"]');
-  if (!found) throw new Error('no sort control below sm');
-  return found as HTMLSelectElement;
-};
-
 const header = (label: string): HTMLElement => {
   const found = [...container.querySelectorAll('thead th')].find((th) =>
     (th.textContent ?? '').includes(label),

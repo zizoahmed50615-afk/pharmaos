@@ -112,7 +112,9 @@ def _validated_lines(cart: object) -> list[dict[str, Any]]:
     lines: list[dict[str, Any]] = []
     for raw in raw_lines:
         if not isinstance(raw, dict):
-            raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="A draft line must be an object.")
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED, 422, message="A draft line must be an object."
+            )
         for field in _REQUIRED_LINE_FIELDS:
             if not isinstance(raw.get(field), str) or not raw.get(field):
                 raise ApiError(
@@ -123,7 +125,9 @@ def _validated_lines(cart: object) -> list[dict[str, Any]]:
         quantity = _decimal(raw.get("quantity"))
         if quantity is None or quantity <= 0:
             raise ApiError(
-                ErrorCode.VALIDATION_FAILED, 422, message="Every draft line needs a positive quantity."
+                ErrorCode.VALIDATION_FAILED,
+                422,
+                message="Every draft line needs a positive quantity.",
             )
         lines.append(dict(raw))
     return lines
@@ -376,15 +380,12 @@ async def reprice(
         session, branch_id=branch_id, medication_ids=medication_ids
     )
     packaging_rows = (
-        (
-            await session.execute(
-                select(MedicationPackaging, Medication)
-                .join(Medication, Medication.id == MedicationPackaging.medication_id)
-                .where(MedicationPackaging.id.in_([uuid.UUID(l["packagingId"]) for l in lines]))
-            )
+        await session.execute(
+            select(MedicationPackaging, Medication)
+            .join(Medication, Medication.id == MedicationPackaging.medication_id)
+            .where(MedicationPackaging.id.in_([uuid.UUID(l["packagingId"]) for l in lines]))
         )
-        .all()
-    )
+    ).all()
     by_packaging = {packaging.id: (packaging, med) for packaging, med in packaging_rows}
 
     out: list[dict[str, object]] = []
@@ -438,7 +439,9 @@ async def reprice(
             factor = None
         available_smallest = stock.get(str(medication_id), Decimal(0))
         if factor is not None and factor > 0:
-            available_units = (available_smallest / factor).to_integral_value(rounding="ROUND_FLOOR")
+            available_units = (available_smallest / factor).to_integral_value(
+                rounding="ROUND_FLOOR"
+            )
             entry["available_units"] = str(available_units)
             if available_units < qty:
                 entry["out_of_stock"] = True

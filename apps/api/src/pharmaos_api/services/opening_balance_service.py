@@ -117,30 +117,30 @@ def _q(value: Decimal) -> Decimal:
     return Decimal(value).quantize(_CENTS, rounding=ROUND_HALF_UP)
 
 
-async def _side_state(
-    session: AsyncSession, *, branch_id: uuid.UUID, side: str
-) -> dict[str, Any]:
+async def _side_state(session: AsyncSession, *, branch_id: uuid.UUID, side: str) -> dict[str, Any]:
     """What this branch's opening balance on one side actually is, right now."""
     row = (
-        await session.execute(
-            text(
-                "SELECT id, status, version, currency_code, switch_date, total_amount,"
-                " note, approved_by, approved_at, self_approved, created_at,"
-                " reversed_at, reversal_reason"
-                " FROM opening_balances"
-                " WHERE branch_id = :b AND side = :s AND NOT is_deleted"
-                # live row first, then the newest superseded one, so a reversal is
-                # still visible to the screen after it has been replaced by a draft
-                " ORDER BY (status IN ('draft', 'approved')) DESC, created_at DESC LIMIT 1"
-            ).bindparams(b=branch_id, s=side)
+        (
+            await session.execute(
+                text(
+                    "SELECT id, status, version, currency_code, switch_date, total_amount,"
+                    " note, approved_by, approved_at, self_approved, created_at,"
+                    " reversed_at, reversal_reason"
+                    " FROM opening_balances"
+                    " WHERE branch_id = :b AND side = :s AND NOT is_deleted"
+                    # live row first, then the newest superseded one, so a reversal is
+                    # still visible to the screen after it has been replaced by a draft
+                    " ORDER BY (status IN ('draft', 'approved')) DESC, created_at DESC LIMIT 1"
+                ).bindparams(b=branch_id, s=side)
+            )
         )
-    ).mappings().first()
+        .mappings()
+        .first()
+    )
 
     posted = (
-        await session.execute(
-            text(_POSTED_SQL[side]).bindparams(b=branch_id)
-        )
-    ).mappings().one()
+        (await session.execute(text(_POSTED_SQL[side]).bindparams(b=branch_id))).mappings().one()
+    )
     posted_total = _q(Decimal(str(posted["total"])))
     posted_rows = int(posted["n"])
 
@@ -149,9 +149,7 @@ async def _side_state(
         later_real = int(
             (
                 await session.execute(
-                    text(_LATER_REAL_SQL[side]).bindparams(
-                        b=branch_id, t=row["approved_at"]
-                    )
+                    text(_LATER_REAL_SQL[side]).bindparams(b=branch_id, t=row["approved_at"])
                 )
             ).scalar_one()
         )
@@ -185,13 +183,13 @@ async def _side_state(
         "total_amount": str(_q(Decimal(str(row["total_amount"])))) if row is not None else None,
         "note": row["note"] if row is not None else None,
         "approved_by": str(row["approved_by"]) if row is not None and row["approved_by"] else None,
-        "approved_at": row["approved_at"].isoformat()
-        if row is not None and row["approved_at"]
-        else None,
+        "approved_at": (
+            row["approved_at"].isoformat() if row is not None and row["approved_at"] else None
+        ),
         "self_approved": bool(row["self_approved"]) if row is not None else False,
-        "reversed_at": row["reversed_at"].isoformat()
-        if row is not None and row["reversed_at"]
-        else None,
+        "reversed_at": (
+            row["reversed_at"].isoformat() if row is not None and row["reversed_at"] else None
+        ),
         "reversal_reason": row["reversal_reason"] if row is not None else None,
         # What a screen must say, so that "not approved yet" is never shown as zero.
         "posted_total": str(posted_total),
@@ -328,20 +326,22 @@ async def approve(
 ) -> dict[str, Any]:
     """Turn the claim into a fact: post the ledger entries, in one transaction."""
     row = (
-        await session.execute(
-            text(
-                "SELECT id, branch_id, side, status, total_amount, lines, switch_date,"
-                " currency_code, created_by"
-                " FROM opening_balances WHERE id = :i AND NOT is_deleted FOR UPDATE"
-            ).bindparams(i=balance_id)
+        (
+            await session.execute(
+                text(
+                    "SELECT id, branch_id, side, status, total_amount, lines, switch_date,"
+                    " currency_code, created_by"
+                    " FROM opening_balances WHERE id = :i AND NOT is_deleted FOR UPDATE"
+                ).bindparams(i=balance_id)
+            )
         )
-    ).mappings().first()
+        .mappings()
+        .first()
+    )
     if row is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Opening balance not found.")
     if row["status"] != "draft":
-        raise ApiError(
-            ErrorCode.VALIDATION_FAILED, 409, message="Only a draft can be approved."
-        )
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 409, message="Only a draft can be approved.")
 
     side = row["side"]
     lines = row["lines"] or []
@@ -406,13 +406,17 @@ async def reverse(
     if not reason.strip():
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="A reversal needs a reason.")
     row = (
-        await session.execute(
-            text(
-                "SELECT id, branch_id, side, status, lines FROM opening_balances"
-                " WHERE id = :i AND NOT is_deleted FOR UPDATE"
-            ).bindparams(i=balance_id)
+        (
+            await session.execute(
+                text(
+                    "SELECT id, branch_id, side, status, lines FROM opening_balances"
+                    " WHERE id = :i AND NOT is_deleted FOR UPDATE"
+                ).bindparams(i=balance_id)
+            )
         )
-    ).mappings().first()
+        .mappings()
+        .first()
+    )
     if row is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Opening balance not found.")
     if row["status"] != "approved":

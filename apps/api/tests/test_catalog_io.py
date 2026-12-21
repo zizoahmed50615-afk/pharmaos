@@ -1578,8 +1578,20 @@ async def test_the_import_answer_is_named_not_inferred(admin, branch, db_session
             branch.id,
             _xlsx(
                 [
-                    _row(f"Dup A {uuid.uuid4().hex[:6]}", gtin=gtin, price_egp="5.00", quantity="1", batch_number="D-1"),
-                    _row(f"Dup B {uuid.uuid4().hex[:6]}", gtin=gtin, price_egp="6.00", quantity="1", batch_number="D-2"),
+                    _row(
+                        f"Dup A {uuid.uuid4().hex[:6]}",
+                        gtin=gtin,
+                        price_egp="5.00",
+                        quantity="1",
+                        batch_number="D-1",
+                    ),
+                    _row(
+                        f"Dup B {uuid.uuid4().hex[:6]}",
+                        gtin=gtin,
+                        price_egp="6.00",
+                        quantity="1",
+                        batch_number="D-2",
+                    ),
                 ]
             ),
             dry_run=False,

@@ -278,8 +278,8 @@ async def test_sub_milli_quantity_returns_cannot_bypass_the_sold_quantity_cap(
                 original_invoice_id=invoice_id,
                 lines=[
                     return_service.ReturnLine(
-                        invoice_item_id=item_id, quantity=Decimal("0.0004999")
-                    , condition="sound")
+                        invoice_item_id=item_id, quantity=Decimal("0.0004999"), condition="sound"
+                    )
                 ],
             )
         assert exc.value.code == ErrorCode.VALIDATION_FAILED

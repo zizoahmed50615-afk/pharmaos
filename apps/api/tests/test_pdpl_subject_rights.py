@@ -180,9 +180,7 @@ async def test_erasure_scrubs_every_identifier_and_writes_the_event(
 
     # It is audited, and the audit row carries the token rather than the name.
     audit = (
-        await db_session.execute(
-            select(AuditLog).where(AuditLog.action == "subject.erased")
-        )
+        await db_session.execute(select(AuditLog).where(AuditLog.action == "subject.erased"))
     ).scalars()
     audit_rows = list(audit)
     assert len(audit_rows) == 1
@@ -417,9 +415,7 @@ async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
     await db_session.commit()
 
     # An export record older than its 730-day period.
-    stale_export = SubjectAccessExport(
-        subject_id=customer.subject_id, format="json", byte_size=10
-    )
+    stale_export = SubjectAccessExport(subject_id=customer.subject_id, format="json", byte_size=10)
     db_session.add(stale_export)
     await db_session.commit()
     await db_session.execute(
@@ -430,9 +426,7 @@ async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
     )
     await db_session.commit()
 
-    result = await privacy_service.run_retention_sweep(
-        db_session, trigger="manual", actor=actor
-    )
+    result = await privacy_service.run_retention_sweep(db_session, trigger="manual", actor=actor)
     by_code = {row["code"]: row for row in result["rules"]}
     assert by_code["shortage_contact_details"]["purged"] == 1
     assert by_code["access_export_log"]["purged"] == 1
@@ -447,11 +441,7 @@ async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
 
     # Every rule that ran left a row, including the ones that purged nothing: "we looked and
     # found nothing" is a different fact from "we never looked".
-    runs = list(
-        (
-            await db_session.execute(select(PrivacyRetentionRun))
-        ).scalars()
-    )
+    runs = list((await db_session.execute(select(PrivacyRetentionRun))).scalars())
     codes = {run.rule_code for run in runs}
     assert {"shortage_contact_details", "dispensing_record", "consent_evidence"} <= codes
     assert all(run.trigger == "manual" for run in runs)

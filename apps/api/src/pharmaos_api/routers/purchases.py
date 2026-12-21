@@ -691,7 +691,9 @@ def _redact_return_lines(body: dict[str, Any], *, can_fin: bool) -> dict[str, An
     """
     if can_fin:
         return body
-    redacted = redact_fields(body, fields=_RETURN_DOCUMENT_COST_FIELDS, can_see_financial=False) or body
+    redacted = (
+        redact_fields(body, fields=_RETURN_DOCUMENT_COST_FIELDS, can_see_financial=False) or body
+    )
     lines = body.get("lines")
     if not isinstance(lines, list):
         return redacted

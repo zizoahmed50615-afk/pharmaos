@@ -112,9 +112,7 @@ async def retention_rules(session: AsyncSession) -> list[PrivacyRetentionRule]:
     )
 
 
-def _retained_entry(
-    rule: PrivacyRetentionRule, rows: int, *, today: dt.date
-) -> dict[str, object]:
+def _retained_entry(rule: PrivacyRetentionRule, rows: int, *, today: dt.date) -> dict[str, object]:
     """One line of "what we kept, and on what basis" - as the rules say it today."""
     until: str | None = None
     if rule.retention_days is not None:
@@ -521,9 +519,7 @@ async def withdraw_consent(
     reason: str,
 ) -> dict[str, object]:
     if not reason.strip():
-        raise ApiError(
-            ErrorCode.VALIDATION_FAILED, 422, message="A withdrawal needs a reason."
-        )
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="A withdrawal needs a reason.")
     live = (
         await session.execute(
             select(SubjectConsent).where(
@@ -593,9 +589,7 @@ async def _rows(session: AsyncSession, stmt: Any, limit: int = EXPORT_SECTION_LI
     return list((await session.execute(stmt.limit(limit))).scalars())
 
 
-async def build_access_export(
-    session: AsyncSession, *, subject: DataSubject
-) -> dict[str, object]:
+async def build_access_export(session: AsyncSession, *, subject: DataSubject) -> dict[str, object]:
     """Everything the pharmacy holds about one person, in one document.
 
     The identifiers are decrypted here because this IS the authorized read: it is the answer
@@ -657,9 +651,7 @@ async def build_access_export(
         await _rows(
             session,
             select(Prescription)
-            .where(
-                Prescription.customer_id.in_(customer_ids), Prescription.is_deleted.is_(False)
-            )
+            .where(Prescription.customer_id.in_(customer_ids), Prescription.is_deleted.is_(False))
             .order_by(Prescription.prescription_date.desc()),
         )
         if customer_ids
@@ -751,9 +743,7 @@ async def build_access_export(
             ),
             "notes": subject.notes,
             "status": subject.status,
-            "anonymised_at": subject.anonymised_at.isoformat()
-            if subject.anonymised_at
-            else None,
+            "anonymised_at": subject.anonymised_at.isoformat() if subject.anonymised_at else None,
             "known_since": subject.created_at.isoformat(),
         },
         "accounts": accounts,
@@ -890,9 +880,7 @@ async def record_export(
         subject_id=subject.id,
         format=export_format,
         produced_by=actor.id,
-        row_counts={
-            k: v for k, v in document.items() if isinstance(v, list)
-        }
+        row_counts={k: v for k, v in document.items() if isinstance(v, list)}
         | {"truncated_sections": document.get("truncated_sections", [])},
         byte_size=len(payload),
     )
@@ -974,9 +962,11 @@ async def retention_status(session: AsyncSession) -> dict[str, object]:
                 "due_now": due,
                 "last_run_at": last.ran_at.isoformat() if last else None,
                 "last_purged": last.rows_purged if last else None,
-                "ends_at": (today + dt.timedelta(days=rule.retention_days)).isoformat()
-                if rule.retention_days is not None
-                else None,
+                "ends_at": (
+                    (today + dt.timedelta(days=rule.retention_days)).isoformat()
+                    if rule.retention_days is not None
+                    else None
+                ),
             }
         )
     return {"rules": out, "as_of": today.isoformat()}
@@ -1022,9 +1012,7 @@ async def run_retention_sweep(
             reason = (
                 "no retention period has been decided" if rule.legal_question else "not enforced"
             )
-            results.append(
-                {"code": rule.code, "purged": 0, "skipped": True, "reason": reason}
-            )
+            results.append({"code": rule.code, "purged": 0, "skipped": True, "reason": reason})
             # A SKIPPED RULE STILL LEAVES A ROW. "We looked and there is no period to apply"
             # is a different fact from "this rule was never reached", and a sweep whose record
             # only contains the rules that did something cannot tell the two apart. The row

@@ -70,13 +70,15 @@ def _receipt(**overrides: object) -> ReceiptData:
         "created_at_display": "2026-12-10 22:14",
         "lines": [
             ReceiptLine(
-                line_no=1, name="بنادول 500 مجم أقراص",
+                line_no=1,
+                name="بنادول 500 مجم أقراص",
                 quantity=Decimal(2),
                 unit_name="شريط",
                 line_total=Decimal("60.00"),
             ),
             ReceiptLine(
-                line_no=2, name="شراب توسيفين ١٢٠ مل",
+                line_no=2,
+                name="شراب توسيفين ١٢٠ مل",
                 quantity=Decimal(1),
                 unit_name="زجاجة",
                 line_total=Decimal("45.50"),
@@ -384,10 +386,12 @@ def _assert_inside_the_inset(block: bytes) -> None:
     if extent is None:
         return
     left, right = extent
-    assert left >= raster.PAPER_INSET, f"ink at x={left}, inside the {raster.PAPER_INSET}-dot left inset"
-    assert right <= raster.PAPER_DOTS - raster.PAPER_INSET - 1, (
-        f"ink at x={right}, inside the {raster.PAPER_INSET}-dot right inset"
-    )
+    assert (
+        left >= raster.PAPER_INSET
+    ), f"ink at x={left}, inside the {raster.PAPER_INSET}-dot left inset"
+    assert (
+        right <= raster.PAPER_DOTS - raster.PAPER_INSET - 1
+    ), f"ink at x={right}, inside the {raster.PAPER_INSET}-dot right inset"
 
 
 def _assert_centred_on_the_paper(block: bytes, tolerance: int = 2) -> None:
@@ -454,7 +458,9 @@ def test_the_logo_is_centred_on_the_paper() -> None:
 def test_an_amount_row_touches_neither_margin() -> None:
     payload, _missing = raster.render_columns("60.00 ج.م", "الإجمالي الفرعي")
     left, right = _band_extent(_blocks(payload)[0]) or (0, 0)
-    assert left == raster.PAPER_INSET, f"the amount's left edge is {left}, not the {raster.PAPER_INSET}-dot inset"
+    assert (
+        left == raster.PAPER_INSET
+    ), f"the amount's left edge is {left}, not the {raster.PAPER_INSET}-dot inset"
     assert right <= raster.PAPER_DOTS - raster.PAPER_INSET - 1
 
 
@@ -815,7 +821,10 @@ def test_a_name_that_only_shares_the_labels_letters_keeps_every_letter() -> None
 
     assert strip_field_label("اسم الصيدليةالحديثة", "pharmacy_name") == "اسم الصيدليةالحديثة"
     assert strip_field_label("صيدلية النور", "pharmacy_name") == "صيدلية النور"
-    assert strip_field_label("صيدلية النور اسم الصيدلية", "pharmacy_name") == "صيدلية النور اسم الصيدلية"
+    assert (
+        strip_field_label("صيدلية النور اسم الصيدلية", "pharmacy_name")
+        == "صيدلية النور اسم الصيدلية"
+    )
     assert strip_field_label("اسم الصيدلية: PharmaOS", "pharmacy_name") == "PharmaOS"
 
 

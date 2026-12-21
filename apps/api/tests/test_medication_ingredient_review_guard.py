@@ -21,7 +21,9 @@ from pharmaos_api.models import DdiIngredient, Medication
 async def _pair(db_session) -> tuple[uuid.UUID, str]:
     ingredient_id = f"ing_rxcui_{uuid.uuid4().hex[:8]}"
     db_session.add(
-        DdiIngredient(ingredient_id=ingredient_id, name="Amoxicillin", identity_status="rxnorm_observed")
+        DdiIngredient(
+            ingredient_id=ingredient_id, name="Amoxicillin", identity_status="rxnorm_observed"
+        )
     )
     med = Medication(trade_name=f"Guard {uuid.uuid4().hex[:6]}", is_active=True)
     db_session.add(med)
@@ -45,7 +47,9 @@ async def test_import_path_cannot_forge_a_review(db_session) -> None:
     medication_id, ingredient_id = await _pair(db_session)
 
     with pytest.raises(IntegrityError):
-        await _insert(db_session, medication_id, ingredient_id, "reviewed", "catalog_exact_ingredient_sync")
+        await _insert(
+            db_session, medication_id, ingredient_id, "reviewed", "catalog_exact_ingredient_sync"
+        )
 
     await db_session.rollback()
 
@@ -56,7 +60,11 @@ async def test_migration_name_match_cannot_forge_a_review(db_session) -> None:
 
     with pytest.raises(IntegrityError):
         await _insert(
-            db_session, medication_id, ingredient_id, "reviewed", "ddi_dataset_v0.4.0_scientific_match"
+            db_session,
+            medication_id,
+            ingredient_id,
+            "reviewed",
+            "ddi_dataset_v0.4.0_scientific_match",
         )
 
     await db_session.rollback()
@@ -66,13 +74,15 @@ async def test_migration_name_match_cannot_forge_a_review(db_session) -> None:
 async def test_a_machine_match_lands_pending_and_is_allowed(db_session) -> None:
     medication_id, ingredient_id = await _pair(db_session)
 
-    await _insert(db_session, medication_id, ingredient_id, "pending_review", "catalog_exact_ingredient_sync")
+    await _insert(
+        db_session, medication_id, ingredient_id, "pending_review", "catalog_exact_ingredient_sync"
+    )
 
     status = (
         await db_session.execute(
-            text("SELECT mapping_status FROM medication_ingredients WHERE medication_id = :med").bindparams(
-                med=medication_id
-            )
+            text(
+                "SELECT mapping_status FROM medication_ingredients WHERE medication_id = :med"
+            ).bindparams(med=medication_id)
         )
     ).scalar_one()
     assert status == "pending_review"
@@ -86,9 +96,9 @@ async def test_the_pharmacist_editor_can_still_write_reviewed(db_session) -> Non
 
     status = (
         await db_session.execute(
-            text("SELECT mapping_status FROM medication_ingredients WHERE medication_id = :med").bindparams(
-                med=medication_id
-            )
+            text(
+                "SELECT mapping_status FROM medication_ingredients WHERE medication_id = :med"
+            ).bindparams(med=medication_id)
         )
     ).scalar_one()
     assert status == "reviewed"

@@ -30,13 +30,17 @@ async def _row(factory):
 async def _hard_events(factory):
     async with factory() as s:
         return (
-            await s.execute(
-                text(
-                    "select ref from license_clock_events "
-                    "where event_type='rollback_detected' order by seq"
+            (
+                await s.execute(
+                    text(
+                        "select ref from license_clock_events "
+                        "where event_type='rollback_detected' order by seq"
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
 
 async def _boot(factory, store, now):

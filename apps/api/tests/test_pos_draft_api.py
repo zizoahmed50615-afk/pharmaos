@@ -73,9 +73,7 @@ async def _till(db: AsyncSession, branch_row: Branch) -> Till:
     """The counter this request comes from: one live row per address."""
     existing = (
         await db.execute(
-            select(Till).where(
-                Till.client_address == TILL_ADDRESS, Till.is_deleted.is_(False)
-            )
+            select(Till).where(Till.client_address == TILL_ADDRESS, Till.is_deleted.is_(False))
         )
     ).scalar_one_or_none()
     if existing is not None:
@@ -162,9 +160,9 @@ async def test_one_draft_per_till_is_moved_not_duplicated(
     await _till(db_session, branch)
 
     first = (await _save(client, env, branch, [_line(env)])).json()["data"]["draft"]
-    second = (
-        await _save(client, env, branch, [_line(env), _line(env, "3")])
-    ).json()["data"]["draft"]
+    second = (await _save(client, env, branch, [_line(env), _line(env, "3")])).json()["data"][
+        "draft"
+    ]
 
     assert second["id"] == first["id"]
     assert second["line_count"] == 2
@@ -296,7 +294,10 @@ async def test_a_failed_sale_keeps_the_draft(
 
 
 async def test_a_failure_after_the_clear_rolls_the_draft_back(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, monkeypatch: pytest.MonkeyPatch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The clear happens before the commit, in the same transaction, so a failure at
     the commit has to take the clear with it. "Same transaction" is a claim about
@@ -437,9 +438,7 @@ async def test_a_cart_from_another_cashier_is_labelled_an_earlier_shift(
 
     # Somebody else's shift built this cart on the same till.
     other_username = await _seed_role_user(db_session, "cashier")
-    other_id = await db_session.scalar(
-        select(User.id).where(User.username == other_username)
-    )
+    other_id = await db_session.scalar(select(User.id).where(User.username == other_username))
     await db_session.execute(
         text("UPDATE pos_draft_invoices SET cashier_id = :cid WHERE till_id = :tid"),
         {"cid": other_id, "tid": till.id},

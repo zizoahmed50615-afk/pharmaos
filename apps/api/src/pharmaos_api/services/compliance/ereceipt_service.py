@@ -164,7 +164,11 @@ async def _barcodes_for(
                 MedicationBarcode.medication_id.in_(medication_ids),
                 MedicationBarcode.is_deleted.is_(False),
             )
-            .order_by(MedicationBarcode.is_primary.desc(), MedicationBarcode.created_at, MedicationBarcode.id)
+            .order_by(
+                MedicationBarcode.is_primary.desc(),
+                MedicationBarcode.created_at,
+                MedicationBarcode.id,
+            )
         )
     ).all()
     out: dict[uuid.UUID, list[tuple[str, str]]] = {}
@@ -378,9 +382,7 @@ async def enqueue_for_invoice(
     except Exception as exc:  # noqa: BLE001 - the sale is already paid for
         logger.warning("the branch is enrolled but cannot issue for invoice %s", invoice.id)
         row.status = "failed"
-        row.last_error = (
-            f"this branch is enrolled but cannot issue: {type(exc).__name__}: {exc}"
-        )
+        row.last_error = f"this branch is enrolled but cannot issue: {type(exc).__name__}: {exc}"
         session.add(row)
         return
     try:
@@ -412,9 +414,7 @@ async def enqueue_for_invoice(
     previous_uuid, sequence = await _next_chain_slot(session, device_id)
     # Never raises: a document that cannot be built is a receipt marked unsubmittable, with the
     # reason on the row, and the drain builds it again once the cause is fixed.
-    document, reason = eta_adapter.build_or_reason(
-        payload, uuid="", previous_uuid=previous_uuid
-    )
+    document, reason = eta_adapter.build_or_reason(payload, uuid="", previous_uuid=previous_uuid)
     row.device_id = device_id
     if document is None:
         # No chain position yet: a slot is taken when the document exists, so a row that waited
@@ -539,11 +539,13 @@ async def enqueue_for_return(
             original_eta_uuid=original_eta_uuid if valid else None,
             payload_version=PAYLOAD_SCHEMA_VERSION,
             status="pending" if valid else "held",
-            held_reason=None
-            if valid
-            else (
-                "the receipt this return refers to has not been judged valid by the authority yet "
-                "(accepted is not valid); the credit note is held and submits once it is"
+            held_reason=(
+                None
+                if valid
+                else (
+                    "the receipt this return refers to has not been judged valid by the authority yet "
+                    "(accepted is not valid); the credit note is held and submits once it is"
+                )
             ),
             created_by=credit_note.created_by,
         )
@@ -834,9 +836,7 @@ async def process_one(
             # would reproduce the very block that failed.
             payload = dict(row.payload)
             payload["seller"] = await _seller(session, row.branch_id)
-            document = eta_adapter.build_receipt(
-                payload, uuid="", previous_uuid=previous_uuid
-            )
+            document = eta_adapter.build_receipt(payload, uuid="", previous_uuid=previous_uuid)
             row.payload = payload
             row.eta_uuid = eta_canonical.receipt_uuid(document)
             # The uuid goes INTO the document before it is stored or sent. Leaving the field empty
@@ -1004,9 +1004,7 @@ async def process_one(
         exhausted = row.submission_attempts >= MAX_SUBMISSION_ATTEMPTS
         row.status = "abandoned" if exhausted else "failed"
         row.last_error = (
-            f"{exc} (gave up after {row.submission_attempts} attempts)"
-            if exhausted
-            else str(exc)
+            f"{exc} (gave up after {row.submission_attempts} attempts)" if exhausted else str(exc)
         )
         await session.flush()
         await audit_service.record_independent(
@@ -1215,9 +1213,8 @@ async def poll_validation(
             row.status = "invalid"
             row.validated_at = None
             row.invalid_reasons = {"reasons": list(verdict.reasons)}
-            row.last_error = (
-                f"the authority marked this receipt {verdict.status}"
-                + (f": {'; '.join(verdict.reasons)}" if verdict.reasons else "")
+            row.last_error = f"the authority marked this receipt {verdict.status}" + (
+                f": {'; '.join(verdict.reasons)}" if verdict.reasons else ""
             )
             counts["invalid"] += 1
         else:
@@ -1427,17 +1424,21 @@ async def receipt_state(session: AsyncSession, invoice_id: uuid.UUID) -> dict[st
     # it picked the older row instead, the paper would carry a uuid the authority has replaced.
     # The re-issue is the document the authority currently holds, so the paper follows it.
     row = (
-        await session.execute(
-            select(EReceiptQueue)
-            .where(
-                EReceiptQueue.invoice_id == invoice_id,
-                EReceiptQueue.document_type == DOCUMENT_RECEIPT,
-                EReceiptQueue.is_deleted.is_(False),
+        (
+            await session.execute(
+                select(EReceiptQueue)
+                .where(
+                    EReceiptQueue.invoice_id == invoice_id,
+                    EReceiptQueue.document_type == DOCUMENT_RECEIPT,
+                    EReceiptQueue.is_deleted.is_(False),
+                )
+                .order_by(EReceiptQueue.created_at.desc(), EReceiptQueue.id.desc())
+                .limit(1)
             )
-            .order_by(EReceiptQueue.created_at.desc(), EReceiptQueue.id.desc())
-            .limit(1)
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     if row is None:
         return None
     return {
@@ -1504,15 +1505,23 @@ async def missing_receipts(
         )
         .exists()
     )
-    no_row = select(func.count()).select_from(Invoice).where(
-        Invoice.is_deleted.is_(False),
-        Invoice.branch_id.in_(enrolled),
-        ~has_row,
+    no_row = (
+        select(func.count())
+        .select_from(Invoice)
+        .where(
+            Invoice.is_deleted.is_(False),
+            Invoice.branch_id.in_(enrolled),
+            ~has_row,
+        )
     )
-    not_landed = select(func.count()).select_from(EReceiptQueue).where(
-        EReceiptQueue.document_type == DOCUMENT_RECEIPT,
-        EReceiptQueue.is_deleted.is_(False),
-        EReceiptQueue.status.in_(_NOT_LANDED),
+    not_landed = (
+        select(func.count())
+        .select_from(EReceiptQueue)
+        .where(
+            EReceiptQueue.document_type == DOCUMENT_RECEIPT,
+            EReceiptQueue.is_deleted.is_(False),
+            EReceiptQueue.status.in_(_NOT_LANDED),
+        )
     )
     window_from = since
     if branch_id is not None:
@@ -1629,7 +1638,9 @@ async def unenrolled_backlog(
         "invoices": [
             {
                 "invoice_number": number,
-                "created_at": created.isoformat() if hasattr(created, "isoformat") else str(created),
+                "created_at": (
+                    created.isoformat() if hasattr(created, "isoformat") else str(created)
+                ),
                 "total": str(total),
                 # THE INVOICE'S OWN CURRENCY, because the row is a money value and a money value
                 # carries its unit. Without it the screen printed a bare «50.00» and check:money

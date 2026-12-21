@@ -69,7 +69,9 @@ def collector(monkeypatch: pytest.MonkeyPatch):
 
 
 async def _activate(factory, *, now: datetime, hwid: str = TEST_HWID, license_id: str = "LIC-2026-000001"):  # type: ignore[no-untyped-def]
-    raw = make_license(VENDOR, license_id=license_id, issued_at=now - timedelta(minutes=1), hwid=hwid)
+    raw = make_license(
+        VENDOR, license_id=license_id, issued_at=now - timedelta(minutes=1), hwid=hwid
+    )
     return await activate_license(
         factory,
         license_file=raw,
@@ -98,7 +100,9 @@ async def test_a_mismatch_inside_the_window_keeps_selling_and_is_not_an_error(
     now = _now()
     await _activate(factory, now=now)
 
-    outcome = await _boot(factory, FakeStore(), now=now + timedelta(minutes=5), hwid=OTHER_MACHINE_HWID)
+    outcome = await _boot(
+        factory, FakeStore(), now=now + timedelta(minutes=5), hwid=OTHER_MACHINE_HWID
+    )
 
     # The whole point: a real answer, not a failure dressed up as one.
     assert outcome.status not in ("error", "tamper"), outcome.status
@@ -106,7 +110,9 @@ async def test_a_mismatch_inside_the_window_keeps_selling_and_is_not_an_error(
     assert outcome.runtime.device_mismatch is True
     assert outcome.runtime.device_mismatch_deadline is not None
     assert outcome.runtime.device_mismatch_deadline > now + timedelta(days=6)
-    assert outcome.runtime.diagnostic != device_binding.DIAGNOSTIC_DEVICE_MISMATCH  # window still open
+    assert (
+        outcome.runtime.diagnostic != device_binding.DIAGNOSTIC_DEVICE_MISMATCH
+    )  # window still open
 
     async with factory() as session:
         since = (
@@ -136,7 +142,9 @@ async def test_after_the_window_it_is_read_only_with_the_device_mismatch_diagnos
 
     assert outcome.status == "read_only"
     assert outcome.runtime.diagnostic == device_binding.DIAGNOSTIC_DEVICE_MISMATCH
-    assert outcome.tamper_flag is False, "a mismatch is not tampering and must not be reported as it"
+    assert (
+        outcome.tamper_flag is False
+    ), "a mismatch is not tampering and must not be reported as it"
 
 
 async def test_a_file_for_this_machine_clears_the_window(
@@ -160,7 +168,9 @@ async def test_a_file_for_this_machine_clears_the_window(
         ).scalar()
     assert since is None, "a file for this machine ends the window"
 
-    outcome = await _boot(factory, store, now=now + timedelta(days=1, minutes=1), hwid=OTHER_MACHINE_HWID)
+    outcome = await _boot(
+        factory, store, now=now + timedelta(days=1, minutes=1), hwid=OTHER_MACHINE_HWID
+    )
     assert outcome.runtime.device_mismatch is False
     assert outcome.status == "active"
 
@@ -207,7 +217,9 @@ async def test_the_first_sighting_appends_one_chain_event_and_only_one(
     async with factory() as session:
         count = (
             await session.execute(
-                text("SELECT count(*) FROM license_clock_events WHERE event_type = 'device_mismatch'")
+                text(
+                    "SELECT count(*) FROM license_clock_events WHERE event_type = 'device_mismatch'"
+                )
             )
         ).scalar()
     assert count == 1

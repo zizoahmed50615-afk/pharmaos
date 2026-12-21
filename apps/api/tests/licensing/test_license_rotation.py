@@ -169,7 +169,9 @@ def test_stored_payload_resolves_the_key_by_the_row_kid() -> None:
     raw = make_license(old, license_id="LIC-2026-000009", kid=OLD_KID)
     document = loads_strict(raw)
     ring = _rotating_ring(old, new)
-    verified = verify_stored_payload(document["payload"], document["signature"], kid=OLD_KID, keys=ring)
+    verified = verify_stored_payload(
+        document["payload"], document["signature"], kid=OLD_KID, keys=ring
+    )
     assert verified.license_id == "LIC-2026-000009"
     with pytest.raises(LicensingError) as excinfo:
         verify_stored_payload(document["payload"], document["signature"], kid="gonekid", keys=ring)

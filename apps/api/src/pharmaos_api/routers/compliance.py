@@ -445,13 +445,13 @@ async def reissue_ereceipt(
         raise ApiError(ErrorCode.ERECEIPT_REAUTH_FAILED, 401)
     password_attempts.clear(actor.id)
     try:
-        reissued = await ereceipt_service.reissue(
-            session, row=row, actor=actor, reason=body.reason
-        )
+        reissued = await ereceipt_service.reissue(session, row=row, actor=actor, reason=body.reason)
     except eta_adapter.EtaAdapterError as exc:
         raise ApiError(ErrorCode.ERECEIPT_NOT_REISSUABLE, 409, message=str(exc)) from exc
     invoice_number = (
-        await session.execute(select(Invoice.invoice_number).where(Invoice.id == reissued.invoice_id))
+        await session.execute(
+            select(Invoice.invoice_number).where(Invoice.id == reissued.invoice_id)
+        )
     ).scalar_one_or_none()
     data = ereceipt_service._out(reissued, invoice_number)
     data["replaces_uuid"] = row.eta_uuid or ""

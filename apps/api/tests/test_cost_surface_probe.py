@@ -104,8 +104,10 @@ async def test_which_cost_surfaces_leak_to_a_caller_without_the_permission(
     # probe stays about the price surface and not about an import.
     packaging_id = uuid.uuid4()
     unit_id = await db_session.scalar(
-        _text("INSERT INTO units (name_ar) VALUES ('شريط') ON CONFLICT (name_ar) DO UPDATE "
-               "SET name_ar = EXCLUDED.name_ar RETURNING id")
+        _text(
+            "INSERT INTO units (name_ar) VALUES ('شريط') ON CONFLICT (name_ar) DO UPDATE "
+            "SET name_ar = EXCLUDED.name_ar RETURNING id"
+        )
     )
     await db_session.execute(
         _text(
@@ -123,9 +125,17 @@ async def test_which_cost_surfaces_leak_to_a_caller_without_the_permission(
             f"/api/v1/catalog/packaging/{packaging_id}/prices",
             {},
         ),
-        ("GET /inventory/price-checks", "/api/v1/inventory/price-checks", {"branch_id": str(branch.id)}),
+        (
+            "GET /inventory/price-checks",
+            "/api/v1/inventory/price-checks",
+            {"branch_id": str(branch.id)},
+        ),
         ("GET /inventory/batches", "/api/v1/inventory/batches", {"branch_id": str(branch.id)}),
-        ("GET /inventory/expiry-alerts", "/api/v1/inventory/expiry-alerts", {"branch_id": str(branch.id)}),
+        (
+            "GET /inventory/expiry-alerts",
+            "/api/v1/inventory/expiry-alerts",
+            {"branch_id": str(branch.id)},
+        ),
         (
             "GET /reports/inventory/expiry-waste",
             "/api/v1/reports/inventory/expiry-waste",
@@ -177,4 +187,8 @@ async def test_which_cost_surfaces_leak_to_a_caller_without_the_permission(
         f"the probe reached only {ran} surfaces - a floor that drops means the probe broke, "
         "not that the tree got cleaner"
     )
-    assert not leaks, "these surfaces hand a cost to a caller without the financial permission:\n" + "\n".join(leaks)
+    assert (
+        not leaks
+    ), "these surfaces hand a cost to a caller without the financial permission:\n" + "\n".join(
+        leaks
+    )

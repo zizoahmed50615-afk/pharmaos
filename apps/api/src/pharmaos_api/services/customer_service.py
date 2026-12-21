@@ -276,9 +276,7 @@ async def list_customers(
             ).bindparams(q=search.strip())
         )
     total = (
-        await session.execute(
-            select(func.count(Customer.id)).join(DataSubject).where(*conditions)
-        )
+        await session.execute(select(func.count(Customer.id)).join(DataSubject).where(*conditions))
     ).scalar_one()
     rows = (
         (

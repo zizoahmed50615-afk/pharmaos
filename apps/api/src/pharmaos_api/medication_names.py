@@ -121,9 +121,7 @@ def medication_name_key(trade_name: str) -> str:
     the other is the defect this module exists to prevent.
     """
     collapsed = " ".join(trade_name.split())
-    return "".join(
-        char.casefold() if in_key_alphabet(char) else char for char in collapsed
-    )
+    return "".join(char.casefold() if in_key_alphabet(char) else char for char in collapsed)
 
 
 def key_alphabet_case_pairs() -> tuple[str, str, tuple[tuple[str, str], ...]]:

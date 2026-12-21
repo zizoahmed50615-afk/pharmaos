@@ -64,8 +64,11 @@ async def _call(factory, fn, **kw):
     async with factory() as s:
         await s.execute(text("SET LOCAL session_replication_role = replica"))
         return await fn(
-            s, actor=_actor(), session_factory=factory,
-            external_providers=kw.pop("providers"), **kw,
+            s,
+            actor=_actor(),
+            session_factory=factory,
+            external_providers=kw.pop("providers"),
+            **kw,
         )
 
 
@@ -74,7 +77,9 @@ async def test_a_clearance_survives_the_next_boot_when_a_store_was_wiped(
 ) -> None:
     f = licensing_fresh
     store = await _flagged(f)
-    res = await _call(f, recovery.clear_tamper, providers=[store], password=PW, reason="store replaced")
+    res = await _call(
+        f, recovery.clear_tamper, providers=[store], password=PW, reason="store replaced"
+    )
     assert res["cleared"] is True
     again = await _boot(f, store)
     assert again.status != "tamper", again.incidents
@@ -102,20 +107,42 @@ async def test_accepting_damage_is_its_own_act_and_records_what_was_accepted(
     store = await _flagged(f, damage_chain=True, wipe=False)
     # wrong confirmation: nothing changes
     with pytest.raises(ApiError) as e:
-        await _call(f, recovery.accept_damaged_history, providers=[store], password=PW,
-                    reason="disk error", confirm_first_bad_seq=7)
+        await _call(
+            f,
+            recovery.accept_damaged_history,
+            providers=[store],
+            password=PW,
+            reason="disk error",
+            confirm_first_bad_seq=7,
+        )
     assert e.value.details["cause"] == "confirmation_mismatch"
     # wrong password: nothing changes
     with pytest.raises(ApiError):
-        await _call(f, recovery.accept_damaged_history, providers=[store], password="nope",
-                    reason="disk error", confirm_first_bad_seq=1)
-    res = await _call(f, recovery.accept_damaged_history, providers=[store], password=PW,
-                      reason="disk error on 12 Dec", confirm_first_bad_seq=1)
+        await _call(
+            f,
+            recovery.accept_damaged_history,
+            providers=[store],
+            password="nope",
+            reason="disk error",
+            confirm_first_bad_seq=1,
+        )
+    res = await _call(
+        f,
+        recovery.accept_damaged_history,
+        providers=[store],
+        password=PW,
+        reason="disk error on 12 Dec",
+        confirm_first_bad_seq=1,
+    )
     assert res["accepted_seq_from"] == 1 and res["failure"] == "hash_mismatch"
     async with f() as s:
-        meta = (await s.execute(text(
-            "select metadata from audit_logs where action='license.damaged_history_accepted'"
-        ))).scalar_one()
+        meta = (
+            await s.execute(
+                text(
+                    "select metadata from audit_logs where action='license.damaged_history_accepted'"
+                )
+            )
+        ).scalar_one()
         # the flag is NOT cleared by accepting
         assert (await s.execute(select(LicenseState.tamper_flag))).scalar_one() is True
     assert meta["first_bad_seq"] == 1 and meta["failure"] == "hash_mismatch"
@@ -133,8 +160,14 @@ async def test_accepting_damage_refuses_when_there_is_no_damage(
     f = licensing_fresh
     store = await _flagged(f)  # a wiped store, chain intact
     with pytest.raises(ApiError):
-        await _call(f, recovery.accept_damaged_history, providers=[store], password=PW,
-                    reason="r", confirm_first_bad_seq=1)
+        await _call(
+            f,
+            recovery.accept_damaged_history,
+            providers=[store],
+            password=PW,
+            reason="r",
+            confirm_first_bad_seq=1,
+        )
 
 
 async def test_the_clear_refuses_rather_than_half_succeed_without_the_key(
@@ -162,12 +195,21 @@ async def _restore_older_backup(factory, store):
     key = get_clock_hmac_key()
     now = datetime.now(UTC)
     async with factory() as s:
-        before_head = (await s.execute(text("select max(seq) from license_clock_events"))).scalar_one()
+        before_head = (
+            await s.execute(text("select max(seq) from license_clock_events"))
+        ).scalar_one()
     for i in range(3):
         await chain_mod.append_clock_event(
-            factory, clock_key=key,
-            event=LicenseClockEventV1(event_type="boot_seen", origin="boot", observed_at=now,
-                                      high_water_utc=now, ref=f"later-{i}", anomaly_count=0),
+            factory,
+            clock_key=key,
+            event=LicenseClockEventV1(
+                event_type="boot_seen",
+                origin="boot",
+                observed_at=now,
+                high_water_utc=now,
+                ref=f"later-{i}",
+                anomaly_count=0,
+            ),
         )
     await _boot(factory, store)  # the store is rewritten to the newer head
     async with factory() as s, s.begin():  # ... and then the backup is restored
@@ -205,20 +247,42 @@ async def test_accepting_a_restored_history_reseals_the_store_and_records_both_h
     await _restore_older_backup(f, store)
     await _boot(f, store)
     with pytest.raises(ApiError) as e:
-        await _call(f, recovery.accept_restored_history, providers=[store], password=PW,
-                    reason="restored from backup", confirm_store_head_seq=1)
+        await _call(
+            f,
+            recovery.accept_restored_history,
+            providers=[store],
+            password=PW,
+            reason="restored from backup",
+            confirm_store_head_seq=1,
+        )
     assert e.value.details["cause"] == "confirmation_mismatch"
     claimed = e.value.details["claimed_head_seq"]
     with pytest.raises(ApiError):
-        await _call(f, recovery.accept_restored_history, providers=[store], password="nope",
-                    reason="restored from backup", confirm_store_head_seq=claimed)
-    res = await _call(f, recovery.accept_restored_history, providers=[store], password=PW,
-                      reason="restored from backup of 12 Dec", confirm_store_head_seq=claimed)
+        await _call(
+            f,
+            recovery.accept_restored_history,
+            providers=[store],
+            password="nope",
+            reason="restored from backup",
+            confirm_store_head_seq=claimed,
+        )
+    res = await _call(
+        f,
+        recovery.accept_restored_history,
+        providers=[store],
+        password=PW,
+        reason="restored from backup of 12 Dec",
+        confirm_store_head_seq=claimed,
+    )
     assert res["entries_not_in_database"] == claimed - res["database_head_seq"] > 0
     async with f() as s:
-        meta = (await s.execute(text(
-            "select metadata from audit_logs where action='license.restored_history_accepted'"
-        ))).scalar_one()
+        meta = (
+            await s.execute(
+                text(
+                    "select metadata from audit_logs where action='license.restored_history_accepted'"
+                )
+            )
+        ).scalar_one()
         assert (await s.execute(select(LicenseState.tamper_flag))).scalar_one() is True
     assert meta["stores"][0]["claimed_head_seq"] == claimed
     assert meta["database_head_seq"] == res["database_head_seq"]
@@ -238,7 +302,13 @@ async def test_a_corrupt_store_is_not_accepted_here_and_nothing_changes(
     await _boot(f, store)
     store._data = b"not a record"
     with pytest.raises(ApiError) as e:
-        await _call(f, recovery.accept_restored_history, providers=[store], password=PW,
-                    reason="r", confirm_store_head_seq=1)
+        await _call(
+            f,
+            recovery.accept_restored_history,
+            providers=[store],
+            password=PW,
+            reason="r",
+            confirm_store_head_seq=1,
+        )
     assert e.value.details["cause"] == "store_corrupt"
     assert store._data == b"not a record"

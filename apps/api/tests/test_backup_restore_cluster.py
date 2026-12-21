@@ -514,9 +514,12 @@ async def _seed_sale(dsn: str) -> None:
         # missed: it is not a fixture problem, it is a sale with no drawer.
         from pharmaos_api.services import cashier_service
 
-        if await cashier_service.get_open_session(
-            session, branch_id=branch.id, cashier_id=cashier.id
-        ) is None:
+        if (
+            await cashier_service.get_open_session(
+                session, branch_id=branch.id, cashier_id=cashier.id
+            )
+            is None
+        ):
             await cashier_service.open_session(
                 session, actor=cashier, branch_id=branch.id, opening_float=Decimal("0.00")
             )

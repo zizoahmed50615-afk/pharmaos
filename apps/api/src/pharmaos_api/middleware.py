@@ -240,13 +240,22 @@ def _revoked_control_plane(method: str, path: str) -> bool:
 #: than being refused by the gate.
 LICENCE_GATE_EXEMPTIONS: dict[tuple[str, str], str] = {
     ("GET", "/api/v1/health"): "liveness: the installer probes it before a licence exists",
-    ("GET", "/api/v1/health/ready"): "readiness: says unlicensed rather than refusing, so a device can be set up",
+    (
+        "GET",
+        "/api/v1/health/ready",
+    ): "readiness: says unlicensed rather than refusing, so a device can be set up",
     ("GET", "/api/v1/license/status"): "the device's own state, read to find out it has no licence",
     ("GET", "/api/v1/license/device"): "the device code a support call opens with",
     ("POST", "/api/v1/license/activate"): "the only way a licence gets onto a device",
     ("POST", "/api/v1/license/revocation"): "vendor-signed, and it only ever removes capability",
-    ("GET", "/api/v1/license/tamper"): "tamper recovery: reports the flag that blocks it (authenticated)",
-    ("POST", "/api/v1/license/tamper/clear"): "tamper recovery: clears the flag that blocks it (authenticated)",
+    (
+        "GET",
+        "/api/v1/license/tamper",
+    ): "tamper recovery: reports the flag that blocks it (authenticated)",
+    (
+        "POST",
+        "/api/v1/license/tamper/clear",
+    ): "tamper recovery: clears the flag that blocks it (authenticated)",
 }
 
 TAMPER_RECOVERY_PATHS: frozenset[tuple[str, str]] = frozenset(

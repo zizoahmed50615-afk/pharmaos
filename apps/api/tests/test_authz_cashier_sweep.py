@@ -82,9 +82,7 @@ async def _cashier(db_session) -> tuple[str, uuid.UUID, set[str]]:  # type: igno
     db_session.add(branch)
     await db_session.flush()
     username = f"cash_{uuid.uuid4().hex[:8]}"
-    user = User(
-        username=username, full_name="x", password_hash=hash_password(PW), role_id=role.id
-    )
+    user = User(username=username, full_name="x", password_hash=hash_password(PW), role_id=role.id)
     db_session.add(user)
     await db_session.flush()
     db_session.add(UserBranch(user_id=user.id, branch_id=branch.id))
@@ -145,5 +143,7 @@ async def test_a_cashier_cannot_reach_a_route_their_role_lacks(
         checked += 1
         if resp.status_code < 400:
             allowed_hits.append((method, path, resp.status_code, resp.text[:160]))
-    assert not allowed_hits, f"a cashier reached {len(allowed_hits)} manager route(s): {allowed_hits}"
+    assert (
+        not allowed_hits
+    ), f"a cashier reached {len(allowed_hits)} manager route(s): {allowed_hits}"
     assert checked >= 90, f"the sweep only covered {checked} routes"

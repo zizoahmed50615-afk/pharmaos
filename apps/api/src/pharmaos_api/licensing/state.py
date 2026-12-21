@@ -212,9 +212,7 @@ async def verified_stored_hwid(
     if row is None or not row.signature or not row.payload:
         return None
     try:
-        payload = verify_stored_payload(
-            dict(row.payload), row.signature, kid=row.kid, keys=keys
-        )
+        payload = verify_stored_payload(dict(row.payload), row.signature, kid=row.kid, keys=keys)
     except LicensingError:
         return None
     return payload.hwid or None
@@ -272,7 +270,9 @@ async def _evaluate(
             external_present_any = any(
                 provider.read_raw() is not None for provider in external_providers
             )
-            if (external_present_any and (row is not None or head_row is not None)) or head_row is not None:
+            if (
+                external_present_any and (row is not None or head_row is not None)
+            ) or head_row is not None:
                 return await _key_lost_outcome(
                     session, now=now, hwid=hwid, keys=keys, public_key=public_key
                 )

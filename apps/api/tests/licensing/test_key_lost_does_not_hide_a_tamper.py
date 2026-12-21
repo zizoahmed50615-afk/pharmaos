@@ -22,7 +22,9 @@ from pharmaos_api.models import LicenseState
 
 
 async def _row(session: AsyncSession, *, flagged: bool) -> None:
-    row = (await session.execute(__import__("sqlalchemy").select(LicenseState).limit(1))).scalar_one_or_none()
+    row = (
+        await session.execute(__import__("sqlalchemy").select(LicenseState).limit(1))
+    ).scalar_one_or_none()
     if row is None:
         session.add(LicenseState(id=uuid.uuid4(), status="active", tamper_flag=flagged))
     else:
@@ -33,7 +35,8 @@ async def _row(session: AsyncSession, *, flagged: bool) -> None:
 async def test_a_flagged_device_reports_tamper_even_with_no_key(db_session: AsyncSession) -> None:
     await _row(db_session, flagged=True)
     outcome = await _key_lost_outcome(
-        db_session, now=__import__("datetime").datetime.now(__import__("datetime").UTC),
+        db_session,
+        now=__import__("datetime").datetime.now(__import__("datetime").UTC),
         hwid="PHAR-AAAA-BBBB-CCCC-DDDD",
     )
     assert outcome.status == runtime.STATUS_TAMPER
@@ -47,7 +50,8 @@ async def test_a_flagged_device_reports_tamper_even_with_no_key(db_session: Asyn
 async def test_an_unflagged_device_still_reports_key_lost(db_session: AsyncSession) -> None:
     await _row(db_session, flagged=False)
     outcome = await _key_lost_outcome(
-        db_session, now=__import__("datetime").datetime.now(__import__("datetime").UTC),
+        db_session,
+        now=__import__("datetime").datetime.now(__import__("datetime").UTC),
         hwid="PHAR-AAAA-BBBB-CCCC-DDDD",
     )
     assert outcome.status == runtime.STATUS_KEY_LOST

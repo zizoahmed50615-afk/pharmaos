@@ -194,9 +194,7 @@ async def test_an_opening_balance_takes_the_payment_before_any_invoice(
             "INSERT INTO supplier_ledger_entries"
             " (branch_id, supplier_id, entry_type, amount, note, created_by)"
             " VALUES (:b, :s, 'opening_balance', :a, :n, :u)"
-        ).bindparams(
-            b=branch.id, s=supplier.id, a=Decimal("100"), n="رصيد افتتاحي", u=actor.id
-        )
+        ).bindparams(b=branch.id, s=supplier.id, a=Decimal("100"), n="رصيد افتتاحي", u=actor.id)
     )
     await db_session.commit()
     po = await _delivered_order(db_session, actor, branch, supplier)

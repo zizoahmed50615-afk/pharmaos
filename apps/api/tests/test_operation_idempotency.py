@@ -249,11 +249,13 @@ async def test_a_retried_return_creates_one_credit_note_and_one_stock_movement(
         db_session,
         actor=actor,
         original_invoice_id=invoice_id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(2),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(2),
+                condition="sound",
+            )
+        ],
         reason="تالف",
         idempotency_key=key,
     )
@@ -261,11 +263,13 @@ async def test_a_retried_return_creates_one_credit_note_and_one_stock_movement(
         db_session,
         actor=actor,
         original_invoice_id=invoice_id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(2),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(2),
+                condition="sound",
+            )
+        ],
         reason="تالف",
         idempotency_key=key,
     )
@@ -299,22 +303,26 @@ async def test_a_different_key_is_a_second_return(
         db_session,
         actor=actor,
         original_invoice_id=invoice_id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         idempotency_key=f"ret-{uuid.uuid4().hex[:12]}",
     )
     second = await return_service.create_return(
         db_session,
         actor=actor,
         original_invoice_id=invoice_id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         idempotency_key=f"ret-{uuid.uuid4().hex[:12]}",
     )
 
@@ -341,11 +349,13 @@ async def test_the_same_key_with_a_different_request_conflicts(
         db_session,
         actor=actor,
         original_invoice_id=invoice_id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         idempotency_key=key,
     )
 
@@ -354,11 +364,13 @@ async def test_the_same_key_with_a_different_request_conflicts(
             db_session,
             actor=actor,
             original_invoice_id=invoice_id,
-            lines=[return_service.ReturnLine(
-                invoice_item_id=item.id,
-                quantity=Decimal(2),
-                condition="sound",
-            )],
+            lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=item.id,
+                    quantity=Decimal(2),
+                    condition="sound",
+                )
+            ],
             idempotency_key=key,
         )
     assert caught.value.code == ErrorCode.SYNC_CONFLICT
@@ -379,11 +391,13 @@ async def test_a_return_without_a_key_still_works_for_internal_callers(
         db_session,
         actor=actor,
         original_invoice_id=invoice_id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
 
     assert credit.idempotency_key is None
@@ -638,11 +652,13 @@ async def test_a_retried_exchange_refunds_and_sells_once(
             actor=actor,
             branch_id=branch.id,
             original_invoice_id=invoice_id,
-            return_lines=[return_service.ReturnLine(
-                invoice_item_id=item.id,
-                quantity=Decimal(1),
-                condition="sound",
-            )],
+            return_lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=item.id,
+                    quantity=Decimal(1),
+                    condition="sound",
+                )
+            ],
             new_lines=[sales_service.SaleLine(quantity=Decimal(1), barcode=other_barcode)],
             payments=[],
             refund_method="cash",
@@ -672,11 +688,13 @@ async def test_a_different_exchange_key_is_a_second_exchange(
             actor=actor,
             branch_id=branch.id,
             original_invoice_id=invoice_id,
-            return_lines=[return_service.ReturnLine(
-                invoice_item_id=item.id,
-                quantity=Decimal(1),
-                condition="sound",
-            )],
+            return_lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=item.id,
+                    quantity=Decimal(1),
+                    condition="sound",
+                )
+            ],
             new_lines=[sales_service.SaleLine(quantity=Decimal(1), barcode=other_barcode)],
             payments=[],
             refund_method="cash",

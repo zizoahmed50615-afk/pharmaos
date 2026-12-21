@@ -593,9 +593,7 @@ async def _eta_provision(
                 path = runtime_env_file()
                 try:
                     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-                    kept = [
-                        line for line in lines if not line.strip().startswith("ETA_CLIENT_ID=")
-                    ]
+                    kept = [line for line in lines if not line.strip().startswith("ETA_CLIENT_ID=")]
                     kept.append(env_line)
                     path.write_text("\n".join(kept) + "\n", encoding="utf-8")
                     out["env_file"] = {
@@ -605,9 +603,7 @@ async def _eta_provision(
                     }
                     out["settings"]["eta_client_id"] = {"set": True, "env": "ETA_CLIENT_ID"}
                     problems = [
-                        item
-                        for item in problems
-                        if not item.startswith("setting eta_client_id ")
+                        item for item in problems if not item.startswith("setting eta_client_id ")
                     ]
                 except OSError as exc:
                     out["env_file"] = {"path": str(path), "error": str(exc)}
@@ -942,8 +938,10 @@ async def _catalog_workbook(
     async with unit_of_work() as session:
         actor = (
             await session.execute(
-                select(User).where(User.is_deleted.is_(False))
-                    .order_by(User.created_at, User.id).limit(1)
+                select(User)
+                .where(User.is_deleted.is_(False))
+                .order_by(User.created_at, User.id)
+                .limit(1)
             )
         ).scalar_one_or_none()
         if actor is None:
@@ -1159,9 +1157,7 @@ async def _inventory_maintenance(command: str) -> int:
     async with unit_of_work() as session:
         out: dict[str, object] = {}
         if command == "expiry-sweep":
-            out["expiry_sweep"] = await inventory_service.expiry_sweep(
-                session, trigger="cli"
-            )
+            out["expiry_sweep"] = await inventory_service.expiry_sweep(session, trigger="cli")
         else:
             branches = (
                 (await session.execute(select(Branch).where(Branch.is_deleted.is_(False))))
@@ -1193,9 +1189,7 @@ async def _catalog_cold_chain_review(csv_path: str | None) -> list[Sequence[obje
     from sqlalchemy import text as _text
 
     async with unit_of_work() as session:
-        rows = (
-            await session.execute(
-                _text("""
+        rows = (await session.execute(_text("""
                     SELECT id, trade_name, trade_name_ar, storage_conditions AS sc,
                            is_cold_chain
                     FROM medications
@@ -1207,9 +1201,7 @@ async def _catalog_cold_chain_review(csv_path: str | None) -> list[Sequence[obje
                                                OR NOT (sc ~* :pat)))
                       )
                     ORDER BY trade_name
-                    """).bindparams(pat="تبريد|ثلاجة|2-8|2–8|cold|refriger")
-            )
-        ).all()
+                    """).bindparams(pat="تبريد|ثلاجة|2-8|2–8|cold|refriger"))).all()
     out = [
         {
             "id": str(r[0]),

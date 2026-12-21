@@ -108,9 +108,10 @@ def test_shipped_ui_sources_reference_no_remote_host() -> None:
                 continue
             if _remote_hosts_in(line):
                 offenders.append(f"{path.relative_to(_REPO_ROOT)}:{number}: {line.strip()[:120]}")
-    assert not offenders, (
-        "the shipped UI must not reference a remote host (offline-first, Wave 1 §1):\n"
-        + "\n".join(offenders)
+    assert (
+        not offenders
+    ), "the shipped UI must not reference a remote host (offline-first, Wave 1 §1):\n" + "\n".join(
+        offenders
     )
 
 

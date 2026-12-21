@@ -86,13 +86,14 @@ def parse_secret_input(payload: object) -> tuple[dict[str, str], list[str]]:
             problems.append(f"{key} was given but empty")
     if not provided and not problems:
         problems.append(
-            "no secret in the input: expected "
-            + " or ".join(sorted(PROVISION_INPUT_KEYS))
+            "no secret in the input: expected " + " or ".join(sorted(PROVISION_INPUT_KEYS))
         )
     return provided, problems
 
 
-def write_secrets(provided: dict[str, str], *, set_secret, read_secret) -> tuple[list[str], list[str]]:
+def write_secrets(
+    provided: dict[str, str], *, set_secret, read_secret
+) -> tuple[list[str], list[str]]:
     """Write the secrets, then read each one back and compare.
 
     A write that does not read back identically is a failure, not a success with a warning: the
@@ -112,7 +113,9 @@ def checklist(settings: object, *, read_secret) -> dict[str, object]:
     """The whole credential picture: the two secrets, the non-secret settings, and completeness."""
     secrets = secret_report(read_secret)
     settings_fields, missing_settings = settings_report(settings)
-    missing = [f"keystore entry {entry} is not set" for entry, item in secrets.items() if not item["set"]]
+    missing = [
+        f"keystore entry {entry} is not set" for entry, item in secrets.items() if not item["set"]
+    ]
     missing += [f"setting {item} is not set" for item in missing_settings]
     return {
         "keystore": secrets,
@@ -120,6 +123,7 @@ def checklist(settings: object, *, read_secret) -> dict[str, object]:
         "missing": missing,
         "complete": not missing,
     }
+
 
 def serial_comparison(would_send: str | None, expected: str | None) -> dict[str, object]:
     """Compare the serial this device would send with the one ETA registered for the POS.

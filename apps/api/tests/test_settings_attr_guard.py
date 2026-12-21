@@ -39,11 +39,15 @@ def _settings_reads(tree: ast.AST) -> list[tuple[int, str]]:
         if not (isinstance(name, ast.Constant) and isinstance(name.value, str)):
             continue
         target = node.args[0]
-        is_settings = (isinstance(target, ast.Name) and target.id in _SETTINGS_NAMES) or (
-            isinstance(target, ast.Call)
-            and isinstance(target.func, ast.Name)
-            and target.func.id == "get_settings"
-        ) or (isinstance(target, ast.Attribute) and target.attr == "_settings")
+        is_settings = (
+            (isinstance(target, ast.Name) and target.id in _SETTINGS_NAMES)
+            or (
+                isinstance(target, ast.Call)
+                and isinstance(target.func, ast.Name)
+                and target.func.id == "get_settings"
+            )
+            or (isinstance(target, ast.Attribute) and target.attr == "_settings")
+        )
         if is_settings:
             found.append((node.lineno, name.value))
     return found

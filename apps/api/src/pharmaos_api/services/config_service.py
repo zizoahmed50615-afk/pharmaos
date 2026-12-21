@@ -151,8 +151,9 @@ async def list_branches(session: AsyncSession) -> list[Branch]:
     return list(
         (
             await session.execute(
-                select(Branch).where(Branch.is_deleted.is_(False))
-                    .order_by(Branch.created_at, Branch.id)
+                select(Branch)
+                .where(Branch.is_deleted.is_(False))
+                .order_by(Branch.created_at, Branch.id)
             )
         )
         .scalars()
@@ -381,9 +382,7 @@ async def upsert_settings(
             # cannot honour. The request model refuses it first for every field typed
             # non-optional; this is the guard that stops a future column from turning
             # that mistake into a 500 from the database.
-            raise ApiError(
-                ErrorCode.VALIDATION_FAILED, 422, message=f"{field} cannot be cleared."
-            )
+            raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message=f"{field} cannot be cleared.")
         if getattr(settings, field) != new_value:
             # None is an instruction, not a missing value: the manager emptied the field.
             # Every clearable column holds NULL as "not filled in yet", and the checks

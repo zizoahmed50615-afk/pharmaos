@@ -62,7 +62,8 @@ async def test_twenty_simultaneous_wrong_passwords_are_all_refused_and_all_recor
         results = await asyncio.gather(
             *[
                 client.post(
-                    "/api/v1/auth/login", json={"username": username, "password": "definitely-wrong"}
+                    "/api/v1/auth/login",
+                    json={"username": username, "password": "definitely-wrong"},
                 )
                 for _ in range(20)
             ],
@@ -83,9 +84,9 @@ async def test_twenty_simultaneous_wrong_passwords_are_all_refused_and_all_recor
     # honest and which a client can branch on. Nothing in the burst answers anything else.
     assert set(codes) <= {401, 423, 503}, f"a refusal answered {codes}, never a 500 or a stall"
     for saturated in (r for r in results if r.status_code == 503):
-        assert saturated.headers.get("Retry-After"), (
-            "a 503 from a saturated pool must say when to retry, or it is a 500 with a better number"
-        )
+        assert saturated.headers.get(
+            "Retry-After"
+        ), "a 503 from a saturated pool must say when to retry, or it is a 500 with a better number"
     # Every refusal that reached the trail: a lock row is separate, so count only the
     # refusals the caller actually got back as a refused credential. A 503 never reached
     # the credential check and its transaction never opened, so it cannot have written a

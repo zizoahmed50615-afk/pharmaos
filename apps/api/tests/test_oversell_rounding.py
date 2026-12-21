@@ -41,7 +41,9 @@ def test_the_total_is_the_sum_of_the_cells_and_never_a_rounded_sum_of_products()
     cells = [_piasters(p) for p in products]
     total = _sum_piasters(products)
     assert total == Decimal("41.70")
-    assert total == sum(cells, Decimal("0.00")), "the total is not the sum of the cells it sits under"
+    assert total == sum(
+        cells, Decimal("0.00")
+    ), "the total is not the sum of the cells it sits under"
     # The old convention, written out, so the failure is visible rather than described.
     half_even_cells = [p.quantize(Decimal("0.01")) for p in products]
     assert sum(half_even_cells, Decimal("0.00")) == Decimal("41.60") != total

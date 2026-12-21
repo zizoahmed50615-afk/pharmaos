@@ -283,6 +283,7 @@ async def test_an_import_stages_a_draft_keeps_the_invoice_numbers_and_replaces_o
     assert [row[0] for row in posted] == ["INV-1"]
     assert Decimal(str(posted[0][1])) == Decimal("300.00")
 
+
 async def _scoped_manager(db_session: AsyncSession, branch: Branch) -> str:
     """A branch_manager whose ONLY membership is `branch`.
 
@@ -293,7 +294,9 @@ async def _scoped_manager(db_session: AsyncSession, branch: Branch) -> str:
     from pharmaos_api.models import Role, UserBranch
     from pharmaos_api.security.passwords import hash_password
 
-    role = (await db_session.execute(select(Role).where(Role.code == "branch_manager"))).scalar_one()
+    role = (
+        await db_session.execute(select(Role).where(Role.code == "branch_manager"))
+    ).scalar_one()
     username = f"mgr_{uuid.uuid4().hex[:8]}"
     manager = User(
         username=username,
@@ -387,9 +390,7 @@ async def test_a_manager_can_approve_their_own_branchs_opening_balance_over_http
     request, which the request boundary refuses, so every approval over HTTP raised
     instead of approving and no test noticed because every test called the service.
     """
-    draft = await _draft(
-        db_session, await _owner(db_session), branch, await _customer(db_session)
-    )
+    draft = await _draft(db_session, await _owner(db_session), branch, await _customer(db_session))
     username = await _scoped_manager(db_session, branch)
     headers = await _login(client, username)
 

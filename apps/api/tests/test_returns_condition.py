@@ -419,9 +419,7 @@ async def test_unrecorded_return_is_held_and_releasable(
     assert batch.held_quantity == Decimal("1")
     assert batch.damaged_quantity == Decimal("0")
     assert await _cached(db_session, branch, med_id) == Decimal("0")
-    assert (await _return_line(db_session, credit.id)).stock_disposition == (
-        "held_for_inspection"
-    )
+    assert (await _return_line(db_session, credit.id)).stock_disposition == ("held_for_inspection")
 
     # Not sellable while it waits.
     with pytest.raises(ApiError) as exc:
@@ -443,9 +441,7 @@ async def test_condition_is_required_at_the_api_boundary() -> None:
     with pytest.raises(ValidationError):
         ReturnLineIn(invoice_item_id=uuid.uuid4(), quantity=Decimal("1"))
     with pytest.raises(ValidationError):
-        ReturnLineIn(
-            invoice_item_id=uuid.uuid4(), quantity=Decimal("1"), condition="probably-fine"
-        )
+        ReturnLineIn(invoice_item_id=uuid.uuid4(), quantity=Decimal("1"), condition="probably-fine")
     line = ReturnLineIn(invoice_item_id=uuid.uuid4(), quantity=Decimal("1"), condition="damaged")
     assert line.condition == "damaged"
 
@@ -760,9 +756,7 @@ async def test_the_return_response_carries_who_what_drawer_and_the_eta_reference
     # exists and reads it back through the response, which is the join the screen depends on.
     queued = (
         await db_session.execute(
-            text(
-                "SELECT id, document_type FROM ereceipt_queue WHERE return_id = :r"
-            ),
+            text("SELECT id, document_type FROM ereceipt_queue WHERE return_id = :r"),
             {"r": credit.id},
         )
     ).all()

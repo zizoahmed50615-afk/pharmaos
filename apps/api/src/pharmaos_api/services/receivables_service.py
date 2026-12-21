@@ -121,6 +121,7 @@ async def unapproved_opening(session: AsyncSession, customer_id: uuid.UUID) -> D
     ).scalar_one()
     return _q2(Decimal(str(total)))
 
+
 async def credit_position(
     session: AsyncSession, customer_id: uuid.UUID, credit_limit: Decimal | None
 ) -> dict[str, str | None]:
@@ -148,6 +149,7 @@ async def credit_position(
         "available": str(max(_ZERO, credit_limit - owed - pending)),
         "available_on_posted_only": str(max(_ZERO, credit_limit - owed)),
     }
+
 
 async def book_credit_sale(
     session: AsyncSession,
@@ -476,9 +478,7 @@ async def debtors(
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
     bal = func.coalesce(func.sum(CustomerLedgerEntry.amount), 0).label("balance")
     base = (
-        select(
-            Customer.id, DataSubject.full_name, DataSubject.phone, Customer.credit_limit, bal
-        )
+        select(Customer.id, DataSubject.full_name, DataSubject.phone, Customer.credit_limit, bal)
         .join(DataSubject, DataSubject.id == Customer.subject_id)
         .join(CustomerLedgerEntry, CustomerLedgerEntry.customer_id == Customer.id)
         .join(
@@ -497,9 +497,7 @@ async def debtors(
     ).scalar_one()
     rows = (
         await session.execute(
-            base.order_by(bal.desc(), DataSubject.full_name)
-            .offset(max(skip, 0))
-            .limit(capped)
+            base.order_by(bal.desc(), DataSubject.full_name).offset(max(skip, 0)).limit(capped)
         )
     ).all()
     return {

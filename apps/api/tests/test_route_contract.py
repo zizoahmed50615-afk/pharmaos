@@ -101,7 +101,10 @@ def test_no_two_routes_share_a_method_and_path() -> None:
     counts = Counter((path, method) for path, method, _, _ in rows)
     duplicated = sorted(address for address, count in counts.items() if count > 1)
     named = [
-        f"{method} {path} -> " + ", ".join(f"{module}:{function}" for p, m, module, function in rows if (p, m) == (path, method))
+        f"{method} {path} -> "
+        + ", ".join(
+            f"{module}:{function}" for p, m, module, function in rows if (p, m) == (path, method)
+        )
         for path, method in duplicated
     ]
     assert not duplicated, "the same address answers twice: " + "; ".join(named)

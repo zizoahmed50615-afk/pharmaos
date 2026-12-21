@@ -100,9 +100,9 @@ def test_spelling_variant_of_the_same_substance_resolves_from_the_approved_table
     assert result[3] == "synonym", f"resolved by {result[3]}, not by the approved table"
     entry = identity.SYNONYMS.pop("cyanocobalamine")
     try:
-        assert matcher.match("cyanocobalamine") is None, (
-            "something other than the approved table resolved the spelling variant"
-        )
+        assert (
+            matcher.match("cyanocobalamine") is None
+        ), "something other than the approved table resolved the spelling variant"
     finally:
         identity.SYNONYMS["cyanocobalamine"] = entry
 

@@ -22,10 +22,14 @@ def _pem(key: object) -> str:
     ).decode("ascii")
 
 
-def test_production_ring_refuses_a_test_key_planted_in_the_module(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_production_ring_refuses_a_test_key_planted_in_the_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A key we can sign against, in the dict the process reads, in a production process: refuse to verify."""
     vendor = make_vendor_key()
-    monkeypatch.setattr(vendor_key, "VENDOR_LICENSE_PUBLIC_KEYS", {TEST_KID: _pem(vendor.public_key())})
+    monkeypatch.setattr(
+        vendor_key, "VENDOR_LICENSE_PUBLIC_KEYS", {TEST_KID: _pem(vendor.public_key())}
+    )
     monkeypatch.setenv("PHARMAOS_ENV", "production")
     with pytest.raises(RuntimeError, match="refusing to start"):
         vendor_key.vendor_key_ring()
@@ -34,6 +38,8 @@ def test_production_ring_refuses_a_test_key_planted_in_the_module(monkeypatch: p
 def test_the_same_plant_in_a_test_process_returns_a_ring(monkeypatch: pytest.MonkeyPatch) -> None:
     """The refusal is the production wall, not a broken ring: the same set resolves outside production."""
     vendor = make_vendor_key()
-    monkeypatch.setattr(vendor_key, "VENDOR_LICENSE_PUBLIC_KEYS", {TEST_KID: _pem(vendor.public_key())})
+    monkeypatch.setattr(
+        vendor_key, "VENDOR_LICENSE_PUBLIC_KEYS", {TEST_KID: _pem(vendor.public_key())}
+    )
     monkeypatch.setenv("PHARMAOS_ENV", "test")
     assert vendor_key.vendor_key_ring().resolve(TEST_KID) is not None

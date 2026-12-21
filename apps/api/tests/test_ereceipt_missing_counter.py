@@ -20,9 +20,7 @@ from pharmaos_api.services.compliance import ereceipt_service
 
 
 async def _branch_with_settings(db: AsyncSession, *, enrolled: bool) -> Branch:
-    branch = Branch(
-        name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP"
-    )
+    branch = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
     db.add(branch)
     await db.flush()
     db.add(
@@ -56,8 +54,10 @@ async def _sale(db: AsyncSession, branch: Branch, user: User) -> Invoice:
 @pytest.fixture
 async def user(db_session: AsyncSession) -> User:
     row = (
-        await db_session.execute(select(User).where(User.username.like("cashier_%")))
-    ).scalars().first()
+        (await db_session.execute(select(User).where(User.username.like("cashier_%"))))
+        .scalars()
+        .first()
+    )
     if row is not None:
         return row
     from pharmaos_api.models import Role
@@ -82,7 +82,9 @@ async def test_a_sale_in_an_enrolled_branch_with_no_row_is_counted(
     await _sale(db_session, branch, user)
 
     counts = await ereceipt_service.missing_receipts(db_session, branch_id=branch.id)
-    assert counts["owed_no_row"] == 1, "a sale with no queue row is the case the backlog cannot show"
+    assert (
+        counts["owed_no_row"] == 1
+    ), "a sale with no queue row is the case the backlog cannot show"
     assert counts["not_landed"] == 0
     assert counts["total"] == 1
 
@@ -147,9 +149,9 @@ async def test_an_unenrolled_branch_records_the_sales_it_issued_without_a_docume
     assert backlog["list_truncated"] is False
     numbers = [row["invoice_number"] for row in backlog["invoices"]]
     assert numbers == [second.invoice_number, first.invoice_number], "newest first"
-    assert backlog["since"] == min(
-        first.created_at, second.created_at
-    ).date().isoformat(), "since when the record starts"
+    assert (
+        backlog["since"] == min(first.created_at, second.created_at).date().isoformat()
+    ), "since when the record starts"
     # And it is still not a defect: the owed count stays zero for a branch that owes nothing.
     assert counts["total"] == 0
 

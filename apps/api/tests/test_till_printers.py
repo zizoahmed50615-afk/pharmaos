@@ -161,9 +161,12 @@ async def _ready_invoice(db_session: AsyncSession, branch: Branch, cashier: User
     # that follows it are about printing and not about the drawer.
     from pharmaos_api.services import cashier_service
 
-    if await cashier_service.get_open_session(
-        db_session, branch_id=branch.id, cashier_id=cashier.id
-    ) is None:
+    if (
+        await cashier_service.get_open_session(
+            db_session, branch_id=branch.id, cashier_id=cashier.id
+        )
+        is None
+    ):
         await open_drawer(db_session, cashier, branch.id)
     barcode = await _make_med_with_stock(db_session, branch.id, batches=[(100, 365)])
     return await _sale(db_session, branch.id, barcode, cashier)

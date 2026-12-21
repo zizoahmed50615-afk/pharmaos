@@ -105,7 +105,9 @@ def test_an_edit_after_apply_is_refused(scratch: object, tmp_path: Path, no_seed
     ], after["edited"]
 
 
-def test_a_row_written_before_the_hash_is_backfilled_once(scratch: object, tmp_path: Path, no_seeds: Path) -> None:
+def test_a_row_written_before_the_hash_is_backfilled_once(
+    scratch: object, tmp_path: Path, no_seeds: Path
+) -> None:
     seeds = no_seeds
     dsn = str(scratch)
     directory = write_migrations(
@@ -138,7 +140,9 @@ def test_a_row_written_before_the_hash_is_backfilled_once(scratch: object, tmp_p
     assert len(after["edited"]) == 1 and after["edited"][0].startswith("20260101000000_only:")
 
 
-def test_a_new_file_still_applies_after_the_hash_check(scratch: object, tmp_path: Path, no_seeds: Path) -> None:
+def test_a_new_file_still_applies_after_the_hash_check(
+    scratch: object, tmp_path: Path, no_seeds: Path
+) -> None:
     seeds = no_seeds
     dsn = str(scratch)
     directory = write_migrations(

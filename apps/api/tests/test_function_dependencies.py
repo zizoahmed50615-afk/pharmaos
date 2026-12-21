@@ -167,9 +167,9 @@ async def test_every_function_resolves_its_dependencies_with_an_empty_search_pat
     functions = [f for f in await _catalog(db_session) if f["proname"] in shipped]
     missing = sorted(shipped - {f["proname"] for f in functions})
     assert not missing, f"declared by a migration but absent from the catalog: {missing}"
-    assert functions, (
-        "the catalog returned no functions — the check would pass by measuring nothing"
-    )
+    assert (
+        functions
+    ), "the catalog returned no functions — the check would pass by measuring nothing"
 
     trigger_bodies = [f for f in functions if f["rettype"] == "trigger"]
     callable_functions = [f for f in functions if f["rettype"] != "trigger"]
@@ -451,9 +451,7 @@ async def _ensure_row(
         names.append(column["column_name"])
         values.append(literal)
 
-    checks = {
-        row["conname"]: row["definition"] for row in await conn.fetch(_CHECK_SQL, table)
-    }
+    checks = {row["conname"]: row["definition"] for row in await conn.fetch(_CHECK_SQL, table)}
     types = {c["column_name"]: c["udt_name"] for c in columns}
     row = None
     tried: set[str] = set()
@@ -621,7 +619,11 @@ async def test_every_trigger_body_resolves_when_a_row_actually_arrives(
                         if not ok and detail.split(" ", 1)[0] in UNRESOLVED_SQLSTATES:
                             failure = f"{label}: {detail}"
                     if "delete" in events and failure is None:
-                        ok, detail = await _fire(conn, f"DELETE FROM {table}", pinned=False)  # noqa: S608
+                        ok, detail = await _fire(
+                            conn,
+                            f"DELETE FROM {table}",  # noqa: S608 (table name is the catalog's)
+                            pinned=False,
+                        )
                         if not ok and detail.split(" ", 1)[0] in UNRESOLVED_SQLSTATES:
                             failure = f"{label}: {detail}"
                     if "truncate" in events and failure is None:

@@ -237,15 +237,16 @@ async def test_tax_provenance_is_committed_and_mixed_windows_are_unread(
 
     # Load real Invoice objects on a fresh connection, not the writer's identity map.
     async with get_session_factory()() as committed:
-        invoices = (await committed.scalars(
-            select(Invoice).where(Invoice.id.in_([exempt, configured, missing]))
-        )).all()
+        invoices = (
+            await committed.scalars(
+                select(Invoice).where(Invoice.id.in_([exempt, configured, missing]))
+            )
+        ).all()
         assert {row.id: row.tax_profile_resolved for row in invoices} == {
             exempt: True,
             configured: True,
             missing: False,
         }
-
 
 
 async def test_sales_report_refund_nets_and_by_refund_method(
@@ -263,11 +264,13 @@ async def test_sales_report_refund_nets_and_by_refund_method(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         refund_method="cash",
     )  # refund 30.00
 

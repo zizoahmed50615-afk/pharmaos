@@ -55,11 +55,11 @@ _LINK_MATCH_FLOOR = 0.6
 def _normalise_name(value: str | None) -> str:
     if not value:
         return ""
-    table = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ة": "ه", "ى": "ي", "ئ": "ي", "ؤ": "و"})
-    text = value.translate(table)
-    text = "".join(
-        c for c in text if c.isalnum() or ("\u0600" <= c <= "\u06ff") or c.isspace()
+    table = str.maketrans(
+        {"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ة": "ه", "ى": "ي", "ئ": "ي", "ؤ": "و"}
     )
+    text = value.translate(table)
+    text = "".join(c for c in text if c.isalnum() or ("\u0600" <= c <= "\u06ff") or c.isspace())
     return " ".join(text.lower().split())
 
 
@@ -73,7 +73,6 @@ def _name_match(asked: str | None, catalogue: str | None) -> float:
     if a in b or b in a:
         return 1.0
     return difflib.SequenceMatcher(None, a, b).ratio()
-
 
 
 def _shortage_dict(s: ShortageItem, *, redact_pii: bool = False) -> dict[str, object]:
@@ -344,14 +343,10 @@ async def patch_shortage(
                 422,
                 message="This shortage is already linked to a catalogue item.",
             )
-        chosen = (
-            await session.execute(
-                text("""
+        chosen = (await session.execute(text("""
                     SELECT trade_name, trade_name_ar FROM medications
                     WHERE id = :m AND NOT is_deleted
-                    """).bindparams(m=medication_id)
-            )
-        ).first()
+                    """).bindparams(m=medication_id))).first()
         if chosen is None:
             raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown medication.")
         names = [n for n in (chosen[0], chosen[1]) if n]
@@ -599,7 +594,8 @@ async def _merge_into(
     absorbed.status = "cancelled"
     absorbed.suppress_auto_resync = True
     absorbed.notes = (
-        f"{absorbed.notes}\nدُمج في النقص {survivor.id}" if absorbed.notes
+        f"{absorbed.notes}\nدُمج في النقص {survivor.id}"
+        if absorbed.notes
         else f"دُمج في النقص {survivor.id}"
     )
     absorbed.updated_by = actor.id
@@ -722,16 +718,16 @@ async def close_on_receive(
     # this medication, and any received quantity satisfies a shortage that was opened for it.
     tracked = (
         await session.execute(
-            text(
-                f"""
+            text(f"""
                 SELECT CASE
                     WHEN {LOW_STOCK_THRESHOLD_SQL} > 0 THEN :new_total >= {LOW_STOCK_THRESHOLD_SQL}
                     ELSE :new_total > 0
                 END
                 FROM branch_inventory bi
                 WHERE bi.branch_id = :b AND bi.medication_id = :m AND NOT bi.is_deleted
-                """  # noqa: S608 (fragments are module constants; values are bound)
-            ).bindparams(b=branch_id, m=medication_id, new_total=new_total)
+                """).bindparams(  # noqa: S608 (fragments are module constants; values are bound)
+                b=branch_id, m=medication_id, new_total=new_total
+            )
         )
     ).scalar_one_or_none()
     passed = (new_total > 0) if tracked is None else bool(tracked)

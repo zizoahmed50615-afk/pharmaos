@@ -229,7 +229,11 @@ async def access_export(
         media_type = "application/json; charset=utf-8"
         filename = f"subject-{subject.subject_token}.json"
     await svc.record_export(
-        session, actor=actor, subject=subject, document=document, export_format=format,
+        session,
+        actor=actor,
+        subject=subject,
+        document=document,
+        export_format=format,
         payload=payload,
     )
     return Response(

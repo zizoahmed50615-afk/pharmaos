@@ -29,11 +29,13 @@ async def _return_all(invoice_id, item_id, user_id):  # type: ignore[no-untyped-
             session,
             actor=user,
             original_invoice_id=invoice_id,
-            lines=[return_service.ReturnLine(
-                invoice_item_id=item_id,
-                quantity=Decimal(3),
-                condition="sound",
-            )],
+            lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=item_id,
+                    quantity=Decimal(3),
+                    condition="sound",
+                )
+            ],
         )
         # This helper IS the boundary for the return it makes: without the commit the
         # session closes and the credit note is rolled back, so two concurrent

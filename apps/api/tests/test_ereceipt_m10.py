@@ -221,9 +221,10 @@ async def _sell(db_session, actor, branch, bc, qty="1"):  # type: ignore[no-unty
     from pharmaos_api.services import cashier_service
     from tests.drawer_support import open_drawer
 
-    if await cashier_service.get_open_session(
-        db_session, branch_id=branch.id, cashier_id=actor.id
-    ) is None:
+    if (
+        await cashier_service.get_open_session(db_session, branch_id=branch.id, cashier_id=actor.id)
+        is None
+    ):
         await open_drawer(db_session, actor, branch.id)
     return await sales_service.create_sale(
         db_session,
@@ -868,11 +869,13 @@ async def test_return_enqueues_a_credit_note_row(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal("1"),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal("1"),
+                condition="sound",
+            )
+        ],
     )
 
     row = (
@@ -914,11 +917,13 @@ async def test_credit_note_drains_with_the_original_uuid_and_item_codes_pre_clie
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal("1"),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal("1"),
+                condition="sound",
+            )
+        ],
     )
     await ereceipt_service.drain(db_session, branch_id=branch.id, actor=actor)
 
@@ -953,11 +958,13 @@ async def test_each_partial_return_gets_its_own_credit_note(
                 db_session,
                 actor=actor,
                 original_invoice_id=invoice.id,
-                lines=[return_service.ReturnLine(
-                    invoice_item_id=item.id,
-                    quantity=Decimal("1"),
-                    condition="sound",
-                )],
+                lines=[
+                    return_service.ReturnLine(
+                        invoice_item_id=item.id,
+                        quantity=Decimal("1"),
+                        condition="sound",
+                    )
+                ],
             )
         )
 
@@ -1031,11 +1038,13 @@ async def test_a_held_return_keeps_its_chain_position(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal("1"),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal("1"),
+                condition="sound",
+            )
+        ],
     )
     row = (
         await db_session.execute(select(EReceiptQueue).where(EReceiptQueue.return_id == note.id))

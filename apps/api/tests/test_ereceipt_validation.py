@@ -75,9 +75,7 @@ async def test_a_valid_verdict_validates_the_receipt(
     invoice = await _sell(db_session, actor, branch, bc, qty="2")
     await ereceipt_service.drain(db_session, branch_id=branch.id, actor=actor)
 
-    counts = await ereceipt_service.poll_validation(
-        db_session, branch_id=branch.id, actor=actor
-    )
+    counts = await ereceipt_service.poll_validation(db_session, branch_id=branch.id, actor=actor)
     assert counts["validated"] == 1
     row = await _receipt_row(db_session, invoice.id)
     await db_session.refresh(row)
@@ -139,16 +137,16 @@ async def test_a_held_return_is_promoted_by_a_real_validation_and_the_chain_stay
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal("1"),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal("1"),
+                condition="sound",
+            )
+        ],
     )
     note_row = (
-        await db_session.execute(
-            select(EReceiptQueue).where(EReceiptQueue.return_id == note.id)
-        )
+        await db_session.execute(select(EReceiptQueue).where(EReceiptQueue.return_id == note.id))
     ).scalar_one()
     assert note_row.status == "held"
     assert note_row.original_eta_uuid is None

@@ -233,9 +233,9 @@ async def test_two_spellings_in_one_file_become_one_product_and_one_alias(
         f"the second spelling must not become a second product; found "
         f"{[p.trade_name for p in products]}"
     )
-    assert await _aliases(db_session, products[0].id) == [second], (
-        "the spelling the file used is kept, once, against the medicine it belongs to"
-    )
+    assert await _aliases(db_session, products[0].id) == [
+        second
+    ], "the spelling the file used is kept, once, against the medicine it belongs to"
 
 
 async def test_a_row_is_never_linked_to_a_medicine_this_file_did_not_place(
@@ -255,9 +255,7 @@ async def test_a_row_is_never_linked_to_a_medicine_this_file_did_not_place(
     evohaler = _tag("Ventolin Evohaler 100mcg")
     await _import(db_session, importer, [_row(2, inhaler, arabic, barcode=_barcode(3))])
 
-    totals = await _import(
-        db_session, importer, [_row(2, evohaler, arabic, barcode=_barcode(4))]
-    )
+    totals = await _import(db_session, importer, [_row(2, evohaler, arabic, barcode=_barcode(4))])
 
     assert (totals.created, totals.linked) == (1, 0), (
         "a row the file did not place must be created, never attached to a "
@@ -266,8 +264,9 @@ async def test_a_row_is_never_linked_to_a_medicine_this_file_did_not_place(
     )
     count = (
         await db_session.execute(
-            text("SELECT count(*) FROM medications WHERE trade_name = ANY(:names)")
-            .bindparams(names=[inhaler, evohaler])
+            text("SELECT count(*) FROM medications WHERE trade_name = ANY(:names)").bindparams(
+                names=[inhaler, evohaler]
+            )
         )
     ).scalar_one()
     assert count == 2, f"both products must exist after the import; found {count}"
@@ -298,9 +297,10 @@ async def test_his_file_shape_placeholder_barcode_and_no_barcode_are_created(
     ]
     totals = await _import(db_session, importer, rows)
 
-    assert (totals.created, totals.linked) == (2, 0), (
-        f"both rows must be created; got created={totals.created} linked={totals.linked}"
-    )
+    assert (totals.created, totals.linked) == (
+        2,
+        0,
+    ), f"both rows must be created; got created={totals.created} linked={totals.linked}"
     stored = await _barcodes_for(db_session, [box, dose200, dose60])
     assert stored == 1, (
         "only the real barcode of the first import is stored; the placeholder and "
@@ -316,9 +316,10 @@ async def test_a_row_with_no_arabic_name_is_not_grouped(db_session, importer) ->
     ]
     totals = await _import(db_session, importer, rows)
 
-    assert (totals.created, totals.linked) == (2, 0), (
-        f"two products, neither grouped; got created={totals.created} linked={totals.linked}"
-    )
+    assert (totals.created, totals.linked) == (
+        2,
+        0,
+    ), f"two products, neither grouped; got created={totals.created} linked={totals.linked}"
     aliases = (
         await db_session.execute(
             text(
@@ -328,9 +329,7 @@ async def test_a_row_with_no_arabic_name_is_not_grouped(db_session, importer) ->
             ).bindparams(names=names)
         )
     ).scalar_one()
-    assert aliases == 0, (
-        f"no Arabic name means no key, and no key means no alias; found {aliases}"
-    )
+    assert aliases == 0, f"no Arabic name means no key, and no key means no alias; found {aliases}"
 
 
 async def test_a_short_arabic_name_is_not_a_key(db_session, importer) -> None:
@@ -364,12 +363,11 @@ async def test_a_pair_that_was_not_merged_is_queued_for_a_person(db_session, imp
     inhaler = _tag("Ventolin Inhaler 100mcg")
     evohaler = _tag("Ventolin Evohaler 100mcg")
     await _import(db_session, importer, [_row(2, inhaler, arabic, barcode=_barcode(10))])
-    totals = await _import(
-        db_session, importer, [_row(2, evohaler, arabic, barcode=_barcode(11))]
-    )
-    assert (totals.created, totals.linked) == (1, 0), (
-        f"the evohaler is its own product; got created={totals.created} linked={totals.linked}"
-    )
+    totals = await _import(db_session, importer, [_row(2, evohaler, arabic, barcode=_barcode(11))])
+    assert (totals.created, totals.linked) == (
+        1,
+        0,
+    ), f"the evohaler is its own product; got created={totals.created} linked={totals.linked}"
 
     rows = await _candidates(db_session, [evohaler])
     assert len(rows) == 1, f"the pair the key matched must be queued exactly once; got {len(rows)}"
@@ -381,16 +379,21 @@ async def test_a_pair_that_was_not_merged_is_queued_for_a_person(db_session, imp
     assert row["medication_id"] != row["existing_id"], "the two sides of the pair are two products"
 
     names = (
-        await db_session.execute(
-            text(
-                "SELECT trade_name FROM medications"
-                " WHERE id IN (CAST(:a AS uuid), CAST(:b AS uuid)) ORDER BY trade_name"
-            ).bindparams(a=row["medication_id"], b=row["existing_id"])
+        (
+            await db_session.execute(
+                text(
+                    "SELECT trade_name FROM medications"
+                    " WHERE id IN (CAST(:a AS uuid), CAST(:b AS uuid)) ORDER BY trade_name"
+                ).bindparams(a=row["medication_id"], b=row["existing_id"])
+            )
         )
-    ).scalars().all()
-    assert list(names) == [evohaler, inhaler], (
-        f"the candidate must name the two products; got {list(names)}"
+        .scalars()
+        .all()
     )
+    assert list(names) == [
+        evohaler,
+        inhaler,
+    ], f"the candidate must name the two products; got {list(names)}"
 
 
 async def test_re_importing_the_same_file_does_not_queue_a_second_candidate(
@@ -424,9 +427,10 @@ async def test_a_row_that_merges_inside_the_file_queues_nothing(db_session, impo
         ],
     )
 
-    assert (totals.created, totals.linked) == (1, 1), (
-        f"the pair merges inside the file; got created={totals.created} linked={totals.linked}"
-    )
+    assert (totals.created, totals.linked) == (
+        1,
+        1,
+    ), f"the pair merges inside the file; got created={totals.created} linked={totals.linked}"
     found = await _candidates(db_session, [first, second])
     assert found == [], (
         "a merge is not a question, so nothing goes to the queue; got "

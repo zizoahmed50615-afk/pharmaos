@@ -87,13 +87,16 @@ def test_the_two_registries_hold_the_same_codes() -> None:
     assert not only_python, "only in errors.py (the mirror cannot name it): " + ", ".join(
         only_python
     )
-    assert not only_typescript, (
-        "only in packages/shared/errors.ts (the API cannot raise it): " + ", ".join(only_typescript)
-    )
+    assert (
+        not only_typescript
+    ), "only in packages/shared/errors.ts (the API cannot raise it): " + ", ".join(only_typescript)
 
 
 def test_no_code_is_reused_and_every_code_is_well_formed() -> None:
-    for label, registry in (("errors.py", _python_registry()), ("errors.ts", _typescript_registry())):
+    for label, registry in (
+        ("errors.py", _python_registry()),
+        ("errors.ts", _typescript_registry()),
+    ):
         codes = list(registry.values())
         duplicates = sorted({code for code in codes if codes.count(code) > 1})
         assert not duplicates, f"{label} reuses codes: {duplicates}"

@@ -47,6 +47,7 @@ async def _client_that_reports_500():
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as c:
         yield c
 
+
 # Every file allowed to call commit(), with the reason it is a boundary of its own.
 # A file that commits without an entry here fails the last test in this module.
 _COMMIT_BOUNDARIES = {
@@ -103,7 +104,9 @@ _COMMIT_BOUNDARIES = {
 
 
 async def test_a_failure_after_a_write_leaves_nothing_behind(
-    db_session: AsyncSession, branch, cashier,  # type: ignore[no-untyped-def]  # noqa: F811
+    db_session: AsyncSession,
+    branch,  # noqa: F811 (shadows the fixture of the same name)
+    cashier,  # type: ignore[no-untyped-def]  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The sale writes its invoice, items and movements, then fails building the
@@ -165,7 +168,9 @@ async def test_a_failure_after_a_write_leaves_nothing_behind(
 
 
 async def test_a_service_that_commits_inside_a_request_is_refused(
-    db_session: AsyncSession, branch, cashier,  # type: ignore[no-untyped-def]  # noqa: F811
+    db_session: AsyncSession,
+    branch,  # noqa: F811 (shadows the fixture of the same name)
+    cashier,  # type: ignore[no-untyped-def]  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The guard bites: plant a commit where a service runs, watch the request fail.
@@ -237,7 +242,9 @@ async def test_a_request_rolls_back_when_the_route_raises(
     session.add(customer)
     await session.flush()
     seen_inside = (
-        await session.execute(text("SELECT count(*) FROM customers WHERE id=:i"), {"i": customer.id})
+        await session.execute(
+            text("SELECT count(*) FROM customers WHERE id=:i"), {"i": customer.id}
+        )
     ).scalar_one()
     assert seen_inside == 1
     customer_id = customer.id
@@ -416,7 +423,12 @@ def test_a_helper_that_opens_its_own_session_commits_what_it_writes() -> None:
 
 
 async def _supplier_and_batch(
-    db_session: AsyncSession, seeded_user: dict, branch_id: uuid.UUID, *, quantity: str, damaged: str
+    db_session: AsyncSession,
+    seeded_user: dict,
+    branch_id: uuid.UUID,
+    *,
+    quantity: str,
+    damaged: str,
 ) -> tuple[uuid.UUID, uuid.UUID]:
     """A supplier and one lot, with `damaged` of its units held and marked damaged.
 
@@ -532,20 +544,25 @@ async def test_a_write_off_answers_200_from_a_route(
     body = response.json()["data"]
     assert body["sellable"] == "8.000"
 
-    row = (await _read_on_a_new_connection(
-        "SELECT quantity, held_quantity, damaged_quantity FROM medication_batches WHERE id = :b",
-        b=batch_id,
-    ))[0]
+    row = (
+        await _read_on_a_new_connection(
+            "SELECT quantity, held_quantity, damaged_quantity FROM medication_batches"
+            " WHERE id = :b",
+            b=batch_id,
+        )
+    )[0]
     assert str(row["quantity"]) == "8.000"
     assert str(row["held_quantity"]) == "0.000"
     assert str(row["damaged_quantity"]) == "0.000"
     assert body["quantity"] == str(row["quantity"])
 
-    movement = (await _read_on_a_new_connection(
-        "SELECT writeoff_cause, reference_type, quantity_delta FROM stock_movements"
-        " WHERE batch_id = :b AND movement_type = 'expiry_writeoff'",
-        b=batch_id,
-    ))[0]
+    movement = (
+        await _read_on_a_new_connection(
+            "SELECT writeoff_cause, reference_type, quantity_delta FROM stock_movements"
+            " WHERE batch_id = :b AND movement_type = 'expiry_writeoff'",
+            b=batch_id,
+        )
+    )[0]
     assert movement["writeoff_cause"] == "damaged"
     assert movement["reference_type"] == "manual"
     assert movement["quantity_delta"] < 0
@@ -619,17 +636,21 @@ async def test_an_expired_write_off_answers_200_with_its_figures(
     assert body["held_quantity"] == "0.000"
     assert body["sellable"] == "7.000"
 
-    row = (await _read_on_a_new_connection(
-        "SELECT quantity, held_quantity FROM medication_batches WHERE id = :b", b=batch_id
-    ))[0]
+    row = (
+        await _read_on_a_new_connection(
+            "SELECT quantity, held_quantity FROM medication_batches WHERE id = :b", b=batch_id
+        )
+    )[0]
     assert str(row["quantity"]) == body["quantity"]
     assert str(row["held_quantity"]) == body["held_quantity"]
 
-    movement = (await _read_on_a_new_connection(
-        "SELECT writeoff_cause, reference_type, quantity_delta FROM stock_movements"
-        " WHERE batch_id = :b AND movement_type = 'expiry_writeoff'",
-        b=batch_id,
-    ))[0]
+    movement = (
+        await _read_on_a_new_connection(
+            "SELECT writeoff_cause, reference_type, quantity_delta FROM stock_movements"
+            " WHERE batch_id = :b AND movement_type = 'expiry_writeoff'",
+            b=batch_id,
+        )
+    )[0]
     assert movement["writeoff_cause"] == "expired"
     assert movement["reference_type"] == "manual"
     assert movement["quantity_delta"] < 0

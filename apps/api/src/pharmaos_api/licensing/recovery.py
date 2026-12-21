@@ -263,9 +263,7 @@ async def clear_tamper(
     }
 
 
-async def clearance_history(
-    session: AsyncSession, *, limit: int = 20
-) -> dict[str, Any]:
+async def clearance_history(session: AsyncSession, *, limit: int = 20) -> dict[str, Any]:
     """Who cleared this device's flag, when, and why.
 
     The audit log holds every clearance and is append-only, so this is a read of that
@@ -277,15 +275,19 @@ async def clearance_history(
     hwid = row.hwid if row is not None else None
     capped = min(max(limit, 1), 100)
     rows = (
-        await session.execute(
-            text(
-                "SELECT a.created_at, a.actor_username, a.actor_user_id, a.metadata"
-                " FROM audit_logs a"
-                " WHERE a.action = 'license.tamper_cleared'"
-                " ORDER BY a.created_at DESC, a.id DESC LIMIT :l"
-            ).bindparams(l=capped)
+        (
+            await session.execute(
+                text(
+                    "SELECT a.created_at, a.actor_username, a.actor_user_id, a.metadata"
+                    " FROM audit_logs a"
+                    " WHERE a.action = 'license.tamper_cleared'"
+                    " ORDER BY a.created_at DESC, a.id DESC LIMIT :l"
+                ).bindparams(l=capped)
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     return {
         "hwid": hwid,
         "count": len(rows),
@@ -362,7 +364,11 @@ async def _look(
                 wiped.append(provider.name)
             continue
         head = _record_head(record)
-        if head is not None and verification.head_seq is not None and head[0] > verification.head_seq:
+        if (
+            head is not None
+            and verification.head_seq is not None
+            and head[0] > verification.head_seq
+        ):
             ahead.append((provider.name, head[0], head[1]))
     return verification, wiped, corrupt, ahead
 

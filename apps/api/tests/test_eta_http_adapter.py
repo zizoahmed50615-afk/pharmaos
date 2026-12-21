@@ -168,9 +168,7 @@ def test_submit_raises_rejected_when_the_authority_rejects_the_document():
             }
         ],
     }
-    adapter = http.HttpEtaAdapter(
-        _credentials(), transport=FakeTransport(submit=(202, rejected))
-    )
+    adapter = http.HttpEtaAdapter(_credentials(), transport=FakeTransport(submit=(202, rejected)))
     with pytest.raises(port.EtaRejectedError) as caught:
         adapter.submit(signed_payload=adapter.sign(document), payload=document)
     assert "ItemCode bad" in str(caught.value)
@@ -178,7 +176,9 @@ def test_submit_raises_rejected_when_the_authority_rejects_the_document():
 
 def test_submit_raises_retryable_on_throttling():
     document, _ = _document()
-    adapter = http.HttpEtaAdapter(_credentials(), transport=FakeTransport(submit=(429, {"error": "x"})))
+    adapter = http.HttpEtaAdapter(
+        _credentials(), transport=FakeTransport(submit=(429, {"error": "x"}))
+    )
     with pytest.raises(port.EtaRetryableError):
         adapter.submit(signed_payload=adapter.sign(document), payload=document)
 
@@ -193,14 +193,18 @@ def test_submit_treats_422_duplicate_as_already_accepted():
 
 def test_submit_raises_unknown_outcome_on_5xx():
     document, _ = _document()
-    adapter = http.HttpEtaAdapter(_credentials(), transport=FakeTransport(submit=(500, {"error": "x"})))
+    adapter = http.HttpEtaAdapter(
+        _credentials(), transport=FakeTransport(submit=(500, {"error": "x"}))
+    )
     with pytest.raises(port.EtaUnknownOutcomeError):
         adapter.submit(signed_payload=adapter.sign(document), payload=document)
 
 
 def test_submit_raises_unknown_outcome_on_timeout():
     document, _ = _document()
-    adapter = http.HttpEtaAdapter(_credentials(), transport=FakeTransport(raises=TimeoutError("slow")))
+    adapter = http.HttpEtaAdapter(
+        _credentials(), transport=FakeTransport(raises=TimeoutError("slow"))
+    )
     with pytest.raises(port.EtaUnknownOutcomeError):
         adapter.submit(signed_payload=adapter.sign(document), payload=document)
 

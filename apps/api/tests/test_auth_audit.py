@@ -93,9 +93,9 @@ async def _assert_rows_are_in_the_chain(session: AsyncSession, *rows: dict[str, 
             )
         ).first()
         if previous is not None:
-            assert row["prev_hash"] == previous[0], (
-                "the row does not link to the one before it, so it is not in the chain"
-            )
+            assert (
+                row["prev_hash"] == previous[0]
+            ), "the row does not link to the one before it, so it is not in the chain"
     problems = [
         problem
         for problem in (await session.execute(text("SELECT * FROM audit_chain_verify()"))).all()

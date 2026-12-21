@@ -55,9 +55,7 @@ class DataSubject(MandatoryColumnsMixin, Base):
     national_id_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     insurance_number_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(
-        String(12), nullable=False, server_default=text("'active'")
-    )
+    status: Mapped[str] = mapped_column(String(12), nullable=False, server_default=text("'active'"))
     anonymised_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -139,9 +137,7 @@ class SubjectErasureRequest(MandatoryColumnsMixin, Base):
     status: Mapped[str] = mapped_column(
         String(12), nullable=False, server_default=text("'pending'")
     )
-    completed_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    completed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SubjectErasureEvent(Base):

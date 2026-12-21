@@ -70,7 +70,7 @@ def test_the_chunks_cover_every_file_exactly_once() -> None:
     chunks = manifest.get("chunks") or []
     assert chunks, "the manifest carries no chunks - run-suite-manifest.sh has nothing to run"
     flattened = [name for chunk in chunks for name in chunk]
-    assert sorted(flattened) == sorted(manifest["files"]), (
-        "the chunks are not a partition of the manifest's files"
-    )
+    assert sorted(flattened) == sorted(
+        manifest["files"]
+    ), "the chunks are not a partition of the manifest's files"
     assert len(flattened) == len(set(flattened)), "a file appears in two chunks"

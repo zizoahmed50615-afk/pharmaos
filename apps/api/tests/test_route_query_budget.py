@@ -18,6 +18,7 @@ Covered: the sale (money, the one that writes), pos search and the expiring-90 c
 movement, expense, collection, goods-in receive - are added the same way: drive the route
 once through the ASGI client with the counter attached and add its name to `_drive`.
 """
+
 from __future__ import annotations
 
 import json
@@ -81,9 +82,9 @@ async def _seed_search_catalog(db_session: Any) -> int:
     if await _count(Medication.trade_name_ar, name_ar) == 0:
         ids = await make_pos_med(db_session)
         await db_session.execute(
-            text("UPDATE medications SET trade_name_ar = :n WHERE id = CAST(:i AS uuid)").bindparams(
-                n=name_ar, i=ids["med_id"]
-            )
+            text(
+                "UPDATE medications SET trade_name_ar = :n WHERE id = CAST(:i AS uuid)"
+            ).bindparams(n=name_ar, i=ids["med_id"])
         )
         await db_session.commit()
 
@@ -91,15 +92,15 @@ async def _seed_search_catalog(db_session: Any) -> int:
     # Counted by trade_name, which is the column the uniqueness key is on: an earlier run
     # may have left this row with a different Arabic name.
     if await _count(Medication.trade_name, f"{NO_PACKAGING_TAG} 1") == 0:
-        db_session.add(
-            Medication(trade_name=f"{NO_PACKAGING_TAG} 1", trade_name_ar=bare_name)
-        )
+        db_session.add(Medication(trade_name=f"{NO_PACKAGING_TAG} 1", trade_name_ar=bare_name))
         await db_session.commit()
 
     return await _count(Medication.trade_name_ar, name_ar)
 
 
-async def _drive(client: httpx.AsyncClient, db_session: Any, branch: Any) -> dict[str, dict[str, int]]:
+async def _drive(
+    client: httpx.AsyncClient, db_session: Any, branch: Any
+) -> dict[str, dict[str, int]]:
     env = await _env(client, db_session, branch)
     # The precondition, asserted before anything is measured: if the catalog is not in the
     # state this chunk expects, the failure says so instead of reporting a wrong byte count.
@@ -147,7 +148,9 @@ async def _drive(client: httpx.AsyncClient, db_session: Any, branch: Any) -> dic
         # recording that number would be a baseline for something nobody calls. The count
         # is only meaningful for a 200, so anything else fails here rather than being
         # written down.
-        assert response.status_code == 200, f"{name} answered {response.status_code}: {response.text[:200]}"
+        assert (
+            response.status_code == 200
+        ), f"{name} answered {response.status_code}: {response.text[:200]}"
         measured[name] = {"queries": counted["n"], "bytes": len(response.content)}
 
     await once(
@@ -157,7 +160,11 @@ async def _drive(client: httpx.AsyncClient, db_session: Any, branch: Any) -> dic
         json={
             "branch_id": str(branch.id),
             "lines": [
-                {"medication_id": env.ids["med_id"], "packaging_id": env.ids["strip_id"], "quantity": "1"}
+                {
+                    "medication_id": env.ids["med_id"],
+                    "packaging_id": env.ids["strip_id"],
+                    "quantity": "1",
+                }
             ],
             "payments": [{"method": "cash", "amount": "30.00"}],
         },
@@ -191,9 +198,13 @@ async def test_no_route_costs_more_queries_than_its_baseline(
     for route, now in sorted(measured.items()):
         was = baseline.get(route)
         if was is None:
-            grew.append(f"{route}: not in the baseline (now {now['queries']} queries, {now['bytes']} bytes)")
+            grew.append(
+                f"{route}: not in the baseline (now {now['queries']} queries, {now['bytes']} bytes)"
+            )
         elif now["queries"] > was["queries"]:
-            grew.append(f"{route}: {was['queries']} -> {now['queries']} queries ({was['bytes']} -> {now['bytes']} bytes)")
+            grew.append(
+                f"{route}: {was['queries']} -> {now['queries']} queries ({was['bytes']} -> {now['bytes']} bytes)"
+            )
     assert not grew, (
         "these routes cost more queries than their baseline, and the baseline did not move with them:\n  "
         + "\n  ".join(grew)

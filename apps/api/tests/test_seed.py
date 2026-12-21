@@ -233,9 +233,10 @@ def test_a_barcode_is_not_a_row_reason() -> None:
     """
     from pharmaos_api.services.seed_service import _unsellable_reason
 
-    assert _unsellable_reason(
-        {"price_egp": "10", "commercial_name_ar": "صنف", "barcode": "12345678"}
-    ) is None
+    assert (
+        _unsellable_reason({"price_egp": "10", "commercial_name_ar": "صنف", "barcode": "12345678"})
+        is None
+    )
 
 
 def test_gtin_check_digit() -> None:

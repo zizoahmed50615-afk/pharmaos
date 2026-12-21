@@ -58,9 +58,7 @@ def _is_helper_call(node: ast.AST) -> bool:
 
 def _functions(tree: ast.Module) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
     return [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     ]
 
 
@@ -148,11 +146,7 @@ def test_the_header_is_read_only_inside_a_helper_call() -> None:
     for path in _modules():
         for function in _functions(_parse(path)):
             helper_calls = [node for node in ast.walk(function) if _is_helper_call(node)]
-            inside = {
-                id(child)
-                for call in helper_calls
-                for child in ast.walk(call)
-            }
+            inside = {id(child) for call in helper_calls for child in ast.walk(call)}
             for node in ast.walk(function):
                 if not (
                     isinstance(node, ast.Call)
@@ -187,7 +181,9 @@ def test_a_model_that_carries_a_key_has_a_route_that_uses_it() -> None:
                 )
             ]
             if not uses:
-                offenders.append(f"{path.name}: {model} carries idempotency_key but no route takes it")
+                offenders.append(
+                    f"{path.name}: {model} carries idempotency_key but no route takes it"
+                )
                 continue
             if not any(_helper_variables(function) for function in uses):
                 offenders.append(

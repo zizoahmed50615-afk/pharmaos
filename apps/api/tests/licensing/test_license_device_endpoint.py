@@ -136,8 +136,7 @@ async def test_the_device_read_issues_no_sql_at_all(
         event.remove(engine.sync_engine, "before_cursor_execute", _record)
 
     assert device_statements == [], (
-        "the device read is supposed to answer from the snapshot; it issued "
-        f"{device_statements}"
+        "the device read is supposed to answer from the snapshot; it issued " f"{device_statements}"
     )
     assert status_statements, (
         "the status read is supposed to go to the row for the live correction; it issued no SQL, "

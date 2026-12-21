@@ -52,9 +52,7 @@ def test_every_missing_thing_is_named_with_the_env_var_that_carries_it():
 
 
 def test_secret_input_accepts_either_key_names():
-    provided, problems = prov.parse_secret_input(
-        {"client_secret": "a", "ETA_PRESHARED_KEY": "b"}
-    )
+    provided, problems = prov.parse_secret_input({"client_secret": "a", "ETA_PRESHARED_KEY": "b"})
     assert problems == []
     assert provided == {"ETA_CLIENT_SECRET": "a", "ETA_PRESHARED_KEY": "b"}
 

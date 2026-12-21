@@ -256,9 +256,7 @@ async def test_a_deleted_invoice_never_reissues_its_number(
         )
     ).all()
     for table, column in referencing:
-        await db_session.execute(
-            text(f"DELETE FROM {table} WHERE {column} = :i"), {"i": middle}
-        )
+        await db_session.execute(text(f"DELETE FROM {table} WHERE {column} = :i"), {"i": middle})
     await db_session.execute(text("DELETE FROM invoices WHERE id=:i"), {"i": middle})
     await db_session.execute(text("SET session_replication_role = origin"))
     await db_session.commit()

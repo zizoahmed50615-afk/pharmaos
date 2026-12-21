@@ -285,13 +285,17 @@ def _ts_literal_key_sets(text: str) -> set[str]:
     names: set[str] = set()
     for m in re.finditer(r"(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*\[([^\]\n]*)\]", text):
         literals = _string_literals(m.group(2))
-        if len(literals) >= 3 and (_looks_financial(literals) or _REDACTION_NAME.search(m.group(1))):
+        if len(literals) >= 3 and (
+            _looks_financial(literals) or _REDACTION_NAME.search(m.group(1))
+        ):
             names.add(m.group(1))
     for m in re.finditer(
         r"(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*new\s+Set\(\s*\[([^\]\n]*)\]", text
     ):
         literals = _string_literals(m.group(2))
-        if len(literals) >= 2 and (_looks_financial(literals) or _REDACTION_NAME.search(m.group(1))):
+        if len(literals) >= 2 and (
+            _looks_financial(literals) or _REDACTION_NAME.search(m.group(1))
+        ):
             names.add(m.group(1))
     return names
 
@@ -468,9 +472,9 @@ def test_probe_e_translation_keys_are_not_the_rule() -> None:
     assert _ts_filtering_functions(text) == []
     i18n = pathlib.Path(REPO / "apps/web/scripts/check-i18n.mjs")
     if i18n.is_file():
-        assert _ts_filtering_functions(i18n.read_text()) == [], (
-            "the i18n gate was reported as a second copy of the financial redaction rule"
-        )
+        assert (
+            _ts_filtering_functions(i18n.read_text()) == []
+        ), "the i18n gate was reported as a second copy of the financial redaction rule"
 
 
 def test_probe_e_a_neutral_key_set_is_neither() -> None:

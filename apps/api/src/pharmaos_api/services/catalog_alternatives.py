@@ -119,6 +119,7 @@ ORDER BY alt.trade_name
 LIMIT :scan
 """  # noqa: S608 (f-string carries a constant column list, never user input)
 
+
 @dataclass(frozen=True)
 class Alternative:
     medication_id: str

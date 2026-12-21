@@ -98,9 +98,9 @@ async def test_a_supplier_payment_is_the_negative_entry_that_makes_the_balance_f
 
     stored_reference = (
         await db_session.execute(
-            text(
-                "SELECT reference FROM supplier_ledger_entries WHERE supplier_id = :s"
-            ).bindparams(s=supplier.id)
+            text("SELECT reference FROM supplier_ledger_entries WHERE supplier_id = :s").bindparams(
+                s=supplier.id
+            )
         )
     ).scalar_one()
     assert stored_reference == "شيك 4451"
@@ -137,7 +137,6 @@ async def test_the_payment_endpoint_records_a_payment_and_reports_the_balance(
     client, db_session, seeded_user, branch, supplier
 ) -> None:
     """The everyday act: a pharmacist pays a distributor and the debt falls."""
-
 
     from pharmaos_api.models import User as UserModel
 

@@ -202,7 +202,9 @@ class HttpEtaAdapter:
                     "outbox must build the document (with its uuid and its reference) before it "
                     "can be signed, so nothing was sent"
                 )
-            raise EtaAdapterError("sign() needs the receipt document the outbox built, not a payload")
+            raise EtaAdapterError(
+                "sign() needs the receipt document the outbox built, not a payload"
+            )
         return dumps_document({"receipts": [document]})
 
     # -- port: submit -------------------------------------------------------
@@ -247,7 +249,9 @@ class HttpEtaAdapter:
                 retry_after=_retry_after(headers),
             )
         if 400 <= status < 500:
-            raise EtaRejectedError(f"ETA rejected the document (HTTP {status}): {_error_text(text)}")
+            raise EtaRejectedError(
+                f"ETA rejected the document (HTTP {status}): {_error_text(text)}"
+            )
 
         raise EtaUnknownOutcomeError(
             "ETA submission outcome is unknown "
@@ -368,7 +372,9 @@ class HttpEtaAdapter:
         if status == 401:
             _TOKENS.drop(self._token_key())
             raise EtaRetryableError("ETA rejected the access token during the receipt lookup")
-        raise EtaRetryableError(f"could not confirm whether receipt {eta_uuid} exists (HTTP {status})")
+        raise EtaRetryableError(
+            f"could not confirm whether receipt {eta_uuid} exists (HTTP {status})"
+        )
 
     def _send(
         self, method: str, url: str, headers: dict[str, str], body: bytes | None
@@ -390,7 +396,11 @@ class HttpEtaAdapter:
                 raise EtaRejectedError(
                     "ETA rejected the receipt: "
                     + str(error.get("message") or "no message")
-                    + (f" (property {error.get('propertyPath')})" if error.get("propertyPath") else "")
+                    + (
+                        f" (property {error.get('propertyPath')})"
+                        if error.get("propertyPath")
+                        else ""
+                    )
                 )
         for item in body.get("acceptedDocuments") or []:
             if str(item.get("receiptNumber")) == receipt_number:
@@ -414,7 +424,6 @@ class HttpEtaAdapter:
             ),
             accepted=accepted,
         )
-
 
 
 def _verdict_from_details(body: object) -> "EtaReceiptVerdict":

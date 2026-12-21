@@ -605,11 +605,13 @@ async def test_cash_refund_reduces_expected_cash(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         refund_method="cash",
     )
 
@@ -699,11 +701,13 @@ async def test_card_refund_reduces_card_total_only(
         db_session,
         actor=actor,
         original_invoice_id=card_invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         refund_method="card",
     )
 
@@ -796,11 +800,13 @@ async def test_close_session_discrepancy_reflects_mid_shift_refund(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         refund_method="cash",
     )
     # Drawer truth: 50 float + 90 sold - 30 refunded = 110, physically counted.
@@ -841,11 +847,13 @@ async def test_day_report_refunds_and_net_total(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         refund_method="cash",
     )
 

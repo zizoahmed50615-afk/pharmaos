@@ -43,7 +43,9 @@ async def _login(client: httpx.AsyncClient, user: dict) -> str:
 async def branch_id() -> uuid.UUID:
     factory = get_session_factory()
     async with factory() as s:
-        found = (await s.execute(text("select id from branches order by created_at limit 1"))).first()
+        found = (
+            await s.execute(text("select id from branches order by created_at limit 1"))
+        ).first()
     if found is not None:
         return found[0]
     factory = get_session_factory()
@@ -93,9 +95,7 @@ async def written_rows(branch_id: uuid.UUID) -> dict[str, str]:
                 # is the unit, and it is the currency the branch's money uses
                 "m2": '{"batch_code": "B-TEST-1", "quantity": "-2.000", "amount": "99.00"}',
                 # money with no currency and NO branch: nothing can name the unit
-                "m3": (
-                    '{"reason": "ساعة الجهاز اترجعت", "scope": "clock", "amount": "50.00"}'
-                ),
+                "m3": ('{"reason": "ساعة الجهاز اترجعت", "scope": "clock", "amount": "50.00"}'),
                 "t": stamp,
             },
         )
@@ -165,12 +165,18 @@ async def test_the_window_refuses_an_inverted_or_year_long_range(
     today = pharmacy_today()
     inverted = await client.get(
         LOG_URL,
-        params={"date_from": today.isoformat(), "date_to": (today - dt.timedelta(days=1)).isoformat()},
+        params={
+            "date_from": today.isoformat(),
+            "date_to": (today - dt.timedelta(days=1)).isoformat(),
+        },
     )
     assert inverted.status_code == 422, inverted.text
     year_long = await client.get(
         LOG_URL,
-        params={"date_from": (today - dt.timedelta(days=400)).isoformat(), "date_to": today.isoformat()},
+        params={
+            "date_from": (today - dt.timedelta(days=400)).isoformat(),
+            "date_to": today.isoformat(),
+        },
     )
     assert year_long.status_code == 422, year_long.text
     unknown_family = await client.get(
@@ -453,7 +459,7 @@ async def test_the_integrity_route_finds_a_row_whose_hash_no_longer_matches(
         async with factory() as s, s.begin():
             await s.execute(
                 text(
-                    "update audit_logs set metadata = metadata || '{\"total\": \"1.00\"}'::jsonb "
+                    'update audit_logs set metadata = metadata || \'{"total": "1.00"}\'::jsonb '
                     "where id = :i"
                 ),
                 {"i": row_id},
@@ -483,7 +489,6 @@ async def test_the_integrity_route_finds_a_row_whose_hash_no_longer_matches(
             )
         async with factory() as s, s.begin():
             await s.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
-
 
 
 async def test_one_entry_opens_by_its_chain_position(

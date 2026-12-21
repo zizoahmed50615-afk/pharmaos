@@ -68,4 +68,6 @@ async def test_unit_cost_is_absent_for_a_caller_without_the_financial_permission
     with_money = await client.get(url)
     assert with_money.status_code == 200, with_money.text
     shown = with_money.json()["data"]["items"]
-    assert shown and "unit_cost" in shown[0], "the manager holds reports.financial and lost the cost"
+    assert (
+        shown and "unit_cost" in shown[0]
+    ), "the manager holds reports.financial and lost the cost"

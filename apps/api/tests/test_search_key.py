@@ -4,6 +4,7 @@ A folding function tested only on the pairs that must match is half tested: it
 would pass just as well if it folded everything to one character. So every rule
 has its negative, and the token map is asserted injective.
 """
+
 import pytest
 
 from pharmaos_api.services.arabic_search import _ASCII_TOKENS as _TOKENS, ascii_key as fold
@@ -74,7 +75,9 @@ def test_the_key_is_ascii_for_arabic_input():
     ],
 )
 def test_different_letters_do_not_fold(left, right):
-    assert fold(left) != fold(right), f"{left} and {right} are different letters and must not share a key"
+    assert fold(left) != fold(
+        right
+    ), f"{left} and {right} are different letters and must not share a key"
 
 
 def test_no_two_letters_share_a_token():
@@ -132,7 +135,9 @@ def test_two_different_names_never_share_a_key():
             if frozenset((left, right)) in same:
                 assert share, f"{left} and {right} are the same after folding and must share a key"
             else:
-                assert not share, f"{left} and {right} are different and must not share a key: {keys[i]!r}"
+                assert (
+                    not share
+                ), f"{left} and {right} are different and must not share a key: {keys[i]!r}"
 
 
 def test_letters_in_a_word_stay_distinct():

@@ -1058,10 +1058,7 @@ async def day_report(
     # `validated` is the only status that means the authority accepted the document
     # (see models/compliance.py); anything else - pending, accepted, failed, absent -
     # is an invoice issued without one.
-    ereceipt_unsigned_count = int(
-        (
-            await session.execute(
-                text("""
+    ereceipt_unsigned_count = int((await session.execute(text("""
                     SELECT COUNT(*)
                     FROM invoices i
                     LEFT JOIN ereceipt_queue q
@@ -1072,10 +1069,7 @@ async def day_report(
                     WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
                       AND CAST(i.created_at AS date) = :d
                       AND q.id IS NULL
-                """).bindparams(b=branch_id, d=day)
-            )
-        ).scalar_one()
-    )
+                """).bindparams(b=branch_id, d=day))).scalar_one())
     return {
         "date": day.isoformat(),
         "ereceipt_state": ereceipt_state,

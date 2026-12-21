@@ -196,9 +196,7 @@ async def test_a_valid_file_with_lan_access_off_serves_nobody(
     await _turn_lan_access_off(client, csrf, str(branch.id))
 
     reloader = RecordingReloader()
-    state = await till_gateway_service.apply(
-        db_session, settings=gateway, reloader=reloader
-    )
+    state = await till_gateway_service.apply(db_session, settings=gateway, reloader=reloader)
 
     assert state.lan_access is False
     assert state.addresses == ()
@@ -232,9 +230,7 @@ async def test_damage_to_the_mirror_never_re_admits_the_tills(
     _damage(mirror, kind)
 
     reloader = RecordingReloader()
-    state = await till_gateway_service.apply(
-        db_session, settings=gateway, reloader=reloader
-    )
+    state = await till_gateway_service.apply(db_session, settings=gateway, reloader=reloader)
 
     # 1. the resulting admission: nobody, not everybody. Before the fix this same
     #    apply re-derived admission from the damaged file, rewrote the config to
@@ -276,9 +272,7 @@ async def test_a_mirror_that_disagrees_with_the_database_is_regenerated(
     till_gateway_service.write_lan_state_file(True, gateway)
 
     reloader = RecordingReloader()
-    state = await till_gateway_service.apply(
-        db_session, settings=gateway, reloader=reloader
-    )
+    state = await till_gateway_service.apply(db_session, settings=gateway, reloader=reloader)
 
     assert state.lan_access is False
     assert till_gateway_service.parse_admitted(_read(_config_file(gateway))) is None
@@ -314,9 +308,7 @@ async def test_an_older_install_keeps_the_switch_it_had(
     before = await _lan_audit_count(db_session)
 
     reloader = RecordingReloader()
-    state = await till_gateway_service.apply(
-        db_session, settings=gateway, reloader=reloader
-    )
+    state = await till_gateway_service.apply(db_session, settings=gateway, reloader=reloader)
 
     assert state.lan_access is False
     assert till_gateway_service.parse_admitted(_read(_config_file(gateway))) is None
@@ -342,9 +334,7 @@ async def test_a_damaged_file_on_an_unconfigured_device_defaults_to_enabled_and_
     _write(_state_file(gateway), "\x00\xff not json at all")
 
     reloader = RecordingReloader()
-    state = await till_gateway_service.apply(
-        db_session, settings=gateway, reloader=reloader
-    )
+    state = await till_gateway_service.apply(db_session, settings=gateway, reloader=reloader)
 
     assert state.lan_access is True
     assert till_gateway_service.parse_admitted(_read(_config_file(gateway))) == (TILL_ONE,)
@@ -374,9 +364,7 @@ async def test_a_device_with_no_switch_configured_uses_the_default_and_records_i
     before = await _lan_audit_count(db_session)
 
     reloader = RecordingReloader()
-    state = await till_gateway_service.apply(
-        db_session, settings=gateway, reloader=reloader
-    )
+    state = await till_gateway_service.apply(db_session, settings=gateway, reloader=reloader)
 
     assert state.lan_access is True
     assert await _stored_switch(db_session) == "enabled"

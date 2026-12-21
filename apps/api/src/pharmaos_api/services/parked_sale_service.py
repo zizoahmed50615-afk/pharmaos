@@ -86,9 +86,7 @@ def _validated_cart(cart: object) -> tuple[dict[str, object], int]:
     return cart, len(lines)
 
 
-async def display_names(
-    session: AsyncSession, ids: set[uuid.UUID | None]
-) -> dict[str, str]:
+async def display_names(session: AsyncSession, ids: set[uuid.UUID | None]) -> dict[str, str]:
     """The names behind the two user ids a parked row carries.
 
     The row stores WHO parked it and WHO is holding it as ids, and the till cannot turn an id into a
@@ -100,9 +98,7 @@ async def display_names(
     wanted = {i for i in ids if i is not None}
     if not wanted:
         return {}
-    rows = (
-        await session.execute(select(User.id, User.full_name).where(User.id.in_(wanted)))
-    ).all()
+    rows = (await session.execute(select(User.id, User.full_name).where(User.id.in_(wanted)))).all()
     return {str(uid): name for uid, name in rows}
 
 

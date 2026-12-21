@@ -31,7 +31,9 @@ class PosDraftInvoice(MandatoryColumnsMixin, Base):
     cashier_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
-    cashier_name: Mapped[str] = mapped_column(String(120), nullable=False, server_default=text("''"))
+    cashier_name: Mapped[str] = mapped_column(
+        String(120), nullable=False, server_default=text("''")
+    )
     cart: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     line_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     currency_code: Mapped[str | None] = mapped_column(String(3), nullable=True)

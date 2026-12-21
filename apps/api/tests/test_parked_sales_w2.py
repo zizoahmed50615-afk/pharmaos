@@ -700,7 +700,9 @@ async def test_a_price_that_moves_under_a_held_cart_is_on_the_panel_before_it_is
     )
     assert at_current.status_code == 200, at_current.text
     invoice = at_current.json()["data"]
-    assert invoice["total"] == shown["current_total"], "the invoice must charge what the panel showed"
+    assert (
+        invoice["total"] == shown["current_total"]
+    ), "the invoice must charge what the panel showed"
 
     # 2. Ringing the parked total is refused, and the refusal names both numbers rather than posting
     #    a charge the cashier did not read out.

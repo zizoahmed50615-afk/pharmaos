@@ -123,6 +123,8 @@ def _ereceipt_note(state: str | None) -> str | None:
     if state == ERECEIPT_STATE_NOT_ENROLLED_NO_TAX:
         return ERECEIPT_NOTE_NOT_ENROLLED_NO_TAX
     return ERECEIPT_NOTE_NOT_SENT
+
+
 _CURRENCY_SYMBOLS = {"EGP": "ج.م"}
 _PAYMENT_DISPLAY = {
     "cash": "نقدي",
@@ -231,9 +233,7 @@ async def load_payment_lines(session: AsyncSession, invoice_id: uuid.UUID) -> li
     return [PaymentLineOut(method=str(r[0]), amount=Decimal(r[1])) for r in rows]
 
 
-def _eta_qr_content(
-    *, eta_uuid: str, issued_at: str, total: str, issuer_rin: str
-) -> str:
+def _eta_qr_content(*, eta_uuid: str, issued_at: str, total: str, issuer_rin: str) -> str:
     """Build the ETA FAQ QR content from the stored receipt issue snapshot."""
     try:
         issued = datetime.fromisoformat(issued_at.replace("Z", "+00:00"))
@@ -311,9 +311,7 @@ def select_receipt_qr(
     seller = seller if isinstance(seller, dict) else {}
     totals = payload.get("totals")
     totals = totals if isinstance(totals, dict) else {}
-    issuer_rin = normalize_tax_registration_no(
-        str(seller.get("tax_registration_no") or "")
-    )
+    issuer_rin = normalize_tax_registration_no(str(seller.get("tax_registration_no") or ""))
     issued_at = payload.get("issued_at")
     qr_total = totals.get("total")
     if issuer_rin is None or not isinstance(issued_at, str) or qr_total is None:
@@ -426,9 +424,7 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
                 line_total=existing.line_total + item.line_total,
             )
 
-    pharmacy_name = receipt_pharmacy_name(
-        settings.pharmacy_name if settings else None, branch.name
-    )
+    pharmacy_name = receipt_pharmacy_name(settings.pharmacy_name if settings else None, branch.name)
     thank_you = (settings.thank_you_message if settings else None) or DEFAULT_THANK_YOU
     show_qr = eta_enrolled
     qr_content, eta_uuid, ereceipt_state = select_receipt_qr(
@@ -469,7 +465,6 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
     )
 
 
-
 #: The field labels the settings screen puts in front of these values, in the two languages the
 #: product ships. A value that begins with its own label is not a value: it is a label that was
 #: committed into the field, and printing it puts the word «اسم الصيدلية» on a customer's receipt
@@ -502,7 +497,7 @@ def strip_field_label(value: str | None, field: str) -> str:
         if text == label:
             return ""
         if text.startswith(label) and text[len(label)] in _LABEL_SEPARATORS:
-            return text[len(label):].strip(_LABEL_SEPARATORS)
+            return text[len(label) :].strip(_LABEL_SEPARATORS)
     return text
 
 

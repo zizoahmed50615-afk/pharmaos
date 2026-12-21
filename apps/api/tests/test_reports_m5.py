@@ -432,11 +432,13 @@ async def test_customer_analytics_manual_top_spenders_and_loyalty(
         db_session,
         actor=actor,
         original_invoice_id=invoice_a.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         refund_method="cash",
     )
 
@@ -544,11 +546,13 @@ async def test_customer_analytics_refund_only_customer(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         refund_method="cash",
     )
 

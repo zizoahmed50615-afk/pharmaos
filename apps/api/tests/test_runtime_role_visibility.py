@@ -74,6 +74,7 @@ async def test_readiness_is_ready_on_the_application_role(
     The guard is unchanged, only its shape: a missing `reason` still fails here, and
     now a `reason` that carries a string on a ready build fails too.
     """
+
     async def _applied() -> str:
         from pharmaos_api.services.backup_service import SUPPORTED_SCHEMA_VERSION
 

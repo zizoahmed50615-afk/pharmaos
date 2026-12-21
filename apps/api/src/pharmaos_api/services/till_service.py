@@ -88,8 +88,10 @@ async def first_branch(session: AsyncSession) -> Branch:
     """The branch a first-run counter belongs to (a device has one at first run)."""
     branch = (
         await session.execute(
-            select(Branch).where(Branch.is_deleted.is_(False))
-                .order_by(Branch.created_at, Branch.id).limit(1)
+            select(Branch)
+            .where(Branch.is_deleted.is_(False))
+            .order_by(Branch.created_at, Branch.id)
+            .limit(1)
         )
     ).scalar_one_or_none()
     if branch is None:
@@ -340,7 +342,9 @@ async def last_activity(
             select(host.label("address"), AuditLog.action, AuditLog.created_at)
             .where(AuditLog.created_at >= since, host.in_(wanted))
             .distinct(host)
-            .order_by(host, AuditLog.created_at.desc(), text("audit_logs.chain_seq DESC NULLS LAST"))
+            .order_by(
+                host, AuditLog.created_at.desc(), text("audit_logs.chain_seq DESC NULLS LAST")
+            )
         )
     ).all()
     return {

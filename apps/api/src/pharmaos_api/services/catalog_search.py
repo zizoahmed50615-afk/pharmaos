@@ -73,7 +73,9 @@ def match_tier(match: str) -> str:
     try:
         return _MATCH_TIER[match]
     except KeyError:  # pragma: no cover - a new layer must be classified, not guessed
-        raise ValueError(f"layer {match!r} has no screen tier; classify it in _MATCH_TIER") from None
+        raise ValueError(
+            f"layer {match!r} has no screen tier; classify it in _MATCH_TIER"
+        ) from None
 
 
 #: Layer order is rank order: a lower number is a better match.

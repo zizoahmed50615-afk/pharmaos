@@ -19,14 +19,18 @@ async def test_the_reasons_for_a_tamper_boot_are_in_the_log(
     now = datetime.now(UTC)
     for _ in range(2):
         await evaluate_license(
-            licensing_fresh, public_key=make_vendor_key().public_key(),
-            external_providers=[store], now_utc=now,
+            licensing_fresh,
+            public_key=make_vendor_key().public_key(),
+            external_providers=[store],
+            now_utc=now,
         )
     store._data = None
     with caplog.at_level(logging.INFO, logger="pharmaos_api.licensing.state"):
         out = await evaluate_license(
-            licensing_fresh, public_key=make_vendor_key().public_key(),
-            external_providers=[store], now_utc=now,
+            licensing_fresh,
+            public_key=make_vendor_key().public_key(),
+            external_providers=[store],
+            now_utc=now,
         )
     assert out.status == "tamper"
     logged = " ".join(r.getMessage() for r in caplog.records)

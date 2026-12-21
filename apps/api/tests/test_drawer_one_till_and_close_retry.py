@@ -347,7 +347,11 @@ async def test_a_closed_drawer_reports_the_expected_it_was_closed_against(
     till = await _till(db_session, branch)
     actor = await _seed_role_user(db_session, "branch_manager")
     cash_session = await cashier_service.open_session(
-        db_session, actor=actor, branch_id=branch.id, opening_float=Decimal("50.00"), till_id=till.id
+        db_session,
+        actor=actor,
+        branch_id=branch.id,
+        opening_float=Decimal("50.00"),
+        till_id=till.id,
     )
     barcode = await _make_med(db_session, branch.id)
     invoice = await sales_service.create_sale(

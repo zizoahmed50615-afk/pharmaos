@@ -69,9 +69,7 @@ def test_the_three_fields_are_never_individually_present() -> None:
         (STATUS_UNLICENSED, None),
     ):
         view = public_view(
-            build_runtime_state(
-                status=status, payload=payload, now_utc=NOW, high_water_utc=None
-            )
+            build_runtime_state(status=status, payload=payload, now_utc=NOW, high_water_utc=None)
         )
         present = [
             view["valid_until"] is not None,

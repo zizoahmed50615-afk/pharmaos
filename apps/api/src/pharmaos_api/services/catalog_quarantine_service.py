@@ -187,7 +187,9 @@ async def list_rows(
     }
 
 
-async def batch_notes(session: AsyncSession, *, items: list[dict[str, Any]]) -> list[dict[str, str]]:
+async def batch_notes(
+    session: AsyncSession, *, items: list[dict[str, Any]]
+) -> list[dict[str, str]]:
     """The sentences the batches behind these rows carry about the import itself.
 
     A barcode gap is a fact about the FILE - the seed format has no barcode column, so

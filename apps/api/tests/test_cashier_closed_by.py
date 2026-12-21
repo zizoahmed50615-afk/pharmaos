@@ -73,7 +73,9 @@ def test_the_session_payload_carries_the_closer_and_the_name_needs_no_query() ->
     assert payload["closed_by"] == str(closer)
     assert payload["closed_by_name"] == "سارة"
     # And an open drawer says null rather than inventing a name.
-    open_payload = _session_json(types.SimpleNamespace(**{**row.__dict__, "closed_at": None, "closed_by": None}))
+    open_payload = _session_json(
+        types.SimpleNamespace(**{**row.__dict__, "closed_at": None, "closed_by": None})
+    )
     assert open_payload["closed_by"] is None and open_payload["closed_by_name"] is None
 
 

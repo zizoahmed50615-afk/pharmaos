@@ -411,16 +411,12 @@ async def _eval_ereceipt_rejected(session: AsyncSession, branch_id: uuid.UUID) -
     alert on the next evaluation with no finding - so the alert means "there is one now", not
     "there was one once".
     """
-    row = (
-        await session.execute(
-            text("""
+    row = (await session.execute(text("""
                 SELECT COUNT(*) AS count, MIN(created_at) AS oldest
                 FROM ereceipt_queue
                 WHERE branch_id = :b AND NOT is_deleted
                   AND status IN ('rejected', 'invalid')
-                """).bindparams(b=branch_id)
-        )
-    ).first()
+                """).bindparams(b=branch_id))).first()
     count = int(row.count or 0) if row is not None else 0
     if not count:
         return []

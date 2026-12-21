@@ -370,8 +370,7 @@ async def list_entries(
 
     rows = (
         await session.execute(
-            text(
-                f"""
+            text(f"""
                 SELECT a.id, a.chain_seq, a.created_at, a.action, a.actor_username,
                        u.full_name AS actor_full_name,
                        a.branch_id, b.name AS branch_name,
@@ -385,16 +384,14 @@ async def list_entries(
                  WHERE {page_where}
                  ORDER BY {order_clause}, a.chain_seq DESC
                  LIMIT :limit OFFSET :offset
-                """  # noqa: S608 - the WHERE clause is built from constants above
-            ),
+                """),  # noqa: S608 - the WHERE clause is built from constants above
             params,
         )
     ).all()
 
     summary = (
         await session.execute(
-            text(
-                f"""
+            text(f"""
                 SELECT count(*) AS entries,
                        count(DISTINCT a.actor_username) AS actors,
                        min(a.created_at) AS first_at,
@@ -402,22 +399,19 @@ async def list_entries(
                        max(a.chain_seq) AS head_seq
                   FROM audit_logs a
                  WHERE {where}
-                """  # noqa: S608 - the WHERE clause is built from constants above
-            ),
+                """),  # noqa: S608 - the WHERE clause is built from constants above
             params,
         )
     ).one()
 
     by_action = (
         await session.execute(
-            text(
-                f"""
+            text(f"""
                 SELECT a.action, count(*) AS n
                   FROM audit_logs a
                  WHERE {where}
                  GROUP BY a.action
-                """  # noqa: S608 - the WHERE clause is built from constants above
-            ),
+                """),  # noqa: S608 - the WHERE clause is built from constants above
             params,
         )
     ).all()
@@ -428,9 +422,7 @@ async def list_entries(
     window_entries = int(
         (
             await session.execute(
-                text(
-                    f"SELECT count(*) FROM audit_logs a WHERE {window_where}"  # noqa: S608
-                ),
+                text(f"SELECT count(*) FROM audit_logs a WHERE {window_where}"),  # noqa: S608
                 window_params,
             )
         ).scalar_one()
@@ -459,7 +451,11 @@ async def list_entries(
                 for key, _ in FAMILIES
                 if family_counts.get(key)
             ]
-            + ([{"family": "other", "count": family_counts["other"]}] if family_counts.get("other") else []),
+            + (
+                [{"family": "other", "count": family_counts["other"]}]
+                if family_counts.get("other")
+                else []
+            ),
         },
     }
 
@@ -489,16 +485,14 @@ async def actors(
     )
     rows = (
         await session.execute(
-            text(
-                f"""
+            text(f"""
                 SELECT a.actor_username, max(u.full_name) AS full_name, count(*) AS n
                   FROM audit_logs a
                   LEFT JOIN users u ON u.id = a.actor_user_id
                  WHERE {where} AND a.actor_username IS NOT NULL
                  GROUP BY a.actor_username
                  ORDER BY n DESC, a.actor_username
-                """  # noqa: S608 - the WHERE clause is built from constants above
-            ),
+                """),  # noqa: S608 - the WHERE clause is built from constants above
             params,
         )
     ).all()

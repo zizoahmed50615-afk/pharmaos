@@ -135,6 +135,7 @@ class _StatementCapture:
     async def execute(self, statement: object, params: object = None) -> object:
         self.statements.append(statement)
         if len(self.statements) == 1:  # the COUNT(*) — answer it, keep going
+
             class _Zero:
                 def scalar_one(self) -> int:
                     return 0

@@ -82,7 +82,11 @@ async def test_no_damage_is_refused_over_http(
     r = await client.post(
         URL,
         headers={"X-CSRF-Token": csrf},
-        json={"password": seeded_user["password"], "reason": "nothing wrong", "confirm_first_bad_seq": 3},
+        json={
+            "password": seeded_user["password"],
+            "reason": "nothing wrong",
+            "confirm_first_bad_seq": 3,
+        },
     )
     assert r.status_code == 409, r.text
     assert r.json()["success"] is False
@@ -168,7 +172,11 @@ async def test_accept_restored_history_over_http_reseals_the_store_and_records_b
     ok = await client.post(RESTORED_URL, headers={"X-CSRF-Token": csrf}, json=body)
     assert ok.status_code == 200, ok.text
     data = ok.json()["data"]
-    assert (data["claimed_head_seq"], data["database_head_seq"], data["entries_not_in_database"]) == (12, 9, 3)
+    assert (
+        data["claimed_head_seq"],
+        data["database_head_seq"],
+        data["entries_not_in_database"],
+    ) == (12, 9, 3)
     assert store._data is not None  # resealed
     async with get_session_factory()() as s:
         meta = (

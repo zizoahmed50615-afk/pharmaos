@@ -203,9 +203,7 @@ async def test_a_cache_above_batch_truth_names_the_disagreement(
     the pharmacist to the supplier for stock the screen already shows, so the refusal names
     both figures and the reconciliation instead.
     """
-    barcode = await _make_medication(
-        db_session, branch, batches=[], cached_quantity=Decimal(100)
-    )
+    barcode = await _make_medication(db_session, branch, batches=[], cached_quantity=Decimal(100))
     with pytest.raises(ApiError) as exc:
         await sales_service.create_sale(
             db_session,
@@ -254,9 +252,7 @@ async def test_the_cadence_heal_repairs_it_and_the_code_stops(
     until somebody restarted the server - a pharmacy does not restart its server between
     sales.
     """
-    barcode = await _make_medication(
-        db_session, branch, batches=[], cached_quantity=Decimal(100)
-    )
+    barcode = await _make_medication(db_session, branch, batches=[], cached_quantity=Decimal(100))
     summary = await inventory_service.heal_cache_drift(db_session)
     await db_session.commit()
     mine = summary[str(branch.id)]
@@ -303,9 +299,7 @@ async def test_the_inventory_list_carries_the_defended_figure_and_the_flag(
     honest_barcode = await _make_medication(
         db_session, branch, batches=[("B1", 40, 300)], cached_quantity=Decimal(40)
     )
-    rows, _total = await inventory_service.list_inventory(
-        db_session, branch_id=branch.id, limit=50
-    )
+    rows, _total = await inventory_service.list_inventory(db_session, branch_id=branch.id, limit=50)
     by_barcode = {}
     barcodes = (
         await db_session.execute(
@@ -346,9 +340,7 @@ async def test_expired_stock_is_not_a_disagreement(
             select(MedicationBarcode.medication_id).where(MedicationBarcode.barcode == barcode)
         )
     ).scalar_one()
-    rows, _total = await inventory_service.list_inventory(
-        db_session, branch_id=branch.id, limit=50
-    )
+    rows, _total = await inventory_service.list_inventory(db_session, branch_id=branch.id, limit=50)
     row = next(r for r in rows if r["medication_id"] == str(med_id))
     assert Decimal(row["on_hand_quantity"]) == Decimal(100)
     assert Decimal(row["sellable_quantity"]) == Decimal(0)
@@ -388,19 +380,13 @@ async def test_the_heal_repeats_a_second_time_on_a_fresh_drift(
 
     for written in (100, 55):
         await drift(written)
-        assert (
-            await inventory_service.get_cached_quantity(
-                db_session, branch_id=branch.id, medication_id=med_id
-            )
-            == Decimal(written)
-        )
+        assert await inventory_service.get_cached_quantity(
+            db_session, branch_id=branch.id, medication_id=med_id
+        ) == Decimal(written)
         summary = await inventory_service.heal_cache_drift(db_session)
         await db_session.commit()
         assert summary[str(branch.id)]["healed"] is True
         assert summary[str(branch.id)]["residual"] == 0
-        assert (
-            await inventory_service.get_cached_quantity(
-                db_session, branch_id=branch.id, medication_id=med_id
-            )
-            == Decimal(10)
-        )
+        assert await inventory_service.get_cached_quantity(
+            db_session, branch_id=branch.id, medication_id=med_id
+        ) == Decimal(10)

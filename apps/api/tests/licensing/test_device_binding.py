@@ -47,9 +47,7 @@ def _failing_collector(reason: str = HwidCollectionError.INTERPRETER_MISSING):
 
 
 def test_a_licence_for_this_machine_matches() -> None:
-    verdict = evaluate_binding(
-        licence_hwid=_current(), machine_hwid=_current(), sources=SOURCES
-    )
+    verdict = evaluate_binding(licence_hwid=_current(), machine_hwid=_current(), sources=SOURCES)
     assert verdict.state == STATE_MATCH
     assert verdict.tier == 1
     assert verdict.is_mismatch is False
@@ -72,9 +70,7 @@ def test_a_legacy_file_still_matches_because_activation_accepts_it() -> None:
     legacy = legacy_fingerprints(*SOURCES)
     assert legacy, "the legacy identity must be reproducible from these sources"
     label, legacy_hwid = legacy[0]
-    verdict = evaluate_binding(
-        licence_hwid=legacy_hwid, machine_hwid=_current(), sources=SOURCES
-    )
+    verdict = evaluate_binding(licence_hwid=legacy_hwid, machine_hwid=_current(), sources=SOURCES)
     assert verdict.state == STATE_MATCH
     assert verdict.tier == 3
     assert verdict.label == label
@@ -196,7 +192,9 @@ def test_the_migration_check_lists_every_event_type_the_schema_allows() -> None:
     sql = migration.read_text(encoding="utf-8")
     check_block = sql.split("chk_license_clock_event_type CHECK (", 1)[1]
     for event_type in EVENT_TYPES:
-        assert f"'{event_type}'" in check_block, f"{event_type} is allowed by the schema but not by the CHECK"
+        assert (
+            f"'{event_type}'" in check_block
+        ), f"{event_type} is allowed by the schema but not by the CHECK"
 
 
 def test_the_state_module_resolves_every_status_constant_it_uses() -> None:

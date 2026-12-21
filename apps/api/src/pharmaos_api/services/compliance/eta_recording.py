@@ -113,6 +113,10 @@ def replay_transport(recording: dict[str, Any]) -> Transport:
                 "the recording answered a different exchange than the one asked for: "
                 f"asked {method} {url}, recorded {exchange['method']} {exchange['url']}"
             )
-        return int(exchange["status"]), dict(exchange["response_headers"]), exchange["response_body"]
+        return (
+            int(exchange["status"]),
+            dict(exchange["response_headers"]),
+            exchange["response_body"],
+        )
 
     return transport

@@ -721,8 +721,6 @@ async def stock_level_report_export(
     )
 
 
-
-
 @router.get("/reports/inventory/valuation", response_model=InventoryValuationReportOut)
 async def inventory_valuation_report(
     branch_id: uuid.UUID = Query(),

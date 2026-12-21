@@ -51,7 +51,8 @@ def _minimal_receipt(**overrides: object) -> ReceiptData:
         "created_at_display": "2026-07-11 22:00",
         "lines": [
             ReceiptLine(
-                line_no=1, name="بنادول ٥٠٠",
+                line_no=1,
+                name="بنادول ٥٠٠",
                 quantity=Decimal(2),
                 unit_name="شريط",
                 line_total=Decimal("60.00"),

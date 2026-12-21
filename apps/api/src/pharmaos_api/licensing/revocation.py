@@ -112,6 +112,7 @@ class RevocationNotice:
     kid: str
     signature: bytes
 
+
 def validate_revocation_container(raw: bytes) -> dict[str, Any]:
     """The notice's shape, judged WITHOUT a key and without touching the machine.
 

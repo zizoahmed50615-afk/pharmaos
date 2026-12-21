@@ -72,9 +72,11 @@ def receipt_png(payload: bytes, path: Path) -> None:
         index += 1
 
     height = sum(
-        block[1][1] if block[0] == "raster" else _qr_dimensions(block[1])[1]
-        if block[0] in {"raster", "qr"}
-        else LINE_PITCH
+        (
+            block[1][1]
+            if block[0] == "raster"
+            else _qr_dimensions(block[1])[1] if block[0] in {"raster", "qr"} else LINE_PITCH
+        )
         for block in blocks
     )
     height = max(height, LINE_PITCH)
@@ -106,9 +108,7 @@ def receipt_png(payload: bytes, path: Path) -> None:
         else:
             # A faint line stands in for text-mode glyphs, matching preview_receipt.py.
             marker_y = y + LINE_PITCH - 2
-            paper[marker_y * PAPER_DOTS : (marker_y + 1) * PAPER_DOTS] = bytes(
-                [200]
-            ) * PAPER_DOTS
+            paper[marker_y * PAPER_DOTS : (marker_y + 1) * PAPER_DOTS] = bytes([200]) * PAPER_DOTS
             y += LINE_PITCH
 
     path.write_bytes(_encode_gray_png(PAPER_DOTS, height, bytes(paper)))
@@ -140,9 +140,7 @@ def _qr_pixels(value: object) -> tuple[bytes, int, int]:
     qr_payload, module_size = value  # type: ignore[misc]
     text = qr_payload.decode("utf-8")
     barcode = zxingcpp.create_barcode(text, zxingcpp.BarcodeFormat.QRCode)
-    image = zxingcpp.write_barcode_to_image(
-        barcode, scale=module_size, add_quiet_zones=True
-    )
+    image = zxingcpp.write_barcode_to_image(barcode, scale=module_size, add_quiet_zones=True)
     height, width = image.shape
     return bytes(image), width, height
 
@@ -162,9 +160,7 @@ def _encode_gray_png(width: int, height: int, pixels: bytes) -> bytes:
             + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
         )
 
-    scanlines = b"".join(
-        b"\x00" + pixels[row * width : (row + 1) * width] for row in range(height)
-    )
+    scanlines = b"".join(b"\x00" + pixels[row * width : (row + 1) * width] for row in range(height))
     header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
     return (
         b"\x89PNG\r\n\x1a\n"
@@ -191,8 +187,8 @@ def _read_gray_png(path: Path) -> tuple[int, int, bytes]:
         data_start = offset + 8
         data = raw[data_start : data_start + length]
         if kind == b"IHDR":
-            width, height, bit_depth, color_type, compression, filtering, interlace = (
-                struct.unpack(">IIBBBBB", data)
+            width, height, bit_depth, color_type, compression, filtering, interlace = struct.unpack(
+                ">IIBBBBB", data
             )
             if compression != 0 or filtering != 0:
                 raise AssertionError("unsupported PNG compression or filter method")

@@ -108,9 +108,7 @@ def vendor_public_key() -> Ed25519PublicKey:
 
 def vendor_accepted_kids() -> frozenset[str]:
     """The baked accepted key IDs."""
-    return frozenset(
-        kid for kid, pem in VENDOR_LICENSE_PUBLIC_KEYS.items() if pem is not None
-    )
+    return frozenset(kid for kid, pem in VENDOR_LICENSE_PUBLIC_KEYS.items() if pem is not None)
 
 
 # --- Update-package signing key (F-07b) --------------------------------------

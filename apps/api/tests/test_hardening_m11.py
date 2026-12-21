@@ -177,7 +177,11 @@ def test_builder_renders_tendered_and_change_rows() -> None:
         "created_at_display": "2026-07-11 22:50",
         "lines": [
             ReceiptLine(
-                line_no=1, name="دواء", quantity=Decimal(1), unit_name="شريط", line_total=Decimal("30.00")
+                line_no=1,
+                name="دواء",
+                quantity=Decimal(1),
+                unit_name="شريط",
+                line_total=Decimal("30.00"),
             )
         ],
         "subtotal": Decimal("30.00"),

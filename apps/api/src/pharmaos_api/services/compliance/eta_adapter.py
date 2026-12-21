@@ -34,6 +34,7 @@ UTC = dt.timezone.utc
 
 logger = logging.getLogger(__name__)
 
+
 @dataclass(frozen=True)
 class EtaReceiptVerdict:
     """What Get Receipt Details says about a submitted receipt.
@@ -103,14 +104,7 @@ def eta_item_type(code_type: object, item_code: object) -> str:
     goods with no GS1 code, and ETA's code validator answers whether that code is registered.
     Naming an internal reference GS1 would be a false statement in a tax document.
     """
-    token = (
-        str(code_type or "")
-        .strip()
-        .upper()
-        .replace("-", "")
-        .replace("_", "")
-        .replace(" ", "")
-    )
+    token = str(code_type or "").strip().upper().replace("-", "").replace("_", "").replace(" ", "")
     if token in GS1_SYMBOLOGIES:
         return "GS1"
     if token == "EGS":
@@ -119,6 +113,7 @@ def eta_item_type(code_type: object, item_code: object) -> str:
     if digits.isdigit() and len(digits) in (12, 13, 14):
         return "GS1"
     return "EGS"
+
 
 #: Mandatory parts of ETA's seller block. None of them can be invented, and all of them are the
 #: pharmacy's own registration data, so a missing one is named rather than defaulted.
@@ -205,7 +200,9 @@ def seller_from_settings(settings: object, *, device_serial: str | None) -> dict
     """
     rin = _setting_text(settings, "tax_registration_no")
     name = _setting_text(settings, "pharmacy_name")
-    country = _setting_text(settings, "eta_address_country") or _setting_text(settings, "country_code")
+    country = _setting_text(settings, "eta_address_country") or _setting_text(
+        settings, "country_code"
+    )
     return {
         "name": name,
         "tax_registration_no": rin,
@@ -394,14 +391,18 @@ def build_receipt(
     is_return = kind != "receipt"
     header: dict[str, object] = {
         "dateTimeIssued": _utc_stamp(payload.get("issued_at")),
-        "receiptNumber": str(payload.get("invoice_number") or payload.get("credit_note_number") or ""),
+        "receiptNumber": str(
+            payload.get("invoice_number") or payload.get("credit_note_number") or ""
+        ),
         "uuid": uuid,
         "previousUUID": previous_uuid,
         "currency": str(payload.get("currency_code") or "EGP"),
         "exchangeRate": Decimal("0"),
     }
     if not header["receiptNumber"]:
-        raise EtaAdapterError("the payload has no receipt number; it is mandatory and unique per branch")
+        raise EtaAdapterError(
+            "the payload has no receipt number; it is mandatory and unique per branch"
+        )
 
     if kind == "return_receipt":
         original = payload.get("original")
@@ -489,9 +490,7 @@ def build_receipt(
         "header": header,
         "documentType": {
             "receiptType": (
-                "RWR"
-                if kind == "return_without_reference"
-                else ("r" if is_return else "s")
+                "RWR" if kind == "return_without_reference" else ("r" if is_return else "s")
             ),
             "typeVersion": "1.2",
         },
@@ -618,7 +617,6 @@ class LocalSimulatorEtaAdapter:
         qr_data = f"https://eta.gov.eg/receipts/{eta_uuid}"
         return EtaSubmissionResult(eta_uuid=eta_uuid, qr_data=qr_data, accepted=True)
 
-
     def fetch_receipt(self, *, eta_uuid: str) -> EtaReceiptVerdict:
         """The simulator's verdict. It is a stand-in, not a scenario generator.
 
@@ -644,7 +642,6 @@ class HttpEtaAdapter:
         self, *, signed_payload: str, payload: dict[str, object]
     ) -> EtaSubmissionResult:  # pragma: no cover
         raise EtaAdapterError("ETA credentials (client_id/secret) are not configured — pending.")
-
 
     def fetch_receipt(self, *, eta_uuid: str) -> EtaReceiptVerdict:  # pragma: no cover
         raise EtaAdapterError(

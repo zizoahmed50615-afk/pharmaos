@@ -299,7 +299,7 @@ async def patch_shortage(
             shortage_id=shortage_id,
             status=body.status,
             medication_id=body.medication_id,
-            medication_sent='medication_id' in sent,
+            medication_sent="medication_id" in sent,
             override_name_mismatch=body.override_name_mismatch,
             supplier_id=body.supplier_id,
             qty_needed=Decimal(body.qty_needed) if body.qty_needed else None,

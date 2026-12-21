@@ -228,6 +228,7 @@ async def _approve_opening(session, branch_id, side: str):
     actor = await session.get(User, row[1]) if row[1] else None
     return await opening.approve(session, actor=actor, balance_id=row[0])
 
+
 async def test_opening_passes_snapshot_their_own_writes_and_sign_off_locks_them(
     db_session, importer
 ) -> None:
@@ -485,6 +486,7 @@ async def _second_job(db_session, importer):
     await db_session.commit()
     return job
 
+
 async def test_importing_the_same_file_twice_links_instead_of_crashing(
     db_session, importer
 ) -> None:
@@ -586,7 +588,7 @@ async def test_a_near_duplicate_name_normalising_to_the_same_key_links(
         today=dt.date(2026, 12, 16),
     )
     await db_session.commit()
-    assert totals.items == 1, (
-        "a name that normalises to an existing key must resolve to one identity"
-    )
+    assert (
+        totals.items == 1
+    ), "a name that normalises to an existing key must resolve to one identity"
     assert totals.linked >= 1

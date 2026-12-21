@@ -91,9 +91,7 @@ def test_the_confined_surface_is_a_named_list_and_this_is_all_of_it() -> None:
 
 async def test_a_flagged_device_can_sign_in(flagged: None) -> None:
     """Login succeeds on a flagged device: the recovery is for the person locked out."""
-    status, _, _ = await _call(
-        middleware.LicenseGateMiddleware(None), "POST", "/api/v1/auth/login"
-    )
+    status, _, _ = await _call(middleware.LicenseGateMiddleware(None), "POST", "/api/v1/auth/login")
     assert status == 200
 
 

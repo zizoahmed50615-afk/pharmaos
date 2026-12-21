@@ -8,6 +8,7 @@ return other medicines for a query - could have shipped unnoticed.
 These tests go through search_medication_ids, the function the counter calls, so a
 break in the SQL is a failure here rather than a quiet empty result on a screen.
 """
+
 import uuid
 
 import pytest
@@ -108,7 +109,9 @@ async def test_a_fuzzy_hit_is_ordered_after_every_exact_hit(db_session):  # type
     hits = await search_medication_ids(db_session, query="زقطبكسولين", limit=20)
     ids = [hit.medication_id for hit in hits]
     assert exact in ids and fuzzy in ids
-    assert ids.index(exact) < ids.index(fuzzy), "a fuzzy hit must never be ranked above an exact one"
+    assert ids.index(exact) < ids.index(
+        fuzzy
+    ), "a fuzzy hit must never be ranked above an exact one"
     by_id = {hit.medication_id: hit for hit in hits}
     assert match_tier(by_id[exact].match) == TIER_EXACT
     assert match_tier(by_id[fuzzy].match) == TIER_FUZZY

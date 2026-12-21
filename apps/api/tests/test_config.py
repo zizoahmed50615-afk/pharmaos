@@ -44,9 +44,7 @@ def test_eta_enrollment_preconditions_name_missing_rin_and_qr() -> None:
     from pharmaos_api.errors import ApiError
 
     with pytest.raises(ApiError) as rin:
-        config_service.require_eta_enrollment_fields(
-            tax_registration_no=None, show_qr_code=True
-        )
+        config_service.require_eta_enrollment_fields(tax_registration_no=None, show_qr_code=True)
     assert rin.value.code == "E-VAL-003"
 
     with pytest.raises(ApiError) as qr:
@@ -88,9 +86,7 @@ def test_enrollment_fails_closed_on_incomplete_provisioning(
         SimpleNamespace(checklist=checklist),
         raising=False,
     )
-    monkeypatch.setattr(
-        eta_adapter, "seller_block_missing", seller_block_missing, raising=False
-    )
+    monkeypatch.setattr(eta_adapter, "seller_block_missing", seller_block_missing, raising=False)
     monkeypatch.setattr(ereceipt_service, "installation_device_id", lambda: "HWID-1")
 
     with pytest.raises(ApiError) as exc:
@@ -521,7 +517,6 @@ async def test_settings_edit_requires_csrf(admin, db_session: AsyncSession):
     assert r.json()["error"]["code"] == "E-AUTH-004"
 
 
-
 async def test_a_partial_tax_profile_update_keeps_the_fields_it_did_not_send(
     admin, db_session: AsyncSession
 ) -> None:
@@ -540,9 +535,7 @@ async def test_a_partial_tax_profile_update_keeps_the_fields_it_did_not_send(
     """
     client, csrf = admin
     probe = uuid.uuid4()
-    await db_session.execute(
-        text("DELETE FROM countries WHERE code = 'QQ'")
-    )
+    await db_session.execute(text("DELETE FROM countries WHERE code = 'QQ'"))
     await db_session.execute(
         text(
             "INSERT INTO tax_profiles (id, name, vat_rate, medicine_vat_rate, einvoice_system) "
@@ -571,9 +564,7 @@ async def test_a_partial_tax_profile_update_keeps_the_fields_it_did_not_send(
         assert data["medicine_vat_rate"] == 5.0, data
     finally:
         await db_session.execute(text("DELETE FROM countries WHERE code = 'QQ'"))
-        await db_session.execute(
-            text("DELETE FROM tax_profiles WHERE id = :id"), {"id": probe}
-        )
+        await db_session.execute(text("DELETE FROM tax_profiles WHERE id = :id"), {"id": probe})
         await db_session.commit()
 
 
@@ -660,9 +651,7 @@ async def test_a_profile_that_is_not_enrolled_for_e_invoicing_can_be_read_and_ed
 
         stored = (
             await db_session.execute(
-                text(
-                    "SELECT einvoice_system, medicine_vat_rate FROM tax_profiles WHERE id = :id"
-                ),
+                text("SELECT einvoice_system, medicine_vat_rate FROM tax_profiles WHERE id = :id"),
                 {"id": probe},
             )
         ).one()

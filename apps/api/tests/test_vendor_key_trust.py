@@ -41,7 +41,9 @@ def test_source_tree_is_empty_and_therefore_refuses_to_verify() -> None:
 
 def test_production_refuses_two_keys(production: None) -> None:
     with pytest.raises(RuntimeError, match="refusing to start"):
-        vendor_key.assert_single_trusted_key_in_production({**ONE_VENDOR_KEY, "0badf00e": ONE_VENDOR_KEY["0badf00d"]})
+        vendor_key.assert_single_trusted_key_in_production(
+            {**ONE_VENDOR_KEY, "0badf00e": ONE_VENDOR_KEY["0badf00d"]}
+        )
 
 
 def test_production_refuses_no_key(production: None) -> None:
@@ -50,7 +52,9 @@ def test_production_refuses_no_key(production: None) -> None:
 
 
 @pytest.mark.parametrize("dev_keys", [DEV_LICENSE_PUBLIC_KEYS, REHEARSAL_LICENSE_PUBLIC_KEY])
-def test_production_refuses_a_key_we_hold(production: None, dev_keys: dict[str, str | None]) -> None:
+def test_production_refuses_a_key_we_hold(
+    production: None, dev_keys: dict[str, str | None]
+) -> None:
     # THE REFUSAL IS THE CONTRACT; THE CLAUSE DEPENDS ON THE SET. A one-entry set of ours refuses on the
     # identity clause ("not the vendor kid"), and a set of two refuses on the count clause ("carries 2
     # key(s)") before identity is even asked. DEV_LICENSE_PUBLIC_KEYS gained a second key on 19 Dec, so
@@ -69,13 +73,17 @@ def test_production_refuses_one_key_that_is_not_the_vendor_kid(production: None)
         vendor_key.assert_single_trusted_key_in_production(dict(ONE_VENDOR_KEY))
 
 
-def test_production_starts_once_the_vendor_kid_is_baked(production: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_production_starts_once_the_vendor_kid_is_baked(
+    production: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # The day the business bakes its key: one entry, named, and the process starts.
     monkeypatch.setattr(vendor_key, "VENDOR_KID", "0badf00d")
     vendor_key.assert_single_trusted_key_in_production(dict(ONE_VENDOR_KEY))
 
 
-def test_the_verification_path_refuses_a_dev_key_in_production(production: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_verification_path_refuses_a_dev_key_in_production(
+    production: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """THE RING IS THE SECOND WALL. Every verify path goes through vendor_key_ring(), so a production process
     cannot verify against a trust set holding a key we hold even if something else forgot to ask."""
     monkeypatch.setattr(vendor_key, "VENDOR_LICENSE_PUBLIC_KEYS", dict(DEV_LICENSE_PUBLIC_KEYS))
@@ -107,10 +115,14 @@ def test_the_dev_only_module_needs_the_flag_in_development(monkeypatch: pytest.M
 def test_development_does_not_run_the_assertion(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PHARMAOS_ENV", "development")
     # A development process keeps both keys on purpose; the wall is a production wall.
-    vendor_key.assert_single_trusted_key_in_production({**ONE_VENDOR_KEY, **DEV_LICENSE_PUBLIC_KEYS})
+    vendor_key.assert_single_trusted_key_in_production(
+        {**ONE_VENDOR_KEY, **DEV_LICENSE_PUBLIC_KEYS}
+    )
 
 
-def test_the_planted_two_key_build_fails_to_start(production: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_planted_two_key_build_fails_to_start(
+    production: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """THE PLANT: a two-key trust set in the module the process reads, and the no-argument call refuses.
 
     This is the call create_app() makes first, with no argument, so it is the wall's actual path rather than
@@ -118,7 +130,9 @@ def test_the_planted_two_key_build_fails_to_start(production: None, monkeypatch:
     where the process looks and the process must not start.
     """
     monkeypatch.setattr(
-        vendor_key, "VENDOR_LICENSE_PUBLIC_KEYS", {**ONE_VENDOR_KEY, "0badf00e": ONE_VENDOR_KEY["0badf00d"]}
+        vendor_key,
+        "VENDOR_LICENSE_PUBLIC_KEYS",
+        {**ONE_VENDOR_KEY, "0badf00e": ONE_VENDOR_KEY["0badf00d"]},
     )
     with pytest.raises(RuntimeError, match="refusing to start"):
         vendor_key.assert_single_trusted_key_in_production()
@@ -136,7 +150,9 @@ def test_the_planted_two_key_ring_stops_the_app_from_serving(
     from fastapi.testclient import TestClient
 
     monkeypatch.setattr(
-        vendor_key, "VENDOR_LICENSE_PUBLIC_KEYS", {**ONE_VENDOR_KEY, "0badf00e": ONE_VENDOR_KEY["0badf00d"]}
+        vendor_key,
+        "VENDOR_LICENSE_PUBLIC_KEYS",
+        {**ONE_VENDOR_KEY, "0badf00e": ONE_VENDOR_KEY["0badf00d"]},
     )
     from pharmaos_api.main import create_app
 
@@ -145,7 +161,9 @@ def test_the_planted_two_key_ring_stops_the_app_from_serving(
             pass
 
 
-def test_importing_the_app_in_a_production_tree_with_no_vendor_key_still_works(production: None) -> None:
+def test_importing_the_app_in_a_production_tree_with_no_vendor_key_still_works(
+    production: None,
+) -> None:
     """THE DELIBERATE ASYMMETRY. No vendor key: importing must work, serving must not.
 
     A tool that imports the app - the installer's migration runner, an OpenAPI dump, this suite - must not be

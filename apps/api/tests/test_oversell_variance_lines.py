@@ -52,11 +52,7 @@ async def _oversell(
         cashier=cashier,
     )
     items = (
-        (
-            await db_session.execute(
-                select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
-            )
-        )
+        (await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)))
         .scalars()
         .all()
     )

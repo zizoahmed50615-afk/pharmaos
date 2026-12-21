@@ -528,9 +528,7 @@ async def apply_import(
                 # match. A row that joins an existing medicine keeps its own
                 # spelling as an alias - not because two keys disagree, but
                 # because a pharmacist should see the name the supplier printed.
-                spelling = await _spelling_key(
-                    mapping.get(row, mapping.trade_name_alt), name
-                )
+                spelling = await _spelling_key(mapping.get(row, mapping.trade_name_alt), name)
                 run_key = spelling[1] if spelling else None
                 medication = spelled.get(run_key) if run_key else None
                 if medication is not None:
@@ -680,9 +678,11 @@ async def apply_import(
             import_job_id,
             snapshot,
             "stock_at_cost",
-            totals.stock_at_cost
-            if stock_rows and not (totals.rejected or stock_unanswered)
-            else None,
+            (
+                totals.stock_at_cost
+                if stock_rows and not (totals.rejected or stock_unanswered)
+                else None
+            ),
         )
 
     return totals
@@ -769,7 +769,9 @@ async def _queue_duplicate_candidate(
                 "   AND m.id <> :new "
                 "   AND NOT m.is_deleted "
                 " ORDER BY m.created_at, m.id"
-            ).bindparams(f=fold, new=medication.id)  # type: ignore[attr-defined]
+            ).bindparams(
+                f=fold, new=medication.id
+            )  # type: ignore[attr-defined]
         )
     ).all()
 
@@ -986,13 +988,20 @@ def reconcile(
         raw = str(their_raw).strip().replace("\u066b", ".")
         their_value = _decimal(raw) if re.fullmatch(r"[+-]?\d{1,18}(?:\.\d{1,9})?", raw) else None
         scale = Decimal("1") if key == "item_count" else _MONEY
-        if their_value is None or their_value != their_value.quantize(scale, rounding=ROUND_HALF_UP):
+        if their_value is None or their_value != their_value.quantize(
+            scale, rounding=ROUND_HALF_UP
+        ):
             lines.append(
                 ReconcileLine(key=key, label=label, ours=our_value, theirs=None, unreadable=True)
             )
             continue
         lines.append(
-            ReconcileLine(key=key, label=label, ours=our_value, theirs=their_value.quantize(scale, rounding=ROUND_HALF_UP))
+            ReconcileLine(
+                key=key,
+                label=label,
+                ours=our_value,
+                theirs=their_value.quantize(scale, rounding=ROUND_HALF_UP),
+            )
         )
     return lines
 
@@ -1308,9 +1317,11 @@ async def apply_customer_opening_balances(
             import_job_id,
             snapshot,
             "customer_debt",
-            totals.balance_total
-            if totals.rows and not (totals.rejected or totals.unanswered)
-            else None,
+            (
+                totals.balance_total
+                if totals.rows and not (totals.rejected or totals.unanswered)
+                else None
+            ),
         )
     return totals
 
@@ -1493,9 +1504,11 @@ async def apply_supplier_opening_balances(
             import_job_id,
             snapshot,
             "supplier_debt",
-            totals.balance_total
-            if totals.rows and not (totals.rejected or totals.unanswered)
-            else None,
+            (
+                totals.balance_total
+                if totals.rows and not (totals.rejected or totals.unanswered)
+                else None
+            ),
         )
     return totals
 

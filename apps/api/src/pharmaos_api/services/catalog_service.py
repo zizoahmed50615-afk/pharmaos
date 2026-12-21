@@ -86,9 +86,7 @@ class SaleFacts:
     packaging_id: str | None = None
 
 
-def default_sale_price_subquery(
-    *, medication_ids: Collection[uuid.UUID] | None = None
-) -> Any:
+def default_sale_price_subquery(*, medication_ids: Collection[uuid.UUID] | None = None) -> Any:
     """(medication_id, selling_price): the level the POS would sell, per medication.
 
     The default-sale level first, then the shallowest sellable one - the same
@@ -376,12 +374,8 @@ async def list_medications(
                 select(func.count(Medication.id)).where(Medication.is_deleted.is_(False))
             )
         ).scalar_one()
-        stmt = _apply_sort(
-            _base_query(), sort=sort, direction=direction, branch_id=branch_id
-        )
-        rows = (
-            (await session.execute(stmt.offset(max(skip, 0)).limit(capped))).scalars().all()
-        )
+        stmt = _apply_sort(_base_query(), sort=sort, direction=direction, branch_id=branch_id)
+        rows = (await session.execute(stmt.offset(max(skip, 0)).limit(capped))).scalars().all()
         return list(rows), total
 
     # --- Layered search (catalog_search): FTS first, then prefix, substring,

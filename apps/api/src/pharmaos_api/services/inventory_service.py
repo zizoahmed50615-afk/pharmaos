@@ -483,7 +483,9 @@ async def receive_stock(
         _require_stored_precision(quantity, _QTY, "Quantity")
         _require_stored_precision(purchase_price, PURCHASE_PRICE_QUANT, "Purchase price")
         quantity = (quantity * factor).quantize(_QTY, rounding=ROUND_HALF_UP)
-        purchase_price = (purchase_price / factor).quantize(PURCHASE_PRICE_QUANT, rounding=ROUND_HALF_UP)
+        purchase_price = (purchase_price / factor).quantize(
+            PURCHASE_PRICE_QUANT, rounding=ROUND_HALF_UP
+        )
     batch = await receive_batch(
         session,
         actor=actor,
@@ -556,7 +558,9 @@ async def update_batch_purchase_price(
     if packaging_id is not None:
         _, factor = await _resolve_packaging(session, batch.medication_id, packaging_id)
         _require_stored_precision(purchase_price, PURCHASE_PRICE_QUANT, "Purchase price")
-        purchase_price = (purchase_price / factor).quantize(PURCHASE_PRICE_QUANT, rounding=ROUND_HALF_UP)
+        purchase_price = (purchase_price / factor).quantize(
+            PURCHASE_PRICE_QUANT, rounding=ROUND_HALF_UP
+        )
     _require_stored_precision(purchase_price, PURCHASE_PRICE_QUANT, "Purchase price")
     if purchase_price == batch.purchase_price:
         return batch
@@ -1089,14 +1093,10 @@ async def update_stock_settings(
     # orders one unit at a time forever. So the pair that has to be coherent is (ceiling, trigger),
     # and the message names which of the two numbers the ceiling is below.
     effective_reorder = (
-        reorder_point
-        if reorder_provided
-        else (current["reorder_point"] if current else None)
+        reorder_point if reorder_provided else (current["reorder_point"] if current else None)
     )
     effective_min = (
-        min_stock_level
-        if min_provided
-        else (current["min_stock_level"] if current else None)
+        min_stock_level if min_provided else (current["min_stock_level"] if current else None)
     )
     trigger = (
         effective_reorder
@@ -1141,7 +1141,9 @@ async def update_stock_settings(
         and max_stock_level > 0
         and max_stock_level < trigger
     ):
-        below = "reorder_point" if effective_reorder and effective_reorder > 0 else "min_stock_level"
+        below = (
+            "reorder_point" if effective_reorder and effective_reorder > 0 else "min_stock_level"
+        )
         raise ApiError(
             ErrorCode.STOCK_CEILING_BELOW_TRIGGER,
             422,
@@ -1486,14 +1488,18 @@ async def get_cached_quantity(
     from a cache that disagrees with them.
     """
     row = (
-        await session.execute(
-            text(
-                "SELECT cached_quantity FROM branch_inventory "
-                "WHERE branch_id = :b AND medication_id = :m AND NOT is_deleted"
-            ),
-            {"b": branch_id, "m": medication_id},
+        (
+            await session.execute(
+                text(
+                    "SELECT cached_quantity FROM branch_inventory "
+                    "WHERE branch_id = :b AND medication_id = :m AND NOT is_deleted"
+                ),
+                {"b": branch_id, "m": medication_id},
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     return Decimal(row) if row is not None else None
 
 
@@ -1589,6 +1595,8 @@ async def heal_cache_drift(session: AsyncSession) -> dict[str, dict[str, object]
             # state machine has no honest status for "the record was wrong", so the heal does not
             # invent one: it names the rows so the caller can say so, and the shortages screen
             # owns the transition.
+            # fmt: off  (black splits the closing paren away from its noqa; the suppression
+            #            only holds where ruff reports the finding, so this block keeps its shape)
             stale_shortages = [
                 str(row)
                 for row in (
@@ -1604,10 +1612,15 @@ async def heal_cache_drift(session: AsyncSession) -> dict[str, dict[str, object]
                               AND (CASE WHEN {_LOW_THRESHOLD} > 0
                                         THEN bi.cached_quantity >= {_LOW_THRESHOLD}
                                         ELSE bi.cached_quantity > 0 END)
-                            """).bindparams(b=branch_id)  # noqa: S608 (fragment is a module constant)
+                            """).bindparams(  # noqa: S608 (fragment is a module constant)
+                            b=branch_id
+                        )
                     )
-                ).scalars().all()
+                )
+                .scalars()
+                .all()
             ]
+            # fmt: on
         summary[str(branch_id)] = {
             "drifted": len(drift),
             "healed": bool(drift),
@@ -1760,7 +1773,6 @@ def sellable_stock_subquery(branch_id: uuid.UUID) -> Any:
         .group_by(MedicationBatch.medication_id)
         .subquery()
     )
-
 
 
 async def stock_truth_for(
@@ -1973,9 +1985,7 @@ async def get_last_counted_at(
         )
         .group_by(StocktakeLine.medication_id)
     )
-    return {
-        str(med_id): counted_at for med_id, counted_at in (await session.execute(stmt)).all()
-    }
+    return {str(med_id): counted_at for med_id, counted_at in (await session.execute(stmt)).all()}
 
 
 async def get_counted_medications(
@@ -2156,9 +2166,7 @@ async def list_inventory(
     # disagreeing with the batch rows it is derived from. The sort and the low-stock filter stay
     # on the cached column - that is what keeps this list cheap - so the flag is how a reader
     # learns the row they are sorting by is not the shelf.
-    truth = await stock_truth_for(
-        session, branch_id=branch_id, medication_ids=[r[0] for r in rows]
-    )
+    truth = await stock_truth_for(session, branch_id=branch_id, medication_ids=[r[0] for r in rows])
     out: list[dict[str, object]] = []
     for r in rows:
         on_hand, sellable = truth.get(str(r[0]), (Decimal(0), Decimal(0)))
@@ -2518,16 +2526,10 @@ async def expiry_alerts(session: AsyncSession, *, branch_id: uuid.UUID) -> dict[
     # says "automatic", and a run that quarantined nothing wrote nothing at all - a shelf where
     # nothing expires for a week read as a cadence that had stopped. Manual runs are recorded and
     # excluded here: the label is about what the product did on its own.
-    last_sweep = (
-        await session.execute(
-            text(
-                """
+    last_sweep = (await session.execute(text("""
                 SELECT MAX(ran_at) FROM maintenance_runs
                 WHERE job = :job AND trigger <> 'manual'
-                """
-            ).bindparams(job=EXPIRY_SWEEP_JOB)
-        )
-    ).scalar_one_or_none()
+                """).bindparams(job=EXPIRY_SWEEP_JOB))).scalar_one_or_none()
 
     return {
         "as_of": today.isoformat(),
@@ -2896,9 +2898,7 @@ async def oversell_report(
         "t_excl": date_to + dt.timedelta(days=1),
         "lim": limit,
     }
-    rows = (
-        await session.execute(
-            text("""
+    rows = (await session.execute(text("""
                 SELECT ov.medication_id, m.trade_name, m.trade_name_ar,
                        COUNT(*) AS lines,
                        COALESCE(SUM(ov.shortfall), 0) AS shortfall_qty,
@@ -2915,20 +2915,26 @@ async def oversell_report(
                 GROUP BY ov.medication_id, m.trade_name, m.trade_name_ar
                 ORDER BY outstanding_value DESC, shortfall_qty DESC
                 LIMIT :lim
-                """).bindparams(**p)
-        )
-    ).all()
+                """).bindparams(**p))).all()
     items = [
         {
             "medication_id": str(r.medication_id),
             "trade_name": r.trade_name,
             "trade_name_ar": r.trade_name_ar,
             "lines": int(r.lines),
-            "shortfall_quantity": str(Decimal(r.shortfall_qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)),
-            "returned_quantity": str(Decimal(r.returned_qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)),
-            "outstanding_quantity": str(Decimal(r.outstanding_qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)),
+            "shortfall_quantity": str(
+                Decimal(r.shortfall_qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+            ),
+            "returned_quantity": str(
+                Decimal(r.returned_qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+            ),
+            "outstanding_quantity": str(
+                Decimal(r.outstanding_qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+            ),
             "value": str(Decimal(r.value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
-            "outstanding_value": str(Decimal(r.outstanding_value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+            "outstanding_value": str(
+                Decimal(r.outstanding_value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            ),
         }
         for r in rows
     ]
@@ -3034,10 +3040,7 @@ async def oversell_variance_lines(
                       OR COALESCE(m.trade_name_ar, '') ILIKE :q_like
                   )
     """
-    rows = (
-        await session.execute(
-            text(
-                f"""
+    rows = (await session.execute(text(f"""
                 SELECT ov.id, ov.acknowledged_at, ov.invoice_id, i.invoice_number,
                        ov.medication_id, m.trade_name, m.trade_name_ar,
                        ov.quantity_sold, ov.quantity_allocated,
@@ -3051,17 +3054,11 @@ async def oversell_variance_lines(
                 {where}
                 ORDER BY ov.acknowledged_at DESC, ov.id DESC
                 LIMIT :lim OFFSET :off
-                """
-            ).bindparams(**p)
-        )
-    ).all()
+                """).bindparams(**p))).all()
     # The totals query has no LIMIT/OFFSET, so it binds without them. Passing the pager's
     # parameters to a statement that does not declare them is an error, not a no-op.
     p_totals = {k: v for k, v in p.items() if k not in ("lim", "off")}
-    totals = (
-        await session.execute(
-            text(
-                f"""
+    totals = (await session.execute(text(f"""
                 SELECT COUNT(*) AS lines,
                        COALESCE(SUM(ov.shortfall), 0) AS shortfall_qty,
                        COALESCE(SUM(ov.shortfall_returned), 0) AS returned_qty,
@@ -3080,10 +3077,7 @@ async def oversell_variance_lines(
                 FROM oversell_variances ov
                 JOIN medications m ON m.id = ov.medication_id
                 {where}
-                """
-            ).bindparams(**p_totals)
-        )
-    ).one()
+                """).bindparams(**p_totals))).one()
 
     # THE SET-WIDE VALUE IS THE SUM OF THE ROUNDED ROW VALUES, NOT A ROUNDED SUM OF PRODUCTS.
     # The row renders `(outstanding * unit_cost)` rounded to a piaster and the summary used to come
@@ -3097,18 +3091,12 @@ async def oversell_variance_lines(
     # gets multiplying the two cells in front of them. It equals its cells by construction.
     outstanding_total = Decimal("0.00")
     if include_money:
-        priced = (
-            await session.execute(
-                text(
-                    f"""
+        priced = (await session.execute(text(f"""
                     SELECT (ov.shortfall - ov.shortfall_returned) * ov.unit_cost AS product
                     FROM oversell_variances ov
                     JOIN medications m ON m.id = ov.medication_id
                     {where}
-                    """
-                ).bindparams(**p_totals)
-            )
-        ).all()
+                    """).bindparams(**p_totals))).all()
         outstanding_total = _sum_piasters(Decimal(r.product) for r in priced)
 
     def q3(v: object) -> str:
@@ -3134,8 +3122,12 @@ async def oversell_variance_lines(
             "acknowledged_by": r.acknowledged_by,
         }
         if include_money:
-            item["unit_cost"] = str(Decimal(r.unit_cost).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
-            item["shortfall_value"] = str(Decimal(r.shortfall_value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+            item["unit_cost"] = str(
+                Decimal(r.unit_cost).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+            )
+            item["shortfall_value"] = str(
+                Decimal(r.shortfall_value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            )
             item["outstanding_value"] = str(_piasters(outstanding * Decimal(r.unit_cost)))
         items.append(item)
 
@@ -3201,7 +3193,9 @@ async def movement_report(
     for r in type_rows:
         by_type[r.movement_type] = {
             "count": int(r.n),
-            "net_quantity": str(Decimal(r.net_qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)),
+            "net_quantity": str(
+                Decimal(r.net_qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+            ),
         }
     total_movements = sum(int(r.n) for r in type_rows)
 
@@ -3388,7 +3382,9 @@ async def expiry_waste_report(
         "locked_value": status_report["locked_value"],
         "waste_swept": {
             "count": int(waste_row.n),
-            "quantity": str(Decimal(waste_row.qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)),
+            "quantity": str(
+                Decimal(waste_row.qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+            ),
             "value": str(
                 Decimal(waste_row.value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             ),
@@ -3551,19 +3547,23 @@ async def shelf_history(
     first written, not that the read failed. The caller renders nothing in that case.
     """
     rows = (
-        await session.execute(
-            text(
-                "SELECT created_at, actor_username, "
-                "metadata->>'shelf_location_old' AS shelf_old, "
-                "metadata->>'shelf_location' AS shelf_new, "
-                "metadata->>'source' AS source "
-                "FROM audit_logs "
-                "WHERE branch_id = :b AND entity_type = 'medication' AND entity_id = :m "
-                "AND metadata ? 'shelf_location' "
-                "ORDER BY created_at DESC, id DESC LIMIT :n"
-            ).bindparams(b=branch_id, m=medication_id, n=limit)
+        (
+            await session.execute(
+                text(
+                    "SELECT created_at, actor_username, "
+                    "metadata->>'shelf_location_old' AS shelf_old, "
+                    "metadata->>'shelf_location' AS shelf_new, "
+                    "metadata->>'source' AS source "
+                    "FROM audit_logs "
+                    "WHERE branch_id = :b AND entity_type = 'medication' AND entity_id = :m "
+                    "AND metadata ? 'shelf_location' "
+                    "ORDER BY created_at DESC, id DESC LIMIT :n"
+                ).bindparams(b=branch_id, m=medication_id, n=limit)
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     return [dict(r) for r in rows]
 
 
@@ -3588,21 +3588,25 @@ async def shelf_contents(
     if code is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="A shelf code is required.")
     rows = (
-        await session.execute(
-            text(
-                "SELECT m.id AS medication_id, m.trade_name_ar, m.trade_name, "
-                "mb.id AS batch_id, mb.batch_number, mb.expiry_date, mb.quantity, mb.status, "
-                "bi.shelf_location "
-                "FROM branch_inventory bi "
-                "JOIN medications m ON m.id = bi.medication_id AND NOT m.is_deleted "
-                "LEFT JOIN medication_batches mb ON mb.medication_id = m.id "
-                "  AND mb.branch_id = bi.branch_id AND NOT mb.is_deleted "
-                "WHERE bi.branch_id = :b AND NOT bi.is_deleted AND bi.shelf_location = :s "
-                "ORDER BY mb.expiry_date NULLS LAST, m.trade_name_ar "
-                "LIMIT :n"
-            ).bindparams(b=branch_id, s=code, n=min(max(limit, 1), 500))
+        (
+            await session.execute(
+                text(
+                    "SELECT m.id AS medication_id, m.trade_name_ar, m.trade_name, "
+                    "mb.id AS batch_id, mb.batch_number, mb.expiry_date, mb.quantity, mb.status, "
+                    "bi.shelf_location "
+                    "FROM branch_inventory bi "
+                    "JOIN medications m ON m.id = bi.medication_id AND NOT m.is_deleted "
+                    "LEFT JOIN medication_batches mb ON mb.medication_id = m.id "
+                    "  AND mb.branch_id = bi.branch_id AND NOT mb.is_deleted "
+                    "WHERE bi.branch_id = :b AND NOT bi.is_deleted AND bi.shelf_location = :s "
+                    "ORDER BY mb.expiry_date NULLS LAST, m.trade_name_ar "
+                    "LIMIT :n"
+                ).bindparams(b=branch_id, s=code, n=min(max(limit, 1), 500))
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     medicines = {r["medication_id"] for r in rows}
     return {
         "shelf": code,

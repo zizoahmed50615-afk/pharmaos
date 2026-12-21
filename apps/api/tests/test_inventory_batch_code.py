@@ -90,7 +90,7 @@ def _batch(
 
 
 async def test_the_row_names_the_batch_that_expires_first_not_the_one_inserted_first(
-    db_session: AsyncSession
+    db_session: AsyncSession,
 ):
     branch = await _branch(db_session)
     med = await _med(db_session, "دواء متأخر")
@@ -105,9 +105,7 @@ async def test_the_row_names_the_batch_that_expires_first_not_the_one_inserted_f
     assert row["batch_code"] == "SOONEST-2026", row
 
 
-async def test_a_batch_with_nothing_left_to_give_is_not_a_batch_code(
-    db_session: AsyncSession
-):
+async def test_a_batch_with_nothing_left_to_give_is_not_a_batch_code(db_session: AsyncSession):
     branch = await _branch(db_session)
     med = await _med(db_session, "دواء نافد")
     await _cache_row(db_session, branch.id, med.id)

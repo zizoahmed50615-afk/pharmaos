@@ -218,7 +218,9 @@ async def test_a_wiped_device_cannot_clear_its_flag_by_restoring_a_file(
         await s.execute(text("DELETE FROM license_state"))
 
     booted = await evaluate_license(
-        factory, public_key=VENDOR.public_key(), external_providers=[FakeStore()],
+        factory,
+        public_key=VENDOR.public_key(),
+        external_providers=[FakeStore()],
         now_utc=now - timedelta(days=2),
     )
     assert booted.status == "tamper"
@@ -231,9 +233,7 @@ async def test_a_wiped_device_cannot_clear_its_flag_by_restoring_a_file(
         pass
     assert status != "active", status
     async with factory() as session:
-        row = (await session.execute(text(
-            "SELECT tamper_flag FROM license_state LIMIT 1"
-        ))).first()
+        row = (await session.execute(text("SELECT tamper_flag FROM license_state LIMIT 1"))).first()
     assert row is not None and row[0] is True
 
 

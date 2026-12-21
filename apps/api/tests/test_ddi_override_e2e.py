@@ -129,22 +129,30 @@ async def test_the_audit_row_lands_before_the_sale_and_the_sale_needs_it(
     # expired attribute is a lazy load, which is IO in a place an async test cannot await.
     await db_session.commit()
     audit = (
-        await db_session.execute(
-            text(
-                "select id, event_type, actor_id, delegate_id, payload, fingerprint, invoice_id, "
-                "created_at from ddi_audit_log "
-                "where event_type = 'DDI_OVERRIDE_GRANTED' and branch_id = :branch"
-            ),
-            {"branch": branch.id},
+        (
+            await db_session.execute(
+                text(
+                    "select id, event_type, actor_id, delegate_id, payload, fingerprint, invoice_id, "
+                    "created_at from ddi_audit_log "
+                    "where event_type = 'DDI_OVERRIDE_GRANTED' and branch_id = :branch"
+                ),
+                {"branch": branch.id},
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     assert len(audit) == 1, [r["event_type"] for r in audit]
     row = audit[0]
-    assert row["actor_id"] == cashier.id, "the row names the cashier who could not complete the sale"
+    assert (
+        row["actor_id"] == cashier.id
+    ), "the row names the cashier who could not complete the sale"
     assert row["delegate_id"] == manager.id, "and the manager who granted it"
     assert row["payload"]["failure"] == failure, "the row names the check that failed"
     assert row["payload"]["granted_by"] == manager.username
-    assert row["fingerprint"], "the row is bound to a basket, or the token could be spent on another"
+    assert row[
+        "fingerprint"
+    ], "the row is bound to a basket, or the token could be spent on another"
     assert row["invoice_id"] is None, "the grant was recorded before any sale existed"
     assert await _sales() == 0, "no sale completed before the grant was recorded"
 
@@ -178,34 +186,46 @@ async def test_the_audit_row_lands_before_the_sale_and_the_sale_needs_it(
     # the sale consumed. A second grant row would mean the sale minted its own permission.
     await db_session.commit()
     rows = (
-        await db_session.execute(
-            text(
-                "select id, invoice_id from ddi_audit_log "
-                "where event_type = 'DDI_OVERRIDE_GRANTED' and branch_id = :branch"
-            ),
-            {"branch": branch.id},
+        (
+            await db_session.execute(
+                text(
+                    "select id, invoice_id from ddi_audit_log "
+                    "where event_type = 'DDI_OVERRIDE_GRANTED' and branch_id = :branch"
+                ),
+                {"branch": branch.id},
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     assert len(rows) == 1, "the sale wrote a second grant row"
     assert rows[0]["id"] == row["id"]
     spent_token = (
-        await db_session.execute(
-            text(
-                "select consumed_invoice_id, consumed_at, issued_by, kind from ddi_ack_tokens "
-                "where token_hash = :h"
-            ),
-            {"h": hashlib.sha256(token.encode("utf-8")).hexdigest()},
+        (
+            await db_session.execute(
+                text(
+                    "select consumed_invoice_id, consumed_at, issued_by, kind from ddi_ack_tokens "
+                    "where token_hash = :h"
+                ),
+                {"h": hashlib.sha256(token.encode("utf-8")).hexdigest()},
+            )
         )
-    ).mappings().one()
+        .mappings()
+        .one()
+    )
     assert spent_token["kind"] == "check_skipped"
     assert spent_token["issued_by"] == manager.id
     assert spent_token["consumed_invoice_id"] is not None, "the grant was not the one the sale used"
     invoice = (
-        await db_session.execute(
-            text("select created_at from invoices where id = :id"),
-            {"id": spent_token["consumed_invoice_id"]},
+        (
+            await db_session.execute(
+                text("select created_at from invoices where id = :id"),
+                {"id": spent_token["consumed_invoice_id"]},
+            )
         )
-    ).mappings().one()
+        .mappings()
+        .one()
+    )
     assert invoice["created_at"] >= row["created_at"], "the sale precedes the grant it spent"
 
 

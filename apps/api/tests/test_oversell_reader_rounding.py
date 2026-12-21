@@ -85,15 +85,15 @@ async def test_a_half_piastre_unit_cost_is_valued_half_up_and_the_summary_agrees
     # gives 78.95, half-even gives 78.94. (The lane's own 4.1650 x 1 example needs a
     # fractional strip through this sale path; 19 x 4.1550 sits on the same boundary.)
     assert Decimal(str(row["outstanding"])) == Decimal("19.000"), row
-    assert str(row["outstanding_value"]) == "78.95", (
-        f"the reader valued 19 x 4.1550 as {row['outstanding_value']}, which is half-even rounding"
-    )
+    assert (
+        str(row["outstanding_value"]) == "78.95"
+    ), f"the reader valued 19 x 4.1550 as {row['outstanding_value']}, which is half-even rounding"
 
     # And the summary is the sum of what the screen shows, not a second computation.
     summed = sum(
         (Decimal(str(i["outstanding_value"])) for i in doc["items"]),  # type: ignore[union-attr]
         Decimal("0.00"),
     )
-    assert Decimal(str(doc["outstanding_value"])) == summed, (
-        f"summary {doc['outstanding_value']} is not the sum of the rows {summed}"
-    )
+    assert (
+        Decimal(str(doc["outstanding_value"])) == summed
+    ), f"summary {doc['outstanding_value']} is not the sum of the rows {summed}"

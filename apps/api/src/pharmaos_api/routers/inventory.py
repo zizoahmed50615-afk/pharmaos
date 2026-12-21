@@ -958,9 +958,7 @@ async def get_shelf_contents(
     question a person standing at the shelf asks - which batches, expiring when, how many - and says
     in its `basis` field that a batch carries no shelf of its own, so the answer is batches of the
     medicines recorded there, not batches proven to be there."""
-    return success_envelope(
-        await svc.shelf_contents(session, branch_id=branch_id, shelf=shelf)
-    )
+    return success_envelope(await svc.shelf_contents(session, branch_id=branch_id, shelf=shelf))
 
 
 @router.get("/inventory/shelf-history")

@@ -45,9 +45,7 @@ async def _sell_paid_by_card(db_session, actor, branch, barcode, qty):  # type: 
     from tests.drawer_support import open_drawer
 
     if (
-        await cashier_service.get_open_session(
-            db_session, branch_id=branch.id, cashier_id=actor.id
-        )
+        await cashier_service.get_open_session(db_session, branch_id=branch.id, cashier_id=actor.id)
         is None
     ):
         # A DRAWER WITH CASH IN IT. A card sale adds none, so a refund from a drawer opened at
@@ -148,7 +146,9 @@ async def test_a_deleted_batch_is_not_silently_restocked(
 
     with pytest.raises(ApiError) as refused:
         await _return(db_session, actor, invoice.id, item.id, "1")
-    assert "no longer exists" in str(refused.value).lower() or "deleted" in str(refused.value).lower()
+    assert (
+        "no longer exists" in str(refused.value).lower() or "deleted" in str(refused.value).lower()
+    )
 
     await db_session.refresh(batch)
     assert batch.quantity == before, "a deleted batch must not receive returned units"
@@ -275,8 +275,8 @@ async def test_an_ordinary_refund_carries_no_override_key_at_all(
         )
     ).scalar_one()
     meta = meta if isinstance(meta, dict) else __import__("json").loads(meta)
-    assert "tender_override" not in meta, (
-        "an ordinary refund wrote the override key as " + repr(meta.get("tender_override"))
+    assert "tender_override" not in meta, "an ordinary refund wrote the override key as " + repr(
+        meta.get("tender_override")
     )
 
 

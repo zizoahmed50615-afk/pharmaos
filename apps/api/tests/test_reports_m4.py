@@ -160,9 +160,10 @@ async def _sell(
     from pharmaos_api.services import cashier_service
     from tests.drawer_support import open_drawer
 
-    if await cashier_service.get_open_session(
-        db_session, branch_id=branch.id, cashier_id=actor.id
-    ) is None:
+    if (
+        await cashier_service.get_open_session(db_session, branch_id=branch.id, cashier_id=actor.id)
+        is None
+    ):
         await open_drawer(db_session, actor, branch.id)
     return await sales_service.create_sale(
         db_session,
@@ -305,11 +306,13 @@ async def test_profit_loss_refunds_net_out_revenue_and_cogs(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         refund_method="cash",
     )
 
@@ -699,11 +702,13 @@ async def test_return_after_price_correction_uses_sale_time_cost(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         refund_method="cash",
     )
 
@@ -728,8 +733,7 @@ async def test_return_after_price_correction_uses_sale_time_cost(
     lot_price = (
         await db_session.execute(
             text(
-                "SELECT purchase_price FROM medication_batches "
-                "WHERE branch_id = :b AND id = :o"
+                "SELECT purchase_price FROM medication_batches " "WHERE branch_id = :b AND id = :o"
             ).bindparams(b=branch.id, o=item.batch_id)
         )
     ).scalar_one()
@@ -737,8 +741,7 @@ async def test_return_after_price_correction_uses_sale_time_cost(
     lot_rows = (
         await db_session.execute(
             text(
-                "SELECT COUNT(*) FROM medication_batches "
-                "WHERE branch_id = :b AND NOT is_deleted"
+                "SELECT COUNT(*) FROM medication_batches " "WHERE branch_id = :b AND NOT is_deleted"
             ).bindparams(b=branch.id)
         )
     ).scalar_one()

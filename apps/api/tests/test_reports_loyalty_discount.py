@@ -62,9 +62,10 @@ async def _sale(
     from pharmaos_api.services import cashier_service
     from tests.drawer_support import open_drawer
 
-    if await cashier_service.get_open_session(
-        db_session, branch_id=branch.id, cashier_id=actor.id
-    ) is None:
+    if (
+        await cashier_service.get_open_session(db_session, branch_id=branch.id, cashier_id=actor.id)
+        is None
+    ):
         await open_drawer(db_session, actor, branch.id)
     return await sales_service.create_sale(
         db_session,
@@ -167,22 +168,26 @@ async def test_return_on_discounted_invoice_refunds_what_was_paid(
         db_session,
         actor=actor,
         original_invoice_id=second.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
     assert ret1.total == Decimal("27.00")  # half of the 54.00 actually paid, not 30.00
     ret2 = await return_service.create_return(
         db_session,
         actor=actor,
         original_invoice_id=second.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
     assert ret2.total == Decimal("27.00")
     assert ret1.total + ret2.total == second.total  # never more than the customer paid
@@ -216,11 +221,13 @@ async def test_full_return_restores_redeemed_points(
         db_session,
         actor=actor,
         original_invoice_id=second.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=item.quantity,
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=item.quantity,
+                condition="sound",
+            )
+        ],
     )
     await db_session.refresh(customer)
     assert customer.loyalty_points == first.total
@@ -243,11 +250,13 @@ async def test_partial_returns_restore_redeemed_points_incrementally(
         db_session,
         actor=actor,
         original_invoice_id=second.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
     await db_session.refresh(customer)
     # 54 pts from sale2 - 27 reversed + 30 restored = 57
@@ -257,11 +266,13 @@ async def test_partial_returns_restore_redeemed_points_incrementally(
         db_session,
         actor=actor,
         original_invoice_id=second.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
     await db_session.refresh(customer)
     assert customer.loyalty_points == first.total
@@ -291,11 +302,13 @@ async def test_full_discount_return_restores_all_redeemed_points(
         db_session,
         actor=actor,
         original_invoice_id=sale.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
     await db_session.refresh(customer)
     assert customer.loyalty_points == 300
@@ -304,11 +317,13 @@ async def test_full_discount_return_restores_all_redeemed_points(
         db_session,
         actor=actor,
         original_invoice_id=sale.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
     await db_session.refresh(customer)
     assert customer.loyalty_points == 600
@@ -365,11 +380,13 @@ async def test_movement_report_fast_movers_net_of_returns(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
     today = pharmacy_today()
     report = await inventory_service.movement_report(
@@ -436,11 +453,13 @@ async def test_pro_rata_refund_rounding_is_trimmed_to_the_amount_paid(
             db_session,
             actor=actor,
             original_invoice_id=invoice.id,
-            lines=[return_service.ReturnLine(
-                invoice_item_id=items[0].id,
-                quantity=Decimal(1),
-                condition="sound",
-            )],
+            lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=items[0].id,
+                    quantity=Decimal(1),
+                    condition="sound",
+                )
+            ],
         )
         refunds.append(credit.total)
     assert refunds == [Decimal("29.67"), Decimal("29.66"), Decimal("29.67")]
@@ -450,9 +469,11 @@ async def test_pro_rata_refund_rounding_is_trimmed_to_the_amount_paid(
             db_session,
             actor=actor,
             original_invoice_id=invoice.id,
-            lines=[return_service.ReturnLine(
-                invoice_item_id=items[0].id,
-                quantity=Decimal(1),
-                condition="sound",
-            )],
+            lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=items[0].id,
+                    quantity=Decimal(1),
+                    condition="sound",
+                )
+            ],
         )

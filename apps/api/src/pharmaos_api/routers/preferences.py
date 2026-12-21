@@ -60,10 +60,14 @@ async def get_preferences(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, object]:
     row = (
-        await session.execute(
-            select(UserPreferences).where(UserPreferences.user_id == current_user.id)
+        (
+            await session.execute(
+                select(UserPreferences).where(UserPreferences.user_id == current_user.id)
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     return success_envelope(_payload(row))
 
 
@@ -76,10 +80,14 @@ async def put_preferences(
 ) -> dict[str, object]:
     enforce_csrf(request)
     row = (
-        await session.execute(
-            select(UserPreferences).where(UserPreferences.user_id == current_user.id)
+        (
+            await session.execute(
+                select(UserPreferences).where(UserPreferences.user_id == current_user.id)
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     if row is None:
         row = UserPreferences(
             user_id=current_user.id,

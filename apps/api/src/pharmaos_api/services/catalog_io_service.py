@@ -1308,8 +1308,14 @@ async def import_catalog(
                 continue
             ref = f"{(filename or 'import').strip()}#row {p['row']}"
             wrote: list[tuple[str, str]] = []
-            for field in ("trade_name", "trade_name_ar", "scientific_name", "manufacturer",
-                          "drug_class", "route"):
+            for field in (
+                "trade_name",
+                "trade_name_ar",
+                "scientific_name",
+                "manufacturer",
+                "drug_class",
+                "route",
+            ):
                 value = (p["fields"] or {}).get(field)
                 if value:
                     wrote.append(("product_identity", field))

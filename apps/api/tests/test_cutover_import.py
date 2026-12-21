@@ -290,9 +290,9 @@ async def test_a_rejected_line_does_not_stop_the_lines_below_it(
 
     for rejected_row in (5, 6):
         name = next(row.name for row in cutover["workbook"].rejected if row.row == rejected_row)
-        assert await _medication_id(db_session, name) is None, (
-            f"row {rejected_row} was rejected, so no item may exist for it"
-        )
+        assert (
+            await _medication_id(db_session, name) is None
+        ), f"row {rejected_row} was rejected, so no item may exist for it"
 
 
 async def test_stock_lands_in_the_items_smallest_unit(
@@ -377,9 +377,9 @@ async def test_an_item_with_nothing_on_the_shelf_is_catalogue_only(
 
     ventolin = by_code["A-1006"]
     medication_id = await _medication_id(db_session, ventolin.trade_name)
-    assert medication_id is not None, (
-        f"{ventolin.trade_name} was not created; items={report.items}, rejected={report.rejected}"
-    )
+    assert (
+        medication_id is not None
+    ), f"{ventolin.trade_name} was not created; items={report.items}, rejected={report.rejected}"
     batches = (
         await db_session.execute(
             text("SELECT count(*) FROM medication_batches WHERE medication_id = :m").bindparams(
@@ -628,9 +628,9 @@ async def test_a_corrected_file_does_not_receive_the_same_lot_twice(
     env = {**cutover, "path": corrected}
     report = await _run_import(db_session, env)
     assert report.items["rejected"] == 1, "only the malformed row is still bad"
-    assert len(report.lot_already_on_shelf) == 5, (
-        "the five lots that already landed are recognised, not received again"
-    )
+    assert (
+        len(report.lot_already_on_shelf) == 5
+    ), "the five lots that already landed are recognised, not received again"
 
     after = (
         await db_session.execute(
@@ -642,9 +642,9 @@ async def test_a_corrected_file_does_not_receive_the_same_lot_twice(
     ).all()
     quantities_after = {row[0]: Decimal(str(row[1])) for row in after}
     for batch_number, quantity in quantities_before.items():
-        assert quantities_after[batch_number] == quantity, (
-            f"lot {batch_number} was received a second time"
-        )
+        assert (
+            quantities_after[batch_number] == quantity
+        ), f"lot {batch_number} was received a second time"
 
     # The corrected line is now good and lands with its new lot.
     fixed = next(row for row in read_workbook(corrected).items if row.item_code == "A-1004")
@@ -698,6 +698,7 @@ async def _approve_opening(session, branch_id, side: str):
     ).one()
     actor = await session.get(User, row[1]) if row[1] else None
     return await opening.approve(session, actor=actor, balance_id=row[0])
+
 
 async def test_a_corrected_re_upload_does_not_post_the_balances_twice(
     db_session: Any, cutover: dict[str, Any]

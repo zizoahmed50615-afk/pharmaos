@@ -96,7 +96,13 @@ async def test_a_park_key_does_not_answer_for_a_sale(
         headers={"X-CSRF-Token": env.csrf, "Idempotency-Key": key},
         json={
             "branch_id": str(branch.id),
-            "lines": [{"medication_id": env.ids["med_id"], "packaging_id": env.ids["strip_id"], "quantity": "1"}],
+            "lines": [
+                {
+                    "medication_id": env.ids["med_id"],
+                    "packaging_id": env.ids["strip_id"],
+                    "quantity": "1",
+                }
+            ],
             "payments": [{"method": "cash", "amount": "30.00"}],
         },
     )

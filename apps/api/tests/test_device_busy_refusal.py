@@ -26,14 +26,12 @@ async def test_a_saturated_pool_answers_503_with_retry_after(client, db_session)
             session = factory()
             await session.execute(__import__("sqlalchemy").text("SELECT 1"))
             held.append(session)
-        assert get_engine().pool.checkedout() == 15, (
-            f"the harness did not saturate the pool: {get_engine().pool.checkedout()} checked out"
-        )
+        assert (
+            get_engine().pool.checkedout() == 15
+        ), f"the harness did not saturate the pool: {get_engine().pool.checkedout()} checked out"
         # A route that actually queries: /auth/me refuses the missing token before it
         # touches the database, so it can never be the one that finds the pool empty.
-        resp = await client.post(
-            "/api/v1/auth/login", json={"username": "nobody", "password": "x"}
-        )
+        resp = await client.post("/api/v1/auth/login", json={"username": "nobody", "password": "x"})
     finally:
         for session in held:
             await session.close()

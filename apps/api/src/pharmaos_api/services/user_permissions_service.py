@@ -54,16 +54,20 @@ async def _role_codes(session: AsyncSession, user: User) -> set[str]:
     if user.role_id is None:
         return set()
     rows = (
-        await session.execute(
-            select(Permission.code)
-            .join(RolePermission, RolePermission.permission_id == Permission.id)
-            .where(
-                RolePermission.role_id == user.role_id,
-                RolePermission.is_deleted.is_(False),
-                Permission.is_deleted.is_(False),
+        (
+            await session.execute(
+                select(Permission.code)
+                .join(RolePermission, RolePermission.permission_id == Permission.id)
+                .where(
+                    RolePermission.role_id == user.role_id,
+                    RolePermission.is_deleted.is_(False),
+                    Permission.is_deleted.is_(False),
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return set(rows)
 
 
@@ -155,9 +159,7 @@ async def effective_for_users(
     for user_id, code in extra_rows:
         extra_codes[user_id].add(code)
 
-    return {
-        uid: _with_source(role_codes[uid], extra_codes[uid] - role_codes[uid]) for uid in ids
-    }
+    return {uid: _with_source(role_codes[uid], extra_codes[uid] - role_codes[uid]) for uid in ids}
 
 
 async def grant_extra(
@@ -225,16 +227,20 @@ async def revoke_extra(
 ) -> dict[str, object]:
     """Take one permission away. The row stays: a permission that was removed is history."""
     row = (
-        await session.execute(
-            select(UserPermissionGrant)
-            .join(Permission, Permission.id == UserPermissionGrant.permission_id)
-            .where(
-                UserPermissionGrant.user_id == user.id,
-                Permission.code == code,
-                *_live(),
+        (
+            await session.execute(
+                select(UserPermissionGrant)
+                .join(Permission, Permission.id == UserPermissionGrant.permission_id)
+                .where(
+                    UserPermissionGrant.user_id == user.id,
+                    Permission.code == code,
+                    *_live(),
+                )
             )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     if row is None:
         raise ApiError(
             ErrorCode.NOT_FOUND,

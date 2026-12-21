@@ -222,9 +222,10 @@ async def _no_leaked_transaction() -> AsyncIterator[None]:
                 )
             )
         ).all()
-    assert not rows, (
-        "a previous test left a transaction open; it holds row locks until it ends: "
-        + "; ".join(f"pid={r[0]} state={r[1]} last={r[2]!r}" for r in rows)
+    assert (
+        not rows
+    ), "a previous test left a transaction open; it holds row locks until it ends: " + "; ".join(
+        f"pid={r[0]} state={r[1]} last={r[2]!r}" for r in rows
     )
     yield
     # And again after the test, which is where a session opened and not closed by

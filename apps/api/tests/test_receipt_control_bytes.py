@@ -100,7 +100,8 @@ def _receipt(pharmacy_name: str, branch_name: str, item_name: str, note: str) ->
         created_at_display="2026-07-11 22:00",
         lines=[
             ReceiptLine(
-                line_no=1, name=item_name,
+                line_no=1,
+                name=item_name,
                 quantity=Decimal(1),
                 unit_name="علبة",
                 line_total=Decimal("25.00"),

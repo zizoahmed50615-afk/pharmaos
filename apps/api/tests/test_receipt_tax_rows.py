@@ -24,7 +24,11 @@ def _render(rates: list[tuple[Decimal, Decimal]]) -> list[str]:
         created_at_display="2026-12-18 10:00",
         lines=[
             escpos.ReceiptLine(
-                line_no=1, name="دواء", quantity=Decimal(1), unit_name="شريط", line_total=Decimal("10.00")
+                line_no=1,
+                name="دواء",
+                quantity=Decimal(1),
+                unit_name="شريط",
+                line_total=Decimal("10.00"),
             )
         ],
         subtotal=Decimal("10.00"),

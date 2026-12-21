@@ -365,11 +365,7 @@ async def test_acknowledged_oversell_sells_what_the_shelf_cannot_cover(
     )
 
     items = (
-        (
-            await db_session.execute(
-                select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
-            )
-        )
+        (await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)))
         .scalars()
         .all()
     )
@@ -457,11 +453,7 @@ async def test_return_of_an_oversold_line_does_not_create_stock_from_nothing(
         cashier=cashier,
     )
     items = (
-        (
-            await db_session.execute(
-                select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
-            )
-        )
+        (await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)))
         .scalars()
         .all()
     )
@@ -535,11 +527,7 @@ async def test_oversell_report_reads_outstanding_not_shortfall(
         cashier=cashier,
     )
     items = (
-        (
-            await db_session.execute(
-                select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
-            )
-        )
+        (await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)))
         .scalars()
         .all()
     )
@@ -563,9 +551,7 @@ async def test_oversell_report_reads_outstanding_not_shortfall(
     assert Decimal(str(report["shortfall_quantity"])) - Decimal(
         str(report["returned_quantity"])
     ) == Decimal(str(report["outstanding_quantity"]))
-    mine = next(
-        i for i in report["items"] if i["medication_id"] == str(unbatched.medication_id)
-    )
+    mine = next(i for i in report["items"] if i["medication_id"] == str(unbatched.medication_id))
     assert Decimal(mine["shortfall_quantity"]) == Decimal("354.000")
     assert Decimal(mine["returned_quantity"]) == Decimal("40.000")
     assert Decimal(mine["outstanding_quantity"]) == Decimal("314.000")

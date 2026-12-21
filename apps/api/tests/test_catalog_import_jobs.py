@@ -345,7 +345,9 @@ async def test_a_corrupt_file_fails_loudly_and_keeps_the_reason(
     # dropped it, so a screen could name a cause and never a place: the row and the trade name the
     # import recorded never reached the reader. A key that is written and not emitted is a fact the
     # API holds and the product cannot show.
-    assert job["error_detail"], "a failed job carries no detail; the screen has nothing to locate the row with"
+    assert job[
+        "error_detail"
+    ], "a failed job carries no detail; the screen has nothing to locate the row with"
 
 
 async def test_only_one_import_runs_at_a_time(

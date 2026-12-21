@@ -114,11 +114,13 @@ async def test_backfill_restores_the_cost_in_force_at_sale_time(
         db_session,
         actor=actor,
         original_invoice_id=inv_a.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item_a.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item_a.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
         refund_method="cash",
     )
     credit_id = credit.id  # plain value: expire_all() below would make this IO

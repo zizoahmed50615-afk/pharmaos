@@ -2237,6 +2237,7 @@ async def search_catalog_ddi_ingredients(
     rows = (await session.execute(stmt)).all()
     return [{"ingredient_id": row[0], "name": row[1]} for row in rows]
 
+
 # A FAILED CHECK MUST HAVE A ROUTE FORWARD, AND THE ROUTE MUST BE SOMEONE ELSE'S.
 #
 # The pay path fails closed when the interaction check cannot run (see the client's ddiOutcome), so a
@@ -2346,4 +2347,3 @@ async def issue_override_ack(
         "approved_by_name": approver.full_name or approver.username,
         "failure": failure_text,
     }
-

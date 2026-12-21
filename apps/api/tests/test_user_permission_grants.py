@@ -39,9 +39,7 @@ async def _login(client: httpx.AsyncClient, username: str, password: str) -> str
     return str(response.json()["data"]["csrf_token"])
 
 
-async def _viewer(
-    db_session: AsyncSession, password: str = "viewer-pass-123456"
-) -> User:
+async def _viewer(db_session: AsyncSession, password: str = "viewer-pass-123456") -> User:
     """A person whose role cannot read the roles list: the viewer, with one grant of its own."""
     role = (
         await db_session.execute(select(Role).where(Role.code == "viewer"))
@@ -165,10 +163,14 @@ async def test_a_grant_that_ended_stops_authorising_and_keeps_its_row(
 
     # The row survives: a permission that was taken away is history, not an absence.
     rows = (
-        await db_session.execute(
-            select(UserPermissionGrant).where(UserPermissionGrant.user_id == viewer.id)
+        (
+            await db_session.execute(
+                select(UserPermissionGrant).where(UserPermissionGrant.user_id == viewer.id)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(rows) == 1
     assert rows[0].revoked_at is not None
     assert rows[0].revoked_by is not None
@@ -302,7 +304,9 @@ async def test_a_code_the_role_and_an_extra_both_grant_appears_once_as_the_role(
     permission = (
         await db_session.execute(select(Permission).where(Permission.code == "inventory.view"))
     ).scalar_one()
-    db_session.add(_RolePermission(role_id=role.id, permission_id=permission.id, created_by=viewer.id))
+    db_session.add(
+        _RolePermission(role_id=role.id, permission_id=permission.id, created_by=viewer.id)
+    )
     db_session.add(
         UserPermissionGrant(
             user_id=viewer.id,

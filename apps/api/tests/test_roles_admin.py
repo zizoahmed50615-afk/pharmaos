@@ -58,7 +58,7 @@ async def test_a_custom_role_is_created_with_its_grants(
         json={
             "code": code,
             "name_ar": "كاتب مخزن",
-            "permissions": ["inventory.view", "sales.create"]
+            "permissions": ["inventory.view", "sales.create"],
         },
     )
     assert created.status_code == 200, created.text
@@ -112,7 +112,7 @@ async def test_an_unknown_permission_code_is_refused(
         json={
             "code": f"ghost_{uuid.uuid4().hex[:6]}",
             "name_ar": "دور وهمي",
-            "permissions": ["inventory.view", "settings.everything"]
+            "permissions": ["inventory.view", "settings.everything"],
         },
     )
     assert refused.status_code == 422
@@ -126,7 +126,7 @@ async def test_a_duplicate_role_code_is_refused(
     body = {
         "code": f"twice_{uuid.uuid4().hex[:6]}",
         "name_ar": "مكرر",
-        "permissions": ["inventory.view"]
+        "permissions": ["inventory.view"],
     }
     first = await client.post("/api/v1/roles", headers={"X-CSRF-Token": csrf}, json=body)
     assert first.status_code == 200, first.text
@@ -219,22 +219,14 @@ async def test_a_role_without_the_permission_cannot_shape_the_matrix(
     await _login(client, custom_role_user["username"], custom_role_user["password"])
     refused = await client.post(
         "/api/v1/roles",
-        json={
-                "code": f"sneaky_{uuid.uuid4().hex[:6]}",
-                "name_ar": "تسلل",
-                "permissions": []
-            },
+        json={"code": f"sneaky_{uuid.uuid4().hex[:6]}", "name_ar": "تسلل", "permissions": []},
     )
     # CSRF fires first on a mutation without the header; with it, the guard answers.
     assert refused.status_code in (403, 422)
     refused_with_csrf = await client.post(
         "/api/v1/roles",
         headers={"X-CSRF-Token": "irrelevant-because-permission-fails-first"},
-        json={
-                "code": f"sneaky_{uuid.uuid4().hex[:6]}",
-                "name_ar": "تسلل",
-                "permissions": []
-            },
+        json={"code": f"sneaky_{uuid.uuid4().hex[:6]}", "name_ar": "تسلل", "permissions": []},
     )
     assert refused_with_csrf.status_code == 403
     assert refused_with_csrf.json()["error"]["code"] == "E-AUTH-002"

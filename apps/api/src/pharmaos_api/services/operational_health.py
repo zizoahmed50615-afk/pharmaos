@@ -212,7 +212,9 @@ async def _external_operations_section(session: AsyncSession | None) -> dict[str
                 moment = dt.datetime.fromisoformat(str(oldest))
                 if moment.tzinfo is None:
                     moment = moment.replace(tzinfo=dt.timezone.utc)
-                age_seconds = max(int((dt.datetime.now(dt.timezone.utc) - moment).total_seconds()), 0)
+                age_seconds = max(
+                    int((dt.datetime.now(dt.timezone.utc) - moment).total_seconds()), 0
+                )
             except ValueError:
                 age_seconds = None
     stall_after = int(getattr(settings, "compliance_stall_seconds", 3600) or 3600)

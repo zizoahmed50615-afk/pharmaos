@@ -98,7 +98,10 @@ def evaluate_binding(
         except HwidCollectionError as exc:
             # We could not read the machine. Say so; do not call it a mismatch.
             return BindingVerdict(
-                STATE_UNKNOWN, licence_hwid=licence_hwid, machine_hwid=machine_hwid, reason=exc.reason
+                STATE_UNKNOWN,
+                licence_hwid=licence_hwid,
+                machine_hwid=machine_hwid,
+                reason=exc.reason,
             )
         except Exception as exc:  # noqa: BLE001 - any collector failure is "unknown"
             return BindingVerdict(
@@ -140,10 +143,14 @@ class Window:
     days_left: int
 
 
-def mismatch_window(since: datetime, now: datetime, window: timedelta = DEVICE_MISMATCH_WINDOW) -> Window:
+def mismatch_window(
+    since: datetime, now: datetime, window: timedelta = DEVICE_MISMATCH_WINDOW
+) -> Window:
     moment = now.astimezone(UTC) if now.tzinfo else now.replace(tzinfo=UTC)
     start = since.astimezone(UTC) if since.tzinfo else since.replace(tzinfo=UTC)
     deadline = start + window
     remaining = deadline - moment
     days_left = max(0, -(-remaining // timedelta(days=1)))  # ceil, so "0" means < 1 day left
-    return Window(since=start, deadline=deadline, expired=moment >= deadline, days_left=int(days_left))
+    return Window(
+        since=start, deadline=deadline, expired=moment >= deadline, days_left=int(days_left)
+    )

@@ -60,10 +60,14 @@ def dumps_document(value: Any) -> str:
     `default=float` would change the number and with it every receipt's uuid.
     """
     if isinstance(value, dict):
-        return "{" + ",".join(
-            json.dumps(str(key), ensure_ascii=False) + ":" + dumps_document(item)
-            for key, item in value.items()
-        ) + "}"
+        return (
+            "{"
+            + ",".join(
+                json.dumps(str(key), ensure_ascii=False) + ":" + dumps_document(item)
+                for key, item in value.items()
+            )
+            + "}"
+        )
     if isinstance(value, list):
         return "[" + ",".join(dumps_document(item) for item in value) + "]"
     if isinstance(value, Decimal):
@@ -135,5 +139,3 @@ def with_uuid(receipt: dict) -> dict:
 # ---------------------------------------------------------------------------
 # QR content
 # ---------------------------------------------------------------------------
-
-

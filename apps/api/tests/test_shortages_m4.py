@@ -292,7 +292,9 @@ async def test_a_name_the_catalogue_lacks_becomes_an_item_and_a_link(
 
     # The shortage is now countable: it points at a catalogue item.
     row = (
-        await db_session.execute(select(ShortageItem).where(ShortageItem.id == uuid.UUID(shortage_id)))
+        await db_session.execute(
+            select(ShortageItem).where(ShortageItem.id == uuid.UUID(shortage_id))
+        )
     ).scalar_one()
     assert row.medication_id == med.id
 
@@ -684,13 +686,17 @@ async def _cache_row(db_session: AsyncSession, branch: Branch, med: Medication):
     from sqlalchemy import text as _text
 
     return (
-        await db_session.execute(
-            _text(
-                "SELECT cached_quantity, reorder_point, min_stock_level, max_stock_level "
-                "FROM branch_inventory WHERE branch_id = :b AND medication_id = :m"
-            ).bindparams(b=branch.id, m=med.id)
+        (
+            await db_session.execute(
+                _text(
+                    "SELECT cached_quantity, reorder_point, min_stock_level, max_stock_level "
+                    "FROM branch_inventory WHERE branch_id = :b AND medication_id = :m"
+                ).bindparams(b=branch.id, m=med.id)
+            )
         )
-    ).mappings().first()
+        .mappings()
+        .first()
+    )
 
 
 # THE CAP CANNOT BIND, and this test documents why rather than asserting a quantity that cannot
@@ -826,9 +832,7 @@ async def test_no_ceiling_keeps_the_quantity_unchanged(admin, branch, db_session
     assert Decimal(str(rows[0].qty_needed)) == Decimal("39"), rows[0].qty_needed
 
 
-async def test_ceiling_below_the_trigger_is_refused(
-    admin, branch, db_session: AsyncSession
-):
+async def test_ceiling_below_the_trigger_is_refused(admin, branch, db_session: AsyncSession):
     """A ceiling under the trigger can never clear: the cap holds the order below the number
     that triggers it, so the row stays low and orders one unit at a time forever. Refused at
     the write path, and the message names WHICH number it is below."""

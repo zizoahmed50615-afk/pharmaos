@@ -78,6 +78,8 @@ def _place_on_grid(value: str, align: str) -> str:
     if align == raster.RIGHT:
         return value + " " * _INSET_CELLS
     return " " * _INSET_CELLS + value + " " * _INSET_CELLS
+
+
 _QR_MAX_BYTES = 700  # stay well under model-2 symbol capacity
 # 144 dots = 18mm at 203dpi. At 96 the mark reads as a smudge: the capsule is
 # solid and the dot grid beside it collapses to a few specks. The geometry is the

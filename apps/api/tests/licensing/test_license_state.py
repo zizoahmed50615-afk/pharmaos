@@ -377,7 +377,9 @@ async def test_a_restore_cannot_lower_the_licence_high_water(  # type: ignore[no
     now = _now()
     # the device has booted and seen `now`
     await evaluate_license(
-        licensing_fresh, public_key=make_vendor_key().public_key(), external_providers=[FakeStore()],
+        licensing_fresh,
+        public_key=make_vendor_key().public_key(),
+        external_providers=[FakeStore()],
         now_utc=now,
     )
     future = now + timedelta(days=3650)
@@ -385,7 +387,9 @@ async def test_a_restore_cannot_lower_the_licence_high_water(  # type: ignore[no
     highwater.record(tmp_path / "license-state", future)
 
     await evaluate_license(
-        licensing_fresh, public_key=make_vendor_key().public_key(), external_providers=[FakeStore()],
+        licensing_fresh,
+        public_key=make_vendor_key().public_key(),
+        external_providers=[FakeStore()],
         now_utc=now,
     )
     async with licensing_fresh() as session:
@@ -412,7 +416,9 @@ async def test_a_wiped_state_with_a_key_file_is_not_a_virgin_install(  # type: i
     monkeypatch.setenv("PHARMAOS_DATA_DIR", str(tmp_path))
     now = _now()
     await evaluate_license(
-        licensing_fresh, public_key=make_vendor_key().public_key(), external_providers=[FakeStore()],
+        licensing_fresh,
+        public_key=make_vendor_key().public_key(),
+        external_providers=[FakeStore()],
         now_utc=now,
     )
     mirror = highwater.read(tmp_path / "license-state")
@@ -425,7 +431,9 @@ async def test_a_wiped_state_with_a_key_file_is_not_a_virgin_install(  # type: i
         await session.execute(text("DELETE FROM license_state"))
 
     out = await evaluate_license(
-        licensing_fresh, public_key=make_vendor_key().public_key(), external_providers=[FakeStore()],
+        licensing_fresh,
+        public_key=make_vendor_key().public_key(),
+        external_providers=[FakeStore()],
         now_utc=now - timedelta(days=2),
     )
     assert out.status == "tamper"

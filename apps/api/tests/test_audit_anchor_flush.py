@@ -119,12 +119,12 @@ async def test_a_seal_covers_the_audit_rows_this_transaction_wrote(
         ).all()
     }
     assert mine, "the drawer wrote no positioned rows, so there is nothing to verify"
-    assert [p for p in report["chain"] if str(p["id"]) in mine] == [], (
-        "the verifier names a row this test wrote"
-    )
-    assert [a for a in report["anchors"] if int(a["chain_seq"]) == sealed_seq] == [], (
-        "the seal this test took does not verify over its own position"
-    )
+    assert [
+        p for p in report["chain"] if str(p["id"]) in mine
+    ] == [], "the verifier names a row this test wrote"
+    assert [
+        a for a in report["anchors"] if int(a["chain_seq"]) == sealed_seq
+    ] == [], "the seal this test took does not verify over its own position"
     assert await _max_seq(db_session) == sealed_seq
 
 

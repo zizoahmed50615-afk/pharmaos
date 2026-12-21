@@ -385,7 +385,9 @@ async def test_a_product_with_its_import_record_still_says_imported(
     )
     db_session.add(job)
     await db_session.flush()
-    med = Medication(trade_name=f"{tag}-linked", is_medicine=True, import_job_id=job.id, source_row=42)
+    med = Medication(
+        trade_name=f"{tag}-linked", is_medicine=True, import_job_id=job.id, source_row=42
+    )
     db_session.add(med)
     await db_session.commit()
 
@@ -505,7 +507,11 @@ async def test_clearing_the_shelf_leaves_none_not_an_empty_string(
         response = await client.patch(
             "/api/v1/inventory/settings",
             headers={"X-CSRF-Token": csrf},
-            json={"branch_id": str(branch.id), "medication_id": str(med.id), "shelf_location": value},
+            json={
+                "branch_id": str(branch.id),
+                "medication_id": str(med.id),
+                "shelf_location": value,
+            },
         )
         assert response.status_code == 200, response.text
 

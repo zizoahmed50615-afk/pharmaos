@@ -98,14 +98,18 @@ async def test_a_password_and_a_reason_clear_it_and_the_record_says_who_and_why(
     assert row.tamper_clear_reason == reason
 
     audit = (
-        await db_session.execute(
-            text(
-                "SELECT actor_user_id, metadata FROM audit_logs"
-                " WHERE action = 'license.tamper_cleared'"
-                "   AND metadata->>'reason' = :r"
-            ).bindparams(r=reason)
+        (
+            await db_session.execute(
+                text(
+                    "SELECT actor_user_id, metadata FROM audit_logs"
+                    " WHERE action = 'license.tamper_cleared'"
+                    "   AND metadata->>'reason' = :r"
+                ).bindparams(r=reason)
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     assert len(audit) == 1, "one clearance, one audit row"
     assert audit[0]["actor_user_id"] == actor.id
     assert audit[0]["metadata"]["reason"] == reason
@@ -178,9 +182,7 @@ async def test_the_clearance_is_visible_to_whoever_could_approve_it(
 ) -> None:
     """A row nobody can see is not a record in the sense that mattered."""
     reason = f"ISP reset the clock {uuid.uuid4().hex[:8]}"
-    await recovery.clear_tamper(
-        db_session, actor=actor, password="Sup3r@dmin!", reason=reason
-    )
+    await recovery.clear_tamper(db_session, actor=actor, password="Sup3r@dmin!", reason=reason)
     history = await recovery.clearance_history(db_session)
     # The machine is named: the question is "was THIS device cleared, by whom".
     assert history["hwid"] == "HW-TEST"

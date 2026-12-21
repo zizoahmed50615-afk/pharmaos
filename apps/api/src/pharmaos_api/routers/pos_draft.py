@@ -128,23 +128,25 @@ async def _open_session_for_till(
     exists for.
     """
     return (
-        await session.execute(
-            select(CashSession)
-            .where(
-                CashSession.till_id == till_id,
-                CashSession.branch_id == branch_id,
-                CashSession.status == "open",
-                CashSession.is_deleted.is_(False),
+        (
+            await session.execute(
+                select(CashSession)
+                .where(
+                    CashSession.till_id == till_id,
+                    CashSession.branch_id == branch_id,
+                    CashSession.status == "open",
+                    CashSession.is_deleted.is_(False),
+                )
+                .order_by(CashSession.opened_at.desc())
+                .limit(1)
             )
-            .order_by(CashSession.opened_at.desc())
-            .limit(1)
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
 
 
-async def _is_earlier_shift(
-    session: AsyncSession, row: object, user: User, till: object
-) -> bool:
+async def _is_earlier_shift(session: AsyncSession, row: object, user: User, till: object) -> bool:
     """Does this draft belong to a shift that has ended?
 
     Two facts, either of which is enough: it was built by somebody else, or it was last
@@ -192,9 +194,7 @@ def _strip_prescription_linkage(lines: list[dict[str, object]]) -> list[dict[str
     return out
 
 
-def _with_shift_flag(
-    draft: dict[str, object], earlier: bool
-) -> dict[str, object]:
+def _with_shift_flag(draft: dict[str, object], earlier: bool) -> dict[str, object]:
     """AN EARLIER SHIFT IS NOT TODAY'S CART.
 
     The draft row keeps the cashier who built it, and a counter is shared: when the person
@@ -276,9 +276,7 @@ async def save_draft(
     )
     await session.flush()
     earlier = await _is_earlier_shift(session, row, actor, till)
-    return success_envelope(
-        {"draft": {**svc.draft_json(row), "from_earlier_shift": earlier}}
-    )
+    return success_envelope({"draft": {**svc.draft_json(row), "from_earlier_shift": earlier}})
 
 
 @router.delete("", response_model=DraftDiscardedOut)

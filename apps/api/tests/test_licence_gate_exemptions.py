@@ -57,7 +57,9 @@ def _routes() -> list[tuple[str, str]]:
     return sorted(set(out))
 
 
-async def test_every_route_is_gated_or_named_and_the_count_adds_up(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_every_route_is_gated_or_named_and_the_count_adds_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(
         runtime,
         "get_state",
@@ -78,7 +80,9 @@ async def test_every_route_is_gated_or_named_and_the_count_adds_up(monkeypatch: 
     exempt: list[tuple[str, str]] = []
     wrong: list[str] = []
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://t"
+    ) as client:
         for method, path in routes:
             url = re.sub(r"\{\w+\}", str(uuid.uuid4()), path)
             body = {} if method in ("POST", "PUT", "PATCH") else None

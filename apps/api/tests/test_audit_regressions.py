@@ -202,11 +202,13 @@ async def test_return_rejects_a_quantity_below_the_stored_precision(
             db_session,
             actor=actor,
             original_invoice_id=invoice.id,
-            lines=[return_service.ReturnLine(
-                invoice_item_id=item.id,
-                quantity=Decimal("0.0004"),
-                condition="sound",
-            )],
+            lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=item.id,
+                    quantity=Decimal("0.0004"),
+                    condition="sound",
+                )
+            ],
             reason="كسور",
         )
 
@@ -340,11 +342,13 @@ async def test_full_return_of_every_slice_refunds_exactly_what_was_paid(
             db_session,
             actor=actor,
             original_invoice_id=invoice.id,
-            lines=[return_service.ReturnLine(
-                invoice_item_id=item.id,
-                quantity=item.quantity,
-                condition="sound",
-            )],
+            lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=item.id,
+                    quantity=item.quantity,
+                    condition="sound",
+                )
+            ],
             reason="full return",
         )
         refunded += credit.total
@@ -391,11 +395,13 @@ async def test_full_return_of_fractional_slices_refunds_the_line_total(
             db_session,
             actor=actor,
             original_invoice_id=invoice.id,
-            lines=[return_service.ReturnLine(
-                invoice_item_id=item.id,
-                quantity=item.quantity,
-                condition="sound",
-            )],
+            lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=item.id,
+                    quantity=item.quantity,
+                    condition="sound",
+                )
+            ],
             reason="full return",
         )
         refunded += credit.total

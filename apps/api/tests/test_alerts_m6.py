@@ -401,7 +401,10 @@ async def test_a_rejected_receipt_rings_the_bell_without_an_age_threshold(
     assert fired["severity"] == "critical" and fired["entity_type"] == "branch"
     assert fired["params"]["count"] == "2", fired["params"]
     # The oldest row is the 30-hour one, and the message names its date.
-    assert fired["params"]["oldest"] == (dt.datetime.now(dt.UTC) - dt.timedelta(hours=30)).date().isoformat(), fired["params"]
+    assert (
+        fired["params"]["oldest"]
+        == (dt.datetime.now(dt.UTC) - dt.timedelta(hours=30)).date().isoformat()
+    ), fired["params"]
 
     # Both repaired: the condition is gone, so the alert resolves on the next pass.
     await db_session.execute(text("""
@@ -411,12 +414,10 @@ async def test_a_rejected_receipt_rings_the_bell_without_an_age_threshold(
     await db_session.commit()
     second = await alerts_service.evaluate_branch(db_session, branch.id)
     assert _rule(second, "ereceipt_rejected") == 0
-    live = (
-        await db_session.execute(text("""
+    live = (await db_session.execute(text("""
             SELECT COUNT(*) FROM alerts
             WHERE rule_key = 'ereceipt_rejected' AND branch_id = :b AND status <> 'resolved'
-            """).bindparams(b=branch.id))
-    ).scalar_one()
+            """).bindparams(b=branch.id))).scalar_one()
     assert int(live) == 0
 
 
@@ -673,13 +674,17 @@ async def test_the_low_stock_alert_names_the_field_that_set_the_threshold(
     await db_session.commit()
     await alerts_service.evaluate_branch(db_session, branch.id)
     row = (
-        await db_session.execute(
-            text(
-                "SELECT params FROM alerts WHERE branch_id = :b AND rule_key = 'low_stock'"
-                " AND status <> 'resolved'"
-            ).bindparams(b=branch.id)
+        (
+            await db_session.execute(
+                text(
+                    "SELECT params FROM alerts WHERE branch_id = :b AND rule_key = 'low_stock'"
+                    " AND status <> 'resolved'"
+                ).bindparams(b=branch.id)
+            )
         )
-    ).mappings().one()
+        .mappings()
+        .one()
+    )
     assert row["params"]["threshold_field"] == "min_stock_level"
     assert row["params"]["reorder_point"] == "1500.000"
 
@@ -687,12 +692,16 @@ async def test_the_low_stock_alert_names_the_field_that_set_the_threshold(
     await _set_reorder(db_session, branch, med_id, "1200")
     await alerts_service.evaluate_branch(db_session, branch.id)
     row = (
-        await db_session.execute(
-            text(
-                "SELECT params FROM alerts WHERE branch_id = :b AND rule_key = 'low_stock'"
-                " AND status <> 'resolved'"
-            ).bindparams(b=branch.id)
+        (
+            await db_session.execute(
+                text(
+                    "SELECT params FROM alerts WHERE branch_id = :b AND rule_key = 'low_stock'"
+                    " AND status <> 'resolved'"
+                ).bindparams(b=branch.id)
+            )
         )
-    ).mappings().one()
+        .mappings()
+        .one()
+    )
     assert row["params"]["threshold_field"] == "reorder_point"
     assert row["params"]["reorder_point"] == "1200.000"

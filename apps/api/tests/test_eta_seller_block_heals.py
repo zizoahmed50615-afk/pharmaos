@@ -279,13 +279,15 @@ def test_neither_the_sale_nor_the_print_consults_the_enrolment_gate() -> None:
         calls = [
             ast.unparse(node.func)
             for node in ast.walk(tree)
-            if isinstance(node, ast.Call) and "require_eta_submission_available" in ast.unparse(node.func)
+            if isinstance(node, ast.Call)
+            and "require_eta_submission_available" in ast.unparse(node.func)
         ]
         assert not calls, (
             f"{module.__name__}.{function} consults the enrolment gate again ({calls[0]}). "
             "A tax-document problem must not cost a sale or a print: the reason belongs on the "
             "queue row, which enqueue_for_invoice writes, not in a refusal at the counter."
         )
+
 
 async def test_a_row_the_gate_refused_before_its_payload_existed_still_heals(
     db_session: AsyncSession, actor: User, branch: Branch

@@ -147,9 +147,7 @@ def tracked_sql(alias: str = "bi") -> str:
     return f"{_checked(alias)}.is_tracked"
 
 
-def low_stock_threshold(
-    reorder_point: Decimal | None, min_stock_level: Decimal | None
-) -> Decimal:
+def low_stock_threshold(reorder_point: Decimal | None, min_stock_level: Decimal | None) -> Decimal:
     """The Python half of :data:`LOW_STOCK_THRESHOLD_SQL`, for a row already in hand."""
     for value in (reorder_point, min_stock_level):
         if value is not None and Decimal(value) != 0:

@@ -23,7 +23,9 @@ COST_FIELD = re.compile(
 )
 
 
-def _walk_schema(node: Any, path: str, components: dict[str, Any], seen: frozenset[str]) -> list[str]:
+def _walk_schema(
+    node: Any, path: str, components: dict[str, Any], seen: frozenset[str]
+) -> list[str]:
     if not isinstance(node, dict):
         return []
     ref = node.get("$ref")

@@ -46,9 +46,7 @@ TIMESTAMPS = (
 )
 
 _TS = "|".join(TIMESTAMPS)
-_RAW = re.compile(
-    r"ORDER BY ([^\"'\n;]*?)(?=\s+LIMIT\b|\s+OFFSET\b|\s+FOR\b|\"|'|;|\n|$)", re.I
-)
+_RAW = re.compile(r"ORDER BY ([^\"'\n;]*?)(?=\s+LIMIT\b|\s+OFFSET\b|\s+FOR\b|\"|'|;|\n|$)", re.I)
 #: A key that cannot tie. `id` is the primary key everywhere; `code` is unique on the
 #: tables that use it; `chain_seq` is a dense sequence; `host` is unique on audit rows.
 _UNIQUE = re.compile(r"(\bid\b|\bcode\b|chain_seq|\bhost\b)")
@@ -70,9 +68,7 @@ def offenders(source: str) -> list[tuple[int, str]]:
             for m in _RAW.finditer(node.value):
                 clause = m.group(1).strip()
                 if re.search(_TS, clause) and not _UNIQUE.search(re.sub(_TS, "", clause)):
-                    found.append(
-                        (node.lineno, "ORDER BY " + " ".join(clause.split()))
-                    )
+                    found.append((node.lineno, "ORDER BY " + " ".join(clause.split())))
     return sorted(found)
 
 
@@ -109,9 +105,7 @@ def test_no_query_orders_by_a_timestamp_without_a_tiebreak() -> None:
 def test_the_ratchet_only_names_what_is_still_there() -> None:
     """A ratchet entry for a query that has been fixed is a lie that hides the next one."""
     ratchet = json.loads(RATCHET.read_text()) if RATCHET.exists() else {"exceptions": []}
-    present = {
-        (file, clause) for file, hits in _all_offenders().items() for _, clause in hits
-    }
+    present = {(file, clause) for file, hits in _all_offenders().items() for _, clause in hits}
     stale = [e for e in ratchet["exceptions"] if (e["file"], e["clause"]) not in present]
     assert not stale, f"the ratchet names orderings that no longer exist: {stale}"
 

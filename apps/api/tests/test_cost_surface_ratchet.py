@@ -66,7 +66,9 @@ def test_each_registered_route_still_answers_the_paths_it_registered() -> None:
 
 def test_every_registered_surface_names_what_proves_it() -> None:
     unproved = sorted(
-        op for op, entry in _registered().items() if entry.get("proved_by") in (None, "", "UNPROBED")
+        op
+        for op, entry in _registered().items()
+        if entry.get("proved_by") in (None, "", "UNPROBED")
     )
     assert not unproved, (
         "these cost surfaces have no proof that the number is hidden from a caller without the "
@@ -106,4 +108,6 @@ def _is_nullable(node: object) -> bool:
         return False
     if node.get("type") == "null":
         return True
-    return any(part.get("type") == "null" for part in node.get("anyOf", []) if isinstance(part, dict))
+    return any(
+        part.get("type") == "null" for part in node.get("anyOf", []) if isinstance(part, dict)
+    )

@@ -39,9 +39,7 @@ from pharmaos_api.services import (
 from pharmaos_api.services.sales_service import SaleLine
 
 
-async def _return_batches(
-    db_session: AsyncSession, branch: Branch, med_id: str
-) -> list[uuid.UUID]:
+async def _return_batches(db_session: AsyncSession, branch: Branch, med_id: str) -> list[uuid.UUID]:
     """The batches a return credited (return_in movement), oldest first.
 
     Since F-14 that is the batch the units were SOLD FROM, so this returns ids of
@@ -68,9 +66,7 @@ async def _return_batches(
     return list(rows)
 
 
-async def _batches_for(
-    db_session: AsyncSession, branch: Branch, med_id: str
-) -> list[uuid.UUID]:
+async def _batches_for(db_session: AsyncSession, branch: Branch, med_id: str) -> list[uuid.UUID]:
     """Every live batch row this branch holds for the medication, oldest first."""
     rows = (
         await db_session.execute(
@@ -163,9 +159,10 @@ async def _sell(db_session, actor, branch, barcode, qty):  # type: ignore[no-unt
     from pharmaos_api.services import cashier_service
     from tests.drawer_support import open_drawer
 
-    if await cashier_service.get_open_session(
-        db_session, branch_id=branch.id, cashier_id=actor.id
-    ) is None:
+    if (
+        await cashier_service.get_open_session(db_session, branch_id=branch.id, cashier_id=actor.id)
+        is None
+    ):
         await open_drawer(db_session, actor, branch.id)
     return await sales_service.create_sale(
         db_session,
@@ -211,11 +208,13 @@ async def test_full_return_roundtrip(db_session: AsyncSession, actor: User, bran
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(2),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(2),
+                condition="sound",
+            )
+        ],
         reason="تالف",
         refund_method="cash",
     )
@@ -276,11 +275,13 @@ async def test_over_return_rejected(db_session: AsyncSession, actor: User, branc
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(2),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(2),
+                condition="sound",
+            )
+        ],
     )
     # Only 1 remains returnable; asking for 2 more is refused.
     with pytest.raises(ApiError) as exc:
@@ -288,11 +289,13 @@ async def test_over_return_rejected(db_session: AsyncSession, actor: User, branc
             db_session,
             actor=actor,
             original_invoice_id=invoice.id,
-            lines=[return_service.ReturnLine(
-                invoice_item_id=item.id,
-                quantity=Decimal(2),
-                condition="sound",
-            )],
+            lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=item.id,
+                    quantity=Decimal(2),
+                    condition="sound",
+                )
+            ],
         )
     assert exc.value.code == ErrorCode.VALIDATION_FAILED
 
@@ -309,11 +312,13 @@ async def test_partial_return_and_returnable_view(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
     view = await return_service.get_returnable(db_session, invoice.id)
     line = view["lines"][0]  # type: ignore[index]
@@ -365,11 +370,13 @@ async def test_return_summary_carries_original_invoice_number(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
 
     detail = await return_service.get_return(db_session, credit.id)
@@ -395,11 +402,13 @@ async def test_taxable_return_credits_vat(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
     # 114 inclusive @ 14% -> credit 114, VAT 14, net 100 (mirrors the sale).
     assert credit.total == Decimal("114.00")
@@ -526,11 +535,13 @@ async def test_loyalty_points_reversed_on_return(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(
-            invoice_item_id=item.id,
-            quantity=Decimal(1),
-            condition="sound",
-        )],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
     )
     # Returned 1 of 2 (50 EGP) → 50 points reversed, balance 100 - 50 = 50.
     await db_session.refresh(customer)

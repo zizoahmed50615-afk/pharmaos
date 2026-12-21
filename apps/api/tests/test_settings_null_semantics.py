@@ -26,8 +26,10 @@ async def _branch(db_session) -> Branch:
 
 async def _row(db_session, branch_id) -> Settings:
     return (
-        await db_session.execute(select(Settings).where(Settings.branch_id == branch_id))
-    ).scalars().one()
+        (await db_session.execute(select(Settings).where(Settings.branch_id == branch_id)))
+        .scalars()
+        .one()
+    )
 
 
 # created_by is a foreign key to users, so the actor has to be a real row: the seeded_user fixture is
@@ -43,7 +45,10 @@ async def test_an_explicit_null_clears_the_field(db_session, seeded_user) -> Non
         values={"pharmacy_name": "نور", "return_policy": "المرتجع خلال 14 يومًا"},
     )
     await config_service.upsert_settings(
-        db_session, actor=SimpleNamespace(id=seeded_user["id"], username=seeded_user.get("username", "admin")), branch_id=branch.id, values={"return_policy": None}
+        db_session,
+        actor=SimpleNamespace(id=seeded_user["id"], username=seeded_user.get("username", "admin")),
+        branch_id=branch.id,
+        values={"return_policy": None},
     )
     assert (await _row(db_session, branch.id)).return_policy is None
 
@@ -57,7 +62,10 @@ async def test_an_absent_key_leaves_the_field_alone(db_session, seeded_user) -> 
         values={"pharmacy_name": "نور", "return_policy": "المرتجع خلال 14 يومًا"},
     )
     await config_service.upsert_settings(
-        db_session, actor=SimpleNamespace(id=seeded_user["id"], username=seeded_user.get("username", "admin")), branch_id=branch.id, values={"thank_you_message": "شكرًا"}
+        db_session,
+        actor=SimpleNamespace(id=seeded_user["id"], username=seeded_user.get("username", "admin")),
+        branch_id=branch.id,
+        values={"thank_you_message": "شكرًا"},
     )
     row = await _row(db_session, branch.id)
     assert row.return_policy == "المرتجع خلال 14 يومًا"
@@ -67,10 +75,18 @@ async def test_an_absent_key_leaves_the_field_alone(db_session, seeded_user) -> 
 async def test_null_on_a_column_that_cannot_hold_one_is_refused_by_name(db_session, seeded_user) -> None:  # type: ignore[no-untyped-def]
     branch = await _branch(db_session)
     await config_service.upsert_settings(
-        db_session, actor=SimpleNamespace(id=seeded_user["id"], username=seeded_user.get("username", "admin")), branch_id=branch.id, values={"pharmacy_name": "نور"}
+        db_session,
+        actor=SimpleNamespace(id=seeded_user["id"], username=seeded_user.get("username", "admin")),
+        branch_id=branch.id,
+        values={"pharmacy_name": "نور"},
     )
     with pytest.raises(ApiError) as raised:
         await config_service.upsert_settings(
-            db_session, actor=SimpleNamespace(id=seeded_user["id"], username=seeded_user.get("username", "admin")), branch_id=branch.id, values={"pharmacy_name": None}
+            db_session,
+            actor=SimpleNamespace(
+                id=seeded_user["id"], username=seeded_user.get("username", "admin")
+            ),
+            branch_id=branch.id,
+            values={"pharmacy_name": None},
         )
     assert "pharmacy_name" in str(raised.value)

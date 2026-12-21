@@ -204,14 +204,10 @@ async def seed_catalog(
             "هذا الملف لا يحمل أي باركود، فلن يجد الماسح شيئًا في الأصناف المستوردة منه"
         )
     elif refused:
-        report.batch_note = (
-            f"{len(refused)} صفًا بباركود لا يجتاز رقم التحقق، فلم يُقبل أي منها"
-        )
+        report.batch_note = f"{len(refused)} صفًا بباركود لا يجتاز رقم التحقق، فلم يُقبل أي منها"
     if report.batch_note:
         await session.execute(
-            text(
-                "UPDATE catalog_batches SET note = :note, issue_count = :n WHERE id = :id"
-            ),
+            text("UPDATE catalog_batches SET note = :note, issue_count = :n WHERE id = :id"),
             {
                 "note": report.batch_note[:500],
                 "n": len(refused) if present else len(rows),

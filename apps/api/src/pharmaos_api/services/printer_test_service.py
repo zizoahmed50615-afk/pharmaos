@@ -80,13 +80,15 @@ def build_test_receipt(
         created_at_display="ورقة اختبار — لا تُسلَّم للعميل",
         lines=[
             ReceiptLine(
-                line_no=1, name="دواء تجريبي للطباعة",
+                line_no=1,
+                name="دواء تجريبي للطباعة",
                 quantity=Decimal("1"),
                 unit_name="علبة",
                 line_total=Decimal("25.00"),
             ),
             ReceiptLine(
-                line_no=2, name="فيتامين د ٣ — ٥٠٠٠٠ وحدة",
+                line_no=2,
+                name="فيتامين د ٣ — ٥٠٠٠٠ وحدة",
                 quantity=Decimal("2"),
                 unit_name="شريط",
                 line_total=Decimal("40.00"),
@@ -141,8 +143,10 @@ async def branch_template(session: Any) -> tuple[str | None, str | None, str]:
 
     branch = (
         await session.execute(
-            select(Branch).where(Branch.is_deleted.is_(False))
-                .order_by(Branch.created_at, Branch.id).limit(1)
+            select(Branch)
+            .where(Branch.is_deleted.is_(False))
+            .order_by(Branch.created_at, Branch.id)
+            .limit(1)
         )
     ).scalar_one_or_none()
     if branch is None:

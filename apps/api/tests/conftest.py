@@ -343,12 +343,22 @@ CREATE TRIGGER trg_qa_customers_grant AFTER INSERT ON customers
 
 
 def _run_sql(sql: str) -> None:
+    """Run harness DDL — as the OWNER, even when the suite connects as app_user.
+
+    PHARMAOS_QA_OWNER_URL exists so the suite can run against the serving role: the
+    compatibility shim and the strict_branches fixture CREATE and ALTER objects, which the
+    serving role must not be able to do. Without it, running the suite as app_user would
+    fail in the harness before it reached a single product path - and the point of running
+    as app_user is to find what the PRODUCT needs, not what the shim needs.
+    """
     import asyncio
 
     import asyncpg
 
+    owner = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or _TEST_DB
+
     async def _go() -> None:
-        conn = await asyncpg.connect(_TEST_DB)
+        conn = await asyncpg.connect(owner)
         try:
             await conn.execute(sql)
         finally:

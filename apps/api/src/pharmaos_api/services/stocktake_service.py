@@ -25,12 +25,15 @@ Design contract (owner-approved plan, 2026-10-31):
     cancel = inventory.stocktake_approve (manager-only — router-enforced).
 """
 
+import asyncio
 import csv
 import datetime as dt
 import io
+import random
 import uuid
 from decimal import Decimal
 
+import asyncpg
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -615,6 +618,49 @@ async def submit(
     return _session_dict(sess)
 
 
+#: Postgres deadlock_detected. The ONLY code the approval retries on.
+_DEADLOCK_SQLSTATE = "40P01"
+
+#: How long to wait before the one retry. Random and bounded: a deadlock victim that re-runs
+#: the instant it is aborted meets the same still-open partner transaction and loses again, so
+#: a fixed 0-second retry is not a retry. Random so two victims that abort together do not
+#: re-collide in lockstep. Bounded so an approval never waits on a clock a pharmacist can feel.
+_DEADLOCK_RETRY_MIN_SECONDS = 0.05
+_DEADLOCK_RETRY_MAX_SECONDS = 0.25
+
+
+def _deadlock_sqlstate(exc: BaseException) -> str | None:
+    """The 40P01 carried by a driver error, or None when this is not a deadlock.
+
+    THREE SHAPES, because the same server event arrives differently depending on where the
+    driver raises it, and the approval's old `except OperationalError` saw NONE of the real
+    one:
+
+      * `asyncpg.exceptions.DeadlockDetectedError` - raw, when nothing wrapped it.
+      * `AsyncAdapt_asyncpg_dbapi.Error` - what SQLAlchemy's asyncpg dialect actually raises
+        for this on 2.0.x. It is a plain Exception subclass, NOT an OperationalError, so the
+        old handler never fired and a real 40P01 escaped approval as a 500. Measured on the
+        test that provokes a genuine cycle: `sqlalchemy.dialects.postgresql.asyncpg
+        .AsyncAdapt_asyncpg_dbapi.Error: <class 'asyncpg.exceptions.DeadlockDetectedError'>`.
+      * `sqlalchemy.exc.OperationalError` / `DBAPIError` - the translated shape other paths
+        (and the retry-wiring tests) produce; the sqlstate sits on `.orig`.
+
+    The walk follows `__cause__` and `.orig` so a wrapper never hides the code, and it never
+    matches a broader class: anything without 40P01 on it is not a deadlock and is re-raised.
+    """
+    seen: BaseException | None = exc
+    for _ in range(4):
+        if seen is None:
+            return None
+        sqlstate = getattr(seen, "sqlstate", None) or getattr(seen, "pgcode", None)
+        if sqlstate == _DEADLOCK_SQLSTATE:
+            return _DEADLOCK_SQLSTATE
+        cause = getattr(seen, "__cause__", None)
+        orig = getattr(seen, "orig", None)
+        seen = cause if cause is not None else orig
+    return None
+
+
 async def approve(
     session: AsyncSession, *, actor: User, branch_id: uuid.UUID, session_id: uuid.UUID, reason: str
 ) -> dict[str, object]:
@@ -628,10 +674,21 @@ async def approve(
     if not reason.strip():
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Reason is required.")
 
-    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.dialects.postgresql.asyncpg import AsyncAdapt_asyncpg_dbapi
+    from sqlalchemy.exc import DBAPIError
 
     last_error: Exception | None = None
     for _attempt in (1, 2):  # exactly one retry on a residual deadlock (owner point 1)
+        if _attempt > 1:
+            # BACK OFF BEFORE THE RETRY, bounded and random. The victim of a 40P01 is aborted
+            # while its partner transaction is still open; re-running the statement with no
+            # wait walks straight back into the same lock and loses again, which is why the
+            # retry that existed here never once saved an approval.
+            await asyncio.sleep(
+                random.uniform(  # noqa: S311 - jitter for a lock retry, not a secret
+                    _DEADLOCK_RETRY_MIN_SECONDS, _DEADLOCK_RETRY_MAX_SECONDS
+                )
+            )
         # EVERY attempt runs on its OWN disposable session: approval is a
         # self-contained unit of work that commits itself, and a fresh session
         # per attempt means a deadlocked attempt can never poison the next one
@@ -646,18 +703,23 @@ async def approve(
                     session_id=session_id,
                     reason=reason,
                 )
-            except OperationalError as e:  # asyncpg 40P01 surfaces through SQLAlchemy
-                pgcode = getattr(getattr(e, "orig", None), "sqlstate", None) or getattr(
-                    getattr(e, "orig", None), "pgcode", None
-                )
-                if pgcode != "40P01":
-                    raise
-                last_error = e  # the context manager rolls the attempt back
-            else:
                 # The attempt session is a boundary of its own (this function opened
                 # it): nothing else will ever commit it. Without this the approval
                 # would be flushed, reported as done, and thrown away on close.
+                # INSIDE the try: a deadlock can be detected at commit as well as at
+                # the locking statement, and one raised here used to escape the retry.
                 await attempt_session.commit()
+            except (
+                asyncpg.exceptions.DeadlockDetectedError,
+                DBAPIError,
+                AsyncAdapt_asyncpg_dbapi.Error,
+            ) as e:
+                # DEADLOCK ONLY. The three shapes `_deadlock_sqlstate` names, and nothing
+                # broader: a different database error is re-raised here untouched.
+                if _deadlock_sqlstate(e) is None:
+                    raise
+                last_error = e  # the context manager rolls the attempt back
+            else:
                 return result
     raise ApiError(
         ErrorCode.STOCKTAKE_APPROVAL_RACE,

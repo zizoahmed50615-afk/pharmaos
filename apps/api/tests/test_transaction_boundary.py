@@ -467,6 +467,11 @@ async def _supplier_and_batch(
         expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(quantity),
         purchase_price=Decimal("10"),
+        # The lot's supplier: 8c06c2c refuses to return a lot whose supplier is
+        # unrecorded, because the return cannot say whose balance to reduce. This helper
+        # created a supplier and never linked it, so both tests that need a return
+        # stopped at that refusal instead of reaching the boundary they exist to prove.
+        supplier_id=supplier_id,
     )
     await db_session.execute(
         text(

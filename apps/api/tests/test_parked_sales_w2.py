@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import (
     AuditLog,
     Branch,
+    DataSubject,
     Invoice,
     MedicationPackaging,
     ParkedSale,
@@ -585,7 +586,18 @@ async def test_a_parked_cart_carries_its_customer_back(
         client,
         env,
         branch,
-        {**_cart(env), "customer": {"id": str(cust.id), "name": cust.name}},
+        {
+            **_cart(env),
+            "customer": {
+                "id": str(cust.id),
+                # the name is on the person, not the account (PDPL 20261220000400)
+                "name": (
+                    await db_session.execute(
+                        select(DataSubject.full_name).where(DataSubject.id == cust.subject_id)
+                    )
+                ).scalar_one(),
+            },
+        },
     )
     assert snapshot_only.status_code == 200, snapshot_only.text
     assert snapshot_only.json()["data"]["customer_id"] is None

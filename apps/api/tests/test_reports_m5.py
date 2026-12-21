@@ -409,8 +409,13 @@ async def test_customer_analytics_manual_top_spenders_and_loyalty(
     2 invoices, 1 refund, gross 120.00, refunds 30.00, net 90.00, avg 45.00.
     The loyalty balance comes from the real accrue-on-sale path (P2-M5)."""
     barcode, _, _ = await _make_med(db_session, branch.id)
-    cust_a = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}")
-    cust_b = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}")
+    # The name lives on the person (data_subjects): since PDPL (20261220000400) the
+    # customers table has subject_id and no name column, so the test keeps the name it
+    # created instead of reading one off the account.
+    name_a = f"عميل {uuid.uuid4().hex[:6]}"
+    name_b = f"عميل {uuid.uuid4().hex[:6]}"
+    cust_a = await new_customer(db_session, name=name_a)
+    cust_b = await new_customer(db_session, name=name_b)
     db_session.add_all([cust_a, cust_b])
     await db_session.commit()
 
@@ -459,7 +464,7 @@ async def test_customer_analytics_manual_top_spenders_and_loyalty(
     rows = report["customers"]
     assert isinstance(rows, list) and len(rows) == 2
     top, second = rows
-    assert top["name"] == cust_a.name
+    assert top["name"] == name_a
     assert top["net_spend"] == "60.00"  # 90 − 30
     assert top["gross_spend"] == "90.00" and top["refunds_total"] == "30.00"
     assert top["invoice_count"] == 1 and top["refund_count"] == 1
@@ -469,7 +474,7 @@ async def test_customer_analytics_manual_top_spenders_and_loyalty(
     # points back — P2 review fix C4 adjusts on the return path); just prove the
     # balance is live and matches the customer row's own derived value.
     assert top["loyalty_points"] == cust_a.loyalty_points > 0
-    assert second["name"] == cust_b.name
+    assert second["name"] == name_b
     assert second["net_spend"] == "30.00"
     assert second["refund_count"] == 0
 

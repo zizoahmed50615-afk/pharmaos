@@ -266,4 +266,14 @@ async def test_the_catalogue_tells_never_received_from_sold_out(
             select(Medication).where(Medication.id == uuid.UUID(sold_out["med_id"]))
         )
     ).scalar_one()
-    assert rows[med.trade_name]["never_received"] is False
+    # THE SAME RULE FOR THE SECOND ROW. The page above is filtered to the name this test
+    # created, so the sold-out medicine is not in it - asking for it there raised KeyError and
+    # the test went red on a fix that was correct about the first row. It is asked for by its
+    # own name, not assumed to share a page with a row that was searched for.
+    r = await client.get(
+        "/api/v1/medications",
+        params={"branch_id": str(branch.id), "limit": 50, "search": med.trade_name},
+    )
+    assert r.status_code == 200, r.text
+    sold_out_rows = {row["trade_name"]: row for row in r.json()["data"]}
+    assert sold_out_rows[med.trade_name]["never_received"] is False

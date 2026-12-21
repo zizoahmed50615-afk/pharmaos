@@ -75,13 +75,14 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 99 gates in this array, 16 of them named by a workflow step, 83 named by no workflow at all; and 3 more a workflow runs that this array does not describe (lint, test, typecheck).
+ * 100 gates in this array, 68 of them named by a workflow step, 32 named by no workflow at all; and 7 more a workflow runs that this array does not describe (check:announced-errors, check:hidden-overlay, check:populations, check:upgrade-path, lint, test, typecheck).
  *
- *   - wired from this array: check:api-types, check:colour, check:contrast, check:design, check:direction, check:fields, check:format, check:i18n, check:icons, check:labels, check:leading, check:money, check:numeral-system, check:states, check:tables, check:tokens.
+ *   - wired from this array: check:api-contract, check:api-tests, check:api-types, check:arabic-units, check:bidi-isolation, check:body-attr, check:build, check:calc-spacing, check:cause-arms, check:coarse-frames, check:colour, check:conflict-markers, check:contrast, check:controls, check:date-inputs, check:dateformat, check:design, check:direction, check:dynamic-keys, check:error-chrome, check:escapes, check:fields, check:fixtures-queue, check:focus, check:format, check:frames-provenance, check:gate-subjects, check:harness-parses, check:hidden-facts, check:i18n, check:icons, check:jsx-comment-text, check:labels, check:leading, check:licence-activation, check:manifest, check:migration-immutability, check:migration-versions, check:models-match-migrations, check:money, check:numeral-system, check:option-labels, check:perm-coverage, check:permission-strings, check:permissions-source, check:primitives, check:printed-equals-compared, check:receipt-print, check:register, check:rehearsal-key, check:route-coverage, check:state-copy-literals, check:state-pages, check:state-params, check:statecolour, check:statehierarchy, check:states, check:states-queue, check:stateshape, check:tables, check:text, check:theme-tokens, check:three-states, check:title-facts, check:token-params, check:tokens, check:use-before-define, check:web-tests.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
  *   - green: check:fields, check:i18n, check:states, check:tables, check:tokens.
  *   - abstained (exit 78, its designed answer when there is no bundle): check:api-types, check:icons, check:labels.
  *   - NOT MEASURED, left out by --skip and counted as neither red nor green: test, typecheck.
+ *   - NOT IN THIS MEASUREMENT AT ALL: check:announced-errors, check:api-contract, check:api-tests, check:arabic-units, check:bidi-isolation, check:body-attr, check:build, check:calc-spacing, check:cause-arms, check:coarse-frames, check:conflict-markers, check:controls, check:date-inputs, check:dateformat, check:dynamic-keys, check:error-chrome, check:escapes, check:fixtures-queue, check:focus, check:frames-provenance, check:gate-subjects, check:harness-parses, check:hidden-facts, check:hidden-overlay, check:jsx-comment-text, check:licence-activation, check:manifest, check:migration-immutability, check:migration-versions, check:models-match-migrations, check:option-labels, check:perm-coverage, check:permission-strings, check:permissions-source, check:populations, check:primitives, check:printed-equals-compared, check:receipt-print, check:register, check:rehearsal-key, check:route-coverage, check:state-copy-literals, check:state-pages, check:state-params, check:statecolour, check:statehierarchy, check:states-queue, check:stateshape, check:text, check:theme-tokens, check:three-states, check:title-facts, check:token-params, check:upgrade-path, check:use-before-define, check:web-tests.
  * register-header:end
  *
  * A gate in this array is a command, not an enforcement. Read those numbers before treating a green run as
@@ -183,6 +184,21 @@ const GATES = [
 
   'typecheck',
   'check:i18n',
+  // A VALUE CAN BE IN THE WRONG SCRIPT AND STILL LOOK LIKE A VALUE. A seeded branch name reached the database
+  // as a run of u-hex groups where «صيدلية الرف» belonged: a shell ate the backslashes, every exit code stayed
+  // zero, and it survived a full 34-route screenshot run. Five gates, each derived from structure rather than
+  // guessed from the string: escaped or mojibake text; wrong script for the field (an `ar` dictionary entry or
+  // a `*_ar` seed column with no Arabic, an `en` entry with Arabic); dictionary direction (ar identical to en,
+  // ar with no Arabic); mixed script inside one word (Arabic+Latin glued, or a Cyrillic/Greek lookalike inside
+  // a Latin word); and one value in seed/import data mixing both numeral systems. Every gate plants its own
+  // violation in a fixture before it is trusted (29 self-test checks, about a second), every gate prints its
+  // population, and the allowlist refuses an entry that does not say why. Its first run on this tree found two
+  // real defects (the English dictionary holds Arabic for common.not_selected and common.loading_short) and
+  // four catalogue rows whose commercial_name_en is the Arabic name - pinned in scripts/guards/ratchet.json,
+  // which may only fall. WHAT IT CANNOT DO: it reads text, not pixels, so it cannot prove the Arabic is the
+  // RIGHT Arabic; and a field named `name` holding Arabic in an English column is outside every derivation it
+  // has.
+  'check:text-guards',
   // A KEY NOBODY CAN PROVE EXISTS HAS NO AUTHOR. t() returns its own key when the dictionary has no entry -
   // right for a static key, wrong for an interpolated one, because the first unknown API error code printed
   // "errors.E-CAT-999" in Latin inside an Arabic sentence. 88 recorded, and the number may only fall.
@@ -599,6 +615,8 @@ const POPULATION = {
   'check:leading': /(\d+) files scanned/,
   'check:contrast': /(\d+) declared pairs/,
   'check:manifest': /(\d+) check file\(s\)/,
+  // The row's own count is the number of gates that passed; 0 means the self-test refused before any ran.
+  'check:text-guards': /text guards: (\d+)\/\d+ gates passed/,
 };
 
 /**

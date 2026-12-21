@@ -1,0 +1,53 @@
+{
+  "$what": "Real findings the gates may report without failing, while their owner fixes them. A pin names ONE finding, so a new one is red; a pin that matches nothing is red too, because the defect is gone and the pin would hide the next one. This is the tree's own ratchet idiom (tools/design-rules/*.ratchet.json). Every entry here is a defect, not an exemption: an exemption belongs in allowlist.json.",
+  "entries": [
+    {
+      "gate": "G1",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "common.not_selected",
+      "reason": "DEFECT: the English entry holds the Arabic copy 'غير محدد'. Missing translation; the English UI prints Arabic."
+    },
+    {
+      "gate": "G3",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "common.not_selected",
+      "reason": "DEFECT: same entry, reported by the direction arm - the English side holds Arabic. Fix the copy, then remove this pin."
+    },
+    {
+      "gate": "G1",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "common.loading_short",
+      "reason": "DEFECT: the English entry holds the Arabic copy 'جارٍ التحميل…'. Missing translation; the English UI prints Arabic."
+    },
+    {
+      "gate": "G3",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "common.loading_short",
+      "reason": "DEFECT: same entry, reported by the direction arm - the English side holds Arabic. Fix the copy, then remove this pin."
+    },
+    {
+      "gate": "G1",
+      "file": "catalog/import/egyptian-catalogue-seed.csv",
+      "match": "جهاز محاليل",
+      "reason": "DEFECT: commercial_name_en holds the Arabic name for this catalogue row. Data gap in the supplier workbook."
+    },
+    {
+      "gate": "G1",
+      "file": "catalog/import/egyptian-catalogue-seed.csv",
+      "match": "سرنجة اعطاء دواء",
+      "reason": "DEFECT: commercial_name_en holds the Arabic name for this catalogue row. Data gap in the supplier workbook."
+    },
+    {
+      "gate": "G1",
+      "file": "catalog/import/egyptian-catalogue-seed.csv",
+      "match": "معجون اسنان سيجنال وسط",
+      "reason": "DEFECT: commercial_name_en holds the Arabic name for this catalogue row. Data gap in the supplier workbook."
+    },
+    {
+      "gate": "G1",
+      "file": "catalog/import/egyptian-catalogue-seed.csv",
+      "match": "فريدة معطر جو",
+      "reason": "DEFECT: commercial_name_en holds the Arabic name for this catalogue row. Data gap in the supplier workbook."
+    }
+  ]
+}

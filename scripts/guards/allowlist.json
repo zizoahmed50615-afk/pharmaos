@@ -1,0 +1,77 @@
+{
+  "$what": "Values that are correct in a script other than their field's. Every entry names its file, what it matches, and why it is right; a gate refuses the whole run when an entry has no reason, and prints how many findings it skipped. A real defect does NOT belong here - it belongs in ratchet.json.",
+  "$shape": {
+    "gate": "G1..G5, or * for every gate",
+    "file": "path, matched as an exact path, a prefix or a suffix",
+    "match": "substring of the finding's key, value or message; \"*\" skips the whole file",
+    "reason": "one line saying what this is and why it is correct (15+ characters)"
+  },
+  "entries": [
+    {
+      "gate": "*",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "app.name",
+      "reason": "Brand name: PharmaOS is Latin in both locales, by design."
+    },
+    {
+      "gate": "*",
+      "file": "apps/mobile/src/i18n.ts",
+      "match": "app.title",
+      "reason": "Brand name: PharmaOS is Latin in both locales, by design."
+    },
+    {
+      "gate": "*",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "about.credits_catalog_licence",
+      "reason": "Licence identifier (CC BY 4.0) - a code the licence itself defines, never translated."
+    },
+    {
+      "gate": "*",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "about.credits_rxnorm_notice",
+      "reason": "RxNorm attribution: the NLM requires this notice verbatim in English, so the Arabic build carries it untranslated."
+    },
+    {
+      "gate": "*",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "inventory.shelf_placeholder",
+      "reason": "Shelf label example (B7): it shows the format of a shelf code, which is Latin by definition."
+    },
+    {
+      "gate": "*",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "pos.rx_ref_placeholder",
+      "reason": "Scanner input mask (RX-00000000-0000): it shows the shape of the code the scanner emits."
+    },
+    {
+      "gate": "*",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "pos.pay_key",
+      "reason": "Keyboard key label: (F4) is what is printed on the physical key, so it stays Latin in the Arabic UI."
+    },
+    {
+      "gate": "*",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "pos.complete_key",
+      "reason": "Keyboard key label: (F4) is what is printed on the physical key, so it stays Latin in the Arabic UI."
+    },
+    {
+      "gate": "*",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "pos.cancel_key",
+      "reason": "Keyboard key label: (Esc) is what is printed on the physical key, so it stays Latin in the Arabic UI."
+    },
+    {
+      "gate": "*",
+      "file": "apps/web/src/lib/i18n.ts",
+      "match": "pos.key_esc",
+      "reason": "Keyboard key label: Esc is what is printed on the physical key, so it stays Latin in the Arabic UI."
+    },
+    {
+      "gate": "G2",
+      "file": "tools/design-rules/plant-audit.json",
+      "match": "u2066",
+      "reason": "The plant audit's prose quotes the escape case it proved; this is a sentence about an escape, not a value."
+    }
+  ]
+}

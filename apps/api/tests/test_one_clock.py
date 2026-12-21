@@ -15,6 +15,7 @@ import datetime as dt
 import os
 import uuid
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -31,6 +32,23 @@ from tests.test_pos_api import _make_pos_med, _stock_tablets
 def _engine():
     url = os.environ["DATABASE_URL"]
     return create_async_engine(url.replace("postgresql://", "postgresql+asyncpg://", 1))
+
+
+def _a_zone_on_another_day(reference: str, candidates: list[str]) -> str:
+    """A zone whose local date differs from `reference`'s right now.
+
+    The test needs the setting change to move the day. Naming a fixed second zone made
+    that depend on the hour the suite ran: Africa/Cairo and Pacific/Midway are 13 hours
+    apart, so from 13:00 to 23:59 Cairo they are on the same date and this test failed on
+    the clock instead of on the product (chunk 18, 2026-12-21 22:40). Midway is 13 hours
+    behind Cairo and Kiritimati 12 ahead, so between them one is always on another date.
+    """
+    now = dt.datetime.now(dt.UTC)
+    today = now.astimezone(ZoneInfo(reference)).date()
+    for name in candidates:
+        if now.astimezone(ZoneInfo(name)).date() != today:
+            return name
+    raise AssertionError(f"none of {candidates} is on another date than {reference}")
 
 
 async def test_a_timezone_change_under_an_open_shift_cannot_split_the_day(
@@ -74,7 +92,13 @@ async def test_a_timezone_change_under_an_open_shift_cannot_split_the_day(
         # behind - the same shape as a machine whose clock steps back.
         monkeypatch.setattr(get_settings(), "device_timezone", "Africa/Cairo")
         first_number, first_day = await sell()
-        monkeypatch.setattr(get_settings(), "device_timezone", "Pacific/Midway")
+        # A change that lands the device on another day, whichever side of midnight the
+        # suite happens to run - the same shape as a machine whose clock steps.
+        monkeypatch.setattr(
+            get_settings(),
+            "device_timezone",
+            _a_zone_on_another_day("Africa/Cairo", ["Pacific/Midway", "Pacific/Kiritimati"]),
+        )
         second_number, second_day = await sell()
 
         # The day follows the device timezone in force at issue - that is the design,
@@ -83,9 +107,9 @@ async def test_a_timezone_change_under_an_open_shift_cannot_split_the_day(
         # invoice whose report day was the 21st.
         assert first_number.split("-")[1] == first_day.strftime("%Y%m%d"), first_number
         assert second_number.split("-")[1] == second_day.strftime("%Y%m%d"), second_number
-        assert (
-            second_day != first_day
-        ), "this test is only meaningful if the setting change moved the day"
+        assert second_day != first_day, (
+            "this test is only meaningful if the setting change moved the day"
+        )
 
         # The Z counts them on the recorded day - and the connection's TimeZone is
         # pushed to a third zone to prove it is not an input to that answer.

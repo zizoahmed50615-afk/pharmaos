@@ -11,6 +11,7 @@ verifier twice and the wiring never.
 
 import datetime as dt
 import uuid
+from collections.abc import AsyncIterator
 
 import pytest
 from sqlalchemy import text
@@ -19,6 +20,41 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.licensing import runtime as licence_runtime
 from pharmaos_api.models import User
 from pharmaos_api.services import alerts_service, audit_service
+
+
+@pytest.fixture(autouse=True)
+async def _leave_no_rows_behind(db_session: AsyncSession) -> AsyncIterator[None]:
+    """The alerts these rules raise are real rows, and the fan-out for the device-wide ones
+    (chain broken, TOTP burst, permission matrix) writes notifications with
+    `branch_id IS NULL` - visible in every branch's unread count and to every user.
+
+    Left behind, they make a later file's count read 5 where 1 is true: on a database built
+    by rebuild-qa-db.sh, test_notifications_m7 failed four tests in one process when this
+    file ran before it, and passed alone. Soft-deleted the way the product deletes, so the
+    row stays for anyone reading history; the count queries already filter `NOT is_deleted`.
+    """
+    alerts_before = {
+        row[0] for row in (await db_session.execute(text("SELECT id FROM alerts"))).all()
+    }
+    notifications_before = {
+        row[0] for row in (await db_session.execute(text("SELECT id FROM notifications"))).all()
+    }
+    try:
+        yield
+    finally:
+        await db_session.execute(
+            text(
+                "UPDATE alerts SET is_deleted = TRUE "
+                "WHERE NOT is_deleted AND NOT (id = ANY(CAST(:keep AS uuid[])))"
+            ).bindparams(keep=list(alerts_before))
+        )
+        await db_session.execute(
+            text(
+                "UPDATE notifications SET is_deleted = TRUE "
+                "WHERE NOT is_deleted AND NOT (id = ANY(CAST(:keep AS uuid[])))"
+            ).bindparams(keep=list(notifications_before))
+        )
+        await db_session.commit()
 
 
 async def _live(session: AsyncSession, rule_key: str) -> list[dict[str, object]]:

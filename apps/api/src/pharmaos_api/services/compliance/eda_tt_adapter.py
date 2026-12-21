@@ -16,7 +16,6 @@ registration + the approved reporting channel (portal/app/provider — decree
 import uuid
 from dataclasses import dataclass
 
-from pharmaos_api.config import get_settings
 from pharmaos_api.services.compliance.eta_adapter import AdapterState
 
 
@@ -59,9 +58,15 @@ class HttpEdaTtAdapter:
 
 
 def adapter_is_simulated() -> bool:
-    """True unless a real EDA endpoint is configured (it is not, here)."""
-    settings = get_settings()
-    return not bool(getattr(settings, "eda_tt_api_base", None))
+    """True: no configuration selects the EDA HTTP adapter today.
+
+    This read `getattr(settings, "eda_tt_api_base", None)` against a field Settings never
+    declared, so the "configured" branch could never be reached and the guard could never fire -
+    a setting that looked configurable and was not. There is no endpoint to configure yet, so the
+    honest form of the same answer is to say the simulator runs, and the day a real endpoint
+    arrives it arrives as a declared field that this reads directly.
+    """
+    return True
 
 
 def get_adapter() -> LocalSimulatorEdaTtAdapter | HttpEdaTtAdapter:

@@ -1,0 +1,215 @@
+# ruff: noqa: F811, F401
+"""Profitability reproduces from the documents, including a price change mid-day.
+
+CORRECT FIGURES, stated before reading the report:
+  revenue  = what the customer was charged, net of VAT and of any discount, minus
+             what credit notes gave back
+  COGS     = the cost each sold unit carried AT THE MOMENT OF THE SALE, minus the
+             cost of units returned (which is the cost they were sold at)
+  profit   = revenue - COGS
+
+The trap is the second one: a batch's purchase_price is a mutable column. If the
+report reads it instead of the frozen per-line cost, a repricing today rewrites
+yesterday's profit.
+
+This test builds the day through the product's own paths, then recomputes both
+figures from the invoices and credit notes with a different expression, and
+asserts the report agrees to the piastre.
+"""
+
+import datetime as dt
+import uuid
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from pharmaos_api.models import Branch, User
+from pharmaos_api.services import (
+    cashier_service,
+    inventory_service,
+    reporting_service,
+    return_service,
+    sales_service,
+)
+from pharmaos_api.services.sales_service import SaleLine
+from pharmaos_api.timeutil import pharmacy_today
+from tests.test_pos_api import _make_pos_med
+from tests.test_receivables_w2 import actor, branch  # noqa: F401
+
+
+def _d(value: object) -> Decimal:
+    return Decimal(str(value))
+
+
+async def test_profit_reproduces_from_the_documents_across_a_price_change(
+    db_session: AsyncSession, seeded_user: dict, branch: Branch
+) -> None:
+    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))
+    await cashier_service.open_session(
+        db_session, actor=actor, branch_id=branch.id, opening_float=Decimal("0")
+    )
+    ids = await _make_pos_med(db_session)
+
+    # 2 strips at a cost of 5.00 each, sold at the catalog price.
+    first_lot = f"PL-{uuid.uuid4().hex[:6]}"
+    await inventory_service.receive_stock(
+        db_session,
+        actor=actor,
+        branch_id=branch.id,
+        medication_id=uuid.UUID(ids["med_id"]),
+        batch_number=first_lot,
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
+        quantity=Decimal("20"),
+        purchase_price=Decimal("5.0000"),
+    )
+    await db_session.commit()
+
+    first = await sales_service.create_sale(
+        db_session,
+        branch_id=branch.id,
+        lines=[SaleLine(quantity=Decimal(2), barcode=ids["barcode"])],
+        cashier=actor,
+    )
+    # AND THE LOT THE FIRST SALE CAME FROM IS REPRICED AFTER THE FACT - a cost
+    # correction typed in tonight, not a new delivery. Yesterday's COGS must not
+    # move: the sale froze its cost when it happened.
+    await db_session.execute(
+        text(
+            "UPDATE medication_batches SET purchase_price = 9.0000"
+            " WHERE batch_number = :n AND branch_id = :b"
+        ),
+        {"n": first_lot, "b": branch.id},
+    )
+    await db_session.commit()
+
+    # THE SUPPLIER'S PRICE MOVES between two sales: a new delivery at 9.00. The
+    # first lot is exhausted by the first sale, so the second sale draws the new
+    # one - and the first invoice must keep its 5.00.
+    await inventory_service.receive_stock(
+        db_session,
+        actor=actor,
+        branch_id=branch.id,
+        medication_id=uuid.UUID(ids["med_id"]),
+        batch_number=f"PL2-{uuid.uuid4().hex[:6]}",
+        expiry_date=pharmacy_today() + dt.timedelta(days=400),
+        quantity=Decimal("20"),
+        purchase_price=Decimal("9.0000"),
+    )
+    await db_session.commit()
+    second = await sales_service.create_sale(
+        db_session,
+        branch_id=branch.id,
+        lines=[SaleLine(quantity=Decimal(2), barcode=ids["barcode"])],
+        cashier=actor,
+    )
+    # and one unit of the FIRST sale comes back
+    item = (
+        (
+            await db_session.execute(
+                text("SELECT id FROM invoice_items WHERE invoice_id = :i"),
+                {"i": first.id},
+            )
+        )
+        .scalars()
+        .first()
+    )
+    await return_service.create_return(
+        db_session,
+        actor=actor,
+        original_invoice_id=first.id,
+        lines=[
+            return_service.ReturnLine(invoice_item_id=item, quantity=Decimal(1), condition="sound")
+        ],
+        refund_method="cash",
+    )
+    await db_session.commit()
+
+    # --- the documents' own figures, computed independently ------------------
+    rev_row = (
+        await db_session.execute(
+            text(
+                "SELECT COALESCE(SUM(subtotal * CASE WHEN total + discount_amount = 0 THEN 1"
+                "            ELSE total / (total + discount_amount) END), 0)"
+                " FROM invoices WHERE branch_id = :b AND NOT is_deleted"
+                "   AND status = 'completed' AND CAST(created_at AS date) = :d"
+            ),
+            {"b": branch.id, "d": pharmacy_today()},
+        )
+    ).scalar_one()
+    ret_row = (
+        await db_session.execute(
+            text(
+                "SELECT COALESCE(SUM(subtotal), 0) FROM returns"
+                " WHERE branch_id = :b AND NOT is_deleted AND CAST(created_at AS date) = :d"
+            ),
+            {"b": branch.id, "d": pharmacy_today()},
+        )
+    ).scalar_one()
+    cogs_row = (
+        await db_session.execute(
+            text(
+                "SELECT COALESCE(SUM(ii.qty_smallest * ii.unit_cost), 0)"
+                " FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id"
+                " WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'"
+                "   AND NOT ii.is_deleted AND CAST(i.created_at AS date) = :d"
+            ),
+            {"b": branch.id, "d": pharmacy_today()},
+        )
+    ).scalar_one()
+    ret_cogs_row = (
+        await db_session.execute(
+            text(
+                "SELECT COALESCE(SUM(ri.qty_smallest * ri.unit_cost), 0)"
+                " FROM return_items ri JOIN returns r ON r.id = ri.return_id"
+                " WHERE r.branch_id = :b AND NOT r.is_deleted AND NOT ri.is_deleted"
+                "   AND CAST(r.created_at AS date) = :d"
+            ),
+            {"b": branch.id, "d": pharmacy_today()},
+        )
+    ).scalar_one()
+
+    revenue = _d(rev_row) - _d(ret_row)
+    cogs = _d(cogs_row) - _d(ret_cogs_row)
+
+    report = await reporting_service.profit_loss_report(
+        db_session,
+        branch_id=branch.id,
+        date_from=pharmacy_today(),
+        date_to=pharmacy_today(),
+        granularity="day",
+    )
+    summary = report.get("summary", report)
+    shown = {
+        "revenue_expected": revenue,
+        "cogs_expected": cogs,
+        "profit_expected": revenue - cogs,
+        "report": {
+            k: v for k, v in summary.items() if "revenue" in k or "cogs" in k or "profit" in k
+        },
+    }
+
+    assert _d(summary["net_revenue"]) == revenue, f"revenue broke\n{shown}"
+    assert _d(summary["cogs_sold"]) == _d(cogs_row), f"COGS sold broke\n{shown}"
+    assert _d(summary["cogs_returned"]) == _d(ret_cogs_row), f"COGS returned broke\n{shown}"
+    assert _d(summary["net_cogs"]) == cogs, f"net COGS broke\n{shown}"
+    assert _d(summary["gross_profit"]) == revenue - cogs, f"profit broke\n{shown}"
+
+    # The price change must not have rewritten the FIRST sale's cost: each invoice
+    # carries the cost frozen when it was sold (5.00 for the first, 9.00 for the
+    # second), and the returned unit carries the cost it was sold at.
+    per_invoice = (
+        await db_session.execute(
+            text(
+                "SELECT i.id, MIN(ii.unit_cost), MAX(ii.unit_cost) FROM invoices i"
+                " JOIN invoice_items ii ON ii.invoice_id = i.id"
+                " WHERE i.branch_id = :b AND NOT i.is_deleted GROUP BY i.id"
+            ),
+            {"b": branch.id},
+        )
+    ).all()
+    costs = {str(r[0]): (_d(r[1]), _d(r[2])) for r in per_invoice}
+    assert costs[str(first.id)] == (Decimal("5.0000"), Decimal("5.0000")), costs
+    assert costs[str(second.id)] == (Decimal("9.0000"), Decimal("9.0000")), costs
+    print("\nPROFIT\n" + "\n".join(f"  {k:16} {v}" for k, v in shown.items() if k != "report"))

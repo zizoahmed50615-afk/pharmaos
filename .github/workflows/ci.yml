@@ -158,6 +158,24 @@ jobs:
       # browser-free, and it is in CI rather than left to memory because the defect it
       # catches - an icon on the wrong side of its label in Arabic - is invisible to
       # every other gate and was his first complaint of the night.
+      # THE PRODUCT'S FONT HAS TO EXIST ON THE MACHINE THAT MEASURES IT. check:labels
+      # refuses a verdict (exit 2) when none of the families globals.css declares is
+      # installed in the browser, and globals.css declares 'Segoe UI', Tahoma,
+      # 'Noto Naskh Arabic'. A bare ubuntu-latest has none of the three, so the label
+      # gate abstained on every run rather than measure widths in a face the product
+      # does not name - found on 21 Dec, run 50756211612, step 13, exit 2. Installing
+      # the declared family is the fix. The gate's environment record is NOT touched:
+      # a record re-made on a runner that lacks the font would bake the wrong typeface
+      # into every future width check.
+      - name: The Arabic font the app declares (so label widths are measured in it)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-core
+          echo "== the families fc-match resolves for the ones globals.css declares"
+          fc-match 'Noto Naskh Arabic'
+          fc-list | grep -ci 'naskh arabic' || true
       - name: Icon side check (leading icons render on the inline start)
         working-directory: apps/web
         run: |

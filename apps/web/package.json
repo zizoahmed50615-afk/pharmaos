@@ -87,7 +87,7 @@
     "check:manifest": "node ../../tools/design-rules/check-gate-manifest.mjs",
     "check:populations": "node scripts/check-populations.mjs",
     "check:build-id": "node harness/check-build-id.mjs",
-    "check:statecolour": "node ../../tools/design-rules/check-state-contrast.mjs --ratchet tools/design-rules/state-contrast.ratchet.json",
+    "check:statecolour": "node ../../tools/design-rules/check-state-contrast.mjs",
     "check:weights": "node harness/check-font-weights.mjs --widths 1440,390",
     "check:focus": "node ../../tools/design-rules/check-focus-visible.mjs",
     "check:focus-ring": "node harness/check-focus-ring.mjs",

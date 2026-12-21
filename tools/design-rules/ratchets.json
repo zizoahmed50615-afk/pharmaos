@@ -45,11 +45,6 @@
     "shape": "path",
     "zeroHitCheck": false
   },
-  "state-contrast.ratchet.json": {
-    "gate": "check:statecolour",
-    "shape": "opaque",
-    "zeroHitCheck": false
-  },
   "state-shape.ratchet.json": {
     "gate": "check:stateshape",
     "shape": "opaque",

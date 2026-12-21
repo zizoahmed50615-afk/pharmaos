@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 import { BrandLockup } from '@/components/brand';
+import { StateDot } from '@/components/state-dot';
 import { TopMenus } from '@/components/top-menus';
 import { renderAlertTemplate } from '@/lib/alert-message';
 import {
@@ -281,11 +282,12 @@ export function Topbar() {
                 {t('topbar.signed_in_as')}: {user?.full_name}
                 {roleLabel ? `، ${roleLabel}` : ''}
               </p>
-              <p className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-[var(--text-muted)]">
-                <span
-                  className={`size-2 rounded-full ${online ? 'bg-success' : 'bg-warning'}`}
-                  aria-hidden
-                />
+              {/* THE LABEL IS BODY INK, NOT MUTED, and the mark carries a shape as well as a hue:
+                a filled disc when online, a hollow ring when the connection is down. Muted ink beside
+                a state fill measured 1.06:1 (success) and 1.08:1 (warning) - the two worst pairs in
+                the palette - and a greyscale frame could not tell the two dots apart at all. */}
+              <p className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-[var(--text)]">
+                <StateDot state={online ? 'success' : 'warning'} />
                 {online ? t('shell.online') : t('shell.offline')}
               </p>
               <button

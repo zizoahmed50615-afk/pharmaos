@@ -13,9 +13,10 @@
 #   static register gates, then vitest. Plus the Python side's ruff ratchet and black.
 #
 # WHAT IT DOES NOT COVER, said plainly rather than left to trust: the browser gates (33
-# of them need a renderer), the database gates (api-tests, web-tests, body-attr,
-# licence-activation, upgrade-path), the wheel/SBOM/OSV job, the migration gates, and
-# the Windows installer job. A green run here is not a green CI run; it is the JS job's
+# of them need a renderer, and check:receipt-print is one of those now - it exits 78
+# without a rendered bundle, so it belongs to the step that builds one, not here), the
+# database gates (api-tests, web-tests, body-attr, licence-activation, upgrade-path), the
+# wheel/SBOM/OSV job, the migration gates, and the Windows installer job. A green run here is not a green CI run; it is the JS job's
 # static half plus Python lint, which is where tonight's misses were.
 #
 # Usage:  tools/preflight/pre-land.sh            # everything it covers
@@ -51,7 +52,7 @@ js_side() {
   run "js: typecheck" bash -c "cd '$web' && pnpm run typecheck"
   run "js: check:i18n" bash -c "cd '$web' && pnpm run check:i18n"
   run "js: twelve design gates" bash -c "cd '$web' && for gate in check:design check:colour check:direction check:states check:format check:numeral-system check:money check:tokens check:tables check:fields check:leading check:contrast; do echo \"-- \$gate\"; pnpm run \"\$gate\" || exit 1; done"
-  run "js: fifty static register gates" bash -c "cd '$web' && for gate in check:announced-errors check:api-contract check:api-types check:arabic-units check:bidi-isolation check:build check:calc-spacing check:cause-arms check:conflict-markers check:controls check:date-inputs check:dateformat check:dynamic-keys check:error-chrome check:escapes check:focus check:frames-provenance check:gate-subjects check:harness-parses check:hidden-facts check:hidden-overlay check:jsx-comment-text check:manifest check:migration-immutability check:migration-versions check:models-match-migrations check:option-labels check:perm-coverage check:permission-strings check:permissions-source check:populations check:primitives check:printed-equals-compared check:register check:rehearsal-key check:route-coverage check:state-copy-literals check:state-pages check:state-params check:statecolour check:statehierarchy check:states-queue check:stateshape check:theme-tokens check:three-states check:title-facts check:token-params check:use-before-define check:fixture-money check:receipt-print; do echo \"-- \$gate\"; pnpm run \"\$gate\" || exit 1; done"
+  run "js: fifty static register gates" bash -c "cd '$web' && for gate in check:announced-errors check:api-contract check:api-types check:arabic-units check:bidi-isolation check:build check:calc-spacing check:cause-arms check:conflict-markers check:controls check:date-inputs check:dateformat check:dynamic-keys check:error-chrome check:escapes check:focus check:frames-provenance check:gate-subjects check:harness-parses check:hidden-facts check:hidden-overlay check:jsx-comment-text check:manifest check:migration-immutability check:migration-versions check:models-match-migrations check:option-labels check:perm-coverage check:permission-strings check:permissions-source check:populations check:primitives check:printed-equals-compared check:register check:rehearsal-key check:route-coverage check:state-copy-literals check:state-pages check:state-params check:statecolour check:statehierarchy check:states-queue check:stateshape check:theme-tokens check:three-states check:title-facts check:token-params check:use-before-define check:fixture-money; do echo \"-- \$gate\"; pnpm run \"\$gate\" || exit 1; done"
   run "js: vitest" bash -c "cd '$web' && npx vitest run --reporter=dot 2>&1 | tail -8"
 }
 

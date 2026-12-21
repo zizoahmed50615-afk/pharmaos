@@ -302,6 +302,22 @@ jobs:
           fi
           node harness/check-icons.mjs home 1440 900
 
+      # THE DOCUMENT THE CUSTOMER TAKES HOME, ON EVERY PUSH. check:receipt-print renders the sale
+      # receipt, the Z report and the credit note under print-media emulation and asserts one unit
+      # per money row (the symbol «ج.م» the API composes), two decimals on every money figure, and a
+      # thousands separator past a thousand. `.receipt-print` is display:none outside @media print,
+      # so no screen gate can see these sheets, and until now this gate ran on no machine at all.
+      # It is here rather than in check:all because it needs a bundle and a browser, and check:all
+      # stays browser-free so it runs anywhere: the harness
+      # build refuses a bare frame (exit 78) without HARNESS_ALLOW_BARE_FRAMES=1, and this step asks
+      # for no frame, only the bundle the gate measures.
+      - name: Receipt print gate (one unit and two decimals on every printed sheet)
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          HARNESS_BUILD_ONLY=1 HARNESS_ALLOW_BARE_FRAMES=1 node harness/render.mjs
+          pnpm run check:receipt-print
+
   lint:
     name: Python lint ratchet (ruff 0.15.21)
     runs-on: ubuntu-latest

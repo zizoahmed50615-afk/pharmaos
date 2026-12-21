@@ -340,6 +340,12 @@ const GATES = [
   // component or a screen; `.receipt-print` is display:none outside @media print, so the sale
   // receipt, the Z report and the credit note were outside every one of them - and all three
   // were broken when this was first run.
+  // WHERE IT RUNS, because this register should say that rather than imply one list: in ci.yml's
+  // js job, step "Receipt print gate", which builds the bundle the gate measures. NOT in check:all,
+  // which stays browser-free so it can run anywhere - it was briefly wired there on 2026-12-20 and
+  // taken back out the next day for that reason. Being in this array means "a gate", not "a gate
+  // some machine runs"; the CI step is the machine. Measured 2026-12-21 on daa1579 with a fresh
+  // bundle: 3 sheets, 25 money figures, 0 failures.
   'check:receipt-print',
   'check:current-marker',
   'check:drawer-theme',

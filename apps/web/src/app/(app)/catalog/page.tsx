@@ -25,6 +25,7 @@ import {
   apiFetchWithMeta,
   catalogExportUrl,
   listInventoryBranches,
+  listUnits,
   type ApiMeta,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
@@ -56,6 +57,13 @@ interface Med {
    */
   primary_barcode?: string | null;
   on_hand?: string | null;
+  /**
+   * Zero on hand is two facts: received and sold out, or never received into this branch at all.
+   * The list response carries both flags; they are optional here so a response that predates them
+   * renders as it did rather than inventing an answer.
+   */
+  received?: boolean;
+  never_received?: boolean;
   selling_price?: string | null;
   /**
    * The level the price belongs to, and this branch's shelf slot. The sheet's price cell writes a new
@@ -79,7 +87,33 @@ interface Med {
  */
 type SortColumn = 'name' | 'manufacturer' | 'on_hand' | 'selling_price';
 
-const EMPTY = { trade_name: '', trade_name_ar: '', scientific_name: '', manufacturer: '' };
+/**
+ * WHAT THE FORM ASKS FOR, AND WHY IT ASKS FOR TWO MORE THINGS.
+ *
+ * A product created here used to arrive unsellable: the till answered «لم تُعدّ مستويات تغليف لهذا
+ * الدواء» because packaging is a second screen, and a product with packaging but no batch answered
+ * E-STK-001 «الكمية غير كافية» for stock nobody had ever received. So the form asks for the one
+ * price and the one barcode that make the product pickable at the till, and sends them in the same
+ * request the product is created in.
+ *
+ * IT DOES NOT ASK FOR A QUANTITY OR A BATCH, on purpose. Stock is a fact about a delivery, not a
+ * field on a product form; a number typed here would be quantity nobody received, and the first
+ * stocktake would find it missing.
+ */
+const EMPTY = {
+  trade_name: '',
+  trade_name_ar: '',
+  scientific_name: '',
+  manufacturer: '',
+  selling_price: '',
+  barcode: '',
+  // NO DEFAULT UNIT, AND THAT IS A DECISION. The unit decides what the price MEANS: 75.00 per
+  // علبة and 75.00 per شريط are different products to the till and to the tax document. A default
+  // would make the wrong unit the quiet majority, and the app has no per-branch usage data to pick
+  // a "most used" one honestly. A create is rare; one deliberate choice costs less than a product
+  // priced by the wrong thing.
+  unit_id: '',
+};
 
 export default function CatalogPage() {
   const qc = useQueryClient();
@@ -219,9 +253,49 @@ export default function CatalogPage() {
     }
   };
 
+  // The units a packaging level can name. The editor reads the same list for the same reason: one
+  // source for "what a unit is", so a level created here and one created there agree.
+  const unitsQuery = useQuery({
+    queryKey: ['units'],
+    queryFn: listUnits,
+    enabled: showForm,
+  });
+  const units = unitsQuery.data ?? [];
+
   const createMut = useMutation({
-    mutationFn: () =>
-      apiFetch<Med>('/api/v1/medications', { method: 'POST', body: JSON.stringify(form) }),
+    mutationFn: () => {
+      const price = form.selling_price.trim();
+      const barcode = form.barcode.trim();
+      const unit = units.find((u) => u.id === form.unit_id);
+      return apiFetch<Med>('/api/v1/medications', {
+        method: 'POST',
+        body: JSON.stringify({
+          trade_name: form.trade_name,
+          trade_name_ar: form.trade_name_ar,
+          scientific_name: form.scientific_name,
+          manufacturer: form.manufacturer,
+          // The packaging level IS what makes a product sellable: without it the till answers
+          // «لم تُعدّ مستويات تغليف لهذا الدواء». Sent only when a price was given, and the price
+          // cannot be given without the unit it is a price OF.
+          ...(price !== '' && unit !== undefined
+            ? {
+                packaging: {
+                  level: 1,
+                  unit_id: unit.id,
+                  name_ar: unit.name_ar,
+                  qty_in_parent: null,
+                  selling_price: price,
+                  is_sellable: true,
+                  is_default_sale: true,
+                },
+              }
+            : {}),
+          // A plain string: the service types the barcode itself (EAN13) and attaches it to the
+          // level the till sells by default. Its type is not the client's to choose.
+          ...(barcode !== '' ? { barcode } : {}),
+        }),
+      });
+    },
     // THE PRODUCT IS NOT SELLABLE UNTIL IT HAS A PACKAGING LEVEL, AND THE SCREEN THAT ADDS
     // ONE IS A DIFFERENT SCREEN. The till says so in words - «لم تُعدّ مستويات تغليف لهذا
     // الدواء. أضفها من الكتالوج أولاً» - which meant a pharmacist created a product, walked
@@ -456,6 +530,8 @@ export default function CatalogPage() {
                   ['trade_name_ar', t('catalog.trade_name_ar'), false],
                   ['scientific_name', t('catalog.scientific_name'), false],
                   ['manufacturer', t('catalog.manufacturer'), false],
+                  ['selling_price', t('catalog.new_selling_price'), false],
+                  ['barcode', t('catalog.barcode'), false],
                 ] as const
               ).map(([key, label, required]) => (
                 <div key={key} className="flex flex-col gap-1.5">
@@ -468,8 +544,28 @@ export default function CatalogPage() {
                   />
                 </div>
               ))}
+              <div className="flex flex-col gap-1.5">
+                <Label>{t('catalog.new_unit')}</Label>
+                <Select
+                  aria-label={t('catalog.new_unit')}
+                  value={form.unit_id}
+                  onChange={(e) => setForm({ ...form, unit_id: e.target.value })}
+                >
+                  <option value="">{t('catalog.new_unit_choose')}</option>
+                  {units.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name_ar}
+                    </option>
+                  ))}
+                </Select>
+              </div>
               <div className="flex items-end">
-                <Button type="submit" disabled={createMut.isPending}>
+                <Button
+                  type="submit"
+                  disabled={
+                    createMut.isPending || (form.selling_price.trim() !== '' && !form.unit_id)
+                  }
+                >
                   {createMut.isPending ? t('users.creating') : t('users.create')}
                 </Button>
               </div>

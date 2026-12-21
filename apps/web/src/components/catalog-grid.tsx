@@ -56,6 +56,17 @@ export interface CatalogRow {
   is_active?: boolean;
   primary_barcode?: string | null;
   on_hand?: string | null;
+  /**
+   * Whether this branch has ever received the product, and the negation of it.
+   *
+   * ZERO ON HAND IS TWO FACTS. A product that was received and sold out is a shelf to refill; a
+   * product that was never received here cannot be sold at all until stock arrives, and the till
+   * says so in its own words (E-STK-009). Printing a bare 0 for both made the catalogue answer
+   * "none left" to a question nobody had asked yet. Optional, so the cell keeps working the day a
+   * response predates the field.
+   */
+  received?: boolean;
+  never_received?: boolean;
   selling_price?: string | null;
   /**
    * The packaging level the price belongs to, and this branch's shelf slot. Both are new on the list
@@ -163,7 +174,10 @@ function cellText(row: CatalogRow, key: ColumnKey, currency: string): string {
 function statusFacts(row: CatalogRow): string[] {
   const facts: string[] = [];
   if (row.is_active === false) facts.push(t('catalog.status_inactive'));
-  if (Number(row.on_hand ?? 0) === 0) facts.push(t('catalog.status_out'));
+  // Never received is not "out of stock": one is a shelf to refill, the other is a product the
+  // branch cannot sell at all yet, and the two need different actions.
+  if (row.never_received === true) facts.push(t('catalog.status_never_received'));
+  else if (Number(row.on_hand ?? 0) === 0) facts.push(t('catalog.status_out'));
   if (row.controlled_substance) facts.push(t('catalog.status_controlled'));
   else if (row.requires_prescription) facts.push(t('catalog.status_prescription'));
   if (facts.length === 0) facts.push(t('catalog.status_available'));
@@ -1340,6 +1354,19 @@ function CellBody({
   }
   if (column.key === 'on_hand') {
     const count = Number(row.on_hand ?? 0);
+    // A PRODUCT THIS BRANCH HAS NEVER RECEIVED HAS NO STOCK FIGURE TO PRINT. "0" is a quantity,
+    // and it reads as "we had it and sold it all" - so a product that cannot be sold at all until
+    // stock arrives was wearing the same badge as one that needs reordering. The cell says which
+    // fact it is; the number comes back the moment a batch exists.
+    if (row.never_received === true) {
+      return (
+        <div className="px-2 py-0.5 text-start">
+          <span className="block text-xs leading-normal text-ink-muted">
+            {t('catalog.stock_never_received')}
+          </span>
+        </div>
+      );
+    }
     return (
       <div className="px-2 py-0.5 text-start">
         {count === 0 ? (

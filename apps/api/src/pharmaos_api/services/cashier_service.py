@@ -161,7 +161,7 @@ async def resolve_sale_drawer(
                     CashSession.status == "open",
                     CashSession.is_deleted.is_(False),
                 )
-                .order_by(CashSession.opened_at.desc())
+                .order_by(CashSession.opened_at.desc(), CashSession.id.desc())
                 .limit(1)
                 .with_for_update()
             )
@@ -182,7 +182,7 @@ async def resolve_sale_drawer(
                     CashSession.status == "open",
                     CashSession.is_deleted.is_(False),
                 )
-                .order_by(CashSession.opened_at.desc())
+                .order_by(CashSession.opened_at.desc(), CashSession.id.desc())
                 .limit(2)
                 .with_for_update()
             )
@@ -819,7 +819,7 @@ async def list_sessions(
                 FROM cash_sessions cs JOIN users u ON u.id = cs.cashier_id
                 LEFT JOIN users cu ON cu.id = cs.closed_by
                 WHERE {" AND ".join(where)}
-                ORDER BY cs.opened_at DESC
+                ORDER BY cs.opened_at DESC, cs.id DESC
                 LIMIT 100
                 """).bindparams(**params))  # noqa: S608 (fragments are constant; values are bound)
     ).all()
@@ -1151,7 +1151,7 @@ async def till_day_report(
     sessions = list(
         (
             await session.execute(
-                select(CashSession).where(*session_filter).order_by(CashSession.opened_at)
+                select(CashSession).where(*session_filter).order_by(CashSession.opened_at, CashSession.id)
             )
         )
         .scalars()

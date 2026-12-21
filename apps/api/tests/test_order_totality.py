@@ -43,6 +43,18 @@ TIMESTAMPS = (
     "started_at",
     "received_at",
     "expiry_date",
+    # 21 Dec: this list claimed to name every column two rows can share, and it did not.
+    # Each of these is a moment the product records and then orders a list by, and two
+    # rows written by one request can carry the same value for it. The gate was the sixth
+    # check of the night whose population did not contain the thing it claimed to cover:
+    # thirteen orderings sat outside it, and they are fixed in the same change.
+    "performed_at",  # when a subject right was carried out (erasure events)
+    "granted_at",  # when a consent was given
+    "prescription_date",  # the day a prescription was written - a date, so it ties easily
+    "accepted_at",  # when the e-receipt gateway accepted a queue row
+    "opened_at",  # when a drawer was opened
+    "released_at",  # when a catalog batch was released
+    "signed_at",  # when a DDI attestation was signed
 )
 
 _TS = "|".join(TIMESTAMPS)

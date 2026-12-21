@@ -1154,7 +1154,7 @@ async def dataset_attestation_state(
                    AND a.scope_hash = :content_sha256
                    AND d.content_hash = :content_sha256
                    AND d.release_status = 'REVIEWED'
-                 ORDER BY a.signed_at DESC
+                 ORDER BY a.signed_at DESC, a.id DESC
                  LIMIT 1
                 """),
                 {"dataset_version": dataset_version, "content_sha256": content_sha256},

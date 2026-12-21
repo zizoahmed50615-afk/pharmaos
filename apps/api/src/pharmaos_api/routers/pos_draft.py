@@ -137,7 +137,7 @@ async def _open_session_for_till(
                     CashSession.status == "open",
                     CashSession.is_deleted.is_(False),
                 )
-                .order_by(CashSession.opened_at.desc())
+                .order_by(CashSession.opened_at.desc(), CashSession.id.desc())
                 .limit(1)
             )
         )

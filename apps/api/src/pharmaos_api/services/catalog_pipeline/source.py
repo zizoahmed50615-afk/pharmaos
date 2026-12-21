@@ -87,7 +87,7 @@ async def stage_source(
                 # crash would leave the pharmacy unable to import its own file.
                 CatalogBatch.status == "released",
             )
-            .order_by(CatalogBatch.released_at.desc())
+            .order_by(CatalogBatch.released_at.desc(), CatalogBatch.id.desc())
             .limit(1)
         )
     ).scalar_one_or_none()

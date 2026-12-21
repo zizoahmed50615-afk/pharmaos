@@ -354,7 +354,7 @@ async def erasure_history(session: AsyncSession, subject_id: uuid.UUID) -> dict[
             await session.execute(
                 select(SubjectErasureEvent)
                 .where(SubjectErasureEvent.subject_id == subject_id)
-                .order_by(SubjectErasureEvent.performed_at.desc())
+                .order_by(SubjectErasureEvent.performed_at.desc(), SubjectErasureEvent.id.desc())
             )
         ).scalars()
     )
@@ -401,7 +401,7 @@ async def list_consents(session: AsyncSession, subject_id: uuid.UUID) -> list[di
                     SubjectConsent.subject_id == subject_id,
                     SubjectConsent.is_deleted.is_(False),
                 )
-                .order_by(SubjectConsent.granted_at.desc())
+                .order_by(SubjectConsent.granted_at.desc(), SubjectConsent.id.desc())
             )
         ).scalars()
     )
@@ -652,7 +652,7 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
             session,
             select(Prescription)
             .where(Prescription.customer_id.in_(customer_ids), Prescription.is_deleted.is_(False))
-            .order_by(Prescription.prescription_date.desc()),
+            .order_by(Prescription.prescription_date.desc(), Prescription.id.desc()),
         )
         if customer_ids
         else []

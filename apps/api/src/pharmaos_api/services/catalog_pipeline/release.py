@@ -238,7 +238,7 @@ async def stage_release(
                     CatalogBatch.is_deleted.is_(False),
                     CatalogBatch.id != batch.id,
                 )
-                .order_by(CatalogBatch.released_at.desc())
+                .order_by(CatalogBatch.released_at.desc(), CatalogBatch.id.desc())
                 .limit(1)
             )
         ).scalar_one_or_none()

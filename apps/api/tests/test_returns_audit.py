@@ -228,7 +228,7 @@ async def test_a_manager_override_records_both_tenders_and_the_reason(
     audit = (
         await db_session.execute(
             text(
-                "SELECT metadata FROM audit_logs WHERE entity_id = :r AND action = 'return_created'"
+                "SELECT metadata FROM audit_logs WHERE entity_id = :r AND action = 'return.created'"
             ).bindparams(r=credit.id)
         )
     ).scalar_one()
@@ -270,7 +270,7 @@ async def test_an_ordinary_refund_carries_no_override_key_at_all(
     meta = (
         await db_session.execute(
             text(
-                "SELECT metadata FROM audit_logs WHERE entity_id = :r AND action = 'return_created'"
+                "SELECT metadata FROM audit_logs WHERE entity_id = :r AND action = 'return.created'"
             ).bindparams(r=credit.id)
         )
     ).scalar_one()

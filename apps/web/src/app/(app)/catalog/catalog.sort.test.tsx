@@ -283,26 +283,30 @@ describe('catalog list: the order is a column on the screen', () => {
 });
 
 describe('catalog sort: the keys exist at every width', () => {
-  it('catalog.the-three-heading-only-keys-have-a-control-on-a-phone', async () => {
-    // At 390 the table renders the name column and the action column: the other
-    // three headings are display:none, so their buttons are 0x0 and nothing on
-    // the screen can order by them. The contract makes four columns sortable, so
-    // the keys live in a control that exists below sm as well.
-    const select = sortControl();
-    expect([...select.options].map((o) => o.value)).toEqual([
-      'name',
-      'manufacturer',
-      'on_hand',
-      'selling_price',
-    ]);
+  it('catalog.the-headings-are-the-sort-control-on-a-phone', async () => {
+    // The page used to carry a <select> for the heading-only keys below sm. The sheet replaced it:
+    // every column keeps its heading at every width and the sheet scrolls sideways rather than
+    // hiding columns, so the heading's own button is the control a phone user taps. The subject is
+    // unchanged - can somebody on a phone order this sheet - only the instrument is.
+    const price = header('سعر البيع');
+    const button = price.querySelector('button');
+    expect(button).not.toBeNull();
+    expect(price.getAttribute('aria-sort')).toBe('none');
     await act(async () => {
-      select.value = 'selling_price';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+      button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     await settle();
     expect(lastUrl()).toContain('sort=selling_price');
-    // A new key starts at the top of that column, the same rule the headings use.
+    // A new key starts at the top of that column, the same rule the headings use everywhere.
     expect(lastUrl()).toContain('direction=asc');
     expect(lastUrl()).toContain('skip=0');
+    expect(header('سعر البيع').getAttribute('aria-sort')).toBe('ascending');
+    // AND EVERY SORTABLE COLUMN KEEPS ITS KEY AT THIS WIDTH. No heading is dropped by a breakpoint,
+    // because the sheet scrolls instead of hiding: all four are buttons carrying aria-sort.
+    for (const label of ['الدواء', 'الشركة', 'المتوفر', 'سعر البيع']) {
+      const th = header(label);
+      expect(th.querySelector('button')).not.toBeNull();
+      expect(th.getAttribute('aria-sort')).not.toBeNull();
+    }
   });
 });

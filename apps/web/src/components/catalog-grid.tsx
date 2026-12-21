@@ -1286,7 +1286,11 @@ function CellBody({
               does not fit wraps, and the row grows. A grid that cut names to keep every row one line
               would be the one thing a spreadsheet is worse at than a table, and a pharmacist cannot
               tell which form is out when the form is the part that was cut. */}
-          <span dir="auto" className="block break-words font-semibold leading-normal text-ink">
+          <span
+            dir="auto"
+            data-catalog-name="primary"
+            className="block break-words font-semibold leading-normal text-ink"
+          >
             {/* A ROW WITHOUT AN ARABIC NAME STILL HAS A NAME. This cell printed «بلا اسم عربي» while its
                 own aria-label, built from the same row, said «الدواء: Panadol Extra 24 tabs» - the screen
                 told a pharmacist there was no name when it knew the name. The Latin trade name is what the
@@ -1306,6 +1310,22 @@ function CellBody({
               </span>
             )}
           </span>
+          {/* THE WORDS ON THE BOX STAY ON THE ROW. The Arabic name is primary and comes first, but in
+              an Egyptian pharmacy the customer says the trade name and the pack in their hand is
+              printed with it - so a row that showed only the Arabic name hid the words a pharmacist
+              matches against the box. The second line appears only when there IS a second name: a row
+              whose only name is the Latin one prints it once, as the primary. */}
+          {row.trade_name_ar?.trim() &&
+          row.trade_name?.trim() &&
+          row.trade_name.trim() !== row.trade_name_ar.trim() ? (
+            <span
+              dir="auto"
+              data-catalog-name="trade"
+              className="block break-words text-xs leading-normal text-ink-muted"
+            >
+              {row.trade_name}
+            </span>
+          ) : null}
         </div>
         <button
           type="button"

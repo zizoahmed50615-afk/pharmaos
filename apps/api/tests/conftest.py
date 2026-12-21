@@ -15,6 +15,7 @@ applied (TEST_DATABASE_URL). Unit tests (passwords/JWT/CSRF) need no DB.
 Keys use the non-production dev-store fallback in a temp directory.
 """
 
+import contextlib
 import os
 import signal
 import sys
@@ -469,42 +470,73 @@ def pytest_report_header(config: pytest.Config) -> str:
 # `seeded_user` SELECT). `pytest_runtest_setup` runs before any fixture of the test,
 # so nothing of this test can be in the answer.
 #
-# psql rather than the engine: the hook is sync, and a test's event loop may be
-# running. A subprocess has no loop and no connection of its own to be confused by.
+# ONE SYNC CONNECTION, OPENED ONCE. The hook is sync and a test's event loop may be
+# running, so it cannot await - but it does not need a subprocess either. A single
+# psycopg2 connection, opened at session start and reused for every check, is a
+# millisecond per test; spawning psql per test cost about 0.85 seconds each, which turned
+# a 12-second chunk into 72 and would have got the guard disabled by whoever hit it next.
+#
+# The connection is deliberately NOT part of the pool the tests use: a pooled member would
+# be visible to the guard as a checked-out connection and it would report itself. And a
+# query that fails is "cannot check", not a leak - a test that kills the database must not
+# turn into a guard assertion about a connection nobody leaked.
+
+_SYNC_CONN: list = []
 
 
-def _leaked_connections() -> list[tuple]:
-    """Backends idle in transaction on this database, read out of pg_stat_activity."""
+def _sync_conn():  # noqa: ANN202
+    """The guard's own sync connection, or None when there is nothing to check with."""
     import os as _os
-    import subprocess as _sp
 
+    if _SYNC_CONN:
+        return _SYNC_CONN[0]
     url = (
         _os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
         or _os.environ.get("TEST_DATABASE_URL", "").strip()
     )
     if not url:
+        return None
+    try:
+        import psycopg2
+
+        conn = psycopg2.connect(
+            url.replace("postgresql+asyncpg://", "postgresql://"),
+            application_name="pharmaos-pool-guard",
+        )
+        conn.autocommit = True
+    except Exception:
+        return None
+    _SYNC_CONN.append(conn)
+    return conn
+
+
+def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001, ARG001
+    while _SYNC_CONN:
+        with contextlib.suppress(Exception):
+            _SYNC_CONN.pop().close()
+
+
+def _leaked_connections() -> list[tuple]:
+    """Backends idle in transaction on this database, read out of pg_stat_activity."""
+    conn = _sync_conn()
+    if conn is None:
         return []
     sql = (
-        "SELECT pid || '|' || coalesce(application_name, '') || '|' || state || '|' || "
-        "backend_start::text || '|' || left(regexp_replace(coalesce(query, ''), '\\s+', ' ', 'g'), 120) "
+        "SELECT pid, coalesce(application_name, ''), state, backend_start::text, "
+        "left(regexp_replace(coalesce(query, ''), '\\s+', ' ', 'g'), 120) "
         "FROM pg_stat_activity WHERE datname = current_database() "
         "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%'"
     )
     try:
-        out = _sp.run(
-            ["psql", url.replace("postgresql+asyncpg://", "postgresql://"), "-t", "-A", "-c", sql],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        ).stdout
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            return [tuple(row) for row in cur.fetchall()]
     except Exception:
+        # Cannot check is not a leak: a test that killed the database must not read as
+        # one, and the connection is dropped so the next check reconnects.
+        with contextlib.suppress(Exception):
+            _SYNC_CONN.pop().close()
         return []
-    rows = []
-    for line in out.splitlines():
-        parts = line.split("|")
-        if len(parts) >= 5 and parts[0].strip().isdigit():
-            rows.append((int(parts[0]), parts[1], parts[2], parts[3], parts[4]))
-    return rows
 
 
 def pytest_runtest_setup(item):  # noqa: ANN001, ARG001

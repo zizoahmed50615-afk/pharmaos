@@ -1,11 +1,11 @@
 {
   "_meta": {
-    "taken_at": "2026-12-21",
-    "commit": "8919dd4a",
+    "taken_at": "2026-12-19",
+    "commit": "1f802332",
     "command": "python -m ruff check src tests ../../tools/catalog-egypt (cwd apps/api)",
     "ruff": "ruff 0.15.21",
-    "total": 517,
-    "note": "REBASELINED ONCE, TO THE TRUTH, 2026-12-21. The previous record (370 at a6dfec7b9) was measured on a different repository: that commit is not an object in this one, and the tree this repository started from already carried 568 against it, so the ratchet has never been a number this repository met - it was red on the day it started running, for reasons that predate everyone working here. 666 is what ruff 0.15.21 reported on f64a4745 with the command above. From here the number may only fall: a file above its recorded count fails the gate, and a fix writes the new number in the same commit. LOWERED 666 -> 660 ON 2026-12-21 AT d34265f2, never raised. Measured on that commit: purchase_return_service.py 1 -> 0, test_purchase_return_cost_redaction.py 3 -> 1, test_purchase_returns.py 1 -> 0, test_receipt_missing_tax_no_wording.py 2 -> 0, all findings that were already in this record and were removed by the purchase-return and receipt landings after f64a4745. The one finding the landings ADDED was an un-sorted local import block in cashier_service.py (I001, from 78c6e8bd), which took that file to 4 against a recorded 3 and turned the CI gate red on 992d7b3e; the block is sorted, the file is back to its recorded 3, and the fix is in this commit with the new number. A file absent from the list has no findings. LOWERED 660 -> 517 ON 2026-12-21 IN THE BLACK REFORMAT, never raised. 142 of the fall are E501 (469 -> 327): black wrapped the long lines, which is what the rule wanted. The other three are the reformat's own side effects, each found by this ratchet and fixed in the same commit rather than written into the record: an I001 and an S608 that black created by splitting a call and orphaning its `# noqa` onto the closing-paren line, and two F811s where a parameter's `# noqa` stopped covering the parameter beside it. Every count here is what ruff 0.15.21 reports on the tree this commit lands."
+    "total": 513,
+    "note": "The count is the backlog, not the rule. It may only fall: a file above its number fails the gate, and a fix writes the new number in the same commit. F811 is counted here like any other code but it is not style - a name defined twice in one module means the second definition wins."
   },
   "files": {
     "apps/api/src/pharmaos_api/branch_access.py": 1,
@@ -49,7 +49,6 @@
     "apps/api/src/pharmaos_api/services/controlled_substance_service.py": 3,
     "apps/api/src/pharmaos_api/services/ddi_service.py": 5,
     "apps/api/src/pharmaos_api/services/inventory_service.py": 8,
-    "apps/api/src/pharmaos_api/services/opening_balance_service.py": 1,
     "apps/api/src/pharmaos_api/services/operational_health.py": 6,
     "apps/api/src/pharmaos_api/services/parked_sale_service.py": 1,
     "apps/api/src/pharmaos_api/services/pos_draft_service.py": 2,
@@ -59,7 +58,7 @@
     "apps/api/src/pharmaos_api/services/return_service.py": 14,
     "apps/api/src/pharmaos_api/services/roles_admin_service.py": 5,
     "apps/api/src/pharmaos_api/services/shortage_service.py": 17,
-    "apps/api/tests/conftest.py": 5,
+    "apps/api/tests/conftest.py": 4,
     "apps/api/tests/licensing/test_activation_over_http.py": 7,
     "apps/api/tests/licensing/test_activation_without_a_data_directory.py": 4,
     "apps/api/tests/licensing/test_clear_looks_at_the_cause.py": 2,
@@ -69,7 +68,6 @@
     "apps/api/tests/licensing/test_license_device_endpoint.py": 1,
     "apps/api/tests/licensing/test_license_revocation.py": 1,
     "apps/api/tests/licensing/test_license_rotation.py": 10,
-    "apps/api/tests/test_alerts_m6.py": 1,
     "apps/api/tests/test_audit_log_http.py": 2,
     "apps/api/tests/test_audit_regressions.py": 1,
     "apps/api/tests/test_auth_audit.py": 1,
@@ -117,7 +115,6 @@
     "apps/api/tests/test_printing_arabic.py": 2,
     "apps/api/tests/test_purchase_return_cost_redaction.py": 1,
     "apps/api/tests/test_receipt_price_check.py": 1,
-    "apps/api/tests/test_receivables_w2.py": 1,
     "apps/api/tests/test_reports_m5.py": 1,
     "apps/api/tests/test_returns_audit.py": 4,
     "apps/api/tests/test_returns_condition.py": 9,

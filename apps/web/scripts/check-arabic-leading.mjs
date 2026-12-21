@@ -48,7 +48,12 @@ const ALLOWED = [
       'the three single-line labels on this grid: two column headers (a sort button and a static th) and the one-word «مرفوض» refusal marker; each is one line by construction, and the marker was moved out of the 124px cell for exactly that reason',
   },
   {
-    file: 'src/components/top-menus.tsx',
+    // MOVED WITH THE CODE (21 Dec). The unread-count badge lived in top-menus.tsx and now lives
+    // in its own component, shared by the rail, the phone bell and the drawer row. The reason is
+    // unchanged and so is the thing it describes: tabular digits or a single muted glyph, no
+    // prose, never wraps - the sentence about not knowing is in the element's title, not its text.
+    // The allowance moved because the class moved; the number of allowances did not rise.
+    file: 'src/components/unread-badge.tsx',
     what: 'leading-tight',
     reason: 'the unread-count badge: tabular digits only, no prose, never wraps',
   },

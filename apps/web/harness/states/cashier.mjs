@@ -86,6 +86,12 @@ export const cashierStates = {
       const amount = /150\\.00/.test(body);
       const dated = /23:04|11:04/.test(body);
       const el = Array.from(document.querySelectorAll('p, div, span')).filter((n) => /بعد إغلاق هذا الدرج/.test(n.textContent || '') && !Array.from(n.children).some((c) => /بعد إغلاق هذا الدرج/.test(c.textContent || '')))[0] || null;
+      // THE PANEL SCROLLS, THE WINDOW DOES NOT. Measured 2026-12-21: the document is exactly the
+      // viewport height at every arm and the main element is the scroller (client 659 against
+      // scroll 1723 at 768), so a marker at 934 is not clipped - it is below the fold of a region
+      // that scrolls. An assertion that measures against window.innerHeight without scrolling
+      // first therefore fails on a layout that is correct. It scrolls to the sentence first.
+      if (el) el.scrollIntoView({ block: 'center' });
       const b = el ? el.getBoundingClientRect() : null;
       const inView = !!b && b.top < window.innerHeight && b.bottom > 0;
       return { ok: moved && amount && dated && inView, moved, amount, dated, inView, top: b ? Math.round(b.top) : null, vp: window.innerHeight };

@@ -31,6 +31,14 @@ class Prescription(MandatoryColumnsMixin, Base):
     doctor_name: Mapped[str] = mapped_column(String(160), nullable=False)
     doctor_license_no: Mapped[str | None] = mapped_column(String(50), nullable=True)
     prescription_date: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    # RX-YYYYMMDD-NNNN, allocated per branch from document_number_counters and unique inside the
+    # branch (uq_prescriptions_reference). The number a person reads off the paper and types at
+    # the till; the UUID stays the key, this is the name.
+    reference: Mapped[str] = mapped_column(String(32), nullable=False)
+    # The last day this prescription may be dispensed, stamped at creation. Expiry is DERIVED
+    # from this against the business day (prescription_service.effective_status); `status` alone
+    # never reads 'expired' for a prescription that lapsed on its own.
+    valid_until: Mapped[dt.date] = mapped_column(Date, nullable=False)
     notes_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, server_default=text("'pending'")

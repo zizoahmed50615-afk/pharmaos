@@ -3,7 +3,14 @@
 Permission tiers (packages/shared/permissions.ts — added this milestone, no
 prior CLAUDE.md matrix entry existed for this domain):
   prescriptions.view/create/edit          -> super_admin, branch_manager, pharmacist
+  prescriptions.dispense                  -> cashier (and nobody else: the people above hold
+                                             prescriptions.view, which the lookup accepts too)
   controlled_substances.view (read-only)  -> super_admin, branch_manager, pharmacist
+
+`prescriptions.dispense` is the till's own grant and it is deliberately narrow: resolve a
+prescription from its printed reference and attach it to a cart line, for one named medication.
+It opens no listing, no search and no record body. A cashier's job at the counter is "this box goes
+against this paper", not "show me this patient's prescriptions".
 Mutations enforce CSRF. Items are immutable once created (see prescription_service).
 """
 
@@ -17,7 +24,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.db import get_session
-from pharmaos_api.deps import get_current_user, require_permission
+from pharmaos_api.deps import get_current_user, require_any_permission, require_permission
 from pharmaos_api.errors import success_envelope
 from pharmaos_api.models import User
 from pharmaos_api.security.csrf import enforce_csrf
@@ -29,6 +36,11 @@ router = APIRouter(prefix="/api/v1", tags=["prescriptions"])
 _view = Depends(require_permission("prescriptions.view"))
 _create = Depends(require_permission("prescriptions.create"))
 _edit = Depends(require_permission("prescriptions.edit"))
+# The till's grant: resolve a reference and attach the line. Either this or the full view, because
+# a pharmacist resolving the paper in their hand needs no second permission for it.
+_dispense_or_view = Depends(
+    require_any_permission("prescriptions.view", "prescriptions.dispense")
+)
 _controlled_view = Depends(require_permission("controlled_substances.view"))
 
 
@@ -79,9 +91,15 @@ class PrescriptionItemOut(BaseModel):
 class PrescriptionOut(BaseModel):
     """One prescription with its lines.
 
-    `status` is one of pending / partially_fulfilled / fulfilled / expired / cancelled - stored as a
-    plain string because the column is unconstrained, and a list view must never fail because one
-    row carries a value an older build wrote.
+    `reference` is the number printed on the paper (RX-YYYYMMDD-NNNN), unique inside the branch.
+    It is the identifier a person quotes, and the one a cashier types.
+
+    `valid_until` is the last day this prescription may be dispensed, stamped when it was created.
+    `status` is DERIVED from it: one of pending / partially_fulfilled / fulfilled / expired /
+    cancelled, where 'expired' is computed against the pharmacy's business day rather than stored,
+    because a prescription lapses by the calendar and nothing has to write it. Stored as a plain
+    string because the column is unconstrained, and a list view must never fail because one row
+    carries a value an older build wrote.
 
     `notes` is decrypted for the caller that is allowed to see this prescription, and null when none
     was recorded: the notes are the patient's, kept encrypted at rest, and an empty note is not the
@@ -89,11 +107,13 @@ class PrescriptionOut(BaseModel):
     """
 
     id: str
+    reference: str
     branch_id: str
     customer_id: str | None
     doctor_name: str
     doctor_license_no: str | None
     prescription_date: str
+    valid_until: str
     notes: str | None
     status: str
     created_at: str
@@ -107,13 +127,18 @@ class PrescriptionOutEnvelope(BaseModel):
 
 class PrescriptionListRow(BaseModel):
     """A row in the register: enough to identify the prescription and its state, without the lines.
-    A list that carried every line would be the detail screen for fifty prescriptions at once."""
+    A list that carried every line would be the detail screen for fifty prescriptions at once.
+
+    `status` here is the derived one, the same value the detail returns, so a row and the screen it
+    opens cannot disagree about whether a prescription may still be dispensed against."""
 
     id: str
+    reference: str
     customer_id: str | None
     customer_name: str | None
     doctor_name: str
     prescription_date: str
+    valid_until: str
     status: str
     remaining_lines: int
     created_at: str
@@ -149,6 +174,55 @@ async def list_prescriptions(
     )
     return success_envelope(
         rows, meta={"page": skip // limit + 1, "total": total, "per_page": limit}
+    )
+
+
+class PrescriptionLookupOut(BaseModel):
+    """What the till gets back for a reference, and the whole of it.
+
+    NOT THE PRESCRIPTION. The patient's name is there so the cashier can confirm that the paper in
+    their hand is the right one; `remaining_lines` is the count the till already shows; and
+    `item_id` with `remaining_qty_smallest` is the ONE line for the medication being sold.
+
+    The medication is a REQUIRED parameter, which is what keeps this from being a browse: the
+    caller cannot learn what else is on the paper, who wrote it, or what was noted on it. A
+    cashier's job at the counter is "this box goes against this paper".
+    """
+
+    reference: str
+    prescription_id: str
+    customer_name: str | None
+    remaining_lines: int
+    item_id: str
+    remaining_qty_smallest: str
+
+
+class PrescriptionLookupEnvelope(BaseModel):
+    success: Literal[True]
+    data: PrescriptionLookupOut
+
+
+@router.get("/prescriptions/lookup", response_model=PrescriptionLookupEnvelope)
+async def lookup_prescription(
+    branch_id: uuid.UUID = Query(),
+    reference: str = Query(min_length=1, max_length=32),
+    medication_id: uuid.UUID = Query(),
+    session: AsyncSession = Depends(get_session),
+    _: None = _dispense_or_view,
+) -> dict[str, object]:
+    """Resolve a prescription from the reference printed on it, for the medication being sold.
+
+    THE CASHIER'S ONLY WAY IN, and the reason the till can complete a prescription sale at all:
+    `prescriptions.view` is a pharmacist's grant and a cashier never held it, so the picker's list
+    call was refused and Pay stayed disabled on a line the cashier could not link.
+
+    Declared BEFORE /prescriptions/{prescription_id}: a path parameter typed as a UUID would
+    otherwise swallow "lookup" and answer 422 for a route that exists.
+    """
+    return success_envelope(
+        await svc.resolve_for_till(
+            session, branch_id=branch_id, reference=reference, medication_id=medication_id
+        )
     )
 
 

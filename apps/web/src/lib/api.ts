@@ -2598,6 +2598,9 @@ export type PrescriptionStatus =
 
 export interface PrescriptionSummary {
   id: string;
+  /** The number printed on the paper (RX-YYYYMMDD-NNNN), unique inside the branch. The identifier
+   *  a person quotes to a doctor and the one a cashier types at the till. */
+  reference: string;
   customer_id: string | null;
   /** The patient's name, joined on the server; null for a walk-in. */
   customer_name: string | null;
@@ -2605,6 +2608,8 @@ export interface PrescriptionSummary {
   remaining_lines: number;
   doctor_name: string;
   prescription_date: string;
+  /** The last day this may be dispensed. `status` is derived from it on the server. */
+  valid_until: string;
   status: PrescriptionStatus;
   created_at: string;
 }
@@ -2627,15 +2632,30 @@ export interface PrescriptionItemOut {
 
 export interface PrescriptionDetail {
   id: string;
+  /** The number printed on the paper. The sheet prints this instead of a UUID fragment. */
+  reference: string;
   branch_id: string;
   customer_id: string | null;
   doctor_name: string;
   doctor_license_no: string | null;
   prescription_date: string;
+  /** The last day this may be dispensed; expiry is derived from it against the pharmacy's day. */
+  valid_until: string;
   notes: string | null;
   status: PrescriptionStatus;
   created_at: string;
   items: PrescriptionItemOut[];
+}
+
+/** What the till gets back for a reference: the patient to confirm, and the ONE line for the
+ *  medication being sold. Not the prescription - see the API's PrescriptionLookupOut. */
+export interface PrescriptionLookup {
+  reference: string;
+  prescription_id: string;
+  customer_name: string | null;
+  remaining_lines: number;
+  item_id: string;
+  remaining_qty_smallest: string;
 }
 
 export interface NewPrescriptionItemInput {
@@ -2668,6 +2688,23 @@ export async function listPrescriptions(
 
 export function getPrescription(id: string) {
   return apiFetch<PrescriptionDetail>(`/api/v1/prescriptions/${id}`);
+}
+
+/**
+ * RESOLVE A PRESCRIPTION FROM THE NUMBER ON THE PAPER, for the medication being sold.
+ *
+ * The cashier's only way in: `prescriptions.view` is a pharmacist's grant, and the till used to
+ * list prescriptions through it, so a cashier was refused the picker and Pay stayed disabled on a
+ * line they could not link. The medication is required by the server, which is what keeps this
+ * from being a browse of prescription records.
+ */
+export function lookupPrescription(branchId: string, reference: string, medicationId: string) {
+  const params = new URLSearchParams({
+    branch_id: branchId,
+    reference,
+    medication_id: medicationId,
+  });
+  return apiFetch<PrescriptionLookup>(`/api/v1/prescriptions/lookup?${params.toString()}`);
 }
 
 export function createPrescription(input: {

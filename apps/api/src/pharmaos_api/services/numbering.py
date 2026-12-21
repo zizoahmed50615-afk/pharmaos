@@ -52,6 +52,10 @@ logger = logging.getLogger(__name__)
 INVOICE = "invoice"
 RETURN = "return"
 PURCHASE_ORDER = "purchase_order"
+# A prescription is a document the pharmacy issues and a person quotes, so it is numbered by the
+# same rule as the money documents. It is also what a cashier types to attach a prescription-only
+# box to the prescription it was written against (services/prescription_service.resolve_for_till).
+PRESCRIPTION = "prescription"
 
 # kind -> (prefix, table, number column). A closed map, not an f-string built
 # from a caller's value: the SQL below interpolates the table and column names.
@@ -59,6 +63,7 @@ _SOURCES: dict[str, tuple[str, str, str]] = {
     INVOICE: ("INV", "invoices", "invoice_number"),
     RETURN: ("RET", "returns", "return_number"),
     PURCHASE_ORDER: ("PO", "purchase_orders", "po_number"),
+    PRESCRIPTION: ("RX", "prescriptions", "reference"),
 }
 
 # The highest sequence number the table already holds for that branch and day.

@@ -945,7 +945,7 @@ export function CatalogGrid({
         // A SHEET KEEPS ITS HEADINGS WHILE THE ROWS MOVE. The header row is sticky to the sheet's own
         // scroller, and the scroller had no height - so nothing ever scrolled inside it and the heading
         // could not pin anywhere. It is a pane at every width now, with the filter row riding under it.
-        className="group relative max-h-[calc(100dvh-15rem)] overflow-auto rounded-md border border-border lg:max-h-[calc(100vh-17rem)]"
+        className="group relative max-h-[calc(100dvh_-_15rem)] overflow-auto rounded-md border border-border lg:max-h-[calc(100vh_-_17rem)]"
         data-hscroll="intended"
         data-catalog-scroller=""
         data-pointer={pointerKind}

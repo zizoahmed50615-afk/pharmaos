@@ -289,10 +289,16 @@ function main(argv) {
     return 0;
   }
   if (branches === 0) {
+    // THE SENTENCE HAS TO MATCH THE EXIT CODE. A zero population with no plant compared nothing (it abstains
+    // below, exit 2). A zero population whose plant was caught IS a verdict, and printing "NOT a pass" under an
+    // exit 0 makes the log argue with the job - the reader then trusts neither.
     console.log(
-      `error-chrome: 0 whole-return error branches in ${files.length} page(s) - nothing was compared, so this is NOT a pass.\n` +
-        '  Every page now renders its error state inside its own JSX, which is the good shape; keep this row so the\n' +
-        '  next bare return is caught, and read the zero as a population of zero rather than as coverage.',
+      planted
+        ? `error-chrome: 0 whole-return error branches in ${files.length} page(s) - a measured zero, not an\n` +
+            '  unexercised one: the plant was caught in this same invocation. Every page renders its error state\n' +
+            '  inside its own JSX, which is the good shape; keep this row so the next bare return is caught.'
+        : `error-chrome: 0 whole-return error branches in ${files.length} page(s) - nothing was compared, so this is NOT a pass.\n` +
+            '  The detector was never shown a bare return in this invocation, so the zero is unmeasured.',
     );
     // A ZERO IS A VERDICT ONLY IF THE DETECTOR WAS WATCHED FINDING SOMETHING IN THIS RUN. Without the plant the
     // row abstains - exit 2, the same way a gate with no bundle abstains - because "0 findings" from a detector

@@ -23,7 +23,7 @@ import {
   type TtEventRow,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
-import { formatDateTime, formatMoney } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import {
   ERECEIPT_ACCEPTED,
   ERECEIPT_NOT_ACCEPTED,
@@ -230,7 +230,7 @@ export function EreceiptBacklog({ branchId }: { branchId: string }) {
                     {row.invoice_number}
                   </span>
                   <span className="numeric inline-block whitespace-nowrap" dir="ltr">
-                    {row.created_at.slice(0, 10)}
+                    {formatDate(row.created_at)}
                   </span>
                   <span className="numeric inline-block whitespace-nowrap" dir="ltr">
                     {formatMoney(row.total, row.currency_code)}
@@ -392,7 +392,7 @@ export function ComplianceServiceBanner({ branchId }: { branchId: string }) {
         <p className="pt-1" data-ereceipt-stalled="">
           {t('compliance.services_stalled_before')}{' '}
           <span dir="ltr" className="numeric inline-block whitespace-nowrap">
-            {(oldest ?? '—').slice(0, 10)}
+            {oldest ? formatDate(oldest) : '—'}
           </span>
           {t('compliance.services_stalled_after')}
         </p>

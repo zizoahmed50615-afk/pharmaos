@@ -145,21 +145,35 @@ jobs:
       # check:web-tests, check:body-attr, check:licence-activation and check:upgrade-path
       # need python or a database; check:all, check:icons:update and check:text:plant are
       # not gates (an aggregate and two write modes).
+      #
+      # THREE GATES WERE IN THIS LIST AND COULD NOT PASS HERE. They are out of the loop, with
+      # their real status written down rather than a green tick over an abstention:
+      #   check:api-contract   exit 2  needs the Python API importable to read its declared
+      #                                shapes; the runner has no API environment in this job.
+      #                                Runs in the API job, where the import is what the gate
+      #                                is about.
+      #   check:api-types      exit 78  needs mypy; absent on the runner, so it prints NOT RUN
+      #                                and exits 78 by design - an honest abstention, and an
+      #                                abstention counted as a pass is the defect.
+      #   check:coarse-frames  exit 69  needs a rendered pack directory, which the runner does
+      #                                not have. The 33 frame gates cover it where packs exist.
+      # Each carries a "ci" row in tools/design-rules/plant-audit.json saying exactly this, so
+      # the register and this job agree. Do not put any of the three back in the loop: an exit
+      # code that means "not measured" is not a gate result, and this step's pass line is only
+      # allowed to count gates that actually decided something.
       - name: The static register gates (the fifty nothing ran)
         shell: bash
         working-directory: apps/web
         run: |
           set -uo pipefail
           failed=()
+          ran=()
           for gate in check:announced-errors \
-                      check:api-contract \
-                      check:api-types \
                       check:arabic-units \
                       check:bidi-isolation \
                       check:build \
                       check:calc-spacing \
                       check:cause-arms \
-                      check:coarse-frames \
                       check:conflict-markers \
                       check:controls \
                       check:date-inputs \
@@ -202,6 +216,7 @@ jobs:
                       check:token-params \
                       check:use-before-define; do
             echo "== $gate"
+            ran+=("$gate")
             if ! pnpm run "$gate"; then
               failed+=("$gate")
               # One annotation per failing gate, because the job log needs a token to
@@ -216,7 +231,10 @@ jobs:
             echo "FAILED GATES (${#failed[@]}): ${failed[*]}"
             exit 1
           fi
-          echo "all 50 static register gates passed"
+          # THE PASS LINE COUNTS WHAT RAN. The first version of this step said "all 50" as a
+          # constant while three of the fifty abstained, so the number was a claim about the
+          # list rather than about this run.
+          echo "all ${#ran[@]} static register gates passed (3 declared NOT RUN in this job: check:api-contract, check:api-types, check:coarse-frames - see the register)"
 
       # THE SUITE RUNS IN MORE THAN ONE TIMEZONE, because a suite with one timezone measures a
       # machine. On 21 Dec the frontend suite passed on every laptop in Cairo and failed in CI:

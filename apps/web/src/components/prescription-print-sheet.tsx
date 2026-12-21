@@ -21,7 +21,7 @@
  */
 import type { PrescriptionDetail } from '@/lib/api';
 import { counted, PACKS } from '@/lib/arabic-count';
-import { formatAmount, formatDateTimeAbsolute } from '@/lib/format';
+import { formatAmount, formatDateTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 
 /**
@@ -67,7 +67,7 @@ const SHOW_DIGIT = (n: number) => !(n === 1 || n === 2);
 
 function stamp(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? dmy(iso) : formatDateTimeAbsolute(d);
+  return Number.isNaN(d.getTime()) ? dmy(iso) : formatDateTime(d);
 }
 
 /** DD/MM/YYYY from an ISO date, read off the string: no Date parsing, so no timezone can move it. */

@@ -372,7 +372,7 @@ async def list_medications(
     ),
     direction: Literal["asc", "desc"] = Query(default="asc"),
     branch_id: uuid.UUID | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
@@ -438,7 +438,7 @@ async def list_medications(
 async def create_medication(
     body: MedicationIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _add,
 ) -> dict[str, object]:
@@ -450,7 +450,7 @@ async def create_medication(
 @router.get("/medications/{medication_id}", response_model=MedicationDetailOut)
 async def get_medication(
     medication_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     med = await svc.get_medication(session, medication_id)
@@ -474,7 +474,7 @@ async def put_medication_ingredients(
     medication_id: uuid.UUID,
     body: MedicationIngredientsIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -494,7 +494,7 @@ async def update_medication(
     medication_id: uuid.UUID,
     body: MedicationPatch,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -508,7 +508,7 @@ async def update_medication(
 async def delete_medication(
     medication_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _delete,
 ) -> dict[str, object]:
@@ -523,7 +523,7 @@ async def put_packaging(
     medication_id: uuid.UUID,
     body: PackagingIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -552,7 +552,7 @@ async def add_barcode(
     medication_id: uuid.UUID,
     body: BarcodeIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -577,7 +577,7 @@ async def delete_barcode(
     medication_id: uuid.UUID,
     barcode_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -696,7 +696,7 @@ async def medication_alternatives(
     medication_id: uuid.UUID,
     branch_id: uuid.UUID = Query(),
     limit: int = Query(default=5, ge=1, le=20),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Same active ingredient, ranked by strength and dosage form, with the
@@ -718,7 +718,7 @@ async def medication_alternatives(
 
 @router.get("/catalog/units", response_model=UnitsOut)
 async def list_units(
-    session: AsyncSession = Depends(get_session), _: None = _view
+    session: AsyncSession = Depends(get_session, scope="function"), _: None = _view
 ) -> dict[str, object]:
     from sqlalchemy import text as sql_text
 
@@ -734,7 +734,7 @@ async def list_units(
 async def list_ddi_ingredients(
     search: str = Query(default="", max_length=120),
     limit: int = Query(default=30, ge=1, le=100),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     items = await ddi_service.search_catalog_ddi_ingredients(session, search, limit=limit)
@@ -744,7 +744,7 @@ async def list_ddi_ingredients(
 @router.get("/catalog/parse-gs1", response_model=Gs1PackOut)
 async def parse_gs1_code(
     code: str = Query(min_length=4, max_length=120),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Parse a 2D GS1 DataMatrix scan; resolve the medication by GTIN if known."""
@@ -844,7 +844,7 @@ def _rows_from_csv_bytes(raw: bytes) -> list[dict[str, str]]:
 @router.get("/catalog/export", response_class=XlsxResponse, response_model=None)
 async def export_catalog(
     branch_id: uuid.UUID | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _io_export,
 ) -> Response:
@@ -1006,7 +1006,7 @@ async def import_catalog(
     branch_id: uuid.UUID = Form(),
     dry_run: bool = Form(default=True),
     file: UploadFile = File(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _io_import,
     _fin: None = _io_financial,

@@ -226,7 +226,7 @@ async def list_customers(
     active_only: bool = Query(default=False),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _view,
 ) -> dict[str, object]:
@@ -247,7 +247,7 @@ async def list_customers(
 async def create_customer(
     body: CustomerIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _create,
@@ -286,7 +286,7 @@ async def create_customer(
 @router.get("/customers/{customer_id}", response_model=CustomerDetailOut)
 async def get_customer(
     customer_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Single-customer authorized read — includes decrypted PII."""
@@ -297,7 +297,7 @@ async def get_customer(
 @router.get("/customers/{customer_id}/branches", response_model=CustomerBranchesOut)
 async def get_customer_branches(
     customer_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _admin,
 ) -> dict[str, object]:
     customer = await svc.get_customer(session, customer_id)
@@ -310,7 +310,7 @@ async def set_customer_branches(
     customer_id: uuid.UUID,
     body: CustomerBranchesIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _admin,
 ) -> dict[str, object]:
@@ -327,7 +327,7 @@ async def update_customer(
     customer_id: uuid.UUID,
     body: CustomerUpdateIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -343,7 +343,7 @@ async def update_customer(
 async def delete_customer(
     customer_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _delete,
 ) -> dict[str, object]:
@@ -358,7 +358,7 @@ async def list_loyalty(
     customer_id: uuid.UUID,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     customer = await svc.get_customer(session, customer_id)
@@ -374,7 +374,7 @@ async def adjust_loyalty(
     customer_id: uuid.UUID,
     body: LoyaltyAdjustIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -391,7 +391,7 @@ async def adjust_loyalty(
 async def customer_history(
     customer_id: uuid.UUID,
     limit: int = Query(default=20, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _view,
 ) -> dict[str, object]:

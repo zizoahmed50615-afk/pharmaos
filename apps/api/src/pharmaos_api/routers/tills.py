@@ -243,7 +243,9 @@ class LanAccessAppliedOut(BaseModel):
 
 
 @router.get("", dependencies=[_view], response_model=TillListOut)
-async def list_tills(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def list_tills(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     rows = await till_service.list_all(session)
     return success_envelope(
         {"client_address": client_identity.effective_address(), "items": [_row(t) for t in rows]}
@@ -251,7 +253,9 @@ async def list_tills(session: AsyncSession = Depends(get_session)) -> dict[str, 
 
 
 @router.get("/current", dependencies=[_view], response_model=CurrentTillOut)
-async def current_till(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def current_till(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     """The counter this request comes from, or null when it is not registered."""
     address = client_identity.effective_address()
     if not address or till_printer_service.reserved_address(address):
@@ -456,7 +460,9 @@ class TillStatusOut(BaseModel):
 
 
 @router.get("/status", dependencies=[_view], response_model=TillStatusOut)
-async def till_status(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def till_status(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     """The till screen's one call: live gateway state plus every till, with context.
 
     Everything about the gateway is computed on this request (see
@@ -500,7 +506,7 @@ async def create_till(
     body: TillIn,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _edit,
 ) -> dict[str, Any]:
     """Name a counter. Idempotent: the same address returns the existing till."""
@@ -535,7 +541,7 @@ async def update_till(
     body: TillPatch,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _edit,
 ) -> dict[str, Any]:
     enforce_csrf(request)
@@ -561,7 +567,9 @@ async def update_till(
 
 
 @router.get("/lan-access", dependencies=[_view], response_model=LanAccessStateOut)
-async def lan_access_state(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def lan_access_state(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     """Whether tills may reach this device over the LAN at all.
 
     Read from the database, which is the authority; the device file is its mirror.
@@ -576,7 +584,7 @@ async def set_lan_access(
     body: LanAccessIn,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _edit,
 ) -> dict[str, Any]:
     """Turn LAN access off or on for the whole device (reversible, audited).

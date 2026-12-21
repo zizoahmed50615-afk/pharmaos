@@ -313,7 +313,7 @@ def _license_confinement() -> dict[str, object] | None:
 async def login(
     body: LoginRequest,
     response: Response,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     user = await auth_service.authenticate(session, body.username, body.password)
     # F-08c: the owner's password alone is no longer a session. The response says
@@ -348,7 +348,7 @@ async def login(
 async def refresh(
     request: Request,
     response: Response,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     s = get_settings()
     token = request.cookies.get(s.refresh_cookie_name)
@@ -371,7 +371,7 @@ async def logout(
     request: Request,
     response: Response,
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     enforce_csrf(request)
     # Bump token_version: every outstanding token for this user becomes invalid.
@@ -386,7 +386,7 @@ async def change_password(
     request: Request,
     response: Response,
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     """Change the caller's own password.
 
@@ -417,7 +417,7 @@ async def change_password(
 @router.get("/me", response_model=MeOut)
 async def me(
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     from pharmaos_api.branch_access import accessible_branch_ids
 
@@ -444,7 +444,7 @@ async def re_verify(
     body: ReVerifyRequest,
     request: Request,
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("sales.create")),
 ) -> dict[str, object]:
     """Pharmacist password re-verification for major/contraindicated DDI acks (§ 4.5)."""
@@ -482,7 +482,7 @@ class TotpDisableRequest(BaseModel):
 async def totp_verify(
     body: TotpVerifyRequest,
     response: Response,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     """Second step of the owner's login: a TOTP or recovery code finishes it."""
     payload = jwt.decode_token(body.challenge, expected_type="access")
@@ -510,7 +510,7 @@ async def totp_verify(
 @router.get("/totp/status", response_model=TotpStatusOut)
 async def totp_status(
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     return success_envelope(await totp_service.status(session, current_user))
 
@@ -519,7 +519,7 @@ async def totp_status(
 async def totp_enrol(
     request: Request,
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     """Start enrolment: returns the secret and the otpauth:// URI to scan."""
     enforce_csrf(request)
@@ -531,7 +531,7 @@ async def totp_confirm(
     body: TotpConfirmRequest,
     request: Request,
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     """Confirm with a code from the authenticator; returns the recovery codes once."""
     enforce_csrf(request)
@@ -545,7 +545,7 @@ async def totp_disable(
     body: TotpDisableRequest,
     request: Request,
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     """Turn the second factor off. The password is required: this is a downgrade."""
     enforce_csrf(request)

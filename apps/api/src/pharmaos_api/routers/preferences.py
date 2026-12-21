@@ -57,7 +57,7 @@ def _payload(row: UserPreferences | None) -> dict[str, object]:
 @router.get("/me/preferences")
 async def get_preferences(
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     row = (
         (
@@ -76,7 +76,7 @@ async def put_preferences(
     body: PreferencesIn,
     request: Request,
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     enforce_csrf(request)
     row = (

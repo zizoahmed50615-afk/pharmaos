@@ -67,7 +67,7 @@ class PendingSalesCounterOut(BaseModel):
 @router.get("/sales/counters/pending", response_model=PendingSalesCounterOut)
 async def pending_sales_counter(
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _actor: User = Depends(get_current_user),
     __: None = _sales_view,
 ) -> dict[str, object]:
@@ -105,7 +105,7 @@ class CounterOut(BaseModel):
 @router.get("/inventory/counters/low-stock", response_model=CounterOut)
 async def low_stock_counter(
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _actor: User = Depends(get_current_user),
     __: None = _inventory_view,
 ) -> dict[str, object]:
@@ -131,7 +131,7 @@ async def low_stock_counter(
 @router.get("/inventory/counters/expired", response_model=CounterOut)
 async def expired_batches_counter(
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _actor: User = Depends(get_current_user),
     __: None = _inventory_view,
 ) -> dict[str, object]:
@@ -167,7 +167,7 @@ async def expired_batches_counter(
 @router.get("/inventory/counters/expiring-90", response_model=CounterOut)
 async def expiring_soon_counter(
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _actor: User = Depends(get_current_user),
     __: None = _inventory_view,
 ) -> dict[str, object]:

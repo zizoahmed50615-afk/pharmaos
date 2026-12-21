@@ -211,7 +211,7 @@ def _with_shift_flag(draft: dict[str, object], earlier: bool) -> dict[str, objec
 @router.get("", response_model=DraftRestoreOut)
 async def read_draft(
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     user: User = Depends(get_current_user),
     __: None = _sell,
 ) -> dict[str, object]:
@@ -253,7 +253,7 @@ async def read_draft(
 async def save_draft(
     body: DraftIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _sell,
 ) -> dict[str, object]:
@@ -283,7 +283,7 @@ async def save_draft(
 async def discard_draft(
     request: Request,
     body: DiscardIn | None = None,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _sell,
 ) -> dict[str, object]:

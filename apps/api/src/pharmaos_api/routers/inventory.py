@@ -485,7 +485,7 @@ async def list_inventory(
     sort: str = Query(default="stock", pattern="^(stock|location)$"),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Stock on hand per medication for a branch (from the derived cache).
@@ -677,7 +677,7 @@ async def list_price_checks(
     medication_id: uuid.UUID | None = Query(default=None),
     since: dt.date | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=200),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
@@ -717,7 +717,7 @@ async def list_batches(
     status: str | None = Query(default=None, max_length=20),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
@@ -744,7 +744,7 @@ async def list_batches(
 async def receive_stock(
     body: ReceiveIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _receive,
     _fin: None = _financial,
@@ -788,7 +788,7 @@ async def update_batch_purchase_price(
     batch_id: uuid.UUID,
     body: BatchPatchIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _receive,
     _fin: None = _financial,
@@ -823,7 +823,7 @@ async def adjust_batch(
     batch_id: uuid.UUID,
     body: AdjustIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _adjust,
 ) -> dict[str, object]:
@@ -849,7 +849,7 @@ async def set_batch_status(
     batch_id: uuid.UUID,
     body: StatusIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _adjust,
 ) -> dict[str, object]:
@@ -873,7 +873,7 @@ async def release_batch_hold(
     batch_id: uuid.UUID,
     body: HoldReleaseIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _adjust,
 ) -> dict[str, object]:
@@ -895,7 +895,7 @@ async def release_batch_hold(
 
 @router.get("/inventory/branches", response_model=BranchMinListOut)
 async def list_branches(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _view,
 ) -> dict[str, object]:
@@ -908,7 +908,7 @@ async def list_branches(
 
 @router.get("/inventory/suppliers", response_model=SupplierMinListOut)
 async def list_suppliers(
-    session: AsyncSession = Depends(get_session), _: None = _view
+    session: AsyncSession = Depends(get_session, scope="function"), _: None = _view
 ) -> dict[str, object]:
     return success_envelope(await svc.list_suppliers(session))
 
@@ -917,7 +917,7 @@ async def list_suppliers(
 async def create_supplier(
     body: SupplierIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _receive,
 ) -> dict[str, object]:
@@ -932,7 +932,7 @@ async def list_serials(
     status: str | None = Query(default=None, max_length=20),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=pack_serial_service.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Pack serials for a branch (optionally scoped to a batch/status) — the 2D
@@ -949,7 +949,7 @@ async def list_serials(
 async def get_shelf_contents(
     branch_id: uuid.UUID = Query(),
     shelf: str = Query(min_length=1, max_length=16),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """What is recorded on one shelf, at batch grain.
@@ -966,7 +966,7 @@ async def get_shelf_history(
     branch_id: uuid.UUID = Query(),
     medication_id: uuid.UUID = Query(),
     limit: int = Query(default=20, ge=1, le=100),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Where this medication's slot has been, and who moved it.
@@ -986,7 +986,7 @@ async def get_shelf_history(
 async def update_stock_settings(
     body: StockSettingsIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -1023,7 +1023,7 @@ async def import_shelf_locations(
     branch_id: uuid.UUID = Form(),
     dry_run: bool = Form(default=True),
     file: UploadFile = File(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -1080,7 +1080,7 @@ async def import_shelf_locations(
 @router.get("/inventory/drift", response_model=InventoryDriftOut)
 async def check_drift(
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Cache-integrity view: rows where cached_quantity != SUM(active batches)."""
@@ -1092,7 +1092,7 @@ async def check_drift(
 async def rebuild_cache(
     body: RebuildIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _adjust,
 ) -> dict[str, object]:
     """Rebuild the derived cache from batch truth for a branch (safe; idempotent)."""
@@ -1110,7 +1110,7 @@ async def rebuild_cache(
 )
 async def expiry_alerts(
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
@@ -1127,7 +1127,7 @@ async def expiry_alerts(
 @router.get("/inventory/batch-report", response_model=BatchStatusReportOut)
 async def batch_report(
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
@@ -1170,7 +1170,7 @@ async def write_off_damaged(
     batch_id: uuid.UUID,
     body: DamagedWriteOffIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _adjust,
 ) -> dict[str, object]:
@@ -1216,7 +1216,7 @@ async def write_off_expired(
     batch_id: uuid.UUID,
     body: ExpiredWriteOffIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _adjust,
 ) -> dict[str, object]:
@@ -1239,7 +1239,7 @@ async def write_off_expired(
 @router.post("/inventory/expiry-sweep", response_model=ExpirySweepOut)
 async def expiry_sweep(
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _adjust,
 ) -> dict[str, object]:
@@ -1326,7 +1326,7 @@ class OpeningStateEnvelope(BaseModel):
 @router.get("/inventory/opening", response_model=OpeningStateEnvelope)
 async def opening_state(
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Both sides, each with the state a screen has to render - including
@@ -1339,7 +1339,7 @@ async def opening_state(
 async def opening_draft(
     body: OpeningDraftIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _adjust,
 ) -> dict[str, object]:
@@ -1366,7 +1366,7 @@ async def opening_draft(
 async def opening_approve(
     balance_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _opening_approve,
 ) -> dict[str, object]:
@@ -1382,7 +1382,7 @@ async def opening_reverse(
     balance_id: uuid.UUID,
     body: OpeningReverseIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _opening_approve,
 ) -> dict[str, object]:

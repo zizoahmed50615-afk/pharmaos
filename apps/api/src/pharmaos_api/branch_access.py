@@ -253,7 +253,7 @@ async def _form_branch_id(request: Request) -> object | None:
 
 
 async def branch_scope_guard(
-    request: Request, session: AsyncSession = Depends(get_session)
+    request: Request, session: AsyncSession = Depends(get_session, scope="function")
 ) -> None:
     """App-level dependency: authorize every branch / entity reference in the
     request. No-op for requests that reference neither (login, health, ...)."""
@@ -331,7 +331,7 @@ async def branch_scope_guard(
 
 async def request_scope(
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> frozenset[uuid.UUID] | None:
     """Dependency for roll-up endpoints: the caller's allowed branch ids
     (None = unrestricted). Resolved independently of the guard's cache."""

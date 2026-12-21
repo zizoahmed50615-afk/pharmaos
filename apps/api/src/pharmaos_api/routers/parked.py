@@ -101,7 +101,7 @@ class RequeueIn(BaseModel):
 async def park_sale(
     body: ParkIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _sell,
 ) -> dict[str, object]:
@@ -129,7 +129,7 @@ async def list_parked(
     branch_id: uuid.UUID = Query(),
     status: str = Query(default="parked", pattern="^(parked|resumed|cancelled|all)$"),
     limit: int = Query(default=100, ge=1, le=200),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     rows = await svc.list_parked(session, branch_id=branch_id, status=status, limit=limit)
@@ -140,7 +140,7 @@ async def list_parked(
 async def get_parked(
     parked_id: uuid.UUID,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(await svc.get_parked(session, parked_id=parked_id, branch_id=branch_id))
@@ -152,7 +152,7 @@ async def resume_parked(
     body: ResumeIn,
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _sell,
 ) -> dict[str, object]:
@@ -175,7 +175,7 @@ async def requeue_parked(
     body: RequeueIn,
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _sell,
 ) -> dict[str, object]:
@@ -194,7 +194,7 @@ async def cancel_parked(
     body: CancelIn,
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _sell,
 ) -> dict[str, object]:

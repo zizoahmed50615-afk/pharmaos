@@ -203,7 +203,7 @@ async def sales_report(
     date_to: dt.date = Query(),
     granularity: str = Query(default="day", pattern=_GRANULARITY_PATTERN),
     top_limit: int = Query(default=10, ge=1, le=50),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_sales,
 ) -> dict[str, object]:
     data = await svc.sales_report(
@@ -223,7 +223,7 @@ async def sales_report_export(
     date_from: dt.date = Query(),
     date_to: dt.date = Query(),
     granularity: str = Query(default="day", pattern=_GRANULARITY_PATTERN),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_export,
 ) -> Response:
     csv_text = await svc.sales_report_csv(
@@ -247,7 +247,7 @@ async def profit_loss_report(
     date_to: dt.date = Query(),
     granularity: str = Query(default="day", pattern=_GRANULARITY_PATTERN),
     top_limit: int = Query(default=10, ge=1, le=50),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_financial,
 ) -> dict[str, object]:
     data = await svc.profit_loss_report(
@@ -267,7 +267,7 @@ async def profit_loss_report_export(
     date_from: dt.date = Query(),
     date_to: dt.date = Query(),
     granularity: str = Query(default="day", pattern=_GRANULARITY_PATTERN),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_export,
 ) -> Response:
     csv_text = await svc.profit_loss_csv(
@@ -387,7 +387,7 @@ async def supplier_performance_report(
     date_from: dt.date = Query(),
     date_to: dt.date = Query(),
     limit: int = Query(default=50, ge=1, le=inventory_svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_financial,
 ) -> dict[str, object]:
     data = await svc.supplier_performance_report(
@@ -403,7 +403,7 @@ async def supplier_performance_report_export(
     branch_id: uuid.UUID = Query(),
     date_from: dt.date = Query(),
     date_to: dt.date = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_export,
 ) -> Response:
     csv_text = await svc.supplier_performance_csv(
@@ -423,7 +423,7 @@ async def customer_analytics_report(
     date_to: dt.date = Query(),
     top_limit: int = Query(default=10, ge=1, le=50),
     skip: int = Query(default=0, ge=0),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_sales,
 ) -> dict[str, object]:
     data = await svc.customer_analytics_report(
@@ -442,7 +442,7 @@ async def customer_analytics_report_export(
     branch_id: uuid.UUID = Query(),
     date_from: dt.date = Query(),
     date_to: dt.date = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_export,
 ) -> Response:
     csv_text = await svc.customer_analytics_csv(
@@ -689,7 +689,7 @@ async def stock_level_report(
     sort: str = Query(default="stock", pattern="^(stock|location)$"),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=inventory_svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_inventory,
 ) -> dict[str, object]:
     data = await inventory_svc.stock_level_report(
@@ -709,7 +709,7 @@ async def stock_level_report(
 async def stock_level_report_export(
     branch_id: uuid.UUID = Query(),
     low_stock_only: bool = Query(default=False),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_export,
 ) -> Response:
     csv_text = await inventory_svc.stock_level_report_csv(
@@ -726,7 +726,7 @@ async def inventory_valuation_report(
     branch_id: uuid.UUID = Query(),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=inventory_svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_financial,
 ) -> dict[str, object]:
     """Per-SKU valuation (quantity x purchase price) — the whole report IS cost,
@@ -854,7 +854,7 @@ async def oversell_variance_lines(
     q: str | None = Query(default=None, max_length=120),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=inventory_svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _reports_inventory,
 ) -> dict[str, object]:
@@ -890,7 +890,7 @@ async def oversell_report(
     date_from: dt.date = Query(),
     date_to: dt.date = Query(),
     limit: int = Query(default=50, ge=1, le=200),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_financial,
 ) -> dict[str, object]:
     """Oversell quantity and value for the period — the number that says how wrong the map is.
@@ -909,7 +909,7 @@ async def inventory_movement_report(
     date_from: dt.date = Query(),
     date_to: dt.date = Query(),
     mover_limit: int = Query(default=10, ge=1, le=50),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_inventory,
 ) -> dict[str, object]:
     data = await inventory_svc.movement_report(
@@ -930,7 +930,7 @@ async def inventory_expiry_waste_report(
     branch_id: uuid.UUID = Query(),
     date_from: dt.date = Query(),
     date_to: dt.date = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _reports_inventory,
 ) -> dict[str, object]:
@@ -948,7 +948,7 @@ async def tax_inspection_bundle(
     branch_id: uuid.UUID = Query(),
     date_from: dt.date = Query(),
     date_to: dt.date = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _reports_export,
 ) -> Response:
     """F-10: one zip an inspector can take away — registers, VAT summary, hashes.

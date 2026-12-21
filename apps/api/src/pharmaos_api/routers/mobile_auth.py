@@ -91,7 +91,7 @@ async def mobile_login(
     body: _Login,
     request: Request,
     response: Response,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     # §5.7: 10/min per IP, and 5 failures per 15 min per account. Only failures
     # count against the account, so a busy shift cannot lock a pharmacist out.
@@ -126,7 +126,9 @@ async def mobile_login(
 
 @router.post("/api/v1/auth/mobile/refresh", response_model=MobileRefreshedOut)
 async def mobile_refresh(
-    body: _Refresh, response: Response, session: AsyncSession = Depends(get_session)
+    body: _Refresh,
+    response: Response,
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     # §5.7: 30/min per session. The token itself is the session key; it is hashed
     # before it is used as a bucket, never kept.
@@ -147,7 +149,9 @@ async def mobile_refresh(
 
 @router.post("/api/v1/auth/mobile/logout", response_model=MobileLoggedOutOut)
 async def mobile_logout(
-    body: _Logout, response: Response, session: AsyncSession = Depends(get_session)
+    body: _Logout,
+    response: Response,
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     mobile_limits.enforce("logout_thumb", mobile_limits.bucket("logout", str(body.device_id)))
     await mobile_auth.logout(session, refresh_token=body.refresh_token, device_id=body.device_id)

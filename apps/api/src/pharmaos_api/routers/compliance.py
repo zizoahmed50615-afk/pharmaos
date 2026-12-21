@@ -283,7 +283,7 @@ class TtImportOut(BaseModel):
 
 @router.get("/services", response_model=ServiceStateOut)
 async def compliance_services(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _any_compliance,
 ) -> dict[str, object]:
     """ETA/EDA service state for the compliance screen.
@@ -361,7 +361,7 @@ class EreceiptMissingOut(BaseModel):
 async def missing_ereceipts(
     branch_id: uuid.UUID | None = Query(default=None),
     since: dt.date | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _ereceipt,
 ) -> dict[str, object]:
     """Sales whose e-receipt was owed and is not there - the count the backlog cannot show."""
@@ -389,7 +389,7 @@ async def list_ereceipts(
     ),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=ereceipt_service.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _ereceipt,
 ) -> dict[str, object]:
     rows, total = await ereceipt_service.list_queue(
@@ -408,7 +408,7 @@ async def list_ereceipts(
 @router.get("/ereceipts/by-invoice/{invoice_id}", response_model=EreceiptQueueRowOut)
 async def ereceipt_for_invoice(
     invoice_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _ereceipt,
 ) -> dict[str, object]:
     row = await ereceipt_service.get_for_invoice(session, invoice_id)
@@ -422,7 +422,7 @@ async def reissue_ereceipt(
     row_id: uuid.UUID,
     body: ReissueIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _ereceipt,
 ) -> dict[str, object]:
@@ -463,7 +463,7 @@ async def reissue_ereceipt(
 async def drain_ereceipts(
     body: DrainIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _ereceipt,
 ) -> dict[str, object]:
@@ -481,7 +481,7 @@ async def list_tt_events(
     status: str | None = Query(default=None, max_length=20),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=tt_service.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _tt,
 ) -> dict[str, object]:
     rows, total = await tt_service.list_events(
@@ -496,7 +496,7 @@ async def list_tt_events(
 async def drain_tt_events(
     body: DrainIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _tt,
 ) -> dict[str, object]:
@@ -509,7 +509,7 @@ async def drain_tt_events(
 async def import_tt_events(
     body: TtImportIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _tt,
 ) -> dict[str, object]:

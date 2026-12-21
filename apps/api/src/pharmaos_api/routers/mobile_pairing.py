@@ -85,7 +85,9 @@ class DeviceReapprovedOut(BaseModel):
     response_model=PairCompletedOut,
 )
 async def pair_complete(
-    body: _PairComplete, request: Request, session: AsyncSession = Depends(get_session)
+    body: _PairComplete,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     # §5.7: 20/min per IP, and five attempts per pairing code before it is burnt.
     # The IP limit is what stops guessing: a wrong guess matches no code at all.
@@ -112,7 +114,7 @@ async def pair_complete(
 async def pair_status(
     request: Request,
     pairing_id: uuid.UUID = Query(...),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     token = request.headers.get("X-Pair-Status-Token", "")
     mobile_limits.enforce("pair_status_token", mobile_limits.bucket("pair_status", token))
@@ -136,7 +138,9 @@ async def pair_status(
     "/api/v1/auth/mobile/nonce", dependencies=[Depends(no_store)], response_model=MobileNonceOut
 )
 async def issue_nonce(
-    body: _NonceRequest, request: Request, session: AsyncSession = Depends(get_session)
+    body: _NonceRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     # §5.7: 20/min per IP and 10/min per key thumbprint — no username exists yet.
     mobile_limits.enforce("nonce_ip", mobile_limits.client_ip(request))
@@ -165,7 +169,9 @@ class _ReapproveConfirm(BaseModel):
     response_model=DeviceReapprovedOut,
 )
 async def device_reapprove(
-    body: _ReapproveConfirm, request: Request, session: AsyncSession = Depends(get_session)
+    body: _ReapproveConfirm,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     """Phone side of re-approval: device key + nonce purpose `reapprove` + the
     code the desktop showed. No session and no `mobile.access` — the device is

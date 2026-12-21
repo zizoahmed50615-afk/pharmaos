@@ -121,7 +121,7 @@ async def list_notifications(
     channel: str | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     user: User = Depends(get_current_user),
     _: None = _notifications_view,
 ) -> dict[str, object]:
@@ -140,7 +140,7 @@ async def list_notifications(
 @router.get("/notifications/unread-count", response_model=UnreadCountOut)
 async def unread_count(
     branch_id: uuid.UUID | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     user: User = Depends(get_current_user),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _notifications_view,
@@ -159,7 +159,7 @@ async def mark_read(
     notification_id: uuid.UUID,
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     user: User = Depends(get_current_user),
     _: None = _notifications_view,
 ) -> dict[str, object]:
@@ -174,7 +174,7 @@ async def mark_read(
 async def mark_all_read(
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     user: User = Depends(get_current_user),
     _: None = _notifications_view,
 ) -> dict[str, object]:

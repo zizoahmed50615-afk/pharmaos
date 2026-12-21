@@ -174,7 +174,7 @@ async def list_alerts(
     status: str = Query(default="active", pattern=_STATUS_PATTERN),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _alerts_view,
 ) -> dict[str, object]:
     data = await svc.list_alerts(
@@ -186,7 +186,7 @@ async def list_alerts(
 @router.get("/alerts/summary", response_model=AlertsSummaryOut)
 async def alert_summary(
     branch_id: uuid.UUID | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _alerts_view,
 ) -> dict[str, object]:
@@ -201,7 +201,7 @@ async def alert_summary(
 async def evaluate_alerts(
     request: Request,
     branch_id: uuid.UUID | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _manage: None = _alerts_manage,
 ) -> dict[str, object]:
@@ -216,7 +216,7 @@ async def evaluate_alerts(
 async def acknowledge_alert(
     alert_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     user: User = Depends(get_current_user),
     _: None = _alerts_manage,
 ) -> dict[str, object]:
@@ -229,7 +229,7 @@ async def acknowledge_alert(
 async def resolve_alert(
     alert_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     user: User = Depends(get_current_user),
     _: None = _alerts_manage,
 ) -> dict[str, object]:

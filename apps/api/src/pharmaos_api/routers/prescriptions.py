@@ -141,7 +141,7 @@ async def list_prescriptions(
     status: str | None = Query(default=None, max_length=20),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     rows, total = await svc.list_prescriptions(
@@ -156,7 +156,7 @@ async def list_prescriptions(
 async def create_prescription(
     body: PrescriptionIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _create,
 ) -> dict[str, object]:
@@ -180,7 +180,7 @@ async def create_prescription(
 @router.get("/prescriptions/{prescription_id}", response_model=PrescriptionOutEnvelope)
 async def get_prescription(
     prescription_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(await svc.get_prescription_out(session, prescription_id))
@@ -191,7 +191,7 @@ async def update_prescription(
     prescription_id: uuid.UUID,
     body: PrescriptionPatchIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -250,7 +250,7 @@ async def controlled_substance_log(
     date_to: dt.date | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=controlled_substance_service.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _controlled_view,
 ) -> dict[str, object]:
     """The append-only dispensing register (read-only — never manually created)."""

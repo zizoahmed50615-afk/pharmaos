@@ -279,7 +279,7 @@ class CoverageItemOut(BaseModel):
 
 @router.get("/quarantine", response_model=QuarantineListOut)
 async def list_quarantine(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     status: str = Query(default="quarantined", max_length=12),
     reason: str | None = Query(default=None, max_length=40),
     search: str | None = Query(default=None, max_length=100),
@@ -298,7 +298,7 @@ async def list_quarantine(
 @router.get("/quarantine/{quarantine_id}", response_model=QuarantineRowOut)
 async def get_quarantine(
     quarantine_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(await quarantine.get_row(session, quarantine_id))
@@ -309,7 +309,7 @@ async def decide_quarantine(
     quarantine_id: uuid.UUID,
     body: DecisionIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _decide,
 ) -> dict[str, object]:
@@ -329,7 +329,7 @@ async def decide_quarantine(
 
 @router.get("/coverage", response_model=CoverageSummaryOut)
 async def coverage_summary(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """How much of the catalog can be sold today, and what is missing across it."""
@@ -338,7 +338,7 @@ async def coverage_summary(
 
 @router.get("/coverage/items", response_model=CoverageItemsOut)
 async def coverage_items(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     missing: str | None = Query(default=None, max_length=40),
     saleable: bool | None = Query(default=None),
     recorded: bool | None = Query(default=None),
@@ -363,7 +363,7 @@ async def coverage_items(
 @router.get("/coverage/items/{medication_id}", response_model=CoverageItemOut)
 async def coverage_item(
     medication_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(await coverage.item(session, medication_id=medication_id))

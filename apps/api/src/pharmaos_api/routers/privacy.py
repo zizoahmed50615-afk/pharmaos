@@ -122,7 +122,7 @@ async def erase_subject(
     subject_id: uuid.UUID,
     body: ErasureIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _erase,
 ) -> dict[str, object]:
@@ -143,7 +143,7 @@ async def erase_subject(
 @router.get("/subjects/{subject_id}/erasure", response_model=ErasureHistoryOut)
 async def erasure_history(
     subject_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     subject = await svc.get_subject(session, subject_id)
@@ -153,7 +153,7 @@ async def erasure_history(
 @router.get("/subjects/{subject_id}/consents", response_model=ConsentListOut)
 async def list_consents(
     subject_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     subject = await svc.get_subject(session, subject_id)
@@ -165,7 +165,7 @@ async def record_consent(
     subject_id: uuid.UUID,
     body: ConsentIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _consent,
 ) -> dict[str, object]:
@@ -191,7 +191,7 @@ async def withdraw_consent(
     purpose: Literal["processing", "marketing"],
     body: WithdrawIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _consent,
 ) -> dict[str, object]:
@@ -208,7 +208,7 @@ async def withdraw_consent(
 async def access_export(
     subject_id: uuid.UUID,
     format: Literal["json", "csv"] = Query(default="json"),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> Response:
@@ -245,7 +245,7 @@ async def access_export(
 
 @router.get("/privacy/notices", response_model=NoticesOut)
 async def notices(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(await svc.notices(session))
@@ -253,7 +253,7 @@ async def notices(
 
 @router.get("/privacy/retention", response_model=RetentionStatusOut)
 async def retention_status(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(await svc.retention_status(session))
@@ -262,7 +262,7 @@ async def retention_status(
 @router.post("/privacy/retention/run", response_model=RetentionRunOut)
 async def run_retention(
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _retention,
 ) -> dict[str, object]:

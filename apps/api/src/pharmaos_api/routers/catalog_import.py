@@ -166,7 +166,7 @@ async def start_import(
     request: Request,
     file: UploadFile = File(...),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _import,
 ) -> dict[str, Any]:
     """Accept a workbook and start importing it in the background."""
@@ -189,7 +189,7 @@ async def start_import(
 
 @router.get("", dependencies=[_view], response_model=CatalogImportListOut)
 async def list_imports(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, Any]:
     jobs = await catalog_import_jobs.list_recent(session, limit=limit)
@@ -197,7 +197,9 @@ async def list_imports(
 
 
 @router.get("/{job_id}", dependencies=[_view], response_model=CatalogImportJobOut)
-async def get_import(job_id: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def get_import(
+    job_id: str, session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     job = await catalog_import_jobs.get(session, _job_uuid(job_id))
     if job is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="That import does not exist.")
@@ -209,7 +211,7 @@ async def retry_import(
     job_id: str,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _import,
 ) -> dict[str, Any]:
     """Retry a failed import from the file the device kept.
@@ -226,7 +228,7 @@ async def retry_import(
 
 @router.get("/{job_id}/reconciliation", dependencies=[_view], response_model=ReconciliationOut)
 async def get_reconciliation(
-    job_id: str, session: AsyncSession = Depends(get_session)
+    job_id: str, session: AsyncSession = Depends(get_session, scope="function")
 ) -> dict[str, Any]:
     """The switch-day comparison for one import, as it stands.
 
@@ -256,7 +258,7 @@ async def post_reconciliation(
     body: ReconciliationIn,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _import,
 ) -> dict[str, Any]:
     """Preview without writes, or sign off only against the locked snapshot."""
@@ -321,7 +323,7 @@ async def recover_import(
     job_id: str,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _import,
 ) -> dict[str, Any]:
     """Start an interrupted import again, from the file the device kept.

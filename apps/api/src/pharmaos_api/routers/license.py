@@ -102,7 +102,7 @@ def _lic_error_to_api(exc: LicensingError) -> ApiError:
 
 @router.get("/status", response_model=LicenseStatusOut)
 async def license_status(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, Any]:
     """Inspect current device license status (P4 §6).
 
@@ -121,7 +121,7 @@ async def license_status(
 async def license_device() -> dict[str, Any]:
     """The device code alone, so a failed status read cannot take it down (P4 §6).
 
-    Deliberately NOT `license_status`: no `Depends(get_session)`, so no database connection is
+    Deliberately NOT `license_status`: no `Depends(get_session, scope="function")`, so no database connection is
     opened for a fact the process already holds, and `recovery.live_view` is not consulted because
     the correction it applies only ever rewrites the status, never the hwid. A device that cannot
     read its licence can still read its own code, which is what the pharmacy reads out to get
@@ -389,7 +389,7 @@ class RestoredHistoryAcceptedOut(BaseModel):
 
 @router.get("/tamper", response_model=TamperStateOut)
 async def tamper_state(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _licence_admin,
 ) -> dict[str, object]:
     """Is this device flagged, and if the clock is holding the clearance, until when."""
@@ -398,7 +398,7 @@ async def tamper_state(
 
 @router.get("/tamper/history", response_model=TamperHistoryOut)
 async def tamper_history(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _licence_admin,
 ) -> dict[str, object]:
     """Who cleared this device's flag, when and why - read from the audit log."""
@@ -409,7 +409,7 @@ async def tamper_history(
 async def accept_damaged_history(
     body: AcceptDamagedHistoryIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _licence_admin,
 ) -> dict[str, object]:
@@ -431,7 +431,7 @@ async def accept_damaged_history(
 async def accept_restored_history(
     body: AcceptRestoredHistoryIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _licence_admin,
 ) -> dict[str, object]:
@@ -453,7 +453,7 @@ async def accept_restored_history(
 async def clear_tamper(
     body: TamperClearIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _licence_admin,
 ) -> dict[str, object]:

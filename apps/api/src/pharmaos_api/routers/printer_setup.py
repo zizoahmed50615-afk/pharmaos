@@ -225,7 +225,9 @@ class CurrentTillPrinterOut(BaseModel):
 
 
 @router.get("", dependencies=[_view], response_model=PrinterStateOut)
-async def printer_state(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def printer_state(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     """The target plus the last test, with ``verified`` meaning verified."""
     target = await _target(session)
     status = await printer_test_service.status(session)
@@ -233,7 +235,9 @@ async def printer_state(session: AsyncSession = Depends(get_session)) -> dict[st
 
 
 @router.get("/discover", dependencies=[_view], response_model=PrinterDiscoveryOut)
-async def discover_printers(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def discover_printers(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     """Printers on this till's own network, so the owner picks one by name.
 
     Read-only and harmless to repeat: a TCP handshake on the three printer ports
@@ -260,7 +264,7 @@ async def configure_printer(
     body: PrinterIn,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _edit,
 ) -> dict[str, Any]:
     """Save this counter's printer. No address to type: it is the caller's own.
@@ -306,7 +310,7 @@ async def configure_printer(
 async def run_test(
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _edit,
 ) -> dict[str, Any]:
     """Print a real Arabic receipt on this counter's printer."""
@@ -394,7 +398,7 @@ async def confirm_test(
     body: ConfirmationIn,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _edit,
 ) -> dict[str, Any]:
     """Record what the owner saw. ``printed_ok=false`` keeps the install unverified."""
@@ -420,7 +424,9 @@ async def confirm_test(
 
 
 @router.get("/till-printer", dependencies=[_view], response_model=CurrentTillPrinterOut)
-async def current_till_printer(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def current_till_printer(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     """This counter's own printer row, if it has one (settings shows it as such)."""
     address = client_identity.effective_address()
     if not address or till_printer_service.reserved_address(address):

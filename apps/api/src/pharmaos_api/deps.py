@@ -80,7 +80,9 @@ def _extract_access_token(request: Request) -> str:
     raise ApiError(ErrorCode.UNAUTHORIZED, 401)
 
 
-async def get_current_user(request: Request, session: AsyncSession = Depends(get_session)) -> User:
+async def get_current_user(
+    request: Request, session: AsyncSession = Depends(get_session, scope="function")
+) -> User:
     """The one parser (plan §5.1): mode-aware, cached per mode only.
 
     For a `mobile_access` route the order is Bearer -> audience -> dsid (session
@@ -212,7 +214,7 @@ def require_permission(permission_code: str) -> Callable[..., Awaitable[None]]:
     async def _check(
         request: Request,
         current_user: User = Depends(get_current_user),
-        session: AsyncSession = Depends(get_session),
+        session: AsyncSession = Depends(get_session, scope="function"),
     ) -> None:
         if not await user_has_permission(session, current_user, permission_code):
             await _audit_permission_denied(request, current_user, (permission_code,))
@@ -231,7 +233,7 @@ def require_mobile_access() -> Callable[..., Awaitable[None]]:
     async def _check(
         request: Request,
         current_user: User = Depends(get_current_user),
-        session: AsyncSession = Depends(get_session),
+        session: AsyncSession = Depends(get_session, scope="function"),
     ) -> None:
         if not await user_has_permission(session, current_user, "mobile.access"):
             await _audit_permission_denied(request, current_user, ("mobile.access",))
@@ -248,7 +250,7 @@ def require_any_permission(*permission_codes: str) -> Callable[..., Awaitable[No
     async def _check(
         request: Request,
         current_user: User = Depends(get_current_user),
-        session: AsyncSession = Depends(get_session),
+        session: AsyncSession = Depends(get_session, scope="function"),
     ) -> None:
         if current_user.role_id is None:
             await _audit_permission_denied(request, current_user, permission_codes)

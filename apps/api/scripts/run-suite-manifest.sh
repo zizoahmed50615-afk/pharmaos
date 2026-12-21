@@ -104,6 +104,28 @@ export LD_LIBRARY_PATH="$PGBIN/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export PG_BIN_DIR="$PGBIN"
 export PYTEST_ADDOPTS="${PYTEST_ADDOPTS:--q -p no:cacheprovider}"
 
+# ONE RUNNER PER DATABASE, ENFORCED, NOT REMEMBERED.
+#
+# On 21 Dec two invocations of this script ran at once against one database - the second
+# started from another shell while the first was still working - and each one's connections
+# were the other's "leak": 88 guard failures across three chunks, every one of them blaming a
+# test that had done nothing wrong. The rule "one database, one run" was already written down
+# and was still broken twice, because a rule in a document does not stop a second shell.
+#
+# The lock is the state directory itself: a run owns <state>/run.lock for its lifetime, and a
+# second run refuses rather than sharing. flock is released by the kernel when the process
+# dies, so a killed run cannot leave a lock behind and block the next one.
+STATE_DIR="$(dirname "$STATE")"
+mkdir -p "$STATE_DIR"
+exec 9>"$STATE_DIR/run.lock"
+if ! flock -n 9; then
+  echo "REFUSING TO RUN: another suite run holds $STATE_DIR/run.lock." >&2
+  echo "  One database, one run. Two runs on one database make each other's connections" >&2
+  echo "  look like leaks, and the reds land on tests that did nothing wrong. Wait for it," >&2
+  echo "  or run against another database." >&2
+  exit 75
+fi
+
 # One chunk per invocation by default: the shell ceiling here is two minutes and a
 # single chunk can exceed it. Making each call do a bounded amount of work is what
 # lets a resumed run still be a fixed-order run - the manifest decides the order, not

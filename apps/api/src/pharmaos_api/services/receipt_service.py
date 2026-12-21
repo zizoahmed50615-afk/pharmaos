@@ -411,7 +411,14 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
                 line_total=item.line_total,
             )
         else:
+            # The printed line keeps the number of the slice that rang first: the
+            # merged quantity is the same medicine continuing on the same paper
+            # line, so the paper never renumbers and never shows a gap. Without a
+            # number here the line could not be built at all, and a sale that drew
+            # one medicine from two batches (the ordinary FEFO case) raised a
+            # TypeError from inside the sale route - after the invoice was written.
             aggregated[key] = ReceiptLineOut(
+                line_no=existing.line_no,
                 name=existing.name,
                 unit_name=existing.unit_name,
                 quantity=existing.quantity + item.quantity,

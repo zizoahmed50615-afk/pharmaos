@@ -545,6 +545,95 @@ def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001, ARG001
             _SYNC_CONN.pop().close()
 
 
+# A LEAK GUARD THAT NAMES THE OWNER, NOT THE VICTIM.
+#
+# The guard below reads pg_stat_activity and sees a backend idle in transaction, so it can say
+# WHICH connection leaked and WHAT it last ran - but not WHO opened it. Two nights were spent
+# guessing that from the order of the tests: "the file alone is clean, so the file before it
+# must leak", which is elimination, not measurement, and it was wrong twice.
+#
+# Every pooled connection is checked out and checked in through the Engine's own events, and
+# the driver connection carries the server's pid. Recording the test id and the checkout stack
+# against that pid turns the next leak into one line: this connection was opened during
+# <test> at <file:line> and never returned.
+_OPEN_CHECKOUTS: dict[int, dict[str, str]] = {}
+_CURRENT_TEST: list[str] = [""]
+
+
+def _server_pid(dbapi_conn: object) -> int | None:
+    """The server's pid for this driver connection, whichever driver it is.
+
+    psycopg2 exposes it as .info.server_pid and asyncpg as .get_server_pid(); asking only
+    the first is why this recorder would otherwise record nothing under the async engine
+    the app actually uses, and the guard would still blame nobody.
+    """
+    info = getattr(dbapi_conn, "info", None)
+    pid = getattr(info, "server_pid", None)
+    if pid is not None:
+        return int(pid)
+    getter = getattr(dbapi_conn, "get_server_pid", None)
+    if callable(getter):
+        try:
+            return int(getter())
+        except Exception:
+            return None
+    return None
+
+
+def _checkout_origin() -> dict[str, str]:
+    # The first frame that is neither SQLAlchemy nor the interpreter: that is the line that
+    # asked for the connection. Walking to "/tests/" alone gave "outside the tests package"
+    # for a checkout made from a coroutine, where the test's own frame sits above the adapter.
+    frame = sys._getframe(2)
+    while frame is not None and (
+        "site-packages" in frame.f_code.co_filename
+        or "/sqlalchemy/" in frame.f_code.co_filename
+        or frame.f_code.co_filename.startswith("<")
+    ):
+        frame = frame.f_back
+    where = (
+        f"{frame.f_code.co_filename}:{frame.f_lineno} in {frame.f_code.co_name}"
+        if frame is not None
+        else "outside the tests package"
+    )
+    return {"test": _CURRENT_TEST[0] or "(outside any test)", "where": where}
+
+
+def _install_checkout_recorder() -> None:
+    from sqlalchemy import event
+    from sqlalchemy.pool import Pool
+
+    # ON Pool, NOT Engine. The first version hung these on Engine and recorded nothing at all
+    # under the async adapter the app actually uses, so the guard printed "(no checkout
+    # recorded)" for a leak it could see - attribution that always abstains. checkout and
+    # checkin are pool events; the pool is the thing that hands the connection out.
+
+    @event.listens_for(Pool, "checkout")
+    def _on_checkout(dbapi_conn: object, _record: object, _proxy: object) -> None:  # noqa: ANN001
+        # -1 when the driver will not tell us its server pid: the leak is still attributable
+        # to a test, and an attribution that names the test but not the pid is worth more than
+        # one that abstains because it could not read a field.
+        pid = _server_pid(dbapi_conn)
+        _OPEN_CHECKOUTS[-1 if pid is None else pid] = _checkout_origin()
+
+    @event.listens_for(Pool, "checkin")
+    def _on_checkin(dbapi_conn: object, _record: object) -> None:  # noqa: ANN001
+        pid = _server_pid(dbapi_conn)
+        _OPEN_CHECKOUTS.pop(-1 if pid is None else pid, None)
+
+
+def _owner_of(pid: object) -> str:
+    try:
+        origin = _OPEN_CHECKOUTS.get(int(pid))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        origin = None
+    if not origin:
+        origin = _OPEN_CHECKOUTS.get(-1)
+    if not origin:
+        return " (no checkout recorded: not a pooled connection, or opened before the recorder)"
+    return f" opened during {origin['test']} at {origin['where']}"
+
+
 def _leaked_connections() -> list[tuple]:
     """Backends idle in transaction on this database, read out of pg_stat_activity."""
     conn = _sync_conn()
@@ -579,6 +668,7 @@ def _leaked_connections() -> list[tuple]:
 def pytest_runtest_setup(item):  # noqa: ANN001, ARG001
     import os as _os
 
+    _CURRENT_TEST[0] = item.nodeid
     if not _os.environ.get("TEST_DATABASE_URL", "").strip():
         return
     leaked = _leaked_connections()
@@ -586,6 +676,11 @@ def pytest_runtest_setup(item):  # noqa: ANN001, ARG001
         "a connection outlived the previous test and is still inside a transaction, so "
         "it holds its row locks until something else ends it: "
         + "; ".join(
-            f"pid={r[0]} app={r[1]!r} started={r[3]} state={r[2]} last={r[4]!r}" for r in leaked
+            f"pid={r[0]} app={r[1]!r} started={r[3]} state={r[2]} last={r[4]!r}"
+            + _owner_of(r[0])
+            for r in leaked
         )
     )
+
+
+_install_checkout_recorder()

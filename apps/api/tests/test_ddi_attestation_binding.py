@@ -270,11 +270,19 @@ async def _signed_release(db_session: AsyncSession, pharmacist: User) -> tuple[s
     return dataset_id, dataset_version, attestation_id
 
 
-async def test_attestation_from_a_cashier_is_refused(db_session: AsyncSession) -> None:
-    """A signature is a pharmacist act, not a role name typed into a column."""
+async def test_attestation_from_a_cashier_is_refused(
+    db_session: AsyncSession, owner_session: AsyncSession
+) -> None:
+    """A signature is a pharmacist act, not a role name typed into a column.
+
+    The serving role cannot insert into ref.attestation at all, so from its connection the
+    refusal is the grant ("permission denied") and the product's own trigger never runs.
+    Both refusals are the rule; the trigger is proved from the owner's connection, which is
+    the only one that can reach it.
+    """
 
     cashier = await _user(db_session, "cashier")
-    with pytest.raises(DBAPIError, match="may not attest"):
+    with pytest.raises(DBAPIError) as refused:
         await _insert_attestation(
             db_session,
             dataset_id=_dataset_id(),
@@ -283,6 +291,16 @@ async def test_attestation_from_a_cashier_is_refused(db_session: AsyncSession) -
             reviewer_user_id=cashier.id,
         )
     await db_session.rollback()
+    assert "permission denied" in str(refused.value) or "may not attest" in str(refused.value)
+    with pytest.raises(DBAPIError, match="may not attest"):
+        await _insert_attestation(
+            owner_session,
+            dataset_id=_dataset_id(),
+            dataset_version=_version(),
+            scope_hash=HASH_A,
+            reviewer_user_id=cashier.id,
+        )
+    await owner_session.rollback()
 
 
 async def test_attestation_without_a_user_row_is_refused(db_session: AsyncSession) -> None:

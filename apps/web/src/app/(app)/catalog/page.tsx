@@ -12,7 +12,7 @@ import {
   Select,
 } from '@pharmaos/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { CatalogGrid } from '@/components/catalog-grid';
 import { CatalogImportModal } from '@/components/catalog-import-modal';
@@ -110,6 +110,25 @@ export default function CatalogPage() {
   // What the sheet is actually showing, reported by the sheet. The footer used to say "all results" on a
   // frame with five rows and a filter note above them, and the footer is the line a pharmacist reads last.
   const [sheetCount, setSheetCount] = useState<{ visible: number; loaded: number } | null>(null);
+  // WHAT THE SHEET REPORTS IS A FACT, NOT A FRESH VALUE EVERY TIME IT IS SAID.
+  // This was an inline arrow, and the grid reports it from an effect that lists the callback in
+  // its dependencies: every render of this page handed the grid a new function, the effect ran
+  // again, and this line allocated a new object into state. React compares state with Object.is,
+  // so a fresh object never matches the previous one, the page re-rendered, and the next render
+  // handed over another new function - a render loop with no fixed point. It began on the first
+  // render, before any data arrived (zero rows, zero visible), and it never threw and never timed
+  // out: it simply held the thread. That is why the catalog's three test files could not print a
+  // single test name and why a per-test deadline could never fire - a deadline is a timer, and a
+  // thread inside a render loop does not run timers.
+  // Two halves are needed and both are here: a stable callback, and an update that keeps the
+  // previous object when neither number changed, so React can bail out.
+  const onVisibleCountChange = useCallback((visible: number, loaded: number) => {
+    setSheetCount((current) =>
+      current !== null && current.visible === visible && current.loaded === loaded
+        ? current
+        : { visible, loaded },
+    );
+  }, []);
   // Pagination without an API change: request PAGE_SIZE+1 and treat the extra
   // row as a hasMore signal (the endpoint supports skip/limit+meta, but the
   // shared apiFetch only surfaces `data`).
@@ -540,7 +559,7 @@ export default function CatalogPage() {
               ) : null}
               <CatalogGrid
                 rows={meds}
-                onVisibleCountChange={(visible, loaded) => setSheetCount({ visible, loaded })}
+                onVisibleCountChange={onVisibleCountChange}
                 sort={{
                   column: sort,
                   direction,

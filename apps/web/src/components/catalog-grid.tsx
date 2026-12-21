@@ -396,9 +396,21 @@ export function CatalogGrid({
     setActive((current) => clampActive(current));
   }, [clampActive]);
 
+  // THE REPORTER'S IDENTITY IS NOT AN INPUT TO THE REPORT.
+  // This effect listed onVisibleCountChange in its dependencies, and every caller passes an inline
+  // arrow - so the report fired on every parent render, and a parent that stores the report in
+  // state re-rendered, which produced another arrow, which fired the report again. The count
+  // changes when the rows or the column filter change, and that is the only thing that should make
+  // it fire. Holding the callback in a ref means the next caller cannot reintroduce the loop by
+  // passing a function that is new on every render: the component reports a fact upward, and the
+  // identity of whoever is listening is not a fact about the sheet.
+  const reportVisibleCount = useRef(onVisibleCountChange);
   useEffect(() => {
-    onVisibleCountChange?.(visible.length, rows.length);
-  }, [visible.length, rows.length, onVisibleCountChange]);
+    reportVisibleCount.current = onVisibleCountChange;
+  }, [onVisibleCountChange]);
+  useEffect(() => {
+    reportVisibleCount.current?.(visible.length, rows.length);
+  }, [visible.length, rows.length]);
 
   const startEdit = useCallback(
     (r: number, c: number, seed?: string) => {

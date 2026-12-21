@@ -172,6 +172,13 @@ jobs:
           # check has not run in CI since the guard landed - which is how a step becomes a red
           # nobody reads. Found on 21 Dec: run 50723207624, step 13, exit 78.
           export HARNESS_ALLOW_BARE_FRAMES=1
+          # AND IT WRITES SOMEWHERE THAT EXISTS ON A RUNNER. render.mjs defaults its run
+          # directory to /downloads/runs/<commit>-<time>, which is the convention on the
+          # development box and not a directory a GitHub runner has: the mkdir fails, the
+          # render exits non-zero, and the step that was just un-blocked (exit 78 before,
+          # see above) goes red for a path instead of for an icon. HARNESS_RUN_DIR is the
+          # hook the render already documents for naming a run directory on purpose.
+          export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
           node harness/render.mjs
           # The tile-label gate reads the same rendered bundle and REFUSES a verdict
           # without one. Exit 2 from this step and from check:icons below means "no

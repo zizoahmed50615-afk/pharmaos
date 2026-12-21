@@ -31,11 +31,17 @@ def _load(relative: str) -> ModuleType:
 
 
 def test_the_writer_and_the_guard_name_the_same_population() -> None:
+    """The writer walks the tree; the guard asks git. They must name the same files.
+
+    The guard reads `git ls-files` rather than a walk, because a walk cannot tell a
+    tracked file from a leftover and it missed nested files once already. The writer still
+    walks, so this test is the place the two populations are held together.
+    """
     writer = _load("scripts/measure-suite.py")
     guard = _load("scripts/check-suite-population.py")
 
     written = set(writer.files())
-    guarded = set(guard.tree_files())
+    guarded = set(guard.tracked_files())
 
     assert written == guarded, (
         "the manifest writer and the population guard disagree about the suite:\n"
@@ -47,7 +53,7 @@ def test_the_writer_and_the_guard_name_the_same_population() -> None:
 def test_neither_side_misses_a_file_in_a_subdirectory() -> None:
     """The specific defect: a walk that does not recurse, or one that keeps only the name."""
     guard = _load("scripts/check-suite-population.py")
-    guarded = set(guard.tree_files())
+    guarded = set(guard.tracked_files())
     nested = {name for name in guarded if "/" in name}
     assert nested, "the suite has subdirectories; a walk that sees none of them is not recursing"
     for name in sorted(nested)[:5]:

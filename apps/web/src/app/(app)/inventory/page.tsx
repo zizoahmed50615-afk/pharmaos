@@ -690,13 +690,10 @@ function StockTab({
                           uses. The reorder point used an em dash for "no limit", which sat where the
                           separators sit and read as a divider rather than as a missing value. */}
                       <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-ink-muted sm:hidden">
-                        <span>
+                        <span className="after:ms-2 after:text-ink-faint after:content-['·'] last:after:content-none">
                           {t('inventory.on_hand')} {fmt(r.cached_quantity)} {t('catalog.unit_box')}
                         </span>
-                        <span aria-hidden="true" className="text-ink-faint">
-                          ·
-                        </span>
-                        <span>
+                        <span className="after:ms-2 after:text-ink-faint after:content-['·'] last:after:content-none">
                           {/* THE HEADER IS NOT ON THE PHONE. A bare number here would have no name
                               at all, which is the defect this column just lost - so the card prints
                               the one name the column uses, and prints the unset label alone. */}
@@ -704,14 +701,8 @@ function StockTab({
                             ? `${t('inventory.alert_threshold')} ${thresholdLabel(r)}`
                             : thresholdLabel(r)}
                         </span>
-                        <span aria-hidden="true" className="text-ink-faint">
-                          ·
-                        </span>
-                        <span>{r.shelf_location ?? t('inventory.no_location')}</span>
-                        <span aria-hidden="true" className="text-ink-faint">
-                          ·
-                        </span>
-                        <span>
+                        <span className="after:ms-2 after:text-ink-faint after:content-['·'] last:after:content-none">{r.shelf_location ?? t('inventory.no_location')}</span>
+                        <span className="after:ms-2 after:text-ink-faint after:content-['·'] last:after:content-none">
                           {/* THE MONEY CARRIES ITS OWN NAME, like every other fact on this line.
                               «المتوفر 3» and «اطلب عند 30» name themselves and the price did not, so on a
                               phone the only number with a currency was the only one a reader had to

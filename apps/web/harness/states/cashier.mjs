@@ -57,7 +57,7 @@ export const cashierStates = {
       const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
       const badge = Array.from(document.querySelectorAll('span, div')).filter((n) => vis(n) && (n.textContent || '').trim() === 'مغلقة').length;
       const live = Array.from(document.querySelectorAll('button')).filter((b) => vis(b) && /إيداع نقد في الدرج|سحب نقد من الدرج|إغلاق الوردية/.test(b.textContent || '')).map((b) => (b.textContent || '').trim());
-      const open = /\bمفتوحة\b/.test(document.body.innerText);
+      const open = /مفتوحة/.test(document.body.innerText);
       const expected = /1,610\\.00/.test(document.body.innerText);
       return { ok: badge > 0 && live.length === 0 && !open && expected, badge, live, open, expected };
     })()`,

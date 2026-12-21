@@ -24,7 +24,7 @@ export const miscStates = {
       // screen, a percentage before the figures it measures, and a state pill stretched to the card
       // width - which reads as a progress bar that has not moved - are three separate defects that a
       // reader meets in the first minute.
-      const latinUnit = /[0-9]\\s?(ms|GB|MB|KB|TB)\b/.test(body);
+      const latinUnit = /[0-9]\\s?(ms|GB|MB|KB|TB)\\b/.test(body);
       const percentFirst = /\\([0-9]+%\\)\\s*[0-9]/.test(body);
       const pills = Array.from(document.querySelectorAll('span')).filter((el) => /^(غير متاحة|يحتاج انتباه|فشل: 3|حالة المساحة|مشكلة حرجة)$/.test((el.textContent || '').trim()));
       const stretched = pills.filter((el) => el.getBoundingClientRect().width > 240).map((el) => Math.round(el.getBoundingClientRect().width));

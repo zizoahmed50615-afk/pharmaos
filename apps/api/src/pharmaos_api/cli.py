@@ -312,6 +312,64 @@ def _backup_restore(backup_file: Path, pgdata: Path, live_port: int, staging_por
     return 0
 
 
+def _encoding_refusal(dsn: str) -> str | None:
+    """The reason this database cannot be migrated, or None if it can.
+
+    WHY THIS EXISTS, and why it sits at the top of migrate rather than at the migration that
+    noticed. 20261210001200_arabic_search_variants converts text between encodings, and on a
+    cluster whose database is not UTF8 it fails with "conversion between UTF8 and SQL_ASCII is
+    not supported" - after 72 migrations have already been applied. The documented docker path
+    is UTF8 and never meets this; a pharmacy restoring onto a hand-built cluster meets a
+    half-migrated database and a message about a conversion, which is an incident rather than a
+    message. A precondition that fails at step zero is a sentence somebody can act on.
+
+    Two queries, and it writes nothing.
+    """
+    import asyncio
+
+    import asyncpg
+
+    async def _probe(target: str) -> tuple[str, str]:
+        conn = await asyncpg.connect(target)
+        try:
+            server = str(await conn.fetchval("SHOW server_encoding"))
+            database = str(
+                await conn.fetchval(
+                    "SELECT pg_encoding_to_char(encoding) FROM pg_database "
+                    "WHERE datname = current_database()"
+                )
+            )
+            return server, database
+        finally:
+            await conn.close()
+
+    inherited = ""
+    try:
+        server, database = asyncio.run(_probe(dsn))
+    except Exception:  # noqa: BLE001 - a database that is not there yet is not this check's failure
+        # The runner creates the database, and a created database inherits the cluster's
+        # encoding - so ask the cluster through the maintenance database instead.
+        parts = dsn.rsplit("/", 1)
+        maintenance = parts[0] + "/postgres" if len(parts) == 2 else dsn
+        try:
+            server, _ = asyncio.run(_probe(maintenance))
+        except Exception:  # noqa: BLE001 - cannot tell, so do not pretend to
+            return None
+        database = server
+        inherited = " (the database does not exist yet and will inherit the cluster's encoding)"
+
+    if server.upper().replace("-", "") == "UTF8" and database.upper().replace("-", "") == "UTF8":
+        return None
+    return (
+        "migrate refused before applying anything: this database must be UTF8 and it is "
+        f"server_encoding={server}, database_encoding={database}{inherited}. Arabic search, the "
+        "receipt text and the catalogue all assume UTF8, and a non-UTF8 database fails part-way "
+        "through the migrations rather than at the start. Create it with: "
+        "CREATE DATABASE pharmaos WITH ENCODING 'UTF8' TEMPLATE template0; on a cluster "
+        "initialised with --encoding=UTF8, then run migrate again."
+    )
+
+
 def _migrate(
     database_url: str | None,
     migrations_dir: str | None,
@@ -325,6 +383,11 @@ def _migrate(
     statement; a failed backup aborts the upgrade (exit 4) instead of leaving a
     half-upgraded pharmacy. `--preflight-only` prints the plan and changes
     nothing — that is what the installer and a support call use.
+
+    Exit 6: the database is not UTF8, refused before anything was applied. The
+    migrations convert text between encodings from 20261210001200 onward, so a
+    non-UTF8 database used to fail part-way through with a message about a
+    conversion; the check is at the top now, and it names the encoding it found.
     """
     from pharmaos_api.config import get_settings
     from pharmaos_api.migrations_runner import (
@@ -342,6 +405,11 @@ def _migrate(
     # inside this run) and the app database itself is created here, which the
     # app role may not do. The serving role is what the API uses afterwards.
     dsn = database_url or settings.owner_database_url
+    # THE ENCODING PRECONDITION, BEFORE ANYTHING IS WRITTEN. See _encoding_refusal.
+    refusal = _encoding_refusal(dsn)
+    if refusal is not None:
+        print(refusal, file=sys.stderr)
+        return 6
     resolved_migrations_dir = Path(migrations_dir) if migrations_dir else default_migrations_dir()
     migrations = _load_migrations(resolved_migrations_dir)
     backup_dir = backup_service.default_backup_dir()

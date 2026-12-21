@@ -67,9 +67,29 @@ js_side() {
   run "js: vitest" bash -c "cd '$web' && npx vitest run --reporter=dot"
 }
 
+# PHASES, BECAUSE THE SHELL THAT RUNS THESE HAS A TWO-MINUTE CEILING. --js runs the whole
+# JS half and is the way to run it on a machine without that ceiling; --phase runs one
+# step so the same script can be driven to the end in a few calls instead of a remembered
+# subset. The ceiling is why the suite runner chunks too, and it is the same reason a
+# single unbroken pass cannot be had here.
+phase() {
+  local web="$ROOT/apps/web"
+  case "$1" in
+    format)    run "js: format:check" bash -c "cd '$web' && pnpm run format:check" ;;
+    lint)      run "js: lint" bash -c "cd '$web' && pnpm run lint" ;;
+    typecheck) run "js: typecheck" bash -c "cd '$web' && pnpm run typecheck" ;;
+    i18n)      run "js: check:i18n" bash -c "cd '$web' && pnpm run check:i18n" ;;
+    design)    run "js: twelve design gates" bash -c "cd '$web' && for gate in check:design check:colour check:direction check:states check:format check:numeral-system check:money check:tokens check:tables check:fields check:leading check:contrast; do echo \"-- \$gate\"; pnpm run \"\$gate\" || bad=\"\$bad \$gate\"; done; [ -z \"\${bad:-}\" ] || { echo \"FAILED GATES:\$bad\"; exit 1; }" ;;
+    static)    run "js: fifty static register gates" bash -c "cd '$web' && for gate in check:announced-errors check:api-contract check:api-types check:arabic-units check:bidi-isolation check:build check:calc-spacing check:cause-arms check:conflict-markers check:controls check:date-inputs check:dateformat check:dynamic-keys check:error-chrome check:escapes check:focus check:frames-provenance check:gate-subjects check:harness-parses check:hidden-facts check:hidden-overlay check:jsx-comment-text check:manifest check:migration-immutability check:migration-versions check:models-match-migrations check:option-labels check:perm-coverage check:permission-strings check:permissions-source check:populations check:primitives check:printed-equals-compared check:register check:rehearsal-key check:route-coverage check:state-copy-literals check:state-pages check:state-params check:statecolour check:statehierarchy check:states-queue check:stateshape check:theme-tokens check:three-states check:title-facts check:token-params check:use-before-define check:fixture-money; do echo \"-- \$gate\"; pnpm run \"\$gate\" || bad=\"\$bad \$gate\"; done; [ -z \"\${bad:-}\" ] || { echo \"FAILED GATES:\$bad\"; exit 1; }" ;;
+    vitest)    run "js: vitest" bash -c "cd '$web' && npx vitest run --reporter=dot" ;;
+    *) echo "unknown phase: $1 (format lint typecheck i18n design static vitest)"; exit 2 ;;
+  esac
+}
+
 case "$MODE" in
   --api) api_side ;;
   --js)  js_side ;;
+  --phase) phase "${2:?usage: --phase format|lint|typecheck|i18n|design|static|vitest}" ;;
   *)     api_side; js_side ;;
 esac
 

@@ -730,7 +730,10 @@ export default function AuditLogPage() {
                 })()
               : null}
             {integrity.isError ? (
-              <p className="mt-1 text-xs text-danger">
+              // role="alert" because this sentence is the only thing that tells a screen
+              // reader the chain check failed: painted in a plain <p>, it is silence. The
+              // announced-errors gate found these two on its first run (21 Dec).
+              <p role="alert" className="mt-1 text-xs text-danger">
                 {t('audit.chain_check_failed')}
                 {formatApiErrorMessage(integrity.error)
                   ? ` — ${formatApiErrorMessage(integrity.error)}`

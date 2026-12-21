@@ -487,7 +487,11 @@ export function Popover({
           // A trigger has to look like one BEFORE anything is open: a chevron is the resting cue,
           // and the pressed state is the expanded one. No boxed surface - a second button in a text
           // toolbar is noise.
-          'inline-flex items-center gap-1 rounded-sm px-0.5',
+          // A TRIGGER IS A TARGET, NOT ONLY A LABEL. Measured on the design page 2026-12-21: 59.1x24,
+          // under the floor every other control in the system carries (44 below sm, 32 at sm and up).
+          // The floor goes on the primitive rather than on each call site, because a popover trigger
+          // is a control wherever it is used.
+          'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-sm px-0.5',
           'hover:bg-[var(--trigger-surface)] aria-expanded:bg-[var(--trigger-surface)]',
           'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2',
           'focus-visible:outline-primary-500',

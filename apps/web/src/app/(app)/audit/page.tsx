@@ -1148,7 +1148,7 @@ function AuditGridRow({ row, broken }: { row: AuditRow; broken: boolean }) {
                 event.stopPropagation();
                 setOpen((v) => !v);
               }}
-              className="shrink-0 whitespace-nowrap text-primary-600 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap text-primary-600 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             >
               {open ? t('audit.row_hide') : t('audit.row_show')}
             </button>

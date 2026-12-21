@@ -15,8 +15,5 @@
       "fix": "Give the grid the same three column widths as the cards."
     }
   ],
-  "strengths": [
-    "Cards choose, grid explains.",
-    "Pro is still clearly the recommended plan."
-  ]
+  "strengths": ["Cards choose, grid explains.", "Pro is still clearly the recommended plan."]
 }

@@ -143,7 +143,8 @@ try {
   // rather than typed beside it, so it cannot drift from the checks that actually run. A sentence listing
   // seven scenarios with no number is a green over an unknown set, which the runner now refuses.
   const own = readFileSync(new URL(import.meta.url), 'utf8');
-  const assertions = (own.match(/assert\.(?:equal|ok|throws|notEqual|deepEqual|match)\(/g) ?? []).length;
+  const assertions = (own.match(/assert\.(?:equal|ok|throws|notEqual|deepEqual|match)\(/g) ?? [])
+    .length;
   console.log(
     `bundle freshness contract: ${assertions} assertion(s) hold - fresh assets pass; newer source with rewritten wrapper fails on stale JS; rebuilt assets pass; fresh JS/wrapper cannot bless stale-source CSS; render version tracks harness content but excludes generated output; no-Git metadata stays unknown; missing bundle fails`,
   );

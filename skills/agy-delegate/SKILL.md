@@ -148,7 +148,7 @@ something to measure on your install rather than assume. Two traps have been mea
 exact-match behavior: on Windows with agy 1.2.5, `command(<name>)` matched only a bare command with
 no arguments — `command(git)` never allowed a real `git status`, and `command(regex:git .+)` was
 required ([issue #614 comment](https://github.com/google-antigravity/antigravity-cli/issues/614#issuecomment-5466617752)).
-On macOS with agy 1.2.0, that same bare `command(git)` rule *did* allow `git status`, so the
+On macOS with agy 1.2.0, that same bare `command(git)` rule _did_ allow `git status`, so the
 exact-match trap is not a constant across versions. Second, on Windows, an open
 upstream defect in Antigravity's permission engine
 ([issue #614](https://github.com/google-antigravity/antigravity-cli/issues/614)) splits resolved paths

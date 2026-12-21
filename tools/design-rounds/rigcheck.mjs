@@ -3,23 +3,71 @@
 //   node rigcheck.mjs plant       -> same page with one figure altered in the DOM; the reconciliations MUST fail
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-const pw = readFileSync('/tmp/admin.pw','utf8').trim();
+const pw = readFileSync('/tmp/admin.pw', 'utf8').trim();
 const mode = process.argv[2] || 'widths';
-const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function open(width, height) {
   const port = 9800 + (width % 100);
-  const chrome = spawn('/usr/bin/google-chrome-stable', ['--headless=new',`--remote-debugging-port=${port}`,'--no-sandbox','--disable-gpu','--hide-scrollbars',`--user-data-dir=/tmp/cp-rc-${width}-${mode}`,'about:blank'], { stdio:'ignore' });
-  let ws,id=0;
-  const send=(m,p={})=>new Promise((res,rej)=>{const i=++id;const h=(ev)=>{const d=JSON.parse(ev.data);if(d.id===i){ws.removeEventListener('message',h);if(d.error)rej(new Error(JSON.stringify(d.error)));else res(d.result);}};ws.addEventListener('message',h);ws.send(JSON.stringify({id:i,method:m,params:p}));});
-  let t;for(let i=0;i<80&&!t;i++){await sleep(250);try{const r=await fetch(`http://127.0.0.1:${port}/json/list`);t=(await r.json()).find(x=>x.type==='page');}catch{/* not up yet; the loop polls */}}
-  ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.addEventListener('open',r,{once:true}));
+  const chrome = spawn(
+    '/usr/bin/google-chrome-stable',
+    [
+      '--headless=new',
+      `--remote-debugging-port=${port}`,
+      '--no-sandbox',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      `--user-data-dir=/tmp/cp-rc-${width}-${mode}`,
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  );
+  let ws,
+    id = 0;
+  const send = (m, p = {}) =>
+    new Promise((res, rej) => {
+      const i = ++id;
+      const h = (ev) => {
+        const d = JSON.parse(ev.data);
+        if (d.id === i) {
+          ws.removeEventListener('message', h);
+          if (d.error) rej(new Error(JSON.stringify(d.error)));
+          else res(d.result);
+        }
+      };
+      ws.addEventListener('message', h);
+      ws.send(JSON.stringify({ id: i, method: m, params: p }));
+    });
+  let t;
+  for (let i = 0; i < 80 && !t; i++) {
+    await sleep(250);
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/json/list`);
+      t = (await r.json()).find((x) => x.type === 'page');
+    } catch {
+      /* not up yet; the loop polls */
+    }
+  }
+  ws = new WebSocket(t.webSocketDebuggerUrl);
+  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
   await send('Page.enable');
-  const EV=(e)=>send('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true}).then(r=>r.result.value);
-  await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
-  await send('Page.navigate',{url:'http://127.0.0.1:3100/login'}); await sleep(4000);
-  await EV(`fetch('/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({username:'admin',password:${JSON.stringify(pw)}})}).then(r=>r.status)`);
-  await send('Page.navigate',{url:'http://127.0.0.1:3100/reports?tab=sales'}); await sleep(9000);
+  const EV = (e) =>
+    send('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true }).then(
+      (r) => r.result.value,
+    );
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: width < 500,
+  });
+  await send('Page.navigate', { url: 'http://127.0.0.1:3100/login' });
+  await sleep(4000);
+  await EV(
+    `fetch('/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({username:'admin',password:${JSON.stringify(pw)}})}).then(r=>r.status)`,
+  );
+  await send('Page.navigate', { url: 'http://127.0.0.1:3100/reports?tab=sales' });
+  await sleep(9000);
   return { EV, send, kill: () => chrome.kill('SIGKILL') };
 }
 
@@ -98,13 +146,18 @@ const PROBE = `(() => {
            payRows: tableRows('حسب طريقة الدفع'), refundRows: tableRows('حسب طريقة الاسترداد') };
 })()`;
 
-const near = (a,b,tol=0.02) => a!==null && b!==null && Math.abs(a-b) <= tol;
+const near = (a, b, tol = 0.02) => a !== null && b !== null && Math.abs(a - b) <= tol;
 function reconcile(p) {
-  const f = p.figures, out = [];
-  const rowsOk = (rs) => Array.isArray(rs) && rs.length > 0 && rs.every(r => r && r.money !== null);
-  const payMoney = rowsOk(p.payRows) ? p.payRows.map(r => r.money) : null;
-  const payCounts = rowsOk(p.payRows) && p.payRows.every(r => r.count !== null) ? p.payRows.map(r => r.count) : null;
-  const refundMoney = rowsOk(p.refundRows) ? p.refundRows.map(r => r.money) : null;
+  const f = p.figures,
+    out = [];
+  const rowsOk = (rs) =>
+    Array.isArray(rs) && rs.length > 0 && rs.every((r) => r && r.money !== null);
+  const payMoney = rowsOk(p.payRows) ? p.payRows.map((r) => r.money) : null;
+  const payCounts =
+    rowsOk(p.payRows) && p.payRows.every((r) => r.count !== null)
+      ? p.payRows.map((r) => r.count)
+      : null;
+  const refundMoney = rowsOk(p.refundRows) ? p.refundRows.map((r) => r.money) : null;
   out.push(['gross - returns = net', near(f.gross - f.returns, f.net)]);
   out.push(['gross - tax = base > 0', f.gross !== null && f.tax !== null && f.gross - f.tax > 0]);
   // RESTATED: the profile's rate is numeric(5,2), so 14.0001 is unrepresentable and an assertion
@@ -116,32 +169,79 @@ function reconcile(p) {
   // invoices, which is what rounding each line's tax to the cent and summing produces. A one-cent
   // tolerance on the aggregate was measuring the rounding rule, not the data.
   const taxTol = Math.max(0.01, (f.count || 1) * 0.005 + 0.01);
-  out.push(['tax = sum of per-line round(base x rate) (+-count x half a piastre)', f.gross !== null && f.tax !== null &&
-    Math.abs((f.gross - f.tax) * RATE / 100 - f.tax) <= taxTol]);
-  out.push(['gross / count = avg (+-0.01)', f.count ? Math.abs(f.gross / f.count - f.avg) <= 0.01 : false]);
-  out.push(['payment money sums to gross', payMoney && payMoney.length ? near(payMoney.reduce((a,b)=>a+b,0), f.gross) : false]);
-  out.push(['payment counts sum to invoice count', payCounts && payCounts.length ? payCounts.reduce((a,b)=>a+b,0) === f.count : false]);
-  out.push(['refund rows sum to returns tile', refundMoney && refundMoney.length ? near(refundMoney.reduce((a,b)=>a+b,0), f.returns) : false]);
+  out.push([
+    'tax = sum of per-line round(base x rate) (+-count x half a piastre)',
+    f.gross !== null &&
+      f.tax !== null &&
+      Math.abs(((f.gross - f.tax) * RATE) / 100 - f.tax) <= taxTol,
+  ]);
+  out.push([
+    'gross / count = avg (+-0.01)',
+    f.count ? Math.abs(f.gross / f.count - f.avg) <= 0.01 : false,
+  ]);
+  out.push([
+    'payment money sums to gross',
+    payMoney && payMoney.length
+      ? near(
+          payMoney.reduce((a, b) => a + b, 0),
+          f.gross,
+        )
+      : false,
+  ]);
+  out.push([
+    'payment counts sum to invoice count',
+    payCounts && payCounts.length ? payCounts.reduce((a, b) => a + b, 0) === f.count : false,
+  ]);
+  out.push([
+    'refund rows sum to returns tile',
+    refundMoney && refundMoney.length
+      ? near(
+          refundMoney.reduce((a, b) => a + b, 0),
+          f.returns,
+        )
+      : false,
+  ]);
   return out;
 }
 
 function stopOnBadSelector(p, where) {
   if (p.selectorErrors && p.selectorErrors.length) {
     console.error('STOPPED at ' + where + ': a field selector did not match exactly one element');
-    for (const e of p.selectorErrors) console.error('  ' + e.matches + ' matches for ' + JSON.stringify(e.selector) + (e.note ? ' (' + e.note + ')' : ''));
-    console.error('  a selector that matches five elements is a false claim, and taking the first turns it into a number');
+    for (const e of p.selectorErrors)
+      console.error(
+        '  ' +
+          e.matches +
+          ' matches for ' +
+          JSON.stringify(e.selector) +
+          (e.note ? ' (' + e.note + ')' : ''),
+      );
+    console.error(
+      '  a selector that matches five elements is a false claim, and taking the first turns it into a number',
+    );
     process.exit(3);
   }
 }
 
 if (mode === 'widths') {
   const report = [];
-  for (const [w,h] of [[320,800],[390,844],[768,900],[1024,900],[1440,1000]]) {
-    const b = await open(w,h);
+  for (const [w, h] of [
+    [320, 800],
+    [390, 844],
+    [768, 900],
+    [1024, 900],
+    [1440, 1000],
+  ]) {
+    const b = await open(w, h);
     const p = await b.EV(PROBE);
     stopOnBadSelector(p, w + 'px');
-    report.push({ width: w, edgesOutside: p.edges.outside.length, outsideSamples: p.edges.outside.slice(0,4),
-                  fields: p.fields, figures: p.figures, checks: reconcile(p) });
+    report.push({
+      width: w,
+      edgesOutside: p.edges.outside.length,
+      outsideSamples: p.edges.outside.slice(0, 4),
+      fields: p.fields,
+      figures: p.figures,
+      checks: reconcile(p),
+    });
     b.kill();
   }
   console.log(JSON.stringify(report, null, 1));
@@ -158,10 +258,13 @@ if (mode === 'widths') {
   const p = await b.EV(PROBE);
   stopOnBadSelector(p, w + 'px');
   b.kill();
-  console.log(JSON.stringify({ width: w, fields: p.fields, edgesOutside: p.edges.outside }, null, 1));
+  console.log(
+    JSON.stringify({ width: w, fields: p.fields, edgesOutside: p.edges.outside }, null, 1),
+  );
 } else if (mode === 'plant') {
-  const b = await open(1440,1000);
-  const p0 = await b.EV(PROBE); stopOnBadSelector(p0, 'plant before');
+  const b = await open(1440, 1000);
+  const p0 = await b.EV(PROBE);
+  stopOnBadSelector(p0, 'plant before');
   const before = reconcile(p0);
   // PLANT: change the net-sales figure in the DOM by 100.00 and confirm the reconciliation fails.
   const planted = await b.EV(`(() => {
@@ -172,7 +275,8 @@ if (mode === 'widths') {
     el.textContent = (v + 100).toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2});
     return el.textContent;
   })()`);
-  const p1 = await b.EV(PROBE); stopOnBadSelector(p1, 'plant after');
+  const p1 = await b.EV(PROBE);
+  stopOnBadSelector(p1, 'plant after');
   const after = reconcile(p1);
   b.kill();
   console.log(JSON.stringify({ before, planted, after }, null, 1));

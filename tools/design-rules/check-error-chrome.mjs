@@ -70,7 +70,11 @@ export function returnsIn(text) {
         break;
       }
     }
-    found.push({ index: m.index, line: text.slice(0, m.index).split('\n').length, jsx: text.slice(m.index, end) });
+    found.push({
+      index: m.index,
+      line: text.slice(0, m.index).split('\n').length,
+      jsx: text.slice(m.index, end),
+    });
   }
   return found;
 }
@@ -93,7 +97,8 @@ export function withoutExpressions(jsx) {
  *  rendered UNDER the shell's own h1, so the screen never lost its title. Measured: flagging that return was the
  *  one false positive in ten, and the "fix" produced two headings that the harness's duplicate scan refused. */
 export function defaultComponentSpan(text) {
-  const re = /export\s+default\s+(?:async\s+)?(?:function\s+([A-Za-z_$][\w$]*)|([A-Za-z_$][\w$]*))/g;
+  const re =
+    /export\s+default\s+(?:async\s+)?(?:function\s+([A-Za-z_$][\w$]*)|([A-Za-z_$][\w$]*))/g;
   const m = re.exec(text);
   if (!m) return null;
   const name = m[1] ?? m[2];
@@ -120,7 +125,10 @@ export function defaultComponentSpan(text) {
 /** The error element a return replaces the page with, or null when the return keeps its content. */
 export function bareErrorReturn(jsx) {
   const stripped = withoutExpressions(jsx);
-  const m = /<(NoBranchState|QueryErrorState|QueryError|ErrorState|BranchErrorState|FailedState)\b/.exec(stripped);
+  const m =
+    /<(NoBranchState|QueryErrorState|QueryError|ErrorState|BranchErrorState|FailedState)\b/.exec(
+      stripped,
+    );
   if (!m) return null;
   if (CHROME.test(stripped)) return null;
   return m[1];
@@ -128,10 +136,26 @@ export function bareErrorReturn(jsx) {
 
 function selfTest() {
   const cases = [
-    ['a bare error return', 'if (!branch) return <NoBranchState />;\nreturn <main/>;', 'NoBranchState'],
-    ['an error return wrapped with no heading', 'if (!branch) return (<div><NoBranchState /></div>);', 'NoBranchState'],
-    ['an error return that keeps the heading', 'if (!branch) return (\n  <main><h1>الصيدلية</h1><NoBranchState /></main>\n);', null],
-    ['an inline error branch with the heading outside it', 'return <main>{isError ? <QueryError /> : <Body/>}</main>;', null],
+    [
+      'a bare error return',
+      'if (!branch) return <NoBranchState />;\nreturn <main/>;',
+      'NoBranchState',
+    ],
+    [
+      'an error return wrapped with no heading',
+      'if (!branch) return (<div><NoBranchState /></div>);',
+      'NoBranchState',
+    ],
+    [
+      'an error return that keeps the heading',
+      'if (!branch) return (\n  <main><h1>الصيدلية</h1><NoBranchState /></main>\n);',
+      null,
+    ],
+    [
+      'an inline error branch with the heading outside it',
+      'return <main>{isError ? <QueryError /> : <Body/>}</main>;',
+      null,
+    ],
   ];
   // A RETURN IN A TAB IS NOT THE PAGE'S RETURN. The page's default export renders a shell that carries the h1, and
   // the branch return lives in a child component: scoping must clear it, and a bare return in the default export
@@ -141,14 +165,16 @@ function selfTest() {
     'function PurchasesShell() { return (<main><h1>المشتريات</h1><OrdersTab/></main>); }',
     'function OrdersTab() { if (!orders.length) return <NoBranchState />; return <Table/>; }',
   ].join('\n');
-  const barePage = 'export default function AlertsPage() { if (!branch) return <NoBranchState />; return <main/>; }';
+  const barePage =
+    'export default function AlertsPage() { if (!branch) return <NoBranchState />; return <main/>; }';
   const failures = [];
   for (const [name, source, expected] of cases) {
     const hits = returnsIn(source)
       .map((r) => bareErrorReturn(r.jsx))
       .filter(Boolean);
     const got = hits[0] ?? null;
-    if (got !== expected) failures.push(`${name}: expected ${expected ?? 'no finding'}, got ${got ?? 'no finding'}`);
+    if (got !== expected)
+      failures.push(`${name}: expected ${expected ?? 'no finding'}, got ${got ?? 'no finding'}`);
   }
   const span = defaultComponentSpan(scopedFile);
   const scopedHits = returnsIn(scopedFile)
@@ -156,13 +182,15 @@ function selfTest() {
     .map((r) => bareErrorReturn(r.jsx))
     .filter(Boolean);
   if (!span) failures.push('a default-exported component was not found');
-  else if (scopedHits.length !== 0) failures.push('a return inside a tab component was scoped to the page');
+  else if (scopedHits.length !== 0)
+    failures.push('a return inside a tab component was scoped to the page');
   const bareSpan = defaultComponentSpan(barePage);
   const bareHits = returnsIn(barePage)
     .filter((r) => r.index >= bareSpan.start && r.index <= bareSpan.end)
     .map((r) => bareErrorReturn(r.jsx))
     .filter(Boolean);
-  if (!bareSpan || bareHits.length !== 1) failures.push('a bare return in the default export was lost by scoping');
+  if (!bareSpan || bareHits.length !== 1)
+    failures.push('a bare return in the default export was lost by scoping');
   if (failures.length) {
     console.error(`✖ self-test: ${failures.join('; ')}`);
     process.exit(1);
@@ -200,7 +228,8 @@ export function plant() {
         .filter((r) => r.index >= span.start && r.index <= span.end)
         .map((r) => bareErrorReturn(r.jsx))
         .filter(Boolean)[0] ?? null;
-    if (got !== expected) failures.push(`${name}: expected ${expected ?? 'no finding'}, got ${got ?? 'no finding'}`);
+    if (got !== expected)
+      failures.push(`${name}: expected ${expected ?? 'no finding'}, got ${got ?? 'no finding'}`);
   }
   return failures;
 }
@@ -214,7 +243,9 @@ function main(argv) {
   if (!skipPlant) {
     const failures = plant();
     if (failures.length) {
-      console.error(`✖ plant: ${failures.join('; ')} - the detector is broken, so its zero is not a verdict`);
+      console.error(
+        `✖ plant: ${failures.join('; ')} - the detector is broken, so its zero is not a verdict`,
+      );
       return 1;
     }
     planted = true;
@@ -248,8 +279,13 @@ function main(argv) {
     }
   }
   if (inventory) {
-    console.log(rows.join('\n') || '  (no page replaces its whole return with an error element that has no heading)');
-    console.log(`\nerror-chrome inventory: ${branches} bare whole-return error branch(es) in ${files.length} page(s)`);
+    console.log(
+      rows.join('\n') ||
+        '  (no page replaces its whole return with an error element that has no heading)',
+    );
+    console.log(
+      `\nerror-chrome inventory: ${branches} bare whole-return error branch(es) in ${files.length} page(s)`,
+    );
     return 0;
   }
   if (branches === 0) {

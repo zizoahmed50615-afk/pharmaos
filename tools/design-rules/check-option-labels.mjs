@@ -18,7 +18,7 @@
  * WHAT IT DOES NOT SEE, in its own header: a select whose options come from a mapped array, a label passed as a
  * variable, and an option whose value is not the empty string (a "none" option can carry a sentinel). Those are
  * counted and printed rather than skipped.
-  * PROVED TO FIRE, 2026-12-19, on f0ee4984. Planted the exact defect into apps/web/src/app/(app)/inventory/page.tsx:
+ * PROVED TO FIRE, 2026-12-19, on f0ee4984. Planted the exact defect into apps/web/src/app/(app)/inventory/page.tsx:
  *   const __plant_option = <select><option value="">كل المستخدمين</option></select>;
  *
  *   option labels: 16 empty option(s) over 87 file(s) - 15 take a key, 0 take a value from a map, 1 take a literal
@@ -31,7 +31,7 @@
  *
  * THE OTHER ARM: the clean tree prints "option labels: 15 empty option(s) over 87 file(s) - 15 take a key, 0 take a
  * value from a map, 0 take a literal" and "PASS  no new literal option label (0 allowed, 0 new)", exit 0.
-*/
+ */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, relative } from 'node:path';
@@ -54,7 +54,9 @@ function walk(dir, out = []) {
 
 const files = walk(join(ROOT, 'apps/web/src'));
 if (files.length === 0) {
-  console.log('FAIL: the walk found no .tsx under apps/web/src - an empty subject set is not a clean tree');
+  console.log(
+    'FAIL: the walk found no .tsx under apps/web/src - an empty subject set is not a clean tree',
+  );
   process.exit(1);
 }
 
@@ -85,7 +87,7 @@ for (const file of files) {
   });
 }
 
-const allowed = existsSync(ALLOW) ? JSON.parse(readFileSync(ALLOW, 'utf8')).allow ?? [] : [];
+const allowed = existsSync(ALLOW) ? (JSON.parse(readFileSync(ALLOW, 'utf8')).allow ?? []) : [];
 const allowedSet = new Set(allowed);
 const fresh = findings.filter((f) => !allowedSet.has(f.where));
 const stale = allowed.filter((a) => !findings.some((f) => f.where === a));
@@ -93,8 +95,10 @@ const stale = allowed.filter((a) => !findings.some((f) => f.where === a));
 console.log(
   `option labels: ${keyed + mapped + findings.length} empty option(s) over ${files.length} file(s) - ${keyed} take a key, ${mapped} take a value from a map, ${findings.length} take a literal`,
 );
-for (const f of findings) console.log(`  ${allowedSet.has(f.where) ? 'allowed' : 'NEW    '} ${f.where}  ${f.text}`);
-if (stale.length) console.log(`  fixed since the allow-list was written, remove: ${stale.join(', ')}`);
+for (const f of findings)
+  console.log(`  ${allowedSet.has(f.where) ? 'allowed' : 'NEW    '} ${f.where}  ${f.text}`);
+if (stale.length)
+  console.log(`  fixed since the allow-list was written, remove: ${stale.join(', ')}`);
 console.log(
   fresh.length === 0
     ? `PASS  no new literal option label (${allowed.length} allowed, ${fresh.length} new)`

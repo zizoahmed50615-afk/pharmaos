@@ -34,9 +34,18 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const API = resolve(ROOT, 'apps/api');
 const SCRIPT = resolve(API, 'scripts/export-harness-contract.py');
 const argv = process.argv.slice(2);
-const flag = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : undefined; };
+const flag = (n) => {
+  const i = argv.indexOf(`--${n}`);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
 
-const candidates = [flag('python'), process.env.PHARMAOS_PYTHON, resolve(API, '.venv/bin/python'), 'python3', 'python'].filter(Boolean);
+const candidates = [
+  flag('python'),
+  process.env.PHARMAOS_PYTHON,
+  resolve(API, '.venv/bin/python'),
+  'python3',
+  'python',
+].filter(Boolean);
 
 // THE PROBE IS THE APP, NOT JUST FASTAPI. `import fastapi` succeeds on a Python that cannot import
 // this app at all - 3.10 has no `datetime.UTC`, and the API's floor is 3.12 - and the exporter then
@@ -45,12 +54,17 @@ const candidates = [flag('python'), process.env.PHARMAOS_PYTHON, resolve(API, '.
 // candidate that fails it is a NOT RUN with its own reason.
 const probe = (p) => {
   if (p.includes('/') && !existsSync(p)) return { ok: false, why: 'not present' };
-  const r = spawnSync(p, ['-c', 'import sys; sys.path.insert(0, "src"); import pharmaos_api.main'], {
-    cwd: API,
-    encoding: 'utf8',
-  });
+  const r = spawnSync(
+    p,
+    ['-c', 'import sys; sys.path.insert(0, "src"); import pharmaos_api.main'],
+    {
+      cwd: API,
+      encoding: 'utf8',
+    },
+  );
   if (r.status === 0) return { ok: true };
-  const err = `${r.stderr || ''}`.trim().split('\n').filter(Boolean).pop() || 'did not import the app';
+  const err =
+    `${r.stderr || ''}`.trim().split('\n').filter(Boolean).pop() || 'did not import the app';
   return { ok: false, why: err.slice(0, 120) };
 };
 const tried = candidates.map((p) => ({ p, ...probe(p) }));

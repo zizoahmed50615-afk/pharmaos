@@ -25,8 +25,8 @@ and the numbers are the ones the gates print.
 dialog, a drawer, a popover, an expanded row or a second tab is outside their sample unless the state map says
 otherwise - and for the other gates there is no map to say anything.
 
-`check-bidi` prints the gap itself: *"default state only, no other state declared: purchases - content inside a
-dropdown, dialog, drawer or expanded row on these pages is outside this sample."* **That sentence is the model:
+`check-bidi` prints the gap itself: _"default state only, no other state declared: purchases - content inside a
+dropdown, dialog, drawer or expanded row on these pages is outside this sample."_ **That sentence is the model:
 the gate declares its own hole rather than implying it has none.**
 
 ## The routes no gate can reach

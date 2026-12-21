@@ -72,7 +72,9 @@ let ts;
 try {
   ts = (await import('typescript')).default;
 } catch {
-  console.error('NOT RUN  typescript is not installed where this script can see it - run pnpm install at the repo root');
+  console.error(
+    'NOT RUN  typescript is not installed where this script can see it - run pnpm install at the repo root',
+  );
   process.exit(2);
 }
 
@@ -132,7 +134,10 @@ function enclosingElement(node) {
 }
 
 const FUNCTION_LIKE = (n) =>
-  ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n);
+  ts.isArrowFunction(n) ||
+  ts.isFunctionExpression(n) ||
+  ts.isFunctionDeclaration(n) ||
+  ts.isMethodDeclaration(n);
 
 function classifyCall(call) {
   let jsxExpression = null;
@@ -165,7 +170,8 @@ function classifyCall(call) {
     const component = element ? elementName(element) : '(unknown)';
     const propName = attr.name.getText();
     const declared = CHECKED_BY_HAND[`${component}.${propName}`];
-    const announced = (ANNOUNCING_COMPONENTS[component] ?? []).includes(propName) || Boolean(declared);
+    const announced =
+      (ANNOUNCING_COMPONENTS[component] ?? []).includes(propName) || Boolean(declared);
     return { shape: 'prop', component, prop: propName, announced, declared };
   }
 
@@ -178,7 +184,11 @@ function scanText(file, text) {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const out = { render: [], prop: [], code: [] };
   const visit = (node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && FORMATTERS.has(node.expression.text)) {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      FORMATTERS.has(node.expression.text)
+    ) {
       const where = sf.getLineAndCharacterOfPosition(node.getStart(sf));
       const hit = { file, line: where.line + 1, call: node.expression.text, ...classifyCall(node) };
       out[hit.shape].push(hit);
@@ -234,7 +244,10 @@ if (argv.includes('--self-test')) {
     'export const D = () => <div><span role="status">ok</span><p>{formatApiErrorMessage(err)}</p></div>;\n',
   );
   const silent = scanText('silent.tsx', readFileSync(join(dir, 'silent.tsx'), 'utf8')).render;
-  const announced = scanText('announced.tsx', readFileSync(join(dir, 'announced.tsx'), 'utf8')).render;
+  const announced = scanText(
+    'announced.tsx',
+    readFileSync(join(dir, 'announced.tsx'), 'utf8'),
+  ).render;
   const prop = scanText('prop.tsx', readFileSync(join(dir, 'prop.tsx'), 'utf8')).prop;
   const sibling = scanText('sibling.tsx', readFileSync(join(dir, 'sibling.tsx'), 'utf8')).render;
   rmSync(dir, { recursive: true, force: true });
@@ -242,12 +255,22 @@ if (argv.includes('--self-test')) {
   const cleared = announced.length === 1 && announced[0].region === 'p';
   const propOk = prop.length === 1 && prop[0].announced === true;
   const siblingCaught = sibling.length === 1 && !sibling[0].region;
-  console.log(`  silent message:   wanted 1 unannounced, got ${silent.length} with region ${silent[0]?.region ?? 'none'} - ${caught ? 'caught' : 'MISSED'}`);
-  console.log(`  role=alert:       wanted cleared, got ${announced.length} with region ${announced[0]?.region ?? 'none'} - ${cleared ? 'cleared' : 'FLAGGED A LIVE REGION'}`);
-  console.log(`  prop to QueryState: wanted announced, got ${prop.length} announced=${prop[0]?.announced} - ${propOk ? 'cleared' : 'FLAGGED'}`);
-  console.log(`  live sibling:     wanted still unannounced, got ${sibling.length} with region ${sibling[0]?.region ?? 'none'} - ${siblingCaught ? 'caught' : 'MISSED (a region in a sibling is not an ancestor)'}`);
+  console.log(
+    `  silent message:   wanted 1 unannounced, got ${silent.length} with region ${silent[0]?.region ?? 'none'} - ${caught ? 'caught' : 'MISSED'}`,
+  );
+  console.log(
+    `  role=alert:       wanted cleared, got ${announced.length} with region ${announced[0]?.region ?? 'none'} - ${cleared ? 'cleared' : 'FLAGGED A LIVE REGION'}`,
+  );
+  console.log(
+    `  prop to QueryState: wanted announced, got ${prop.length} announced=${prop[0]?.announced} - ${propOk ? 'cleared' : 'FLAGGED'}`,
+  );
+  console.log(
+    `  live sibling:     wanted still unannounced, got ${sibling.length} with region ${sibling[0]?.region ?? 'none'} - ${siblingCaught ? 'caught' : 'MISSED (a region in a sibling is not an ancestor)'}`,
+  );
   const ok = caught && cleared && propOk && siblingCaught;
-  console.log(ok ? '\nSELF-TEST OK: the reader follows ancestors, not proximity' : '\nSELF-TEST FAILED');
+  console.log(
+    ok ? '\nSELF-TEST OK: the reader follows ancestors, not proximity' : '\nSELF-TEST FAILED',
+  );
   process.exit(ok ? 0 : 2);
 }
 
@@ -257,9 +280,13 @@ const announcedRender = render.filter((r) => r.region);
 const propOk = prop.filter((p) => p.announced);
 const propUnknown = prop.filter((p) => !p.announced);
 
-console.log(`announced-errors: ${findings.length} unannounced message(s) in ${files.length} file(s)`);
+console.log(
+  `announced-errors: ${findings.length} unannounced message(s) in ${files.length} file(s)`,
+);
 for (const f of findings) {
-  console.log(`  ${f.file}:${f.line}  ${f.call}(...) painted in <${f.element}> with no live region above it`);
+  console.log(
+    `  ${f.file}:${f.line}  ${f.call}(...) painted in <${f.element}> with no live region above it`,
+  );
 }
 console.log(
   `\npopulation: ${render.length} painted message(s), ${announcedRender.length} already inside a live region, ` +
@@ -273,7 +300,8 @@ if (propUnknown.length) {
     grouped.set(key, (grouped.get(key) ?? 0) + 1);
   }
   console.log('  NOT MEASURED - a prop on a component this gate cannot see into:');
-  for (const [key, count] of [...grouped].sort((a, b) => b[1] - a[1])) console.log(`    ${key} x${count}`);
+  for (const [key, count] of [...grouped].sort((a, b) => b[1] - a[1]))
+    console.log(`    ${key} x${count}`);
   for (const p of propUnknown) console.log(`      ${p.file}:${p.line}`);
 }
 if (findings.length) {

@@ -858,13 +858,22 @@ async function captureViaCdp(size, url, png, label) {
     });
     const state = JSON.parse(media?.result?.value ?? '{}');
     stamp(`pointer ${pointerMode}  ${label} ${JSON.stringify(state)}`);
-    if (pointerMode === 'coarse' && (state.coarse !== true || state.fine === true || state.anyCoarse !== true)) {
+    if (
+      pointerMode === 'coarse' &&
+      (state.coarse !== true || state.fine === true || state.anyCoarse !== true)
+    ) {
       throw new Error(
         `this arm asked for a coarse pointer and the browser reports ${JSON.stringify(state)} at ${label}: ` +
           'the launch settings did not take, so the frame would be a mouse frame with a finger label on it',
       );
     }
-    if (pointerMode === 'fine' && (state.fine !== true || state.coarse === true || state.anyCoarse === true || state.hover !== true)) {
+    if (
+      pointerMode === 'fine' &&
+      (state.fine !== true ||
+        state.coarse === true ||
+        state.anyCoarse === true ||
+        state.hover !== true)
+    ) {
       throw new Error(
         `this arm asked for a fine pointer and the browser reports ${JSON.stringify(state)} at ${label}: ` +
           'the touch emulation or the launch settings did not take, so the frame would carry a finger state on a pointer arm',
@@ -1724,7 +1733,10 @@ async function captureViaCdp(size, url, png, label) {
       `window.__harnessExceptions = ${JSON.stringify(stateExceptions)};\n` +
       `window.__harnessTree = ${JSON.stringify(SOURCE_TREE)};\n` +
       `window.__harnessArm = ${JSON.stringify(CURRENT_ARM)};\n${PACK_EXPR}`;
-    const dumped = await tSend('Runtime.evaluate', { expression: packExpression, returnByValue: true });
+    const dumped = await tSend('Runtime.evaluate', {
+      expression: packExpression,
+      returnByValue: true,
+    });
 
     // HARNESS_TABWALK=N walks the real tab order: N Tab key events through CDP's
     // Input domain, reading document.activeElement after each. A synthetic

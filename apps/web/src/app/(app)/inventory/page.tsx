@@ -141,10 +141,7 @@ export default function InventoryPage() {
     // list's empty state and told the pharmacy it had no branch - over a database that did not
     // answer - and offered to create one. Only a successful empty read may say that.
     return (
-      <BranchReadFailed
-        error={branchesQuery.error}
-        onRetry={() => void branchesQuery.refetch()}
-      />
+      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
     );
   }
   if (branches.length === 0) {
@@ -701,7 +698,9 @@ function StockTab({
                             ? `${t('inventory.alert_threshold')} ${thresholdLabel(r)}`
                             : thresholdLabel(r)}
                         </span>
-                        <span className="after:ms-2 after:text-ink-faint after:content-['·'] last:after:content-none">{r.shelf_location ?? t('inventory.no_location')}</span>
+                        <span className="after:ms-2 after:text-ink-faint after:content-['·'] last:after:content-none">
+                          {r.shelf_location ?? t('inventory.no_location')}
+                        </span>
                         <span className="after:ms-2 after:text-ink-faint after:content-['·'] last:after:content-none">
                           {/* THE MONEY CARRIES ITS OWN NAME, like every other fact on this line.
                               «المتوفر 3» and «اطلب عند 30» name themselves and the price did not, so on a
@@ -834,7 +833,11 @@ function StockTab({
       )}
       <ShelfImportModal open={showShelfImport} onClose={() => setShowShelfImport(false)} />
       {shelfOpen && (
-        <ShelfContentsModal branchId={branchId} shelf={shelf.trim()} onClose={() => setShelfOpen(false)} />
+        <ShelfContentsModal
+          branchId={branchId}
+          shelf={shelf.trim()}
+          onClose={() => setShelfOpen(false)}
+        />
       )}
       {batchesFor && (
         <BatchesModal
@@ -1514,7 +1517,10 @@ function ShelfContentsModal({
       {rows.length > 0 && (
         <ul className="max-h-80 space-y-2 overflow-y-auto sm:hidden">
           {rows.map((r: ShelfContentRow) => (
-            <li key={`${r.medication_id}-${r.batch_id ?? 'none'}-card`} className="rounded-md border border-border p-2">
+            <li
+              key={`${r.medication_id}-${r.batch_id ?? 'none'}-card`}
+              className="rounded-md border border-border p-2"
+            >
               <p className="text-sm font-medium">{r.trade_name_ar ?? r.trade_name}</p>
               <p className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs tabular-nums text-ink-muted">
                 <span>
@@ -1523,7 +1529,9 @@ function ShelfContentsModal({
                 <span aria-hidden="true">·</span>
                 <span>
                   {t('inventory.expiry')}{' '}
-                  {r.expiry_date ? new Date(r.expiry_date).toLocaleDateString('en-GB') : t('inventory.reorder_unset')}
+                  {r.expiry_date
+                    ? new Date(r.expiry_date).toLocaleDateString('en-GB')
+                    : t('inventory.reorder_unset')}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -1552,14 +1560,23 @@ function ShelfContentsModal({
             </thead>
             <tbody>
               {rows.map((r: ShelfContentRow) => (
-                <tr key={`${r.medication_id}-${r.batch_id ?? 'none'}`} className="border-t border-border">
+                <tr
+                  key={`${r.medication_id}-${r.batch_id ?? 'none'}`}
+                  className="border-t border-border"
+                >
                   <td className="p-2">{r.trade_name_ar ?? r.trade_name}</td>
-                  <td className="p-2 tabular-nums">{r.batch_number ?? t('inventory.reorder_unset')}</td>
                   <td className="p-2 tabular-nums">
-                    {r.expiry_date ? new Date(r.expiry_date).toLocaleDateString('en-GB') : t('inventory.reorder_unset')}
+                    {r.batch_number ?? t('inventory.reorder_unset')}
                   </td>
                   <td className="p-2 tabular-nums">
-                    {r.quantity === null ? t('inventory.reorder_unset') : `${fmt(r.quantity)} ${t('catalog.unit_box')}`}
+                    {r.expiry_date
+                      ? new Date(r.expiry_date).toLocaleDateString('en-GB')
+                      : t('inventory.reorder_unset')}
+                  </td>
+                  <td className="p-2 tabular-nums">
+                    {r.quantity === null
+                      ? t('inventory.reorder_unset')
+                      : `${fmt(r.quantity)} ${t('catalog.unit_box')}`}
                   </td>
                   <td className="p-2 whitespace-nowrap">
                     {r.status ? statusLabel(r.status) : t('inventory.reorder_unset')}
@@ -1726,7 +1743,10 @@ function StockSettingsModal({
           </p>
         )}
         {shelfMoves.data && shelfMoves.data.length > 0 && (
-          <div data-inv-shelf-history="" className="rounded-md border border-border bg-surface-2 p-3 text-xs text-ink-muted">
+          <div
+            data-inv-shelf-history=""
+            className="rounded-md border border-border bg-surface-2 p-3 text-xs text-ink-muted"
+          >
             <p className="mb-1 font-medium text-ink">{t('inventory.shelf_history')}</p>
             <ul className={allMoves ? 'max-h-40 space-y-1 overflow-y-auto' : 'space-y-1'}>
               {(allMoves ? shelfMoves.data : shelfMoves.data.slice(0, 3)).map((m) => (
@@ -1964,7 +1984,14 @@ function ReceiveModal({
   // function with its own tests (`gs1-replace.ts`), because a fix that clears five of the six is
   // the same defect with a smaller window.
   const applyParsed = (data: Gs1Parse, opts?: { replaceMedicine?: boolean }) => {
-    const current: ReceiveFields = { batchNumber, expiry, quantity, purchasePrice: price, gtin, serials };
+    const current: ReceiveFields = {
+      batchNumber,
+      expiry,
+      quantity,
+      purchasePrice: price,
+      gtin,
+      serials,
+    };
     const next = opts?.replaceMedicine
       ? applyScanForReplacement(current, data)
       : applyScan(current, data);
@@ -2091,7 +2118,9 @@ function ReceiveModal({
     enabled: !!med && recvShelf.trim() === '' && !noShelf,
   });
   useEffect(() => {
-    const hit = (existingShelfQuery.data ?? []).find((r: InventoryRow) => r.medication_id === med?.id);
+    const hit = (existingShelfQuery.data ?? []).find(
+      (r: InventoryRow) => r.medication_id === med?.id,
+    );
     const slot = (hit?.shelf_location ?? '').trim();
     if (slot) setRecvShelf(slot);
   }, [existingShelfQuery.data, med?.id]);
@@ -2499,7 +2528,8 @@ function ReceiveModal({
                     !batchNumber.trim() && t('inventory.batch_number'),
                     !expiry && t('inventory.expiry'),
                     !(Number(quantity) > 0) && t('inventory.quantity'),
-                    (price === '' || !Number.isFinite(Number(price))) && t('inventory.purchase_price'),
+                    (price === '' || !Number.isFinite(Number(price))) &&
+                      t('inventory.purchase_price'),
                     // The shelf gates the submit now, so it belongs in the sentence that says what
                     // would enable it - a required field missing from the reason is a field the
                     // reader has to find by trial.
@@ -2547,7 +2577,6 @@ const SEV_TONE: Record<string, 'danger' | 'warning'> = {
   critical: 'danger',
   warning: 'warning',
 };
-
 
 /**
  * HOW LONG, IN WORDS. `days_left` is a signed integer and the tab printed it raw: «-19» in a column
@@ -2623,7 +2652,10 @@ function ExpiryAlertsTab({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-muted">
-          {t('inventory.expiry_as_of')}: <Ltr><span className="tabular-nums">{data.as_of}</span></Ltr>
+          {t('inventory.expiry_as_of')}:{' '}
+          <Ltr>
+            <span className="tabular-nums">{data.as_of}</span>
+          </Ltr>
         </p>
         {/* THE TAB STATES ITS COUNTING RULE. The batches tab next door counts batches whose STATUS is
             expired, and this card counted batches that are past date AND still active - two populations
@@ -2780,8 +2812,13 @@ function ExpiryAlertsTab({
                               has already pulled and which are still physically there - the difference
                               between stock to destroy and stock to remove. The drawer says it in
                               these words; the row says the same words. */}
-                          <Badge tone={b.status === 'active' ? 'neutral' : 'warning'} className="ms-2 whitespace-nowrap">
-                            {b.status === 'active' ? t('inventory.on_shelf') : t('inventory.pulled')}
+                          <Badge
+                            tone={b.status === 'active' ? 'neutral' : 'warning'}
+                            className="ms-2 whitespace-nowrap"
+                          >
+                            {b.status === 'active'
+                              ? t('inventory.on_shelf')
+                              : t('inventory.pulled')}
                           </Badge>
                         </td>
                         <td className="p-2 tabular-nums text-ink-muted">
@@ -2801,9 +2838,7 @@ function ExpiryAlertsTab({
                         {/* A NEGATIVE NUMBER WHERE A PHRASE BELONGS. «-19» makes a pharmacist do
                             arithmetic on the one screen whose whole purpose is "this is late, and
                             here is how late". The value says it in words; the tone carries the rest. */}
-                        <td className="p-2 text-ink-muted">
-                          {daysLeftText(b.days_left)}
-                        </td>
+                        <td className="p-2 text-ink-muted">{daysLeftText(b.days_left)}</td>
                         <td className="p-2 tabular-nums text-ink">{fmt(b.quantity)}</td>
                         {/* THE VALUE NAMES ITS BASIS AND CARRIES ITS CURRENCY. The figure is
                             SUM(quantity * purchase_price) - a cost, not a selling value - and the
@@ -2848,10 +2883,7 @@ function ExpiryAlertsTab({
 
                 <ul className="space-y-2 sm:hidden">
                   {bucket.batches.map((b) => (
-                    <li
-                      key={b.batch_id}
-                      className="rounded-md border border-border/60 p-3 text-sm"
-                    >
+                    <li key={b.batch_id} className="rounded-md border border-border/60 p-3 text-sm">
                       <div className="flex items-start justify-between gap-2">
                         <span className="font-medium text-ink">
                           {b.trade_name_ar ?? b.trade_name}
@@ -2867,7 +2899,9 @@ function ExpiryAlertsTab({
                             tone={b.status === 'active' ? 'neutral' : 'warning'}
                             className="whitespace-nowrap"
                           >
-                            {b.status === 'active' ? t('inventory.on_shelf') : t('inventory.pulled')}
+                            {b.status === 'active'
+                              ? t('inventory.on_shelf')
+                              : t('inventory.pulled')}
                           </Badge>
                         </span>
                       </div>
@@ -3196,12 +3230,7 @@ function InventoryRowActions({
           {t('shortages.add_to_list')}
         </Button>
       )}
-      <Button
-        size="sm"
-        variant="ghost"
-        className="min-h-11 precise:min-h-9"
-        onClick={onBatches}
-      >
+      <Button size="sm" variant="ghost" className="min-h-11 precise:min-h-9" onClick={onBatches}>
         {t('inventory.view_batches')}
       </Button>
     </div>

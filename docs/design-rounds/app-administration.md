@@ -9,17 +9,17 @@ pack says so rather than letting a reader assume otherwise.
 `إدارة التطبيق` is not one screen. It is a section of the owner's information architecture
 (`apps/web/src/lib/nav-groups.ts`, group `app`) with **eleven routes**:
 
-| route | owner of this pass |
-| --- | --- |
-| `/users` | this lane |
-| `/roles` | this lane |
-| `/devices` | this lane |
-| `/system-health` | this lane |
-| `/alerts` | this lane |
-| `/about` | this lane |
-| `/setup` | this lane, not assessed yet |
-| `/settings`, `/settings/branches`, `/my-settings` | the settings lane |
-| `/notifications` | the notifications lane |
+| route                                             | owner of this pass          |
+| ------------------------------------------------- | --------------------------- |
+| `/users`                                          | this lane                   |
+| `/roles`                                          | this lane                   |
+| `/devices`                                        | this lane                   |
+| `/system-health`                                  | this lane                   |
+| `/alerts`                                         | this lane                   |
+| `/about`                                          | this lane                   |
+| `/setup`                                          | this lane, not assessed yet |
+| `/settings`, `/settings/branches`, `/my-settings` | the settings lane           |
+| `/notifications`                                  | the notifications lane      |
 
 None of the six had ever been captured. `HARNESS_PAGE` in `harness/CONTRACT.md` listed none of them
 and `harness/entry.tsx` had no key for any, so a capture asked for one of these screens and silently
@@ -39,73 +39,73 @@ untrue (a defect). "before" is the tip, "after" is this branch.
 
 ### /users - who exists and what they may do
 
-| fact a pharmacist needs | 1440 | 390 | before | after |
-| --- | --- | --- | --- | --- |
-| the accounts that exist | V | V | V | V |
-| the person's full name | V | V | V | V |
-| the role the account holds | V | V | **W** - a select whose value matched no option drew the first option, so `role: null` read as the first role in the list | V, and an unknown code is drawn as itself |
-| whether the account can sign in | V | **L** - clipped at the card edge | L | V |
-| when the account was added | A | A | A - the API sends `created_at`, the screen never showed it | V |
-| which branch the person works in | A | A | A - `GET/PUT /users/{id}/branches` since F-001; every account created here was created with none | V in the edit dialog; **still absent from the list, because the list endpoint does not return it** |
-| what the role can do | A | A | A - belongs to /roles | A (deliberate) |
-| when the person last signed in | A | A | A - **not in the API either**; this is a data gap, not a missing control | A |
-| edit / deactivate / reset / delete | V | **L** - the whole action column was off the right edge | L | V |
-| why a control is disabled on your own row | A | A | A - `title` only: no touch, no keyboard, no screen reader | V, and `aria-describedby` points at it |
-| the password rule the server enforces | A | A | **W** - "8 characters, one capital, one digit, one symbol"; the API requires 12 and refuses common passwords | V |
+| fact a pharmacist needs                   | 1440 | 390                                                    | before                                                                                                                   | after                                                                                              |
+| ----------------------------------------- | ---- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| the accounts that exist                   | V    | V                                                      | V                                                                                                                        | V                                                                                                  |
+| the person's full name                    | V    | V                                                      | V                                                                                                                        | V                                                                                                  |
+| the role the account holds                | V    | V                                                      | **W** - a select whose value matched no option drew the first option, so `role: null` read as the first role in the list | V, and an unknown code is drawn as itself                                                          |
+| whether the account can sign in           | V    | **L** - clipped at the card edge                       | L                                                                                                                        | V                                                                                                  |
+| when the account was added                | A    | A                                                      | A - the API sends `created_at`, the screen never showed it                                                               | V                                                                                                  |
+| which branch the person works in          | A    | A                                                      | A - `GET/PUT /users/{id}/branches` since F-001; every account created here was created with none                         | V in the edit dialog; **still absent from the list, because the list endpoint does not return it** |
+| what the role can do                      | A    | A                                                      | A - belongs to /roles                                                                                                    | A (deliberate)                                                                                     |
+| when the person last signed in            | A    | A                                                      | A - **not in the API either**; this is a data gap, not a missing control                                                 | A                                                                                                  |
+| edit / deactivate / reset / delete        | V    | **L** - the whole action column was off the right edge | L                                                                                                                        | V                                                                                                  |
+| why a control is disabled on your own row | A    | A                                                      | A - `title` only: no touch, no keyboard, no screen reader                                                                | V, and `aria-describedby` points at it                                                             |
+| the password rule the server enforces     | A    | A                                                      | **W** - "8 characters, one capital, one digit, one symbol"; the API requires 12 and refuses common passwords             | V                                                                                                  |
 
 ### /roles - what each role may do
 
-| fact | 1440 | 390 | before | after |
-| --- | --- | --- | --- | --- |
-| the permission set of each role | V | V | V, read from the API (`/permissions`, `/roles`), not from a constant | V |
-| built-in vs custom | V | V | V | V |
-| how many people hold it | V | V | V | V |
-| who holds it, when it blocks deletion | V | V | V (up to five names) | V |
-| which control a permission label belongs to | V | V | **W** - the code sat between the checkbox and its label; at 1440 a control was 390 px from its sentence | V |
-| the permission code itself | V | V | V (kept deliberately: it is the vocabulary the API refuses on) | V |
-| who changed a role, and when | A | A | A - the API writes audit rows; no screen reads them and no endpoint returns them for a role | A (data gap) |
+| fact                                        | 1440 | 390 | before                                                                                                  | after        |
+| ------------------------------------------- | ---- | --- | ------------------------------------------------------------------------------------------------------- | ------------ |
+| the permission set of each role             | V    | V   | V, read from the API (`/permissions`, `/roles`), not from a constant                                    | V            |
+| built-in vs custom                          | V    | V   | V                                                                                                       | V            |
+| how many people hold it                     | V    | V   | V                                                                                                       | V            |
+| who holds it, when it blocks deletion       | V    | V   | V (up to five names)                                                                                    | V            |
+| which control a permission label belongs to | V    | V   | **W** - the code sat between the checkbox and its label; at 1440 a control was 390 px from its sentence | V            |
+| the permission code itself                  | V    | V   | V (kept deliberately: it is the vocabulary the API refuses on)                                          | V            |
+| who changed a role, and when                | A    | A   | A - the API writes audit rows; no screen reads them and no endpoint returns them for a role             | A (data gap) |
 
 ### /devices - the handsets the pharmacy trusts
 
-| fact | 1440 | 390 | before | after |
-| --- | --- | --- | --- | --- |
-| which handsets are trusted, and their state | V | V | V | V |
-| the pairing code a manager compares with the phone | V | V | V | V |
-| when a pending request expires | A | A | A - the API sends `expires_at` | V |
-| what revoking does, and to which device | A | A | **W** - `window.confirm`, forbidden by CLAUDE.md, and the bulk action reused the single device's sentence | V - two dialogs, each naming its subject |
+| fact                                               | 1440 | 390 | before                                                                                                    | after                                    |
+| -------------------------------------------------- | ---- | --- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| which handsets are trusted, and their state        | V    | V   | V                                                                                                         | V                                        |
+| the pairing code a manager compares with the phone | V    | V   | V                                                                                                         | V                                        |
+| when a pending request expires                     | A    | A   | A - the API sends `expires_at`                                                                            | V                                        |
+| what revoking does, and to which device            | A    | A   | **W** - `window.confirm`, forbidden by CLAUDE.md, and the bulk action reused the single device's sentence | V - two dialogs, each naming its subject |
 
 ### /system-health - is the pharmacy's system healthy
 
-| fact | 1440 | 390 | before | after |
-| --- | --- | --- | --- | --- |
-| the overall verdict | V | V | **W** - "all clear" above a warning box: `overall` is `ok` unless a verdict is *critical* | V |
-| schema applied vs expected | V | **L** - the pair wrapped with the slash alone on its own line | L | V, LTR-isolated |
-| database latency, with its unit | V | V | **W** - "ms 4" | V - "4 ms" |
-| last backup job, newest file, age, checksum | V | V | V, but the job status printed the raw enum "(completed)" inside an Arabic sentence | V, translated; an unknown status is omitted |
-| free disk, with its unit | V | V | **W** - the floor printed "GB 5.0" | V |
-| the external queues (ETA, EDA) | V | V | V | V |
-| services mode, printer, version, uptime | V | V | V | V |
-| recent errors table | V | **not measured in this pass** | - | - |
+| fact                                        | 1440 | 390                                                           | before                                                                                    | after                                       |
+| ------------------------------------------- | ---- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------- |
+| the overall verdict                         | V    | V                                                             | **W** - "all clear" above a warning box: `overall` is `ok` unless a verdict is _critical_ | V                                           |
+| schema applied vs expected                  | V    | **L** - the pair wrapped with the slash alone on its own line | L                                                                                         | V, LTR-isolated                             |
+| database latency, with its unit             | V    | V                                                             | **W** - "ms 4"                                                                            | V - "4 ms"                                  |
+| last backup job, newest file, age, checksum | V    | V                                                             | V, but the job status printed the raw enum "(completed)" inside an Arabic sentence        | V, translated; an unknown status is omitted |
+| free disk, with its unit                    | V    | V                                                             | **W** - the floor printed "GB 5.0"                                                        | V                                           |
+| the external queues (ETA, EDA)              | V    | V                                                             | V                                                                                         | V                                           |
+| services mode, printer, version, uptime     | V    | V                                                             | V                                                                                         | V                                           |
+| recent errors table                         | V    | **not measured in this pass**                                 | -                                                                                         | -                                           |
 
 ### /alerts - what is wrong right now
 
-| fact | 1440 | 390 | before | after |
-| --- | --- | --- | --- | --- |
-| what is wrong, in words | V | V | V | V |
-| severity and status | V | V | V | V |
-| when it was last seen | V | V | V | V |
-| when it was first seen | A | A | A - the API sends `first_seen`; a three-week-old stock-out read like this morning's | V |
-| who acknowledged it, and when | A | A | A - the API sends `acknowledged_by` / `acknowledged_at`; no screen shows them | A |
-| the total, and which page you are on | V | V | V | V |
+| fact                                 | 1440 | 390 | before                                                                              | after |
+| ------------------------------------ | ---- | --- | ----------------------------------------------------------------------------------- | ----- |
+| what is wrong, in words              | V    | V   | V                                                                                   | V     |
+| severity and status                  | V    | V   | V                                                                                   | V     |
+| when it was last seen                | V    | V   | V                                                                                   | V     |
+| when it was first seen               | A    | A   | A - the API sends `first_seen`; a three-week-old stock-out read like this morning's | V     |
+| who acknowledged it, and when        | A    | A   | A - the API sends `acknowledged_by` / `acknowledged_at`; no screen shows them       | A     |
+| the total, and which page you are on | V    | V   | V                                                                                   | V     |
 
 ### /about
 
-| fact | verdict |
-| --- | --- |
-| what the product is, and what it does not do | V |
-| data-source credits and their licences | V |
-| the version and the build number | **V** as of this branch - both inlined at build time from `next.config.ts` (`NEXT_PUBLIC_APP_VERSION` from `package.json`, `NEXT_PUBLIC_BUILD_ID` from the commit), so no endpoint, no permission, no network | 
-| the licence state | **A**, deliberately: it is a live, permissioned fact the settings screen owns, and a second rendering of a licence verdict is the drift this programme keeps paying for |
+| fact                                         | verdict                                                                                                                                                                                                       |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| what the product is, and what it does not do | V                                                                                                                                                                                                             |
+| data-source credits and their licences       | V                                                                                                                                                                                                             |
+| the version and the build number             | **V** as of this branch - both inlined at build time from `next.config.ts` (`NEXT_PUBLIC_APP_VERSION` from `package.json`, `NEXT_PUBLIC_BUILD_ID` from the commit), so no endpoint, no permission, no network |
+| the licence state                            | **A**, deliberately: it is a live, permissioned fact the settings screen owns, and a second rendering of a licence verdict is the drift this programme keeps paying for                                       |
 
 ## Allowlist: deliberate absences, in a pharmacist's words
 
@@ -219,13 +219,13 @@ Each frame below was shot with `HARNESS_FAIL` on that screen's own endpoint at 3
 claim is not "the frame looks like an error" but **the error sentence reached the page and the page
 did not draw an empty list** - read out of the DOM by a probe, not inferred from the picture:
 
-| screen | failed endpoint | what the page says | empty list drawn? |
-| --- | --- | --- | --- |
-| /users | `/api/v1/users` | «تعذر إتمام العملية...» + «إعادة المحاولة» | no |
-| /roles | `/api/v1/roles` | «تعذر إتمام العملية...» + «إعادة المحاولة» | no |
-| /devices | `/api/v1/devices` | the devices card says «تعذر إتمام العملية...» + «إعادة المحاولة», **and the pairing card above it still shows its pending request** - the failure is scoped to the read that failed | no |
-| /system-health | `/api/v1/system/operational-health` | «تعذر تحميل تقرير صحة النظام. حاول مرة أخرى.» + «تحديث» | no |
-| /alerts | `/api/v1/alerts` | «تعذر إتمام العملية...» + «إعادة المحاولة» | no |
+| screen         | failed endpoint                     | what the page says                                                                                                                                                                  | empty list drawn? |
+| -------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| /users         | `/api/v1/users`                     | «تعذر إتمام العملية...» + «إعادة المحاولة»                                                                                                                                          | no                |
+| /roles         | `/api/v1/roles`                     | «تعذر إتمام العملية...» + «إعادة المحاولة»                                                                                                                                          | no                |
+| /devices       | `/api/v1/devices`                   | the devices card says «تعذر إتمام العملية...» + «إعادة المحاولة», **and the pairing card above it still shows its pending request** - the failure is scoped to the read that failed | no                |
+| /system-health | `/api/v1/system/operational-health` | «تعذر تحميل تقرير صحة النظام. حاول مرة أخرى.» + «تحديث»                                                                                                                             | no                |
+| /alerts        | `/api/v1/alerts`                    | «تعذر إتمام العملية...» + «إعادة المحاولة»                                                                                                                                          | no                |
 
 **/about has no failure state to shoot**: it reads nothing.
 
@@ -269,17 +269,17 @@ and rewrites that fixture so the named check is the outstanding one; the probe p
 landed on the step it was asked for (step 1 licence, 2 counter, 3 printer, 4 catalogue, 5 verdict).
 A variant name outside that table throws rather than writing a frame of some other state.
 
-| step | facts a pharmacist needs | verdict |
-| --- | --- | --- |
-| 1 licence | what a licence file is, and where to get one | V |
-| 1 licence | **what to send the vendor to get one - the machine identifier** | **fixed**: the step shows the device code, labelled as the thing to send, with a copy control and the sentence that says what to do with the file that comes back. An owner who has just installed the product has the file on a vendor's desk, not on disk, and this is the first thing a pilot pharmacy meets |
-| 2 counter | what the counter name is for | V (it says it appears in reports) |
-| 2 counter | the name field, when no counter exists yet | **not reached, and it is a fixture defect rather than a screen gap**: the till fixture returns a till, so the page draws its "already registered" branch while readiness says `create_till` - a combination the product cannot be in. A fixture that can express an impossible state will keep hiding frames, and **the fix is the fixture, not the screen** - the next person to read this table will see a missing frame and assume a missing control, so it is written here that the control exists and the fixture is what has to change |
-| 3 printer | that a search ran, and what to do when it found nothing | V |
-| 3 printer | **the way to type the address by hand** | **fixed**: it existed only as a ghost button labelled «لم أجد الطابعة» - a sentence that reads as the search's result, not as something to press - while the loudest control was «اطبع ورقة تجربة» on a printer that was never configured. It is an outline button with a verb now |
-| 4 catalogue | the file type, that it stays on the device, that it imports once | V |
-| 4 catalogue | **what the file must contain** | **fixed**: the step names it in one line - a sheet called `Items`, `TradeName` and `Qty` in packs, and cost, lot and expiry on every row with stock - taken from `docs/cutover-export-format.md` rather than invented, because a pharmacist will not read a doc before trying the file |
-| 5 verdict | the checks, their reasons, the next step, and what finishing with warnings means | fixed, above |
+| step        | facts a pharmacist needs                                                         | verdict                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 licence   | what a licence file is, and where to get one                                     | V                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 1 licence   | **what to send the vendor to get one - the machine identifier**                  | **fixed**: the step shows the device code, labelled as the thing to send, with a copy control and the sentence that says what to do with the file that comes back. An owner who has just installed the product has the file on a vendor's desk, not on disk, and this is the first thing a pilot pharmacy meets                                                                                                                                                                                                                              |
+| 2 counter   | what the counter name is for                                                     | V (it says it appears in reports)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 2 counter   | the name field, when no counter exists yet                                       | **not reached, and it is a fixture defect rather than a screen gap**: the till fixture returns a till, so the page draws its "already registered" branch while readiness says `create_till` - a combination the product cannot be in. A fixture that can express an impossible state will keep hiding frames, and **the fix is the fixture, not the screen** - the next person to read this table will see a missing frame and assume a missing control, so it is written here that the control exists and the fixture is what has to change |
+| 3 printer   | that a search ran, and what to do when it found nothing                          | V                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 3 printer   | **the way to type the address by hand**                                          | **fixed**: it existed only as a ghost button labelled «لم أجد الطابعة» - a sentence that reads as the search's result, not as something to press - while the loudest control was «اطبع ورقة تجربة» on a printer that was never configured. It is an outline button with a verb now                                                                                                                                                                                                                                                           |
+| 4 catalogue | the file type, that it stays on the device, that it imports once                 | V                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 4 catalogue | **what the file must contain**                                                   | **fixed**: the step names it in one line - a sheet called `Items`, `TradeName` and `Qty` in packs, and cost, lot and expiry on every row with stock - taken from `docs/cutover-export-format.md` rather than invented, because a pharmacist will not read a doc before trying the file                                                                                                                                                                                                                                                       |
+| 5 verdict   | the checks, their reasons, the next step, and what finishing with warnings means | fixed, above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Frames, clean at `89ccdbe5`: `/downloads/runs/89ccdbe5-2026-12-19T1954` (steps 1 and 4, both widths,
 both themes) and `89ccdbe5-2026-12-19T1955` (the verdict card). The step-variant frames at

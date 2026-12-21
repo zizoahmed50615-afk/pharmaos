@@ -247,7 +247,15 @@ function Summary({
   );
 }
 
-function RowTable({ rows, showMoney, currency }: { rows: OversellLine[]; showMoney: boolean; currency: string }) {
+function RowTable({
+  rows,
+  showMoney,
+  currency,
+}: {
+  rows: OversellLine[];
+  showMoney: boolean;
+  currency: string;
+}) {
   // THE HEADINGS BELONG TO THE PRIMITIVE. Nine hand-written `<th>` in this file were nine headings
   // that owned their own weight, sticky band and border, and the header row they made could drift out
   // of step with the body it labelled (check:primitives and check:tables were both red on them). The
@@ -357,7 +365,15 @@ function RowTable({ rows, showMoney, currency }: { rows: OversellLine[]; showMon
   );
 }
 
-function RowCards({ rows, showMoney, currency }: { rows: OversellLine[]; showMoney: boolean; currency: string }) {
+function RowCards({
+  rows,
+  showMoney,
+  currency,
+}: {
+  rows: OversellLine[];
+  showMoney: boolean;
+  currency: string;
+}) {
   return (
     <ul className="space-y-3 lg:hidden">
       {rows.map((row) => (
@@ -459,7 +475,9 @@ export function OversellVariances({
   const uncostedUnits =
     setWideUncosted !== undefined && setWideUncosted !== null
       ? Number(setWideUncosted)
-      : rows.filter((row) => row.unit_cost_source === 'none').reduce((n, row) => n + Number(row.outstanding), 0);
+      : rows
+          .filter((row) => row.unit_cost_source === 'none')
+          .reduce((n, row) => n + Number(row.outstanding), 0);
   const uncostedIsSetWide = setWideUncosted !== undefined && setWideUncosted !== null;
 
   return (
@@ -488,30 +506,30 @@ export function OversellVariances({
         </span>
       </button>
       <div id="ov-filters" className={filtersOpen ? '' : 'hidden sm:block'}>
-      <Card>
-        <CardContent className="pt-6">
-          <Filters
-            from={from}
-            to={to}
-            drug={drug}
-            onFrom={setFrom}
-            onTo={setTo}
-            onDrug={setDrug}
-            dirty={dirty}
-            onApply={() => {
-              setSkip(0);
-              setApplied({ from, to, drug });
-            }}
-            onClear={() => {
-              setFrom('');
-              setTo('');
-              setDrug('');
-              setSkip(0);
-              setApplied({ from: '', to: '', drug: '' });
-            }}
-          />
-        </CardContent>
-      </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <Filters
+              from={from}
+              to={to}
+              drug={drug}
+              onFrom={setFrom}
+              onTo={setTo}
+              onDrug={setDrug}
+              dirty={dirty}
+              onApply={() => {
+                setSkip(0);
+                setApplied({ from, to, drug });
+              }}
+              onClear={() => {
+                setFrom('');
+                setTo('');
+                setDrug('');
+                setSkip(0);
+                setApplied({ from: '', to: '', drug: '' });
+              }}
+            />
+          </CardContent>
+        </Card>
       </div>
 
       {query.isLoading ? (
@@ -543,11 +561,11 @@ export function OversellVariances({
         <Card>
           <CardContent className="pt-6">
             <div data-ov-empty role="status" aria-live="polite">
-            <EmptyState
-              compact
-              title={t('variances.empty')}
-              description={t('variances.empty_hint')}
-            />
+              <EmptyState
+                compact
+                title={t('variances.empty')}
+                description={t('variances.empty_hint')}
+              />
             </div>
           </CardContent>
         </Card>

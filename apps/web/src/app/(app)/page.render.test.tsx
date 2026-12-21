@@ -41,7 +41,6 @@ vi.mock('next/navigation', () => ({
 
 const mocks = vi.hoisted(() => ({ branchesFail: false }));
 
-
 // THE PAGE ROUTES ON ENTER (the tile prints its shortcut, so the key has to work). That makes
 // next/navigation's router part of the page's render path, and a jsdom test without it throws
 // «invariant expected app router to be mounted» before a single assertion runs.

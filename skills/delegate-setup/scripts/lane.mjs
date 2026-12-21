@@ -23,14 +23,11 @@
  * Node built-ins only.
  */
 
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { resolve as resolvePath } from "node:path";
-import {
-  IMPLEMENTER_BY_KEY,
-  LANE_NAME,
-} from "./implementers.mjs";
-import { loadEffective, selectAgentIdentity } from "./config.mjs";
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { resolve as resolvePath } from 'node:path';
+import { IMPLEMENTER_BY_KEY, LANE_NAME } from './implementers.mjs';
+import { loadEffective, selectAgentIdentity } from './config.mjs';
 
 const HELP = `lane.mjs — resolve a delegate-fleet.v1 lane for a relay
 
@@ -56,7 +53,13 @@ function fail(message) {
  * Map a stored lane onto dials the named relay can apply directly.
  * @returns {{ lane: string, source: string, implementer: string, skill: string, dials: Record<string, unknown> }}
  */
-export function resolveLaneForRelay(cwd, laneName, implementerKey, agentIdentity = null, explicitShared = false) {
+export function resolveLaneForRelay(
+  cwd,
+  laneName,
+  implementerKey,
+  agentIdentity = null,
+  explicitShared = false,
+) {
   if (!LANE_NAME.test(laneName)) {
     throw new Error(`invalid lane name ${JSON.stringify(laneName)}`);
   }
@@ -65,10 +68,12 @@ export function resolveLaneForRelay(cwd, laneName, implementerKey, agentIdentity
   }
   const effective = loadEffective(cwd, agentIdentity);
   const entry = Object.hasOwn(effective.lanes, laneName) ? effective.lanes[laneName] : null;
-  if (agentIdentity === null && !explicitShared && entry?.source !== "project") {
+  if (agentIdentity === null && !explicitShared && entry?.source !== 'project') {
     const owners = effective.agentLaneOwners?.[laneName];
     if (owners?.length) {
-      throw new Error(`fleet lane ${JSON.stringify(laneName)} differs by orchestrator (${owners.join(", ")}); set DELEGATE_ORCHESTRATOR to an identity, or __shared__ to deliberately use the shared lane`);
+      throw new Error(
+        `fleet lane ${JSON.stringify(laneName)} differs by orchestrator (${owners.join(', ')}); set DELEGATE_ORCHESTRATOR to an identity, or __shared__ to deliberately use the shared lane`,
+      );
     }
   }
   if (!entry) {
@@ -77,14 +82,14 @@ export function resolveLaneForRelay(cwd, laneName, implementerKey, agentIdentity
     const owners = agentIdentity === null ? effective.agentOnlyLanes?.[laneName] : undefined;
     throw new Error(
       owners && owners.length > 0
-        ? `fleet lane not found: ${laneName} (it is only defined for orchestrator ${owners.length === 1 ? `agent ${JSON.stringify(owners[0])}` : `agents ${owners.map((o) => JSON.stringify(o)).join(", ")}`}; dispatch with --agent or DELEGATE_ORCHESTRATOR set to one of them)`
+        ? `fleet lane not found: ${laneName} (it is only defined for orchestrator ${owners.length === 1 ? `agent ${JSON.stringify(owners[0])}` : `agents ${owners.map((o) => JSON.stringify(o)).join(', ')}`}; dispatch with --agent or DELEGATE_ORCHESTRATOR set to one of them)`
         : `fleet lane not found: ${laneName}`,
     );
   }
   const { source, implementer, ...rest } = entry;
-  if (source === "project" && !effective.projectTrusted) {
+  if (source === 'project' && !effective.projectTrusted) {
     throw new Error(
-      "project fleet config is not trusted; review and approve it with delegate-setup before dispatch",
+      'project fleet config is not trusted; review and approve it with delegate-setup before dispatch',
     );
   }
   if (implementer !== implementerKey) {
@@ -105,39 +110,39 @@ export function resolveLaneForRelay(cwd, laneName, implementerKey, agentIdentity
 
 function normalizeDials(implementerKey, raw) {
   const dials = { ...raw };
-  if (implementerKey === "grok") {
-    if (typeof dials.sandbox === "string") {
+  if (implementerKey === 'grok') {
+    if (typeof dials.sandbox === 'string') {
       const map = {
-        workspace: "workspace-write",
-        "read-only": "read-only",
-        off: "full-access",
+        workspace: 'workspace-write',
+        'read-only': 'read-only',
+        off: 'full-access',
       };
       dials.autonomy = map[dials.sandbox] ?? dials.sandbox;
       delete dials.sandbox;
     }
     // Grok relay consumes autonomy, not readOnly.
     if (dials.readOnly === true) {
-      if (dials.autonomy === undefined) dials.autonomy = "read-only";
+      if (dials.autonomy === undefined) dials.autonomy = 'read-only';
       delete dials.readOnly;
     }
   }
-  if (implementerKey === "codex" && dials.readOnly === true) {
-    if (dials.sandbox === undefined) dials.sandbox = "read-only";
+  if (implementerKey === 'codex' && dials.readOnly === true) {
+    if (dials.sandbox === undefined) dials.sandbox = 'read-only';
     delete dials.readOnly;
   }
-  if (implementerKey === "opencode" && dials.readOnly === true) {
-    dials.agent = "plan";
+  if (implementerKey === 'opencode' && dials.readOnly === true) {
+    dials.agent = 'plan';
     delete dials.readOnly;
   }
-  if (implementerKey === "qoder" && dials.readOnly === true) {
-    if (dials.permissionMode === undefined) dials.permissionMode = "plan";
+  if (implementerKey === 'qoder' && dials.readOnly === true) {
+    if (dials.permissionMode === undefined) dials.permissionMode = 'plan';
     delete dials.readOnly;
   }
-  if (implementerKey === "omp" && typeof dials.effort === "string") {
+  if (implementerKey === 'omp' && typeof dials.effort === 'string') {
     dials.thinking = dials.effort;
     delete dials.effort;
   }
-  if (implementerKey === "vibe" && dials.readOnly === true) {
+  if (implementerKey === 'vibe' && dials.readOnly === true) {
     dials.planOnly = true;
     delete dials.readOnly;
   }
@@ -152,28 +157,32 @@ export function mergeDials(opts, dials, flagged) {
   for (const [field, value] of Object.entries(dials)) {
     if (flagged.has(field)) continue;
     // read-only / sandbox / agent / autonomy often share a flag surface
-    if (field === "sandbox" && (flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "autonomy" && (flagged.has("autonomy") || flagged.has("sandbox") || flagged.has("readOnly"))) {
+    if (field === 'sandbox' && (flagged.has('sandbox') || flagged.has('readOnly'))) continue;
+    if (
+      field === 'autonomy' &&
+      (flagged.has('autonomy') || flagged.has('sandbox') || flagged.has('readOnly'))
+    ) {
       continue;
     }
-    if (field === "agent" && (flagged.has("agent") || flagged.has("readOnly"))) continue;
-    if (field === "permissionMode" && (flagged.has("permissionMode") || flagged.has("readOnly"))) continue;
+    if (field === 'agent' && (flagged.has('agent') || flagged.has('readOnly'))) continue;
+    if (field === 'permissionMode' && (flagged.has('permissionMode') || flagged.has('readOnly')))
+      continue;
     if (
-      field === "planOnly" &&
-      (flagged.has("planOnly") || flagged.has("readOnly") || flagged.has("fullAccess"))
+      field === 'planOnly' &&
+      (flagged.has('planOnly') || flagged.has('readOnly') || flagged.has('fullAccess'))
     ) {
       continue;
     }
     if (
-      field === "readOnly" &&
-      (flagged.has("readOnly") ||
-        flagged.has("dangerouslySkipPermissions") ||
-        flagged.has("fullAccess"))
+      field === 'readOnly' &&
+      (flagged.has('readOnly') ||
+        flagged.has('dangerouslySkipPermissions') ||
+        flagged.has('fullAccess'))
     ) {
       continue;
     }
-    if (field === "force" && flagged.has("force")) continue;
-    if (field === "thinking" && flagged.has("thinking")) continue;
+    if (field === 'force' && flagged.has('force')) continue;
+    if (field === 'thinking' && flagged.has('thinking')) continue;
     opts[field] = value;
   }
 }
@@ -190,29 +199,35 @@ function parseResolveArgs(argv) {
       if (value === undefined) fail(`${arg} requires a value`);
       return value;
     };
-    if (arg === "--cwd") cwd = resolvePath(next());
-    else if (arg === "--lane") lane = next();
-    else if (arg === "--implementer") implementer = next();
-    else if (arg === "--agent") agent = next();
+    if (arg === '--cwd') cwd = resolvePath(next());
+    else if (arg === '--lane') lane = next();
+    else if (arg === '--implementer') implementer = next();
+    else if (arg === '--agent') agent = next();
     else fail(`unknown option: ${arg}`);
   }
-  if (!lane) fail("resolve requires --lane");
-  if (!implementer) fail("resolve requires --implementer");
+  if (!lane) fail('resolve requires --lane');
+  if (!implementer) fail('resolve requires --implementer');
   return { cwd, lane, implementer, agent };
 }
 
 function main(argv) {
-  if (argv.includes("--help") || argv.includes("-h") || argv.length === 0) {
+  if (argv.includes('--help') || argv.includes('-h') || argv.length === 0) {
     process.stdout.write(HELP);
     process.exit(argv.length === 0 ? 2 : 0);
   }
   const cmd = argv[0];
-  if (cmd !== "resolve") fail(`unknown command ${JSON.stringify(cmd)}`);
+  if (cmd !== 'resolve') fail(`unknown command ${JSON.stringify(cmd)}`);
   try {
     const { cwd, lane, implementer, agent } = parseResolveArgs(argv.slice(1));
     const selected = selectAgentIdentity(agent, process.env.DELEGATE_ORCHESTRATOR);
     if (!selected.ok) fail(selected.error);
-    const result = resolveLaneForRelay(cwd, lane, implementer, selected.agent, selected.explicitShared === true);
+    const result = resolveLaneForRelay(
+      cwd,
+      lane,
+      implementer,
+      selected.agent,
+      selected.explicitShared === true,
+    );
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
     fail(error.message || String(error));

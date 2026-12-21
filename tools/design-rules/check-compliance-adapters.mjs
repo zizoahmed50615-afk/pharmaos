@@ -44,20 +44,28 @@ const declared = existsSync(DECLARED) ? JSON.parse(readFileSync(DECLARED, 'utf8'
 
 let raw;
 try {
-  raw = execFileSync(process.env.PHARMAOS_API_PYTHON ?? 'python3', [SCAN, ...(argv.includes('--plant') ? ['--plant'] : [])], {
-    cwd: REPO,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  raw = execFileSync(
+    process.env.PHARMAOS_API_PYTHON ?? 'python3',
+    [SCAN, ...(argv.includes('--plant') ? ['--plant'] : [])],
+    {
+      cwd: REPO,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
 } catch (error) {
-  console.error(`FAIL check-compliance-adapters: NOT RUN - the scanner failed: ${String(error.stderr ?? error.message).trim()}`);
+  console.error(
+    `FAIL check-compliance-adapters: NOT RUN - the scanner failed: ${String(error.stderr ?? error.message).trim()}`,
+  );
   process.exit(2);
 }
 
 const { findings, scanned } = JSON.parse(raw);
 const unit = `${scanned.files} compliance module(s), ${scanned.classes} class(es), ${scanned.stub_classes} whose every method is a stub`;
 if (scanned.files === 0) {
-  console.error(`FAIL check-compliance-adapters: NOT RUN - no compliance module was found, so nothing was measured (${unit})`);
+  console.error(
+    `FAIL check-compliance-adapters: NOT RUN - no compliance module was found, so nothing was measured (${unit})`,
+  );
   process.exit(2);
 }
 

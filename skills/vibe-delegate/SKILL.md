@@ -98,11 +98,11 @@ then review again.
 
 In `--prompt` mode the relay always sets the agent profile explicitly:
 
-| Relay flag | What Vibe gets | Use when |
-| --- | --- | --- |
-| *(default)* | `--agent accept-edits` | Normal implementation — built-in file edits are approved |
-| `--plan-only` | `--agent ask` on Vibe 3.x; `--agent plan` on older Vibe | Read-only review, exploration, or planning |
-| `--full-access` | `--agent auto-approve` | Explicitly authorized runs that need arbitrary shell/tools |
+| Relay flag      | What Vibe gets                                          | Use when                                                   |
+| --------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
+| _(default)_     | `--agent accept-edits`                                  | Normal implementation — built-in file edits are approved   |
+| `--plan-only`   | `--agent ask` on Vibe 3.x; `--agent plan` on older Vibe | Read-only review, exploration, or planning                 |
+| `--full-access` | `--agent auto-approve`                                  | Explicitly authorized runs that need arbitrary shell/tools |
 
 Vibe 3.0 removed the builtin `plan` agent. `--plan-only` follows the probed `vibe --version` and
 passes `ask` on 3.x, which refuses tools that need approval in a headless run.

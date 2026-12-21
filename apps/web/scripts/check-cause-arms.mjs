@@ -24,9 +24,14 @@ const client = readFileSync(clientPath, 'utf8');
 
 const serverCauses = [...server.matchAll(/_cause_refusal\(\s*"([a-z_]+)"/g)].map((m) => m[1]);
 
-const aliasesBlock = client.slice(client.indexOf('const CAUSE_ALIASES'), client.indexOf('const asCause'));
+const aliasesBlock = client.slice(
+  client.indexOf('const CAUSE_ALIASES'),
+  client.indexOf('const asCause'),
+);
 if (aliasesBlock === '') {
-  console.error('check:cause-arms - CAUSE_ALIASES not found in src/lib/api.ts; the gate cannot see the mapping.');
+  console.error(
+    'check:cause-arms - CAUSE_ALIASES not found in src/lib/api.ts; the gate cannot see the mapping.',
+  );
   process.exit(2);
 }
 const clientCauses = new Set([...aliasesBlock.matchAll(/^\s{2}([a-z_]+):/gm)].map((m) => m[1]));
@@ -40,14 +45,20 @@ const uniqueServer = [...new Set(serverCauses)].filter((c) => !FIELD_LEVEL.has(c
 const missing = uniqueServer.filter((cause) => !clientCauses.has(cause));
 
 if (uniqueServer.length === 0) {
-  console.error('check:cause-arms - no causes found in recovery.py; the pattern has drifted and the gate is blind.');
+  console.error(
+    'check:cause-arms - no causes found in recovery.py; the pattern has drifted and the gate is blind.',
+  );
   process.exit(2);
 }
 
 if (missing.length > 0) {
-  console.error('check:cause-arms - the API can raise these causes and the screen has no arm for them:');
+  console.error(
+    'check:cause-arms - the API can raise these causes and the screen has no arm for them:',
+  );
   for (const cause of missing) console.error(`  - ${cause}`);
-  console.error('Add each to CAUSE_ALIASES in src/lib/api.ts, mapping it to the panel that answers it.');
+  console.error(
+    'Add each to CAUSE_ALIASES in src/lib/api.ts, mapping it to the panel that answers it.',
+  );
   process.exit(1);
 }
 

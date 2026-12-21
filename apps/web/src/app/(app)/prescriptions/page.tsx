@@ -273,112 +273,114 @@ function PrescriptionsTab({
             />
           ) : (
             <>
-            {/* ONE SET OF FACTS, TWO COMPOSITIONS. At 390 the four-column table broke the
+              {/* ONE SET OF FACTS, TWO COMPOSITIONS. At 390 the four-column table broke the
               prescription date across two lines ("2026-" / "12-18") and squeezed the status badge
               onto three, so a date a pharmacist has to read against a paper prescription came out
               as two numbers on two lines. Below sm each prescription is a card carrying the same
               facts on their own lines; from sm up the table is unchanged. Both compositions read
               the same row fields, so neither can lose a fact the other keeps. */}
-            <ul className="space-y-2 sm:hidden" data-rx-cards="">
-              {rows.map((p) => (
-                <li key={p.id} className="rounded-[var(--radius-md)] border border-border p-3">
-                  {/* FOUR LABELLED FACTS, THE SAME FOUR THE TABLE HEADS. The card carried the
+              <ul className="space-y-2 sm:hidden" data-rx-cards="">
+                {rows.map((p) => (
+                  <li key={p.id} className="rounded-[var(--radius-md)] border border-border p-3">
+                    {/* FOUR LABELLED FACTS, THE SAME FOUR THE TABLE HEADS. The card carried the
                       doctor and the date bare while the patient and the remaining count were
                       labelled, so a reader could not tell whether a bare value was a different kind
                       of fact or just an unlabelled one. */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs text-ink-muted">{t('prescriptions.doctor_name')}</p>
-                      <p className="break-words font-medium text-ink">{p.doctor_name}</p>
-                      <p className="mt-1 text-xs text-ink-muted">
-                        {t('prescriptions.date')}:{' '}
-                        <span className="text-ink">{formatDate(p.prescription_date)}</span>
-                      </p>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs text-ink-muted">{t('prescriptions.doctor_name')}</p>
+                        <p className="break-words font-medium text-ink">{p.doctor_name}</p>
+                        <p className="mt-1 text-xs text-ink-muted">
+                          {t('prescriptions.date')}:{' '}
+                          <span className="text-ink">{formatDate(p.prescription_date)}</span>
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span className="text-xs text-ink-muted">{t('prescriptions.status')}</span>
+                        <Badge tone={STATUS_TONE[p.status] ?? 'neutral'}>
+                          {t(`prescriptions.status_${p.status}`)}
+                        </Badge>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      <span className="text-xs text-ink-muted">{t('prescriptions.status')}</span>
-                      <Badge tone={STATUS_TONE[p.status] ?? 'neutral'}>
-                        {t(`prescriptions.status_${p.status}`)}
-                      </Badge>
-                    </div>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-xs text-ink-muted">
-                      {t('prescriptions.patient')}:{' '}
-                      {p.customer_name ? (
-                        <span className="text-ink">{p.customer_name}</span>
-                      ) : p.customer_id ? (
-                        t('prescriptions.patient_linked')
-                      ) : (
-                        t('prescriptions.patient_missing')
-                      )}
-                    </span>
-                    {/* WHETHER ANYTHING IS LEFT ON IT: the fact a repeat visit turns on, invisible
-                        while every line lives behind the detail sheet. */}
-                    <span className="text-xs text-ink-muted">
-                      {p.remaining_lines > 0
-                        ? `${t('prescriptions.remaining_lines')}: ${formatCount(p.remaining_lines)}`
-                        : t('prescriptions.nothing_left')}
-                    </span>
-                    <Button size="sm" variant="ghost" onClick={() => onOpenDetail(p.id)}>
-                      {t('prescriptions.view')}
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <div className="hidden sm:block">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs text-ink-muted">
-                    <th className="p-2 text-start">{t('prescriptions.doctor_name')}</th>
-                    <th className="p-2 text-start">{t('prescriptions.date')}</th>
-                    <th className="p-2 text-start">{t('prescriptions.patient')}</th>
-                    <th className="p-2 text-start">{t('prescriptions.status')}</th>
-                    <th className="p-2 text-start">{t('prescriptions.remaining_lines')}</th>
-                    <th className="p-2 text-start">
-                      <span className="sr-only">{t('common.actions')}</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((p) => (
-                    <tr key={p.id} className="border-b border-border/60">
-                      <td className="p-2 font-medium text-ink">{p.doctor_name}</td>
-                      <td className="p-2 text-xs text-ink-muted">
-                        {formatDate(p.prescription_date)}
-                      </td>
-                      <td className="p-2 text-xs text-ink-muted">
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span className="text-xs text-ink-muted">
+                        {t('prescriptions.patient')}:{' '}
                         {p.customer_name ? (
-                          <span className="text-sm text-ink">{p.customer_name}</span>
+                          <span className="text-ink">{p.customer_name}</span>
                         ) : p.customer_id ? (
                           t('prescriptions.patient_linked')
                         ) : (
                           t('prescriptions.patient_missing')
                         )}
-                      </td>
-                      <td className="p-2">
-                        <Badge tone={STATUS_TONE[p.status] ?? 'neutral'}>
-                          {t(`prescriptions.status_${p.status}`)}
-                        </Badge>
-                      </td>
-                      <td className="p-2 tabular-nums">
-                        {p.remaining_lines > 0 ? (
-                          <span className="text-ink">{formatCount(p.remaining_lines)}</span>
-                        ) : (
-                          <span className="text-ink-faint">{t('prescriptions.nothing_left')}</span>
-                        )}
-                      </td>
-                      <td className="p-2 text-end">
-                        <Button size="sm" variant="ghost" onClick={() => onOpenDetail(p.id)}>
-                          {t('prescriptions.view')}
-                        </Button>
-                      </td>
+                      </span>
+                      {/* WHETHER ANYTHING IS LEFT ON IT: the fact a repeat visit turns on, invisible
+                        while every line lives behind the detail sheet. */}
+                      <span className="text-xs text-ink-muted">
+                        {p.remaining_lines > 0
+                          ? `${t('prescriptions.remaining_lines')}: ${formatCount(p.remaining_lines)}`
+                          : t('prescriptions.nothing_left')}
+                      </span>
+                      <Button size="sm" variant="ghost" onClick={() => onOpenDetail(p.id)}>
+                        {t('prescriptions.view')}
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden sm:block">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs text-ink-muted">
+                      <th className="p-2 text-start">{t('prescriptions.doctor_name')}</th>
+                      <th className="p-2 text-start">{t('prescriptions.date')}</th>
+                      <th className="p-2 text-start">{t('prescriptions.patient')}</th>
+                      <th className="p-2 text-start">{t('prescriptions.status')}</th>
+                      <th className="p-2 text-start">{t('prescriptions.remaining_lines')}</th>
+                      <th className="p-2 text-start">
+                        <span className="sr-only">{t('common.actions')}</span>
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map((p) => (
+                      <tr key={p.id} className="border-b border-border/60">
+                        <td className="p-2 font-medium text-ink">{p.doctor_name}</td>
+                        <td className="p-2 text-xs text-ink-muted">
+                          {formatDate(p.prescription_date)}
+                        </td>
+                        <td className="p-2 text-xs text-ink-muted">
+                          {p.customer_name ? (
+                            <span className="text-sm text-ink">{p.customer_name}</span>
+                          ) : p.customer_id ? (
+                            t('prescriptions.patient_linked')
+                          ) : (
+                            t('prescriptions.patient_missing')
+                          )}
+                        </td>
+                        <td className="p-2">
+                          <Badge tone={STATUS_TONE[p.status] ?? 'neutral'}>
+                            {t(`prescriptions.status_${p.status}`)}
+                          </Badge>
+                        </td>
+                        <td className="p-2 tabular-nums">
+                          {p.remaining_lines > 0 ? (
+                            <span className="text-ink">{formatCount(p.remaining_lines)}</span>
+                          ) : (
+                            <span className="text-ink-faint">
+                              {t('prescriptions.nothing_left')}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-2 text-end">
+                          <Button size="sm" variant="ghost" onClick={() => onOpenDetail(p.id)}>
+                            {t('prescriptions.view')}
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
         </CardContent>
@@ -649,7 +651,11 @@ function CreatePrescriptionModal({
           </table>
         )}
 
-        {error && <p role="alert" className="text-sm text-danger">{formatApiErrorMessage({ code: error })}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {formatApiErrorMessage({ code: error })}
+          </p>
+        )}
         <div className="flex justify-end gap-2 border-t border-border pt-4">
           <Button type="button" variant="outline" onClick={onClose}>
             {t('users.cancel')}
@@ -1137,87 +1143,93 @@ function ControlledLogTab({
             </p>
           ) : (
             <>
-            {/* THE REGISTER LOST ITS TWO LEGAL COLUMNS AT 390. Measured: the table was 443px
+              {/* THE REGISTER LOST ITS TWO LEGAL COLUMNS AT 390. Measured: the table was 443px
               wide inside a 340px card, its left edge sat at x=-102, and «التاريخ والوقت» was
               entirely off the screen while «وصفة مرتبطة» was cut in half - the date and the
               prescription link, the two facts an inspector asks for first. Below sm each dispense
               is a card carrying all seven facts; from sm up the table is unchanged. */}
-            <ul className="space-y-2 sm:hidden" data-controlled-cards="">
-              {rows.map((r) => (
-                <li key={r.id} className="rounded-[var(--radius-md)] border border-border p-3">
-                  <p className="break-words font-medium text-ink">
-                    {r.trade_name_ar ?? r.trade_name}
-                  </p>
-                  {/* ONE FACT PER LINE, AND A REFERENCE THAT CANNOT BREAK. In two columns at 390
+              <ul className="space-y-2 sm:hidden" data-controlled-cards="">
+                {rows.map((r) => (
+                  <li key={r.id} className="rounded-[var(--radius-md)] border border-border p-3">
+                    <p className="break-words font-medium text-ink">
+                      {r.trade_name_ar ?? r.trade_name}
+                    </p>
+                    {/* ONE FACT PER LINE, AND A REFERENCE THAT CANNOT BREAK. In two columns at 390
                       «INV-20261218-0042» wrapped into three fragments and the time into two
                       («11:02» / «ص») - a number a pharmacist copies into a search came out as
                       three numbers, and the quantity sat unlabelled beside the drug name. */}
-                  <dl className="mt-2 space-y-1 text-xs text-ink-muted">
-                    <div className="flex gap-1">
-                      <dt>{t('controlled.qty')}:</dt>
-                      <dd>{qtyCell(r)}</dd>
-                    </div>
-                    <div className="flex gap-1">
-                      <dt>{t('controlled.patient')}:</dt>
-                      <dd>{patientCell(r)}</dd>
-                    </div>
-                    <div className="flex gap-1">
-                      <dt>{t('controlled.batch')}:</dt>
-                      <dd className="whitespace-nowrap font-mono text-ink">
-                        <Ltr>{r.batch_number}</Ltr>
-                      </dd>
-                    </div>
-                    <div className="flex gap-1">
-                      <dt>{t('controlled.invoice')}:</dt>
-                      <dd className="whitespace-nowrap font-mono text-ink">
-                        <Ltr>{r.invoice_number}</Ltr>
-                      </dd>
-                    </div>
-                    <div className="flex gap-1">
-                      <dt>{t('controlled.dispensed_by')}:</dt>
-                      <dd className="text-ink">{r.dispensed_by_name}</dd>
-                    </div>
-                    <div className="flex gap-1">
-                      <dt>{t('controlled.date')}:</dt>
-                      <dd className="whitespace-nowrap text-ink">{formatDateTime(r.created_at)}</dd>
-                    </div>
-                  </dl>
-                  <div className="mt-2">{rxCell(r)}</div>
-                </li>
-              ))}
-            </ul>
-            <div className="hidden sm:block">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs text-ink-muted">
-                    <th className="p-2 text-start">{t('controlled.medication')}</th>
-                    <th className="p-2 text-start">{t('controlled.batch')}</th>
-                    <th className="p-2 text-start">{t('controlled.invoice')}</th>
-                    <th className="p-2 text-start">{t('controlled.qty')}</th>
-                    <th className="p-2 text-start">{t('controlled.patient')}</th>
-                    <th className="p-2 text-start">{t('controlled.dispensed_by')}</th>
-                    <th className="p-2 text-start">{t('controlled.linked_rx')}</th>
-                    <th className="p-2 text-start">{t('controlled.date')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.id} className="border-b border-border/60">
-                      <td className="p-2 font-medium text-ink">{r.trade_name_ar ?? r.trade_name}</td>
-                      <td className="p-2 font-mono text-xs text-ink-muted">
-                        <Ltr>{r.batch_number}</Ltr>
-                      </td>
-                      <td className="p-2 font-mono text-xs text-ink-muted">{r.invoice_number}</td>
-                      <td className="p-2">{qtyCell(r)}</td>
-                      <td className="p-2 text-xs">{patientCell(r)}</td>
-                      <td className="p-2 text-ink-muted">{r.dispensed_by_name}</td>
-                      <td className="p-2">{rxCell(r)}</td>
-                      <td className="p-2 text-xs text-ink-faint">{formatDateTime(r.created_at)}</td>
+                    <dl className="mt-2 space-y-1 text-xs text-ink-muted">
+                      <div className="flex gap-1">
+                        <dt>{t('controlled.qty')}:</dt>
+                        <dd>{qtyCell(r)}</dd>
+                      </div>
+                      <div className="flex gap-1">
+                        <dt>{t('controlled.patient')}:</dt>
+                        <dd>{patientCell(r)}</dd>
+                      </div>
+                      <div className="flex gap-1">
+                        <dt>{t('controlled.batch')}:</dt>
+                        <dd className="whitespace-nowrap font-mono text-ink">
+                          <Ltr>{r.batch_number}</Ltr>
+                        </dd>
+                      </div>
+                      <div className="flex gap-1">
+                        <dt>{t('controlled.invoice')}:</dt>
+                        <dd className="whitespace-nowrap font-mono text-ink">
+                          <Ltr>{r.invoice_number}</Ltr>
+                        </dd>
+                      </div>
+                      <div className="flex gap-1">
+                        <dt>{t('controlled.dispensed_by')}:</dt>
+                        <dd className="text-ink">{r.dispensed_by_name}</dd>
+                      </div>
+                      <div className="flex gap-1">
+                        <dt>{t('controlled.date')}:</dt>
+                        <dd className="whitespace-nowrap text-ink">
+                          {formatDateTime(r.created_at)}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div className="mt-2">{rxCell(r)}</div>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden sm:block">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs text-ink-muted">
+                      <th className="p-2 text-start">{t('controlled.medication')}</th>
+                      <th className="p-2 text-start">{t('controlled.batch')}</th>
+                      <th className="p-2 text-start">{t('controlled.invoice')}</th>
+                      <th className="p-2 text-start">{t('controlled.qty')}</th>
+                      <th className="p-2 text-start">{t('controlled.patient')}</th>
+                      <th className="p-2 text-start">{t('controlled.dispensed_by')}</th>
+                      <th className="p-2 text-start">{t('controlled.linked_rx')}</th>
+                      <th className="p-2 text-start">{t('controlled.date')}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.id} className="border-b border-border/60">
+                        <td className="p-2 font-medium text-ink">
+                          {r.trade_name_ar ?? r.trade_name}
+                        </td>
+                        <td className="p-2 font-mono text-xs text-ink-muted">
+                          <Ltr>{r.batch_number}</Ltr>
+                        </td>
+                        <td className="p-2 font-mono text-xs text-ink-muted">{r.invoice_number}</td>
+                        <td className="p-2">{qtyCell(r)}</td>
+                        <td className="p-2 text-xs">{patientCell(r)}</td>
+                        <td className="p-2 text-ink-muted">{r.dispensed_by_name}</td>
+                        <td className="p-2">{rxCell(r)}</td>
+                        <td className="p-2 text-xs text-ink-faint">
+                          {formatDateTime(r.created_at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
         </CardContent>

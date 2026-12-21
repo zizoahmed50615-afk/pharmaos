@@ -60,7 +60,11 @@ export function parseExpiry(text: string): { ok: true; iso: string | null } | { 
   const month = Number(match[2]);
   const year = Number(match[3]);
   const date = new Date(Date.UTC(year, month - 1, day));
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
     return { ok: false };
   }
   const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -199,11 +203,12 @@ export default function RolesPage() {
     return [...byPrefix.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [permissionCodes]);
 
-
   const needle = personQuery.trim();
   const shownUsers = needle
     ? users.filter(
-        (user) => user.full_name.includes(needle) || user.username.toLowerCase().includes(needle.toLowerCase()),
+        (user) =>
+          user.full_name.includes(needle) ||
+          user.username.toLowerCase().includes(needle.toLowerCase()),
       )
     : users;
 
@@ -218,7 +223,8 @@ export default function RolesPage() {
     enabled: Boolean(selected),
   });
   const extras: UserPermissionExtra[] = detailQuery.data?.extras ?? [];
-  const effective: PermissionWithSource[] = detailQuery.data?.permissions ?? selected?.permissions ?? [];
+  const effective: PermissionWithSource[] =
+    detailQuery.data?.permissions ?? selected?.permissions ?? [];
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['users'] });
@@ -329,7 +335,7 @@ export default function RolesPage() {
             to return from one line to the next. max-w-prose is the measure this codebase already
             uses for a muted description (packages/ui/src/empty-state.tsx), so the length is a
             token and not a number typed at the call site. */}
-        <p className="max-w-prose text-sm text-ink-muted">{t('roles.subtitle')}</p>
+          <p className="max-w-prose text-sm text-ink-muted">{t('roles.subtitle')}</p>
           {/* THE PARAGRAPH KNOWS THE ANSWER, SO IT CARRIES THE ROUTE. It used to end at "contact
               support" for a built-in role and describe the users screen's role select without
               linking it - so an admin need ("give sara the discount permission") finished on a
@@ -339,7 +345,7 @@ export default function RolesPage() {
             // A LINK IS A TARGET. This one measured 124x22 - a text box, not a pressable one - and it is
             // the only action on the screen for an admin who needs to change who holds a role.
             // `inline-flex min-h-11 items-center` gives it a 44px box without moving the text.
-          className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-700 underline"
+            className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-700 underline"
           >
             {t('roles.open_users')}
           </Link>
@@ -436,7 +442,9 @@ export default function RolesPage() {
                     >
                       <span className="block">{user.full_name}</span>
                       <span className="block text-xs text-ink-muted">
-                        {user.role ? (roleTextFor(user.role) ?? t('roles.noRole')) : t('roles.noRole')}
+                        {user.role
+                          ? (roleTextFor(user.role) ?? t('roles.noRole'))
+                          : t('roles.noRole')}
                       </span>
                     </button>
                   </li>
@@ -472,7 +480,10 @@ export default function RolesPage() {
                     selected.role ??
                     t('roles.noRole')}
                 </span>
-                <Link href="/users" className="inline-flex min-h-11 items-center text-primary-700 underline">
+                <Link
+                  href="/users"
+                  className="inline-flex min-h-11 items-center text-primary-700 underline"
+                >
                   {t('roles.changeOnUsers')}
                 </Link>
               </div>
@@ -630,7 +641,9 @@ export default function RolesPage() {
                           data-extra={row.code}
                           className="flex min-h-11 flex-wrap items-center gap-2 border-b border-[var(--border)] py-1 last:border-0"
                         >
-                          <span className="text-sm text-[var(--text)]">{t(`perm.${row.code}`)}</span>
+                          <span className="text-sm text-[var(--text)]">
+                            {t(`perm.${row.code}`)}
+                          </span>
                           {/* THE SAME ISLAND AS EVERY OTHER CODE ON THIS SCREEN. These three printed
                               flat - 11px mono, no border, no fill - while four other codes in the same
                               frame were islands, in the list where a manager decides which extra
@@ -650,7 +663,10 @@ export default function RolesPage() {
                           </span>
                           {row.expires_at ? (
                             <span className="text-xs text-ink-muted">
-                              {t('roles.extraUntil').replace('{date}', `${row.expires_at.slice(8, 10)}/${row.expires_at.slice(5, 7)}/${row.expires_at.slice(0, 4)}`)}
+                              {t('roles.extraUntil').replace(
+                                '{date}',
+                                `${row.expires_at.slice(8, 10)}/${row.expires_at.slice(5, 7)}/${row.expires_at.slice(0, 4)}`,
+                              )}
                             </span>
                           ) : null}
                           <Button
@@ -693,7 +709,6 @@ export default function RolesPage() {
         cancelLabel={t('common.cancel')}
         danger
       />
-
 
       {/* 4. الأدوار: what a role means, and a way to make one */}
       <Card>
@@ -886,7 +901,7 @@ export default function RolesPage() {
                     className="min-w-0 space-y-1 rounded-[var(--radius-md)] border border-[var(--border)] p-2"
                   >
                     <legend className="px-1 text-xs font-medium text-ink-muted">
-                          {permGroupLabel(prefix)}
+                      {permGroupLabel(prefix)}
                     </legend>
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                       {codes.map((code) => (

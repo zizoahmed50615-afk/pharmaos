@@ -77,7 +77,7 @@ first. Only after confirming the whole commit range belongs to the run, use
 
 ## Discover the real gates — don't hardcode
 
-`<verification_loop>` is only useful if it names the project's *actual* commands. Read the repo's
+`<verification_loop>` is only useful if it names the project's _actual_ commands. Read the repo's
 `AGENTS.md` / `CLAUDE.md` / `Makefile` / `package.json` first and copy the real ones in (`make test`,
 `npm run lint`, `cargo test`, `pytest -q`, whatever it is). A brief that says "run the tests" without
 naming them gets you an implementer that guesses — or skips.

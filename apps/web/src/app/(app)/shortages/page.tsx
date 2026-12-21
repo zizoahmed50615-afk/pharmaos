@@ -162,10 +162,7 @@ export default function ShortagesPage() {
     // list's empty state and told the pharmacy it had no branch - over a database that did not
     // answer - and offered to create one. Only a successful empty read may say that.
     return (
-      <BranchReadFailed
-        error={branchesQuery.error}
-        onRetry={() => void branchesQuery.refetch()}
-      />
+      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
     );
   }
   if (branches.length === 0) {
@@ -276,7 +273,9 @@ export default function ShortagesPage() {
               {t('shortages.cancel')}
             </Button>
             {kind !== 'pharmacy' && (
-              <span className="basis-full text-xs text-ink-muted">{t('shortages.bulk_pharmacy_only')}</span>
+              <span className="basis-full text-xs text-ink-muted">
+                {t('shortages.bulk_pharmacy_only')}
+              </span>
             )}
             {bulkError && (
               <p role="alert" className="basis-full text-sm text-danger">
@@ -321,7 +320,9 @@ export default function ShortagesPage() {
               <p role="alert" className="text-center text-sm text-danger">
                 <span className="block font-semibold">{t('shortages.load_failed')}</span>
                 {formatApiErrorMessage(listQuery.error) !== t('errors.E-SYS-001') && (
-                  <span className="mt-1 block text-xs">{formatApiErrorMessage(listQuery.error)}</span>
+                  <span className="mt-1 block text-xs">
+                    {formatApiErrorMessage(listQuery.error)}
+                  </span>
                 )}
               </p>
               {/* AN INSTRUCTION WITH NOTHING TO PRESS IS WORSE THAN A BARE ERROR: the sentence tells a
@@ -665,7 +666,9 @@ function SubstitutesModal({
                             touch screen has no hover: at 390 the pharmacist saw a warning chip and no
                             reason for it. */}
                         {s.reason_key ? (
-                          <span className="mt-0.5 block text-xs text-ink-muted">{t(s.reason_key)}</span>
+                          <span className="mt-0.5 block text-xs text-ink-muted">
+                            {t(s.reason_key)}
+                          </span>
                         ) : null}
                       </div>
                     ) : null}
@@ -1122,7 +1125,11 @@ function AddItemModal({
           <Button variant="outline" onClick={onClose}>
             {t('common.close')}
           </Button>
-          <Button data-sh-add-submit="" disabled={!canSubmit || mut.isPending} onClick={() => mut.mutate()}>
+          <Button
+            data-sh-add-submit=""
+            disabled={!canSubmit || mut.isPending}
+            onClick={() => mut.mutate()}
+          >
             {mut.isPending ? <Spinner /> : t('shortages.add_item')}
           </Button>
         </div>

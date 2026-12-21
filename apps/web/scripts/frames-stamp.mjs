@@ -11,7 +11,13 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 
-import { assertDistinctPictures, idatHash, pngSize, readProvenance, withProvenance } from './frame-provenance.mjs';
+import {
+  assertDistinctPictures,
+  idatHash,
+  pngSize,
+  readProvenance,
+  withProvenance,
+} from './frame-provenance.mjs';
 
 const packPath = process.argv[2];
 const inPlace = process.argv.includes('--in-place');
@@ -31,7 +37,9 @@ const declaredStack = (() => {
 })();
 const font = pack.font?.family ?? pack.fontFamily ?? declaredStack;
 if (!font) {
-  console.error('REFUSED: no font in the pack and none readable from globals.css; a frame that cannot say what painted it is not attributable.');
+  console.error(
+    'REFUSED: no font in the pack and none readable from globals.css; a frame that cannot say what painted it is not attributable.',
+  );
   process.exit(1);
 }
 
@@ -40,7 +48,9 @@ if (!font) {
 // with an absent field.
 const missingRoute = pack.frames.filter((f) => !f.path);
 if (missingRoute.length > 0) {
-  console.error(`REFUSED: ${missingRoute.length} frame(s) carry no route: ${missingRoute.map((f) => f.file.split('/').pop()).join(', ')}. A frame that does not say where it was taken cannot be attributed.`);
+  console.error(
+    `REFUSED: ${missingRoute.length} frame(s) carry no route: ${missingRoute.map((f) => f.file.split('/').pop()).join(', ')}. A frame that does not say where it was taken cannot be attributed.`,
+  );
   process.exit(1);
 }
 
@@ -50,19 +60,27 @@ if (missingRoute.length > 0) {
 // pack; a pack that cannot say which database it was shot against is not evidence.
 const api = pack.api ?? {};
 if (!api.database) {
-  console.error('REFUSED: the pack names no API database. A frame whose database is unknown cannot be told from one taken against another database that answered with plausible data.');
+  console.error(
+    'REFUSED: the pack names no API database. A frame whose database is unknown cannot be told from one taken against another database that answered with plausible data.',
+  );
   process.exit(1);
 }
 if (api.status && api.status !== 'ok') {
-  console.error(`REFUSED: the API reported status "${api.status}" at capture. Frames from an API that is not healthy are not a record of the product.`);
+  console.error(
+    `REFUSED: the API reported status "${api.status}" at capture. Frames from an API that is not healthy are not a record of the product.`,
+  );
   process.exit(1);
 }
 if (api.chainDatabase && api.database && api.chainDatabase !== api.database) {
-  console.error(`REFUSED: the licence chain is written to "${api.chainDatabase}" while the device data lives in "${api.database}". A device whose chain and data are in different databases can flag itself tampered on the next boot; frames from that setup are not a record of one device.`);
+  console.error(
+    `REFUSED: the licence chain is written to "${api.chainDatabase}" while the device data lives in "${api.database}". A device whose chain and data are in different databases can flag itself tampered on the next boot; frames from that setup are not a record of one device.`,
+  );
   process.exit(1);
 }
 if (pack.declaredDatabase && pack.declaredDatabase !== api.database) {
-  console.error(`REFUSED: the run declared database "${pack.declaredDatabase}" but the API reports "${api.database}". The environment changed what was being measured.`);
+  console.error(
+    `REFUSED: the run declared database "${pack.declaredDatabase}" but the API reports "${api.database}". The environment changed what was being measured.`,
+  );
   process.exit(1);
 }
 
@@ -73,7 +91,9 @@ const frames = pack.frames.map((frame) => {
   // the height may legitimately be the whole page, so only the width is a refusal.
   const size = pngSize(png);
   if (frame.width && size.width !== frame.width) {
-    console.error(`REFUSED: ${frame.file.split('/').pop()} is ${size.width}x${size.height} but the pack says ${frame.width} wide. A frame that is not the width it claims is a scaled or clipped capture.`);
+    console.error(
+      `REFUSED: ${frame.file.split('/').pop()} is ${size.width}x${size.height} but the pack says ${frame.width} wide. A frame that is not the width it claims is a scaled or clipped capture.`,
+    );
     process.exit(1);
   }
   const stamped = withProvenance(png, {
@@ -87,7 +107,12 @@ const frames = pack.frames.map((frame) => {
     BuildNote: pack.buildId ?? pack.build,
     Route: frame.path,
     // Older packs carry no state name; the file's own stem is a truthful fallback and never empty.
-    State: frame.name ?? frame.file.split('/').pop().replace(/\.png$/, ''),
+    State:
+      frame.name ??
+      frame.file
+        .split('/')
+        .pop()
+        .replace(/\.png$/, ''),
     Theme: frame.theme,
     Viewport: `${frame.width}x${frame.height}`,
     Image: `${size.width}x${size.height}`,
@@ -101,7 +126,12 @@ const frames = pack.frames.map((frame) => {
   const back = readProvenance(readFileSync(out));
   return {
     file: out,
-    state: frame.name ?? frame.file.split('/').pop().replace(/\.png$/, ''),
+    state:
+      frame.name ??
+      frame.file
+        .split('/')
+        .pop()
+        .replace(/\.png$/, ''),
     theme: frame.theme,
     viewport: `${frame.width}x${frame.height}`,
     image: `${size.width}x${size.height}`,
@@ -120,5 +150,8 @@ try {
 }
 
 console.log(`${frames.length} frame(s) stamped from ${packPath}`);
-for (const f of frames) console.log(`  ${f.file.split('/').pop()}  ${f.state} · ${f.theme} · ${f.viewport}  image ${f.image}  idat ${f.idat}  identity ${f.identity}  build-note ${f.buildNote}`);
+for (const f of frames)
+  console.log(
+    `  ${f.file.split('/').pop()}  ${f.state} · ${f.theme} · ${f.viewport}  image ${f.image}  idat ${f.idat}  identity ${f.identity}  build-note ${f.buildNote}`,
+  );
 console.log(`distinct pictures: ${distinct}`);

@@ -65,7 +65,6 @@ function withTotals<T extends Note>(note: T): T {
   return note;
 }
 
-
 /**
  * WHAT HAS ALREADY GONE BACK ON THIS INVOICE, PER LINE, IN THE SMALLEST UNIT.
  *
@@ -384,7 +383,11 @@ function noDisposition(): ReturnsVariant {
     item.condition = null;
     item.stock_disposition = null;
   }
-  return { ...base, details: { rt1: detail as unknown as Record<string, unknown> }, created: detail };
+  return {
+    ...base,
+    details: { rt1: detail as unknown as Record<string, unknown> },
+    created: detail,
+  };
 }
 
 export function variant(name: string): ReturnsVariant {

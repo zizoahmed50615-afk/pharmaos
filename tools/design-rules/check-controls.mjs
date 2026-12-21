@@ -185,7 +185,9 @@ const walk = (dir) => {
 };
 const SCANNED = [...walk(join(ROOT, 'apps/web/src')), ...walk(join(ROOT, 'packages/ui/src'))];
 if (SCANNED.length === 0) {
-  console.log('FAIL: the walk found no source under either root - a glob that stopped matching is not a clean tree');
+  console.log(
+    'FAIL: the walk found no source under either root - a glob that stopped matching is not a clean tree',
+  );
   process.exit(1);
 }
 for (const file of SCANNED) {

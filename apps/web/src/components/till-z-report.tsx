@@ -88,7 +88,6 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
   // would be the screen answering a question nobody asked it. null means "not reported", and
   // the screen says nothing rather than saying zero.
   const postClose = postCloseLine(
-
     sealQuery.data?.post_close ?? null,
     (value) => formatMoney(value, currency),
     (value) => formatDateTime(value),
@@ -317,8 +316,7 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
               what moved and when. */}
           {report && Number(report.post_close_cash) !== 0 ? (
             <p className="till-z-meta">
-              {t('cashier.till_z_expected_at_close')}:{' '}
-              {formatMoney(report.expected_cash, currency)}
+              {t('cashier.till_z_expected_at_close')}: {formatMoney(report.expected_cash, currency)}
             </p>
           ) : null}
           <p className="till-z-info">

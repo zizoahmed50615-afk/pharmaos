@@ -1,4 +1,3 @@
-
 export const settingsStates = {
   S1set: {
     duplicates: {

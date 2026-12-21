@@ -76,12 +76,14 @@ const legendState = (anchorPrefix, why) => ({
       {
         pattern: 'الرئيسية',
         unit: 'page',
-        reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+        reason:
+          'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
       },
       {
         pattern: 'الأدوار والصلاحيات',
         unit: 'page',
-        reason: 'the page heading and one permission whose own name is the same words. In the all-permissions state the person holds every code, and that code is named «الأدوار والصلاحيات» - the same sentence in the heading and in a chip far below it, in a different role',
+        reason:
+          'the page heading and one permission whose own name is the same words. In the all-permissions state the person holds every code, and that code is named «الأدوار والصلاحيات» - the same sentence in the heading and in a chip far below it, in a different role',
       },
     ],
   },
@@ -100,7 +102,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -133,7 +136,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -172,7 +176,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -225,7 +230,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -247,7 +253,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -274,7 +281,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -319,7 +327,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -359,7 +368,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -383,12 +393,14 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
         {
           pattern: 'الأدوار والصلاحيات',
           unit: 'page',
-          reason: 'the page heading and one permission whose own name is the same words. In the all-permissions state the person holds every code, and that code is named «الأدوار والصلاحيات» - the same sentence in the heading and in a chip 5700px below it, in a different role',
+          reason:
+            'the page heading and one permission whose own name is the same words. In the all-permissions state the person holds every code, and that code is named «الأدوار والصلاحيات» - the same sentence in the heading and in a chip 5700px below it, in a different role',
         },
       ],
     },
@@ -421,7 +433,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -489,7 +502,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -511,7 +525,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -570,7 +585,8 @@ export const rolesStates = {
         {
           pattern: 'الرئيسية',
           unit: 'page',
-          reason: 'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
+          reason:
+            'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
         },
       ],
     },
@@ -586,10 +602,18 @@ export const rolesStates = {
     })()`,
   },
   // THE LEGENDS, IN FRAME. Anchored on the first group that was raw in each band of the matrix.
-  R14legendsA: legendState('catalog', 'the first raw legend: catalog, compliance, controlled_substances'),
+  R14legendsA: legendState(
+    'catalog',
+    'the first raw legend: catalog, compliance, controlled_substances',
+  ),
   R15legendsB: legendState('finance', 'the middle band: finance, inventory, mobile, notifications'),
-  R16legendsC: legendState('notifications', 'the second band: notifications, prescriptions, privacy, purchases'),
+  R16legendsC: legendState(
+    'notifications',
+    'the second band: notifications, prescriptions, privacy, purchases',
+  ),
   R17legendsD: legendState('purchases', 'the third band: purchases, receivables, reports, sales'),
-  R18legendsE: legendState('reports', 'the last band: reports, sales, settings - the tail of the matrix'),
-
+  R18legendsE: legendState(
+    'reports',
+    'the last band: reports, sales, settings - the tail of the matrix',
+  ),
 };

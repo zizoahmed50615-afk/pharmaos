@@ -29,7 +29,7 @@ recorded per row, so a migration would have to invent a distribution - a number 
 whole purpose is to be measured.
 
 - The regenerating run: `node harness/check-target-size.mjs --widths 390,768,1024,1440 --pointers default,coarse
-  --write-baseline`, one process, on the commit that lands the new key, over the same population the current file
+--write-baseline`, one process, on the commit that lands the new key, over the same population the current file
   names: **31 pages x 4 widths x 2 pointer modes = 248 rows**. If the page population has changed by then, the new
   file says so and names what left and why (see the exclusion list below).
 - The old file is replaced in that same commit, not kept alongside: two baseline files with two key shapes is the
@@ -47,10 +47,10 @@ Two cases, two behaviours:
 
 - **A row that was measured and is now not rendering FAILS the run**, naming the row:
   `FAIL: pos@390@coarse was measured in the baseline and rendered nothing in this run. A row that stops
-  rendering is not a row that passes.`
+rendering is not a row that passes.`
 - **A row that left the population on purpose is an entry in the baseline, not an absence.** The file gains
   `excluded: [{ row: "receipt@390@coarse", reason: "print-only: the receipt is display:none on a display; render.mjs
-  measures it under print emulation" }]`. The gate compares the two lists: a baseline row missing from the run and
+measures it under print emulation" }]`. The gate compares the two lists: a baseline row missing from the run and
   absent from `excluded` fails; a row in `excluded` that the run does measure warns, because the file is then
   describing a population that no longer exists.
 

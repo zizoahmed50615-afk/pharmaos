@@ -61,11 +61,13 @@ function gateFiles() {
 // BOUNDED AT THE STATEMENT, not at the file: `[\s\S]*?` ran to the next Math.round anywhere below, so a plain
 // `const r = ratio(a, b);` was read as a rounding declaration because a print three lines later called
 // r.toFixed(2). The plant caught it, which is why the plant exists.
-const ROUNDED_DECL = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=[^;]{0,240}?(?:Math\.round|Math\.floor|Math\.ceil|\.toFixed\()/;
+const ROUNDED_DECL =
+  /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=[^;]{0,240}?(?:Math\.round|Math\.floor|Math\.ceil|\.toFixed\()/;
 // A REASSIGNMENT ROUNDS IT TOO. `chainOpacity = Math.round(chainOpacity * 100) / 100` is the same fix written on
 // an accumulator instead of a declaration, and a check that only recognised `const` would call the fixed line
 // broken and leave the reader to argue with it.
-const ROUNDED_ASSIGN = /(?<![.\w$])([A-Za-z_$][\w$]*)\s*=[^=;][^;]{0,240}?(?:Math\.round|Math\.floor|Math\.ceil|\.toFixed\()/;
+const ROUNDED_ASSIGN =
+  /(?<![.\w$])([A-Za-z_$][\w$]*)\s*=[^=;][^;]{0,240}?(?:Math\.round|Math\.floor|Math\.ceil|\.toFixed\()/;
 // NOT A PROPERTY. `r.over > 1` compares the value stored on the row, which is the value the print shows; the
 // identifier the print rounded is `over`, and matching it here was this check's own first false positive.
 const CMP = /(?<![.\w$])([A-Za-z_$][\w$]*)\s*(?:>=|<=|>|<)\s*(?:[A-Za-z_$][\w$.]*|-?\d)/;
@@ -129,7 +131,9 @@ function report(files) {
       'compared raw',
   );
   if (all.length) {
-    console.error('\nFAIL: these numbers are compared one way and printed another, so a row can contradict itself:');
+    console.error(
+      '\nFAIL: these numbers are compared one way and printed another, so a row can contradict itself:',
+    );
     for (const f of all) {
       console.error(
         `  ${f.rel}  ${f.ident} - compared at line ${f.comparedAt}, printed rounded at line ${f.printedAt.join(', ')}`,
@@ -140,7 +144,9 @@ function report(files) {
         '(const r = Math.round(x * 100) / 100; if (r < need) ... print r).',
     );
   } else {
-    console.log('printed-equals-compared gate OK: every rounded print is the value that was compared');
+    console.log(
+      'printed-equals-compared gate OK: every rounded print is the value that was compared',
+    );
   }
   return total;
 }
@@ -171,9 +177,15 @@ if (PLANT) {
   const goodHits = scan(good).findings.length;
   const storedHits = scan(stored).findings.length;
   const ok = badHits === 1 && goodHits === 0 && storedHits === 0;
-  console.log(`  plant raw-vs-rounded: wanted 1 finding, got ${badHits} - ${badHits === 1 ? 'caught' : 'MISSED'}`);
-  console.log(`  plant rounded-once: wanted 0 findings, got ${goodHits} - ${goodHits === 0 ? 'caught' : 'MISSED'}`);
-  console.log(`  plant rounded-then-stored: wanted 0 findings, got ${storedHits} - ${storedHits === 0 ? 'caught' : 'MISSED'}`);
+  console.log(
+    `  plant raw-vs-rounded: wanted 1 finding, got ${badHits} - ${badHits === 1 ? 'caught' : 'MISSED'}`,
+  );
+  console.log(
+    `  plant rounded-once: wanted 0 findings, got ${goodHits} - ${goodHits === 0 ? 'caught' : 'MISSED'}`,
+  );
+  console.log(
+    `  plant rounded-then-stored: wanted 0 findings, got ${storedHits} - ${storedHits === 0 ? 'caught' : 'MISSED'}`,
+  );
   rmSync(dir, { recursive: true, force: true });
   console.log(ok ? '\nPLANT CAUGHT: every plant landed on its verdict' : '\nPLANT NOT CAUGHT');
   process.exit(ok ? 0 : 2);

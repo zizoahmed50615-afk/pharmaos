@@ -48,10 +48,14 @@ const scriptPath = (cmd) => {
 
 const out = {};
 const problems = [];
-for (const file of readdirSync(DIR).filter((f) => f.endsWith('.ratchet.json')).sort()) {
+for (const file of readdirSync(DIR)
+  .filter((f) => f.endsWith('.ratchet.json'))
+  .sort()) {
   const gate = gateFor(file);
   if (!gate) {
-    problems.push(`${file} is not referenced by any package.json script - an allowance nothing measures`);
+    problems.push(
+      `${file} is not referenced by any package.json script - an allowance nothing measures`,
+    );
     continue;
   }
   const src = scriptPath(commandFor(gate));
@@ -62,7 +66,14 @@ for (const file of readdirSync(DIR).filter((f) => f.endsWith('.ratchet.json')).s
   // rule-path FIRST: `raw-checkbox:apps/web/...` also satisfies isPath (it ends in .tsx and has a
   // slash), so testing the bare shape first classified the primitives ratchet as paths and then
   // looked for a file literally named 'raw-checkbox:apps/...'.
-  const shape = keys.length === 0 ? 'opaque' : keys.every(isRulePath) ? 'path-with-rule' : keys.every(isPath) ? 'path' : 'opaque';
+  const shape =
+    keys.length === 0
+      ? 'opaque'
+      : keys.every(isRulePath)
+        ? 'path-with-rule'
+        : keys.every(isPath)
+          ? 'path'
+          : 'opaque';
   out[file] = {
     gate,
     shape,
@@ -80,17 +91,24 @@ if (argv.includes('--write')) {
 const current = existsSync(MANIFEST) ? readFileSync(MANIFEST, 'utf8') : '';
 const drifted = Object.entries(out).filter(([f, v]) => {
   const old = JSON.parse(current || '{}')[f];
-  return !old || old.gate !== v.gate || old.shape !== v.shape || old.zeroHitCheck !== v.zeroHitCheck;
+  return (
+    !old || old.gate !== v.gate || old.shape !== v.shape || old.zeroHitCheck !== v.zeroHitCheck
+  );
 });
 for (const p of problems) console.error(`  ${p}`);
-for (const [f, v] of drifted) console.error(`  ${f}: manifest says ${JSON.stringify(JSON.parse(current || '{}')[f] ?? null)}, the tree says ${JSON.stringify(v)}`);
+for (const [f, v] of drifted)
+  console.error(
+    `  ${f}: manifest says ${JSON.stringify(JSON.parse(current || '{}')[f] ?? null)}, the tree says ${JSON.stringify(v)}`,
+  );
 const unit = `${Object.keys(out).length} ratchet file(s), ${Object.values(out).filter((v) => v.zeroHitCheck).length} with a zero-hit check`;
 if (Object.keys(out).length === 0) {
   console.error(`FAIL: NOT RUN - no ratchet was found (${unit})`);
   process.exit(2);
 }
 if (problems.length || drifted.length) {
-  console.error(`\nFAIL: the ratchets manifest has drifted from the tree. ${unit}. Run --write in this commit.`);
+  console.error(
+    `\nFAIL: the ratchets manifest has drifted from the tree. ${unit}. Run --write in this commit.`,
+  );
   process.exit(1);
 }
 console.log(`ratchets-manifest: in step with the tree - ${unit}.`);

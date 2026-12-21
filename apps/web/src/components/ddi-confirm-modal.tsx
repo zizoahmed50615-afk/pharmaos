@@ -43,7 +43,6 @@ function severityBadgeTone(
   return 'neutral';
 }
 
-
 function unidentifiedReasonLabel(reason: string): string {
   if (reason === 'ingredient_mapping_missing') return t('pos.ddi_reason_mapping_missing');
   if (reason === 'ingredient_not_in_catalog') return t('pos.ddi_reason_not_in_catalog');

@@ -859,7 +859,6 @@ export function TopMenus({
                               <span className="min-w-0 flex-1">{t(item.labelKey)}</span>
                               {/* The drawer's unread badge shows a count or nothing - see the phone
                                   badge above: «؟» is not information. */}
-
                             </Link>
                           </li>
                         ) : (

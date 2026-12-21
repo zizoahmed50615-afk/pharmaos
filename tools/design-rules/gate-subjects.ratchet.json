@@ -12,8 +12,6 @@
     "tools/design-rules/check-date-format.mjs",
     "tools/design-rules/check-state-shape.mjs"
   ],
-  "walkingWithoutEmptyGuard": [
-    "apps/web/harness/check-fixture-money.mjs"
-  ],
+  "walkingWithoutEmptyGuard": ["apps/web/harness/check-fixture-money.mjs"],
   "walkingWithoutEmptyGuardWhy": "ONE ENTRY, AND IT IS NOT THIS LANE'S. check-fixture-money.mjs landed at 9f9b03e4 from the accounts lane and walks its fixture directory without a branch that fails when the walk is empty, so it would print a clean sweep of nothing. Found by this gate on the tip at f0ee4984, reported to the accounts lane rather than edited, because the file belongs to that lane. check-dialog-reach.mjs failed on the same run and was fixed in this commit (it now prints NOT RUN and exits 2 when its walk finds no .tsx). This pin may only be removed by guarding that walk."
 }

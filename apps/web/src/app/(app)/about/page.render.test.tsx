@@ -51,7 +51,10 @@ const AboutPage = (await import('@/app/(app)/about/page')).default;
 
 const DEVICE_CODE = 'HW-4F19-A2C7';
 
-function render(licence: LicenseStatus, device: LicenseDevice | null = { hwid: DEVICE_CODE }): string {
+function render(
+  licence: LicenseStatus,
+  device: LicenseDevice | null = { hwid: DEVICE_CODE },
+): string {
   mocks.licence = licence;
   mocks.device = device;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -194,12 +197,7 @@ describe('about screen, rendered headless', () => {
     // Both reads down: the row must not print «مش متاح», which is the "this device has no code"
     // answer and would send the support call looking for a code that exists.
     const markup = renderToStaticMarkup(
-      <LicenseReadFailed
-        deviceCode={null}
-        deviceLoading={false}
-        deviceFailed
-        onRetry={() => {}}
-      />,
+      <LicenseReadFailed deviceCode={null} deviceLoading={false} deviceFailed onRetry={() => {}} />,
     );
     expect(markup).toContain(t('about.license_read_failed'));
     expect(markup).toContain(t('shell.hwid_unavailable'));
@@ -210,12 +208,7 @@ describe('about screen, rendered headless', () => {
     // The third answer: the device read is still in flight. A dash here reads as "no code", which is
     // the conflation the split removes, so the row shows it is waiting instead.
     const markup = renderToStaticMarkup(
-      <LicenseReadFailed
-        deviceCode={null}
-        deviceLoading
-        deviceFailed={false}
-        onRetry={() => {}}
-      />,
+      <LicenseReadFailed deviceCode={null} deviceLoading deviceFailed={false} onRetry={() => {}} />,
     );
     expect(markup).toContain(t('about.license_read_failed'));
     expect(markup).not.toContain(t('about.license_na'));

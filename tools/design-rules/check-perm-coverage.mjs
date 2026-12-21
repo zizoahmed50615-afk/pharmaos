@@ -46,7 +46,9 @@ const readOrRefuse = (path, what) => {
 /** The codes a role can be granted, from the file the seeder generates the tables from. */
 export const readCodes = (source) => {
   const constants = new Map();
-  for (const m of source.matchAll(/export const (\w+)\s*=\s*'([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+)'/g)) {
+  for (const m of source.matchAll(
+    /export const (\w+)\s*=\s*'([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+)'/g,
+  )) {
     constants.set(m[1], m[2]);
   }
   const start = source.indexOf('export const PERMISSIONS');
@@ -60,7 +62,11 @@ export const readCodes = (source) => {
     else if (computed) {
       const resolved = constants.get(computed[1]);
       if (resolved) codes.add(resolved);
-      else return { codes: [], reason: `a computed key [${computed[1]}] resolves to no string constant` };
+      else
+        return {
+          codes: [],
+          reason: `a computed key [${computed[1]}] resolves to no string constant`,
+        };
     }
   }
   return { codes: [...codes].sort() };
@@ -83,21 +89,27 @@ export const diff = (codes, words) => {
   const wordCodes = [...words.keys()].filter((word) => !word.startsWith('group.'));
   for (const code of [...codeSet].sort()) {
     if (!words.has(code)) {
-      findings.push(`code with no perm.* word: ${code} - a role can be granted it and the roles screen prints the code`);
+      findings.push(
+        `code with no perm.* word: ${code} - a role can be granted it and the roles screen prints the code`,
+      );
     } else if (words.get(code) < 2) {
       findings.push(`code translated in one dictionary only: ${code} - ${words.get(code)} of 2`);
     }
   }
   for (const word of wordCodes.sort()) {
     if (!codeSet.has(word)) {
-      findings.push(`perm.* word with no code in the catalogue: ${word} - a capability the product cannot grant`);
+      findings.push(
+        `perm.* word with no code in the catalogue: ${word} - a capability the product cannot grant`,
+      );
     }
   }
   const namespaces = new Set([...codeSet].map((code) => code.split('.')[0]));
   for (const heading of headings.sort()) {
     const namespace = heading.slice('group.'.length);
     if (!namespaces.has(namespace)) {
-      findings.push(`group heading for a namespace with no codes: ${heading} - nothing groups under it`);
+      findings.push(
+        `group heading for a namespace with no codes: ${heading} - nothing groups under it`,
+      );
     }
   }
   return findings;
@@ -105,12 +117,44 @@ export const diff = (codes, words) => {
 
 const SELF_TEST = () => {
   const arms = [
-    ['equal sets pass', ['a.b', 'a.c'], new Map([['a.b', 2], ['a.c', 2]]), 0],
+    [
+      'equal sets pass',
+      ['a.b', 'a.c'],
+      new Map([
+        ['a.b', 2],
+        ['a.c', 2],
+      ]),
+      0,
+    ],
     ['a code with no word', ['a.b', 'a.c'], new Map([['a.b', 2]]), 1],
-    ['a word with no code', ['a.b'], new Map([['a.b', 2], ['a.z', 2]]), 1],
+    [
+      'a word with no code',
+      ['a.b'],
+      new Map([
+        ['a.b', 2],
+        ['a.z', 2],
+      ]),
+      1,
+    ],
     ['one dictionary only', ['a.b'], new Map([['a.b', 1]]), 1],
-    ['a heading for a missing namespace', ['a.b'], new Map([['a.b', 2], ['group.z', 2]]), 1],
-    ['a heading for a live namespace', ['a.b'], new Map([['a.b', 2], ['group.a', 2]]), 0],
+    [
+      'a heading for a missing namespace',
+      ['a.b'],
+      new Map([
+        ['a.b', 2],
+        ['group.z', 2],
+      ]),
+      1,
+    ],
+    [
+      'a heading for a live namespace',
+      ['a.b'],
+      new Map([
+        ['a.b', 2],
+        ['group.a', 2],
+      ]),
+      0,
+    ],
   ];
   let failed = 0;
   for (const [name, codes, words, expected] of arms) {
@@ -120,7 +164,9 @@ const SELF_TEST = () => {
     console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}: ${got} finding(s), expected ${expected}`);
   }
   if (failed > 0) {
-    console.error(`perm-coverage self-test: ${failed} arm(s) did not behave - the gate cannot be trusted.`);
+    console.error(
+      `perm-coverage self-test: ${failed} arm(s) did not behave - the gate cannot be trusted.`,
+    );
     process.exit(1);
   }
   console.log(`perm-coverage self-test: ${arms.length} arm(s) behave.`);
@@ -151,6 +197,8 @@ console.log(
 );
 for (const finding of findings) console.log(`  ✖ ${finding}`);
 if (findings.length > 0) {
-  console.log('  a code without a word prints as a code; a word without a code reads as coverage. Both are defects.');
+  console.log(
+    '  a code without a word prints as a code; a word without a code reads as coverage. Both are defects.',
+  );
   process.exit(1);
 }

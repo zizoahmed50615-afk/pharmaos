@@ -49,7 +49,7 @@ If `oz` is missing but `warp` is installed, you have the TUI, not the CLI.
 2. Authenticate: `oz login`, or set `WARP_API_KEY` for CI, a container, or any headless host.
 3. Confirm the account has AI quota. **A working login is not enough** - unlike the other CLIs in
    this package. `oz whoami` can succeed while every dispatch fails with `In order to use Warp's AI
-   features, subscribe to a Warp plan, or bring your own inference.` Warp records this internally as
+features, subscribe to a Warp plan, or bring your own inference.` Warp records this internally as
    `QuotaLimit` / "lack of AI quota", so it is a credit condition on the account rather than a
    CLI-specific entitlement: `oz` runs the same agent harness as the Warp app and draws on the same
    account, plan, and credits. Check that `oz whoami` names the account holding the plan - if it
@@ -142,7 +142,7 @@ nothing in the CLI to restrict that surface, so this relay ships no `--read-only
 would imply an enforcement that does not exist. The controls you actually have are:
 
 1. **Scope by directory.** `--cd` pins the workspace, and the relay passes it to Warp's own `--cwd`.
-   Treat this as *aim*, not a fence: on oz 0.2026.05.27 shell commands did run in the pinned
+   Treat this as _aim_, not a fence: on oz 0.2026.05.27 shell commands did run in the pinned
    workspace, but the agent's file tool resolved bare relative paths against `$HOME`. Name absolute
    paths in the brief - see [references/writing-the-brief.md](references/writing-the-brief.md).
 2. **Review the diff.** `touchedFiles` is `git status --porcelain` taken after the run - post-run,

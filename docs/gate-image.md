@@ -137,7 +137,7 @@ more tests on 2026-12-20:
 
 1. **Server**: the relocatable PostgreSQL 17 build that ships for the zonky embedded-postgres
    project. It is ICU-capable and relocates cleanly, so `initdb --locale-provider=icu
-   --icu-locale=ar-EG` succeeds from any directory.
+--icu-locale=ar-EG` succeeds from any directory.
 
    ```
    curl -sL -o /tmp/zk.jar https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64/17.12.0/embedded-postgres-binaries-linux-amd64-17.12.0.jar

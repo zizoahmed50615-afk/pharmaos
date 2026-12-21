@@ -195,7 +195,7 @@ describe('roles screen, person first, rendered headless', () => {
     mocks.canManage = true;
   });
 
-  it('renders the three parts in the owner\'s order', () => {
+  it("renders the three parts in the owner's order", () => {
     const markup = render();
     const person = markup.indexOf(t('roles.stepPerson'));
     const effective = markup.indexOf(t('roles.stepEffective'));
@@ -236,9 +236,7 @@ describe('roles screen, person first, rendered headless', () => {
     // The personal grant is marked as one; the role's grants are not, and the count is the union.
     expect(markup).toContain(t('roles.sourceGrant'));
     expect(markup).toContain(t('roles.sourceRole'));
-    expect(
-      markup.replace(/<!-- -->/g, ''),
-    ).toContain('3 صلاحية سارية');
+    expect(markup.replace(/<!-- -->/g, '')).toContain('3 صلاحية سارية');
   });
 
   it('keeps the reason on a grant the role already covers, and says it is already covered', () => {
@@ -256,7 +254,9 @@ describe('roles screen, person first, rendered headless', () => {
     // taken outside `data-new-role` so that a permission added to the create form cannot make this
     // assertion pass for the wrong reason.
     const partThree = markup.slice(0, markup.indexOf('data-new-role'));
-    const boxes = [...partThree.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map((m) => m[0] ?? '');
+    const boxes = [...partThree.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map(
+      (m) => m[0] ?? '',
+    );
     expect(boxes).toHaveLength(1);
     expect(boxes[0]).not.toMatch(/\bchecked/);
     // The form is not merely disabled: it is not rendered.
@@ -316,11 +316,17 @@ describe('roles screen, person first, rendered headless', () => {
     const markup = render();
     // Built-in roles draw neither control: the API refuses both on a system role, and a screen that
     // offers a control the server will refuse teaches the wrong thing.
-    const builtIn = markup.slice(markup.indexOf('data-role="cashier"'), markup.indexOf('data-role="stock_helper"'));
+    const builtIn = markup.slice(
+      markup.indexOf('data-role="cashier"'),
+      markup.indexOf('data-role="stock_helper"'),
+    );
     expect(builtIn).not.toContain(t('roles.editPerms'));
     expect(builtIn).not.toContain(t('roles.deleteRole'));
     // A custom role with nobody on it gets both.
-    const empty = markup.slice(markup.indexOf('data-role="stock_helper"'), markup.indexOf('data-role="night_shift"'));
+    const empty = markup.slice(
+      markup.indexOf('data-role="stock_helper"'),
+      markup.indexOf('data-role="night_shift"'),
+    );
     expect(empty).toContain(t('roles.editPerms'));
     expect(empty).toContain(t('roles.deleteRole'));
     // A custom role somebody holds keeps the edit, loses the delete, and says what to do first.

@@ -108,7 +108,9 @@ describe('a field that was saved holding its own label', () => {
   it('keeps a name that only shares the labels letters', () => {
     expect(stripFieldLabel('pharmacy_name', 'اسم الصيدليةالحديثة')).toBe('اسم الصيدليةالحديثة');
     expect(stripFieldLabel('pharmacy_name', 'صيدلية النور')).toBe('صيدلية النور');
-    expect(stripFieldLabel('pharmacy_name', 'صيدلية النور اسم الصيدلية')).toBe('صيدلية النور اسم الصيدلية');
+    expect(stripFieldLabel('pharmacy_name', 'صيدلية النور اسم الصيدلية')).toBe(
+      'صيدلية النور اسم الصيدلية',
+    );
   });
 
   it('reports a field holding nothing but its label, so the save can refuse', () => {

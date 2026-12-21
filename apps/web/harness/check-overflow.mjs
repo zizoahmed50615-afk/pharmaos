@@ -29,7 +29,8 @@ const [cookieHeader, ...rest] = process.argv.slice(2);
 const REPO = process.env.REPO ?? process.cwd();
 const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome';
 const targets = [];
-for (let i = 0; i + 1 < rest.length; i += 2) targets.push({ url: rest[i], width: Number(rest[i + 1]) });
+for (let i = 0; i + 1 < rest.length; i += 2)
+  targets.push({ url: rest[i], width: Number(rest[i + 1]) });
 const PLANT_ONLY = rest.includes('--plant');
 if (!targets.length && !PLANT_ONLY) {
   console.error('usage: node check-overflow.mjs <cookieHeader> <url> <width> [...] | --plant');
@@ -41,55 +42,120 @@ const commit = execSync('git rev-parse --short HEAD', { cwd: REPO }).toString().
 // a gate that calls a row it can scroll to a fault gets routed around by the next person, and then
 // the check is worse than absent. The unreachable one MUST be charged, or the gate is blind to the
 // case it exists for. `--plant` runs both and exits 2 if either classification is wrong.
-function plantHtml() { return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+function plantHtml() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <style>body{margin:0;font:16px sans-serif}#sc{height:200px;overflow-y:auto;border:1px solid #ccc}
 #box{width:120px;height:40px;overflow:hidden;border:1px solid #ccc}p{margin:0}</style></head><body>
 <div id="sc">${'<div style="height:40px">filler</div>'.repeat(40)}<p id="reach" style="height:40px">REACHABLE ROW</p></div>
 <div id="box"><p id="hide" style="white-space:nowrap">UNREACHABLE ROW THAT CANNOT WRAP AND CANNOT BE SCROLLED TO</p></div>
-</body></html>`; }
+</body></html>`;
+}
 
 async function runPlant() {
   const profile = '/tmp/chrome-of-plant';
   execSync(`rm -rf ${profile}`);
   const { spawn } = await import('node:child_process');
-  const chrome = spawn(CHROME, ['--headless=new','--disable-gpu','--no-sandbox','--hide-scrollbars','--remote-debugging-port=0',`--user-data-dir=${profile}`,'--window-size=390,800','about:blank'], { stdio: ['ignore','ignore','pipe'] });
+  const chrome = spawn(
+    CHROME,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-sandbox',
+      '--hide-scrollbars',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      '--window-size=390,800',
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
   let wsUrl = '';
   await new Promise((resolve, reject) => {
     let err = '';
-    chrome.stderr.on('data', (c) => { err += String(c); const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m && !wsUrl) { wsUrl = m[1]; resolve(); } });
-    chrome.on('exit', (code) => { if (!wsUrl) reject(new Error('chrome exited ' + code)); });
+    chrome.stderr.on('data', (c) => {
+      err += String(c);
+      const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
+      if (m && !wsUrl) {
+        wsUrl = m[1];
+        resolve();
+      }
+    });
+    chrome.on('exit', (code) => {
+      if (!wsUrl) reject(new Error('chrome exited ' + code));
+    });
   });
   const ws = new WebSocket(wsUrl);
   await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-  let id = 0; const pending = new Map();
-  ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
-  const send = (method, params = {}, sessionId) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, sessionId, method, params })); });
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener('message', (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) {
+      pending.get(m.id)(m);
+      pending.delete(m.id);
+    }
+  });
+  const send = (method, params = {}, sessionId) =>
+    new Promise((res) => {
+      const i = ++id;
+      pending.set(i, res);
+      ws.send(JSON.stringify({ id: i, sessionId, method, params }));
+    });
   const page = await send('Target.createTarget', { url: 'about:blank' });
-  const attached = await send('Target.attachToTarget', { targetId: page.result.targetId, flatten: true });
+  const attached = await send('Target.attachToTarget', {
+    targetId: page.result.targetId,
+    flatten: true,
+  });
   const sid = attached.result.sessionId;
   const sendS = (m, p = {}) => send(m, p, sid);
   await sendS('Page.enable');
-  await sendS('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
-  await sendS('Page.navigate', { url: 'data:text/html;charset=utf-8,' + encodeURIComponent(plantHtml()) });
+  await sendS('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 800,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await sendS('Page.navigate', {
+    url: 'data:text/html;charset=utf-8,' + encodeURIComponent(plantHtml()),
+  });
   await new Promise((r) => setTimeout(r, 1200));
-  const res = await sendS('Runtime.evaluate', { returnByValue: true, awaitPromise: true, expression: MEASURE });
+  const res = await sendS('Runtime.evaluate', {
+    returnByValue: true,
+    awaitPromise: true,
+    expression: MEASURE,
+  });
   let data;
-  try { data = JSON.parse(res.result.result.value); } catch { console.log('PLANT: measure failed - ' + JSON.stringify(res.result).slice(0, 200)); ws.close(); chrome.kill(); return 2; }
-  ws.close(); chrome.kill();
-  const bad = data.findings.filter((f) => ['outside','clipped','past-doc'].includes(f.verdict));
+  try {
+    data = JSON.parse(res.result.result.value);
+  } catch {
+    console.log('PLANT: measure failed - ' + JSON.stringify(res.result).slice(0, 200));
+    ws.close();
+    chrome.kill();
+    return 2;
+  }
+  ws.close();
+  chrome.kill();
+  const bad = data.findings.filter((f) => ['outside', 'clipped', 'past-doc'].includes(f.verdict));
   const chargedReachable = bad.some((f) => f.id === 'reach');
   const chargedUnreachable = bad.some((f) => f.id === 'hide');
   const reachVerdict = (data.findings.find((f) => f.id === 'reach') || {}).verdict || 'ok';
   const hideVerdict = (data.findings.find((f) => f.id === 'hide') || {}).verdict || 'ok';
   const reachRec = data.findings.find((f) => f.id === 'reach');
   if (reachRec) console.log('  plant detail: ' + JSON.stringify(reachRec));
-  console.log(`  plant @390: reachable row -> ${reachVerdict} (must not be charged); unreachable row -> ${hideVerdict} (must be charged)`);
-  if (chargedReachable) { console.log('PLANT FAIL the gate charged a row its own scroller can reach'); return 2; }
-  if (!chargedUnreachable) { console.log('PLANT FAIL the gate did not charge a row it cannot reach'); return 2; }
+  console.log(
+    `  plant @390: reachable row -> ${reachVerdict} (must not be charged); unreachable row -> ${hideVerdict} (must be charged)`,
+  );
+  if (chargedReachable) {
+    console.log('PLANT FAIL the gate charged a row its own scroller can reach');
+    return 2;
+  }
+  if (!chargedUnreachable) {
+    console.log('PLANT FAIL the gate did not charge a row it cannot reach');
+    return 2;
+  }
   console.log('PLANT PASS both arms classify correctly');
   return 0;
 }
-
 
 const MEASURE = `(async () => {
   const scrollableAncestor = (el, axis) => {
@@ -175,16 +241,34 @@ for (const t of targets) {
   const profile = `/tmp/chrome-of-${t.width}`;
   execSync(`rm -rf ${profile}`);
   const { spawn } = await import('node:child_process');
-  const chrome = spawn(CHROME, [
-    '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
-    '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    `--window-size=${t.width},900`, 'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(
+    CHROME,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-sandbox',
+      '--hide-scrollbars',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      `--window-size=${t.width},900`,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
   let wsUrl = '';
   await new Promise((resolve, reject) => {
     let err = '';
-    chrome.stderr.on('data', (c) => { err += String(c); const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m && !wsUrl) { wsUrl = m[1]; resolve(); } });
-    chrome.on('exit', (code) => { if (!wsUrl) reject(new Error('chrome exited ' + code)); });
+    chrome.stderr.on('data', (c) => {
+      err += String(c);
+      const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
+      if (m && !wsUrl) {
+        wsUrl = m[1];
+        resolve();
+      }
+    });
+    chrome.on('exit', (code) => {
+      if (!wsUrl) reject(new Error('chrome exited ' + code));
+    });
   });
   const ws = new WebSocket(wsUrl);
   await new Promise((r) => ws.addEventListener('open', r, { once: true }));
@@ -192,43 +276,85 @@ for (const t of targets) {
   const pending = new Map();
   ws.addEventListener('message', (ev) => {
     const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+    if (m.id && pending.has(m.id)) {
+      pending.get(m.id)(m);
+      pending.delete(m.id);
+    }
   });
-  const send = (method, params = {}, sessionId) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, sessionId, method, params })); });
+  const send = (method, params = {}, sessionId) =>
+    new Promise((res) => {
+      const i = ++id;
+      pending.set(i, res);
+      ws.send(JSON.stringify({ id: i, sessionId, method, params }));
+    });
   const page = await send('Target.createTarget', { url: 'about:blank' });
-  const attached = await send('Target.attachToTarget', { targetId: page.result.targetId, flatten: true });
+  const attached = await send('Target.attachToTarget', {
+    targetId: page.result.targetId,
+    flatten: true,
+  });
   const sid = attached.result.sessionId;
   const sendS = (method, params = {}) => send(method, params, sid);
   await sendS('Page.enable');
   await sendS('Network.enable');
   await sendS('Network.setExtraHTTPHeaders', { headers: { Cookie: cookieHeader } });
-  await sendS('Emulation.setDeviceMetricsOverride', { width: t.width, height: 900, deviceScaleFactor: 1, mobile: t.width < 700 });
+  await sendS('Emulation.setDeviceMetricsOverride', {
+    width: t.width,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: t.width < 700,
+  });
   await sendS('Page.navigate', { url: t.url });
   await new Promise((r) => setTimeout(r, Number(process.env.SETTLE_MS ?? '5000')));
   // A THEME IS A STATE, NOT A DECORATION: the same box can pass in one theme and fail in another if
   // a border, a focus ring or a scrollbar changes the geometry, so the arm is named in the output.
   if (process.env.THEME) {
-    await sendS('Runtime.evaluate', { returnByValue: true, expression: `(() => { try { localStorage.setItem('pharmaos-theme', ${JSON.stringify(process.env.THEME)}); } catch (e) {} document.documentElement.setAttribute('data-theme', ${JSON.stringify(process.env.THEME)}); document.documentElement.classList.toggle('dark', ${JSON.stringify(process.env.THEME)} === 'dark'); return document.documentElement.getAttribute('data-theme'); })()` });
+    await sendS('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `(() => { try { localStorage.setItem('pharmaos-theme', ${JSON.stringify(process.env.THEME)}); } catch (e) {} document.documentElement.setAttribute('data-theme', ${JSON.stringify(process.env.THEME)}); document.documentElement.classList.toggle('dark', ${JSON.stringify(process.env.THEME)} === 'dark'); return document.documentElement.getAttribute('data-theme'); })()`,
+    });
     await new Promise((r) => setTimeout(r, 700));
   }
-  const res = await sendS('Runtime.evaluate', { returnByValue: true, awaitPromise: true, expression: MEASURE });
+  const res = await sendS('Runtime.evaluate', {
+    returnByValue: true,
+    awaitPromise: true,
+    expression: MEASURE,
+  });
   let data;
-  try { data = JSON.parse(res.result.result.value); } catch {
-    console.log(`  ${t.url} @${t.width}: MEASURE FAILED - ${JSON.stringify(res.result).slice(0, 240)}`);
-    failed += 1; ws.close(); chrome.kill(); continue;
+  try {
+    data = JSON.parse(res.result.result.value);
+  } catch {
+    console.log(
+      `  ${t.url} @${t.width}: MEASURE FAILED - ${JSON.stringify(res.result).slice(0, 240)}`,
+    );
+    failed += 1;
+    ws.close();
+    chrome.kill();
+    continue;
   }
   const by = (v) => data.findings.filter((f) => f.verdict === v);
   const bad = [...by('outside'), ...by('clipped'), ...by('past-doc')];
   const themeLabel = process.env.THEME ? ' ' + process.env.THEME : '';
-  console.log(`  ${t.url} @${t.width}${themeLabel} [${commit}]: ${data.facts} facts - ${bad.length} lost (${by('outside').length} outside, ${by('clipped').length} clipped, ${by('past-doc').length} past-doc), ${by('reachable').length} reachable by scroll, ${by('sr-only').length} screen-reader-only; doc ${data.doc.w}x${data.doc.h} in ${data.doc.viewportW}px`);
+  console.log(
+    `  ${t.url} @${t.width}${themeLabel} [${commit}]: ${data.facts} facts - ${bad.length} lost (${by('outside').length} outside, ${by('clipped').length} clipped, ${by('past-doc').length} past-doc), ${by('reachable').length} reachable by scroll, ${by('sr-only').length} screen-reader-only; doc ${data.doc.w}x${data.doc.h} in ${data.doc.viewportW}px`,
+  );
   if (data.bottom) {
     const b = data.bottom;
-    console.log(`     last row ends ${b.rowBottomBefore}px, document ${b.docH}px (${b.pastBy > 0 ? '+' + b.pastBy + 'px past' : 'inside'}), scroller ${b.scroller ? b.scroller.tag + ' ' + b.scroller.clientH + '/' + b.scroller.scrollH + ' ' + b.scroller.overflowY : 'none'}, after scrolling to the end the row is ${b.visibleAfterScroll ? 'VISIBLE' : 'NOT VISIBLE'} (top ${b.afterScroll.top}, bottom ${b.afterScroll.bottom} in ${b.afterScroll.viewportH}px)`);
+    console.log(
+      `     last row ends ${b.rowBottomBefore}px, document ${b.docH}px (${b.pastBy > 0 ? '+' + b.pastBy + 'px past' : 'inside'}), scroller ${b.scroller ? b.scroller.tag + ' ' + b.scroller.clientH + '/' + b.scroller.scrollH + ' ' + b.scroller.overflowY : 'none'}, after scrolling to the end the row is ${b.visibleAfterScroll ? 'VISIBLE' : 'NOT VISIBLE'} (top ${b.afterScroll.top}, bottom ${b.afterScroll.bottom} in ${b.afterScroll.viewportH}px)`,
+    );
   }
-  for (const f of bad.slice(0, 10)) console.log(`     ${f.verdict.toUpperCase()} ${f.tag} "${f.label}" ${f.w}x${f.h} at ${f.left}..${f.right}, ends ${f.bottom}px`);
+  for (const f of bad.slice(0, 10))
+    console.log(
+      `     ${f.verdict.toUpperCase()} ${f.tag} "${f.label}" ${f.w}x${f.h} at ${f.left}..${f.right}, ends ${f.bottom}px`,
+    );
   if (bad.length || (data.bottom && !data.bottom.visibleAfterScroll)) failed += 1;
   ws.close();
   chrome.kill();
 }
-if (failed) { console.log(`FAIL ${failed} arm(s) lose a fact`); process.exit(1); }
-console.log('PASS every fact stays inside its box, and the last row is visible at the bottom of the scroll');
+if (failed) {
+  console.log(`FAIL ${failed} arm(s) lose a fact`);
+  process.exit(1);
+}
+console.log(
+  'PASS every fact stays inside its box, and the last row is visible at the bottom of the scroll',
+);

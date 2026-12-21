@@ -57,7 +57,8 @@ const dirFor = (side) => (TWO_DIRS ? (side === 'a' ? DIR_A : DIR_B) : DIR);
 const dirs = TWO_DIRS ? `${DIR_A} vs ${DIR_B}` : DIR;
 // THE FRAME NAMES A BAND, NOT A NUMBER: 390 is written `narrow` and 1440 `desktop`. Filtering on the pixel count
 // matched nothing, and the pair check reported NOT RUN for frames that had been shot.
-const BAND = { 320: 'small', 390: 'narrow', 768: 'tablet', 1024: 'mid', 1440: 'desktop' }[WIDTH] ?? WIDTH;
+const BAND =
+  { 320: 'small', 390: 'narrow', 768: 'tablet', 1024: 'mid', 1440: 'desktop' }[WIDTH] ?? WIDTH;
 
 const sha = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 

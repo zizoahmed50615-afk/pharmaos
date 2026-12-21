@@ -26,25 +26,25 @@ node "<skill-dir>/scripts/relay.mjs" --brief brief.txt --cd /path/to/repo
 
 Options:
 
-| Flag | Effect |
-| --- | --- |
-| `--brief <file>` | The brief. Omit it to read the brief from stdin before passing it to `agy --print`. |
-| `--cd <dir>` | Working root for Antigravity (default: current directory). |
-| `--lane <name>` | Fleet lane from `delegate-setup` config. Applies that lane's dials; fails if the lane's `implementer` is not this relay. Explicit dial flags win. Per-orchestrator global fleets: export `DELEGATE_ORCHESTRATOR=<identity>` with the dispatch — the relay passes its environment to the fleet resolver, never guessing the identity from the implementer key, and an invalid or unconfigured selector exits 2 before the implementer starts. See the delegate-setup fleet schema. |
-| `--model <name>` | Antigravity model label. Optional; a fresh run can use Antigravity's configured default. |
-| `--effort <level>` | Reasoning effort: `low`, `medium`, or `high` (passed as agy's own `--effort`). |
-| `--project <id>` | Use an existing Antigravity project. |
-| `--new-project` | Force a fresh Antigravity project. This is the default for fresh dispatches. |
-| `--resume-last` | Continue the most recent Antigravity conversation; send only the delta brief. |
-| `--conversation <id>` | Continue a specific Antigravity conversation; send only the delta brief. |
-| `--sandbox` | Enable Antigravity's terminal sandbox for the run. |
-| `--read-only` | Request headless review with `--sandbox --dangerously-skip-permissions`. The terminal sandbox covers shell commands. Direct file tools can modify the working tree. Inspect `readOnlyViolation` after dispatch. |
-| `--dangerously-skip-permissions` | Pass Antigravity's permission-bypass flag; mutually exclusive with `--read-only`. Never use this unless the human explicitly accepts it. |
-| `--print-timeout <duration>` | Timeout agy itself applies to print mode (default: `30m`). |
-| `--timeout <dur>` | Relay-side watchdog (e.g. `30m`); overrides the default of `--print-timeout` plus a 60s grace. On expiry the agy process tree is killed and `result.json` gets `status: "timeout"`. Set it explicitly when agy may hang past its own print timeout. Malformed, zero, and out-of-range durations are rejected; the maximum is `596h31m23s`. |
-| `--stall-timeout <dur>` | Opt-in stall watchdog (e.g. `5m`; off by default). If `agy.log` gains no new `streamGenerateContent` line for this long, the agy process tree is killed and `result.json` gets `status: "stalled"`. The clock starts at launch and restarts on every generation call, so it catches a run that lost its stream and only re-runs auth and model-discovery handshakes while the log keeps growing. Set it above the longest tool step you expect: a long test run makes no generation calls. It keys on agy's log format, which agy does not document as stable. Validated like `--timeout`. |
-| `--add-dir <dir>` | Add an extra workspace directory. Repeatable; relative paths resolve against `--cd`. Fresh runs always add the `--cd` repo (absolute path) as a workspace dir. Edits inside extra workspaces are not reported in `touchedFiles`. |
-| `--out-dir <dir>` | Where artifacts go (default: a fresh dir under the system temp dir). |
+| Flag                             | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--brief <file>`                 | The brief. Omit it to read the brief from stdin before passing it to `agy --print`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `--cd <dir>`                     | Working root for Antigravity (default: current directory).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `--lane <name>`                  | Fleet lane from `delegate-setup` config. Applies that lane's dials; fails if the lane's `implementer` is not this relay. Explicit dial flags win. Per-orchestrator global fleets: export `DELEGATE_ORCHESTRATOR=<identity>` with the dispatch — the relay passes its environment to the fleet resolver, never guessing the identity from the implementer key, and an invalid or unconfigured selector exits 2 before the implementer starts. See the delegate-setup fleet schema.                                                                                                          |
+| `--model <name>`                 | Antigravity model label. Optional; a fresh run can use Antigravity's configured default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `--effort <level>`               | Reasoning effort: `low`, `medium`, or `high` (passed as agy's own `--effort`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `--project <id>`                 | Use an existing Antigravity project.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `--new-project`                  | Force a fresh Antigravity project. This is the default for fresh dispatches.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `--resume-last`                  | Continue the most recent Antigravity conversation; send only the delta brief.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `--conversation <id>`            | Continue a specific Antigravity conversation; send only the delta brief.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `--sandbox`                      | Enable Antigravity's terminal sandbox for the run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `--read-only`                    | Request headless review with `--sandbox --dangerously-skip-permissions`. The terminal sandbox covers shell commands. Direct file tools can modify the working tree. Inspect `readOnlyViolation` after dispatch.                                                                                                                                                                                                                                                                                                                                                                            |
+| `--dangerously-skip-permissions` | Pass Antigravity's permission-bypass flag; mutually exclusive with `--read-only`. Never use this unless the human explicitly accepts it.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `--print-timeout <duration>`     | Timeout agy itself applies to print mode (default: `30m`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `--timeout <dur>`                | Relay-side watchdog (e.g. `30m`); overrides the default of `--print-timeout` plus a 60s grace. On expiry the agy process tree is killed and `result.json` gets `status: "timeout"`. Set it explicitly when agy may hang past its own print timeout. Malformed, zero, and out-of-range durations are rejected; the maximum is `596h31m23s`.                                                                                                                                                                                                                                                 |
+| `--stall-timeout <dur>`          | Opt-in stall watchdog (e.g. `5m`; off by default). If `agy.log` gains no new `streamGenerateContent` line for this long, the agy process tree is killed and `result.json` gets `status: "stalled"`. The clock starts at launch and restarts on every generation call, so it catches a run that lost its stream and only re-runs auth and model-discovery handshakes while the log keeps growing. Set it above the longest tool step you expect: a long test run makes no generation calls. It keys on agy's log format, which agy does not document as stable. Validated like `--timeout`. |
+| `--add-dir <dir>`                | Add an extra workspace directory. Repeatable; relative paths resolve against `--cd`. Fresh runs always add the `--cd` repo (absolute path) as a workspace dir. Edits inside extra workspaces are not reported in `touchedFiles`.                                                                                                                                                                                                                                                                                                                                                           |
+| `--out-dir <dir>`                | Where artifacts go (default: a fresh dir under the system temp dir).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 Artifacts default to the system temp dir on purpose: the repo under review stays clean, so the
 touched-files report shows only Antigravity's edits and nothing of the helper's own.
@@ -130,7 +130,7 @@ process has exited and `result.json` is written.
   `logPath` for the cause. Common causes: auth lapse, an unknown model label, timeout, or a
   permission the run needed (including MCP).
 - **Headless write permission denied:** the relay detects Antigravity's `no output produced ...
-  auto-denied` stderr sentinel, reports `status: failed`, preserves `stderrTail`, and exits 1.
+auto-denied` stderr sentinel, reports `status: failed`, preserves `stderrTail`, and exits 1.
   Check `agentMode` and `toolPermission` first: `default` means Auto mode did not engage, and
   `strict` makes every tool ask even in Auto ([Agent mode for write runs](#agent-mode-for-write-runs)).
   Allow-rule matching and location vary by `agy` version and platform — a bare `command(<name>)` rule
@@ -139,7 +139,7 @@ process has exited and `result.json` is written.
   `--dangerously-skip-permissions`.
 - **Headless MCP tool denied:** Auto mode does not auto-approve MCP. `--print` often soft-denies the
   first `McpTool` with empty stderr and no final message; the cause is `Print mode: soft-denying tool
-  confirmation "McpTool"` in `agy.log`. The relay copies that into `deniedTool`, `error`, and
+confirmation "McpTool"` in `agy.log`. The relay copies that into `deniedTool`, `error`, and
   `stderrTail`. See [MCP tools in print mode](#mcp-tools-in-print-mode). An `agy.log` line
   `MCP: N server(s) still connecting after …` is appended to `error` as well — a server marked
   `"disabled": true` in `mcp_config.json` can still block startup for that wait; remove the entry.
@@ -186,7 +186,7 @@ merges for that session only and never saves. Two launch alternatives were measu
 (agy 1.5.10, macOS):
 
 - `--mode auto`: print mode checks it before sign-in, logs `--mode auto is unavailable (rollout flag
-  off)`, and continues in the default mode.
+off)`, and continues in the default mode.
 - `--mode accept-edits`: edits are approved, but the first shell command is soft-denied, even
   `ls -la`, which ends the turn. A brief that has the agent explore or run gates first lands nothing.
 
@@ -242,7 +242,7 @@ agy 1.2.5), while the same bare rule worked on macOS with agy 1.2.0.
 
 `command(<name>)` matches an exact command line, not a prefix. `command(git)` allows only a bare `git`
 invocation with zero arguments - not `git status`, not anything a real task actually runs. This is the
-first thing to check on *any* denial, before suspecting the Windows bug below: use
+first thing to check on _any_ denial, before suspecting the Windows bug below: use
 `command(regex:git .+)` (or a narrower pattern for a specific subcommand) to match real invocations.
 Source: [issue #614 comment](https://github.com/google-antigravity/antigravity-cli/issues/614#issuecomment-5466617752).
 
@@ -256,11 +256,12 @@ and platform-dependent, and test your own denial before assuming either way.
 The permission engine splits a resolved executable path on whitespace before matching, so a binary
 living under a path containing a space is evaluated as its first fragment. `node`, `git` and `npm`
 installed under `C:\Program Files\...` are all evaluated as `C:\Program`, and no `command(<name>)` rule
+
 - regex or not - matches any of them this way. This makes `git` the single most common trigger in
-practice: it ships under `C:\Program Files\Git\...` by default on Windows, and nearly every delegated
-coding brief runs `git status` at least once to check its own work. Measured directly on Windows 10 with
-agy 1.1.12: with `command(node)` present in the allow list, a brief whose verification loop ran
-`node --check` was auto-denied anyway.
+  practice: it ships under `C:\Program Files\Git\...` by default on Windows, and nearly every delegated
+  coding brief runs `git status` at least once to check its own work. Measured directly on Windows 10 with
+  agy 1.1.12: with `command(node)` present in the allow list, a brief whose verification loop ran
+  `node --check` was auto-denied anyway.
 
 ### Which config file agy actually reads
 

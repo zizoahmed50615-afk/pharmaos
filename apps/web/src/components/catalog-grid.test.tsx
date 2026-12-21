@@ -91,7 +91,9 @@ function render(rows: CatalogRow[]) {
 describe('the catalogue sheet', () => {
   it('renders the shelf column and the slot the response carries', () => {
     render(ROWS);
-    const headers = Array.from(container.querySelectorAll('thead th')).map((th) => th.textContent ?? '');
+    const headers = Array.from(container.querySelectorAll('thead th')).map(
+      (th) => th.textContent ?? '',
+    );
     expect(headers.some((label) => label.includes(t('catalog.shelf')))).toBe(true);
     const shelfCells = Array.from(container.querySelectorAll('[data-catalog-cell="shelf"]'));
     expect(shelfCells).toHaveLength(2);
@@ -106,13 +108,17 @@ describe('the catalogue sheet', () => {
     const priceCells = Array.from(container.querySelectorAll('[data-catalog-cell="price"]'));
     expect(priceCells[0]?.textContent).toContain('35.00');
     expect(priceCells[1]?.textContent).toContain(t('catalog.unpriced'));
-    const ingredientCells = Array.from(container.querySelectorAll('[data-catalog-cell="ingredient"]'));
+    const ingredientCells = Array.from(
+      container.querySelectorAll('[data-catalog-cell="ingredient"]'),
+    );
     expect(ingredientCells[1]?.textContent).toContain(t('catalog.grid_blank'));
   });
 
   it('carries every column the owner named, in one row of headers', () => {
     render(ROWS);
-    const headers = Array.from(container.querySelectorAll('thead th')).map((th) => th.textContent ?? '');
+    const headers = Array.from(container.querySelectorAll('thead th')).map(
+      (th) => th.textContent ?? '',
+    );
     for (const label of [
       t('catalog.col_name'),
       t('catalog.scientific_name'),

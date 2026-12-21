@@ -373,11 +373,12 @@ if (!homeRun) {
   console.log('tile-label environment: not compared, this run did not include home');
 }
 const recordEnv = argv.includes('--record-env');
-const recorded = homeRun && !recordEnv
-  ? existsSync(ENV_RECORD)
-    ? JSON.parse(readFileSync(ENV_RECORD, 'utf8'))
-    : null
-  : null;
+const recorded =
+  homeRun && !recordEnv
+    ? existsSync(ENV_RECORD)
+      ? JSON.parse(readFileSync(ENV_RECORD, 'utf8'))
+      : null
+    : null;
 if (homeRun && (recordEnv || !recorded)) {
   writeFileSync(ENV_RECORD, `${JSON.stringify(environment, null, 2)}\n`);
   console.log(
@@ -448,7 +449,12 @@ for (const run of runs) {
   const normalise = (value) =>
     (value ?? '')
       .split(',')
-      .map((f) => f.trim().replace(/^['"]|['"]$/g, '').toLowerCase())
+      .map((f) =>
+        f
+          .trim()
+          .replace(/^['"]|['"]$/g, '')
+          .toLowerCase(),
+      )
       .join(',');
   const familyOff = pairs.filter(
     (pair) => pair.family && normalise(pair.family) !== normalise(declaredFamily),

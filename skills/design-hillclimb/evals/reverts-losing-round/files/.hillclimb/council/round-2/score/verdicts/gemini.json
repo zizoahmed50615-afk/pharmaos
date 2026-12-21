@@ -22,8 +22,5 @@
       "fix": "Shorten its labels."
     }
   ],
-  "strengths": [
-    "Cards share one height.",
-    "The toggle is easy to find."
-  ]
+  "strengths": ["Cards share one height.", "The toggle is easy to find."]
 }

@@ -35,9 +35,9 @@ const API_SOURCE = readFileSync(
   'utf8',
 );
 const API_MONEY_KEYS = [
-  ...((API_SOURCE.match(/MONEY_KEYS: tuple\[str, \.\.\.\] = \(([\s\S]*?)\)/) ?? [])[1] ?? '').matchAll(
-    /"([a-z_]+)"/g,
-  ),
+  ...(
+    (API_SOURCE.match(/MONEY_KEYS: tuple\[str, \.\.\.\] = \(([\s\S]*?)\)/) ?? [])[1] ?? ''
+  ).matchAll(/"([a-z_]+)"/g),
 ].map((match) => match[1]);
 
 describe('the audit details block', () => {
@@ -70,7 +70,7 @@ describe('the audit details block', () => {
     expect(unnamed).toEqual([]);
   });
 
-  it('says a currency in the reader\'s language, and keeps a code it has no symbol for', () => {
+  it("says a currency in the reader's language, and keeps a code it has no symbol for", () => {
     // The panel printed «العملة EGP» beside amounts reading «37.50 ج.م»: one currency, two
     // languages. The same table the amounts use now decides, and a code with no entry prints as
     // itself in a literal island rather than being guessed at.

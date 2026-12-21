@@ -87,7 +87,9 @@ function main(argv) {
       `✖ ${FILE} does not describe the tree: ${measuredTotal} measured, ${budgetTotal} declared`,
     );
     for (const problem of problems) console.error(`  ${problem}`);
-    console.error(`  run node tools/design-rules/raw-value-budget.mjs --fix to regenerate it on purpose`);
+    console.error(
+      `  run node tools/design-rules/raw-value-budget.mjs --fix to regenerate it on purpose`,
+    );
     return 1;
   }
 

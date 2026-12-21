@@ -327,7 +327,8 @@ export default function DevicesPage() {
           confirmRevoke?.label ??
             confirmRevoke?.model ??
             confirmRevoke?.platform ??
-            (confirmRevoke?.device_id.slice(0, 8) ?? ''),
+            confirmRevoke?.device_id.slice(0, 8) ??
+            '',
         )}
         confirmLabel={t('devices.revoke')}
         cancelLabel={t('common.cancel')}

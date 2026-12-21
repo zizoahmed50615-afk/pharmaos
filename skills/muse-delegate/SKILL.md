@@ -110,7 +110,7 @@ when it returns:
 - **Plain shell / other agents:** run it in the foreground for short tasks, or background it and poll
   the result file. The run is done when `result.json` exists with a `status`. (A pre-run usage error —
   bad args or an empty brief — instead exits with code 2 and writes no result file, so check the exit
-  code too. A missing `muse` binary exits 127 but *does* write a `result.json` with status
+  code too. A missing `muse` binary exits 127 but _does_ write a `result.json` with status
   `muse_unavailable`. `--resume-last` is a usage error: headless resume is `--session <id>`.)
 
 Do not trust progress trackers over reality: a run is finished when `result.json` is written and the

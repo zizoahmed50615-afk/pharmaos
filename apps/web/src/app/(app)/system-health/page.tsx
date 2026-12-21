@@ -26,8 +26,7 @@ function detailText(code: string | null | undefined): string | null {
   if (!code) return null;
   // Audit actions are dotted (`ereceipt.failed`), so their keys spell the dot as an underscore.
   const sentence =
-    textForKey(`health.detail_${code}`) ??
-    textForKey(`health.detail_${code.replace(/\./g, '_')}`);
+    textForKey(`health.detail_${code}`) ?? textForKey(`health.detail_${code.replace(/\./g, '_')}`);
   return sentence ?? code;
 }
 
@@ -300,7 +299,8 @@ export default function SystemHealthPage() {
             <Row
               label={t('health.schema')}
               value={
-                data.database.schema_version && data.database.schema_version === data.database.expected_schema ? (
+                data.database.schema_version &&
+                data.database.schema_version === data.database.expected_schema ? (
                   t('health.schema_match')
                 ) : data.database.schema_version || data.database.expected_schema ? (
                   <Ltr>{`${data.database.schema_version ?? '—'} / ${data.database.expected_schema ?? '—'}`}</Ltr>

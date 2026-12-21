@@ -26,10 +26,14 @@ const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
 
 const WEB = process.env.SETTINGS_SCOPE_WEB ?? 'http://127.0.0.1:3100';
-const OWNER = { username: process.env.SETTINGS_SCOPE_OWNER ?? 'admin', password: process.env.SETTINGS_SCOPE_OWNER_PW ?? 'Rehearsal-2026-strong' };
+const OWNER = {
+  username: process.env.SETTINGS_SCOPE_OWNER ?? 'admin',
+  password: process.env.SETTINGS_SCOPE_OWNER_PW ?? 'Rehearsal-2026-strong',
+};
 const PLANT = process.argv.includes('--plant');
 const OUT = process.env.SETTINGS_SCOPE_OUT ?? '/tmp/harness/settings-scope';
-const WIDTH = Number((process.argv[process.argv.indexOf('--width') + 1] ?? '1440').replace(/^--/, '')) || 1440;
+const WIDTH =
+  Number((process.argv[process.argv.indexOf('--width') + 1] ?? '1440').replace(/^--/, '')) || 1440;
 
 /** The role list, in the repo rather than in the operator's head. */
 const ROLES = [
@@ -83,7 +87,10 @@ async function api(path, body, token) {
 /** Create the non-owner accounts through the API the product ships, so they are ordinary users with an
  *  ordinary role, not rows planted in the database. A 409 means it already exists, which is fine. */
 async function ensureUsers() {
-  const login = await api('/api/v1/auth/login', { username: OWNER.username, password: OWNER.password });
+  const login = await api('/api/v1/auth/login', {
+    username: OWNER.username,
+    password: OWNER.password,
+  });
   const token = login.body?.data?.access_token;
   if (!token) throw new Error(`owner login failed: ${login.status}`);
   for (const r of ROLES) {
@@ -94,7 +101,9 @@ async function ensureUsers() {
       token,
     );
     if (made.status !== 200 && made.status !== 409) {
-      throw new Error(`could not create ${r.role}: ${made.status} ${JSON.stringify(made.body?.error ?? {})}`);
+      throw new Error(
+        `could not create ${r.role}: ${made.status} ${JSON.stringify(made.body?.error ?? {})}`,
+      );
     }
   }
 }
@@ -102,8 +111,15 @@ async function ensureUsers() {
 const port = 9400 + Math.floor(Math.random() * 80);
 spawn(
   process.env.CHROME_BIN ?? '/usr/bin/google-chrome-stable',
-  ['--headless=new', `--remote-debugging-port=${port}`, '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
-    `--user-data-dir=/tmp/chrome-settings-scope-${port}`, 'about:blank'],
+  [
+    '--headless=new',
+    `--remote-debugging-port=${port}`,
+    '--no-sandbox',
+    '--disable-gpu',
+    '--hide-scrollbars',
+    `--user-data-dir=/tmp/chrome-settings-scope-${port}`,
+    'about:blank',
+  ],
   { stdio: 'ignore', detached: true },
 );
 let wsUrl = null;
@@ -111,28 +127,43 @@ for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {
     const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     wsUrl = list.find((t) => t.type === 'page')?.webSocketDebuggerUrl ?? null;
-  } catch { /* Chrome is not listening yet; the loop polls until it is. */ }
+  } catch {
+    /* Chrome is not listening yet; the loop polls until it is. */
+  }
   await sleep(250);
 }
 if (!wsUrl) throw new Error('chrome did not expose a page to drive');
 const ws = new WebSocket(wsUrl);
-await new Promise((res, rej) => { ws.on('open', res); ws.on('error', rej); });
+await new Promise((res, rej) => {
+  ws.on('open', res);
+  ws.on('error', rej);
+});
 let seq = 0;
 const pending = new Map();
 ws.on('message', (raw) => {
   const m = JSON.parse(raw.toString());
-  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m);
+    pending.delete(m.id);
+  }
 });
-const send = (method, params = {}) => new Promise((resolve) => {
-  const id = ++seq;
-  pending.set(id, resolve);
-  ws.send(JSON.stringify({ id, method, params }));
-});
+const send = (method, params = {}) =>
+  new Promise((resolve) => {
+    const id = ++seq;
+    pending.set(id, resolve);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
 await send('Page.enable');
 await send('Network.enable');
-await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: 900, deviceScaleFactor: 1, mobile: WIDTH < 700 });
+await send('Emulation.setDeviceMetricsOverride', {
+  width: WIDTH,
+  height: 900,
+  deviceScaleFactor: 1,
+  mobile: WIDTH < 700,
+});
 const evaluate = async (expr) =>
-  (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value;
+  (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }))
+    .result?.result?.value;
 
 async function signIn(user) {
   await send('Network.clearBrowserCookies');
@@ -149,7 +180,9 @@ async function signIn(user) {
   }).then((r) => r.status).catch(() => 0)`);
   if (status !== 200) return `login ${status}`;
   await sleep(600);
-  const me = await evaluate(`fetch('/api/v1/auth/me', { credentials: 'include' }).then((r) => r.json()).then((j) => (j.data && j.data.user ? j.data.user.username : null)).catch(() => null)`);
+  const me = await evaluate(
+    `fetch('/api/v1/auth/me', { credentials: 'include' }).then((r) => r.json()).then((j) => (j.data && j.data.user ? j.data.user.username : null)).catch(() => null)`,
+  );
   return me;
 }
 
@@ -173,7 +206,9 @@ await ensureUsers();
 for (const role of ROLES) {
   const session = await signIn(role);
   if (session !== role.username) {
-    problems.push(`${role.role}: the session after signing in was ${JSON.stringify(session)}, not ${role.username} - a reused browser profile answers as the wrong user, and every measurement after it would be about that user`);
+    problems.push(
+      `${role.role}: the session after signing in was ${JSON.stringify(session)}, not ${role.username} - a reused browser profile answers as the wrong user, and every measurement after it would be about that user`,
+    );
     continue;
   }
   const settings = await visit('/settings');
@@ -184,22 +219,30 @@ for (const role of ROLES) {
   // Your settings: every signed-in role, no permission to hold.
   const missingUser = has(mine.text, USER_SCREEN_MARKERS);
   if (mine.path !== '/my-settings' || missingUser.length !== USER_SCREEN_MARKERS.length) {
-    problems.push(`${role.role}: /my-settings did not render the person's screen (path ${mine.path}, found ${JSON.stringify(missingUser)})`);
+    problems.push(
+      `${role.role}: /my-settings did not render the person's screen (path ${mine.path}, found ${JSON.stringify(missingUser)})`,
+    );
   }
   if (mine.themeChoices !== 3 || mine.fontChoices !== 3) {
-    problems.push(`${role.role}: /my-settings has ${mine.themeChoices} theme choices and ${mine.fontChoices} text sizes, expected 3 and 3`);
+    problems.push(
+      `${role.role}: /my-settings has ${mine.themeChoices} theme choices and ${mine.fontChoices} text sizes, expected 3 and 3`,
+    );
   }
 
   // The pharmacy's settings: the owner's, and absent for everyone else.
   const leaked = has(settings.text, SYSTEM_MARKERS);
   if (role.owner) {
     if (leaked.length !== SYSTEM_MARKERS.length) {
-      problems.push(`owner: /settings is missing the system section (found ${JSON.stringify(leaked)} of ${JSON.stringify(SYSTEM_MARKERS)})`);
+      problems.push(
+        `owner: /settings is missing the system section (found ${JSON.stringify(leaked)} of ${JSON.stringify(SYSTEM_MARKERS)})`,
+      );
     }
   } else if (role.role === 'branch_manager') {
     // A manager may open the screen (settings.view) and must not see the pharmacy's data.
     if (leaked.length > 0) {
-      problems.push(`branch_manager: /settings shows the system section ${JSON.stringify(leaked)} - settings.edit is the owner's alone`);
+      problems.push(
+        `branch_manager: /settings shows the system section ${JSON.stringify(leaked)} - settings.edit is the owner's alone`,
+      );
     }
     if (lacks(settings.text, ACCOUNT_MARKERS).length > 0) {
       problems.push('branch_manager: /settings did not render the account section');
@@ -209,7 +252,9 @@ for (const role of ROLES) {
       problems.push(`${role.role}: /settings shows the system section ${JSON.stringify(leaked)}`);
     }
     if (!settings.text.includes('ليست لديك صلاحية لهذا الإجراء')) {
-      problems.push(`${role.role}: /settings was not refused (it should say «ليست لديك صلاحية لهذا الإجراء»)`);
+      problems.push(
+        `${role.role}: /settings was not refused (it should say «ليست لديك صلاحية لهذا الإجراء»)`,
+      );
     }
   }
   row.systemMarkers = leaked;
@@ -219,19 +264,25 @@ for (const role of ROLES) {
     // The plant: put the system heading into a page that must not have it, and require the gate to catch it.
     await send('Page.navigate', { url: `${WEB}/my-settings` });
     await sleep(3000);
-    await evaluate(`(() => { const h = document.createElement('h2'); h.textContent = 'إعدادات النظام'; document.body.appendChild(h); return 1; })()`);
+    await evaluate(
+      `(() => { const h = document.createElement('h2'); h.textContent = 'إعدادات النظام'; document.body.appendChild(h); return 1; })()`,
+    );
     const planted = (await evaluate('document.body.innerText')) ?? '';
     if (has(planted, ['إعدادات النظام']).length === 0) {
       problems.push('plant: the heading could not be injected, so the plant proves nothing');
     } else {
-      problems.push('plant: a system heading was injected into a cashier\'s page and the gate did not catch it - the absence check cannot fail');
+      problems.push(
+        "plant: a system heading was injected into a cashier's page and the gate did not catch it - the absence check cannot fail",
+      );
     }
   }
 }
 
 writeFileSync(`${OUT}/settings-scope.json`, JSON.stringify({ rows, problems }, null, 2));
 for (const row of rows) {
-  console.log(`${row.role.padEnd(15)} /settings=${row.settings}  /my-settings=${row.my_settings}  system=${JSON.stringify(row.systemMarkers)}`);
+  console.log(
+    `${row.role.padEnd(15)} /settings=${row.settings}  /my-settings=${row.my_settings}  system=${JSON.stringify(row.systemMarkers)}`,
+  );
 }
 if (problems.length > 0) {
   for (const p of problems) console.error(`FAIL ${p}`);
@@ -241,5 +292,7 @@ if (PLANT) {
   console.error('plant: expected the gate to catch an injected system heading and it did not');
   process.exit(1);
 }
-console.log(`settings scope OK: ${ROLES.length} roles, the person's screen for all, the pharmacy's for the owner`);
+console.log(
+  `settings scope OK: ${ROLES.length} roles, the person's screen for all, the pharmacy's for the owner`,
+);
 process.exit(0);

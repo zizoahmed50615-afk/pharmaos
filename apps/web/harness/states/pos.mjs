@@ -208,7 +208,8 @@ export const posStates = {
     open: '',
     error: '',
     drawer: 'open',
-    reachedBy: 'One clean line in the cart, the shift and drawer open, nothing expired and nothing to review.',
+    reachedBy:
+      'One clean line in the cart, the shift and drawer open, nothing expired and nothing to review.',
     assertionText:
       '«دفع» is enabled, and it is the largest control in the row that holds it - the sale-ending action is the dominant thing where it sits.',
     assert: visibleAssertion((findRendered) => {
@@ -238,7 +239,10 @@ export const posStates = {
         // THE REASON, IN THE FAILURE ITSELF: a disabled control and a sentence saying why are the
         // two halves of the same fact, and a not-ok assertion that reports only `disabled: true`
         // sends the next reader back to the source to guess which term of the guard fired.
-        reason: (findRendered('[data-pos-pay-reason]')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80),
+        reason: (findRendered('[data-pos-pay-reason]')?.textContent || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 80),
         ddi: document.body.getAttribute('data-ddi-check'),
       };
     }),
@@ -273,7 +277,11 @@ export const posStates = {
       const labels = buttons.map((b) => (b.innerText || '').replace(/\s+/g, ' ').trim());
       const hasNumbers = /\d/.test(text);
       return {
-        ok: Boolean(dialog && lines) && lines.children.length > 0 && hasNumbers && buttons.length >= 2,
+        ok:
+          Boolean(dialog && lines) &&
+          lines.children.length > 0 &&
+          hasNumbers &&
+          buttons.length >= 2,
         dialog: Boolean(dialog),
         lineCount: lines ? lines.children.length : 0,
         buttons: labels.slice(0, 6),
@@ -316,7 +324,8 @@ export const posStates = {
     error: '',
     parked: 'many',
     reachedBy: 'Open More, then Parked Sales, on the fixture with many held carts.',
-    assertionText: 'The badge on the control that opens the list shows the same number of carts the list draws.',
+    assertionText:
+      'The badge on the control that opens the list shows the same number of carts the list draws.',
     assert: visibleAssertion((findRendered) => {
       const badge = findRendered('[data-pos-parked-badge]');
       const badgeText = badge ? badge.innerText.trim() : '';
@@ -382,7 +391,10 @@ export const posStates = {
       const vw = window.innerWidth;
       const cardW = card ? Math.round(card.getBoundingClientRect().width) : 0;
       const lineW = line ? Math.round(line.getBoundingClientRect().width) : 0;
-      const raw = (line ? line.innerText : '').split(String.fromCharCode(10)).map((t) => t.trim()).filter(Boolean);
+      const raw = (line ? line.innerText : '')
+        .split(String.fromCharCode(10))
+        .map((t) => t.trim())
+        .filter(Boolean);
       const singleWord = raw.filter((t) => t.indexOf(' ') === -1);
       return {
         ok: cardW > vw * 0.8,
@@ -410,8 +422,10 @@ export const posStates = {
     error: '',
     drawer: '',
     query: 'branch-keep',
-    reachedBy: 'Type «باراسيتامول» in the scan box on a two-branch fixture, leaving the list on b1.',
-    assertionText: 'The live-search list is on screen and carries the shelf of the branch it was fetched for (A1).',
+    reachedBy:
+      'Type «باراسيتامول» in the scan box on a two-branch fixture, leaving the list on b1.',
+    assertionText:
+      'The live-search list is on screen and carries the shelf of the branch it was fetched for (A1).',
     assert: visibleAssertion((findRendered) => {
       // THE ROW INSIDE THE LIST, NOT THE FIRST THING WEARING THE ATTRIBUTE. `[data-pos-result]` alone
       // matched a row from another surface that now sits where this list used to be: the fixture's m2
@@ -447,7 +461,7 @@ export const posStates = {
     reachedBy:
       'Type the same term on b1, then switch the branch to b2 while the list is on screen.',
     assertionText:
-      'The list on screen after the switch is b2\'s: its shelf slot is C9, not the A1 the previous branch answered.',
+      "The list on screen after the switch is b2's: its shelf slot is C9, not the A1 the previous branch answered.",
     assert: visibleAssertion((findRendered) => {
       // THE ROW INSIDE THE LIST, NOT THE FIRST THING WEARING THE ATTRIBUTE. `[data-pos-result]` alone
       // matched a row from another surface that now sits where this list used to be: the fixture's m2
@@ -564,10 +578,12 @@ export const posStates = {
       const barTop = bar ? bar.getBoundingClientRect().top : window.innerHeight;
       // THE ROW IS A CARD AT 390 AND A <tr> AT 1440; both are cart rows and the state is about the
       // last one, not about which composition drew it.
-      const rows = Array.from(document.querySelectorAll('[data-pos-line], tbody tr')).filter((el) => {
-        const b = el.getBoundingClientRect();
-        return b.width > 0 && b.height > 0;
-      });
+      const rows = Array.from(document.querySelectorAll('[data-pos-line], tbody tr')).filter(
+        (el) => {
+          const b = el.getBoundingClientRect();
+          return b.width > 0 && b.height > 0;
+        },
+      );
       const last = rows[rows.length - 1];
       if (!last) return { ok: false, why: 'no cart rows' };
       const b = last.getBoundingClientRect();
@@ -638,20 +654,30 @@ export const posStates = {
     drawer: 'open',
     passwordField:
       'the manager-approval dialog asks for a manager credential - that is the state being captured',
-    reachedBy: 'With a cart line, a discount of 25 percent above a cashier\'s limit, and the drawer open, press Pay.',
-    assertionText: 'The approval dialog is visible, it names the percent, and it asks for a manager credential.',
+    reachedBy:
+      "With a cart line, a discount of 25 percent above a cashier's limit, and the drawer open, press Pay.",
+    assertionText:
+      'The approval dialog is visible, it names the percent, and it asks for a manager credential.',
     assert: visibleAssertion((findRendered) => {
       const dialog = findRendered('[role="dialog"]');
       const text = (dialog?.innerText || '').replace(/\s+/g, ' ');
       const percent = /25/.test(text);
-      const asks = Boolean(dialog?.querySelector('input[type="password"], input#discount-approver-password, input'));
+      const asks = Boolean(
+        dialog?.querySelector('input[type="password"], input#discount-approver-password, input'),
+      );
       // THE REFUSAL, NOT ONLY THE DIALOG. A dialog can be opened by a disabled control or by the client's own
       // arithmetic; the 409 recorded against POST /api/v1/pos/sale is the evidence that the SERVER rejected the
       // sale, and it is the difference between "approval was demanded" and "a modal appeared".
       const refused = (window.__requests || []).some(
         (r) => r.path === '/api/v1/pos/sale' && r.status === 409 && r.code === 'E-DSC-001',
       );
-      return { ok: Boolean(dialog) && percent && asks && refused, percent, asks, refused, text: text.slice(0, 90) };
+      return {
+        ok: Boolean(dialog) && percent && asks && refused,
+        percent,
+        asks,
+        refused,
+        text: text.slice(0, 90),
+      };
     }),
   },
 
@@ -661,7 +687,8 @@ export const posStates = {
     open: '',
     clicks: 'css=[data-pos-discount-open]',
     reachedBy: 'With a line in the cart, press the discount control.',
-    assertionText: 'The discount panel is visible and it holds the percent field and a close control.',
+    assertionText:
+      'The discount panel is visible and it holds the percent field and a close control.',
     assert: visibleAssertion((findRendered) => {
       const dialog = findRendered('[role="dialog"]');
       const field = Boolean(dialog?.querySelector('input[inputmode="decimal"]'));
@@ -760,13 +787,7 @@ export const posStates = {
       const stillOut = !document.body.getAttribute('data-ddi-end');
       const asked = Boolean(document.body.getAttribute('data-ddi-start'));
       return {
-        ok:
-          !dialog &&
-          payDisabled === true &&
-          saysWaiting &&
-          barSaysChecking &&
-          stillOut &&
-          asked,
+        ok: !dialog && payDisabled === true && saysWaiting && barSaysChecking && stillOut && asked,
         dialog: Boolean(dialog),
         payDisabled,
         label,
@@ -818,7 +839,9 @@ export const posStates = {
         // reader should not have to reproduce the run to learn which one opened.
         diag: {
           dialogs: Array.from(document.querySelectorAll('[role="dialog"]')).map((d) =>
-            (d.querySelector('h2')?.innerText || d.innerText || '').replace(/\s+/g, ' ').slice(0, 50),
+            (d.querySelector('h2')?.innerText || d.innerText || '')
+              .replace(/\s+/g, ' ')
+              .slice(0, 50),
           ),
           boundary: Boolean(document.querySelector('[data-page-boundary]')),
         },
@@ -864,8 +887,7 @@ export const posStates = {
       // sentence; two sentences about one fact are.
       const checkBtn = document.querySelector('[data-pos-ddi-check]');
       const checkLabel = (checkBtn?.innerText || '').replace(/\s+/g, ' ').trim();
-      const saysRunning =
-        Boolean(checkBtn?.disabled) && checkLabel.includes('جارٍ فحص التداخلات');
+      const saysRunning = Boolean(checkBtn?.disabled) && checkLabel.includes('جارٍ فحص التداخلات');
       // THE LAST LINE MUST BE REACHABLE, not merely absent from the fold: a bounded list that cannot
       // scroll to its end lost twenty lines instead of one.
       // THE LAST LINE MUST BE REACHABLE AT BOTH WIDTHS, and the width decides which thing scrolls:
@@ -885,7 +907,9 @@ export const posStates = {
       // passed anyway, because it asked whether a scroller exists and the bar carries money. This is
       // the arm that would have failed: any box in the cart whose content is wider than its box.
       let sideways = null;
-      for (const el of document.querySelectorAll('[data-pos-cart-scroll] *, [data-pos-cart-scroll]')) {
+      for (const el of document.querySelectorAll(
+        '[data-pos-cart-scroll] *, [data-pos-cart-scroll]',
+      )) {
         const cs = getComputedStyle(el);
         if (cs.overflowX !== 'auto' && cs.overflowX !== 'scroll') continue;
         if (el.scrollWidth > el.clientWidth + 1) {
@@ -896,7 +920,15 @@ export const posStates = {
       const stillOut = !document.body.getAttribute('data-ddi-end');
       const asked = Boolean(document.body.getAttribute('data-ddi-start'));
       return {
-        ok: !override && saysRunning && scrolls && lines > 3 && barHasMoney && stillOut && asked && !sideways,
+        ok:
+          !override &&
+          saysRunning &&
+          scrolls &&
+          lines > 3 &&
+          barHasMoney &&
+          stillOut &&
+          asked &&
+          !sideways,
         override: Boolean(override),
         saysRunning,
         headingText,
@@ -955,7 +987,9 @@ export const posStates = {
       );
       return {
         diag: {
-          dialogs: Array.from(document.querySelectorAll('[role="dialog"]')).map((d) => (d.querySelector('h2')?.innerText || '').slice(0, 40)),
+          dialogs: Array.from(document.querySelectorAll('[role="dialog"]')).map((d) =>
+            (d.querySelector('h2')?.innerText || '').slice(0, 40),
+          ),
           body: (document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 300),
         },
         ok: Boolean(dialog) && namesFailure && user && pass && Boolean(grant) && !payDialog,

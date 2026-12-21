@@ -1,6 +1,11 @@
 import { cookies } from 'next/headers';
 
-import { CHALLENGE_COOKIE, redirectToLogin, redirectWithSession, submitCode } from '@/lib/login-submit';
+import {
+  CHALLENGE_COOKIE,
+  redirectToLogin,
+  redirectWithSession,
+  submitCode,
+} from '@/lib/login-submit';
 
 /**
  * POST /login/submit/code — the second step of a no-JavaScript sign-in.

@@ -1,4 +1,3 @@
-
 export const cashierStates = {
   ACCc: {
     page: 'cashier',

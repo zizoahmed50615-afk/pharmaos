@@ -170,23 +170,60 @@ export function verdictOf(data) {
       actions: 0,
       others: 0,
     };
-  if (!data.panel) return { verdict: 'NOT RUN', why: data.missing ?? 'the dialog did not open', actions: 0, others: 0 };
+  if (!data.panel)
+    return {
+      verdict: 'NOT RUN',
+      why: data.missing ?? 'the dialog did not open',
+      actions: 0,
+      others: 0,
+    };
   const below = (a) => a.bottom > data.vh + 1 || a.top < 0;
   const outside = (a) => a.top < data.panel.top - 1 || a.bottom > data.panel.bottom + 1;
   if (!data.bar) {
-    if (!data.others.length) return { verdict: 'NOT RUN', why: 'the panel has no control and no declared action bar', actions: 0, others: 0 };
+    if (!data.others.length)
+      return {
+        verdict: 'NOT RUN',
+        why: 'the panel has no control and no declared action bar',
+        actions: 0,
+        others: 0,
+      };
     // THE ORIGINAL DEFECT'S SHAPE: controls in the body flow, no footer holding them.
-    return { verdict: 'FAIL', why: 'no [data-dialog-actions] bar, and the panel has controls', actions: 0, others: data.others.length, offenders: data.others.filter((a) => outside(a) || below(a)).length ? data.others.filter((a) => outside(a) || below(a)) : data.others };
+    return {
+      verdict: 'FAIL',
+      why: 'no [data-dialog-actions] bar, and the panel has controls',
+      actions: 0,
+      others: data.others.length,
+      offenders: data.others.filter((a) => outside(a) || below(a)).length
+        ? data.others.filter((a) => outside(a) || below(a))
+        : data.others,
+    };
   }
-  if (!data.bar.controls.length) return { verdict: 'NOT RUN', why: 'the declared action bar holds no control', actions: 0, others: data.others.length };
+  if (!data.bar.controls.length)
+    return {
+      verdict: 'NOT RUN',
+      why: 'the declared action bar holds no control',
+      actions: 0,
+      others: data.others.length,
+    };
   const bad = data.bar.controls.filter((a) => outside(a) || below(a));
-  return { verdict: bad.length ? 'FAIL' : 'PASS', why: bad.length ? `${bad.length} declared action(s) unreachable` : '', actions: data.bar.controls.length, others: data.others.length, offenders: bad };
+  return {
+    verdict: bad.length ? 'FAIL' : 'PASS',
+    why: bad.length ? `${bad.length} declared action(s) unreachable` : '',
+    actions: data.bar.controls.length,
+    others: data.others.length,
+    offenders: bad,
+  };
 }
 
 const chrome = spawn(CHROME, [
-  '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
-  `--user-data-dir=/tmp/chrome-dialog-${process.pid}`, '--allow-file-access-from-files',
-  '--remote-debugging-port=9441', 'about:blank',
+  '--headless=new',
+  '--disable-gpu',
+  '--no-sandbox',
+  '--hide-scrollbars',
+  `--user-data-dir=/tmp/chrome-dialog-${process.pid}`,
+  '--allow-file-access-from-files',
+  '--remote-debugging-port=9441',
+  'about:blank',
 ]);
 chrome.stderr.on('data', () => {});
 process.on('exit', () => chrome.kill('SIGKILL'));
@@ -197,7 +234,9 @@ for (let i = 0; i < 80 && !url; i++) {
   try {
     const v = await j('/json/version');
     if (v.webSocketDebuggerUrl) url = v.webSocketDebuggerUrl;
-  } catch { /* Chrome is not listening yet; the loop polls until it is. */ }
+  } catch {
+    /* Chrome is not listening yet; the loop polls until it is. */
+  }
   if (!url) await wait(250);
 }
 if (!url) {
@@ -223,7 +262,10 @@ const send = (method, params = {}, sessionId) => {
   return new Promise((r) => pend.set(id, r));
 };
 const { result: tgt } = await send('Target.createTarget', { url: 'about:blank' });
-const { result: att } = await send('Target.attachToTarget', { targetId: tgt.targetId, flatten: true });
+const { result: att } = await send('Target.attachToTarget', {
+  targetId: tgt.targetId,
+  flatten: true,
+});
 const S = att.sessionId;
 await send('Page.enable', {}, S);
 await send('Runtime.enable', {}, S);
@@ -232,7 +274,11 @@ await send('Runtime.enable', {}, S);
 // fixture navigated to the session id and measured about:blank - the self-test's own first run, failing for its
 // own reason. The session is the third parameter and defaults to the one target this run opens.
 const measure = async (url, width, session = S) => {
-  await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 500 }, session);
+  await send(
+    'Emulation.setDeviceMetricsOverride',
+    { width, height: 844, deviceScaleFactor: 1, mobile: width < 500 },
+    session,
+  );
   await send('Page.navigate', { url }, session);
   await wait(4200);
   const ev = await send('Runtime.evaluate', { expression: MEASURE, returnByValue: true }, session);
@@ -245,12 +291,17 @@ if (process.argv.includes('--self-test')) {
 <div style="height:600px">body</div>
 <div role="dialog" style="position:fixed;top:60px;left:0;right:0;height:500px;background:#fff">${inner}</div>
 </body></html>`;
-  const bar = () => `<div data-dialog-actions style="position:absolute;bottom:0;left:0;right:0;display:flex;gap:8px">
+  const bar =
+    () => `<div data-dialog-actions style="position:absolute;bottom:0;left:0;right:0;display:flex;gap:8px">
     <button>إلغاء</button><button>استلام</button></div>`;
   const fixtures = {
     pass: page(`<button style="margin-top:10px">إضافة مورّد</button>${bar()}`),
-    fail: page(`<button style="margin-top:10px">إضافة مورّد</button><div data-dialog-actions style="position:absolute;top:520px"><button>إلغاء</button></div>`),
-    undeclared: page(`<button style="margin-top:900px">إلغاء</button><button style="margin-top:905px">استلام</button>`),
+    fail: page(
+      `<button style="margin-top:10px">إضافة مورّد</button><div data-dialog-actions style="position:absolute;top:520px"><button>إلغاء</button></div>`,
+    ),
+    undeclared: page(
+      `<button style="margin-top:900px">إلغاء</button><button style="margin-top:905px">استلام</button>`,
+    ),
     empty: page(`<p>لا شيء هنا</p>`),
   };
   const want = { pass: 'PASS', fail: 'FAIL', undeclared: 'FAIL', empty: 'NOT RUN' };
@@ -262,10 +313,16 @@ if (process.argv.includes('--self-test')) {
     const got = verdictOf(data);
     const ok = got.verdict === want[name];
     if (!ok) bad++;
-    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}: expected ${want[name]}, got ${got.verdict} - ${got.why || 'reachable'}`);
+    console.log(
+      `  ${ok ? 'ok  ' : 'FAIL'} ${name}: expected ${want[name]}, got ${got.verdict} - ${got.why || 'reachable'}`,
+    );
   }
   chrome.kill('SIGKILL');
-  console.log(bad === 0 ? `self-test PASS  ${Object.keys(fixtures).length} fixture(s), all four arms` : `self-test FAIL  ${bad} of ${Object.keys(fixtures).length}`);
+  console.log(
+    bad === 0
+      ? `self-test PASS  ${Object.keys(fixtures).length} fixture(s), all four arms`
+      : `self-test FAIL  ${bad} of ${Object.keys(fixtures).length}`,
+  );
   process.exit(bad === 0 ? 0 : 1);
 }
 
@@ -306,7 +363,10 @@ if (undeclared < baseline.undeclared) {
 
 for (const d of declared) {
   for (const width of WIDTHS) {
-    const data = await measure(`file://${DIST}/page.html?theme=light&page=${d.page}&dialog=${encodeURIComponent(d.open)}${d.state ? '&' + d.state : ''}`, width);
+    const data = await measure(
+      `file://${DIST}/page.html?theme=light&page=${d.page}&dialog=${encodeURIComponent(d.open)}${d.state ? '&' + d.state : ''}`,
+      width,
+    );
     const v = verdictOf(data);
     // ASKED FOR ONE PAGE AND GOT ANOTHER. The fallback is the home page, so a wrong name and a wrong page are
     // the same defect seen twice; the row refuses either rather than scoring a screen nobody declared.
@@ -317,9 +377,14 @@ for (const d of declared) {
     if (v.verdict === 'PASS') pass++;
     else if (v.verdict === 'FAIL') fail++;
     else notRun++;
-    const panel = data.panel ? `panel ${data.panel.top}-${data.panel.bottom} of ${data.vh}, bar ${data.bar ? `${v.actions} action(s)` : 'undeclared'}, ${v.others} field-level control(s) not scored` : 'no panel';
-    console.log(`  ${d.name} @${width}: ${v.verdict} - ${v.why || 'every declared action is inside the panel and the viewport'} (${panel})`);
-    for (const a of v.offenders ?? []) console.log(`      «${a.label}» y=${a.top}-${a.bottom}${a.disabled ? ' (disabled)' : ''}`);
+    const panel = data.panel
+      ? `panel ${data.panel.top}-${data.panel.bottom} of ${data.vh}, bar ${data.bar ? `${v.actions} action(s)` : 'undeclared'}, ${v.others} field-level control(s) not scored`
+      : 'no panel';
+    console.log(
+      `  ${d.name} @${width}: ${v.verdict} - ${v.why || 'every declared action is inside the panel and the viewport'} (${panel})`,
+    );
+    for (const a of v.offenders ?? [])
+      console.log(`      «${a.label}» y=${a.top}-${a.bottom}${a.disabled ? ' (disabled)' : ''}`);
   }
 }
 

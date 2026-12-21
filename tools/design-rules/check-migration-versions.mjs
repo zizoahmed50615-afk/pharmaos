@@ -37,7 +37,9 @@ const files = readdirSync(DIR)
   .filter((f) => f.endsWith('.sql'))
   .sort();
 if (files.length === 0) {
-  console.log(`FAIL: no .sql migration under ${DIR} - a directory that stopped holding migrations is not a clean history`);
+  console.log(
+    `FAIL: no .sql migration under ${DIR} - a directory that stopped holding migrations is not a clean history`,
+  );
   process.exit(1);
 }
 
@@ -67,7 +69,7 @@ const ALLOWED = {
   // than leaving a red that nobody can act on. Order-independent: none reads a table, column, index or type
   // another creates - a unique index on cash_sessions, a grant row for the DDI override, a name_key backfill
   // on shortages, and a permission-grant table. If one ever gains a dependency, the gate fails on the pair.
-  '20261219000500': {
+  20261219000500: {
     files: [
       '20261219000500_cash_session_one_drawer_per_till.sql',
       '20261219000500_ddi_audit_override_granted.sql',
@@ -79,7 +81,7 @@ const ALLOWED = {
       'order-independent: none reads a table, column, index or type another creates. The alphabetical order ' +
       'their suffixes produce is not a dependency, and if one ever gains one this gate fails on the pair.',
   },
-  '20261219000400': {
+  20261219000400: {
     files: [
       '20261219000400_catalog_item_coverage_reads_the_product.sql',
       '20261219000400_till_lan_access_authority.sql',
@@ -124,7 +126,9 @@ for (const [version, list] of collisions) {
       for (const other of list) {
         if (other === file) continue;
         const theirs = createdBy(readFileSync(resolve(DIR, other), 'utf8'));
-        const shared = [...theirs].filter((name) => new RegExp(`\\b${name}\\b`, 'i').test(sql) && !mine.has(name));
+        const shared = [...theirs].filter(
+          (name) => new RegExp(`\\b${name}\\b`, 'i').test(sql) && !mine.has(name),
+        );
         if (shared.length > 0) {
           problems.push(
             `REFUSING: ${file} reads ${shared.join(', ')} which ${other} creates, so the two cannot share version ${version}: the prefix is the only thing that says which runs first`,

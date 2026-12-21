@@ -1,4 +1,3 @@
-
 /**
  * THE CATALOGUE AS A SHEET, 20 December 2026.
  *
@@ -170,8 +169,20 @@ const SERVER_REFUSED = `(() => {
 
 export const catalogSheetStates = {
   Csheet: { page: 'catalog', assert: SHEET },
-  Csearch: { page: 'catalog', query: 'أوجمنتين', open: 'grid-search', settle_ms: 400, assert: SEARCH_ROWS },
-  CsearchNone: { page: 'catalog', query: 'zzzz', open: 'grid-search', settle_ms: 400, assert: EMPTY_SEARCH },
+  Csearch: {
+    page: 'catalog',
+    query: 'أوجمنتين',
+    open: 'grid-search',
+    settle_ms: 400,
+    assert: SEARCH_ROWS,
+  },
+  CsearchNone: {
+    page: 'catalog',
+    query: 'zzzz',
+    open: 'grid-search',
+    settle_ms: 400,
+    assert: EMPTY_SEARCH,
+  },
   Cfailed: { page: 'catalog', error: '/api/v1/medications', settle_ms: 800, assert: FAILED },
   Cfilter: { page: 'catalog', open: 'grid-filter', assert: FILTERED },
   Cedit: { page: 'catalog', open: 'grid-edit', assert: EDITING },

@@ -56,7 +56,9 @@ for (const line of popBlock[1].split('\n')) {
   if (m) patterns.set(m[1], new RegExp(m[2]));
 }
 if (patterns.size === 0) {
-  console.error('check-populations: parsed no POPULATION entry - a map that reads as empty would pass every row');
+  console.error(
+    'check-populations: parsed no POPULATION entry - a map that reads as empty would pass every row',
+  );
   process.exit(2);
 }
 // A SENTENCE DECLARED FOR A ROW THAT DOES NOT EXIST PROTECTS NOTHING. On 2026-12-20 the map carried
@@ -76,8 +78,16 @@ if (argv.includes('--self-test')) {
   // file exists for; a matcher that reports every row missing is a file nobody can use.
   const hit = patterns.get('check:x-scroll');
   const cases = [
-    ['a page sweep sentence is a population', 'population: 22 page(s) swept, 0 of 169 declared state(s) rendered', true],
-    ['a state sweep sentence is a population', 'population: 4 of 169 declared state(s) swept, 165 never rendered by this run', true],
+    [
+      'a page sweep sentence is a population',
+      'population: 22 page(s) swept, 0 of 169 declared state(s) rendered',
+      true,
+    ],
+    [
+      'a state sweep sentence is a population',
+      'population: 4 of 169 declared state(s) swept, 165 never rendered by this run',
+      true,
+    ],
     ['silence is not a population', 'all good', false],
     ['a count with no sentence is not a population', '22', false],
   ];
@@ -93,7 +103,10 @@ if (argv.includes('--self-test')) {
 
 const only = value('--only', null);
 const onlyList = only
-  ? only.split(',').map((s) => s.trim()).filter(Boolean)
+  ? only
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
   : null;
 if (onlyList) {
   const unknown = onlyList.filter((g) => !gated.includes(g));
@@ -147,11 +160,7 @@ const missing = rows.filter((r) => !r.matched && r.kind === 'ran');
 const exempt = rows.filter((r) => !r.matched && r.kind !== 'ran');
 const emitted = rows.filter((r) => r.matched);
 for (const row of rows) {
-  const label = row.matched
-    ? 'EMITTED'
-    : row.kind === 'ran'
-      ? 'MISSING'
-      : row.kind.toUpperCase();
+  const label = row.matched ? 'EMITTED' : row.kind === 'ran' ? 'MISSING' : row.kind.toUpperCase();
   console.log(
     `  ${label.padEnd(14)} ${row.gate.padEnd(24)} ${row.matched ? `«${row.sentence}»` : row.tail || '(no output)'}`,
   );

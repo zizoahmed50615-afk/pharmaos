@@ -226,9 +226,7 @@ export default function AboutPage() {
                   gate does not let you reach is a control nobody can press, so the screen states the
                   facts it can be seen stating and leaves activation where it lives. */}
               <dl className="space-y-2">
-                <Fact
-                  label={mismatch ? t('about.license_state_record') : t('about.license_state')}
-                >
+                <Fact label={mismatch ? t('about.license_state_record') : t('about.license_state')}>
                   <Badge tone={licenseStatusTone(status)}>{licenseStatusLabel(status)}</Badge>
                 </Fact>
                 {!mismatch && validUntil && (

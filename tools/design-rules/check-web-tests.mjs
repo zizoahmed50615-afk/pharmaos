@@ -36,7 +36,8 @@ const WEB = resolve(dirname(fileURLToPath(import.meta.url)), '../../apps/web');
 let TREE = 'unknown';
 try {
   const commit = execSync('git rev-parse --short HEAD', { cwd: WEB, encoding: 'utf8' }).trim();
-  const dirty = execSync('git status --porcelain', { cwd: WEB, encoding: 'utf8' }).trim().length > 0;
+  const dirty =
+    execSync('git status --porcelain', { cwd: WEB, encoding: 'utf8' }).trim().length > 0;
   TREE = `${commit}${dirty ? '+dirty' : ''}`;
 } catch {
   TREE = 'unknown (git unavailable)';
@@ -77,14 +78,22 @@ if (run.status !== 0) {
   // NAME THEM. A count sends the reader to run the suite again to find out which; the failing file and test
   // names are already in the output, and the whole reason this gate exists is that a file could be red on the
   // tree indefinitely while every row that mentioned web tests was true.
-  const named = [...plain.matchAll(/^\s*(?:FAIL|×)\s+(.+?)(?:\s+\d+ms)?$/gm)].map((m) => m[1].trim());
-  const filesNamed = [...plain.matchAll(/^\s*(?:FAIL|\(failed\))\s+(\S+\.test\.tsx?)/gm)].map((m) => m[1]);
+  const named = [...plain.matchAll(/^\s*(?:FAIL|×)\s+(.+?)(?:\s+\d+ms)?$/gm)].map((m) =>
+    m[1].trim(),
+  );
+  const filesNamed = [...plain.matchAll(/^\s*(?:FAIL|\(failed\))\s+(\S+\.test\.tsx?)/gm)].map(
+    (m) => m[1],
+  );
   const unique = [...new Set([...filesNamed, ...named])].slice(0, 25);
   if (unique.length) {
-    report(`  the failing name(s), from the run's own output (${unique.length} shown, at most 25):`);
+    report(
+      `  the failing name(s), from the run's own output (${unique.length} shown, at most 25):`,
+    );
     for (const name of unique) report(`    ${name}`);
   } else {
-    report('  the run named no failing test in a form this gate can read, so the output above is the only record.');
+    report(
+      '  the run named no failing test in a form this gate can read, so the output above is the only record.',
+    );
   }
   process.exit(1);
 }

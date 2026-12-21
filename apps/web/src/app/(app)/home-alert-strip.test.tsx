@@ -43,7 +43,6 @@ vi.mock('next/navigation', () => ({
 
 const NAME = 'ديموفلكساريل 250 مجم/مل';
 
-
 // THE PAGE ROUTES ON ENTER (the tile prints its shortcut, so the key has to work). That makes
 // next/navigation's router part of the page's render path, and a jsdom test without it throws
 // «invariant expected app router to be mounted» before a single assertion runs.
@@ -109,7 +108,11 @@ async function renderSettled(): Promise<void> {
       </QueryClientProvider>,
     );
   });
-  for (let turn = 0; turn < 40 && container.querySelector('[data-home-top-alert]') === null; turn += 1) {
+  for (
+    let turn = 0;
+    turn < 40 && container.querySelector('[data-home-top-alert]') === null;
+    turn += 1
+  ) {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     });

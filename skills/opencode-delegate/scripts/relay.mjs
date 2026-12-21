@@ -89,12 +89,25 @@
  * file as a usage error.
  */
 
-import {spawn, execSync, execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, renameSync, readFileSync, existsSync, appendFileSync, copyFileSync, statSync, accessSync, constants as fsConstants } from "node:fs";
-import {join, resolve, basename, dirname, extname, isAbsolute } from "node:path";
-import { fileURLToPath } from "node:url";
-import { constants, tmpdir } from "node:os";
-import { StringDecoder } from "node:string_decoder";
+import { spawn, execSync, execFileSync, spawnSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  renameSync,
+  readFileSync,
+  existsSync,
+  appendFileSync,
+  copyFileSync,
+  statSync,
+  accessSync,
+  constants as fsConstants,
+} from 'node:fs';
+import { join, resolve, basename, dirname, extname, isAbsolute } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { constants, tmpdir } from 'node:os';
+import { StringDecoder } from 'node:string_decoder';
 const MAX_BUFFERED_CHARS = 1_048_576;
 
 // A loaded Windows host made a 10s ceiling abort healthy dispatches; allow 60s (see #149).
@@ -109,10 +122,10 @@ const MAX_TIMER_MS = 2_147_483_647;
 const SAFE_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
 const MODEL_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:@~/#-]*$/;
 
-const IMPLEMENTER_KEY = "opencode";
+const IMPLEMENTER_KEY = 'opencode';
 
 function makeEventScanner(onObject) {
-  let buf = "";
+  let buf = '';
   let index = 0;
   let depth = 0;
   let start = -1;
@@ -129,19 +142,23 @@ function makeEventScanner(onObject) {
         // real `{...}` that follows in the same chunk.
         if (inString) {
           if (escaped) escaped = false;
-          else if (ch === "\\") escaped = true;
+          else if (ch === '\\') escaped = true;
           else if (ch === '"') inString = false;
         } else if (ch === '"') {
           if (depth > 0) inString = true;
-        } else if (ch === "{") {
+        } else if (ch === '{') {
           if (depth === 0) start = index;
           depth += 1;
-        } else if (ch === "}") {
+        } else if (ch === '}') {
           if (depth > 0) {
             depth -= 1;
             if (depth === 0 && start !== -1) {
               const slice = buf.slice(start, index + 1);
-              try { onObject(JSON.parse(slice)); } catch { /* skip malformed */ }
+              try {
+                onObject(JSON.parse(slice));
+              } catch {
+                /* skip malformed */
+              }
               start = -1;
             }
           }
@@ -166,7 +183,7 @@ function makeEventScanner(onObject) {
         start = 0;
       }
     } else {
-      buf = "";
+      buf = '';
       index = 0;
       start = -1;
     }
@@ -175,36 +192,44 @@ function makeEventScanner(onObject) {
 
 function applyFleetLane(opts, flagged) {
   if (!opts.lane) return;
-  const script = join(dirname(fileURLToPath(import.meta.url)), "../../delegate-setup/scripts/lane.mjs");
+  const script = join(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../delegate-setup/scripts/lane.mjs',
+  );
   if (!existsSync(script)) {
-    fail("--lane requires the delegate-setup skill installed beside this relay");
+    fail('--lane requires the delegate-setup skill installed beside this relay');
   }
   const r = spawnSync(
     process.execPath,
-    [script, "resolve", "--cwd", opts.cd, "--lane", opts.lane, "--implementer", IMPLEMENTER_KEY],
-    { encoding: "utf8", env: process.env },
+    [script, 'resolve', '--cwd', opts.cd, '--lane', opts.lane, '--implementer', IMPLEMENTER_KEY],
+    { encoding: 'utf8', env: process.env },
   );
   if (r.error) fail(`lane resolve failed: ${r.error.message}`);
   if (r.status !== 0) {
-    fail((r.stderr || "lane resolve failed").trim().replace(/^lane\.mjs:\s*/, ""));
+    fail((r.stderr || 'lane resolve failed').trim().replace(/^lane\.mjs:\s*/, ''));
   }
   let resolved;
   try {
-    const lines = (r.stdout || "").trim().split("\n").filter(Boolean);
+    const lines = (r.stdout || '').trim().split('\n').filter(Boolean);
     resolved = JSON.parse(lines[lines.length - 1]);
   } catch {
-    fail("lane resolve returned invalid JSON");
+    fail('lane resolve returned invalid JSON');
   }
   opts.laneSource = resolved.source;
   for (const [field, value] of Object.entries(resolved.dials || {})) {
     if (flagged.has(field)) continue;
-    if (field === "autonomy" && (flagged.has("autonomy") || flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "agent" && (flagged.has("agent") || flagged.has("readOnly"))) continue;
-    if (field === "sandbox" && (flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "permissionMode" && (flagged.has("permissionMode") || flagged.has("readOnly"))) continue;
-    if (field === "planOnly" && (flagged.has("planOnly") || flagged.has("readOnly"))) continue;
-    if (field === "readOnly" && flagged.has("readOnly")) continue;
-    if (field === "force" && flagged.has("force")) continue;
+    if (
+      field === 'autonomy' &&
+      (flagged.has('autonomy') || flagged.has('sandbox') || flagged.has('readOnly'))
+    )
+      continue;
+    if (field === 'agent' && (flagged.has('agent') || flagged.has('readOnly'))) continue;
+    if (field === 'sandbox' && (flagged.has('sandbox') || flagged.has('readOnly'))) continue;
+    if (field === 'permissionMode' && (flagged.has('permissionMode') || flagged.has('readOnly')))
+      continue;
+    if (field === 'planOnly' && (flagged.has('planOnly') || flagged.has('readOnly'))) continue;
+    if (field === 'readOnly' && flagged.has('readOnly')) continue;
+    if (field === 'force' && flagged.has('force')) continue;
     opts[field] = value;
   }
 }
@@ -222,7 +247,7 @@ function parseArgs(argv) {
     brief: null,
     cd: process.cwd(),
     model: null,
-    agent: "build",
+    agent: 'build',
     variant: null,
     auto: true,
     resumeLast: false,
@@ -243,51 +268,97 @@ function parseArgs(argv) {
       return value;
     };
     switch (arg) {
-      case "-h":
-      case "--help":
+      case '-h':
+      case '--help':
         process.stdout.write(headerComment());
         process.exit(0);
         break;
-      case "--brief": opts.brief = next(); break;
-      case "--cd": opts.cd = resolve(next()); break;
-      case "--lane": opts.lane = next(); break;
-      case "--model": opts.model = next(); flagged.add("model"); break;
-      case "--agent": opts.agent = next(); flagged.add("agent"); break;
-      case "--read-only": opts.agent = "plan"; flagged.add("agent"); flagged.add("readOnly"); break;
-      case "--variant": opts.variant = next(); flagged.add("variant"); break;
-      case "--auto": opts.auto = true; break;
-      case "--no-auto": opts.auto = false; break;
-      case "--resume-last": opts.resumeLast = true; break;
-      case "--session": opts.session = next(); break;
-      case "--pure": opts.pure = true; break;
-      case "--isolated": opts.isolated = true; break;
-      case "--keep-plugin": opts.keepPlugins.push(next()); break;
-      case "--timeout": opts.timeout = next(); flagged.add("timeout"); break;
-      case "--stall-timeout": opts.stallTimeout = next(); break;
-      case "--out-dir": opts.outDir = resolve(next()); break;
+      case '--brief':
+        opts.brief = next();
+        break;
+      case '--cd':
+        opts.cd = resolve(next());
+        break;
+      case '--lane':
+        opts.lane = next();
+        break;
+      case '--model':
+        opts.model = next();
+        flagged.add('model');
+        break;
+      case '--agent':
+        opts.agent = next();
+        flagged.add('agent');
+        break;
+      case '--read-only':
+        opts.agent = 'plan';
+        flagged.add('agent');
+        flagged.add('readOnly');
+        break;
+      case '--variant':
+        opts.variant = next();
+        flagged.add('variant');
+        break;
+      case '--auto':
+        opts.auto = true;
+        break;
+      case '--no-auto':
+        opts.auto = false;
+        break;
+      case '--resume-last':
+        opts.resumeLast = true;
+        break;
+      case '--session':
+        opts.session = next();
+        break;
+      case '--pure':
+        opts.pure = true;
+        break;
+      case '--isolated':
+        opts.isolated = true;
+        break;
+      case '--keep-plugin':
+        opts.keepPlugins.push(next());
+        break;
+      case '--timeout':
+        opts.timeout = next();
+        flagged.add('timeout');
+        break;
+      case '--stall-timeout':
+        opts.stallTimeout = next();
+        break;
+      case '--out-dir':
+        opts.outDir = resolve(next());
+        break;
       default:
         fail(`unknown option: ${arg}`);
     }
   }
   applyFleetLane(opts, flagged);
   if (opts.model !== null && !MODEL_TOKEN.test(opts.model)) {
-    fail("--model contains unsupported characters (allowed: letters, digits, . _ : @ ~ / # -)");
+    fail('--model contains unsupported characters (allowed: letters, digits, . _ : @ ~ / # -)');
   }
-  for (const flag of ["variant", "agent", "session"]) {
+  for (const flag of ['variant', 'agent', 'session']) {
     if (opts[flag] !== null && !SAFE_TOKEN.test(opts[flag])) {
       fail(`--${flag} contains unsupported characters (allowed: letters, digits, . _ : / -)`);
     }
   }
-  if (opts.model !== null && opts.model.includes("#") && opts.variant !== null) {
-    fail("--model already carries a variant (provider/model#variant); pass either that or --model plus --variant, not both");
+  if (opts.model !== null && opts.model.includes('#') && opts.variant !== null) {
+    fail(
+      '--model already carries a variant (provider/model#variant); pass either that or --model plus --variant, not both',
+    );
   }
   // The watchdog is relay-only (the opencode launch has no timeout flag), so a malformed
   // --timeout must fail loudly here - a silent no-watchdog fallback would be wrong.
   if (opts.timeout !== null && parseDuration(opts.timeout) === null) {
-    fail(`--timeout "${opts.timeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`);
+    fail(
+      `--timeout "${opts.timeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`,
+    );
   }
   if (opts.stallTimeout !== null && parseDuration(opts.stallTimeout) === null) {
-    fail(`--stall-timeout "${opts.stallTimeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`);
+    fail(
+      `--stall-timeout "${opts.stallTimeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`,
+    );
   }
   validateKeptPlugins(opts);
   return opts;
@@ -297,13 +368,20 @@ function parseArgs(argv) {
 // by case alone on a case-insensitive temp dir. OpenCode 2.x discovers only .js and .ts files there.
 function validateKeptPlugins(opts) {
   if (opts.keepPlugins.length === 0) return;
-  if (!opts.isolated) fail("--keep-plugin needs --isolated; without it every user plugin already loads");
+  if (!opts.isolated)
+    fail('--keep-plugin needs --isolated; without it every user plugin already loads');
   const names = new Set();
   for (const file of opts.keepPlugins) {
     if (!isAbsolute(file)) fail(`--keep-plugin needs an absolute path: ${file}`);
-    if (![".js", ".ts"].includes(extname(file))) fail(`--keep-plugin takes a .js or .ts plugin file (OpenCode loads no other): ${file}`);
+    if (!['.js', '.ts'].includes(extname(file)))
+      fail(`--keep-plugin takes a .js or .ts plugin file (OpenCode loads no other): ${file}`);
     let isFile = false;
-    try { isFile = statSync(file).isFile(); accessSync(file, fsConstants.R_OK); } catch { isFile = false; }
+    try {
+      isFile = statSync(file).isFile();
+      accessSync(file, fsConstants.R_OK);
+    } catch {
+      isFile = false;
+    }
     if (!isFile) fail(`--keep-plugin is not a readable regular file: ${file}`);
     const name = basename(file).toLowerCase();
     if (names.has(name)) fail(`--keep-plugin names two files called ${basename(file)}`);
@@ -316,9 +394,7 @@ function parseDuration(duration) {
   if (!match || (!match[1] && !match[2] && !match[3])) return null;
   try {
     const seconds =
-      BigInt(match[1] || 0) * 3600n +
-      BigInt(match[2] || 0) * 60n +
-      BigInt(match[3] || 0);
+      BigInt(match[1] || 0) * 3600n + BigInt(match[2] || 0) * 60n + BigInt(match[3] || 0);
     const milliseconds = seconds * 1000n;
     if (milliseconds <= 0n || milliseconds > BigInt(MAX_TIMER_MS)) return null;
     return Number(milliseconds);
@@ -327,13 +403,13 @@ function parseDuration(duration) {
   }
 }
 
-function killChild(child, signal = "SIGTERM") {
+function killChild(child, signal = 'SIGTERM') {
   if (!child || !child.pid) return;
-  if (process.platform === "win32") {
-    if (signal !== "SIGTERM") return;
+  if (process.platform === 'win32') {
+    if (signal !== 'SIGTERM') return;
     try {
-      execFileSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
-        stdio: ["ignore", "ignore", "inherit"],
+      execFileSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
+        stdio: ['ignore', 'ignore', 'inherit'],
       });
     } catch {
       // The process tree already exited.
@@ -353,26 +429,26 @@ function killChild(child, signal = "SIGTERM") {
 
 function headerComment() {
   // The leading block comment doubles as --help text.
-  const src = readFileSync(new URL(import.meta.url), "utf8");
+  const src = readFileSync(new URL(import.meta.url), 'utf8');
   const match = src.match(/\/\*\*([\s\S]*?)\*\//);
-  if (!match) return "relay.mjs — dispatch a brief to opencode run\n";
-  return match[1].replace(/^\s*\* ?/gm, "").trim() + "\n";
+  if (!match) return 'relay.mjs — dispatch a brief to opencode run\n';
+  return match[1].replace(/^\s*\* ?/gm, '').trim() + '\n';
 }
 
 function readBrief(opts) {
   if (opts.brief) {
     if (!existsSync(opts.brief)) fail(`brief file not found: ${opts.brief}`);
-    return readFileSync(opts.brief, "utf8");
+    return readFileSync(opts.brief, 'utf8');
   }
   // No --brief: read from stdin (fd 0). Empty stdin is an error.
   if (process.stdin.isTTY) {
-    fail("no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin");
+    fail('no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin');
   }
-  let stdin = "";
+  let stdin = '';
   try {
-    stdin = readFileSync(0, "utf8");
+    stdin = readFileSync(0, 'utf8');
   } catch {
-    stdin = "";
+    stdin = '';
   }
   return stdin;
 }
@@ -382,7 +458,9 @@ function versionProbeTimeout(opts) {
   // its own: an `opencode --version` that never returns would wedge the relay here, before
   // any result.json exists, and --timeout could not reach it.
   const timeoutMs = opts.timeout === null ? null : parseDuration(opts.timeout);
-  return timeoutMs === null ? VERSION_PROBE_TIMEOUT_MS : Math.min(timeoutMs, VERSION_PROBE_TIMEOUT_MS);
+  return timeoutMs === null
+    ? VERSION_PROBE_TIMEOUT_MS
+    : Math.min(timeoutMs, VERSION_PROBE_TIMEOUT_MS);
 }
 
 function opencodeVersion(probeTimeoutMs) {
@@ -392,21 +470,25 @@ function opencodeVersion(probeTimeoutMs) {
     // ENOENTs on a working install. POSIX is unaffected. (git installs a real
     // git.exe and must NOT get this flag — see gitTouchedFiles.)
     const options = {
-      encoding: "utf8",
-      shell: process.platform === "win32",
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
       timeout: probeTimeoutMs,
-      killSignal: "SIGKILL",
+      killSignal: 'SIGKILL',
     };
-    const version = (process.platform === "win32"
-      ? execSync("opencode --version", options)
-      : execFileSync("opencode", ["--version"], options)).trim();
-    return { version: version || "unknown", error: null };
+    const version = (
+      process.platform === 'win32'
+        ? execSync('opencode --version', options)
+        : execFileSync('opencode', ['--version'], options)
+    ).trim();
+    return { version: version || 'unknown', error: null };
   } catch (error) {
-    if (error?.code === "ENOENT") return { version: null, error: null };
+    if (error?.code === 'ENOENT') return { version: null, error: null };
     // shell:true routes a missing binary through cmd.exe, which reports it as a non-zero
     // exit rather than ENOENT; that is still "not installed", not a broken install.
-    if (process.platform === "win32" &&
-        /not recognized as an internal or external command/i.test(String(error?.stderr || ""))) {
+    if (
+      process.platform === 'win32' &&
+      /not recognized as an internal or external command/i.test(String(error?.stderr || ''))
+    ) {
       return { version: null, error: null };
     }
     // Anything else — a hung probe we killed, or a real non-zero exit — means opencode is
@@ -422,21 +504,24 @@ function opencodeVersion(probeTimeoutMs) {
 // dial mapping gates on it. An unparseable string falls back to the 1.x mapping — the
 // flag every opencode line has accepted so far.
 function opencodeJoinsVariant(version) {
-  const match = /(\d+)(?:\.\d+)*/.exec(String(version || ""));
+  const match = /(\d+)(?:\.\d+)*/.exec(String(version || ''));
   return match !== null && Number(match[1]) >= 2;
 }
 
 function gitTouchedFiles(cwd) {
   try {
-    const output = execFileSync("git", ["status", "--porcelain"], {
+    const output = execFileSync('git', ['status', '--porcelain'], {
       cwd,
-      encoding: "utf8",
+      encoding: 'utf8',
       timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
+      killSignal: 'SIGKILL',
+      stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
     });
-    return output.split("\n").map((line) => line.trimEnd()).filter(Boolean);
+    return output
+      .split('\n')
+      .map((line) => line.trimEnd())
+      .filter(Boolean);
   } catch {
     return null;
   }
@@ -444,37 +529,37 @@ function gitTouchedFiles(cwd) {
 
 function timestamp() {
   // Local script (not a workflow): Date is available and fine here.
-  return new Date().toISOString().replace(/[:.]/g, "-");
+  return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
 function buildArgv(opts, version) {
-  const argv = ["run", "--format", "json"];
-  if (opts.pure) argv.push("--pure");
+  const argv = ['run', '--format', 'json'];
+  if (opts.pure) argv.push('--pure');
   // Without --standalone, `run` attaches to the shared background service, whose plugins
   // and config were loaded from the service's own environment, not this child's.
-  if (opts.isolated) argv.push("--standalone");
+  if (opts.isolated) argv.push('--standalone');
   // Resume continues an existing session; --session pins a specific id, otherwise
   // --continue picks up the most recent one. OpenCode selects the agent for each
   // prompt, so preserve the relay's requested autonomy on resumed turns too.
   if (opts.session) {
-    argv.push("--session", opts.session);
+    argv.push('--session', opts.session);
   } else if (opts.resumeLast) {
-    argv.push("--continue");
+    argv.push('--continue');
   }
-  argv.push("--agent", opts.agent);
+  argv.push('--agent', opts.agent);
   // Variant dial: 2.x folds it into the model value as provider/model#variant (it has
   // no --variant flag); 1.x still takes --variant. See opencodeJoinsVariant.
   const joinsVariant = Boolean(opts.model && opts.variant) && opencodeJoinsVariant(version);
   if (opts.model) {
-    argv.push("--model", joinsVariant ? `${opts.model}#${opts.variant}` : opts.model);
+    argv.push('--model', joinsVariant ? `${opts.model}#${opts.variant}` : opts.model);
   }
-  if (opts.variant && !joinsVariant) argv.push("--variant", opts.variant);
+  if (opts.variant && !joinsVariant) argv.push('--variant', opts.variant);
   // --auto (on by default) auto-approves permissions so a headless build run doesn't
   // block on a prompt no one can answer; --no-auto honors the agent's own config.
   // Never on a plan (read-only) run: --auto would approve the plan agent's ask-gated
   // edit/bash permissions and let a "read-only" review modify the tree. A plan run
   // only reads, so it doesn't need auto-approval anyway.
-  if (opts.auto && opts.agent !== "plan") argv.push("--auto");
+  if (opts.auto && opts.agent !== 'plan') argv.push('--auto');
   // No message argument: the brief is piped on stdin (see dispatchToOpenCode),
   // which avoids all argv-quoting issues with multi-line, XML-tagged briefs.
   return argv;
@@ -484,17 +569,19 @@ function prepareRunDir(opts, brief) {
   const startedAt = new Date().toISOString();
   // Default the run dir to system temp so the repo under review stays pristine —
   // the touched-files report must show only OpenCode's edits, not relay's artifacts.
-  const outDir = opts.outDir || join(tmpdir(), "delegate-relay", `${basename(opts.cd) || "repo"}-${timestamp()}`);
+  const outDir =
+    opts.outDir ||
+    join(tmpdir(), 'delegate-relay', `${basename(opts.cd) || 'repo'}-${timestamp()}`);
   mkdirSync(outDir, { recursive: true });
   const run = {
     startedAt,
-    eventsPath: join(outDir, "events.jsonl"),
-    finalPath: join(outDir, "final.txt"),
-    briefPath: join(outDir, "brief.txt"),
-    resultPath: join(outDir, "result.json"),
+    eventsPath: join(outDir, 'events.jsonl'),
+    finalPath: join(outDir, 'final.txt'),
+    briefPath: join(outDir, 'brief.txt'),
+    resultPath: join(outDir, 'result.json'),
   };
-  writeFileSync(run.briefPath, brief, "utf8");
-  writeFileSync(run.eventsPath, "", "utf8");
+  writeFileSync(run.briefPath, brief, 'utf8');
+  writeFileSync(run.eventsPath, '', 'utf8');
   return run;
 }
 
@@ -505,10 +592,10 @@ function makeResultWriter(opts, version, run) {
   return (extra) => {
     const resuming = Boolean(opts.session || opts.resumeLast);
     const result = {
-      schema: "delegate-relay.result.v1",
+      schema: 'delegate-relay.result.v1',
       lane: opts.lane,
       laneSource: opts.laneSource,
-      tool: "opencode",
+      tool: 'opencode',
       workdir: opts.cd,
       agent: opts.agent,
       model: opts.model,
@@ -530,34 +617,44 @@ function makeResultWriter(opts, version, run) {
     // Publish atomically so a polling orchestrator never reads a half-written file
     // (same idiom as claude-delegate's writeJsonAtomic and qoder-delegate).
     const temporary = `${run.resultPath}.${process.pid}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, "utf8");
+    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, 'utf8');
     renameSync(temporary, run.resultPath);
     return result;
   };
 }
 
 function reportUnavailable(writeResult, resultPath) {
-  const result = writeResult({ status: "opencode_unavailable", exitCode: 127, signal: null, sessionId: null, finalMessage: "", touchedFiles: null, cost: null });
+  const result = writeResult({
+    status: 'opencode_unavailable',
+    exitCode: 127,
+    signal: null,
+    sessionId: null,
+    finalMessage: '',
+    touchedFiles: null,
+    cost: null,
+  });
   printSummary(result, resultPath);
-  process.stderr.write("relay: `opencode` not found on PATH. Install it (npm i -g opencode-ai) and run `opencode auth login`.\n");
+  process.stderr.write(
+    'relay: `opencode` not found on PATH. Install it (npm i -g opencode-ai) and run `opencode auth login`.\n',
+  );
   process.exit(127);
 }
 
 function reportVersionFailure(opts, writeResult, run, error, probeTimeoutMs) {
-  const timedOut = error?.code === "ETIMEDOUT";
-  const stderr = String(error?.stderr || "").trim();
+  const timedOut = error?.code === 'ETIMEDOUT';
+  const stderr = String(error?.stderr || '').trim();
   const message = timedOut
     ? `opencode --version preflight timed out after ${probeTimeoutMs}ms; OpenCode was not dispatched`
-    : `opencode --version preflight failed${Number.isInteger(error?.status) ? ` with exit ${error.status}` : ""}; OpenCode was not dispatched`;
+    : `opencode --version preflight failed${Number.isInteger(error?.status) ? ` with exit ${error.status}` : ''}; OpenCode was not dispatched`;
   const result = writeResult({
-    status: timedOut ? "timeout" : "failed",
+    status: timedOut ? 'timeout' : 'failed',
     exitCode: timedOut ? 124 : Number.isInteger(error?.status) ? error.status : 1,
     signal: null,
     sessionId: null,
-    finalMessage: "",
+    finalMessage: '',
     touchedFiles: gitTouchedFiles(opts.cd),
     cost: null,
-    stderrTail: stderr ? stderr.split("\n").slice(-20) : [],
+    stderrTail: stderr ? stderr.split('\n').slice(-20) : [],
     error: message,
   });
   printSummary(result, run.resultPath);
@@ -569,11 +666,18 @@ function spawnShellLaunch(binary, argv, options, useShell) {
   if (!useShell) return spawn(binary, argv, options);
   // Node 24 warns when shell:true is paired with an args array. The args here
   // are already token-validated or quoted for cmd.exe, so serialize them once.
-  return spawn([binary, ...argv].join(" "), { ...options, shell: true });
+  return spawn([binary, ...argv].join(' '), { ...options, shell: true });
 }
 
 // Config inputs an inherited environment could use to bring user config back into an isolated run.
-const INHERITED_CONFIG_VARS = ["OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_PROJECT_DISABLE", "OPENCODE_CONFIG_DIR", "OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_DISABLE_CLAUDE_CODE"];
+const INHERITED_CONFIG_VARS = [
+  'OPENCODE_CONFIG',
+  'OPENCODE_CONFIG_CONTENT',
+  'OPENCODE_CONFIG_PROJECT_DISABLE',
+  'OPENCODE_CONFIG_DIR',
+  'OPENCODE_DISABLE_PROJECT_CONFIG',
+  'OPENCODE_DISABLE_CLAUDE_CODE',
+];
 
 // An empty OPENCODE_CONFIG_DIR replaces the global config root on 2.x (plugins/, opencode.json,
 // AGENTS.md); credentials live in the data dir, so the login survives. The private server reads
@@ -585,15 +689,16 @@ function childEnv(opts) {
   for (const key of Object.keys(env)) {
     if (INHERITED_CONFIG_VARS.includes(key.toUpperCase())) delete env[key];
   }
-  const configDir = mkdtempSync(join(tmpdir(), "opencode-isolated-"));
-  process.once("exit", () => rmSync(configDir, { recursive: true, force: true }));
-  if (opts.keepPlugins.length > 0) mkdirSync(join(configDir, "plugins"));
-  for (const file of opts.keepPlugins) copyFileSync(file, join(configDir, "plugins", basename(file)));
+  const configDir = mkdtempSync(join(tmpdir(), 'opencode-isolated-'));
+  process.once('exit', () => rmSync(configDir, { recursive: true, force: true }));
+  if (opts.keepPlugins.length > 0) mkdirSync(join(configDir, 'plugins'));
+  for (const file of opts.keepPlugins)
+    copyFileSync(file, join(configDir, 'plugins', basename(file)));
   return {
     ...env,
     OPENCODE_CONFIG_DIR: configDir,
-    OPENCODE_DISABLE_PROJECT_CONFIG: "1",
-    OPENCODE_DISABLE_CLAUDE_CODE: "1",
+    OPENCODE_DISABLE_PROJECT_CONFIG: '1',
+    OPENCODE_DISABLE_CLAUDE_CODE: '1',
   };
 }
 
@@ -609,12 +714,17 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
   // Safe: the brief is fed via child.stdin below — never argv — and argv holds only
   // flag names and token-validated agent, model, variant, and session values, with no shell
   // metacharacters or spaceable paths.
-  const child = spawnShellLaunch("opencode", argv, {
-    cwd: opts.cd,
-    env: childEnv(opts),
-    stdio: ["pipe", "pipe", "pipe"],
-    detached: process.platform !== "win32", // POSIX: lead a new process group so killChild can fell the whole tree
-  }, process.platform === "win32");
+  const child = spawnShellLaunch(
+    'opencode',
+    argv,
+    {
+      cwd: opts.cd,
+      env: childEnv(opts),
+      stdio: ['pipe', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32', // POSIX: lead a new process group so killChild can fell the whole tree
+    },
+    process.platform === 'win32',
+  );
 
   let sessionId = opts.session || null;
   let totalCost = 0;
@@ -624,7 +734,8 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
   // cost as unknown (null) rather than as an undercount.
   let stepsStarted = 0;
   let stepsFinished = 0;
-  const reportedCost = () => (sawCost && stepsFinished >= stepsStarted ? Number(totalCost.toFixed(6)) : null);
+  const reportedCost = () =>
+    sawCost && stepsFinished >= stepsStarted ? Number(totalCost.toFixed(6)) : null;
   const textParts = new Map(); // part.id -> latest text
   const textOrder = []; // part.ids in first-seen order
   const stderrTail = [];
@@ -640,14 +751,14 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
     // Assistant text lives in `type:"text"` events under part.text. Key by part.id
     // so streamed updates to the same part replace rather than duplicate; preserve
     // first-seen order so multi-segment messages assemble correctly.
-    if (event.type === "text" && event.part && event.part.type === "text") {
+    if (event.type === 'text' && event.part && event.part.type === 'text') {
       const id = event.part.id || `anon-${textOrder.length}`;
       if (!textParts.has(id)) textOrder.push(id);
-      textParts.set(id, event.part.text ?? "");
+      textParts.set(id, event.part.text ?? '');
     }
-    if (event.type === "step_start") stepsStarted += 1;
-    if (event.type === "step_finish") stepsFinished += 1;
-    if (event.type === "step_finish" && event.part && typeof event.part.cost === "number") {
+    if (event.type === 'step_start') stepsStarted += 1;
+    if (event.type === 'step_finish') stepsFinished += 1;
+    if (event.type === 'step_finish' && event.part && typeof event.part.cost === 'number') {
       totalCost += event.part.cost;
       sawCost = true;
     }
@@ -655,28 +766,31 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
 
   // Decode across chunk boundaries: a multibyte UTF-8 character split between
   // two data events would otherwise decode as U+FFFD and corrupt the report.
-  const stdoutDecoder = new StringDecoder("utf8");
-  const stderrDecoder = new StringDecoder("utf8");
+  const stdoutDecoder = new StringDecoder('utf8');
+  const stderrDecoder = new StringDecoder('utf8');
 
-  child.stdout.on("data", (chunk) => {
+  child.stdout.on('data', (chunk) => {
     lastActivity = Date.now();
     appendFileSync(run.eventsPath, chunk); // faithful raw record of the event stream
     scan(stdoutDecoder.write(chunk));
   });
 
-  child.stderr.on("data", (chunk) => {
+  child.stderr.on('data', (chunk) => {
     lastActivity = Date.now();
     process.stderr.write(chunk); // surface OpenCode progress live for the orchestrator
     const text = stderrDecoder.write(chunk);
-    for (const line of text.split("\n")) {
+    for (const line of text.split('\n')) {
       if (line.trim()) stderrTail.push(line.trimEnd());
     }
     while (stderrTail.length > 20) stderrTail.shift();
   });
 
   const assembleFinal = () => {
-    const message = textOrder.map((id) => textParts.get(id)).join("").trim();
-    if (message) writeFileSync(run.finalPath, message, "utf8");
+    const message = textOrder
+      .map((id) => textParts.get(id))
+      .join('')
+      .trim();
+    if (message) writeFileSync(run.finalPath, message, 'utf8');
     return message;
   };
 
@@ -689,26 +803,29 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
   const fireWatchdog = () => {
     if (watchdogFired || settled) return;
     watchdogFired = true;
-    child.once("exit", () => {
+    child.once('exit', () => {
       child.stdout.destroy();
       child.stderr.destroy();
     });
     killChild(child);
     sigkillTimer = setTimeout(() => {
-      if (!settled) killChild(child, "SIGKILL");
+      if (!settled) killChild(child, 'SIGKILL');
     }, 10_000);
   };
   const timeoutMs = opts.timeout === null ? null : parseDuration(opts.timeout);
   if (timeoutMs !== null) watchdogTimer = setTimeout(fireWatchdog, timeoutMs);
   const stallMs = opts.stallTimeout === null ? null : parseDuration(opts.stallTimeout);
   if (stallMs !== null) {
-    stallPoll = setInterval(() => {
-      if (watchdogFired || settled) return;
-      if (Date.now() - lastActivity >= stallMs) {
-        stallFired = true;
-        fireWatchdog();
-      }
-    }, Math.min(5_000, Math.max(250, Math.floor(stallMs / 4))));
+    stallPoll = setInterval(
+      () => {
+        if (watchdogFired || settled) return;
+        if (Date.now() - lastActivity >= stallMs) {
+          stallFired = true;
+          fireWatchdog();
+        }
+      },
+      Math.min(5_000, Math.max(250, Math.floor(stallMs / 4))),
+    );
   }
 
   const clearWatchdog = () => {
@@ -721,13 +838,13 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
   // orchestrator's side (its command timeout, a stopped task, a closed terminal) writes
   // no result.json and leaves the opencode child running or dying mid-edit with nothing
   // recording why. SIGTERM/SIGHUP registration is a no-op on Windows; SIGINT works there.
-  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     process.on(sig, () => {
       if (settled) return;
       settled = true;
       clearWatchdog();
       const abortedFields = {
-        status: "aborted",
+        status: 'aborted',
         exitCode: 128 + (constants.signals[sig] || 15),
         signal: sig,
         sessionId,
@@ -741,7 +858,7 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
       printSummary(result, run.resultPath);
       killChild(child);
       setTimeout(() => {
-        killChild(child, "SIGKILL");
+        killChild(child, 'SIGKILL');
         // the child may flush files during the grace window; refresh the snapshot so the
         // artifact matches the tree the orchestrator will actually find
         writeResult({ ...abortedFields, touchedFiles: gitTouchedFiles(opts.cd) });
@@ -755,7 +872,7 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
   // gone the pipes hold nothing we still need, so drop them after a short drain grace and let
   // "close" run. This is the normal-exit twin of the stream teardown the watchdog already
   // does on the timeout path.
-  child.once("exit", () => {
+  child.once('exit', () => {
     // The implementer already exited. Leaving the watchdog armed lets a drain that
     // overlaps the remaining budget fire, set watchdogFired, and report timeout.
     if (!watchdogFired) clearWatchdog();
@@ -764,32 +881,47 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
       child.stdout.destroy();
       child.stderr.destroy();
     }, 500);
-    if (typeof drain.unref === "function") drain.unref();
+    if (typeof drain.unref === 'function') drain.unref();
   });
 
-  child.on("error", (err) => {
+  child.on('error', (err) => {
     if (settled) return;
     settled = true;
     clearWatchdog();
-    const result = writeResult({ status: "failed", exitCode: 1, signal: null, sessionId, finalMessage: assembleFinal(), touchedFiles: gitTouchedFiles(opts.cd), cost: reportedCost(), error: String(err && err.message ? err.message : err) });
+    const result = writeResult({
+      status: 'failed',
+      exitCode: 1,
+      signal: null,
+      sessionId,
+      finalMessage: assembleFinal(),
+      touchedFiles: gitTouchedFiles(opts.cd),
+      cost: reportedCost(),
+      error: String(err && err.message ? err.message : err),
+    });
     printSummary(result, run.resultPath);
     process.exit(1);
   });
 
-  child.on("close", (code, signal) => {
+  child.on('close', (code, signal) => {
     if (settled) return;
     settled = true;
     clearWatchdog();
     // a descendant that ignored SIGTERM must not outlive the timeout report: once the
     // parent is down, sweep the group (no-op where taskkill already felled the tree)
-    if (watchdogFired) killChild(child, "SIGKILL");
+    if (watchdogFired) killChild(child, 'SIGKILL');
     const finalMessage = assembleFinal();
     // A timed-out run is never a success even if opencode handles SIGTERM by exiting 0 -
     // orchestrators key off status and the relay exit code.
     const succeeded = code === 0 && !watchdogFired;
     const mapped = code ?? (constants.signals[signal] ? 128 + constants.signals[signal] : 1);
     const result = writeResult({
-      status: succeeded ? "completed" : stallFired ? "stalled" : watchdogFired ? "timeout" : "failed",
+      status: succeeded
+        ? 'completed'
+        : stallFired
+          ? 'stalled'
+          : watchdogFired
+            ? 'timeout'
+            : 'failed',
       exitCode: succeeded ? 0 : mapped === 0 ? 1 : mapped,
       signal: signal ?? null,
       sessionId,
@@ -797,8 +929,16 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
       touchedFiles: gitTouchedFiles(opts.cd),
       cost: reportedCost(),
       ...(succeeded ? {} : { stderrTail: stderrTail.slice(-20) }),
-      ...(watchdogFired && !stallFired ? { error: `opencode did not finish within --timeout ${opts.timeout}; killed by the relay watchdog` } : {}),
-      ...(stallFired ? { error: `opencode produced no output for --stall-timeout ${opts.stallTimeout}; killed by the relay stall watchdog — inspect the working tree, then resume the session with a delta brief` } : {}),
+      ...(watchdogFired && !stallFired
+        ? {
+            error: `opencode did not finish within --timeout ${opts.timeout}; killed by the relay watchdog`,
+          }
+        : {}),
+      ...(stallFired
+        ? {
+            error: `opencode produced no output for --stall-timeout ${opts.stallTimeout}; killed by the relay stall watchdog — inspect the working tree, then resume the session with a delta brief`,
+          }
+        : {}),
     });
     printSummary(result, run.resultPath);
     process.exit(result.exitCode);
@@ -806,7 +946,7 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
 
   // If the child failed to launch, writing to its stdin can emit a stray 'error'
   // on the pipe; the 'error' handler above owns that outcome, so swallow it here.
-  child.stdin.on("error", () => {});
+  child.stdin.on('error', () => {});
   child.stdin.write(brief);
   child.stdin.end();
 }
@@ -814,16 +954,18 @@ function dispatchToOpenCode(opts, brief, run, writeResult, version) {
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const brief = readBrief(opts);
-  if (!brief.trim()) fail("empty brief (pass --brief <file> or pipe the brief on stdin)");
+  if (!brief.trim()) fail('empty brief (pass --brief <file> or pipe the brief on stdin)');
   // --session pins a specific session and --resume-last picks the most recent; passing both is a
   // contradiction, and buildArgv would silently prefer --session. Reject it rather than guess.
   if (opts.session && opts.resumeLast) {
-    fail("--session and --resume-last are mutually exclusive; pass only one");
+    fail('--session and --resume-last are mutually exclusive; pass only one');
   }
   // OpenCode has no safe default model (a bare `opencode run` errors), so a fresh run must name one.
   // A resumed run inherits its session's model, so --model is optional there.
   if (!opts.model && !opts.resumeLast && !opts.session) {
-    fail("no model given: pass --model provider/model — opencode has no safe default (e.g. a plan you're subscribed to, like opencode-go/kimi-k2.7-code)");
+    fail(
+      "no model given: pass --model provider/model — opencode has no safe default (e.g. a plan you're subscribed to, like opencode-go/kimi-k2.7-code)",
+    );
   }
 
   // Prepare the run dir before probing, so a preflight that times out or fails still has
@@ -844,15 +986,19 @@ function main() {
   // A resumed run may inherit its session's model, but a variant can only join a model
   // value — on 2.x there is no --variant flag to fall back to.
   if (opts.variant && !opts.model && opencodeJoinsVariant(probe.version)) {
-    fail("--variant needs --model on opencode 2.x: the variant joins the model value as provider/model#variant");
+    fail(
+      '--variant needs --model on opencode 2.x: the variant joins the model value as provider/model#variant',
+    );
   }
   // 2.x dropped --pure from `opencode run` (same version gate as the variant dial).
   if (opts.pure && opencodeJoinsVariant(probe.version)) {
-    fail("--pure is not supported on opencode 2.x: `opencode run` dropped the flag; use --isolated");
+    fail(
+      '--pure is not supported on opencode 2.x: `opencode run` dropped the flag; use --isolated',
+    );
   }
   // 1.x has no --standalone, and its OPENCODE_CONFIG_DIR adds to the global config instead of replacing it.
   if (opts.isolated && !opencodeJoinsVariant(probe.version)) {
-    fail("--isolated needs opencode 2.x; on 1.x use --pure");
+    fail('--isolated needs opencode 2.x; on 1.x use --pure');
   }
 
   dispatchToOpenCode(opts, brief, run, writeResult, probe.version);
@@ -860,33 +1006,44 @@ function main() {
 
 function printSummary(result, resultPath) {
   const lines = [];
-  lines.push("");
-  lines.push(`relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ""})  ·  opencode ${result.opencodeVersion ?? "?"}`);
-  if (result.signal === "SIGKILL" && result.status === "failed") lines.push("hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not an opencode error; check host memory and re-dispatch, or split the task into smaller briefs.");
-  if (result.signal === "SIGTERM" && result.status === "failed") lines.push("hint: something outside the relay terminated opencode (a supervisor, the session ending, or a manual kill) — when the relay itself does the killing it reports status \"timeout\", \"stalled\", or \"aborted\" instead; inspect the working tree before re-dispatching.");
-  if (result.resumed) lines.push("mode: resumed existing session");
-  if (result.sessionId) lines.push(`session id (resume with: --session ${result.sessionId}): ${result.sessionId}`);
-  if (typeof result.cost === "number") lines.push(`cost: $${result.cost}`);
+  lines.push('');
+  lines.push(
+    `relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ''})  ·  opencode ${result.opencodeVersion ?? '?'}`,
+  );
+  if (result.signal === 'SIGKILL' && result.status === 'failed')
+    lines.push(
+      'hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not an opencode error; check host memory and re-dispatch, or split the task into smaller briefs.',
+    );
+  if (result.signal === 'SIGTERM' && result.status === 'failed')
+    lines.push(
+      'hint: something outside the relay terminated opencode (a supervisor, the session ending, or a manual kill) — when the relay itself does the killing it reports status "timeout", "stalled", or "aborted" instead; inspect the working tree before re-dispatching.',
+    );
+  if (result.resumed) lines.push('mode: resumed existing session');
+  if (result.sessionId)
+    lines.push(`session id (resume with: --session ${result.sessionId}): ${result.sessionId}`);
+  if (typeof result.cost === 'number') lines.push(`cost: $${result.cost}`);
   const touched = result.touchedFiles;
   if (touched === null) {
-    lines.push("touched files: git unavailable — inspect the working tree directly");
+    lines.push('touched files: git unavailable — inspect the working tree directly');
   } else {
     lines.push(`touched files: ${touched.length}`);
     for (const file of touched.slice(0, 40)) lines.push(`  ${file}`);
     if (touched.length > 40) lines.push(`  … and ${touched.length - 40} more`);
   }
   if (result.stderrTail && result.stderrTail.length) {
-    lines.push("last stderr:");
+    lines.push('last stderr:');
     for (const line of result.stderrTail.slice(-8)) lines.push(`  ${line}`);
   }
-  lines.push("");
-  lines.push("--- opencode final report ---");
-  lines.push(result.finalMessage || "(no final message captured)");
-  lines.push("--- end report ---");
-  lines.push("");
+  lines.push('');
+  lines.push('--- opencode final report ---');
+  lines.push(result.finalMessage || '(no final message captured)');
+  lines.push('--- end report ---');
+  lines.push('');
   lines.push(`result: ${resultPath}`);
-  lines.push("relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.");
-  process.stdout.write(`${lines.join("\n")}\n`);
+  lines.push(
+    'relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.',
+  );
+  process.stdout.write(`${lines.join('\n')}\n`);
 }
 
 main();

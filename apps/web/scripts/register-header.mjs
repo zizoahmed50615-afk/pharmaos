@@ -73,7 +73,15 @@ function measure(argv = []) {
   // command window on a slow box, and a measurement that never finishes produces no header at all; naming the
   // two gates it left out keeps the header's numbers measured while saying exactly what they exclude.
   const skipAt = argv.indexOf('--skip');
-  const skipped = skipAt === -1 ? new Set() : new Set((argv[skipAt + 1] ?? '').split(',').map((g) => g.trim()).filter(Boolean));
+  const skipped =
+    skipAt === -1
+      ? new Set()
+      : new Set(
+          (argv[skipAt + 1] ?? '')
+            .split(',')
+            .map((g) => g.trim())
+            .filter(Boolean),
+        );
   const sha = execSync('git rev-parse --short HEAD', { cwd: WEB, encoding: 'utf8' }).trim();
   const wired = [...wiredGates()].sort();
   // A MEASUREMENT THAT CANNOT FINISH IS NOT A MEASUREMENT. This runs the full test suite, so on a slow box it
@@ -86,15 +94,24 @@ function measure(argv = []) {
     const prev = JSON.parse(readFileSync(PARTIAL, 'utf8'));
     if (prev.measured_at_commit === sha) {
       results = prev.results ?? {};
-      console.log(`register measurement: resuming on ${sha}, ${Object.keys(results).length} of ${wired.length} already measured`);
+      console.log(
+        `register measurement: resuming on ${sha}, ${Object.keys(results).length} of ${wired.length} already measured`,
+      );
     }
   }
   const save = () =>
-    writeFileSync(PARTIAL, JSON.stringify({ measured_at_commit: sha, results }, null, 2) + '\n', 'utf8');
+    writeFileSync(
+      PARTIAL,
+      JSON.stringify({ measured_at_commit: sha, results }, null, 2) + '\n',
+      'utf8',
+    );
   for (const gate of wired) {
     if (results[gate]) continue;
     if (skipped.has(gate)) {
-      results[gate] = { status: 'skipped', reason: 'left out by --skip; the suite outlives one command window on this box' };
+      results[gate] = {
+        status: 'skipped',
+        reason: 'left out by --skip; the suite outlives one command window on this box',
+      };
       save();
       continue;
     }
@@ -102,10 +119,17 @@ function measure(argv = []) {
       results[gate] = { status: 'not-a-script' };
       continue;
     }
-    const run = spawnSync('npm', ['run', '-s', gate], { cwd: WEB, encoding: 'utf8', timeout: 15 * 60 * 1000 });
+    const run = spawnSync('npm', ['run', '-s', gate], {
+      cwd: WEB,
+      encoding: 'utf8',
+      timeout: 15 * 60 * 1000,
+    });
     // 78 is the abstain code the browser gates use when there is no bundle: not red, not green, and the
     // header has to be able to say so rather than counting it either way.
-    results[gate] = { status: run.status === 0 ? 'green' : run.status === 78 ? 'abstained' : 'red', code: run.status };
+    results[gate] = {
+      status: run.status === 0 ? 'green' : run.status === 78 ? 'abstained' : 'red',
+      code: run.status,
+    };
     save();
   }
   const body = {
@@ -116,8 +140,12 @@ function measure(argv = []) {
   };
   writeFileSync(MEASUREMENT, JSON.stringify(body, null, 2) + '\n', 'utf8');
   rmSync(PARTIAL, { force: true });
-  const red = Object.entries(results).filter(([, r]) => r.status === 'red').map(([g]) => g);
-  console.log(`register measurement: ${wired.length} wired gate(s) on ${sha}, ${red.length} red${red.length ? ` (${red.join(', ')})` : ''}`);
+  const red = Object.entries(results)
+    .filter(([, r]) => r.status === 'red')
+    .map(([g]) => g);
+  console.log(
+    `register measurement: ${wired.length} wired gate(s) on ${sha}, ${red.length} red${red.length ? ` (${red.join(', ')})` : ''}`,
+  );
 }
 
 function headerLines() {
@@ -126,7 +154,9 @@ function headerLines() {
   const inRunner = new Set(gates);
   const wiredInRunner = [...wired].filter((g) => inRunner.has(g)).sort();
   const lines = [];
-  const measurement = existsSync(MEASUREMENT) ? JSON.parse(readFileSync(MEASUREMENT, 'utf8')) : null;
+  const measurement = existsSync(MEASUREMENT)
+    ? JSON.parse(readFileSync(MEASUREMENT, 'utf8'))
+    : null;
   const wiredNotInArray = [...wired].filter((g) => !inRunner.has(g)).sort();
   lines.push(
     `${gates.length} gates in this array, ${wiredInRunner.length} of them named by a workflow step, ` +
@@ -138,19 +168,44 @@ function headerLines() {
   lines.push('');
   lines.push(`  - wired from this array: ${wiredInRunner.join(', ') || '(none)'}.`);
   if (!measurement) {
-    lines.push('  - NOT MEASURED: no register-measurement.json. Run `node scripts/register-header.mjs --measure` on the tree you want described.');
+    lines.push(
+      '  - NOT MEASURED: no register-measurement.json. Run `node scripts/register-header.mjs --measure` on the tree you want described.',
+    );
     return lines;
   }
-  const red = Object.entries(measurement.results).filter(([, r]) => r.status === 'red').map(([g]) => g).sort();
-  const green = Object.entries(measurement.results).filter(([, r]) => r.status === 'green').map(([g]) => g).sort();
-  const abstained = Object.entries(measurement.results).filter(([, r]) => r.status === 'abstained').map(([g]) => g).sort();
-  const unmeasured = Object.entries(measurement.results).filter(([, r]) => r.status === 'not-a-script').map(([g]) => g).sort();
-  lines.push(`  - measured on ${measurement.measured_at_commit}: ${red.length} of ${Object.keys(measurement.results).length} wired gates RED${red.length ? ` - ${red.join(', ')}` : ''}.`);
+  const red = Object.entries(measurement.results)
+    .filter(([, r]) => r.status === 'red')
+    .map(([g]) => g)
+    .sort();
+  const green = Object.entries(measurement.results)
+    .filter(([, r]) => r.status === 'green')
+    .map(([g]) => g)
+    .sort();
+  const abstained = Object.entries(measurement.results)
+    .filter(([, r]) => r.status === 'abstained')
+    .map(([g]) => g)
+    .sort();
+  const unmeasured = Object.entries(measurement.results)
+    .filter(([, r]) => r.status === 'not-a-script')
+    .map(([g]) => g)
+    .sort();
+  lines.push(
+    `  - measured on ${measurement.measured_at_commit}: ${red.length} of ${Object.keys(measurement.results).length} wired gates RED${red.length ? ` - ${red.join(', ')}` : ''}.`,
+  );
   if (green.length) lines.push(`  - green: ${green.join(', ')}.`);
-  const skipped = Object.entries(measurement.results).filter(([, r]) => r.status === 'skipped').map(([g]) => g).sort();
+  const skipped = Object.entries(measurement.results)
+    .filter(([, r]) => r.status === 'skipped')
+    .map(([g]) => g)
+    .sort();
   const absent = [...wired].filter((g) => !(g in measurement.results)).sort();
-  if (abstained.length) lines.push(`  - abstained (exit 78, its designed answer when there is no bundle): ${abstained.join(', ')}.`);
-  if (skipped.length) lines.push(`  - NOT MEASURED, left out by --skip and counted as neither red nor green: ${skipped.join(', ')}.`);
+  if (abstained.length)
+    lines.push(
+      `  - abstained (exit 78, its designed answer when there is no bundle): ${abstained.join(', ')}.`,
+    );
+  if (skipped.length)
+    lines.push(
+      `  - NOT MEASURED, left out by --skip and counted as neither red nor green: ${skipped.join(', ')}.`,
+    );
   if (absent.length) lines.push(`  - NOT IN THIS MEASUREMENT AT ALL: ${absent.join(', ')}.`);
   if (unmeasured.length) lines.push(`  - not measurable here: ${unmeasured.join(', ')}.`);
   return lines;

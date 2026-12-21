@@ -44,7 +44,8 @@ export function LicenseRefusal({
   failure: FailureFacts | null;
 }) {
   if (!refusal && !failure) return null;
-  const sentence = refusal ?? (failure ? t(`settings.software_license.fail_${failure.failureClass}`) : '');
+  const sentence =
+    refusal ?? (failure ? t(`settings.software_license.fail_${failure.failureClass}`) : '');
   if (!sentence) return null;
   return (
     <p role="alert" className="mt-2 text-xs text-ink">

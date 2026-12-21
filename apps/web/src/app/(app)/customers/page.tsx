@@ -161,7 +161,9 @@ export default function CustomersPage() {
                         </span>
                       </span>
                     </td>
-                    <td className="p-2 tabular-nums text-ink-muted max-sm:hidden">{c.phone ?? '—'}</td>
+                    <td className="p-2 tabular-nums text-ink-muted max-sm:hidden">
+                      {c.phone ?? '—'}
+                    </td>
                     <td className="p-2 tabular-nums text-ink max-sm:hidden">{c.loyalty_points}</td>
                     <td className="p-2">
                       <Badge tone={c.is_active ? 'success' : 'neutral'}>

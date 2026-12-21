@@ -15,8 +15,5 @@
       "fix": "State the refund terms near the buttons."
     }
   ],
-  "strengths": [
-    "Cards share one height.",
-    "The toggle is easy to find."
-  ]
+  "strengths": ["Cards share one height.", "The toggle is easy to find."]
 }

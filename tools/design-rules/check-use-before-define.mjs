@@ -211,7 +211,10 @@ if (selfTest) {
   // not an option, because the linter has to see the file inside the app. So: refuse on a dirty tree, and refuse
   // when a probe from an earlier run is already there. Both refusals name the reason and exit 2, because a
   // self-test that silently skipped its plant would report a pass it did not prove.
-  const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' }).trim();
+  const dirty = execFileSync('git', ['status', '--porcelain'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  }).trim();
   if (dirty) {
     console.error(
       'REFUSING --self-test: the tree is dirty, and this self-test writes a probe file into ' +

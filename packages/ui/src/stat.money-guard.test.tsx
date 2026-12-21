@@ -18,16 +18,18 @@ describe('Stat, money and the formatter guard', () => {
   it('stat.money-without-a-formatter-is-refused', async () => {
     vi.resetModules();
     const { Stat } = await import('./stat');
-    expect(() => render(<Stat label="الإجمالي" money={{ amount: '10', currency: 'EGP' }} />)).toThrow(
-      /before any formatter was registered/,
-    );
+    expect(() =>
+      render(<Stat label="الإجمالي" money={{ amount: '10', currency: 'EGP' }} />),
+    ).toThrow(/before any formatter was registered/);
   });
 
   it('stat.money-with-a-formatter-is-rendered-through-it', async () => {
     vi.resetModules();
     const { Stat, setMoneyFormatter } = await import('./stat');
     setMoneyFormatter((amount, currency) => `${amount} ${currency}`);
-    const { container } = render(<Stat label="الإجمالي" money={{ amount: '10', currency: 'EGP' }} />);
+    const { container } = render(
+      <Stat label="الإجمالي" money={{ amount: '10', currency: 'EGP' }} />,
+    );
     expect(container.textContent).toContain('10 EGP');
   });
 });

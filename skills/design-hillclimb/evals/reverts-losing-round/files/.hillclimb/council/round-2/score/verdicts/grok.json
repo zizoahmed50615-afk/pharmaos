@@ -22,8 +22,5 @@
       "fix": "Close the gap or restore content."
     }
   ],
-  "strengths": [
-    "Cards share one height.",
-    "The toggle is easy to find."
-  ]
+  "strengths": ["Cards share one height.", "The toggle is easy to find."]
 }

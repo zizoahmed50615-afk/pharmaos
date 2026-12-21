@@ -95,7 +95,8 @@ function scanTree(root) {
   };
   walk(root);
   const findings = [];
-  for (const file of files) findings.push(...scanText(relative(root, file), readFileSync(file, 'utf8')));
+  for (const file of files)
+    findings.push(...scanText(relative(root, file), readFileSync(file, 'utf8')));
   return { files, findings };
 }
 
@@ -115,9 +116,17 @@ if (argv.includes('--self-test')) {
   rmSync(dir, { recursive: true, force: true });
   const caught = bad.length === 1 && bad[0].lines === 1;
   const cleared = good.length === 0;
-  console.log(`  painted comment: wanted 1 finding, got ${bad.length} - ${caught ? 'caught' : 'MISSED'}`);
-  console.log(`  jsx comment:     wanted 0 findings, got ${good.length} - ${cleared ? 'cleared' : 'FLAGGED A CORRECT COMMENT'}`);
-  console.log(caught && cleared ? '\nSELF-TEST OK: the reader tells a painted comment from a jsx one' : '\nSELF-TEST FAILED');
+  console.log(
+    `  painted comment: wanted 1 finding, got ${bad.length} - ${caught ? 'caught' : 'MISSED'}`,
+  );
+  console.log(
+    `  jsx comment:     wanted 0 findings, got ${good.length} - ${cleared ? 'cleared' : 'FLAGGED A CORRECT COMMENT'}`,
+  );
+  console.log(
+    caught && cleared
+      ? '\nSELF-TEST OK: the reader tells a painted comment from a jsx one'
+      : '\nSELF-TEST FAILED',
+  );
   process.exit(caught && cleared ? 0 : 2);
 }
 

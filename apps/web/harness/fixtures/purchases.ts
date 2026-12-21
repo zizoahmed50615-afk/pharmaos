@@ -11,8 +11,7 @@
  * at all", and the sentence that names the filter was never on screen to be judged.
  */
 export const purchasesFixtures: Record<string, unknown> = {
-
-'/api/v1/purchases/orders': {
+  '/api/v1/purchases/orders': {
     success: true,
     data: [
       {
@@ -180,7 +179,6 @@ export const purchasesFixtures: Record<string, unknown> = {
  * footprint on a file every lane shares.
  */
 
-
 /** What the API blanks for a caller without the financial permission (D53). */
 const MONEY_FIELDS = ['subtotal', 'tax_amount', 'total', 'unit_cost', 'line_total', 'settlement'];
 
@@ -233,7 +231,11 @@ export function purchasesVariantResponse(
       id: `po-many-${skip + i}`,
       po_number: `PO-2026-${String(1000 + skip + i).padStart(4, '0')}`,
     }));
-    return json({ success: true, data: many, meta: { total: 101, page: skip / 100 + 1, per_page: 100 } });
+    return json({
+      success: true,
+      data: many,
+      meta: { total: 101, page: skip / 100 + 1, per_page: 100 },
+    });
   }
 
   // THE ROUTE FILTERS ON THE SERVER, so the fixture filters too. Redaction applies here as well:
@@ -242,7 +244,9 @@ export function purchasesVariantResponse(
   const sid = asked.get('supplier_id');
   const st = asked.get('status');
   if (sid || st) {
-    const filtered = rows.filter((r) => (!sid || r.supplier_id === sid) && (!st || r.status === st));
+    const filtered = rows.filter(
+      (r) => (!sid || r.supplier_id === sid) && (!st || r.status === st),
+    );
     return json({
       success: true,
       data: redactPurchasesMoney(filtered, params),
@@ -252,7 +256,6 @@ export function purchasesVariantResponse(
 
   return null;
 }
-
 
 /**
  * ONE ORDER OPENED. The list gives a row and the dialog asks for the same order with its lines, so

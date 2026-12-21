@@ -1,4 +1,3 @@
-
 // NO STATE HERE DECLARES A DUPLICATE REPETITION ANY MORE. Five were declared when the screen was a
 // composed list - one person named on five rows, the newest-entry tile reading the same number as
 // the first row's position. The grid groups a repetition by the unit it repeats in and this page
@@ -249,7 +248,8 @@ export const auditStates = {
   A7reach: {
     page: 'audit',
     query: 'audit-broken',
-    clicks: 'css=[data-audit-chain-check];css=[data-audit-open-seq];css=[data-audit-details-toggle]',
+    clicks:
+      'css=[data-audit-chain-check];css=[data-audit-open-seq];css=[data-audit-details-toggle]',
     duplicates: { text: [], role: [] },
     assert: `(() => {
       const text = document.body.innerText;
@@ -550,5 +550,4 @@ export const auditStates = {
       };
     })()`,
   },
-
 };

@@ -16,20 +16,20 @@ own `--cwd`.
 
 ## Flags
 
-| Flag | Effect |
-| --- | --- |
-| `--brief <file>` | Path to the brief. Omit to read it from stdin. |
-| `--cd <dir>` | Working root (default: current directory). Also passed as Warp's `--cwd`. |
-| `--lane <name>` | Resolve dials from a `delegate-setup` fleet lane. Explicit flags win. Per-orchestrator global fleets: export `DELEGATE_ORCHESTRATOR=<identity>` with the dispatch — the relay passes its environment to the fleet resolver, never guessing the identity from the implementer key, and an invalid or unconfigured selector exits 2 before the implementer starts. See the delegate-setup fleet schema. |
-| `--model <id>` | Warp model id from `oz model list`. Letters, digits, and `. _ : / -` only. |
-| `--profile <id>` | Warp agent profile. |
-| `--name <label>` | Labels the run in Warp's own run list. |
-| `--conversation <id>` | Continue an existing Warp conversation. Send a delta brief only. |
-| `--skill <spec>` | Warp skill as the base prompt: `name`, `repo:name`, or `org/repo:name`. |
-| `--mcp <spec>` | MCP config path or inline JSON. Repeatable. |
-| `--no-snapshot` | Forward Warp's `--no-snapshot` so no end-of-run workspace snapshot is uploaded. |
-| `--timeout <dur>` | Relay watchdog, h/m/s (default `30m`). Warp has no timeout flag of its own. |
-| `--out-dir <dir>` | Artifact directory (default: a fresh dir under the system temp dir). |
+| Flag                  | Effect                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--brief <file>`      | Path to the brief. Omit to read it from stdin.                                                                                                                                                                                                                                                                                                                                                        |
+| `--cd <dir>`          | Working root (default: current directory). Also passed as Warp's `--cwd`.                                                                                                                                                                                                                                                                                                                             |
+| `--lane <name>`       | Resolve dials from a `delegate-setup` fleet lane. Explicit flags win. Per-orchestrator global fleets: export `DELEGATE_ORCHESTRATOR=<identity>` with the dispatch — the relay passes its environment to the fleet resolver, never guessing the identity from the implementer key, and an invalid or unconfigured selector exits 2 before the implementer starts. See the delegate-setup fleet schema. |
+| `--model <id>`        | Warp model id from `oz model list`. Letters, digits, and `. _ : / -` only.                                                                                                                                                                                                                                                                                                                            |
+| `--profile <id>`      | Warp agent profile.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `--name <label>`      | Labels the run in Warp's own run list.                                                                                                                                                                                                                                                                                                                                                                |
+| `--conversation <id>` | Continue an existing Warp conversation. Send a delta brief only.                                                                                                                                                                                                                                                                                                                                      |
+| `--skill <spec>`      | Warp skill as the base prompt: `name`, `repo:name`, or `org/repo:name`.                                                                                                                                                                                                                                                                                                                               |
+| `--mcp <spec>`        | MCP config path or inline JSON. Repeatable.                                                                                                                                                                                                                                                                                                                                                           |
+| `--no-snapshot`       | Forward Warp's `--no-snapshot` so no end-of-run workspace snapshot is uploaded.                                                                                                                                                                                                                                                                                                                       |
+| `--timeout <dur>`     | Relay watchdog, h/m/s (default `30m`). Warp has no timeout flag of its own.                                                                                                                                                                                                                                                                                                                           |
+| `--out-dir <dir>`     | Artifact directory (default: a fresh dir under the system temp dir).                                                                                                                                                                                                                                                                                                                                  |
 
 Values for `--model`, `--profile`, and `--conversation` are token-validated. `--skill`, `--mcp`, and
 `--name` accept freer text but must not start with `-`, which `oz` would read as another flag.
@@ -90,13 +90,13 @@ Field notes:
 
 Confirmed against a live edit run on oz 0.2026.05.27. The stream carries:
 
-| Event | Meaning |
-| --- | --- |
-| `{"type":"system","event_type":"run_started","run_id":…,"run_url":…}` | Run registered. |
-| `{"type":"system","event_type":"conversation_started","conversation_id":…}` | The `--conversation` handle. Re-emitted on a resumed run carrying the *same* id, so `conversationId` stays stable across a rework chain. |
-| `{"type":"agent","text":…}` | Agent output. **This is what `finalMessage` is built from.** |
-| `{"type":"agent_reasoning","text":…}` | Private reasoning. Same shape, deliberately **excluded**. |
-| `{"type":"tool_call"\|"tool_result"\|"tool_error",…}` | Tool traffic. No `text` field. |
+| Event                                                                       | Meaning                                                                                                                                  |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `{"type":"system","event_type":"run_started","run_id":…,"run_url":…}`       | Run registered.                                                                                                                          |
+| `{"type":"system","event_type":"conversation_started","conversation_id":…}` | The `--conversation` handle. Re-emitted on a resumed run carrying the _same_ id, so `conversationId` stays stable across a rework chain. |
+| `{"type":"agent","text":…}`                                                 | Agent output. **This is what `finalMessage` is built from.**                                                                             |
+| `{"type":"agent_reasoning","text":…}`                                       | Private reasoning. Same shape, deliberately **excluded**.                                                                                |
+| `{"type":"tool_call"\|"tool_result"\|"tool_error",…}`                       | Tool traffic. No `text` field.                                                                                                           |
 
 Two consequences:
 
@@ -114,14 +114,14 @@ stream and `collectText` is the one place to correct.
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Warp exited 0 and reported no stream error. |
-| `1` | Generic failure, or a stream-reported agent error even when `oz` exited 0. |
-| `2` | Usage error — bad flag, bad `--timeout`, missing or empty brief. **No result file is written.** |
-| `124` | The bounded `oz --version` preflight timed out; Warp was never dispatched. |
-| `127` | `oz` is not on PATH. A result file **is** written, with `status: "warp_unavailable"`. |
-| `128 + n` | The child died on signal *n*; `signal` records which. |
+| Code      | Meaning                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------- |
+| `0`       | Warp exited 0 and reported no stream error.                                                     |
+| `1`       | Generic failure, or a stream-reported agent error even when `oz` exited 0.                      |
+| `2`       | Usage error — bad flag, bad `--timeout`, missing or empty brief. **No result file is written.** |
+| `124`     | The bounded `oz --version` preflight timed out; Warp was never dispatched.                      |
+| `127`     | `oz` is not on PATH. A result file **is** written, with `status: "warp_unavailable"`.           |
+| `128 + n` | The child died on signal _n_; `signal` records which.                                           |
 
 ## Polling
 
@@ -153,11 +153,11 @@ than stashing — a bare `git stash` leaves behind every file the run created. S
 
 ## Failure recovery
 
-| Symptom | What it means | Do |
-| --- | --- | --- |
-| `warp_unavailable`, exit 127 | `oz` is not on PATH | Install the Warp Agent CLI; check `oz --version`. |
+| Symptom                                                        | What it means                                                                                                                                                                                                | Do                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `warp_unavailable`, exit 127                                   | `oz` is not on PATH                                                                                                                                                                                          | Install the Warp Agent CLI; check `oz --version`.                                                                                                                                                                                                                                                                                                                   |
 | stderr `subscribe to a Warp plan, or bring your own inference` | Authenticated, but the account has no AI quota. Warp logs it as `QuotaLimit` / "lack of AI quota". `oz` shares the Warp app's account, plan, and credits, so this is a credit condition, not a CLI-only gate | Check `oz whoami` names the account holding the plan - if not, `oz logout && oz login`. Otherwise confirm its AI credits are not spent, or store your own provider key: `warp --set-provider-api-key <openai\|anthropic\|google\|grok>` (or `/api-keys` in the TUI). Bring-your-own-key needs no paid plan. Warp's log is at `~/Library/Logs/oz/warp.log` on macOS. |
-| `Device not configured` | The `warp` TUI was launched, not `oz` | Use `oz`; the TUI cannot be relayed. |
-| exit 2, no result file | Usage error | Read the relay's stderr line; fix the flag. |
-| `status: "timeout"` | The watchdog fired | Raise `--timeout`, or split the brief. |
-| Empty `finalMessage`, exit 0 | Text extraction missed the event shape | Read `events.jsonl`; see the caveat above. |
+| `Device not configured`                                        | The `warp` TUI was launched, not `oz`                                                                                                                                                                        | Use `oz`; the TUI cannot be relayed.                                                                                                                                                                                                                                                                                                                                |
+| exit 2, no result file                                         | Usage error                                                                                                                                                                                                  | Read the relay's stderr line; fix the flag.                                                                                                                                                                                                                                                                                                                         |
+| `status: "timeout"`                                            | The watchdog fired                                                                                                                                                                                           | Raise `--timeout`, or split the brief.                                                                                                                                                                                                                                                                                                                              |
+| Empty `finalMessage`, exit 0                                   | Text extraction missed the event shape                                                                                                                                                                       | Read `events.jsonl`; see the caveat above.                                                                                                                                                                                                                                                                                                                          |

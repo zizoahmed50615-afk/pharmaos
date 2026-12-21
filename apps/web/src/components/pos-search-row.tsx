@@ -102,7 +102,9 @@ export function PosSearchRow({
                   (non-breaking space after the dot, so it can never end a line). */}
               <Ltr className="block text-end">
                 {hit.scientific_name}
-                {hit.scientific_name && hit.strength && <span aria-hidden="true">{' ·\u00a0'}</span>}
+                {hit.scientific_name && hit.strength && (
+                  <span aria-hidden="true">{' ·\u00a0'}</span>
+                )}
                 {hit.strength}
               </Ltr>
             </span>

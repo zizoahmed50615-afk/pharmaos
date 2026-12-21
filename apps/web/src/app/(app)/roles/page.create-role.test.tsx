@@ -33,7 +33,9 @@ vi.mock('@/lib/api', () => ({
     },
   ]),
   listPermissions: vi.fn(async () =>
-    ['inventory.add', 'inventory.count', 'sales.create', 'sales.discount'].map((code) => ({ code })),
+    ['inventory.add', 'inventory.count', 'sales.create', 'sales.discount'].map((code) => ({
+      code,
+    })),
   ),
   listRoles: vi.fn(async () => []),
   getUserPermissions: vi.fn(async () => ({

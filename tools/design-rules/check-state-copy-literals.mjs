@@ -86,7 +86,8 @@ function check(directory = STATES, dictPath = DICT) {
       // product words, none of them a whole entry - and this gate passed over all three with none added. A
       // gate whose population is narrower than its name is the defect it exists to catch, sitting inside it.
       const owner = [...values.keys()].find((value) => value.includes(literal));
-      if (owner) fragments.push({ file: file.slice(ROOT.length + 1), literal, owner: values.get(owner) });
+      if (owner)
+        fragments.push({ file: file.slice(ROOT.length + 1), literal, owner: values.get(owner) });
       else neither += 1;
     }
   }
@@ -138,7 +139,9 @@ function main() {
     return 2;
   }
   if (!result.files) {
-    console.error(`REFUSING  no state file under ${STATES} - an empty subject set is not a clean tree.`);
+    console.error(
+      `REFUSING  no state file under ${STATES} - an empty subject set is not a clean tree.`,
+    );
     return 2;
   }
 
@@ -178,17 +181,22 @@ function main() {
   for (const f of result.fragments.slice(0, 8)) {
     console.error(`· ${f.file} pins the fragment "${f.literal.slice(0, 50)}" of ${f.owner}`);
   }
-  if (result.fragments.length > 8) console.error(`  ... and ${result.fragments.length - 8} more fragment(s)`);
+  if (result.fragments.length > 8)
+    console.error(`  ... and ${result.fragments.length - 8} more fragment(s)`);
   if (result.findings.length > allowed) {
     console.error(
       `FAIL  ${result.findings.length - allowed} new pin(s) of a sentence the product owns. A state that pins`,
     );
-    console.error('      a dictionary sentence goes red when the sentence improves. Assert the structure and');
+    console.error(
+      '      a dictionary sentence goes red when the sentence improves. Assert the structure and',
+    );
     console.error('      read the wording from the dictionary at run time.');
     return 1;
   }
   if (result.findings.length < allowed) {
-    console.error(`STALE  ${result.findings.length} measured, ${allowed} recorded - lower the record in this commit`);
+    console.error(
+      `STALE  ${result.findings.length} measured, ${allowed} recorded - lower the record in this commit`,
+    );
     return 3;
   }
   // FRAGMENTS ARE RECORDED THE SAME WAY, for the same reason: 99 of them already exist and a gate that

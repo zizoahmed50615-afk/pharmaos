@@ -1,8 +1,5 @@
 {
-  "_notMeasured": [
-    "receipt@390",
-    "receipt@1440"
-  ],
+  "_notMeasured": ["receipt@390", "receipt@1440"],
   "_note": "285 finger-mode controls under 44 across 50 rows are a recorded debt, not a pass: the coarse floor was printed but not applied until 3952cc94, and this baseline may only fall.",
   "cashier@1440": 0,
   "cashier@1440 finger": 1,

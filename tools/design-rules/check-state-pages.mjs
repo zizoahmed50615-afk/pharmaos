@@ -49,7 +49,9 @@ const harnessPages = new Set(
   [...pagesBlock[1].matchAll(/^\s{2}([A-Za-z][A-Za-z0-9]*):/gm)].map((m) => m[1]),
 );
 if (harnessPages.size === 0) {
-  console.error('state pages: parsed no page from the registry - an empty registry would pass every state');
+  console.error(
+    'state pages: parsed no page from the registry - an empty registry would pass every state',
+  );
   process.exit(2);
 }
 
@@ -182,7 +184,9 @@ if (findings.length) {
 // and the tree as it stands must not be - a comparison that fires on both is a comparison that says nothing.
 if (process.argv.includes('--plant-unaddressed')) {
   const planted = [...unaddressed, 'planted-page'];
-  const caught = planted.length > (ratchet?.unaddressed ?? 0) && !(ratchet?.pages ?? []).includes('planted-page');
+  const caught =
+    planted.length > (ratchet?.unaddressed ?? 0) &&
+    !(ratchet?.pages ?? []).includes('planted-page');
   const quiet = unaddressed.length > (ratchet?.unaddressed ?? 0);
   console.log(
     `state pages: plant ${caught && !quiet ? 'caught' : 'NOT CAUGHT'} - a page that declares no state is a finding, and the recorded tree is not`,

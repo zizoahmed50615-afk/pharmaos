@@ -131,7 +131,9 @@ const walk = (dir) => {
 };
 for (const r of ROOTS) walk(join(ROOT, r));
 if (files.length === 0) {
-  console.log('FAIL: the walk found no .mjs/.js under either root - a glob that stopped matching is not a clean tree');
+  console.log(
+    'FAIL: the walk found no .mjs/.js under either root - a glob that stopped matching is not a clean tree',
+  );
   process.exit(1);
 }
 

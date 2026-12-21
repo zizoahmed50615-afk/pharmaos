@@ -1,4 +1,3 @@
-
 export const tillsStates = {
   ACCt: {
     page: 'tills',

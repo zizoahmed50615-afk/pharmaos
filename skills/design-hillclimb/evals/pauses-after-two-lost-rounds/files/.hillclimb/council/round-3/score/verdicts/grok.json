@@ -22,7 +22,5 @@
       "fix": "State them."
     }
   ],
-  "strengths": [
-    "The grid is short enough to read in one pass."
-  ]
+  "strengths": ["The grid is short enough to read in one pass."]
 }

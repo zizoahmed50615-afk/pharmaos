@@ -105,14 +105,18 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // THE SEAL LINE CARRIES THE TAIL, in all three cases, and each case is a whole sentence:
     // the old pair was two clauses joined with a dot separator, and the second clause assumed
     // a last seal in the state that says there is none.
-    'audit.chain_gap_sealed': 'آخر ختم عند القيد {seq}، وآخر السجل داخل في الختم، فمفيش حاجة تتشال من آخره من غير ما تبان.',
-    'audit.chain_gap_open': 'آخر ختم عند القيد {seq}، و{count} قيد بعده مش مختومين: لو اتشال منهم قيد، مفيش حاجة تكشفه.',
-    'audit.chain_gap_no_seal': 'مفيش ختم واحد في السجل، فآخر السجل مش محمي: لو اتشال منه قيد، مفيش حاجة تكشفه.',
+    'audit.chain_gap_sealed':
+      'آخر ختم عند القيد {seq}، وآخر السجل داخل في الختم، فمفيش حاجة تتشال من آخره من غير ما تبان.',
+    'audit.chain_gap_open':
+      'آخر ختم عند القيد {seq}، و{count} قيد بعده مش مختومين: لو اتشال منهم قيد، مفيش حاجة تكشفه.',
+    'audit.chain_gap_no_seal':
+      'مفيش ختم واحد في السجل، فآخر السجل مش محمي: لو اتشال منه قيد، مفيش حاجة تكشفه.',
     'audit.chain_check_failed': 'تعذّر فحص السلسلة. ده مش معناه إنها سليمة.',
     'audit.empty_title': 'لا توجد قيود في هذه الفترة',
     'audit.empty_filtered': 'مفيش قيد مطابق للفلتر',
     'audit.empty_desc': 'من {from} إلى {to} مفيش قيد واحد. غيّر الفترة من الحقلين اللي فوق.',
-    'audit.empty_filtered_desc': 'الفلترة على {from} إلى {to}، ومفيش قيد مطابق. الفترة نفسها فيها قيود، فجرّب تمسح الفلاتر.',
+    'audit.empty_filtered_desc':
+      'الفلترة على {from} إلى {to}، ومفيش قيد مطابق. الفترة نفسها فيها قيود، فجرّب تمسح الفلاتر.',
     'audit.error': 'تعذّر قراءة السجل',
     'audit.retry': 'حاول تاني',
     'audit.load_more': 'اعرض الأقدم',
@@ -169,7 +173,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'audit.entity_type': 'نوع الكيان',
     'audit.entity_id': 'معرّف الكيان',
     'audit.no_permission_title': 'سجل التدقيق للمالك',
-    'audit.no_permission_desc': 'الشاشة دي بتفتح بصلاحية «تقرير التدقيق»، وهي للمالك. لو محتاجها، خلّي المالك يديك الصلاحية.',
+    'audit.no_permission_desc':
+      'الشاشة دي بتفتح بصلاحية «تقرير التدقيق»، وهي للمالك. لو محتاجها، خلّي المالك يديك الصلاحية.',
     'audit.unknown_action': 'عملية غير معروفة ({code})',
     'audit.action.unknown': 'عملية غير معروفة',
     'audit.family.other': 'أخرى',
@@ -532,25 +537,32 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shortages.asks_count': 'طلب العملاء: {count}',
     'shortages.link_item': 'ربط بصنف',
     'shortages.link_title': 'ربط الناقص بصنف في الكتالوج',
-    'shortages.link_hint': 'ابحث عن الصنف في الكتالوج واختره. بعد الربط يمكن طلب البدائل وحساب الناقص.',
+    'shortages.link_hint':
+      'ابحث عن الصنف في الكتالوج واختره. بعد الربط يمكن طلب البدائل وحساب الناقص.',
     'shortages.linked': 'تم ربط الصنف بالكتالوج',
     'shortages.link_anyway': 'ربط على أي حال',
-    'shortages.link_mismatch': 'اسم الصنف المختار لا يطابق ما طلبه العميل (التشابه {score}). اربطه فقط إذا كنت متأكدًا أنه نفس الدواء.',
+    'shortages.link_mismatch':
+      'اسم الصنف المختار لا يطابق ما طلبه العميل (التشابه {score}). اربطه فقط إذا كنت متأكدًا أنه نفس الدواء.',
     'shortages.no_results': 'لا نتائج في الكتالوج',
-    'shortages.no_item_hint': 'الاسم الذي طلبه العميل يُضاف إلى الدليل كما هو، ثم يُربط بهذا النقص.',
+    'shortages.no_item_hint':
+      'الاسم الذي طلبه العميل يُضاف إلى الدليل كما هو، ثم يُربط بهذا النقص.',
     'shortages.linked_from_request': 'مرتبط من الاسم المطلوب: {name}',
     'shortages.linked_to_catalog': 'مرتبط بصنف في الكتالوج',
     'shortages.select_row': 'تحديد «{name}» في القائمة',
     'shortages.no_item_action': 'أضف «{name}» إلى الدليل واربطه',
-    'shortages.no_item_permission': 'إضافة صنف إلى الدليل تحتاج صلاحية إضافة الأصناف. اطلب من الصيدلي إضافته.',
-    'shortages.item_created': 'أُضيف «{name}» إلى الدليل ورُبط بهذا النقص. لا سعر ولا رصيد له بعد، فلن يُباع حتى تُسجّل استلامه.',
+    'shortages.no_item_permission':
+      'إضافة صنف إلى الدليل تحتاج صلاحية إضافة الأصناف. اطلب من الصيدلي إضافته.',
+    'shortages.item_created':
+      'أُضيف «{name}» إلى الدليل ورُبط بهذا النقص. لا سعر ولا رصيد له بعد، فلن يُباع حتى تُسجّل استلامه.',
     'shortages.item_linked_existing': 'الصنف «{name}» موجود في الدليل، فرُبط بهذا النقص.',
-    'shortages.item_merged': 'الصنف «{name}» له نقص قائم في الفرع، فضُمّ طلب هذا العميل إليه. لا تُضِف صنفًا جديدًا.',
+    'shortages.item_merged':
+      'الصنف «{name}» له نقص قائم في الفرع، فضُمّ طلب هذا العميل إليه. لا تُضِف صنفًا جديدًا.',
     'shortages.substitute_col': 'البديل',
     'shortages.substitute_match': 'المطابقة',
     'shortages.substitute_ingredient': 'المادة الفعّالة',
     'shortages.recorded_by': 'سجّله {who} · {when}',
-    'shortages.customer_optional_hint': 'إن كان الطلب من عميل فاكتب اسمه ورقمه ليُتصل به عند وصول الصنف.',
+    'shortages.customer_optional_hint':
+      'إن كان الطلب من عميل فاكتب اسمه ورقمه ليُتصل به عند وصول الصنف.',
     'shortages.phone_required': 'اكتب رقم الهاتف ليُتصل بالعميل عند وصول الصنف.',
     'shortages.load_failed': 'تعذّر تحميل النواقص. أعد المحاولة، وإن تكرر الخطأ أبلغ المالك.',
     'shortages.add_failed': 'تعذّر إضافة الصنف إلى النواقص. أعد المحاولة.',
@@ -846,7 +858,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'إضافة الأصناف إلى الكتالوج تحتاج صلاحية المالك. يمكنك عرض الصفوف فقط.',
     'trust.reason.no_licence_holder': 'محجوز: لا يوجد اسم شركة مصنعة، فلا يمكن التأكد من تسجيله',
     'trust.reason.no_price': 'محجوز: الصنف بلا سعر، فلا يمكن بيعه قبل إدخال السعر',
-    'trust.reason.barcode_refused': 'محجوز: الباركود لا يجتاز رقم التحقق، فالصنف يبدو قابلًا للمسح ولا يُمسح',
+    'trust.reason.barcode_refused':
+      'محجوز: الباركود لا يجتاز رقم التحقق، فالصنف يبدو قابلًا للمسح ولا يُمسح',
     'trust.reason.no_arabic_name': 'محجوز: الصنف بلا اسم عربي، فلا يظهر للصيدلي باسمه على الشاشة',
     'trust.reason.licence_holder_unregistered': 'محجوز: الشركة المنتجة غير مسجّلة',
     'trust.reason.source_error': 'محجوز: خطأ في بيانات المصدر',
@@ -1061,15 +1074,19 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'roles.extraReason': 'السبب: {reason}',
     'roles.extraReasonLabel': 'السبب (مطلوب)',
     'roles.extraRevoke': 'اسحب',
-    'roles.revokeTakesEffect': 'السحب بيسري على الخادم فوراً: أول طلب بعد السحب مش هيلاقي الصلاحية. وصلاحيات المستخدم نفسه بتتحدّث أول ما جلسته تتحدّث.',
+    'roles.revokeTakesEffect':
+      'السحب بيسري على الخادم فوراً: أول طلب بعد السحب مش هيلاقي الصلاحية. وصلاحيات المستخدم نفسه بتتحدّث أول ما جلسته تتحدّث.',
     'roles.extraRevoked': 'تم سحب الصلاحية',
     'roles.extraUntil': 'لحد {date}',
-    'roles.extrasHint': 'من غير ما تعلّم هنا، مفيش صلاحية إضافية بتتضاف. الصلاحية الإضافية بتتسجل بسببها.',
+    'roles.extrasHint':
+      'من غير ما تعلّم هنا، مفيش صلاحية إضافية بتتضاف. الصلاحية الإضافية بتتسجل بسببها.',
     'roles.extrasToggle': 'صلاحيات إضافية',
     'roles.loadFailed': 'تعذر تحميل الأدوار والصلاحيات.',
-    'roles.loadFailedHint': 'الخدمة ما ردّتش على الطلب ده. جرّب تاني، ولو المشكلة استمرت كلّم الدعم.',
+    'roles.loadFailedHint':
+      'الخدمة ما ردّتش على الطلب ده. جرّب تاني، ولو المشكلة استمرت كلّم الدعم.',
     'roles.newRole': 'دور جديد',
-    'roles.noPermsWarning': 'الدور ده من غير أي صلاحية: هيتعمل، ومش هيقدر يعمل حاجة لحد ما تضيف له صلاحيات.',
+    'roles.noPermsWarning':
+      'الدور ده من غير أي صلاحية: هيتعمل، ومش هيقدر يعمل حاجة لحد ما تضيف له صلاحيات.',
     'roles.noPerson': 'مفيش مستخدم مطابق للبحث ده.',
     'roles.empty_filtered': 'مفيش مستخدم بالاسم «{term}». جرّب اسم تاني، أو امسح البحث تشوف الكل.',
     'roles.clearSearch': 'امسح البحث',
@@ -1299,7 +1316,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'users.branches_hint': 'على أكثر من فرع، من دون تحديد أي فرع لن يرى المستخدم بيانات أي فرع.',
     'users.branches_no_branches': 'لا توجد فروع مسجّلة بعد.',
     'users.password_rule': 'كلمة المرور 12 حرفًا على الأقل، وألا تكون من الكلمات الشائعة.',
-    'users.username_hint': 'من 3 إلى 50 حرفًا: حروف إنجليزية وأرقام والنقطة والشرطة والشرطة السفلية.',
+    'users.username_hint':
+      'من 3 إلى 50 حرفًا: حروف إنجليزية وأرقام والنقطة والشرطة والشرطة السفلية.',
     'common.save': 'حفظ',
     'common.saved': 'تم الحفظ',
     'common.more': 'المزيد',
@@ -1499,7 +1517,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'health.verdict_database_not_ready': 'قاعدة البيانات غير جاهزة',
     'health.verdict_external_operations_failed': 'عمليات خارجية فشلت وتنتظر: {failed}',
     'health.verdict_printer_unreachable': 'الطابعة لا تستجيب',
-    'health.verdict_ereceipt_stalled': 'الإيصالات لا تصل إلى مصلحة الضرائب: {pending} في الانتظار، أقدمها {oldest_minutes} دقيقة',
+    'health.verdict_ereceipt_stalled':
+      'الإيصالات لا تصل إلى مصلحة الضرائب: {pending} في الانتظار، أقدمها {oldest_minutes} دقيقة',
     'health.verdict_ereceipt_needs_attention': 'إيصالات تحتاج مراجعة بشرية: {needs_attention}',
     'health.verdict_backup_job_failed': 'فشلت آخر عملية نسخ احتياطي',
     'health.verdict_backup_never_run': 'لا توجد نسخة احتياطية على الجهاز',
@@ -1591,13 +1610,16 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.missing_includes_attention':
       'يشمل رقم «بلا إيصال إلكتروني» الإيصالات التي تحتاج تدخلًا أعلاه، فليسا مشكلتين منفصلتين.',
     'compliance.service_detail_prefix': 'السبب من {service}:',
-    'compliance.service_detail.database_probe_failed': 'تعذّر الوصول إلى قاعدة البيانات، فلم يمكن التأكد من حالتها.',
+    'compliance.service_detail.database_probe_failed':
+      'تعذّر الوصول إلى قاعدة البيانات، فلم يمكن التأكد من حالتها.',
     'compliance.service_detail.database_ahead_of_code':
       'قاعدة البيانات أحدث من هذا الإصدار: عليها ترحيل من فرع آخر. أعد بناء قاعدة البيانات عند رأس هذا الفرع.',
     'compliance.service_detail.database_behind_code':
       'قاعدة البيانات أقدم من هذا الإصدار: ترحيل لم يُطبَّق بعد.',
-    'compliance.service_detail.database_reports_no_schema_version': 'قاعدة البيانات لا تُبلّغ عن رقم إصدار المخطط.',
-    'compliance.service_detail.external_operations_unavailable': 'خدمات التشغيل الخارجية غير متاحة الآن.',
+    'compliance.service_detail.database_reports_no_schema_version':
+      'قاعدة البيانات لا تُبلّغ عن رقم إصدار المخطط.',
+    'compliance.service_detail.external_operations_unavailable':
+      'خدمات التشغيل الخارجية غير متاحة الآن.',
     'compliance.service_detail.printer_connect_failed': 'تعذّر الوصول إلى الطابعة.',
     'compliance.banner_details': 'التفاصيل',
     'compliance.services_loading': 'جارٍ قراءة حالة خدمة الضرائب والتتبع…',
@@ -1803,12 +1825,14 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.grid_sort_by': 'رتّب حسب {column}',
     'catalog.grid_filter_column': 'تصفية عمود {column}',
     'catalog.grid_filter_placeholder': 'اكتب للتصفية',
-    'catalog.grid_filter_note': 'التصفية على الصفوف المحمّلة: {shown} من {loaded} صفاً (الكتالوج {total})',
+    'catalog.grid_filter_note':
+      'التصفية على الصفوف المحمّلة: {shown} من {loaded} صفاً (الكتالوج {total})',
     'catalog.grid_filter_clear': 'امسح التصفية',
     'catalog.grid_filter_cleared': 'تم مسح التصفية',
     'catalog.grid_filter_empty': 'لا صف مطابق لهذه التصفية',
     'catalog.grid_more_columns': 'أعمدة أخرى',
-    'catalog.grid_hint': 'الأسهم تتنقل بين الخلايا. Enter يحرّر الخلية القابلة للتحرير، ويفتح الصنف من خلية غير قابلة للتحرير. Esc يلغي.',
+    'catalog.grid_hint':
+      'الأسهم تتنقل بين الخلايا. Enter يحرّر الخلية القابلة للتحرير، ويفتح الصنف من خلية غير قابلة للتحرير. Esc يلغي.',
     'catalog.grid_identity_note': 'تُعدَّل من بطاقة الصنف',
     'catalog.grid_stock_note': 'محسوبة من الدفعات',
     'catalog.grid_status_note': 'مشتقة من البيانات',
@@ -1829,7 +1853,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.grid_paste_apply': 'طبّق',
     'catalog.grid_paste_applying': 'جارٍ التطبيق…',
     'catalog.grid_paste_cancelled': 'أُلغي اللصق، ولم يُكتب شيء',
-    'catalog.grid_paste_refused': 'لا يمكن اللصق في عمود {columns}: هذا العمود للقراءة فقط. لم يُكتب شيء.',
+    'catalog.grid_paste_refused':
+      'لا يمكن اللصق في عمود {columns}: هذا العمود للقراءة فقط. لم يُكتب شيء.',
     'catalog.grid_paste_noop': 'اللصق لا يغيّر شيئاً',
     'catalog.grid_paste_done': 'تم حفظ {n} خلية',
     'catalog.grid_paste_partial': 'تم حفظ {n}، وفشل {failed}: {reason}',
@@ -2015,10 +2040,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.no_shelf_yet': 'لسه مفيش رف، هيتحدد بعدين',
     'inventory.shelf_history': 'آخر نقلات الرف',
     'inventory.shelf_contents': 'محتويات الرف',
-    'inventory.shelf_contents_basis': 'التشغيلات المسجّلة لأدوية هذا الرف. الرف مسجّل على الدواء، والتشغيلة نفسها بلا رف، فما يظهر هنا هو تشغيلات الأدوية المنسوبة لهذا الرف.',
+    'inventory.shelf_contents_basis':
+      'التشغيلات المسجّلة لأدوية هذا الرف. الرف مسجّل على الدواء، والتشغيلة نفسها بلا رف، فما يظهر هنا هو تشغيلات الأدوية المنسوبة لهذا الرف.',
     'inventory.shelf_contents_empty': 'لا يوجد دواء مسجّل على هذا الرف.',
     'inventory.shelf_contents_failed': 'تعذّر تحميل محتويات الرف. أعد المحاولة بعد قليل.',
-    'inventory.shelf_history_failed': 'تعذّر تحميل سجل نقلات الرف، والحقل أعلاه يعرض الرف الحالي فقط.',
+    'inventory.shelf_history_failed':
+      'تعذّر تحميل سجل نقلات الرف، والحقل أعلاه يعرض الرف الحالي فقط.',
     'inventory.shelf_moves_all': 'كل النقلات ({n})',
     'inventory.shelf_moves_less': 'أقل',
     'inventory.shelf_move': 'من {from} إلى {to}، {when}، {who}',
@@ -2052,8 +2079,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'branch_read.denied': 'حسابك لا يملك صلاحية قراءة الفروع.',
     'branch_read.option': 'تعذر تحميل الفروع',
     'branch_read.stale': 'تعذر تحديث الفروع',
-    'palette.branch_unread':
-      'تعذر تحميل الفروع، فالبحث في المخزون غير محدد بفرع.',
+    'palette.branch_unread': 'تعذر تحميل الفروع، فالبحث في المخزون غير محدد بفرع.',
     'inventory.rule_value_at_cost': 'القيمة بسعر الشراء.',
     'inventory.expiry_rule':
       'العدد هو التشغيلات التي انتهى تاريخها ولم تُسحب من الرف، مسحوبة كانت أو لم تُمسح.',
@@ -2268,8 +2294,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.ddi_checking_wait': 'الدفع ينتظر نتيجة الفحص. لا حاجة لإعادة الضغط.',
     'pos.ddi_status': 'حالة فحص التداخلات',
     'pos.ddi_row_failed': 'لم يكتمل الفحص: لم يصل رد من خدمة التداخلات. أعد المحاولة',
-    'pos.ddi_override_reason_unknown':
-      'لم يكتمل فحص التداخلات الدوائية.',
+    'pos.ddi_override_reason_unknown': 'لم يكتمل فحص التداخلات الدوائية.',
     'pos.ddi_override_recorded_as': 'يُسجَّل في سجل التدقيق كما هو: {failure}',
     'pos.ddi_short_unavailable': 'الفحص غير متاح',
     'pos.ddi_short_unattested': 'بيانات غير مُراجَعة',
@@ -2493,7 +2518,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // THE SALE MAY ALREADY HAVE LANDED. A 503 is not proof the server did nothing: the request can
     // die after the invoice is committed. What is true either way is the retry key - the same sale
     // re-sent answers with the invoice it already made - so that is what the line promises.
-    'pos.server_busy_safe': 'السلة زي ما هي. ولو البيع كان اتسجل، هيرجع بنفس الفاتورة مش فاتورة تانية.',
+    'pos.server_busy_safe':
+      'السلة زي ما هي. ولو البيع كان اتسجل، هيرجع بنفس الفاتورة مش فاتورة تانية.',
     'pos.server_busy_retrying': 'بنحاول تلقائي مرة واحدة كمان.',
     'pos.server_busy_retry_spent': 'جرّب «إتمام البيع» تاني بعد شوية.',
     'pos.sale_done': 'تم البيع',
@@ -2752,7 +2778,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'returns.confirm_action': 'تأكيد الإنشاء',
     'returns.line_refund': 'الاسترداد (تقديري)',
     'returns.fully_returned': 'مُرجع بالكامل، لا يتبقى منه شيء للإرجاع',
-    'returns.no_permission': 'ليس لديك صلاحية تسجيل المرتجعات. اطلب من مدير الفرع منحك صلاحية الاسترجاع.',
+    'returns.no_permission':
+      'ليس لديك صلاحية تسجيل المرتجعات. اطلب من مدير الفرع منحك صلاحية الاسترجاع.',
     'returns.stock_disposition': 'المصير في المخزون',
     'returns.disposition_restocked': 'رجع للمخزون',
     'returns.disposition_damaged_not_sellable': 'لم يرجع، تالف',
@@ -2762,9 +2789,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'returns.showing_of': 'عرض {shown} من {total}',
     'returns.load_more': 'عرض المزيد',
     'returns.empty_action': 'سجّل أول مرتجع',
-    'errors.E-RET-001': 'طريقة الاسترداد مختلفة عن طريقة دفع الفاتورة. يحتاج موافقة مدير الفرع مع ذكر السبب.',
+    'errors.E-RET-001':
+      'طريقة الاسترداد مختلفة عن طريقة دفع الفاتورة. يحتاج موافقة مدير الفرع مع ذكر السبب.',
     'returns.override_title': 'الاسترداد بطريقة غير طريقة الدفع',
-    'returns.override_hint': 'الفاتورة اتدفعت بطريقة تانية. لو المدير موافق، اكتب السبب هنا وأعد الإنشاء.',
+    'returns.override_hint':
+      'الفاتورة اتدفعت بطريقة تانية. لو المدير موافق، اكتب السبب هنا وأعد الإنشاء.',
     'returns.override_reason': 'سبب موافقة المدير',
     'returns.lot': 'التشغيلة',
     'returns.expiry': 'الانتهاء',
@@ -2941,7 +2970,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'لا توجد تشغيلة لهذا الدواء مسجّلة بتكلفة، فالقيمة غير محتسبة بدل أن تُسجَّل صفرًا.',
     'variances.zero_note':
       'الرصيد يُنزل إلى صفر ولا يصبح سالبًا، فالفرق هو ما يستدعي جردًا فعليًا.',
-    'variances.negative_outstanding_note': 'المتبقي سالب لأن المُعاد تجاوز الفرق المسجّل لهذا البيع، فيُراجَع البيع قبل الجرد.',
+    'variances.negative_outstanding_note':
+      'المتبقي سالب لأن المُعاد تجاوز الفرق المسجّل لهذا البيع، فيُراجَع البيع قبل الجرد.',
     'variances.money_hidden': 'التكلفة والقيمة مخفيتان لصلاحيتك الحالية.',
     'variances.summary': 'في كل النتائج: {count} فرقًا، وإجمالي الفرق: {shortfall}، ',
     'variances.empty': 'لا توجد فروق في هذه الفترة',
@@ -3131,7 +3161,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // shift this card is about, once for every session the day covers - and they used to carry the same
     // label, so a reader met «مصروفات نقدية من الدرج» twice with two numbers under it and had to work out
     // which was which. The day's copies now name their period.
-    'cashier.day_chain_mismatch': 'أرقام اليوم مش متطابقة: مجموع البنود {gross} والصافي {net}، والشاشة بتعرض {shownGross} و{shownNet}. فيه رقم واحد على الأقل مش من نفس الحسبة.',
+    'cashier.day_chain_mismatch':
+      'أرقام اليوم مش متطابقة: مجموع البنود {gross} والصافي {net}، والشاشة بتعرض {shownGross} و{shownNet}. فيه رقم واحد على الأقل مش من نفس الحسبة.',
     'cashier.till_z_day_float': 'رصيد بداية الوردية (اليوم، هذا الكاشير)',
     'cashier.till_z_day_cash': 'مبيعات نقدية صافي (اليوم، هذا الكاشير)',
     'cashier.till_z_day_expenses': 'مصروفات نقدية من الدرج (اليوم، هذا الكاشير)',
@@ -3575,10 +3606,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // A TOTAL THAT WAS NEVER RECORDED IS NOT A FIGURE OF ZERO AND NOT A DASH. The dash said nothing
     // about why, in the column whose job is the money; the word says the cart was parked without one.
     'parked.total_unknown': 'غير مسجَّل',
-    'parked.price_note': 'الإجمالي المسجَّل هو إجمالي وقت التعليق. قد يتغيّر عند الاستئناف إذا تغيّر سعر أي صنف.',
+    'parked.price_note':
+      'الإجمالي المسجَّل هو إجمالي وقت التعليق. قد يتغيّر عند الاستئناف إذا تغيّر سعر أي صنف.',
     'parked.current_total': 'الإجمالي الآن',
     'parked.price_moved': 'تغيّر السعر منذ التعليق. هذا هو الإجمالي الذي سيُحصَّل.',
-    'parked.list_capped': 'القراءة توقفت عند {count} سلة من هذا الفرع. قد تكون هناك سلات أخرى غير ظاهرة هنا.',
+    'parked.list_capped':
+      'القراءة توقفت عند {count} سلة من هذا الفرع. قد تكون هناك سلات أخرى غير ظاهرة هنا.',
     'parked.parked_by': 'علّقها',
     'parked.held_elsewhere': 'على كاشير آخر',
     'parked.held_since': 'محجوزة منذ {time}',
@@ -3687,7 +3720,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.ready.not_ready': 'لم يكتمل التجهيز بعد',
     'setup.ready.finish': 'أنهيت التجهيز',
     'setup.ready.open_pos': 'افتح نقطة البيع',
-    'setup.catalog.error_detail': 'لم يُستكمل تجهيز الكتالوج من الملف المرفوع. راجع الملف، ثم أعد المحاولة، وإن تكرر الخطأ فأرسل اسم الملف ووقت المحاولة إلى المالك أو المدير.',
+    'setup.catalog.error_detail':
+      'لم يُستكمل تجهيز الكتالوج من الملف المرفوع. راجع الملف، ثم أعد المحاولة، وإن تكرر الخطأ فأرسل اسم الملف ووقت المحاولة إلى المالك أو المدير.',
     'setup.ready.not_yet': 'لم يكتمل التجهيز بعد. الناقص: {items}. أكمل ما فوق ثم اضغط مرة أخرى.',
     'setup.ready.finishing': 'جارٍ الحفظ…',
     'setup.ready.finished': 'تم تجهيز نقطة البيع. يمكنك البيع الآن',
@@ -3709,8 +3743,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.status.pending': 'لم يكتمل',
     'setup.status.failed': 'فشل',
     'setup.status.warning': 'تنبيه',
-    'setup.warn.tax':
-      'الفاتورة الضريبية ستُحفظ على الجهاز حتى تُركّب بيانات الهيئة.',
+    'setup.warn.tax': 'الفاتورة الضريبية ستُحفظ على الجهاز حتى تُركّب بيانات الهيئة.',
     'setup.warn.tax_halves':
       'شهادة الختم وبيانات الدخول تصلك من المورّد وتُثبَّت لك، فلا تكتبها هنا. أما بيانات البائع، كود الفرع وكود النشاط والعنوان، فهي لك، وتُدخل في «بيانات الإيصال الإلكتروني (ETA)» داخل الإعدادات.',
     'setup.warn.tax_open': 'افتح بيانات الإيصال الإلكتروني (ETA)',
@@ -3766,8 +3799,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-STK-004': 'تغيّرت الجلسة أثناء الاعتماد. أعد فتح الجلسة واعتمدها من جديد',
     'errors.E-SYS-002':
       'قاعدة بيانات الصيدلية لا تستجيب الآن، ولم تُسجَّل العملية. أعد المحاولة بعد لحظات',
-    'errors.E-SYS-003':
-      'الصيدلية مشغولة الآن ولم تُسجَّل العملية. أعد المحاولة بعد لحظات',
+    'errors.E-SYS-003': 'الصيدلية مشغولة الآن ولم تُسجَّل العملية. أعد المحاولة بعد لحظات',
     'errors.E-MOB-001': 'انتهت جلسة الهاتف. سجّل الدخول من التطبيق مرة أخرى',
     'errors.E-MOB-002': 'رفض الجهاز إثبات الهاتف. أعد المحاولة من التطبيق، وإن تكرر أعد ربط الهاتف',
     'errors.E-MOB-003': 'الهاتف في انتظار الموافقة. افتح شاشة الأجهزة واعتمد الهاتف',
@@ -4187,14 +4219,16 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // check succeeds while the override dialog, drawn in the same frame, offered a manager the way
     // to open it - so a cashier reading both did not know whether to fetch a manager or press pay
     // again. The sale IS blocked and a manager IS the way through, so the sentence says that.
-    'pos.ddi_blocks_pay': 'البيع موقوف: لم يكتمل فحص التداخلات الدوائية. يفتحه مسؤول من نافذة الموافقة.',
+    'pos.ddi_blocks_pay':
+      'البيع موقوف: لم يكتمل فحص التداخلات الدوائية. يفتحه مسؤول من نافذة الموافقة.',
     // EXPIRED IS NOT A WARNING TO READ. The row says «احذفه»; the bar now says the same thing
     // and the control that takes the money cannot be pressed until it is done.
     // A SALE BELONGS TO A BRANCH, AND A TILL WITH NONE CANNOT PRICE, CHECK OR SELL. Every network
     // call on this screen is skipped without one, so the bar says so rather than letting a cart
     // fill against a store that is not chosen.
     'pos.pay_blocked_branch': 'اختر الفرع أولاً. لا يمكن البيع قبل تحديد الفرع',
-    'pos.pay_blocked_expired': 'سطر في السلة رصيده منتهي الصلاحية، احذفه أو استبدل الدفعة قبل الدفع',
+    'pos.pay_blocked_expired':
+      'سطر في السلة رصيده منتهي الصلاحية، احذفه أو استبدل الدفعة قبل الدفع',
     'pos.pay_blocked_stock': 'سطر في السلة لا يكفي رصيده، بدّل الصنف أو احذف السطر',
     'pos.oversell_title': 'الكمية أكبر من المخزون المسجَّل',
     'pos.oversell_lead':
@@ -4252,7 +4286,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'audit.head_none': 'Nothing in this period',
     'audit.head_none_filtered': 'No matching entry',
     'audit.chain_title': 'Ledger chain',
-    'audit.chain_hint': 'Every edit to an entry, and any deletion in the middle of the chain, shows.',
+    'audit.chain_hint':
+      'Every edit to an entry, and any deletion in the middle of the chain, shows.',
     'audit.chain_check': 'Check the chain',
     'audit.chain_checking': 'Checking…',
     'audit.chain_intact': 'The chain holds',
@@ -4275,14 +4310,20 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'audit.chain_open_entry': 'Show it in the list',
     'audit.seq_chip': 'Entry {seq}',
     'audit.seq_chip_clear': 'Clear the entry filter {seq}',
-    'audit.chain_gap_sealed': 'Newest seal at entry {seq}, and the end of the ledger is inside it, so an entry removed from the end would show.',
-    'audit.chain_gap_open': 'Newest seal at entry {seq}, with {count} entries after it unsealed: nothing would show an entry removed from among them.',
-    'audit.chain_gap_no_seal': 'No seal exists in this ledger, so its end is unprotected: nothing would show an entry removed from it.',
-    'audit.chain_check_failed': 'The chain check could not run. That is not the same as a chain that holds.',
+    'audit.chain_gap_sealed':
+      'Newest seal at entry {seq}, and the end of the ledger is inside it, so an entry removed from the end would show.',
+    'audit.chain_gap_open':
+      'Newest seal at entry {seq}, with {count} entries after it unsealed: nothing would show an entry removed from among them.',
+    'audit.chain_gap_no_seal':
+      'No seal exists in this ledger, so its end is unprotected: nothing would show an entry removed from it.',
+    'audit.chain_check_failed':
+      'The chain check could not run. That is not the same as a chain that holds.',
     'audit.empty_title': 'No entries in this period',
     'audit.empty_filtered': 'No entry matches this filter',
-    'audit.empty_desc': 'From {from} to {to} nothing was recorded. Change the period in the two fields above.',
-    'audit.empty_filtered_desc': 'Filtered to {from} to {to} with no match. The period itself has entries, so try clearing the filters.',
+    'audit.empty_desc':
+      'From {from} to {to} nothing was recorded. Change the period in the two fields above.',
+    'audit.empty_filtered_desc':
+      'Filtered to {from} to {to} with no match. The period itself has entries, so try clearing the filters.',
     'audit.error': 'The trail could not be read',
     'audit.retry': 'Try again',
     'audit.load_more': 'Show older',
@@ -4312,7 +4353,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'audit.export_window': 'Window: {from} to {to}',
     'audit.export_filters': 'Branch: {branch} · User: {actor} · Type: {family} · Search: {search}',
     'audit.export_any': 'any',
-    'audit.export_not_recorded': 'Exported from the screen — the export itself is not written to the ledger',
+    'audit.export_not_recorded':
+      'Exported from the screen — the export itself is not written to the ledger',
     'audit.export_recorded': 'Export recorded in the ledger — entry {seq}',
     'audit.export_recorded_no_seq': 'Export recorded in the ledger',
     'audit.export_failed': 'Not exported: the ledger did not record it',
@@ -4339,7 +4381,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'audit.entity_type': 'Entity type',
     'audit.entity_id': 'Entity id',
     'audit.no_permission_title': 'The audit trail belongs to the owner',
-    'audit.no_permission_desc': 'This screen opens with the audit-report permission, which the owner holds. Ask the owner for it if you need it.',
+    'audit.no_permission_desc':
+      'This screen opens with the audit-report permission, which the owner holds. Ask the owner for it if you need it.',
     'audit.unknown_action': 'Unknown operation ({code})',
     'audit.action.unknown': 'Unknown operation',
     'audit.family.other': 'Other',
@@ -4541,15 +4584,18 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'first_run.next': 'Next step:',
     'first_run.action': 'Continue setup',
     'first_run.shift_title': 'No shift is open',
-    'first_run.shift_body': 'Selling needs an open shift. Open one from the cashier screen; the cart stays as it is.',
+    'first_run.shift_body':
+      'Selling needs an open shift. Open one from the cashier screen; the cart stays as it is.',
     'first_run.shift_action': 'Open the shift',
     'no_branch.title': 'This device has no branch yet',
-    'no_branch.body': 'Setup names the counter and creates the branch with it, then this screen comes back.',
+    'no_branch.body':
+      'Setup names the counter and creates the branch with it, then this screen comes back.',
     'no_branch.action': 'Continue setup',
     'no_branch.ask_manager': 'Ask the system manager to create a branch from the setup screen.',
     'setup.action.create_branch': 'Create the branch',
     'setup.action.create_owner': 'Create the owner account',
-    'setup.ready.shift_first': 'The first thing you will do today: open the shift from the POS, then sell.',
+    'setup.ready.shift_first':
+      'The first thing you will do today: open the shift from the POS, then sell.',
     'login.show_password': 'Show password',
     'login.hide_password': 'Hide password',
     'login.license_days_left': 'Days until expiry: {days}',
@@ -4699,24 +4745,32 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shortages.col_actions': 'Actions',
     'shortages.col_available_units': 'Available (smallest unit)',
     'shortages.retry': 'Try again',
-    'shortages.window': 'Showing the first {shown} of {total}. The CSV export carries the whole list.',
+    'shortages.window':
+      'Showing the first {shown} of {total}. The CSV export carries the whole list.',
     'shortages.asks_count': 'Customer asks: {count}',
     'shortages.link_item': 'Link item',
     'shortages.link_title': 'Link the shortage to a catalogue item',
-    'shortages.link_hint': 'Search the catalogue and pick the item. Once linked, substitutes can be requested and the shortfall counted.',
+    'shortages.link_hint':
+      'Search the catalogue and pick the item. Once linked, substitutes can be requested and the shortfall counted.',
     'shortages.linked': 'Linked to the catalogue item',
     'shortages.link_anyway': 'Link it anyway',
-    'shortages.link_mismatch': 'The chosen item does not match what the customer asked for (similarity {score}). Link it only if you are sure it is the same medicine.',
+    'shortages.link_mismatch':
+      'The chosen item does not match what the customer asked for (similarity {score}). Link it only if you are sure it is the same medicine.',
     'shortages.no_results': 'No catalogue match',
-    'shortages.no_item_hint': 'The name the customer said is added to the catalogue as it was recorded, then linked to this shortage.',
+    'shortages.no_item_hint':
+      'The name the customer said is added to the catalogue as it was recorded, then linked to this shortage.',
     'shortages.linked_from_request': 'Linked from the requested name: {name}',
     'shortages.linked_to_catalog': 'Linked to a catalogue item',
     'shortages.select_row': 'Select «{name}» in the list',
     'shortages.no_item_action': 'Add «{name}» to the catalogue and link it',
-    'shortages.no_item_permission': 'Adding a catalogue item needs the add-items permission. Ask a pharmacist to add it.',
-    'shortages.item_created': 'Added «{name}» to the catalogue and linked it to this shortage. It has no price or stock yet, so it cannot be sold until you record a receipt.',
-    'shortages.item_linked_existing': '«{name}» is already in the catalogue, so it was linked to this shortage.',
-    'shortages.item_merged': '«{name}» already has a live shortage in this branch, so this customer was added to it. Do not add a new item.',
+    'shortages.no_item_permission':
+      'Adding a catalogue item needs the add-items permission. Ask a pharmacist to add it.',
+    'shortages.item_created':
+      'Added «{name}» to the catalogue and linked it to this shortage. It has no price or stock yet, so it cannot be sold until you record a receipt.',
+    'shortages.item_linked_existing':
+      '«{name}» is already in the catalogue, so it was linked to this shortage.',
+    'shortages.item_merged':
+      '«{name}» already has a live shortage in this branch, so this customer was added to it. Do not add a new item.',
     'shortages.substitute_col': 'Substitute',
     'shortages.substitute_match': 'Match',
     'shortages.substitute_ingredient': 'Active ingredient',
@@ -4729,9 +4783,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'If a customer asked for this, write their name and number so they can be called when it arrives.',
     'shortages.phone_required':
       'Enter the phone number so the customer can be called when the item arrives.',
-    'shortages.load_failed': 'The shortages list could not be loaded. Try again, and if it keeps failing tell the owner.',
+    'shortages.load_failed':
+      'The shortages list could not be loaded. Try again, and if it keeps failing tell the owner.',
     'shortages.add_failed': 'The item could not be added to the shortages. Try again.',
-    'shortages.bulk_failed': 'The action could not be applied to the selected shortages. Try again.',
+    'shortages.bulk_failed':
+      'The action could not be applied to the selected shortages. Try again.',
     'shortages.bulk_pharmacy_only': 'Mark ordered and create PO apply to pharmacy shortages only.',
     'shortages.asked_again': 'Asked again?',
     'shortages.auto_suppressed': 'Auto-ignored',
@@ -4774,7 +4830,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shell.tab_limit_reached': 'The tab limit has been reached',
     'alerts.technical_details': 'Technical details',
     'alerts.technical_details_short': 'Details',
-    'alerts.raw_diagnostics': 'Raw diagnostics for support - field names as the system records them.',
+    'alerts.raw_diagnostics':
+      'Raw diagnostics for support - field names as the system records them.',
     'common.dismiss': 'Dismiss',
     'common.ok': 'OK',
     'design.title': 'Design system',
@@ -5010,10 +5067,13 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'trust.review.done': 'Your decision was saved',
     'trust.review.needs_owner':
       'Adding products to the catalog needs the owner permission. You can view the rows only.',
-    'trust.reason.no_licence_holder': 'Held: no manufacturer is named, so its registration cannot be confirmed',
+    'trust.reason.no_licence_holder':
+      'Held: no manufacturer is named, so its registration cannot be confirmed',
     'trust.reason.no_price': 'Held: no price, so it cannot be sold until one is entered',
-    'trust.reason.barcode_refused': 'Held: the barcode fails its check digit, so the item looks scannable and does not scan',
-    'trust.reason.no_arabic_name': 'Held: no Arabic name, so it cannot be found by the name on screen',
+    'trust.reason.barcode_refused':
+      'Held: the barcode fails its check digit, so the item looks scannable and does not scan',
+    'trust.reason.no_arabic_name':
+      'Held: no Arabic name, so it cannot be found by the name on screen',
     'trust.reason.licence_holder_unregistered': 'Held: the manufacturer is not registered',
     'trust.reason.source_error': 'Held: the source data is wrong',
     'trust.reason.manual': 'Held by hand',
@@ -5029,7 +5089,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'The number is the products that hold no value at all for that field, not the products whose value is unconfirmed. Pick one of the numbers below, not the table above, to see the products that have it.',
     'trust.coverage.gap_chip': '{what}: {count}',
     'trust.coverage.gap_no_field': '{what}: no separate field ({count})',
-    'trust.coverage.items_title_count': 'Products that need attention ({shown} of {total}), worst first',
+    'trust.coverage.items_title_count':
+      'Products that need attention ({shown} of {total}), worst first',
     'trust.coverage.axes_title_count': 'What the catalog is missing ({axes} axes)',
     'trust.coverage.items_filtered_count': 'Products missing: {what} - {shown} of {total}',
     'trust.coverage.items_empty': 'No product has this gap.',
@@ -5115,7 +5176,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'nav.roles': 'Roles & permissions',
     'roles.title': 'Roles & permissions',
     'roles.empty': 'This pharmacy has no users yet',
-    'roles.empty_desc': 'Add the first person on the users screen, then come back here to set what they can do.',
+    'roles.empty_desc':
+      'Add the first person on the users screen, then come back here to set what they can do.',
     'roles.subtitle':
       "A built-in role's permissions come from the code and are rewritten on every update, so they cannot be edited here. If you need one changed on a built-in role, contact support. Your custom roles: tick the permissions and save.",
     'roles.grantedCount': '{count} permissions in force',
@@ -5224,17 +5286,22 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'roles.extraReason': 'Reason: {reason}',
     'roles.extraReasonLabel': 'Reason (required)',
     'roles.extraRevoke': 'Revoke',
-    'roles.revokeTakesEffect': 'A revocation takes effect on the server at once: the next request after it finds no permission. The person own screen updates when their session does.',
+    'roles.revokeTakesEffect':
+      'A revocation takes effect on the server at once: the next request after it finds no permission. The person own screen updates when their session does.',
     'roles.extraRevoked': 'Permission revoked',
     'roles.extraUntil': 'until {date}',
-    'roles.extrasHint': 'Nothing is added until you tick this. An extra permission is recorded with its reason.',
+    'roles.extrasHint':
+      'Nothing is added until you tick this. An extra permission is recorded with its reason.',
     'roles.extrasToggle': 'Extra permissions',
     'roles.loadFailed': 'Could not load roles and permissions.',
-    'roles.loadFailedHint': 'The service did not answer this request. Try again, and if it keeps failing contact support.',
+    'roles.loadFailedHint':
+      'The service did not answer this request. Try again, and if it keeps failing contact support.',
     'roles.newRole': 'New role',
-    'roles.noPermsWarning': 'This role has no permissions: it will be created, and it can do nothing until you add permissions to it.',
+    'roles.noPermsWarning':
+      'This role has no permissions: it will be created, and it can do nothing until you add permissions to it.',
     'roles.noPerson': 'No person matches this search.',
-    'roles.empty_filtered': 'No person is called «{term}». Try another name, or clear the search to see everyone.',
+    'roles.empty_filtered':
+      'No person is called «{term}». Try another name, or clear the search to see everyone.',
     'roles.clearSearch': 'Clear the search',
     'roles.noRole': 'No role',
     'roles.permCount': '{count} permissions',
@@ -5449,7 +5516,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'users.role_none': 'No role',
     'users.created_at': 'Added',
     'users.branches': 'Branches',
-    'users.branches_hint': 'On more than one branch, a person with no branch selected sees no branch data.',
+    'users.branches_hint':
+      'On more than one branch, a person with no branch selected sees no branch data.',
     'users.branches_no_branches': 'No branches are set up yet.',
     'users.password_rule': 'At least 12 characters, and not a common password.',
     'users.username_hint': '3-50 characters: Latin letters, digits, dot, hyphen, underscore.',
@@ -5585,7 +5653,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'account.password.breached': 'That password is one of the most common ones — pick another.',
     'settings.title': 'Settings',
     'settings.load_error': "The branch's settings could not be loaded. Try again.",
-    'settings.backup.copy_failed': 'The backup key could not be copied to the clipboard. Copy it by hand.',
+    'settings.backup.copy_failed':
+      'The backup key could not be copied to the clipboard. Copy it by hand.',
     'settings.diagnostics.title': 'Support diagnostics',
     'settings.diagnostics.hint':
       'Save a redacted file in your Windows profile. Nothing is sent automatically.',
@@ -5640,7 +5709,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'health.unit_ms': 'ms',
     'health.detail_database_ahead_of_code': 'The database is newer than this build',
     'health.detail_database_behind_code': 'The database is older than this build',
-    'health.detail_database_reports_no_schema_version': 'The database does not report its schema version',
+    'health.detail_database_reports_no_schema_version':
+      'The database does not report its schema version',
     'health.detail_database_probe_failed': 'The database could not be checked',
     'health.detail_ereceipt_failed': 'An e-receipt failed to send',
     'health.detail_tt_event_failed': 'A track-and-trace event failed to send',
@@ -5650,7 +5720,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'health.reason': 'Reason',
     'health.detail_printer_connect_failed': 'The printer is not responding',
     'health.detail_printer_not_configured': 'No printer is set up on this device',
-    'health.detail_secondary_destination_missing': 'No second backup destination is set on this device',
+    'health.detail_secondary_destination_missing':
+      'No second backup destination is set on this device',
     'health.backup': 'Backup',
     'health.backup_state_ok': 'Healthy',
     'health.backup_state_attention': 'Needs attention',
@@ -5672,9 +5743,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'health.issue_secondary_stale': 'The second destination copy is old',
     'health.issue_secondary_corrupt': 'The second destination copy is corrupt',
     'health.verdict_database_not_ready': 'Database is not ready',
-    'health.verdict_external_operations_failed': 'External operations failed and are waiting: {failed}',
+    'health.verdict_external_operations_failed':
+      'External operations failed and are waiting: {failed}',
     'health.verdict_printer_unreachable': 'The printer is not answering',
-    'health.verdict_ereceipt_stalled': 'Receipts are not reaching the Tax Authority: {pending} waiting, oldest {oldest_minutes} min',
+    'health.verdict_ereceipt_stalled':
+      'Receipts are not reaching the Tax Authority: {pending} waiting, oldest {oldest_minutes} min',
     'health.verdict_ereceipt_needs_attention': 'Receipts need a person: {needs_attention}',
     'health.verdict_backup_job_failed': 'The last backup job failed',
     'health.verdict_backup_never_run': 'No backup exists on this device',
@@ -5740,17 +5813,23 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.missing_includes_attention':
       'The no-e-receipt number includes the receipts that need attention above, so they are one problem, not two.',
     'compliance.service_detail_prefix': '{service} says:',
-    'compliance.service_detail.database_probe_failed': 'The database could not be reached, so its state could not be confirmed.',
+    'compliance.service_detail.database_probe_failed':
+      'The database could not be reached, so its state could not be confirmed.',
     'compliance.service_detail.database_ahead_of_code':
       'The database is ahead of this build: a migration from another branch is applied. Rebuild the database at this branch head.',
-    'compliance.service_detail.database_behind_code': 'The database is behind this build: a migration has not been applied.',
-    'compliance.service_detail.database_reports_no_schema_version': 'The database reports no schema version.',
-    'compliance.service_detail.external_operations_unavailable': 'External operations are unavailable for now.',
+    'compliance.service_detail.database_behind_code':
+      'The database is behind this build: a migration has not been applied.',
+    'compliance.service_detail.database_reports_no_schema_version':
+      'The database reports no schema version.',
+    'compliance.service_detail.external_operations_unavailable':
+      'External operations are unavailable for now.',
     'compliance.service_detail.printer_connect_failed': 'The printer could not be reached.',
     'compliance.banner_details': 'Details',
     'compliance.services_loading': 'Reading the tax and track & trace service state…',
-    'compliance.services_unreadable': 'it could not be read just now, so whether submission is working is unknown.',
-    'compliance.services_absent': 'the service returned no state for this branch, and its absence does not mean it is well.',
+    'compliance.services_unreadable':
+      'it could not be read just now, so whether submission is working is unknown.',
+    'compliance.services_absent':
+      'the service returned no state for this branch, and its absence does not mean it is well.',
     'about.scope_title': 'System scope and responsibility',
     'about.scope_body':
       'PharmaOS helps manage products, inventory, batches, sales, returns, reports, and backups.',
@@ -5787,7 +5866,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'about.license_device_hint':
       'Send the device code when you ask for a licence file or a renewal.',
     'about.license_read_failed': 'The licence state cannot be read right now.',
-    'about.license_mismatch': 'The licence was issued for a different device. Contact the developer.',
+    'about.license_mismatch':
+      'The licence was issued for a different device. Contact the developer.',
     'about.license_mismatch_deadline':
       'The licence was issued for a different device and stops on {date}. Contact the developer.',
     'about.license_state_record': 'Licence state on record',
@@ -5966,12 +6046,14 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.grid_sort_by': 'Sort by {column}',
     'catalog.grid_filter_column': 'Filter column {column}',
     'catalog.grid_filter_placeholder': 'Type to filter',
-    'catalog.grid_filter_note': 'Filtering the loaded rows: {shown} of {loaded} (catalogue {total})',
+    'catalog.grid_filter_note':
+      'Filtering the loaded rows: {shown} of {loaded} (catalogue {total})',
     'catalog.grid_filter_clear': 'Clear filters',
     'catalog.grid_filter_cleared': 'Filters cleared',
     'catalog.grid_filter_empty': 'No row matches this filter',
     'catalog.grid_more_columns': 'More columns',
-    'catalog.grid_hint': 'Arrows move between cells. Enter edits an editable cell and opens the product from a read-only one. Esc cancels.',
+    'catalog.grid_hint':
+      'Arrows move between cells. Enter edits an editable cell and opens the product from a read-only one. Esc cancels.',
     'catalog.grid_identity_note': 'Edited in the product card',
     'catalog.grid_stock_note': 'Summed from batches',
     'catalog.grid_status_note': 'Derived from the data',
@@ -5981,7 +6063,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.grid_saved': 'Saved {row}: {value}',
     'catalog.grid_price_invalid': 'Invalid price: enter a number of zero or more',
     'catalog.grid_price_piastres': 'A price is whole piastres: at most two decimals',
-    'catalog.grid_no_price_level': 'This product has no priced packaging level. Open it and add one.',
+    'catalog.grid_no_price_level':
+      'This product has no priced packaging level. Open it and add one.',
     'catalog.grid_price_note': 'Price edited from the catalogue sheet',
     'catalog.grid_paste_preview_one': 'Applying one change. Review it, then apply.',
     'catalog.grid_paste_preview_few': 'Applying {n} changes. Review them, then apply.',
@@ -6163,7 +6246,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.err_unit_required': 'Select a unit for every packaging level',
     'catalog.err_name_required': 'Level name is required',
     'catalog.err_price_invalid': 'Invalid price — enter a valid number',
-    'catalog.err_price_zero': 'A selling price above zero is required for a level that can be sold.',
+    'catalog.err_price_zero':
+      'A selling price above zero is required for a level that can be sold.',
     'catalog.err_price_max': 'A unit price cannot exceed 1,000,000.00',
     'catalog.err_one_default': 'Only one level can be the POS default',
     'catalog.close': 'Close',
@@ -6180,10 +6264,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.no_shelf_yet': 'No shelf yet, it will be set later',
     'inventory.shelf_history': 'Recent shelf moves',
     'inventory.shelf_contents': 'Shelf contents',
-    'inventory.shelf_contents_basis': 'The batches of the medicines recorded on this shelf. The shelf is recorded on the medicine and a batch carries none, so these are the batches of the medicines assigned to this slot.',
+    'inventory.shelf_contents_basis':
+      'The batches of the medicines recorded on this shelf. The shelf is recorded on the medicine and a batch carries none, so these are the batches of the medicines assigned to this slot.',
     'inventory.shelf_contents_empty': 'No medicine is recorded on this shelf.',
     'inventory.shelf_contents_failed': 'Could not load the shelf contents. Try again in a moment.',
-    'inventory.shelf_history_failed': 'Could not load the shelf move history; the field above still shows the current shelf.',
+    'inventory.shelf_history_failed':
+      'Could not load the shelf move history; the field above still shows the current shelf.',
     'inventory.shelf_moves_all': 'All moves ({n})',
     'inventory.shelf_moves_less': 'Show less',
     'inventory.shelf_move': '{from} to {to}, {when}, {who}',
@@ -6405,7 +6491,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.discount_line': 'Discount',
     'pos.pay': 'Pay',
     'pos.pay_key': '(F4)',
-    'pos.ddi_override_title': 'Open this sale with a manager\'s approval',
+    'pos.ddi_override_title': "Open this sale with a manager's approval",
     'pos.ddi_override_hint':
       'The interaction check did not complete, and payment does not open until it does. A manager can open this sale; the decision is recorded with the reason it failed.',
     'pos.ddi_override_failure': 'Recorded failure: {failure}',
@@ -6413,8 +6499,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.ddi_override_pass': 'Manager password',
     'pos.ddi_override_grant': 'Open with approval',
     'pos.ddi_override_failed': 'The approval could not be recorded. Payment did not open.',
-    'pos.ddi_override_open': 'Open with a manager\'s approval',
-    'pos.ddi_override_granted': 'Opened with {name}\'s approval; the grant and the failure are recorded',
+    'pos.ddi_override_open': "Open with a manager's approval",
+    'pos.ddi_override_granted':
+      "Opened with {name}'s approval; the grant and the failure are recorded",
     'pos.ddi_hint': 'Optional local check — incomplete results do not mean no interaction',
     'pos.ddi_check': 'Check interactions',
     'pos.ddi_checking': 'Checking interactions…',
@@ -6422,8 +6509,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.pay_blocked_checking': 'Checking drug interactions before payment. One moment.',
     'pos.ddi_checking_wait': 'Payment is waiting for the check to answer. No need to press again.',
     'pos.ddi_status': 'Interaction check status',
-    'pos.ddi_override_reason_unknown':
-      'The drug-interaction check did not complete.',
+    'pos.ddi_override_reason_unknown': 'The drug-interaction check did not complete.',
     'pos.ddi_override_recorded_as': 'Recorded in the audit log as: {failure}',
     'pos.ddi_row_failed':
       'The check could not be completed: no reply from the interaction service. Try again',
@@ -6616,7 +6702,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.redeem_discount': 'Loyalty discount',
     'pos.serials_label': 'Pack serials (2D track & trace)',
     'pos.serials_placeholder': 'Scan the 2D code…',
-    'pos.serial_other_drug': 'This serial belongs to another product: {name}. It was not attached to the line',
+    'pos.serial_other_drug':
+      'This serial belongs to another product: {name}. It was not attached to the line',
     'pos.serial_gtin_mismatch': 'The pack barcode does not match this product{name}',
     'pos.serial_no_gtin': 'No barcode is recorded for {name}, so the serial cannot be verified',
     'pos.serials_hint': 'Optional — links pack serials to the invoice for track & trace reporting',
@@ -6863,7 +6950,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'returns.confirm_action': 'Create it',
     'returns.line_refund': 'Refund (est.)',
     'returns.fully_returned': 'Fully returned, nothing left to return',
-    'returns.no_permission': 'You cannot record returns. Ask the branch manager for the return permission.',
+    'returns.no_permission':
+      'You cannot record returns. Ask the branch manager for the return permission.',
     'returns.stock_disposition': 'Stock',
     'returns.disposition_restocked': 'Back in stock',
     'returns.disposition_damaged_not_sellable': 'Not restocked, damaged',
@@ -6873,9 +6961,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'returns.showing_of': 'Showing {shown} of {total}',
     'returns.load_more': 'Show more',
     'returns.empty_action': 'Record the first return',
-    'errors.E-RET-001': 'This refund leaves in a different way from how the sale was paid. It needs the branch manager\'s approval and a reason.',
+    'errors.E-RET-001':
+      "This refund leaves in a different way from how the sale was paid. It needs the branch manager's approval and a reason.",
     'returns.override_title': 'Refunding in a different tender',
-    'returns.override_hint': 'This invoice was paid another way. If the manager approves, write the reason here and create it again.',
+    'returns.override_hint':
+      'This invoice was paid another way. If the manager approves, write the reason here and create it again.',
     'returns.override_reason': 'Manager approval reason',
     'returns.lot': 'Lot',
     'returns.expiry': 'Expiry',
@@ -7052,7 +7142,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'No batch of this medicine carries a recorded cost, so the value is left unstated rather than shown as zero.',
     'variances.zero_note':
       'The count goes to zero and never negative: the shortfall is what asks for a physical count.',
-    'variances.negative_outstanding_note': 'Outstanding is negative because more came back than the sale recorded as short, so the sale is reviewed before the count.',
+    'variances.negative_outstanding_note':
+      'Outstanding is negative because more came back than the sale recorded as short, so the sale is reviewed before the count.',
     'variances.money_hidden': 'Cost and value are hidden for your role.',
     'variances.summary': 'Across all results: {count} variances, total shortfall: {shortfall}, ',
     'variances.empty': 'No variances in this period',
@@ -7218,7 +7309,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_total': 'Expected cash in drawer',
     'cashier.till_z_expected_at_close': 'Expected when it was closed (before anything moved after)',
     // The day report's own words; see the Arabic block for why these five are scoped.
-    'cashier.day_chain_mismatch': "The day's figures do not tie: the buckets add to {gross} and net to {net}, while the card shows {shownGross} and {shownNet}. At least one figure is not from the same sum.",
+    'cashier.day_chain_mismatch':
+      "The day's figures do not tie: the buckets add to {gross} and net to {net}, while the card shows {shownGross} and {shownNet}. At least one figure is not from the same sum.",
     'cashier.till_z_day_float': 'Opening float (day, this till)',
     'cashier.till_z_day_cash': 'Cash sales, net (day, this till)',
     'cashier.till_z_day_expenses': 'Cash expenses from drawer (day, this till)',
@@ -7326,9 +7418,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'reports.granularity_month': 'Monthly',
     'reports.granularity_year': 'Yearly',
     'reports.load_sales': 'The sales report could not be loaded for this period. Try again.',
-    'reports.load_profit': 'The profit and loss report could not be loaded for this period. Try again.',
-    'reports.load_suppliers': 'The suppliers report could not be loaded for this period. Try again.',
-    'reports.load_customers': 'The customers report could not be loaded for this period. Try again.',
+    'reports.load_profit':
+      'The profit and loss report could not be loaded for this period. Try again.',
+    'reports.load_suppliers':
+      'The suppliers report could not be loaded for this period. Try again.',
+    'reports.load_customers':
+      'The customers report could not be loaded for this period. Try again.',
     'reports.load_stock_level': 'The stock levels report could not be loaded. Try again.',
     'reports.load_valuation': 'The stock valuation report could not be loaded. Try again.',
     'reports.load_movement': 'The stock movement report could not be loaded. Try again.',
@@ -7656,8 +7751,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'parked.price_note':
       'The recorded total is the total when the cart was parked. It can change on resume if a price has moved.',
     'parked.current_total': 'Total now',
-    'parked.price_moved': 'The price moved since it was parked. This is the total that will be charged.',
-    'parked.list_capped': 'The read stopped at {count} carts on this branch. Other carts may not be in this list.',
+    'parked.price_moved':
+      'The price moved since it was parked. This is the total that will be charged.',
+    'parked.list_capped':
+      'The read stopped at {count} carts on this branch. Other carts may not be in this list.',
     'parked.parked_by': 'Parked by',
     'parked.held_elsewhere': 'Held by another till',
     'parked.held_since': 'Held since {time}',
@@ -7773,7 +7870,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.ready.not_ready': 'Setup is not finished yet',
     'setup.ready.finish': 'Finish setup',
     'setup.ready.open_pos': 'Open the till',
-    'setup.catalog.error_detail': "The catalogue was not set up from the uploaded file. Check the file, try again, and if the error repeats send the owner or manager the file name and when you tried.",
+    'setup.catalog.error_detail':
+      'The catalogue was not set up from the uploaded file. Check the file, try again, and if the error repeats send the owner or manager the file name and when you tried.',
     'setup.ready.not_yet':
       'Setup is not finished yet. Still missing: {items}. Finish those above, then press again.',
     'setup.ready.finishing': 'Saving…',
@@ -8268,7 +8366,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'This receipt cannot be re-issued. A rejected receipt is repaired by correcting its data; only a receipt the authority marked Invalid is re-issued.',
     'errors.E-ETA-004': 'The password is not correct, and no new receipt was created.',
     'errors.E-ETA-005': 'Too many failed password attempts. Wait a few minutes, then try again.',
-    'pos.pay_blocked_branch': 'Choose a branch first - a sale cannot be made before one is selected',
+    'pos.pay_blocked_branch':
+      'Choose a branch first - a sale cannot be made before one is selected',
     'pos.pay_blocked_expired':
       'A line in the cart holds only expired stock - remove it or replace the batch before paying',
     'pos.pay_blocked_stock': 'A line is short of stock - replace or remove it',
@@ -8482,14 +8581,11 @@ export function formatApiErrorMessage(e: unknown, fallbackKey = 'errors.E-SYS-00
  */
 export const GENERIC_ERROR_CODES: ReadonlySet<string> = new Set(['E-VAL-001', 'E-SYS-001']);
 
-export function formatLoadErrorMessage(
-  e: unknown,
-  subject: string,
-  failureVerb: string,
-): string {
+export function formatLoadErrorMessage(e: unknown, subject: string, failureVerb: string): string {
   const generic = t('errors.E-SYS-001');
   const composed = formatApiErrorMessage(e);
-  const code = typeof (e as { code?: unknown })?.code === 'string' ? (e as { code: string }).code : '';
+  const code =
+    typeof (e as { code?: unknown })?.code === 'string' ? (e as { code: string }).code : '';
   const serverText =
     typeof (e as { message?: unknown })?.message === 'string'
       ? ((e as { message: string }).message || '').trim()
@@ -8502,7 +8598,12 @@ export function formatLoadErrorMessage(
   // The dictionary's line for a validation code is the same words whatever the
   // field was, so a 422 that says «حقل الفرع مطلوب» reached the person as
   // «بيانات غير صالحة، راجع الحقول» - the cause dropped by a layer that had it.
-  if (serverText && speaksTheUser && serverText !== 'Validation error' && GENERIC_ERROR_CODES.has(code)) {
+  if (
+    serverText &&
+    speaksTheUser &&
+    serverText !== 'Validation error' &&
+    GENERIC_ERROR_CODES.has(code)
+  ) {
     return `${subject}: ${serverText}`;
   }
   if (composed !== generic) return `${subject}: ${composed}`;

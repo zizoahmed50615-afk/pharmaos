@@ -23,7 +23,15 @@
 // Usage: node tools/design-rules/check-hidden-facts.mjs [--inventory] [--self-test] [--plant]
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -164,14 +172,43 @@ export function judge(findings, baselineKeys) {
 
 if (argv.includes('--self-test')) {
   const cases = [
-    ['a hidden cell with a phone copy in its row', ['<tr>', '<td className="max-sm:hidden">x</td>', '<span className="sm:hidden">x</span>', '</tr>'], true],
-    ['a hidden cell with no phone copy', ['<tr>', '<td className="max-sm:hidden">x</td>', '<td>y</td>', '</tr>'], false],
-    ['a hidden header with a phone copy', ['<tr>', '<th className="max-sm:hidden">h</th>', '<span className="sm:hidden">h</span>', '</tr>'], true],
-    ['a hidden cell outside any row', ['<div>', '<td className="max-sm:hidden">x</td>', '</div>'], false],
+    [
+      'a hidden cell with a phone copy in its row',
+      [
+        '<tr>',
+        '<td className="max-sm:hidden">x</td>',
+        '<span className="sm:hidden">x</span>',
+        '</tr>',
+      ],
+      true,
+    ],
+    [
+      'a hidden cell with no phone copy',
+      ['<tr>', '<td className="max-sm:hidden">x</td>', '<td>y</td>', '</tr>'],
+      false,
+    ],
+    [
+      'a hidden header with a phone copy',
+      [
+        '<tr>',
+        '<th className="max-sm:hidden">h</th>',
+        '<span className="sm:hidden">h</span>',
+        '</tr>',
+      ],
+      true,
+    ],
+    [
+      'a hidden cell outside any row',
+      ['<div>', '<td className="max-sm:hidden">x</td>', '</div>'],
+      false,
+    ],
   ];
   let ok = true;
   for (const [label, lines, want] of cases) {
-    const row = rowAround(lines, lines.findIndex((l) => /<t[dh]\b/.test(l)));
+    const row = rowAround(
+      lines,
+      lines.findIndex((l) => /<t[dh]\b/.test(l)),
+    );
     const rowText = row ? lines.slice(row.start, row.end + 1).join('\n') : '';
     const got = PHONE_COPY.test(rowText) || /\bphone\b/.test(rowText);
     if (got !== want) {
@@ -188,16 +225,36 @@ if (argv.includes('--self-test')) {
   const A = { file: 'a.tsx', line: 10, tag: 'td', phoneCopy: false };
   const B = { file: 'b.tsx', line: 20, tag: 'td', phoneCopy: false };
   const arms = [
-    ['a baseline entry that still fires does not fail the run', [A], new Set(['a.tsx:10']), { fresh: 0, stale: 0, known: 1 }],
-    ['a new red fails even with a baseline present', [A, B], new Set(['a.tsx:10']), { fresh: 1, stale: 0, known: 1 }],
-    ['an entry that stops firing is STALE', [], new Set(['a.tsx:10']), { fresh: 0, stale: 1, known: 0 }],
+    [
+      'a baseline entry that still fires does not fail the run',
+      [A],
+      new Set(['a.tsx:10']),
+      { fresh: 0, stale: 0, known: 1 },
+    ],
+    [
+      'a new red fails even with a baseline present',
+      [A, B],
+      new Set(['a.tsx:10']),
+      { fresh: 1, stale: 0, known: 1 },
+    ],
+    [
+      'an entry that stops firing is STALE',
+      [],
+      new Set(['a.tsx:10']),
+      { fresh: 0, stale: 1, known: 0 },
+    ],
   ];
   for (const [label, findings, keys, want] of arms) {
     const got = judge(findings, keys);
-    const okArm = got.fresh.length === want.fresh && got.stale.length === want.stale && got.known.length === want.known;
+    const okArm =
+      got.fresh.length === want.fresh &&
+      got.stale.length === want.stale &&
+      got.known.length === want.known;
     if (!okArm) {
       ok = false;
-      console.error(`  self-test: ${label} -> fresh ${got.fresh.length}, stale ${got.stale.length}, known ${got.known.length}; wanted ${JSON.stringify(want)}`);
+      console.error(
+        `  self-test: ${label} -> fresh ${got.fresh.length}, stale ${got.stale.length}, known ${got.known.length}; wanted ${JSON.stringify(want)}`,
+      );
     }
   }
   // THE FLOOR ARM, PROVED ON A REAL EMPTY DIRECTORY. A pure function returning a string is not the same as the
@@ -215,19 +272,29 @@ if (argv.includes('--self-test')) {
       const text = `${e.stdout ?? ''}${e.stderr ?? ''}`;
       if (e.status !== 2 || !/refusing to report a clean tree/.test(text)) {
         ok = false;
-        console.error(`  self-test: an empty walk exited ${e.status} and did not say why: ${text.trim().slice(0, 160)}`);
+        console.error(
+          `  self-test: an empty walk exited ${e.status} and did not say why: ${text.trim().slice(0, 160)}`,
+        );
       }
     } finally {
       rmSync(empty, { recursive: true, force: true });
     }
   }
   // THE FLOOR ARM. An empty walk must refuse rather than report a clean tree, and a full walk must not.
-  if (!populationRefusal(0) || !populationRefusal(MODULE_FLOOR - 1) || populationRefusal(MODULE_FLOOR)) {
+  if (
+    !populationRefusal(0) ||
+    !populationRefusal(MODULE_FLOOR - 1) ||
+    populationRefusal(MODULE_FLOOR)
+  ) {
     ok = false;
-    console.error('  self-test: the population floor is wrong - an empty walk must refuse and a full one must not');
+    console.error(
+      '  self-test: the population floor is wrong - an empty walk must refuse and a full one must not',
+    );
   }
   if (!ok) {
-    console.error('SELF-TEST FAILED  the row lookup, the phone-copy test, the baseline judgement or the floor is wrong');
+    console.error(
+      'SELF-TEST FAILED  the row lookup, the phone-copy test, the baseline judgement or the floor is wrong',
+    );
     process.exit(2);
   }
   console.log(
@@ -258,23 +325,40 @@ if (argv.includes('--plant')) {
     const bad = join(dir, 'planted-hidden-row.tsx');
     writeFileSync(
       bad,
-      ['export const P = () => (', '  <table><tbody><tr>',
-       '    <td className="max-sm:hidden">{row.on_hand}</td>',
-       '    <td>{row.name}</td>', '  </tr></tbody></table>', ');', ''].join('\n'),
+      [
+        'export const P = () => (',
+        '  <table><tbody><tr>',
+        '    <td className="max-sm:hidden">{row.on_hand}</td>',
+        '    <td>{row.name}</td>',
+        '  </tr></tbody></table>',
+        ');',
+        '',
+      ].join('\n'),
     );
     const good = join(dir, 'planted-hidden-row-with-copy.tsx');
     writeFileSync(
       good,
-      ['export const P = () => (', '  <table><tbody><tr>',
-       '    <td className="max-sm:hidden">{row.on_hand}</td>',
-       '    <td className="sm:hidden">{row.on_hand}</td>', '  </tr></tbody></table>', ');', ''].join('\n'),
+      [
+        'export const P = () => (',
+        '  <table><tbody><tr>',
+        '    <td className="max-sm:hidden">{row.on_hand}</td>',
+        '    <td className="sm:hidden">{row.on_hand}</td>',
+        '  </tr></tbody></table>',
+        ');',
+        '',
+      ].join('\n'),
     );
     const actions = join(dir, 'planted-action-cell.tsx');
     writeFileSync(
       actions,
-      ['export const P = () => (', '  <table><tbody><tr>',
-       '    <td className="flex gap-2"><Button>a</Button><Button>b</Button></td>',
-       '  </tr></tbody></table>', ');', ''].join('\n'),
+      [
+        'export const P = () => (',
+        '  <table><tbody><tr>',
+        '    <td className="flex gap-2"><Button>a</Button><Button>b</Button></td>',
+        '  </tr></tbody></table>',
+        ');',
+        '',
+      ].join('\n'),
     );
     const badHits = scan(bad).filter((h) => h.tag === 'td' && !h.phoneCopy);
     const goodHits = scan(good).filter((h) => h.tag === 'td' && !h.phoneCopy);
@@ -327,9 +411,9 @@ for (const hit of bad)
   console.error(
     hit.kind === 'action-cell'
       ? `\n✖ ${hit.file}:${hit.line} holds ${hit.buttons} action(s) in a \`flex\` cell with no flex-wrap, so the ` +
-        `labels clip at 390 instead of stacking:\n    ${hit.text}`
+          `labels clip at 390 instead of stacking:\n    ${hit.text}`
       : `\n✖ ${hit.file}:${hit.line} <${hit.tag}> is hidden below sm and its row (line ${hit.rowStart}) has no ` +
-        `sm:hidden sibling and no phone component:\n    ${hit.text}`,
+          `sm:hidden sibling and no phone component:\n    ${hit.text}`,
   );
 // STALENESS IS CHECKED EVEN WHEN NOTHING FIRES. The first version of this block only ran when a red existed,
 // so an entry whose fix had landed - the exact case a baseline exists to retire - reported a clean run. A

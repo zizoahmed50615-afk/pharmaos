@@ -67,26 +67,42 @@ export function analyze(source, pages) {
     const line = i + 1;
     if (raw.trim() === '') return;
     const im = IMPORT.exec(raw);
-    if (im) { imports.push({ line, name: im[1], page: im[2] }); return; }
+    if (im) {
+      imports.push({ line, name: im[1], page: im[2] });
+      return;
+    }
     const sp = SPREAD.exec(raw);
-    if (sp) { spreads.push({ line, name: sp[1] }); return; }
-    if (raw === OPEN || raw === CLOSE) { structural++; return; }
-    fail(`shape: line ${line} is neither an import, a spread, nor a brace - a state written here belongs in harness/states/<page>.mjs: ${JSON.stringify(raw)}`);
+    if (sp) {
+      spreads.push({ line, name: sp[1] });
+      return;
+    }
+    if (raw === OPEN || raw === CLOSE) {
+      structural++;
+      return;
+    }
+    fail(
+      `shape: line ${line} is neither an import, a spread, nor a brace - a state written here belongs in harness/states/<page>.mjs: ${JSON.stringify(raw)}`,
+    );
   });
 
   const wcLines = source.split('\n').length - (source.endsWith('\n') ? 1 : 0);
   const nonBlank = source.split('\n').filter((l) => l.trim() !== '').length;
   const budget = structural + imports.length + spreads.length;
-  if (structural !== 2) fail(`shape: expected 2 structural lines ("${OPEN}" and "${CLOSE}"), found ${structural}`);
+  if (structural !== 2)
+    fail(`shape: expected 2 structural lines ("${OPEN}" and "${CLOSE}"), found ${structural}`);
   if (nonBlank !== budget) {
-    fail(`shape: ${nonBlank} non-blank line(s) but the shape accounts for ${budget} (${structural} structural + ${imports.length} import(s) + ${spreads.length} spread(s))`);
+    fail(
+      `shape: ${nonBlank} non-blank line(s) but the shape accounts for ${budget} (${structural} structural + ${imports.length} import(s) + ${spreads.length} spread(s))`,
+    );
   }
 
   const statePages = pages.filter((n) => n.endsWith('.mjs') && !n.startsWith('_'));
   const importedPages = new Set(imports.map((i) => `${i.page}.mjs`));
   for (const page of statePages) {
     if (!importedPages.has(page)) {
-      fail(`imported: harness/states/${page} exists and is not imported by the queue - its states reach no frame`);
+      fail(
+        `imported: harness/states/${page} exists and is not imported by the queue - its states reach no frame`,
+      );
     }
   }
   for (const im of imports) {
@@ -99,18 +115,31 @@ export function analyze(source, pages) {
   const spreadNames = new Set(spreads.map((s) => s.name));
   for (const im of imports) {
     if (!spreadNames.has(im.name)) {
-      fail(`spread: line ${im.line} imports ${im.name} and no "  ...${im.name}," puts it in STATES - the half-merge this gate exists for`);
+      fail(
+        `spread: line ${im.line} imports ${im.name} and no "  ...${im.name}," puts it in STATES - the half-merge this gate exists for`,
+      );
     }
   }
   for (const sp of spreads) {
-    if (!imported.has(sp.name)) fail(`spread: line ${sp.line} spreads ${sp.name}, which nothing imports`);
+    if (!imported.has(sp.name))
+      fail(`spread: line ${sp.line} spreads ${sp.name}, which nothing imports`);
   }
   if (spreads.length !== imports.length) {
     fail(`spread: ${imports.length} import(s) but ${spreads.length} spread(s)`);
   }
 
   const lineNote = `${wcLines} line(s) by wc -l, ${nonBlank} non-blank = ${structural} structural + ${imports.length} import(s) + ${spreads.length} spread(s)`;
-  return { failures, imports, spreads, structural, wcLines, nonBlank, budget, lineNote, statePages };
+  return {
+    failures,
+    imports,
+    spreads,
+    structural,
+    wcLines,
+    nonBlank,
+    budget,
+    lineNote,
+    statePages,
+  };
 }
 
 // --- self-test: the three structural arms, on sources, touching no file ----------------------------
@@ -125,8 +154,11 @@ if (process.argv.includes('--self-test')) {
     '};',
     '',
   ].join('\n');
-  const INLINE = GOOD.replace('  ...bStates,\n};', '  ...bStates,\n  QUEUED: { path: \'/q\' },\n};');
-  const HALF = GOOD.replace("import { bStates } from './states/b.mjs';", "import { bStates } from './states/b.mjs';\nimport { cStates } from './states/c.mjs';");
+  const INLINE = GOOD.replace('  ...bStates,\n};', "  ...bStates,\n  QUEUED: { path: '/q' },\n};");
+  const HALF = GOOD.replace(
+    "import { bStates } from './states/b.mjs';",
+    "import { bStates } from './states/b.mjs';\nimport { cStates } from './states/c.mjs';",
+  );
   const PAGES = ['a.mjs', 'b.mjs', '_shared.mjs'];
 
   const arms = [
@@ -140,10 +172,16 @@ if (process.argv.includes('--self-test')) {
     const r = analyze(src, pages);
     const hit = expect === null ? r.failures.length === 0 : r.failures.some((f) => expect.test(f));
     if (!hit) bad++;
-    console.log(`  ${hit ? 'PASS' : 'FAIL'}  ${label}${expect === null ? '' : ` -> ${expect.source}`}`);
+    console.log(
+      `  ${hit ? 'PASS' : 'FAIL'}  ${label}${expect === null ? '' : ` -> ${expect.source}`}`,
+    );
     if (!hit) for (const f of r.failures) console.log(`          ${f}`);
   }
-  console.log(bad === 0 ? `PASS  self-test: ${arms.length} arms` : `FAIL  self-test: ${bad} of ${arms.length} arms wrong`);
+  console.log(
+    bad === 0
+      ? `PASS  self-test: ${arms.length} arms`
+      : `FAIL  self-test: ${bad} of ${arms.length} arms wrong`,
+  );
   process.exit(bad === 0 ? 0 : 1);
 }
 
@@ -170,7 +208,8 @@ try {
 
 const r = analyze(source, pages);
 const failures = r.failures;
-if (pages.length === 0) failures.push(`imported: ${relative(ROOT, DIR)} does not exist - the split is gone`);
+if (pages.length === 0)
+  failures.push(`imported: ${relative(ROOT, DIR)} does not exist - the split is gone`);
 
 // --- counted: the total, and each file's contribution ----------------------------------------------
 let total = 0;
@@ -195,12 +234,18 @@ if (per.length && total !== sum) {
 }
 
 for (const [name, n] of per) console.log(`  ${String(n).padStart(3)}  ${name}`);
-console.log(`  ${String(total).padStart(3)}  STATES total, ${r.statePages.length} state file(s), ${r.lineNote}`);
+console.log(
+  `  ${String(total).padStart(3)}  STATES total, ${r.statePages.length} state file(s), ${r.lineNote}`,
+);
 
 if (failures.length) {
   for (const f of failures) console.log(`  FAIL  ${f}`);
-  console.log(`FAIL  ${failures.length} finding(s) in the state queue (${total} state(s) across ${r.statePages.length} file(s))`);
+  console.log(
+    `FAIL  ${failures.length} finding(s) in the state queue (${total} state(s) across ${r.statePages.length} file(s))`,
+  );
   process.exit(1);
 }
-console.log(`PASS  states.mjs is an import list: ${r.imports.length} import(s), ${r.spreads.length} spread(s), ${r.lineNote}; ${total} state(s) across ${r.statePages.length} file(s), none colliding`);
+console.log(
+  `PASS  states.mjs is an import list: ${r.imports.length} import(s), ${r.spreads.length} spread(s), ${r.lineNote}; ${total} state(s) across ${r.statePages.length} file(s), none colliding`,
+);
 process.exit(0);

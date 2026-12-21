@@ -366,7 +366,9 @@ let notMeasured = 0;
 for (const r of report) {
   if (!r.arrival?.hasScanField) {
     notMeasured += 1;
-    console.log(`NOT MEASURED ${r.theme}/${r.width}: no scan field rendered, so arrival focus was not exercised`);
+    console.log(
+      `NOT MEASURED ${r.theme}/${r.width}: no scan field rendered, so arrival focus was not exercised`,
+    );
   } else if (!r.arrival.activeIsScanField) {
     failures += 1;
     console.log(
@@ -376,7 +378,9 @@ for (const r of report) {
   const m = r.afterScan ?? {};
   if (m.message === null || m.message === undefined) {
     notMeasured += 1;
-    console.log(`NOT MEASURED ${r.theme}/${r.width}: an unknown barcode produced no message element to read`);
+    console.log(
+      `NOT MEASURED ${r.theme}/${r.width}: an unknown barcode produced no message element to read`,
+    );
   } else {
     const live = m.messageRole === 'alert' || m.messageRole === 'status' || Boolean(m.messageLive);
     if (!live) {
@@ -401,7 +405,9 @@ for (const r of report) {
   const c = r.cartEnd ?? {};
   if (!c.lines) {
     notMeasured += 1;
-    console.log(`NOT MEASURED ${r.theme}/${r.width}: no cart line rendered, so the last row above the bar was not exercised`);
+    console.log(
+      `NOT MEASURED ${r.theme}/${r.width}: no cart line rendered, so the last row above the bar was not exercised`,
+    );
   } else if (!c.lastRowClearsBar) {
     failures += 1;
     console.log(

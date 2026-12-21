@@ -22,20 +22,25 @@ That matters in two ways:
 
 ```markdown
 # Goal
+
 One or two sentences. What must be true when this is done.
 
 # Current state
+
 Where the relevant code lives, what it does today, and anything already tried and rejected.
 Name files with paths. Do not make ZCode hunt.
 
 # Change
+
 Exactly what to do. Be specific about behaviour, not implementation, unless the implementation
 is the point.
 
 # Out of scope
+
 What to leave alone. This is the field that prevents scope creep — spend real effort on it.
 
 # Gates
+
 The project's ACTUAL commands, copied from its CLAUDE.md / AGENTS.md / Makefile / package.json.
 Do not invent these.
 
@@ -43,17 +48,21 @@ Do not invent these.
     npx skills add . --list
 
 # Constraints
+
 Anything non-negotiable: dependency limits, style rules, files that must not be touched,
 platforms that must keep working.
 
 # Report contract
+
 End your final message with:
+
 - WHAT CHANGED: one line per file, with the reason
 - GATES: the command you ran and its actual result
 - DECISIONS: anything you chose that the brief did not specify
 - UNFINISHED: anything you could not complete, and why
 
 # You will not commit
+
 Do not run `git commit`, `git push`, or any command that writes to `.git`.
 The orchestrator reviews the diff and commits.
 ```
@@ -94,16 +103,20 @@ should ask for a deliverable **in the final message**, since no files will chang
 
 ```markdown
 # Goal
+
 Give a second opinion on the approach below. Do not change any files.
 
 # Agreed
+
 ...points both sides accept...
 
 # Contested
+
 1. <point> — Position A: ... Position B: ...
 2. ...
 
 # Report contract
+
 For each contested point, defend or concede, and say which evidence moved you.
 ```
 

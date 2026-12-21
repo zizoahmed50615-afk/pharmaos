@@ -36,11 +36,16 @@ const argv = process.argv.slice(2);
 // manifest.mjs derives it from the tree and --check compares.
 let drift = '';
 try {
-  drift = execFileSync(process.execPath, [join(DIR, 'generate-ratchets-manifest.mjs')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  drift = execFileSync(process.execPath, [join(DIR, 'generate-ratchets-manifest.mjs')], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 } catch (error) {
   drift = String(error.stdout ?? '') + String(error.stderr ?? '');
   console.error(drift.trim());
-  console.error('\nFAIL: the ratchets manifest has drifted from the tree - run generate-ratchets-manifest.mjs --write in this commit.');
+  console.error(
+    '\nFAIL: the ratchets manifest has drifted from the tree - run generate-ratchets-manifest.mjs --write in this commit.',
+  );
   process.exit(1);
 }
 const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
@@ -54,7 +59,9 @@ let pathEntries = 0;
 for (const file of files) {
   const declared = manifest[file];
   if (!declared) {
-    problems.push(`${file} is not declared in ratchets.json - an unowned ratchet is an allowance nobody re-measures`);
+    problems.push(
+      `${file} is not declared in ratchets.json - an unowned ratchet is an allowance nobody re-measures`,
+    );
     continue;
   }
   if (!runnerSource.includes(`'${declared.gate}'`)) {
@@ -67,14 +74,18 @@ for (const file of files) {
     const path = declared.shape === 'path-with-rule' ? key.slice(key.indexOf(':') + 1) : key;
     pathEntries += 1;
     if (!existsSync(join(REPO, path))) {
-      problems.push(`${file}: "${key}" names a file that does not exist - an allowance for something gone`);
+      problems.push(
+        `${file}: "${key}" names a file that does not exist - an allowance for something gone`,
+      );
     }
   }
 }
 
 if (argv.includes('--plant')) {
   entries += 1;
-  problems.push('planted.ratchet.json: "apps/web/src/does-not-exist.tsx" names a file that does not exist - PLANT');
+  problems.push(
+    'planted.ratchet.json: "apps/web/src/does-not-exist.tsx" names a file that does not exist - PLANT',
+  );
 }
 
 const zeroHitGates = Object.entries(manifest)

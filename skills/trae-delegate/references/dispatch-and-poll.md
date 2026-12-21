@@ -32,24 +32,24 @@ path. See [`SKILL.md`](../SKILL.md) if you need to locate it.)
 
 Options:
 
-| Flag | Effect |
-| --- | --- |
-| `--brief <file>` | The brief. Omit it to read the brief from stdin (`node relay.mjs … < brief.txt`). |
-| `--cd <dir>` | Working root for traecli (default: current directory). |
-| `--lane <name>` | Fleet lane from `delegate-setup` config. Applies that lane's dials; fails if the lane's `implementer` is not this relay. Explicit dial flags win. |
-| `--model <name>` | traecli model (default: traecli's own configured default). |
-| `--permission-mode <mode>` | Permission preset, passed to traecli as `--permission-mode`: `default`, `bypass_permissions` or `auto` (default: traecli's own configured default). Applies to fresh and resumed runs. |
-| `--sandbox <mode>` | `read-only` \| `workspace-write` \| `danger-full-access` (default: `workspace-write`). |
-| `--read-only` | Shortcut for `--sandbox read-only` — review/diagnosis with no edits. |
-| `--ephemeral` | Run without persisting session files to disk, passed to traecli as `--ephemeral`. |
-| `--resume-last` | Continue the most recent traecli session; send only the delta brief (see review-and-land). "Most recent" is global, so an unrelated traecli run can steal it — prefer `--session`. |
-| `--session <id>` | Continue one specific thread by id (the `threadId` from a prior `result.json`); send only the delta brief. Mutually exclusive with `--resume-last`; an empty id is rejected. |
-| `--output-schema <file>` | Path to a JSON Schema file describing the model's final response shape, passed to traecli as `--output-schema`. |
-| `--clean-env` | Pass only runtime basics (`PATH`, home, locale, temp, `TRAE_HOME`, and Windows equivalents) to traecli and its version preflight. This changes inherited variables only; it does not protect files or other same-user secrets. |
-| `--keep-env <name>` | Keep one additional variable under `--clean-env`; repeat for each required environment-backed auth, custom-provider credential, proxy, certificate, or MCP variable. The name must be set and use portable environment-variable syntax. |
-| `--skip-git-repo-check` | Allow running outside a git repo. |
-| `--timeout <dur>` | Relay-side watchdog (e.g. `30m`, `2h`); on expiry the child is killed and `result.json` gets `status: "timeout"`. Off by default. |
-| `--out-dir <dir>` | Where artifacts go (default: a fresh dir under the system temp dir). |
+| Flag                       | Effect                                                                                                                                                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--brief <file>`           | The brief. Omit it to read the brief from stdin (`node relay.mjs … < brief.txt`).                                                                                                                                                       |
+| `--cd <dir>`               | Working root for traecli (default: current directory).                                                                                                                                                                                  |
+| `--lane <name>`            | Fleet lane from `delegate-setup` config. Applies that lane's dials; fails if the lane's `implementer` is not this relay. Explicit dial flags win.                                                                                       |
+| `--model <name>`           | traecli model (default: traecli's own configured default).                                                                                                                                                                              |
+| `--permission-mode <mode>` | Permission preset, passed to traecli as `--permission-mode`: `default`, `bypass_permissions` or `auto` (default: traecli's own configured default). Applies to fresh and resumed runs.                                                  |
+| `--sandbox <mode>`         | `read-only` \| `workspace-write` \| `danger-full-access` (default: `workspace-write`).                                                                                                                                                  |
+| `--read-only`              | Shortcut for `--sandbox read-only` — review/diagnosis with no edits.                                                                                                                                                                    |
+| `--ephemeral`              | Run without persisting session files to disk, passed to traecli as `--ephemeral`.                                                                                                                                                       |
+| `--resume-last`            | Continue the most recent traecli session; send only the delta brief (see review-and-land). "Most recent" is global, so an unrelated traecli run can steal it — prefer `--session`.                                                      |
+| `--session <id>`           | Continue one specific thread by id (the `threadId` from a prior `result.json`); send only the delta brief. Mutually exclusive with `--resume-last`; an empty id is rejected.                                                            |
+| `--output-schema <file>`   | Path to a JSON Schema file describing the model's final response shape, passed to traecli as `--output-schema`.                                                                                                                         |
+| `--clean-env`              | Pass only runtime basics (`PATH`, home, locale, temp, `TRAE_HOME`, and Windows equivalents) to traecli and its version preflight. This changes inherited variables only; it does not protect files or other same-user secrets.          |
+| `--keep-env <name>`        | Keep one additional variable under `--clean-env`; repeat for each required environment-backed auth, custom-provider credential, proxy, certificate, or MCP variable. The name must be set and use portable environment-variable syntax. |
+| `--skip-git-repo-check`    | Allow running outside a git repo.                                                                                                                                                                                                       |
+| `--timeout <dur>`          | Relay-side watchdog (e.g. `30m`, `2h`); on expiry the child is killed and `result.json` gets `status: "timeout"`. Off by default.                                                                                                       |
+| `--out-dir <dir>`          | Where artifacts go (default: a fresh dir under the system temp dir).                                                                                                                                                                    |
 
 Artifacts default to the system temp dir on purpose: the repo under review stays clean, so the
 touched-files report shows only traecli's edits and nothing of the helper's own.
@@ -107,10 +107,10 @@ The helper blocks until traecli finishes. Back it with whatever your orchestrato
 - **Claude Code:** run the `Bash` call with `run_in_background: true`; you're notified on completion,
   then read `result.json`.
 - **Plain shell / other agents:** foreground for short tasks, or background and poll — `node relay.mjs
-  … &` in bash/zsh (including Git Bash/WSL), or your shell's equivalent (`Start-Job` in PowerShell,
+… &` in bash/zsh (including Git Bash/WSL), or your shell's equivalent (`Start-Job` in PowerShell,
   `start /b` in cmd). A run is done when `result.json` exists with a `status`. **But** a pre-run usage
-  error (bad args, empty brief) exits with code 2 *before* writing any file — so check the exit code
-  too, don't only watch for the file. (A missing `traecli` binary exits 127 but *does* write a
+  error (bad args, empty brief) exits with code 2 _before_ writing any file — so check the exit code
+  too, don't only watch for the file. (A missing `traecli` binary exits 127 but _does_ write a
   `result.json` with status `trae_unavailable`.)
 
 Trust the working tree and the process state over any progress display. A run is finished when the

@@ -97,7 +97,9 @@ const SELF_TEST = [
 for (const [sample, expected, why] of SELF_TEST) {
   const got = looksLikeProse(sample);
   if (got !== expected) {
-    console.log(`page-text self-test FAILED: "${sample}" classified ${got ? 'prose' : 'a name'}, expected ${expected ? 'prose' : 'a name'} - ${why}`);
+    console.log(
+      `page-text self-test FAILED: "${sample}" classified ${got ? 'prose' : 'a name'}, expected ${expected ? 'prose' : 'a name'} - ${why}`,
+    );
     process.exit(1);
   }
 }
@@ -270,5 +272,7 @@ for (const page of PAGES) {
     if (latin.length > 0 || forbidden.length > 0) failures += 1;
   }
 }
-console.log(`pages checked ${checked}, failures ${failures}, not measured for the Arabic rule ${notMeasured}`);
+console.log(
+  `pages checked ${checked}, failures ${failures}, not measured for the Arabic rule ${notMeasured}`,
+);
 process.exit(failures > 0 ? 1 : 0);

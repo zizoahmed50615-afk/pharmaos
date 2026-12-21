@@ -48,7 +48,10 @@ export function stripFieldLabel(key: keyof SettingsForm, value: string): string 
     // The label alone, or the label and a separator. A name that merely begins with the same
     // letters («اسم الصيدليةالحديثة») keeps every letter: this runs over names.
     if (text.startsWith(label) && LABEL_SEPARATORS.includes(text.charAt(label.length))) {
-      return text.slice(label.length).replace(/^[\s:\-—–]+/, '').trim();
+      return text
+        .slice(label.length)
+        .replace(/^[\s:\-—–]+/, '')
+        .trim();
     }
   }
   return text;
@@ -58,7 +61,8 @@ export function stripFieldLabel(key: keyof SettingsForm, value: string): string 
  *  the only alternatives are storing the label again or silently clearing a required field. */
 export function labelOnlyFields(form: SettingsForm): (keyof SettingsForm)[] {
   return (Object.keys(FIELD_LABELS) as (keyof SettingsForm)[]).filter(
-    (key) => stripFieldLabel(key, String(form[key] ?? '')) === '' && String(form[key] ?? '').trim() !== '',
+    (key) =>
+      stripFieldLabel(key, String(form[key] ?? '')) === '' && String(form[key] ?? '').trim() !== '',
   );
 }
 

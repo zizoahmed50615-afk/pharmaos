@@ -126,13 +126,15 @@ export const usersStates = {
     // u1's own row - deactivate and delete are disabled for yourself, reset is not. So the path names
     // u1: the state is about a refused reset, and naming the row the click actually reaches is the
     // difference between an interception that fires and one that quietly does not.
-    clicks: 'text=إعادة تعيين كلمة المرور; type=#new-pw::Reset-Passw0rd-1; css=[role="dialog"] form button[type="submit"]',
+    clicks:
+      'text=إعادة تعيين كلمة المرور; type=#new-pw::Reset-Passw0rd-1; css=[role="dialog"] form button[type="submit"]',
     error: '/api/v1/users/u1/reset-password',
     // THE DIALOG'S OWN FIELD, DECLARED. The harness refuses a frame carrying an undeclared password
     // field, because a session that expires mid-run lands on a login screen and the frame would be a
     // photograph of it filed as a state. This one is the reset dialog's new-password field: the state
     // draws it on purpose, and the reason travels with the declaration.
-    passwordField: 'the reset dialog new-password field (#new-pw) - the state exists to show the refusal after a reset attempt',
+    passwordField:
+      'the reset dialog new-password field (#new-pw) - the state exists to show the refusal after a reset attempt',
     assert: TOAST_ASSERT,
   },
 

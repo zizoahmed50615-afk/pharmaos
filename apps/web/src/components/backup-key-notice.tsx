@@ -30,13 +30,19 @@ export const ACK_DAYS = 7;
  * full week rather than either a notice that never returns or one that reappears the
  * next time someone opens the app.
  */
-export function ackIsFresh(stored: string | null, now: number): { fresh: boolean; rewrite?: string } {
+export function ackIsFresh(
+  stored: string | null,
+  now: number,
+): { fresh: boolean; rewrite?: string } {
   if (stored === null || stored === '') return { fresh: false };
   const at = stored === '1' ? now : Date.parse(stored);
   if (!Number.isFinite(at)) return { fresh: false };
   const age = now - at;
   if (age < 0) return { fresh: false }; // a clock that moved backwards: show the notice
-  return { fresh: age < ACK_DAYS * 24 * 60 * 60 * 1000, rewrite: stored === '1' ? new Date(now).toISOString() : undefined };
+  return {
+    fresh: age < ACK_DAYS * 24 * 60 * 60 * 1000,
+    rewrite: stored === '1' ? new Date(now).toISOString() : undefined,
+  };
 }
 
 export function BackupKeyNotice() {
@@ -75,26 +81,26 @@ export function BackupKeyNotice() {
           see is a target nobody aims at, so each control now carries its own border and its
           own 44-high box, and the box is the thing you can see and the thing you hit. */}
       <span className="flex shrink-0 items-center gap-2 sm:ms-auto">
-      <Link
-        href="/settings#backup"
-        className="inline-flex min-h-11 shrink-0 items-center rounded-[var(--radius-sm)] border border-[var(--border)] px-3 text-xs font-semibold text-primary-700 underline underline-offset-2 hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
-      >
-        {t('shell.backup_key_fix')}
-      </Link>
-      {/* «موافق» WAS A LIE ABOUT TIME. It read as a permanent dismissal of a security notice
+        <Link
+          href="/settings#backup"
+          className="inline-flex min-h-11 shrink-0 items-center rounded-[var(--radius-sm)] border border-[var(--border)] px-3 text-xs font-semibold text-primary-700 underline underline-offset-2 hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
+        >
+          {t('shell.backup_key_fix')}
+        </Link>
+        {/* «موافق» WAS A LIE ABOUT TIME. It read as a permanent dismissal of a security notice
           and it was one - the flag never expired, so the notice never came back on that
           device, whatever happened to the key. The control now says what it does and for how
           long, and the sentence above says the notice returns. */}
-      <button
-        type="button"
-        onClick={() => {
-          window.localStorage.setItem(ACK_KEY, new Date().toISOString());
-          setAcknowledged(true);
-        }}
-        className="inline-flex min-h-11 shrink-0 items-center rounded-[var(--radius-sm)] border border-[var(--border)] px-3 text-xs font-semibold hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
-      >
-        {t('shell.backup_key_hide')}
-      </button>
+        <button
+          type="button"
+          onClick={() => {
+            window.localStorage.setItem(ACK_KEY, new Date().toISOString());
+            setAcknowledged(true);
+          }}
+          className="inline-flex min-h-11 shrink-0 items-center rounded-[var(--radius-sm)] border border-[var(--border)] px-3 text-xs font-semibold hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none"
+        >
+          {t('shell.backup_key_hide')}
+        </button>
       </span>
     </div>
   );

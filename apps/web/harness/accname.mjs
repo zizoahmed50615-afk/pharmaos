@@ -23,7 +23,10 @@
  * bytes the browser evaluates are the bytes this file's test exercises. One definition, two consumers.
  */
 export const accName = (el) => {
-  const clean = (value) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+  const clean = (value) =>
+    String(value == null ? '' : value)
+      .replace(/\s+/g, ' ')
+      .trim();
   const aria = clean(el.getAttribute('aria-label'));
   if (aria) return { name: aria, nameSource: 'aria-label' };
   const ids = clean(el.getAttribute('aria-labelledby'));

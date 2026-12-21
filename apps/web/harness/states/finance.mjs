@@ -1,4 +1,3 @@
-
 export const financeStates = {
   ACCf: {
     page: 'finance',
@@ -84,7 +83,6 @@ export const financeStates = {
       return { ok: retry.length > 0 && rows.length === 0 && !empty && !total, retry: retry.length, rows: rows.length, empty, total };
     })()`,
   },
-
 
   // A PERIOD THAT WAS ALREADY RECONCILED. The scorer's finding was that the headline total carries no
   // period, and the state that would show it could not be reached: the two dates were component state

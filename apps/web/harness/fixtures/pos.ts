@@ -616,7 +616,8 @@ export const posFixtures: Record<string, unknown> = {
           selling_price: '9.00',
           match: 'strength_differs',
           requires_warning: true,
-          warning: 'تحذير: القوة مختلفة — البديل 250 مجم والصنف المطلوب 500 مجم. ليست بديلاً مباشراً.',
+          warning:
+            'تحذير: القوة مختلفة — البديل 250 مجم والصنف المطلوب 500 مجم. ليست بديلاً مباشراً.',
           strength_distance: 0.5,
         },
         {

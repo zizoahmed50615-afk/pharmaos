@@ -424,5 +424,4 @@ export const complianceStates = {
   // confirmation open, a create the server refuses, the create form's own disabled state, and a read
   // that never answers. The shell duplicates «الرئيسية» on every screen (a breadcrumb and the open tab),
   // which is the shell lane's, not this screen's.
-
 };

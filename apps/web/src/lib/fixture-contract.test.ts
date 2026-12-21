@@ -97,7 +97,9 @@ describe('harness fixtures against the API contract', () => {
   it('says what it compares, because a green that describes less than it sounds is the defect', () => {
     expect(coverage).toBeTruthy();
     // eslint-disable-next-line no-console -- the point of this assertion is that a person reads the two lists
-    console.log(`fixture contract coverage: compared - ${coverage?.compared}; NOT compared - ${coverage?.not_compared}`);
+    console.log(
+      `fixture contract coverage: compared - ${coverage?.compared}; NOT compared - ${coverage?.not_compared}`,
+    );
   });
 
   const routes = Object.entries(contract.routes as Record<string, ContractRoute>);

@@ -55,15 +55,16 @@ To capture a long page in one frame the rig sets the viewport height to the docu
 `scrollIntoView` in that session then does nothing (there is nowhere to scroll), `window.scrollY` reads 0,
 and the frame is a 390x4994 strip the reader downscales into unreadability.
 
-**Rule.** Reset the metrics to the real viewport before shooting a state that is *about* one card, and
+**Rule.** Reset the metrics to the real viewport before shooting a state that is _about_ one card, and
 record the scroll offset. A frame whose subject is one control should be one screen tall.
 
 ## 6. The stored licence status does not recompute per request
 
-Grace is not a state a licence is *uploaded* into; it is what the device becomes once `valid_until` has
+Grace is not a state a licence is _uploaded_ into; it is what the device becomes once `valid_until` has
 passed. The stored row keeps the status it was activated with, so a rig that uploads a short licence and
 then polls `/license/status` keeps being told `active` even after the expiry instant. Uploading a licence
-that is *already* expired is refused at activation instead, and the card then shows «ينتهي الترخيص قريبًا»
+that is _already_ expired is refused at activation instead, and the card then shows «ينتهي الترخيص قريبًا»
+
 - a different state with a different sentence, which is easy to photograph and call grace.
 
 **Rule.** Upload a licence valid for 60-90 seconds, wait past `valid_until`, **reload the page** so the row is
@@ -79,7 +80,7 @@ read and said `status: "error"`.
 
 **Rule.** `GET /api/v1/health` now returns the database **name** the process is connected to (name only,
 never the URL). The capture records it in the pack as `api: {database, status}` together with the database
-the run *declared*, and `frames-stamp.mjs` refuses a pack that names no database, an API whose status is not
+the run _declared_, and `frames-stamp.mjs` refuses a pack that names no database, an API whose status is not
 `ok`, or a declared database that does not match the API's answer. The name goes into every frame's
 provenance chunks beside the identity, so a frame separated from its pack still says which database it is a
 picture of.
@@ -87,7 +88,7 @@ picture of.
 ## 8. A capture-time field filled by a later reading is a claim the frame never earned
 
 The database gate was added after nine frames had already been shot. The gate refused them, correctly, and the
-first thing that happened next was a re-stamp with the database name read from the API *at re-stamp time* -
+first thing that happened next was a re-stamp with the database name read from the API _at re-stamp time_ -
 a value that was true when it was read and was not a fact about the capture. In the same run the API had come
 up on a different database once already, so the field could have been false.
 
@@ -104,7 +105,7 @@ The same working tree was used to build another lane's branch (an audit-screen s
 back to this lane's branch. `tsc --noEmit` immediately failed twice, both inside `.next/types/validator.ts`,
 both about `src/app/(app)/audit/page.js` - a route that does not exist on this branch. Next writes the
 route manifest and the typed-route validator during `next build`, and `tsconfig` includes them, so the
-compiler was reading the *other* branch's generated files and reporting them as this branch's errors.
+compiler was reading the _other_ branch's generated files and reporting them as this branch's errors.
 
 It reads exactly like a real regression: two errors, a plausible file, a route name that sounds like it
 belongs to the product. The tell is only that the named file is not in the tree.
@@ -112,7 +113,7 @@ belongs to the product. The tell is only that the named file is not in the tree.
 **Rule.** A tree that has been built on another branch is not a clean tree, but only one command is
 misled by it. A bare `tsc --noEmit` regenerates nothing and reads whatever the last build left, which is
 where the phantom errors come from. `next build` writes the route manifest and the typed-route validator
-*before* it type-checks, so a build cannot report another branch's routes - narrowing the rule to the
+_before_ it type-checks, so a build cannot report another branch's routes - narrowing the rule to the
 command that actually fails, rather than one that pays a minute per run for a failure it cannot have.
 
 So: `rm -rf .next` before a bare `tsc --noEmit` after a branch switch, or give each branch its own

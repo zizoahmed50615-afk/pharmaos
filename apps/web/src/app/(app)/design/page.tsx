@@ -499,47 +499,59 @@ export function WidthGrid({
   return (
     <div className="mx-auto w-full overflow-x-auto space-y-4" data-design-grid="">
       {ROWS.map((row) => (
-        <div key={row.join('-')} className="flex flex-wrap items-start justify-center gap-4" data-design-row={row.join('-')}>
-      {row.map((frame) => {
-        // 1440 does not fit beside anything, so it is drawn at its true width and scaled for display. The
-        // scale is stated once here rather than per frame, so both themes are compared at the same size.
-        const scale = frame.width > 900 ? 0.42 : 1;
-        return (
-          <section key={`${frame.theme}-${frame.width}`} data-design-frame={`${frame.theme}-${frame.width}`}>
-            <p className="mb-2 text-xs font-semibold text-ink-muted">
-              {t(frame.theme === 'dark' ? 'design.theme_dark' : 'design.theme_light')} · {frame.width}px
-            </p>
-            {/* The scaled frame is positioned, not laid out. A 1440-wide iframe inside a 605-wide box is an
+        <div
+          key={row.join('-')}
+          className="flex flex-wrap items-start justify-center gap-4"
+          data-design-row={row.join('-')}
+        >
+          {row.map((frame) => {
+            // 1440 does not fit beside anything, so it is drawn at its true width and scaled for display. The
+            // scale is stated once here rather than per frame, so both themes are compared at the same size.
+            const scale = frame.width > 900 ? 0.42 : 1;
+            return (
+              <section
+                key={`${frame.theme}-${frame.width}`}
+                data-design-frame={`${frame.theme}-${frame.width}`}
+              >
+                <p className="mb-2 text-xs font-semibold text-ink-muted">
+                  {t(frame.theme === 'dark' ? 'design.theme_dark' : 'design.theme_light')} ·{' '}
+                  {frame.width}px
+                </p>
+                {/* The scaled frame is positioned, not laid out. A 1440-wide iframe inside a 605-wide box is an
                 overflowing child, and in an RTL document an overflowing child hangs off the inline-start edge -
                 measured: the two 1440 frames landed at x = -21 and x = -642, entirely outside their boxes. So
                 the box is a positioning context with `direction: ltr`, and the iframe is pinned to its top-left
                 corner and scaled from there. */}
-            <div
-              className="relative overflow-hidden rounded-[var(--radius-md)] border border-border"
-              style={{ width: frame.width * scale, height: FRAME_HEIGHT * scale, direction: 'ltr' }}
-            >
-              <iframe
-                title={`${frame.theme} ${frame.width}`}
-                src={frameSrc(frame.theme)}
-                width={frame.width}
-                height={FRAME_HEIGHT}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  // LOGICAL, even though the wrapper is `direction: ltr` for this box: a physical `left` here
-                  // passed a visual review and failed the direction gate, and the gate is right - the next
-                  // person to make the wrapper RTL again would get a frame pinned to the wrong edge with
-                  // nothing to warn them. In an LTR box inset-inline-start IS left, so the picture is identical.
-                  insetInlineStart: 0,
-                  border: 0,
-                  transform: `scale(${scale})`,
-                  transformOrigin: 'top left',
-                }}
-              />
-            </div>
-          </section>
-        );
-      })}
+                <div
+                  className="relative overflow-hidden rounded-[var(--radius-md)] border border-border"
+                  style={{
+                    width: frame.width * scale,
+                    height: FRAME_HEIGHT * scale,
+                    direction: 'ltr',
+                  }}
+                >
+                  <iframe
+                    title={`${frame.theme} ${frame.width}`}
+                    src={frameSrc(frame.theme)}
+                    width={frame.width}
+                    height={FRAME_HEIGHT}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      // LOGICAL, even though the wrapper is `direction: ltr` for this box: a physical `left` here
+                      // passed a visual review and failed the direction gate, and the gate is right - the next
+                      // person to make the wrapper RTL again would get a frame pinned to the wrong edge with
+                      // nothing to warn them. In an LTR box inset-inline-start IS left, so the picture is identical.
+                      insetInlineStart: 0,
+                      border: 0,
+                      transform: `scale(${scale})`,
+                      transformOrigin: 'top left',
+                    }}
+                  />
+                </div>
+              </section>
+            );
+          })}
         </div>
       ))}
     </div>

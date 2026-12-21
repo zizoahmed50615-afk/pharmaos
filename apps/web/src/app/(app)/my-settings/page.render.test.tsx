@@ -57,15 +57,16 @@ const { default: SettingsPage } = await import('@/app/(app)/settings/page');
 let container: HTMLDivElement;
 let root: Root;
 
-const asCashier = (): SessionUser => ({
-  id: 'u-cashier',
-  username: 'cashier',
-  full_name: 'Cashier',
-  role: 'cashier',
-  role_code: 'cashier',
-  permissions: ['sales.create', 'inventory.count'],
-  branches: [],
-} as unknown as SessionUser);
+const asCashier = (): SessionUser =>
+  ({
+    id: 'u-cashier',
+    username: 'cashier',
+    full_name: 'Cashier',
+    role: 'cashier',
+    role_code: 'cashier',
+    permissions: ['sales.create', 'inventory.count'],
+    branches: [],
+  }) as unknown as SessionUser;
 
 function render(node: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

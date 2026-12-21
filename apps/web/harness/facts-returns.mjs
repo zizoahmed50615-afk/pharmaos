@@ -13,26 +13,70 @@
 // customer gets back, and what goes back on the shelf. A screen that shows them as one
 // number is the defect that rule exists to prevent.
 export const FACTS_RETURNS = [
-  { key: 'invoice_number', hook: '[data-returns-invoice]', fact: 'which invoice the return is against' },
+  {
+    key: 'invoice_number',
+    hook: '[data-returns-invoice]',
+    fact: 'which invoice the return is against',
+  },
   { key: 'sold', hook: '[data-returns-sold]', fact: 'how many were sold' },
   { key: 'already_returned', hook: '[data-returns-returned]', fact: 'how many already came back' },
   { key: 'returnable', hook: '[data-returns-returnable]', fact: 'how many can still come back' },
-  { key: 'qty_to_return', hook: '[data-returns-qty]', fact: 'where the pharmacist types the quantity' },
-  { key: 'condition', hook: '[data-returns-condition]', fact: 'whether the pack came back sound or damaged' },
-  { key: 'condition_effect', hook: '[data-returns-effect]', fact: 'what that condition does to the shelf' },
-  { key: 'fully_returned_reason', hook: '[data-returns-fully-returned]', fact: 'why a line cannot come back again' },
+  {
+    key: 'qty_to_return',
+    hook: '[data-returns-qty]',
+    fact: 'where the pharmacist types the quantity',
+  },
+  {
+    key: 'condition',
+    hook: '[data-returns-condition]',
+    fact: 'whether the pack came back sound or damaged',
+  },
+  {
+    key: 'condition_effect',
+    hook: '[data-returns-effect]',
+    fact: 'what that condition does to the shelf',
+  },
+  {
+    key: 'fully_returned_reason',
+    hook: '[data-returns-fully-returned]',
+    fact: 'why a line cannot come back again',
+  },
   { key: 'line_refund', hook: '[data-returns-line-refund]', fact: 'what this line refunds' },
-  { key: 'refund_total_estimate', hook: '[data-returns-est-total]', fact: 'what the whole return comes to' },
+  {
+    key: 'refund_total_estimate',
+    hook: '[data-returns-est-total]',
+    fact: 'what the whole return comes to',
+  },
   { key: 'create_action', hook: '[data-returns-create]', fact: 'the way to record the return' },
-  { key: 'no_permission', hook: '[data-returns-no-permission]', fact: 'why the form cannot be used' },
+  {
+    key: 'no_permission',
+    hook: '[data-returns-no-permission]',
+    fact: 'why the form cannot be used',
+  },
   { key: 'credit_note', hook: '[data-returns-credit-note]', fact: 'the credit note itself' },
   { key: 'credit_date', hook: '[data-returns-credit-date]', fact: 'when the money went back' },
-  { key: 'disposition', hook: '[data-returns-disposition]', fact: 'whether the pack went back on the shelf' },
-  { key: 'history_row', hook: '[data-returns-history-row]', fact: 'one credit note in the history' },
+  {
+    key: 'disposition',
+    hook: '[data-returns-disposition]',
+    fact: 'whether the pack went back on the shelf',
+  },
+  {
+    key: 'history_row',
+    hook: '[data-returns-history-row]',
+    fact: 'one credit note in the history',
+  },
   { key: 'history_total', hook: '[data-returns-total]', fact: 'what that credit note refunded' },
   { key: 'history_date', hook: '[data-returns-date]', fact: 'when it happened' },
-  { key: 'history_count', hook: '[data-returns-count]', fact: 'how many returns exist beyond this page' },
-  { key: 'empty_action', hook: '[data-returns-empty-action]', fact: 'what to do when there are none' },
+  {
+    key: 'history_count',
+    hook: '[data-returns-count]',
+    fact: 'how many returns exist beyond this page',
+  },
+  {
+    key: 'empty_action',
+    hook: '[data-returns-empty-action]',
+    fact: 'what to do when there are none',
+  },
 ];
 
 export const FACTS_RETURNS_EXPR = `(() => {

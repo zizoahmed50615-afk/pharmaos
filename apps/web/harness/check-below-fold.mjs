@@ -44,10 +44,14 @@ const book = JSON.parse(readFileSync(BOOK, 'utf8'));
 const REASONS = new Set(['scroll', 'secondary', 'never']);
 
 const widthFilter = value('--widths')?.split(',').map(Number);
-const pageFilter = value('--pages')?.split(',').map((p) => p.trim());
+const pageFilter = value('--pages')
+  ?.split(',')
+  .map((p) => p.trim());
 
 const FACTS = (book.facts ?? []).filter(
-  (f) => (!pageFilter || pageFilter.includes(f.page)) && (!widthFilter || widthFilter.some((w) => f.widths.includes(w))),
+  (f) =>
+    (!pageFilter || pageFilter.includes(f.page)) &&
+    (!widthFilter || widthFilter.some((w) => f.widths.includes(w))),
 );
 if (!FACTS.length) {
   console.error(
@@ -75,22 +79,32 @@ const EXPR = (selector) => `(() => {
 
 // THE VERDICT IS A PURE FUNCTION OF WHAT WAS MEASURED.
 export function foldVerdict(measured, viewportHeight) {
-  if (!measured.found) return { verdict: 'MISSING', why: 'the selector matches nothing on the page' };
+  if (!measured.found)
+    return { verdict: 'MISSING', why: 'the selector matches nothing on the page' };
   const { rect, reason } = measured;
   const inside = rect.y >= 0 && rect.y + rect.h <= viewportHeight;
   if (reason && !REASONS.has(reason))
-    return { verdict: 'FAIL', why: `data-below-fold="${reason}" is not one of ${[...REASONS].join(', ')}` };
+    return {
+      verdict: 'FAIL',
+      why: `data-below-fold="${reason}" is not one of ${[...REASONS].join(', ')}`,
+    };
   if (inside) {
     // A DECLARATION THAT IT IS BELOW THE FOLD AND IS NOT IS A STALE DECLARATION, and a stale declaration is
     // how a list of exceptions stops being read.
     if (reason === 'scroll' || reason === 'secondary')
-      return { verdict: 'STALE', why: `declares "${reason}" but sits at y=${rect.y} inside a ${viewportHeight}px viewport` };
+      return {
+        verdict: 'STALE',
+        why: `declares "${reason}" but sits at y=${rect.y} inside a ${viewportHeight}px viewport`,
+      };
     return { verdict: 'PASS', why: '' };
   }
   if (reason === 'scroll' || reason === 'secondary')
     return { verdict: 'PASS', why: `declared "${reason}": y=${rect.y} of ${viewportHeight}` };
   if (reason === 'never')
-    return { verdict: 'FAIL', why: `declares "never" and sits at y=${rect.y} in a ${viewportHeight}px viewport` };
+    return {
+      verdict: 'FAIL',
+      why: `declares "never" and sits at y=${rect.y} in a ${viewportHeight}px viewport`,
+    };
   return {
     verdict: 'FAIL',
     why: `no data-below-fold declaration, and it sits at y=${rect.y}-${rect.y + rect.h} in a ${viewportHeight}px viewport`,
@@ -116,7 +130,9 @@ for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {
     const v = await json('/json/version');
     if (v.webSocketDebuggerUrl) wsUrl = v.webSocketDebuggerUrl;
-  } catch { /* Chrome is not listening yet; the loop polls until it is. */ }
+  } catch {
+    /* Chrome is not listening yet; the loop polls until it is. */
+  }
   if (!wsUrl) await wait(250);
 }
 if (!wsUrl) {
@@ -142,7 +158,10 @@ const send = (method, params = {}, sessionId) => {
   return new Promise((r) => pending.set(id, r));
 };
 const { result: target } = await send('Target.createTarget', { url: 'about:blank' });
-const { result: attached } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+const { result: attached } = await send('Target.attachToTarget', {
+  targetId: target.targetId,
+  flatten: true,
+});
 const S = attached.sessionId;
 await send('Page.enable', {}, S);
 await send('Runtime.enable', {}, S);
@@ -166,7 +185,9 @@ if (argv.includes('--self-test')) {
     `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>` +
     `<body style="margin:0">${inner}</body></html>`;
   const inside = page('<div id="f" style="height:40px">لوحة</div>');
-  const belowUndeclared = page(`<div style="height:1200px"></div><div id="f" style="height:40px">لوحة</div>`);
+  const belowUndeclared = page(
+    `<div style="height:1200px"></div><div id="f" style="height:40px">لوحة</div>`,
+  );
   const belowDeclared = page(
     `<div style="height:1200px"></div><div id="f" data-below-fold="secondary" style="height:40px">لوحة</div>`,
   );

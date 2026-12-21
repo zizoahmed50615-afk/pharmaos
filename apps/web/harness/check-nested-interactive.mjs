@@ -51,12 +51,19 @@ if (requested) {
     .filter(Boolean)
     .filter((p) => !ALL_PAGES.includes(p));
   if (unknown.length) {
-    console.error(`REFUSING: --pages named ${unknown.join(', ')}, which the harness does not have.`);
+    console.error(
+      `REFUSING: --pages named ${unknown.join(', ')}, which the harness does not have.`,
+    );
     process.exit(2);
   }
 }
 const PAGES = requested
-  ? SWEEP_PAGES.filter((p) => requested.split(',').map((x) => x.trim()).includes(p))
+  ? SWEEP_PAGES.filter((p) =>
+      requested
+        .split(',')
+        .map((x) => x.trim())
+        .includes(p),
+    )
   : SWEEP_PAGES;
 
 const EXPR = `(() => {
@@ -197,10 +204,7 @@ if (argv.includes('--plant')) {
       host.appendChild(outer);
     </script>
   </body></html>`;
-  const data = await measure(
-    `data:text/html;charset=utf-8,${encodeURIComponent(fixture)}`,
-    390,
-  );
+  const data = await measure(`data:text/html;charset=utf-8,${encodeURIComponent(fixture)}`, 390);
   const found = data.nested ?? [];
   const caughtButton = found.some((n) => n.outer === 'button' && n.inner === 'button');
   const caughtDetails = found.some((n) => n.outer === 'a' && n.inner === 'details');
@@ -224,7 +228,9 @@ for (const page of PAGES) {
       width,
     );
     if (data.pageMissing) {
-      console.error(`  ${page} @${width}: NOT RUN - the harness has no page called "${data.pageMissing}"`);
+      console.error(
+        `  ${page} @${width}: NOT RUN - the harness has no page called "${data.pageMissing}"`,
+      );
       continue;
     }
     rows += 1;

@@ -56,7 +56,12 @@ if (!candidate) {
 const run = spawnSync(interpreter, ['-m', 'pytest', `tests/${candidate}`, '-q'], {
   cwd: API,
   encoding: 'utf8',
-  env: { ...process.env, PYTHONPATH: resolve(API, 'src'), TEST_DATABASE_URL: dsn, PHARMAOS_QA_PORT: PORT },
+  env: {
+    ...process.env,
+    PYTHONPATH: resolve(API, 'src'),
+    TEST_DATABASE_URL: dsn,
+    PHARMAOS_QA_PORT: PORT,
+  },
 });
 const output = `${run.stdout ?? ''}${run.stderr ?? ''}`;
 const passed = output.match(/(\d+) passed/);

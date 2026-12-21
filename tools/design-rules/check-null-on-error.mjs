@@ -54,20 +54,25 @@ for (const file of files) {
     // `return null` and a `query.isLoading` guard next to an `isError` one: four findings, three of
     // them noise. The condition is what decides, so the condition is what is read - the same line if
     // the guard is inline, otherwise the nearest `if (` above it.
-    const guard = /if\s*\(/.test(line) ? line : [lines[i - 1] ?? '', lines[i - 2] ?? ''].find((l) => /if\s*\(/.test(l));
+    const guard = /if\s*\(/.test(line)
+      ? line
+      : [lines[i - 1] ?? '', lines[i - 2] ?? ''].find((l) => /if\s*\(/.test(l));
     if (!guard || !ERRORISH.test(guard)) return;
     if (declared[`${rel}:${i + 1}`]) return;
     findings.push({ file: rel, line: i + 1, text: line.trim().slice(0, 110) });
   });
 }
-if (argv.includes('--plant')) findings.push({ file: 'planted.tsx', line: 1, text: 'return null; // PLANT', plant: true });
+if (argv.includes('--plant'))
+  findings.push({ file: 'planted.tsx', line: 1, text: 'return null; // PLANT', plant: true });
 
 const unit = `${files.length} component file(s) scanned, ${Object.keys(declared).length} declared`;
 for (const f of findings) console.error(`  ${f.file}:${f.line}  ${f.text}`);
 for (const k of Object.keys(declared)) console.error(`  declared: ${k} - ${declared[k]}`);
 
 if (files.length === 0) {
-  console.error('FAIL check-null-on-error: NOT RUN - no component file was found, so nothing was measured');
+  console.error(
+    'FAIL check-null-on-error: NOT RUN - no component file was found, so nothing was measured',
+  );
   process.exit(2);
 }
 if (findings.length) {

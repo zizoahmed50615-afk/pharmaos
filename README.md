@@ -134,7 +134,7 @@ See `docs/versions.md` for the pinned version matrix and upgrade log.
 ## First run: known gaps (as of 2026-12-20, branch `firstrun/login-branch-path`)
 
 - **No receipt frame in the journey evidence.** The sale is recorded and `POST
-  /api/v1/pos/invoices/{id}/print` renders through `printing/escpos.render_receipt`
+/api/v1/pos/invoices/{id}/print` renders through `printing/escpos.render_receipt`
   and then `send_raw` to a printer host. This sandbox has no printer, so the
   rendered ESC/POS bytes and the 80 mm output have not been captured. Capturing
   them needs `render_receipt` called for a real invoice with the send step stubbed,
@@ -144,4 +144,3 @@ See `docs/versions.md` for the pinned version matrix and upgrade log.
 - **`setup_complete` is not reachable here.** Its printer test needs paper and a
   person to confirm it, so the home strip's "setup finished, drawer closed" arm is
   proved by `first-run-strip.test.tsx`, not by a frame.
-

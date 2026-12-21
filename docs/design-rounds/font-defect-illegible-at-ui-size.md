@@ -19,13 +19,13 @@ The DOM string, the CSS and the box metrics are all correct. The glyphs are the 
 Measured on the file itself (`fontTools` over `cairo-arabic-wght-normal.woff2`), and independently by
 the release queue:
 
-| property | measured |
-|---|---|
-| U+0648 (و) | `uni0648` — present, mapped, correct |
-| U+0628 (ب) | `uni0628` — present, a composite of `uni066E` + `dotabovear` |
-| U+0067 (`g`) in the cmap | **absent** |
-| a glyph named `g` | **none** — 393 glyphs, none of them `g` |
-| units per em | 1000 |
+| property                 | measured                                                     |
+| ------------------------ | ------------------------------------------------------------ |
+| U+0648 (و)               | `uni0648` — present, mapped, correct                         |
+| U+0628 (ب)               | `uni0628` — present, a composite of `uni066E` + `dotabovear` |
+| U+0067 (`g`) in the cmap | **absent**                                                   |
+| a glyph named `g`        | **none** — 393 glyphs, none of them `g`                      |
+| units per em             | 1000                                                         |
 
 So the `g` cannot come from a bad map. **It is the outline of `uni0648` itself**: one contour, bbox
 (40, −221, 470, 500) — a bowl with a descender, which a Latin reader reads as a `g`. Cairo draws it
@@ -44,11 +44,11 @@ corrupt-file hypothesis falsifiable, and they falsified it:
 1. **Byte equality.** The bundle inlines its fonts as base64 in `app.css`. Decoding all ten
    `@font-face` payloads and hashing them against the package gives:
 
-   | bundled family | sha256 (first 16) | package file |
-   |---|---|---|
-   | Cairo Variable | `748022f50c427456` | `cairo-arabic-wght-normal.woff2` |
+   | bundled family | sha256 (first 16)  | package file                        |
+   | -------------- | ------------------ | ----------------------------------- |
+   | Cairo Variable | `748022f50c427456` | `cairo-arabic-wght-normal.woff2`    |
    | Cairo Variable | `da6ada83c3a87c2f` | `cairo-latin-ext-wght-normal.woff2` |
-   | Cairo Variable | `82c13cbd1352d76e` | `cairo-latin-wght-normal.woff2` |
+   | Cairo Variable | `82c13cbd1352d76e` | `cairo-latin-wght-normal.woff2`     |
 
    The shipped Arabic face is byte-identical to the package's. Nothing in the build rewrote it, so
    the defect is in the file the publisher ships and no rebuild will change it.
@@ -82,7 +82,7 @@ What catches this class is **a size-stated legibility measurement**:
    joined to a tatweel, minus the tatweel alone) at 12, 13 and 24px, normalised by area. A face whose
    tooth collapses loses most of that difference between 13 and 24px.
 2. **At the same size, does the waw read distinctly from a Latin `g`?** Rasterise both, normalise
-   each to its bounding box, and compare the masks. A waw whose outline *is* a `g` shape lands close.
+   each to its bounding box, and compare the masks. A waw whose outline _is_ a `g` shape lands close.
 
 The loaded-face report stays as a **precondition** — a face that did not load cannot be judged — but
 it is never the check. The probe lives in `apps/web/harness/render.mjs` and runs on every capture, so

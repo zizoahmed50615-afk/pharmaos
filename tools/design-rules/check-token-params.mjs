@@ -31,7 +31,7 @@
  * WHAT IT CANNOT SEE, in its own header: a key passed through a variable, a params object spread
  * (`{...p}` - the spread's own keys are not resolved and the call is reported as unresolved rather than
  * passed), a token written with a format specifier, and any component that builds its own interpolator.
-  * PROVED TO FIRE, 2026-12-19, on f0ee4984 - no plant needed, it is red on the tree it was written on:
+ * PROVED TO FIRE, 2026-12-19, on f0ee4984 - no plant needed, it is red on the tree it was written on:
  *   FINDING [no-params] apps/web/src/components/medication-editor.tsx:637  confirm.delete_barcode.body needs {barcode} and the call passes nothing
  *   FINDING [params] apps/web/src/components/shelf-import-modal.tsx:105  inventory.shelf_imported_ok needs {count} and the call passes {items}
  *   FAIL  42 disagreement(s) between a dictionary entry and its call site        exit 1
@@ -231,7 +231,9 @@ function walk(dir, out = []) {
 const dict = dictionary();
 const files = walk(join(ROOT, 'apps/web/src'));
 if (files.length === 0) {
-  console.log('FAIL: the walk found no source under apps/web/src - an empty subject set is not a clean tree');
+  console.log(
+    'FAIL: the walk found no source under apps/web/src - an empty subject set is not a clean tree',
+  );
   process.exit(1);
 }
 
@@ -267,7 +269,8 @@ for (const file of files) {
           // one level out: a chain on the parenthesised expression this call sits inside
           const outer = enclosingChainTokens(source, m.index);
           missingHere = missingHere.filter((t) => !outer.has(t));
-          if (missingHere.length < required.filter((t) => !filled.has(t)).length) filledAtCallSite++;
+          if (missingHere.length < required.filter((t) => !filled.has(t)).length)
+            filledAtCallSite++;
         }
         if (missingHere.length === 0) {
           // CORRECT CODE: every token is filled by the chain that follows the call. Counted, not failed.
@@ -298,9 +301,23 @@ for (const file of files) {
     const missing = required.filter((t) => !passed.includes(t));
     const extra = passed.filter((p) => !required.includes(p));
     if (missing.length)
-      findings.push({ arm: 'params', file: rel, key, sig: `missing(${missing.join(',')})`, where: `${rel}:${line}`, detail: `${key} needs {${missing.join('} {')}} and the call passes {${passed.join(', ')}}` });
+      findings.push({
+        arm: 'params',
+        file: rel,
+        key,
+        sig: `missing(${missing.join(',')})`,
+        where: `${rel}:${line}`,
+        detail: `${key} needs {${missing.join('} {')}} and the call passes {${passed.join(', ')}}`,
+      });
     if (extra.length)
-      findings.push({ arm: 'params', file: rel, key, sig: `extra(${extra.join(',')})`, where: `${rel}:${line}`, detail: `${key} takes no {${extra.join('} {')}} and the call passes it` });
+      findings.push({
+        arm: 'params',
+        file: rel,
+        key,
+        sig: `extra(${extra.join(',')})`,
+        where: `${rel}:${line}`,
+        detail: `${key} takes no {${extra.join('} {')}} and the call passes it`,
+      });
   }
 }
 
@@ -355,7 +372,11 @@ if (writePath) {
     ceiling: new Set(findings.map((f) => f.id)).size,
     occurrences: findings.length,
     byArea,
-    pinned: [...new Map(findings.map((f) => [f.id, { id: f.id, area: f.area, where: f.where, detail: f.detail }])).values()],
+    pinned: [
+      ...new Map(
+        findings.map((f) => [f.id, { id: f.id, area: f.area, where: f.where, detail: f.detail }]),
+      ).values(),
+    ],
   };
   writeFileSync(join(ROOT, writePath), JSON.stringify(payload, null, 2) + '\n');
   console.log(
@@ -376,24 +397,32 @@ if (ratchetPath) {
   // disagreement in the same file could appear while every number in the report stayed still. Both are now compared
   // to their own recorded number, and both may only fall.
   const ceiling = typeof budget.ceiling === 'number' ? budget.ceiling : pinned.size;
-  const occurrenceCeiling = typeof budget.occurrences === 'number' ? budget.occurrences : findings.length;
+  const occurrenceCeiling =
+    typeof budget.occurrences === 'number' ? budget.occurrences : findings.length;
   const units =
     pinned.size !== ceiling
-      ? [`the file records ceiling ${ceiling} and pins ${pinned.size} unique id(s) - the two sides are in different units`]
+      ? [
+          `the file records ceiling ${ceiling} and pins ${pinned.size} unique id(s) - the two sides are in different units`,
+        ]
       : findings.length > occurrenceCeiling
-        ? [`${findings.length} occurrence(s) against a recorded ${occurrenceCeiling}: a pinned disagreement is now made at a new call site`]
+        ? [
+            `${findings.length} occurrence(s) against a recorded ${occurrenceCeiling}: a pinned disagreement is now made at a new call site`,
+          ]
         : [];
   for (const f of findings) {
     if (pinned.has(f.id)) console.log(`  pinned [${f.arm}] ${f.where}  ${f.detail}`);
     else console.log(`  NEW    [${f.arm}] ${f.where}  ${f.detail}`);
   }
   for (const u of units) console.log(`  UNIT   ${u}`);
-  for (const id of stale) console.log(`  stale  ${id} - no longer present; remove it from ${ratchetPath} (the ceiling may only fall)`);
+  for (const id of stale)
+    console.log(
+      `  stale  ${id} - no longer present; remove it from ${ratchetPath} (the ceiling may only fall)`,
+    );
   const files = new Set(findings.map((f) => f.file)).size;
   if (fresh.length || stale.length || units.length) {
     console.error(
       `FAIL  ${fresh.length} new disagreement(s), ${stale.length} stale pin(s), ${units.length} unit problem(s); ` +
-      `${pinned.size} unique pinned over ${files} file(s), ${findings.length} occurrence(s). ` +
+        `${pinned.size} unique pinned over ${files} file(s), ${findings.length} occurrence(s). ` +
         'A new disagreement is the defect this gate exists to catch; a stale pin is the ceiling asking to be lowered.',
     );
     process.exit(1);

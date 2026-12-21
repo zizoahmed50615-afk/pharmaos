@@ -47,8 +47,7 @@ const NATIVE_DATE = /<input\b[^>]*\btype=["']date["']/g;
  * tree that has none — a false positive that would have taught the next lane to ignore it.
  * Strip block and line comments first, then count what is left.
  */
-const stripComments = (text) =>
-  text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 const found = {};
 for (const file of walk(SRC)) {
@@ -61,11 +60,15 @@ const total = Object.values(found).reduce((a, b) => a + b, 0);
 const write = process.argv.includes('--write-ratchet');
 if (write) {
   writeFileSync(RATCHET, `${JSON.stringify({ total, files: found }, null, 2)}\n`);
-  console.log(`date-inputs: ratchet written at ${total} native date input(s) in ${Object.keys(found).length} file(s)`);
+  console.log(
+    `date-inputs: ratchet written at ${total} native date input(s) in ${Object.keys(found).length} file(s)`,
+  );
   process.exit(0);
 }
 
-const record = existsSync(RATCHET) ? JSON.parse(readFileSync(RATCHET, 'utf8')) : { total: 0, files: {} };
+const record = existsSync(RATCHET)
+  ? JSON.parse(readFileSync(RATCHET, 'utf8'))
+  : { total: 0, files: {} };
 const problems = [];
 for (const [file, count] of Object.entries(found)) {
   const allowed = record.files[file] ?? 0;

@@ -1,11 +1,7 @@
 {
   "mode": "score",
   "round": "0",
-  "criteria": [
-    "clarity",
-    "layout",
-    "trust"
-  ],
+  "criteria": ["clarity", "layout", "trust"],
   "judges": {
     "gemini": {
       "scores": {

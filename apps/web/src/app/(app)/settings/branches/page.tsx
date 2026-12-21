@@ -65,10 +65,7 @@ export default function BranchesPage() {
               <Spinner />
             </div>
           ) : branchesQuery.isError ? (
-            <QueryError
-              error={branchesQuery.error}
-              onRetry={() => void branchesQuery.refetch()}
-            />
+            <QueryError error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
           ) : branches.length === 0 ? (
             <p className="py-4 text-sm text-ink-muted">{t('branches.empty')}</p>
           ) : (

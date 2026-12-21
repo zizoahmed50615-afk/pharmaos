@@ -30,7 +30,7 @@ const README =
   'script is a BLANK COLUMN, not an unrunnable gate - measured 2026-12-19, the forty rows with no script on the ' +
   'lane trees all had their command in apps/web/package.json under the same name. The rows that genuinely do ' +
   'not run are the ones with a command the runner never calls, and those are invisible: six on the union tip. ' +
-  'Read the runner\'s list, not only this file.';
+  "Read the runner's list, not only this file.";
 
 const audit = JSON.parse(readFileSync(AUDIT, 'utf8'));
 const scripts = JSON.parse(readFileSync(PKG, 'utf8')).scripts ?? {};
@@ -51,11 +51,17 @@ if (!audit._readme) audit._readme = README;
 
 if (!DRY) writeFileSync(AUDIT, `${JSON.stringify(audit, null, 2)}\n`);
 
-console.log(`plant-audit backfill: ${filled.length} row(s) filled from apps/web/package.json${DRY ? ' (dry run)' : ''}`);
+console.log(
+  `plant-audit backfill: ${filled.length} row(s) filled from apps/web/package.json${DRY ? ' (dry run)' : ''}`,
+);
 if (filled.length) console.log(`  filled: ${filled.join(', ')}`);
 if (unfillable.length) {
   console.log(`\n  no package.json command for: ${unfillable.join(', ')}`);
-  console.log('  A registered gate with no command anywhere is a person\'s decision, not a backfill.');
+  console.log(
+    "  A registered gate with no command anywhere is a person's decision, not a backfill.",
+  );
   process.exit(1);
 }
-console.log(`  ${Object.keys(audit).filter((k) => !k.startsWith('_')).length} row(s) now carry a command or already had one`);
+console.log(
+  `  ${Object.keys(audit).filter((k) => !k.startsWith('_')).length} row(s) now carry a command or already had one`,
+);

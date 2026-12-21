@@ -191,7 +191,10 @@ const MEASURED_PAGES = requestedPages
 // "an empty subject set", which reads as a typo; the page exists and is print-only, and the caller needs to know
 // which of the two it hit.
 const requestedPrintOnly = requestedPages
-  ? requestedPages.split(',').map((p) => p.trim()).filter((p) => PRINT_ONLY.has(p))
+  ? requestedPages
+      .split(',')
+      .map((p) => p.trim())
+      .filter((p) => PRINT_ONLY.has(p))
   : [];
 if (MEASURED_PAGES.length === 0 && requestedPrintOnly.length) {
   console.error(
@@ -810,7 +813,9 @@ const openPage = async (page, width, pointer = 'default') => {
   // that is the inventory tab - so a gate that only ever opens the default measured one of sixteen declared
   // states and reported the page clean. `--suffix` reaches a declared state the same way check-bidi's state map
   // does; the reports tablet arm's three 36px controls live in `&tab=sales`, which this gate had never opened.
-  await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${page}${STATE_SUFFIX}` });
+  await send('Page.navigate', {
+    url: `file://${OUT}/page.html?theme=light&page=${page}${STATE_SUFFIX}`,
+  });
   await sleep(1700);
   // THE FRAME IS TAKEN WHERE THE MEASUREMENT IS TAKEN: same page, same width, same pointer mode, after load. A
   // capture requested before the page settled came back empty and printed nothing, which is why the failure is
@@ -888,31 +893,35 @@ const perPage = new Map();
 const perPageLabels = new Map();
 const measuredPages = new Set();
 
-  if (process.argv.includes('--plant-covered')) {
-    // THE CLASSIFIER'S PLANT RUNS ON A PAGE WITH NOTHING ON IT, so the only things being classified are the
-    // four it planted. A page's own chrome would put its own covered controls in the same list and the
-    // assertion could not tell which row was which.
-    const width = WIDTHS[0];
-    await openPage(value('--plant-page', 'home'), width);
-    await send('Runtime.evaluate', { expression: COVER_PLANT, returnByValue: true });
-    await sleep(200);
-    const result = await send('Runtime.evaluate', {
-      expression: PROBE(floorFor('default'), true),
-      returnByValue: true,
-    });
-    const data = JSON.parse(result.result.value);
-    const all = data.coveredAll ?? [];
-    const reason = (id) => (all.find((c) => c.label === 'plant ' + id) ?? {}).reason ?? 'absent';
-    const bar = reason('under-bar');
-    const dlg = reason('behind-dialog');
-    const plain = reason('under-plain');
-    const clear = reason('in-the-clear');
-    const ok = bar === 'covered-by-header' && dlg === 'covered-by-modal' && plain === 'covered-by-other' && clear === 'absent';
-    console.log(
-      `target size: classifier plant ${ok ? 'caught' : 'NOT CAUGHT'} - under a fixed bar ${bar}, behind a dialog ${dlg}, under a plain element ${plain}, in the clear ${clear}`,
-    );
-    process.exit(ok ? 0 : 1);
-  }
+if (process.argv.includes('--plant-covered')) {
+  // THE CLASSIFIER'S PLANT RUNS ON A PAGE WITH NOTHING ON IT, so the only things being classified are the
+  // four it planted. A page's own chrome would put its own covered controls in the same list and the
+  // assertion could not tell which row was which.
+  const width = WIDTHS[0];
+  await openPage(value('--plant-page', 'home'), width);
+  await send('Runtime.evaluate', { expression: COVER_PLANT, returnByValue: true });
+  await sleep(200);
+  const result = await send('Runtime.evaluate', {
+    expression: PROBE(floorFor('default'), true),
+    returnByValue: true,
+  });
+  const data = JSON.parse(result.result.value);
+  const all = data.coveredAll ?? [];
+  const reason = (id) => (all.find((c) => c.label === 'plant ' + id) ?? {}).reason ?? 'absent';
+  const bar = reason('under-bar');
+  const dlg = reason('behind-dialog');
+  const plain = reason('under-plain');
+  const clear = reason('in-the-clear');
+  const ok =
+    bar === 'covered-by-header' &&
+    dlg === 'covered-by-modal' &&
+    plain === 'covered-by-other' &&
+    clear === 'absent';
+  console.log(
+    `target size: classifier plant ${ok ? 'caught' : 'NOT CAUGHT'} - under a fixed bar ${bar}, behind a dialog ${dlg}, under a plain element ${plain}, in the clear ${clear}`,
+  );
+  process.exit(ok ? 0 : 1);
+}
 
 for (const pointer of POINTER_MODES) {
   if (pointer === 'coarse') {
@@ -1061,8 +1070,6 @@ for (const pointer of POINTER_MODES) {
       }
     }
   }
-
-
 
   if (plant) {
     // The plant runs on the page it is pointed at, at the first width, and it must produce exactly one

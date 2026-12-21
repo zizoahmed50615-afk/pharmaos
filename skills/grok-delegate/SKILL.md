@@ -91,7 +91,7 @@ when it returns:
   the result file — `… &` in bash/zsh (including Git Bash/WSL), or your shell's equivalent (`Start-Job`
   in PowerShell, `start /b` in cmd). The run is done when `result.json` exists with a `status`. (A
   pre-run usage error — bad args or an empty brief — instead exits with code 2 and a stderr message and
-  writes no result file, so check the exit code too. A missing `grok` binary exits 127 but *does* write
+  writes no result file, so check the exit code too. A missing `grok` binary exits 127 but _does_ write
   a `result.json` with status `grok_unavailable`.)
 
 Do not trust progress trackers over reality: a run is finished when `result.json` is written and the
@@ -125,19 +125,19 @@ Full checklist: [references/review-and-land.md](references/review-and-land.md).
 Grok's default permission mode is `ask`, which **blocks on approval prompts in a headless pipe**. The
 relay therefore always sets autonomy explicitly:
 
-| Relay flag | What Grok gets | Use when |
-| --- | --- | --- |
-| *(default)* | `--always-approve --sandbox workspace` | Normal implementation — writes scoped to the working tree |
-| `--read-only` | `--sandbox read-only --always-approve` | Review / diagnosis — kernel-enforced sandbox, not total (see caveat below) |
-| `--full-access` | `--always-approve --sandbox off` | Explicit opt-in when the task needs unrestricted tools |
+| Relay flag      | What Grok gets                         | Use when                                                                   |
+| --------------- | -------------------------------------- | -------------------------------------------------------------------------- |
+| _(default)_     | `--always-approve --sandbox workspace` | Normal implementation — writes scoped to the working tree                  |
+| `--read-only`   | `--sandbox read-only --always-approve` | Review / diagnosis — kernel-enforced sandbox, not total (see caveat below) |
+| `--full-access` | `--always-approve --sandbox off`       | Explicit opt-in when the task needs unrestricted tools                     |
 
-`--always-approve` alone would approve *all* tools (writes, shell, network) — closer to unrestricted
+`--always-approve` alone would approve _all_ tools (writes, shell, network) — closer to unrestricted
 than to a workspace-scoped write. Pairing it with `--sandbox workspace` is what keeps the default
 safe. Reach for `--full-access` only when the human asks for it.
 
 **`--read-only` is kernel-enforced, not total.** On grok 1.0.25 the read-only sandbox (Seatbelt on
-macOS, Landlock on Linux) denies grok's own write/search_replace tools and shell redirects with
-EPERM, so `--always-approve` only auto-approves tools *inside* the sandbox. The profile is not
+macOS, Landlock on Linux) denies grok's own write/search*replace tools and shell redirects with
+EPERM, so `--always-approve` only auto-approves tools \_inside* the sandbox. The profile is not
 total, though: it still permits writes to `/tmp`, `/var/tmp` and `~/.grok/`, so a repo under one of
 those paths is not protected, and on macOS it does not restrict child-process network. Always
 confirm `touchedFiles` afterward; treat the diff, not the flag, as the guarantee. The relay

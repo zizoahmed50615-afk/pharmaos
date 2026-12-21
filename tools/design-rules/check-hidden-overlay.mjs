@@ -62,13 +62,16 @@ let ts;
 try {
   ts = (await import('typescript')).default;
 } catch {
-  console.error('NOT RUN  typescript is not installed where this script can see it - run pnpm install at the repo root');
+  console.error(
+    'NOT RUN  typescript is not installed where this script can see it - run pnpm install at the repo root',
+  );
   process.exit(2);
 }
 
 const attrsOf = (node) =>
   (ts.isJsxElement(node) ? node.openingElement.attributes : node.attributes)?.properties ?? [];
-const tagOf = (node) => (ts.isJsxElement(node) ? node.openingElement.tagName.getText() : node.tagName.getText());
+const tagOf = (node) =>
+  ts.isJsxElement(node) ? node.openingElement.tagName.getText() : node.tagName.getText();
 const attrValue = (attr, sf) => {
   const init = attr.initializer;
   if (!init) return { text: '', literal: true };
@@ -124,9 +127,16 @@ function indexComponents(sf, into) {
         const interactive =
           CONTROL_TAGS.has(tag) ||
           attrs.some(
-            (attr) => ts.isJsxAttribute(attr) && attr.name.getText() === 'role' && attrValue(attr, sf).text === 'button',
+            (attr) =>
+              ts.isJsxAttribute(attr) &&
+              attr.name.getText() === 'role' &&
+              attrValue(attr, sf).text === 'button',
           ) ||
-          attrs.some((attr) => ts.isJsxAttribute(attr) && /^on(Click|MouseDown|KeyDown|Submit)/.test(attr.name.getText()));
+          attrs.some(
+            (attr) =>
+              ts.isJsxAttribute(attr) &&
+              /^on(Click|MouseDown|KeyDown|Submit)/.test(attr.name.getText()),
+          );
         if (interactive) hasOwnControl = true;
       }
       ts.forEachChild(n, walk);
@@ -138,15 +148,18 @@ function indexComponents(sf, into) {
     const members = first?.type && ts.isTypeLiteralNode(first.type) ? first.type.members : [];
     for (const m of members) {
       const propName = m.name?.getText?.();
-      if (propName && OPEN_PROPS.has(propName.replace(/\?$/, ''))) openProps.add(propName.replace(/\?$/, ''));
+      if (propName && OPEN_PROPS.has(propName.replace(/\?$/, '')))
+        openProps.add(propName.replace(/\?$/, ''));
     }
     into.set(name, { rendersOverlay: true, openProps, hasOwnControl });
   };
   const visit = (node) => {
-    if (ts.isFunctionDeclaration(node) && node.name && node.body) consider(node.name.getText(), node.body);
+    if (ts.isFunctionDeclaration(node) && node.name && node.body)
+      consider(node.name.getText(), node.body);
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
       const init = node.initializer;
-      if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) consider(node.name.getText(), init);
+      if (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
+        consider(node.name.getText(), init);
     }
     ts.forEachChild(node, visit);
   };
@@ -167,7 +180,10 @@ function inspect(wrapper, sf, components) {
       const indexed = !direct ? components.get(tag) : null;
       const viaComponent = indexed?.rendersOverlay ? `component ${tag}` : null;
       if (direct || viaComponent) {
-        overlays.push({ what: direct ?? viaComponent, ownTrigger: indexed?.hasOwnControl ?? false });
+        overlays.push({
+          what: direct ?? viaComponent,
+          ownTrigger: indexed?.hasOwnControl ?? false,
+        });
         for (const attr of attrs) {
           if (!ts.isJsxAttribute(attr)) continue;
           const name = attr.name.getText();
@@ -179,15 +195,23 @@ function inspect(wrapper, sf, components) {
           }
           if (!OPEN_PROPS.has(name)) continue;
           const { text, literal } = attrValue(attr, sf);
-          if (!literal && text) outsideState.push(`${name}=${text.replace(/^\{|\}$/g, '').slice(0, 40)}`);
+          if (!literal && text)
+            outsideState.push(`${name}=${text.replace(/^\{|\}$/g, '').slice(0, 40)}`);
         }
       }
       const interactive =
         CONTROL_TAGS.has(tag) ||
         attrs.some(
-          (attr) => ts.isJsxAttribute(attr) && attr.name.getText() === 'role' && attrValue(attr, sf).text === 'button',
+          (attr) =>
+            ts.isJsxAttribute(attr) &&
+            attr.name.getText() === 'role' &&
+            attrValue(attr, sf).text === 'button',
         ) ||
-        attrs.some((attr) => ts.isJsxAttribute(attr) && /^on(Click|MouseDown|KeyDown|Submit)/.test(attr.name.getText()));
+        attrs.some(
+          (attr) =>
+            ts.isJsxAttribute(attr) &&
+            /^on(Click|MouseDown|KeyDown|Submit)/.test(attr.name.getText()),
+        );
       if (interactive && !direct) controls.push(tag);
     }
     ts.forEachChild(node, visit);
@@ -260,7 +284,11 @@ function scanTree(root) {
   // component defined in another - which is the shape the POS defect had.
   const sources = files.map((f) => ({ file: relative(root, f), text: readFileSync(f, 'utf8') }));
   const components = new Map();
-  for (const s of sources) indexComponents(ts.createSourceFile(s.file, s.text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX), components);
+  for (const s of sources)
+    indexComponents(
+      ts.createSourceFile(s.file, s.text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX),
+      components,
+    );
   const failed = [];
   const cleared = [];
   for (const s of sources) {
@@ -286,7 +314,10 @@ if (argv.includes('--self-test')) {
     'nowhere.tsx',
     'export const C = () => (\n  <div className="hidden md:block">\n    <Modal open>always</Modal>\n  </div>\n);\n',
   );
-  write('none.tsx', 'export const D = () => (\n  <div className="sm:hidden"><span>x</span></div>\n);\n');
+  write(
+    'none.tsx',
+    'export const D = () => (\n  <div className="sm:hidden"><span>x</span></div>\n);\n',
+  );
   // The POS shape: the overlay is in another component, and the wrapper passes its open state in.
   write(
     'gate.tsx',
@@ -299,7 +330,16 @@ if (argv.includes('--self-test')) {
   const scan = (name) => {
     const components = new Map();
     for (const f of ['gate.tsx', 'wrapped.tsx']) {
-      indexComponents(ts.createSourceFile(f, readFileSync(join(dir, f), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX), components);
+      indexComponents(
+        ts.createSourceFile(
+          f,
+          readFileSync(join(dir, f), 'utf8'),
+          ts.ScriptTarget.Latest,
+          true,
+          ts.ScriptKind.TSX,
+        ),
+        components,
+      );
     }
     return scanText(name, readFileSync(join(dir, name), 'utf8'), components);
   };
@@ -314,25 +354,46 @@ if (argv.includes('--self-test')) {
   const c = nowhere.length === 1 && nowhere[0].trigger === 'nowhere';
   const d = none.length === 0;
   const e = wrapped.length === 1 && wrapped[0].trigger === 'outside';
-  console.log(`  open state from outside:  wanted caught, got ${outside.length} (${outside[0]?.trigger ?? '-'}) - ${a ? 'caught' : 'MISSED'}`);
-  console.log(`  trigger prop inside:      wanted cleared, got ${inside.length} (${inside[0]?.trigger ?? '-'}) - ${b ? 'cleared' : 'FLAGGED'}`);
-  console.log(`  nothing inside can open:  wanted caught, got ${nowhere.length} (${nowhere[0]?.trigger ?? '-'}) - ${c ? 'caught' : 'MISSED'}`);
-  console.log(`  hidden wrapper, no overlay: wanted nothing, got ${none.length} - ${d ? 'cleared' : 'FLAGGED'}`);
-  console.log(`  overlay in another file:  wanted caught, got ${wrapped.length} (${wrapped[0]?.trigger ?? '-'}) - ${e ? 'caught' : 'MISSED'}`);
+  console.log(
+    `  open state from outside:  wanted caught, got ${outside.length} (${outside[0]?.trigger ?? '-'}) - ${a ? 'caught' : 'MISSED'}`,
+  );
+  console.log(
+    `  trigger prop inside:      wanted cleared, got ${inside.length} (${inside[0]?.trigger ?? '-'}) - ${b ? 'cleared' : 'FLAGGED'}`,
+  );
+  console.log(
+    `  nothing inside can open:  wanted caught, got ${nowhere.length} (${nowhere[0]?.trigger ?? '-'}) - ${c ? 'caught' : 'MISSED'}`,
+  );
+  console.log(
+    `  hidden wrapper, no overlay: wanted nothing, got ${none.length} - ${d ? 'cleared' : 'FLAGGED'}`,
+  );
+  console.log(
+    `  overlay in another file:  wanted caught, got ${wrapped.length} (${wrapped[0]?.trigger ?? '-'}) - ${e ? 'caught' : 'MISSED'}`,
+  );
   const ok = a && b && c && d && e;
-  console.log(ok ? '\nSELF-TEST OK: the reader asks which side the trigger is on, across files' : '\nSELF-TEST FAILED');
+  console.log(
+    ok
+      ? '\nSELF-TEST OK: the reader asks which side the trigger is on, across files'
+      : '\nSELF-TEST FAILED',
+  );
   process.exit(ok ? 0 : 2);
 }
 
 const { files, failed, cleared, components } = scanTree(ROOT);
-console.log(`hidden-overlay: ${failed.length} hidden wrapper(s) holding an overlay they cannot open, in ${files.length} file(s)`);
+console.log(
+  `hidden-overlay: ${failed.length} hidden wrapper(s) holding an overlay they cannot open, in ${files.length} file(s)`,
+);
 for (const f of failed) {
-  console.log(`  ${f.file}:${f.line}  «${f.cls}» holds ${f.overlays.join(', ')} - trigger: ${f.trigger}`);
+  console.log(
+    `  ${f.file}:${f.line}  «${f.cls}» holds ${f.overlays.join(', ')} - trigger: ${f.trigger}`,
+  );
   console.log(`      ${f.why}`);
 }
 if (cleared.length) {
   console.log(`\ncleared, with the reason (${cleared.length}):`);
-  for (const c of cleared) console.log(`  ${c.file}:${c.line}  «${c.cls}» holds ${c.overlays.join(', ')} - trigger inside: ${c.why}`);
+  for (const c of cleared)
+    console.log(
+      `  ${c.file}:${c.line}  «${c.cls}» holds ${c.overlays.join(', ')} - trigger inside: ${c.why}`,
+    );
 }
 console.log(
   `\npopulation: every .tsx walked, ${components.size} component(s) indexed as rendering an overlay; what this cannot see is an ` +

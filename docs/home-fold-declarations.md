@@ -10,11 +10,11 @@ this screen exists for therefore carries a declared answer, from a closed set:
 Measured on the built app, not inherited. Widths in CSS pixels; phone viewport heights 740 at
 320 and 844 at 390.
 
-| fact | 320 | 390 | 768 | 1024 | 1440 | why |
-|---|---|---|---|---|---|---|
-| the three counts (short, expired, expiring) | never | never | never | never | never | moved out of the third block into a page-level status row directly under the alert strip, because they are the reason the screen exists; after the move at 390 the tiles start at y=339 on an 844 viewport, at 320 at y=384 on a 740 viewport |
-| the unread count (the bell) | never | never | never | never | never | the phone header draws the bell below 768 and the rail draws it above; both are in the first screen at every width, and both carry the count in the accessible name |
-| the drawer notifications row | scroll | scroll | secondary | secondary | secondary | a drawer is a scrolling surface and that row is a destination, not a state; below 768 the count is already on the header bell, so nothing is learned by reaching the row |
+| fact                                        | 320    | 390    | 768       | 1024      | 1440      | why                                                                                                                                                                                                                                           |
+| ------------------------------------------- | ------ | ------ | --------- | --------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the three counts (short, expired, expiring) | never  | never  | never     | never     | never     | moved out of the third block into a page-level status row directly under the alert strip, because they are the reason the screen exists; after the move at 390 the tiles start at y=339 on an 844 viewport, at 320 at y=384 on a 740 viewport |
+| the unread count (the bell)                 | never  | never  | never     | never     | never     | the phone header draws the bell below 768 and the rail draws it above; both are in the first screen at every width, and both carry the count in the accessible name                                                                           |
+| the drawer notifications row                | scroll | scroll | secondary | secondary | secondary | a drawer is a scrolling surface and that row is a destination, not a state; below 768 the count is already on the header bell, so nothing is learned by reaching the row                                                                      |
 
 ## The principle behind the first row
 

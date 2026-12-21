@@ -8,7 +8,11 @@ describe('checkSerial', () => {
     expect(
       checkSerial({
         ...line,
-        parsed: { gtin: '6221000123456', serial: 'SN-1', medication: { id: 'm1', name: 'أموكسيسيلين' } },
+        parsed: {
+          gtin: '6221000123456',
+          serial: 'SN-1',
+          medication: { id: 'm1', name: 'أموكسيسيلين' },
+        },
       }),
     ).toEqual({ ok: true });
   });
@@ -16,7 +20,11 @@ describe('checkSerial', () => {
   it('refuses a serial from another drug and names that drug', () => {
     const v = checkSerial({
       ...line,
-      parsed: { gtin: '6221000999999', serial: 'SN-2', medication: { id: 'm9', name: 'باراسيتامول' } },
+      parsed: {
+        gtin: '6221000999999',
+        serial: 'SN-2',
+        medication: { id: 'm9', name: 'باراسيتامول' },
+      },
     });
     expect(v).toEqual({ ok: false, reason: 'other_drug', otherName: 'باراسيتامول' });
   });
@@ -40,7 +48,10 @@ describe('checkSerial', () => {
   });
 
   it('refuses a code with no serial number', () => {
-    const v = checkSerial({ ...line, parsed: { gtin: '6221000123456', serial: null, medication: null } });
+    const v = checkSerial({
+      ...line,
+      parsed: { gtin: '6221000123456', serial: null, medication: null },
+    });
     expect(v).toEqual({ ok: false, reason: 'no_serial' });
   });
 });

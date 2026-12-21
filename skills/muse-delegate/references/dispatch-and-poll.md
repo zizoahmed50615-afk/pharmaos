@@ -27,19 +27,19 @@ path. See [`SKILL.md`](../SKILL.md) if you need to locate it.)
 
 Options:
 
-| Flag | Effect |
-| --- | --- |
-| `--brief <file>` | The brief. Omit it to read the brief from stdin (`node relay.mjs … < brief.txt`). Delivered as `--prompt-file`, never on argv. |
-| `--cd <dir>` | Working root for Muse (default: current directory). Passed as spawn cwd **and** `--workspace`. |
-| `--lane <name>` | Fleet lane from `delegate-setup` config. Applies that lane's dials; fails if the lane's `implementer` is not this relay. Explicit dial flags win. |
-| `--model <name>` | Muse model id. Optional — Muse has a configured default. |
-| `--effort <level>` | Passed as `--reasoning-effort`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`. |
-| `--provider echo\|meta` | Relay-only. Omit to use Muse's default (`meta`). Not a fleet dial. `echo` is for tests. |
-| `--read-only` | Adds `--disable-write` and `--disable-shell`. Keeps `--disable-approval`. |
-| `--session <id>` | Continue a specific session via `--session-id`; send only the delta brief. |
-| `--resume-last` | **Rejected** (exit 2, no result file). `muse resume --last` is TUI-only. Use `--session <id>`. |
-| `--timeout <dur>` | Relay-side watchdog (e.g. `30m`, `2h`); on expiry the child is killed and `result.json` gets `status: "timeout"`. Off by default. |
-| `--out-dir <dir>` | Where artifacts go (default: a fresh dir under the system temp dir). |
+| Flag                    | Effect                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--brief <file>`        | The brief. Omit it to read the brief from stdin (`node relay.mjs … < brief.txt`). Delivered as `--prompt-file`, never on argv.                    |
+| `--cd <dir>`            | Working root for Muse (default: current directory). Passed as spawn cwd **and** `--workspace`.                                                    |
+| `--lane <name>`         | Fleet lane from `delegate-setup` config. Applies that lane's dials; fails if the lane's `implementer` is not this relay. Explicit dial flags win. |
+| `--model <name>`        | Muse model id. Optional — Muse has a configured default.                                                                                          |
+| `--effort <level>`      | Passed as `--reasoning-effort`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`.                                              |
+| `--provider echo\|meta` | Relay-only. Omit to use Muse's default (`meta`). Not a fleet dial. `echo` is for tests.                                                           |
+| `--read-only`           | Adds `--disable-write` and `--disable-shell`. Keeps `--disable-approval`.                                                                         |
+| `--session <id>`        | Continue a specific session via `--session-id`; send only the delta brief.                                                                        |
+| `--resume-last`         | **Rejected** (exit 2, no result file). `muse resume --last` is TUI-only. Use `--session <id>`.                                                    |
+| `--timeout <dur>`       | Relay-side watchdog (e.g. `30m`, `2h`); on expiry the child is killed and `result.json` gets `status: "timeout"`. Off by default.                 |
+| `--out-dir <dir>`       | Where artifacts go (default: a fresh dir under the system temp dir).                                                                              |
 
 Artifacts default to the system temp dir on purpose: the repo under review stays clean, so the
 touched-files report shows only Muse's edits and nothing of the helper's own.
@@ -78,9 +78,9 @@ The helper blocks until Muse finishes. Back it with whatever your orchestrator o
 - **Claude Code:** run the `Bash` call with `run_in_background: true`; you're notified on completion,
   then read `result.json`.
 - **Plain shell / other agents:** foreground for short tasks, or background and poll — `node relay.mjs
-  … &` in bash/zsh. A run is done when `result.json` exists with a `status`. **But** a pre-run usage
-  error (bad args, empty brief, `--resume-last`) exits with code 2 *before* writing any file — so check
-  the exit code too, don't only watch for the file. (A missing `muse` binary exits 127 but *does* write a
+… &` in bash/zsh. A run is done when `result.json` exists with a `status`. **But** a pre-run usage
+  error (bad args, empty brief, `--resume-last`) exits with code 2 _before_ writing any file — so check
+  the exit code too, don't only watch for the file. (A missing `muse` binary exits 127 but _does_ write a
   `result.json` with status `muse_unavailable`.)
 
 Trust the working tree and the process state over any progress display. A run is finished when the

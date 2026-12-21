@@ -48,7 +48,9 @@ const PLANT = argv.includes('--plant');
 // written for only exists when a request fails; --no-fail-pass turns it off for a quick look.
 const FAIL_PASS = !argv.includes('--no-fail-pass');
 
-const pageBook = JSON.parse(readFileSync(new URL('./target-size-pages.json', import.meta.url), 'utf8'));
+const pageBook = JSON.parse(
+  readFileSync(new URL('./target-size-pages.json', import.meta.url), 'utf8'),
+);
 const ALL_PAGES = [
   ...new Set([
     ...Object.values(pageBook.mapping).filter((v) => typeof v === 'string'),
@@ -59,14 +61,24 @@ const PRINT_ONLY = new Set(pageBook.print_only ?? []);
 const SWEEP_PAGES = ALL_PAGES.filter((page) => !PRINT_ONLY.has(page));
 const requested = value('--pages', '');
 const unknown = requested
-  ? requested.split(',').map((p) => p.trim()).filter((p) => p && !ALL_PAGES.includes(p))
+  ? requested
+      .split(',')
+      .map((p) => p.trim())
+      .filter((p) => p && !ALL_PAGES.includes(p))
   : [];
 if (unknown.length) {
-  console.error(`NOT RUN  unknown page(s): ${unknown.join(', ')} - they are not harness pages, and ?page=<x> falls back to home`);
+  console.error(
+    `NOT RUN  unknown page(s): ${unknown.join(', ')} - they are not harness pages, and ?page=<x> falls back to home`,
+  );
   process.exit(2);
 }
 const PAGES = requested
-  ? SWEEP_PAGES.filter((p) => requested.split(',').map((x) => x.trim()).includes(p))
+  ? SWEEP_PAGES.filter((p) =>
+      requested
+        .split(',')
+        .map((x) => x.trim())
+        .includes(p),
+    )
   : SWEEP_PAGES;
 
 const PROBE = `(() => {
@@ -159,7 +171,9 @@ for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {
     const v = await json('/json/version');
     if (v.webSocketDebuggerUrl) wsUrl = v.webSocketDebuggerUrl;
-  } catch { /* Chrome is not listening yet; the loop polls until it is. */ }
+  } catch {
+    /* Chrome is not listening yet; the loop polls until it is. */
+  }
   if (!wsUrl) await wait(250);
 }
 if (!wsUrl) {
@@ -185,25 +199,43 @@ const send = (method, params = {}, sessionId) => {
   return new Promise((r) => pending.set(id, r));
 };
 const { result: target } = await send('Target.createTarget', { url: 'about:blank' });
-const { result: attached } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+const { result: attached } = await send('Target.attachToTarget', {
+  targetId: target.targetId,
+  flatten: true,
+});
 const S = attached.sessionId;
 await send('Page.enable', {}, S);
 await send('Runtime.enable', {}, S);
 
 const read = async (url, width) => {
-  await send('Emulation.setDeviceMetricsOverride', { width, height: width < 500 ? 844 : 1000, deviceScaleFactor: 1, mobile: width < 500 }, S);
+  await send(
+    'Emulation.setDeviceMetricsOverride',
+    { width, height: width < 500 ? 844 : 1000, deviceScaleFactor: 1, mobile: width < 500 },
+    S,
+  );
   await send('Page.navigate', { url }, S);
   // PAINT, THEN TWO FRAMES. A region that fills on the next tick gets its tick; the settings defect survives
   // both, because nothing ever fills it.
   await wait(1600);
-  await send('Runtime.evaluate', { expression: 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))', awaitPromise: true }, S);
+  await send(
+    'Runtime.evaluate',
+    {
+      expression: 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))',
+      awaitPromise: true,
+    },
+    S,
+  );
   const ev = await send('Runtime.evaluate', { expression: PROBE, returnByValue: true }, S);
   return JSON.parse(ev.result.result.value || '{"regions":[],"paths":[]}');
 };
 
 if (PLANT) {
   const url = `file://${OUT}/page.html?theme=light&page=home`;
-  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }, S);
+  await send(
+    'Emulation.setDeviceMetricsOverride',
+    { width: 390, height: 844, deviceScaleFactor: 1, mobile: true },
+    S,
+  );
   await send('Page.navigate', { url }, S);
   await wait(1600);
   const filled = `(() => {
@@ -228,11 +260,19 @@ if (PLANT) {
   const plantEmpty = emptyRegions.find((r) => r.len === 0 && r.role === 'status');
   const filledOk = Boolean(plantFilled && plantFilled.len > 0);
   const emptyOk = Boolean(plantEmpty);
-  console.log(`  plant filled: wanted a region with text, got ${plantFilled ? plantFilled.len + ' char(s)' : 'nothing'} - ${filledOk ? 'caught' : 'MISSED'}`);
-  console.log(`  plant emptied: wanted the same region flagged empty, got ${plantEmpty ? 'flagged' : 'nothing'} - ${emptyOk ? 'caught' : 'MISSED'}`);
+  console.log(
+    `  plant filled: wanted a region with text, got ${plantFilled ? plantFilled.len + ' char(s)' : 'nothing'} - ${filledOk ? 'caught' : 'MISSED'}`,
+  );
+  console.log(
+    `  plant emptied: wanted the same region flagged empty, got ${plantEmpty ? 'flagged' : 'nothing'} - ${emptyOk ? 'caught' : 'MISSED'}`,
+  );
   chrome.kill('SIGKILL');
   const ok = filledOk && emptyOk;
-  console.log(ok ? '\nPLANT CAUGHT: the gate reads text, not presence' : '\nPLANT NOT CAUGHT: the gate cannot tell a filled region from an empty one');
+  console.log(
+    ok
+      ? '\nPLANT CAUGHT: the gate reads text, not presence'
+      : '\nPLANT NOT CAUGHT: the gate cannot tell a filled region from an empty one',
+  );
   process.exit(ok ? 0 : 2);
 }
 
@@ -266,14 +306,36 @@ const judge = (where, state, data) => {
   for (const b of bad) empty.push({ where, state, kind: 'empty-region', ...b });
   for (const sm of data.summaries ?? []) {
     if (sm.len === 0) {
-      empty.push({ where, state, kind: 'silent-summary', tag: 'summary', text: sm.text, box: sm.box, cls: sm.cls, role: '', live: '', len: 0 });
+      empty.push({
+        where,
+        state,
+        kind: 'silent-summary',
+        tag: 'summary',
+        text: sm.text,
+        box: sm.box,
+        cls: sm.cls,
+        role: '',
+        live: '',
+        len: 0,
+      });
     } else {
       summariesSeen.push(`${where} (${state}): summary «${sm.text}» ${sm.box}`);
     }
   }
   // THE STATE ARM: a failure is painted and nothing announces it.
   if (danger.length && spoken.length === 0) {
-    empty.push({ where, state, kind: 'painted-not-announced', text: danger[0].text, len: danger[0].len, box: '', tag: danger[0].tag, cls: '', role: '', live: '' });
+    empty.push({
+      where,
+      state,
+      kind: 'painted-not-announced',
+      text: danger[0].text,
+      len: danger[0].len,
+      box: '',
+      tag: danger[0].tag,
+      cls: '',
+      role: '',
+      live: '',
+    });
   }
 };
 
@@ -297,7 +359,9 @@ for (const width of WIDTHS) {
     // tries them newest first and stops at the first that actually produces a failure state (painted danger
     // text, or a live region that changed). A gate that hardcodes one path measures whatever that path happens
     // to drive, which is how a settings error state gets measured as a licence error.
-    const candidates = [...new Set(data.paths.filter((p) => /^\/api\//.test(p)))].reverse().slice(0, 4);
+    const candidates = [...new Set(data.paths.filter((p) => /^\/api\//.test(p)))]
+      .reverse()
+      .slice(0, 4);
     if (!candidates.length) {
       notMeasured.push(`${where}: failure state not attempted - the page recorded no API path`);
       continue;
@@ -311,7 +375,9 @@ for (const width of WIDTHS) {
     }
     const { path, failed, produced } = tried;
     if (!produced) {
-      notMeasured.push(`${where}: failure state not reached - none of ${candidates.join(', ')} produced a painted failure`);
+      notMeasured.push(
+        `${where}: failure state not reached - none of ${candidates.join(', ')} produced a painted failure`,
+      );
       continue;
     }
     judge(`${where} with ${path} failing`, `fail ${path}`, failed);
@@ -324,18 +390,26 @@ console.log(
     `${empty.length} empty`,
 );
 if (notMeasured.length) {
-  console.log(`  ${notMeasured.length} state(s) NOT MEASURED - a page with no live region is not a pass:`);
+  console.log(
+    `  ${notMeasured.length} state(s) NOT MEASURED - a page with no live region is not a pass:`,
+  );
   for (const n of notMeasured) console.log(`    ${n}`);
 }
 if (empty.length) {
-  console.error(`\nFAIL: ${empty.length} live region(s) render with no text, so they announce nothing:`);
+  console.error(
+    `\nFAIL: ${empty.length} live region(s) render with no text, so they announce nothing:`,
+  );
   for (const e of empty) {
     if (e.kind === 'silent-summary') {
-      console.error(`  ${e.where} (${e.state}): SILENT SUMMARY - a <summary> with no text, so the browser announces nothing when it opens`);
+      console.error(
+        `  ${e.where} (${e.state}): SILENT SUMMARY - a <summary> with no text, so the browser announces nothing when it opens`,
+      );
       continue;
     }
     if (e.kind === 'painted-not-announced') {
-      console.error(`  ${e.where} (${e.state}): PAINTED AND NOT ANNOUNCED - ${e.tag} carries «${e.text}» and no live region on this state has text`);
+      console.error(
+        `  ${e.where} (${e.state}): PAINTED AND NOT ANNOUNCED - ${e.tag} carries «${e.text}» and no live region on this state has text`,
+      );
       continue;
     }
     console.error(
@@ -346,12 +420,18 @@ if (empty.length) {
   process.exit(1);
 }
 if (!measured) {
-  console.error('\nFAIL: no live region was measured at all - a gate that read nothing is not a pass');
+  console.error(
+    '\nFAIL: no live region was measured at all - a gate that read nothing is not a pass',
+  );
   process.exit(2);
 }
 if (summariesSeen.length) {
-  console.log(`\n${summariesSeen.length} disclosure(s) read - the text a <summary> announces, for a reader to judge:`);
+  console.log(
+    `\n${summariesSeen.length} disclosure(s) read - the text a <summary> announces, for a reader to judge:`,
+  );
   for (const sm of summariesSeen.slice(0, 20)) console.log(`  ${sm}`);
 }
-console.log('announced gate OK: every rendered live region carries text and every summary says something');
+console.log(
+  'announced gate OK: every rendered live region carries text and every summary says something',
+);
 process.exit(0);

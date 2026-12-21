@@ -196,13 +196,13 @@ icon-side check, and the twelve ratcheted gates were run by hand or not at all. 
 enforced by a gate that nothing invokes is a sentence, not a guard. Falsifier:
 `grep -rn "check:all" .github/workflows/` returns no invocation.
 
-| Gate                                                                                                                                                             | Where it is named now                                                |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| typecheck, lint, test, check:i18n                                                                                                                                | `ci.yml`, every push                                                 |
-| check:icons                                                                                                                                                      | `ci.yml`, inside the bundle step                                     |
-| check:labels                                                                                                                                                     | the bundle step, added with the design-gates wiring                  |
+| Gate                                                                                                                                                                   | Where it is named now                                                |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| typecheck, lint, test, check:i18n                                                                                                                                      | `ci.yml`, every push                                                 |
+| check:icons                                                                                                                                                            | `ci.yml`, inside the bundle step                                     |
+| check:labels                                                                                                                                                           | the bundle step, added with the design-gates wiring                  |
 | check:design, check:colour, check:direction, check:states, check:format, check:bidi-isolation, check:tokens, check:tables, check:fields, check:leading, check:contrast | the design-gates step added to `ci.yml`                              |
-| check:money                                                                                                                                                      | `check:all` only; in no runner and no workflow until the same wiring |
+| check:money                                                                                                                                                            | `check:all` only; in no runner and no workflow until the same wiring |
 
 The columns above are also a record at `a28b8e1` through `6f96e19`, not a statement about
 the current tree. By this document's own rule, a pass at an old commit is not a pass at

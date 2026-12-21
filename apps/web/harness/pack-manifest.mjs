@@ -43,7 +43,9 @@ if (!existsSync(dir)) {
   process.exit(1);
 }
 
-const pngs = readdirSync(dir).filter((f) => f.endsWith('.png')).sort();
+const pngs = readdirSync(dir)
+  .filter((f) => f.endsWith('.png'))
+  .sort();
 if (pngs.length === 0) {
   console.error(`pack-manifest: no frames in ${dir} - an empty pack has nothing to describe`);
   process.exit(1);
@@ -96,7 +98,12 @@ for (const png of pngs) {
   if (problems.length) continue;
   const arm = armFromName(png);
   if (!arm) {
-    refuse(png, `names no arm the harness declares (${Object.entries(ARM_WIDTHS).map(([a, w]) => `${a}=${w}`).join(', ')})`);
+    refuse(
+      png,
+      `names no arm the harness declares (${Object.entries(ARM_WIDTHS)
+        .map(([a, w]) => `${a}=${w}`)
+        .join(', ')})`,
+    );
     continue;
   }
   if (Number(ARM_WIDTHS[arm]) !== Number(viewport.width)) {
@@ -104,7 +111,10 @@ for (const png of pngs) {
     continue;
   }
   if (pointerForArm(arm) !== pointerRule) {
-    refuse(png, `is the ${arm} arm, which is shot under a ${pointerForArm(arm)} pointer, but its sidecar records ${pointerRule}`);
+    refuse(
+      png,
+      `is the ${arm} arm, which is shot under a ${pointerForArm(arm)} pointer, but its sidecar records ${pointerRule}`,
+    );
     continue;
   }
   // THE STATE IS THE FRAME'S OWN NAME, first token, because the sidecar does not always carry one
@@ -144,16 +154,23 @@ const uniq = (xs) => [...new Set(xs)];
 const commits = uniq(frames.map((f) => f.commit));
 const trees = uniq(frames.map((f) => f.tree));
 if (commits.length > 1) {
-  console.error(`pack-manifest: REFUSING - the frames were shot from ${commits.length} commits: ${commits.join(', ')}`);
+  console.error(
+    `pack-manifest: REFUSING - the frames were shot from ${commits.length} commits: ${commits.join(', ')}`,
+  );
   process.exit(1);
 }
 if (trees.length > 1) {
-  console.error(`pack-manifest: REFUSING - the frames were shot from ${trees.length} trees: ${trees.join(', ')}`);
+  console.error(
+    `pack-manifest: REFUSING - the frames were shot from ${trees.length} trees: ${trees.join(', ')}`,
+  );
   process.exit(1);
 }
 
 const arms = uniq(frames.map((f) => f.arm)).sort();
-const captured = frames.map((f) => f.capturedAt).filter(Boolean).sort();
+const captured = frames
+  .map((f) => f.capturedAt)
+  .filter(Boolean)
+  .sort();
 const state_matrix = {};
 for (const f of frames) {
   state_matrix[f.state] ??= {};
@@ -173,7 +190,9 @@ const manifest = {
   build: uniq(frames.map((f) => f.build).filter(Boolean)).join(',') || null,
   capturedAt: captured.length ? { first: captured[0], last: captured[captured.length - 1] } : null,
   arms,
-  frames: frames.map(({ commit: _commit, tree: _tree, build: _build, capturedAt: _capturedAt, ...rest }) => rest),
+  frames: frames.map(
+    ({ commit: _commit, tree: _tree, build: _build, capturedAt: _capturedAt, ...rest }) => rest,
+  ),
   state_matrix,
   aggregate,
   // NOTE AND BUILD NOTE ARE COMPOSED FROM THE NUMBERS ABOVE, not written by hand. There is no free
@@ -182,8 +201,12 @@ const manifest = {
   note:
     `${frames.length} frame(s) from commit ${commits[0]} tree ${trees[0]}, ` +
     `${Object.keys(state_matrix).length} state(s) across arms ${arms.join('/')}, ` +
-    `themes ${uniq(frames.map((f) => f.theme)).sort().join('/')}, ` +
-    `pointers ${uniq(frames.map((f) => f.pointerRule)).sort().join('/')}.`,
+    `themes ${uniq(frames.map((f) => f.theme))
+      .sort()
+      .join('/')}, ` +
+    `pointers ${uniq(frames.map((f) => f.pointerRule))
+      .sort()
+      .join('/')}.`,
   build_note: captured.length
     ? `captured ${captured[0]} .. ${captured[captured.length - 1]}`
     : 'captured times not recorded by the sidecars',
@@ -200,16 +223,29 @@ writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\
 // own date and its own tree and cannot be mistaken for the pack's account of itself.
 const md = [];
 md.push('# Pack', '');
-md.push('Rendered from `manifest.json` by `harness/pack-manifest.mjs`. Do not edit: regenerate.', '');
+md.push(
+  'Rendered from `manifest.json` by `harness/pack-manifest.mjs`. Do not edit: regenerate.',
+  '',
+);
 md.push('| | |', '| --- | --- |');
 md.push(`| commit | \`${manifest.commit}\` |`);
 md.push(`| tree | \`${manifest.tree}\` |`);
 md.push(`| build | ${manifest.build ?? 'not recorded by the sidecars'} |`);
-md.push(`| captured | ${manifest.capturedAt ? `${manifest.capturedAt.first} .. ${manifest.capturedAt.last}` : 'not recorded'} |`);
+md.push(
+  `| captured | ${manifest.capturedAt ? `${manifest.capturedAt.first} .. ${manifest.capturedAt.last}` : 'not recorded'} |`,
+);
 md.push(`| frames | ${manifest.frames.length} |`);
 md.push(`| arms | ${manifest.arms.join(', ')} |`);
-md.push(`| themes | ${uniq(manifest.frames.map((f) => f.theme)).sort().join(', ')} |`);
-md.push(`| pointers | ${uniq(manifest.frames.map((f) => f.pointerRule)).sort().join(', ')} |`);
+md.push(
+  `| themes | ${uniq(manifest.frames.map((f) => f.theme))
+    .sort()
+    .join(', ')} |`,
+);
+md.push(
+  `| pointers | ${uniq(manifest.frames.map((f) => f.pointerRule))
+    .sort()
+    .join(', ')} |`,
+);
 md.push(`| aggregate | \`${manifest.aggregate}\` |`);
 md.push('');
 md.push('## States', '');
@@ -218,7 +254,12 @@ md.push('| --- |' + manifest.arms.map(() => ' --- |').join(''));
 for (const [state, byArm] of Object.entries(manifest.state_matrix)) {
   const cells = manifest.arms.map((arm) => {
     const themes = byArm[arm];
-    return themes ? Object.entries(themes).sort().map(([theme, n]) => `${theme}${n > 1 ? ` x${n}` : ''}`).join(', ') : '';
+    return themes
+      ? Object.entries(themes)
+          .sort()
+          .map(([theme, n]) => `${theme}${n > 1 ? ` x${n}` : ''}`)
+          .join(', ')
+      : '';
   });
   md.push(`| ${state} | ${cells.join(' | ')} |`);
 }
@@ -227,7 +268,9 @@ md.push('## Frames', '');
 md.push('| frame | arm | viewport | theme | pointer | bytes | sha256 |');
 md.push('| --- | --- | --- | --- | --- | --- | --- |');
 for (const f of manifest.frames) {
-  md.push(`| ${f.frame} | ${f.arm} | ${f.viewport.width}x${f.viewport.height} | ${f.theme} | ${f.pointerRule} | ${f.bytes} | \`${String(f.sha256).slice(0, 12)}\` |`);
+  md.push(
+    `| ${f.frame} | ${f.arm} | ${f.viewport.width}x${f.viewport.height} | ${f.theme} | ${f.pointerRule} | ${f.bytes} | \`${String(f.sha256).slice(0, 12)}\` |`,
+  );
 }
 md.push('');
 writeFileSync(join(dir, 'PACK.md'), `${md.join('\n')}\n`);

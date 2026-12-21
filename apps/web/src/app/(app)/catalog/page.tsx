@@ -200,7 +200,6 @@ export default function CatalogPage() {
     }
   };
 
-
   const createMut = useMutation({
     mutationFn: () =>
       apiFetch<Med>('/api/v1/medications', { method: 'POST', body: JSON.stringify(form) }),
@@ -233,17 +232,17 @@ export default function CatalogPage() {
           as one and the all-branches option says what it includes. */}
       <Label className="shrink-0 text-xs">{t('catalog.export_branch')}</Label>
       <Select
-      className="w-full min-w-0 sm:w-52"
-      value={exportBranch}
-      onChange={(e) => setExportBranch(e.target.value)}
-      aria-label={t('catalog.export_branch')}
-    >
-      <option value="">{t('catalog.export_all')}</option>
-      {exportBranches.map((b) => (
-        <option key={b.id} value={b.id}>
-          {b.name}
-        </option>
-      ))}
+        className="w-full min-w-0 sm:w-52"
+        value={exportBranch}
+        onChange={(e) => setExportBranch(e.target.value)}
+        aria-label={t('catalog.export_branch')}
+      >
+        <option value="">{t('catalog.export_all')}</option>
+        {exportBranches.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.name}
+          </option>
+        ))}
       </Select>
     </span>
   ) : null;
@@ -360,13 +359,13 @@ export default function CatalogPage() {
       <div className="flex w-full min-w-0 flex-wrap items-center gap-2 max-[360px]:flex-col max-[360px]:items-stretch">
         <div className="min-w-0 max-[360px]:w-full max-[360px]:flex-none flex-1 sm:max-w-md">
           <SearchField
-        mode="submit"
-        value={search}
-        onChange={setSearch}
-        onSubmit={() => {
-          setQuery(search.trim());
-          setPage(0);
-        }}
+            mode="submit"
+            value={search}
+            onChange={setSearch}
+            onSubmit={() => {
+              setQuery(search.trim());
+              setPage(0);
+            }}
             placeholder={t('catalog.search_short')}
             label={t('catalog.search')}
             autoFocus
@@ -422,7 +421,6 @@ export default function CatalogPage() {
         </p>
       ) : null}
 
-
       {showForm && (
         <Card>
           <CardContent className="pt-3 sm:pt-6">
@@ -443,7 +441,8 @@ export default function CatalogPage() {
               ).map(([key, label, required]) => (
                 <div key={key} className="flex flex-col gap-1.5">
                   <Label>{label}</Label>
-                  <Input aria-label={label}
+                  <Input
+                    aria-label={label}
                     value={form[key]}
                     required={required}
                     onChange={(e) => setForm({ ...form, [key]: e.target.value })}
@@ -471,93 +470,93 @@ export default function CatalogPage() {
               subject={t('catalog.list')}
             />
           ) : (
-          <QueryState
-            isLoading={medsQuery.isLoading}
-            isError={medsQuery.isError}
-            // Unused on this screen now that the failure branch is QueryError with a subject; the primitive
-            // still requires the pair, and a caller that passed nothing would render an empty red sentence.
-            errorText=""
-            retryLabel={t('common.retry')}
-            onRetry={() => void medsQuery.refetch()}
-            // THE ERROR SENTENCE HAS TO NAME WHAT FAILED, IN WORDS THIS READER CAN ACT ON.
-            // Measured on the round-one error frame: the generic system copy told a pharmacist
-            // to "make sure the pharmacy program is running on this device" - a sentence written
-            // for a desktop install, shown in a browser, about a device they are already using.
-            // A specific API code still speaks for itself; the generic one is replaced with a
-            // sentence about the list that failed and the act that retries it.
-            isEmpty={meds.length === 0}
-            // AN EMPTY RESULT AND AN EMPTY SET ARE DIFFERENT SCREENS. This box used to say one
-            // thing - "لا نتائج لهذا البحث" - whether the catalogue held nothing or the search
-            // matched nothing. Those are opposite facts about the user's own data: one says the
-            // pharmacy has no catalogue, the other says the catalogue is full and the term was
-            // wrong. The screen knows which one it is because it holds the term.
-            //
-            // The act differs with the fact, and offering the wrong one costs money: a create
-            // control under a mistyped search is how a duplicate of the drug being looked for
-            // gets added.
-            emptyText={query ? t('catalog.empty_search') : t('catalog.empty_catalogue')}
-            emptyAction={
-              query ? (
-                // The sentence names clearing the search, so the control that clears it is in
-                // the box with it.
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="max-lg:h-11"
-                  onClick={() => {
-                    setSearch('');
-                    setQuery('');
-                    setPage(0);
-                  }}
-                >
-                  {t('catalog.clear_search')}
-                </Button>
-              ) : canAdd ? (
-                <Button onClick={() => setShowForm(true)}>{t('catalog.add')}</Button>
-              ) : undefined
-            }
-          >
-            {/* How much of the catalogue has an Arabic name, and how much does
+            <QueryState
+              isLoading={medsQuery.isLoading}
+              isError={medsQuery.isError}
+              // Unused on this screen now that the failure branch is QueryError with a subject; the primitive
+              // still requires the pair, and a caller that passed nothing would render an empty red sentence.
+              errorText=""
+              retryLabel={t('common.retry')}
+              onRetry={() => void medsQuery.refetch()}
+              // THE ERROR SENTENCE HAS TO NAME WHAT FAILED, IN WORDS THIS READER CAN ACT ON.
+              // Measured on the round-one error frame: the generic system copy told a pharmacist
+              // to "make sure the pharmacy program is running on this device" - a sentence written
+              // for a desktop install, shown in a browser, about a device they are already using.
+              // A specific API code still speaks for itself; the generic one is replaced with a
+              // sentence about the list that failed and the act that retries it.
+              isEmpty={meds.length === 0}
+              // AN EMPTY RESULT AND AN EMPTY SET ARE DIFFERENT SCREENS. This box used to say one
+              // thing - "لا نتائج لهذا البحث" - whether the catalogue held nothing or the search
+              // matched nothing. Those are opposite facts about the user's own data: one says the
+              // pharmacy has no catalogue, the other says the catalogue is full and the term was
+              // wrong. The screen knows which one it is because it holds the term.
+              //
+              // The act differs with the fact, and offering the wrong one costs money: a create
+              // control under a mistyped search is how a duplicate of the drug being looked for
+              // gets added.
+              emptyText={query ? t('catalog.empty_search') : t('catalog.empty_catalogue')}
+              emptyAction={
+                query ? (
+                  // The sentence names clearing the search, so the control that clears it is in
+                  // the box with it.
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="max-lg:h-11"
+                    onClick={() => {
+                      setSearch('');
+                      setQuery('');
+                      setPage(0);
+                    }}
+                  >
+                    {t('catalog.clear_search')}
+                  </Button>
+                ) : canAdd ? (
+                  <Button onClick={() => setShowForm(true)}>{t('catalog.add')}</Button>
+                ) : undefined
+              }
+            >
+              {/* How much of the catalogue has an Arabic name, and how much does
                 not. The counts come back with the rows, from the same filter
                 that produced them, so this line cannot describe a different
                 set of drugs than the table under it. */}
-            {/* COVERAGE, NOT A COUNT. It read "1 باسم عربي · 0 بلا اسم عربي" - two numbers side by
+              {/* COVERAGE, NOT A COUNT. It read "1 باسم عربي · 0 بلا اسم عربي" - two numbers side by
                 side above a table, which the eye takes for the number of rows under it. It is a
                 data-completeness fact about the catalogue, not a count of what is on screen, and
                 two different statements should not share one line and one shape. One sentence
                 now, and it says what it is. */}
-            {meta.arabic && meta.total ? (
-              <p className="mb-2 text-xs text-ink-muted" data-catalog-coverage="">
-                {/* C3-3, from the score: the noun was hand-written accusative, so the
+              {meta.arabic && meta.total ? (
+                <p className="mb-2 text-xs text-ink-muted" data-catalog-coverage="">
+                  {/* C3-3, from the score: the noun was hand-written accusative, so the
                     commonest state on the screen read «1 من 1 صنفاً» - the 11-to-99 form
                     applied to a count of one. lib/arabic-count owns the bands; a numeral
                     next to an Arabic noun is never written by hand here. Oblique because
                     the noun follows «من أصل». */}
-                {t('catalog.arabic_coverage', {
-                  with: formatCount(meta.arabic.with_name),
-                  total: counted(meta.total, ITEMS, 'ar', 'oblique'),
-                })}
-              </p>
-            ) : null}
-            <CatalogGrid
-              rows={meds}
-              onVisibleCountChange={(visible, loaded) => setSheetCount({ visible, loaded })}
-              sort={{
-                column: sort,
-                direction,
-                // The order is a column on the screen and its header is the control; false while a
-                // search is active, because a search is ordered by how well each row matched.
-                sortable: !query,
-                onSort,
-              }}
-              canEdit={canEdit}
-              branchId={branchId}
-              currency={branchCurrency}
-              totalInCatalogue={meta.total ?? null}
-              onOpenRow={(id) => setEditId(id)}
-              onSaved={() => void qc.invalidateQueries({ queryKey: ['medications'] })}
-            />
-          </QueryState>
+                  {t('catalog.arabic_coverage', {
+                    with: formatCount(meta.arabic.with_name),
+                    total: counted(meta.total, ITEMS, 'ar', 'oblique'),
+                  })}
+                </p>
+              ) : null}
+              <CatalogGrid
+                rows={meds}
+                onVisibleCountChange={(visible, loaded) => setSheetCount({ visible, loaded })}
+                sort={{
+                  column: sort,
+                  direction,
+                  // The order is a column on the screen and its header is the control; false while a
+                  // search is active, because a search is ordered by how well each row matched.
+                  sortable: !query,
+                  onSort,
+                }}
+                canEdit={canEdit}
+                branchId={branchId}
+                currency={branchCurrency}
+                totalInCatalogue={meta.total ?? null}
+                onOpenRow={(id) => setEditId(id)}
+                onSaved={() => void qc.invalidateQueries({ queryKey: ['medications'] })}
+              />
+            </QueryState>
           )}
           {/* NO FOOTER OVER AN EMPTY LIST. The empty state already says the search matched
               nothing and that clearing it shows the catalogue; a second sentence under it
@@ -565,14 +564,14 @@ export default function CatalogPage() {
               the same thing again in a different voice. One condition, stated once - and there
               is nothing to page when there are no rows. */}
           {meds.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-sm text-ink-muted">
-            {/* P1.6, round one, from the baseline frame: this line said "showing the first
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-sm text-ink-muted">
+              {/* P1.6, round one, from the baseline frame: this line said "showing the first
                 50 results" on a screen holding one. A product stating a false number in its
                 own voice is worse than an awkward sentence, because a pharmacist cannot
                 tell whether the page is showing everything or a fraction of it. It states
                 the real number now, and it says something different when there is nothing
                 to show. */}
-            {/* ONE SENTENCE, AND ONLY ONE THAT CAN BE TRUE. This line used to
+              {/* ONE SENTENCE, AND ONLY ONE THAT CAN BE TRUE. This line used to
                 open with `meds.length === 0 ? showing_none : ...`, inside a block
                 that only renders when meds.length > 0 - so the "nothing to show"
                 sentence was unreachable, and a reader of the source would have
@@ -580,44 +579,44 @@ export default function CatalogPage() {
                 not. The empty case is the QueryState's sentence, above the table,
                 which is where it belongs: there is nothing to page when there are
                 no rows. Removed rather than kept as a branch that cannot run. */}
-            <span className="min-w-0" data-catalog-count="">
-              {sheetCount && sheetCount.visible !== sheetCount.loaded
-                ? t('catalog.showing_filtered')
-                    .replace('{shown}', String(sheetCount.visible))
-                    .replace('{loaded}', String(sheetCount.loaded))
-                : hasMore
-                  ? t('catalog.showing_page')
-                      .replace('{from}', String(page * PAGE_SIZE + 1))
-                      .replace('{to}', String(page * PAGE_SIZE + meds.length))
-                  : t('catalog.showing_all').replace('{n}', counted(meds.length, RESULTS))}
-            </span>
-            {/* NO PAGER ON A SINGLE PAGE. Measured on the one-result search: two buttons
+              <span className="min-w-0" data-catalog-count="">
+                {sheetCount && sheetCount.visible !== sheetCount.loaded
+                  ? t('catalog.showing_filtered')
+                      .replace('{shown}', String(sheetCount.visible))
+                      .replace('{loaded}', String(sheetCount.loaded))
+                  : hasMore
+                    ? t('catalog.showing_page')
+                        .replace('{from}', String(page * PAGE_SIZE + 1))
+                        .replace('{to}', String(page * PAGE_SIZE + meds.length))
+                    : t('catalog.showing_all').replace('{n}', counted(meds.length, RESULTS))}
+              </span>
+              {/* NO PAGER ON A SINGLE PAGE. Measured on the one-result search: two buttons
                 whose only disabled cue was a text colour at 0.6 opacity, with border and fill
                 at full weight - a pharmacist taps «التالي» and nothing happens. When there is
                 nothing to page, the control that pages does not exist. */}
-            {(page > 0 || hasMore) && (
-              <span className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="max-lg:h-11"
-                  disabled={page === 0 || medsQuery.isLoading}
-                  onClick={() => setPage((pg) => Math.max(0, pg - 1))}
-                >
-                  {t('catalog.prev')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="max-lg:h-11"
-                  disabled={!hasMore || medsQuery.isLoading}
-                  onClick={() => setPage((pg) => pg + 1)}
-                >
-                  {t('catalog.next')}
-                </Button>
-              </span>
-            )}
-          </div>
+              {(page > 0 || hasMore) && (
+                <span className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="max-lg:h-11"
+                    disabled={page === 0 || medsQuery.isLoading}
+                    onClick={() => setPage((pg) => Math.max(0, pg - 1))}
+                  >
+                    {t('catalog.prev')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="max-lg:h-11"
+                    disabled={!hasMore || medsQuery.isLoading}
+                    onClick={() => setPage((pg) => pg + 1)}
+                  >
+                    {t('catalog.next')}
+                  </Button>
+                </span>
+              )}
+            </div>
           )}
         </CardContent>
       </Card>

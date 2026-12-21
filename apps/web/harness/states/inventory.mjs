@@ -14,7 +14,6 @@
 // and evaluated in the page, so a closure variable would arrive as undefined and the state would compare the
 // selected tab with nothing.
 export const inventoryStates = {
-
   invStock: {
     page: 'inventory',
     tab: 'stock',

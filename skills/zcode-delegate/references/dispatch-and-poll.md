@@ -26,20 +26,20 @@ If no CLI is found — including when you name one explicitly that does not exis
 
 ## Options
 
-| Flag | Effect |
-| --- | --- |
-| `--brief <file>` | Path to the brief. Omitted → read from stdin. |
-| `--cd <dir>` | Working root for ZCode (default: current directory). |
-| `--lane <name>` | Fleet lane from `delegate-setup` config. Explicit flags win over lane dials. Per-orchestrator global fleets: export `DELEGATE_ORCHESTRATOR=<identity>` with the dispatch — the relay passes its environment to the fleet resolver, never guessing the identity from the implementer key, and an invalid or unconfigured selector exits 2 before the implementer starts. See the delegate-setup fleet schema. |
-| `--mode <mode>` | ZCode's `--mode`. **Only `plan` and `yolo` are accepted** (see below). Default `yolo`. |
-| `--read-only` | Shortcut for `--mode plan` (review/diagnosis, no edits). |
-| `--disallowed-tools <list>` | Comma/space-separated denylist, e.g. `"Write,Edit,Bash"`. Enforced by ZCode. |
-| `--session <id>` | Continue a specific session by `sess_…` id from a prior `result.json`. |
-| `--resume-last` | Continue the latest session **for `--cd`**. Mutually exclusive with `--session`. |
-| `--zcode-path <file>` | Point at the CLI explicitly. |
-| `--timeout <dur>` | Relay-side watchdog (default: off). `30m`, `2h`. ZCode has no timeout flag of its own. |
-| `--out-dir <dir>` | Where to write run artifacts (default: a fresh dir under the system temp dir). |
-| `-h, --help` | Show help. |
+| Flag                        | Effect                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--brief <file>`            | Path to the brief. Omitted → read from stdin.                                                                                                                                                                                                                                                                                                                                                                |
+| `--cd <dir>`                | Working root for ZCode (default: current directory).                                                                                                                                                                                                                                                                                                                                                         |
+| `--lane <name>`             | Fleet lane from `delegate-setup` config. Explicit flags win over lane dials. Per-orchestrator global fleets: export `DELEGATE_ORCHESTRATOR=<identity>` with the dispatch — the relay passes its environment to the fleet resolver, never guessing the identity from the implementer key, and an invalid or unconfigured selector exits 2 before the implementer starts. See the delegate-setup fleet schema. |
+| `--mode <mode>`             | ZCode's `--mode`. **Only `plan` and `yolo` are accepted** (see below). Default `yolo`.                                                                                                                                                                                                                                                                                                                       |
+| `--read-only`               | Shortcut for `--mode plan` (review/diagnosis, no edits).                                                                                                                                                                                                                                                                                                                                                     |
+| `--disallowed-tools <list>` | Comma/space-separated denylist, e.g. `"Write,Edit,Bash"`. Enforced by ZCode.                                                                                                                                                                                                                                                                                                                                 |
+| `--session <id>`            | Continue a specific session by `sess_…` id from a prior `result.json`.                                                                                                                                                                                                                                                                                                                                       |
+| `--resume-last`             | Continue the latest session **for `--cd`**. Mutually exclusive with `--session`.                                                                                                                                                                                                                                                                                                                             |
+| `--zcode-path <file>`       | Point at the CLI explicitly.                                                                                                                                                                                                                                                                                                                                                                                 |
+| `--timeout <dur>`           | Relay-side watchdog (default: off). `30m`, `2h`. ZCode has no timeout flag of its own.                                                                                                                                                                                                                                                                                                                       |
+| `--out-dir <dir>`           | Where to write run artifacts (default: a fresh dir under the system temp dir).                                                                                                                                                                                                                                                                                                                               |
+| `-h, --help`                | Show help.                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ### Why `build` and `edit` are rejected
 
@@ -53,23 +53,23 @@ like a completed task. Use `--mode yolo` to write, or `--read-only` for plan mod
 
 Speaks `delegate-relay.result.v1`.
 
-| Field | Meaning |
-| --- | --- |
-| `status` | `completed` \| `failed` \| `timeout` \| `aborted` \| `zcode_unavailable` |
-| `exitCode` | ZCode's own exit code, or the relay's mapping for a killed run |
-| `signal` | The signal that killed the child, or `null` |
-| `finalMessage` | ZCode's final report (its `response` field) |
-| `sessionId` | The `sess_…` id — pass to `--session` to continue this exact session |
-| `touchedFiles` | Git porcelain paths. `[]` when the tree is clean, `null` when git cannot report. |
-| `mode` | The ZCode mode the run actually used |
-| `readOnlyViolation` | Tri-state. `false` = the tripwire saw no change on a plan run, `true` = it did, `null` = unknown or not applicable |
-| `usage` | ZCode's token accounting (input, output, total, cache reads) |
-| `contextWindow` | From ZCode's `projection` |
-| `zcodeVersion`, `zcodeSource` | Which CLI ran, and how it was found |
-| `briefPath`, `outputPath`, `finalPath` | Run artifacts on disk |
+| Field                                  | Meaning                                                                                                            |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `status`                               | `completed` \| `failed` \| `timeout` \| `aborted` \| `zcode_unavailable`                                           |
+| `exitCode`                             | ZCode's own exit code, or the relay's mapping for a killed run                                                     |
+| `signal`                               | The signal that killed the child, or `null`                                                                        |
+| `finalMessage`                         | ZCode's final report (its `response` field)                                                                        |
+| `sessionId`                            | The `sess_…` id — pass to `--session` to continue this exact session                                               |
+| `touchedFiles`                         | Git porcelain paths. `[]` when the tree is clean, `null` when git cannot report.                                   |
+| `mode`                                 | The ZCode mode the run actually used                                                                               |
+| `readOnlyViolation`                    | Tri-state. `false` = the tripwire saw no change on a plan run, `true` = it did, `null` = unknown or not applicable |
+| `usage`                                | ZCode's token accounting (input, output, total, cache reads)                                                       |
+| `contextWindow`                        | From ZCode's `projection`                                                                                          |
+| `zcodeVersion`, `zcodeSource`          | Which CLI ran, and how it was found                                                                                |
+| `briefPath`, `outputPath`, `finalPath` | Run artifacts on disk                                                                                              |
 
 Exit codes: a pre-run usage error (bad args, empty brief, a rejected `--mode`) exits **2** and writes
-**no** result file. A CLI that cannot be found exits **127** and *does* write one. Otherwise the exit
+**no** result file. A CLI that cannot be found exits **127** and _does_ write one. Otherwise the exit
 code mirrors ZCode's, and a run killed by the watchdog reports `timeout`.
 
 An orchestrator that polls for the file must therefore also check the exit code — a non-zero exit
@@ -81,7 +81,7 @@ with no file is a usage error, not a crashed run.
 - **bash/zsh (incl. Git Bash/WSL):** `… &`, then poll for `result.json`.
 - **PowerShell:** `Start-Job`. **cmd:** `start /b`.
 
-The run is finished when `result.json` exists with a `status` *and* the process has exited.
+The run is finished when `result.json` exists with a `status` _and_ the process has exited.
 
 ## Reading the output
 

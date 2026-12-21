@@ -89,7 +89,9 @@ const walk = (dir) =>
 let total = 0;
 const SWEPT = walk(ROOT).filter((p) => p.endsWith('.tsx') && !p.includes('.test.'));
 if (SWEPT.length === 0) {
-  console.log(`FAIL: the sweep found no .tsx page under ${ROOT} - a glob that stopped matching is not a clean sweep`);
+  console.log(
+    `FAIL: the sweep found no .tsx page under ${ROOT} - a glob that stopped matching is not a clean sweep`,
+  );
   process.exit(1);
 }
 for (const path of SWEPT) {

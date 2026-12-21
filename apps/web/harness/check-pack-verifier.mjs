@@ -78,7 +78,12 @@ function checkPack(dir) {
   try {
     manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   } catch (error) {
-    return { dir, frames: 0, keys: 0, findings: [`manifest.json does not parse: ${String(error.message).split('\n')[0]}`] };
+    return {
+      dir,
+      frames: 0,
+      keys: 0,
+      findings: [`manifest.json does not parse: ${String(error.message).split('\n')[0]}`],
+    };
   }
   const frames = Array.isArray(manifest.frames) ? manifest.frames : [];
   if (!frames.length) findings.push('manifest declares no frames');
@@ -100,7 +105,10 @@ function checkPack(dir) {
   // state exists to measure. A null or absent key there is a finding. Without `state_fields` the pack is
   // not checked for nulls at all and the run says so, because a rule that guessed would have flagged 53
   // legitimate nulls in the first pack I pointed it at.
-  const stateFields = manifest.state_fields && typeof manifest.state_fields === 'object' ? manifest.state_fields : null;
+  const stateFields =
+    manifest.state_fields && typeof manifest.state_fields === 'object'
+      ? manifest.state_fields
+      : null;
   const statesDeclared = stateFields ? Object.keys(stateFields).length : 0;
 
   // A STATE THAT VANISHES BETWEEN CHUNKS IS A FINDING UNLESS THE PACK SAYS WHY. The manifest names the states
@@ -108,7 +116,10 @@ function checkPack(dir) {
   // died, and a pack that silently shrinks is a pack whose coverage claim cannot be checked.
   const expectedStates = Array.isArray(manifest.expected_states) ? manifest.expected_states : null;
   const droppedStates = new Map(
-    (Array.isArray(manifest.dropped) ? manifest.dropped : []).map((entry) => [entry.state, entry.because]),
+    (Array.isArray(manifest.dropped) ? manifest.dropped : []).map((entry) => [
+      entry.state,
+      entry.because,
+    ]),
   );
   if (expectedStates) {
     const present = new Set(frames.map((frame) => frame.state));
@@ -144,10 +155,14 @@ function checkPack(dir) {
     }
     const digest = sha256(full);
     if (frame.sha256 && frame.sha256 !== digest) {
-      findings.push(`${file}: sha256 ${digest.slice(0, 12)} on disk, ${String(frame.sha256).slice(0, 12)} in the manifest`);
+      findings.push(
+        `${file}: sha256 ${digest.slice(0, 12)} on disk, ${String(frame.sha256).slice(0, 12)} in the manifest`,
+      );
     }
     if (seenHash.has(digest)) {
-      findings.push(`${file} and ${seenHash.get(digest)} are byte-identical - two names, one picture`);
+      findings.push(
+        `${file} and ${seenHash.get(digest)} are byte-identical - two names, one picture`,
+      );
     } else {
       seenHash.set(digest, file);
     }
@@ -207,10 +222,17 @@ function checkPack(dir) {
   // check:states, check:i18n - and the run that produced them has to be in the pack, or the reviewer can
   // only take the lane's word for which file the gate named. Four files, by the names the packs already
   // use where they carry them.
-  const gateFiles = ['gates/tsc.txt', 'gates/states.txt', 'gates/i18n.txt', 'gates/harness-parses.txt'];
+  const gateFiles = [
+    'gates/tsc.txt',
+    'gates/states.txt',
+    'gates/i18n.txt',
+    'gates/harness-parses.txt',
+  ];
   const missingGates = gateFiles.filter((name) => !existsSync(join(dir, name)));
   if (missingGates.length) {
-    findings.push(`gate output not shipped: ${missingGates.join(', ')} - a claim about a gate cannot be re-checked from a message`);
+    findings.push(
+      `gate output not shipped: ${missingGates.join(', ')} - a claim about a gate cannot be re-checked from a message`,
+    );
   }
 
   // A NUMBER IN PROSE MUST BE A NUMBER IN A SIDECAR. The about pack quoted four figures "read from the
@@ -233,7 +255,9 @@ function checkPack(dir) {
     );
     for (const n of numbers) {
       if (!sidecarText.includes(n)) {
-        findings.push(`PACK.md quotes ${n} and no sidecar contains it - a prose number nobody can check`);
+        findings.push(
+          `PACK.md quotes ${n} and no sidecar contains it - a prose number nobody can check`,
+        );
       }
     }
   }
@@ -254,7 +278,9 @@ function checkPack(dir) {
       findings.push(
         `${file}: a declared exception matched more than one control (${overmatched
           .map((entry) => `${entry.selector} caught ${entry.matched.length}`)
-          .join(', ')}) - an exception that absorbs a control the lane did not mean turns measured into accepted`,
+          .join(
+            ', ',
+          )}) - an exception that absorbs a control the lane did not mean turns measured into accepted`,
       );
     }
     const unmatched = record?.hitAreas?.unmatchedExceptions ?? record?.unmatchedExceptions ?? [];
@@ -380,13 +406,15 @@ function prose(dir, manifest, frames, findings) {
       }
     }
   }
-  const OTHER_TREE = /(detached worktree|another tree|other tree|at the same moment|union tip measures|on the union tip)/i;
+  const OTHER_TREE =
+    /(detached worktree|another tree|other tree|at the same moment|union tip measures|on the union tip)/i;
   for (const paragraph of paragraphs) {
     const commits = [...new Set(paragraph.match(/\b[0-9a-f]{7,40}\b/g) ?? [])];
     for (const commit of commits) {
       const short = commit.slice(0, 12);
       const carried = [...known, ...sidecarCommits].some(
-        (value) => value.startsWith(commit.slice(0, 7)) || short.startsWith(String(value).slice(0, 7)),
+        (value) =>
+          value.startsWith(commit.slice(0, 7)) || short.startsWith(String(value).slice(0, 7)),
       );
       if (!carried && !OTHER_TREE.test(paragraph)) {
         findings.push(
@@ -428,13 +456,26 @@ function plant() {
     for (const name of ['tsc', 'states', 'i18n', 'harness-parses']) {
       writeFileSync(join(dir, 'gates', `${name}.txt`), 'planted: exit 0\n');
     }
-    writeFileSync(join(dir, 'manifest.json'),
+    writeFileSync(
+      join(dir, 'manifest.json'),
       JSON.stringify({
         commit: 'planted',
         state_fields: { s: ['x'], t: ['x'] },
         frames: [
-          { file: 'frames/a.png', state: 's', theme: 'light', viewport: { width: 390, height: 844 }, sha256: sha256(join(frames, 'a.png')) },
-          { file: 'frames/b.png', state: 't', theme: 'light', viewport: { width: 390, height: 844 }, sha256: sha256(join(frames, 'b.png')) },
+          {
+            file: 'frames/a.png',
+            state: 's',
+            theme: 'light',
+            viewport: { width: 390, height: 844 },
+            sha256: sha256(join(frames, 'a.png')),
+          },
+          {
+            file: 'frames/b.png',
+            state: 't',
+            theme: 'light',
+            viewport: { width: 390, height: 844 },
+            sha256: sha256(join(frames, 'b.png')),
+          },
         ],
       }),
     );
@@ -456,16 +497,34 @@ function plant() {
           commit: 'planted',
           state_fields: { 'drawer-open': ['drawer_unread'], 'drawer-open-dark': ['drawer_unread'] },
           frames: [
-            { file: 'frames/a.png', state: 'drawer-open', theme: 'light', viewport: { width: 390, height: 844 }, drawer_unread: 3, sha256: sha256(join(nf, 'a.png')) },
-            { file: 'frames/b.png', state: 'drawer-open-dark', theme: 'dark', viewport: { width: 390, height: 844 }, drawer_unread: null, sha256: sha256(join(nf, 'b.png')) },
+            {
+              file: 'frames/a.png',
+              state: 'drawer-open',
+              theme: 'light',
+              viewport: { width: 390, height: 844 },
+              drawer_unread: 3,
+              sha256: sha256(join(nf, 'a.png')),
+            },
+            {
+              file: 'frames/b.png',
+              state: 'drawer-open-dark',
+              theme: 'dark',
+              viewport: { width: 390, height: 844 },
+              drawer_unread: null,
+              sha256: sha256(join(nf, 'b.png')),
+            },
           ],
         }),
       );
       const nullResult = checkPack(nullDir);
-      const nullCaught = nullResult.findings.some((f) => f.includes('exists to measure drawer_unread'));
+      const nullCaught = nullResult.findings.some((f) =>
+        f.includes('exists to measure drawer_unread'),
+      );
       console.log(
         `${nullCaught ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  a frame whose own measurement is null: ` +
-          (nullCaught ? 'caught' : 'NOT caught - the state would ship as evidence it did not produce'),
+          (nullCaught
+            ? 'caught'
+            : 'NOT caught - the state would ship as evidence it did not produce'),
       );
       if (!nullCaught) return 1;
     } finally {
@@ -479,7 +538,9 @@ function plant() {
       '# planted\n\nScored on 0123456789abcdef with 108 of 108 frames.\n',
     );
     const proseResult = checkPack(dir);
-    const caughtForeignCommit = proseResult.findings.some((f) => f.includes('names commit 0123456789abcdef'));
+    const caughtForeignCommit = proseResult.findings.some((f) =>
+      f.includes('names commit 0123456789abcdef'),
+    );
     const caughtFrameCount = proseResult.findings.some((f) => f.includes('claims 108 frame(s)'));
     console.log(
       `${caughtForeignCommit && caughtFrameCount ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  pack.md prose: ` +
@@ -506,15 +567,25 @@ function plant() {
           commit: 'planted',
           targets_under44: 0,
           frames: [
-            { file: 'frames/a.png', state: 's', theme: 'light', viewport: { width: 390, height: 844 }, sha256: sha256(join(af, 'a.png')) },
+            {
+              file: 'frames/a.png',
+              state: 's',
+              theme: 'light',
+              viewport: { width: 390, height: 844 },
+              sha256: sha256(join(af, 'a.png')),
+            },
           ],
         }),
       );
       const aggResult = checkPack(aggDir);
-      const aggCaught = aggResult.findings.some((f) => f.includes('targets_under44 in the manifest is 0'));
+      const aggCaught = aggResult.findings.some((f) =>
+        f.includes('targets_under44 in the manifest is 0'),
+      );
       console.log(
         `${aggCaught ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  a summary that disagrees with its sidecars: ` +
-          (aggCaught ? 'caught' : 'NOT caught - the headline would ship as the only number a reader sees'),
+          (aggCaught
+            ? 'caught'
+            : 'NOT caught - the headline would ship as the only number a reader sees'),
       );
       if (!aggCaught) return 1;
     } finally {
@@ -531,7 +602,13 @@ function plant() {
         join(ef, 'a.json'),
         JSON.stringify({
           commit: 'planted',
-          hitAreas: { floor: 44, count: 1, underFloor: 0, declared: 1, unmatchedExceptions: ['button.missing'] },
+          hitAreas: {
+            floor: 44,
+            count: 1,
+            underFloor: 0,
+            declared: 1,
+            unmatchedExceptions: ['button.missing'],
+          },
         }),
       );
       writeFileSync(
@@ -539,7 +616,13 @@ function plant() {
         JSON.stringify({
           commit: 'planted',
           frames: [
-            { file: 'frames/a.png', state: 's', theme: 'light', viewport: { width: 390, height: 844 }, sha256: sha256(join(ef, 'a.png')) },
+            {
+              file: 'frames/a.png',
+              state: 's',
+              theme: 'light',
+              viewport: { width: 390, height: 844 },
+              sha256: sha256(join(ef, 'a.png')),
+            },
           ],
         }),
       );
@@ -547,7 +630,9 @@ function plant() {
       const excCaught = excResult.findings.some((f) => f.includes('matched no control'));
       console.log(
         `${excCaught ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  a declared exception with no matching control: ` +
-          (excCaught ? 'caught' : 'NOT caught - the declaration would excuse nothing while reading as accepted'),
+          (excCaught
+            ? 'caught'
+            : 'NOT caught - the declaration would excuse nothing while reading as accepted'),
       );
       if (!excCaught) return 1;
     } finally {
@@ -579,12 +664,20 @@ function plant() {
         JSON.stringify({
           commit: 'planted',
           frames: [
-            { file: 'frames/a.png', state: 's', theme: 'light', viewport: { width: 390, height: 844 }, sha256: sha256(join(of2, 'a.png')) },
+            {
+              file: 'frames/a.png',
+              state: 's',
+              theme: 'light',
+              viewport: { width: 390, height: 844 },
+              sha256: sha256(join(of2, 'a.png')),
+            },
           ],
         }),
       );
       const overResult = checkPack(overDir);
-      const overCaught = overResult.findings.some((f) => f.includes('matched more than one control'));
+      const overCaught = overResult.findings.some((f) =>
+        f.includes('matched more than one control'),
+      );
       console.log(
         `${overCaught ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  an exception that absorbs a control it did not mean: ` +
           (overCaught ? 'caught' : 'NOT caught - a broad selector would read as accepted'),
@@ -598,7 +691,9 @@ function plant() {
     const caught = result.findings.some((f) => f.includes('byte-identical'));
     console.log(
       `${caught ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  two frames with the same bytes under different names: ` +
-        (caught ? `caught (${result.findings.find((f) => f.includes('byte-identical'))})` : 'NOT caught'),
+        (caught
+          ? `caught (${result.findings.find((f) => f.includes('byte-identical'))})`
+          : 'NOT caught'),
     );
     return caught ? 0 : 1;
   } finally {
@@ -631,8 +726,14 @@ function main() {
   try {
     execFileSync('npm', ['run', '-s', 'check:harness-parses'], { cwd: WEB, stdio: 'pipe' });
   } catch (error) {
-    const detail = String(error.stdout ?? '').trim().split('\n').slice(-3).join(' | ');
-    console.error(`FAIL  the harness does not parse, so no frame in any pack could be trusted: ${detail}`);
+    const detail = String(error.stdout ?? '')
+      .trim()
+      .split('\n')
+      .slice(-3)
+      .join(' | ');
+    console.error(
+      `FAIL  the harness does not parse, so no frame in any pack could be trusted: ${detail}`,
+    );
     return 1;
   }
 
@@ -648,9 +749,12 @@ function main() {
     const name = dir.split('/').filter(Boolean).slice(-1)[0];
     if (result.findings.length) {
       findings += result.findings.length;
-      console.error(`✖ ${name}: ${result.findings.length} finding(s) over ${result.frames} frame(s)`);
+      console.error(
+        `✖ ${name}: ${result.findings.length} finding(s) over ${result.frames} frame(s)`,
+      );
       for (const f of result.findings.slice(0, 8)) console.error(`    ${f}`);
-      if (result.findings.length > 8) console.error(`    ... and ${result.findings.length - 8} more`);
+      if (result.findings.length > 8)
+        console.error(`    ... and ${result.findings.length - 8} more`);
     } else {
       console.log(
         `  ${name}: ${result.frames} frame(s), ${result.keys} declared key(s), ${result.sidecars ?? 0} sidecar(s), ${result.statesDeclared ?? 0} state(s) with declared fields`,
@@ -665,7 +769,9 @@ function main() {
     console.error(`FAIL  ${findings} finding(s) across ${dirs.length} pack(s)`);
     return 1;
   }
-  console.log(`PASS  every pack is checkable: manifest, files, hashes, unique keys and provenance all agree`);
+  console.log(
+    `PASS  every pack is checkable: manifest, files, hashes, unique keys and provenance all agree`,
+  );
   return 0;
 }
 

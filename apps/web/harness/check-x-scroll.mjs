@@ -91,7 +91,12 @@ if (requested) {
   }
 }
 const PAGES = requested
-  ? SWEEP_PAGES.filter((p) => requested.split(',').map((x) => x.trim()).includes(p))
+  ? SWEEP_PAGES.filter((p) =>
+      requested
+        .split(',')
+        .map((x) => x.trim())
+        .includes(p),
+    )
   : SWEEP_PAGES;
 
 // A STATE IS A PAGE PLUS ITS SELECTORS. The resting POS page has an empty cart, so the cart row the POS
@@ -104,7 +109,22 @@ const stateNames = argv
   .flatMap((v) => v.split(','))
   .map((v) => v.trim())
   .filter(Boolean);
-const SELECTOR_KEYS = ['cart', 'open', 'error', 'plant', 'drawer', 'tab', 'query', 'range', 'role', 'clicks', 'ddi', 'ddiDelay', 'scroll', 'hang'];
+const SELECTOR_KEYS = [
+  'cart',
+  'open',
+  'error',
+  'plant',
+  'drawer',
+  'tab',
+  'query',
+  'range',
+  'role',
+  'clicks',
+  'ddi',
+  'ddiDelay',
+  'scroll',
+  'hang',
+];
 // THE REGISTRY IS READ EVEN WHEN NO STATE WAS ASKED FOR. A page sweep renders each route's resting page and
 // nothing else: not a tab, not a dialog, not a drawer. The supplier tab was never opened by any sweep in this
 // programme, and a run that says nothing about the 169 declared states reads as though the pages WERE the
@@ -115,7 +135,9 @@ let stateRows = [];
 if (stateNames.length) {
   const missing = stateNames.filter((n) => !STATES[n]);
   if (missing.length) {
-    console.error(`REFUSING: --state named ${missing.join(', ')}, which harness/states does not declare.`);
+    console.error(
+      `REFUSING: --state named ${missing.join(', ')}, which harness/states does not declare.`,
+    );
     process.exit(2);
   }
   stateRows = stateNames.map((n) => {
@@ -259,10 +281,17 @@ export function classify(s) {
   if (s.declared === 'intended')
     return { verdict: 'intended', why: 'declares data-hscroll="intended"' };
   if (!s.hiddenCount)
-    return { verdict: 'fits', why: 'overflows its box and every child with text is inside it, with no cell text clipped' };
+    return {
+      verdict: 'fits',
+      why: 'overflows its box and every child with text is inside it, with no cell text clipped',
+    };
   const start = s.hidden.filter((h) => h.side === 'logical-start').length;
   const end = s.hidden.filter((h) => h.side === 'logical-end').length;
-  const shape = s.hasTable ? 'a table' : s.role === 'tablist' ? 'a tab strip' : `${s.childCount} child(ren)`;
+  const shape = s.hasTable
+    ? 'a table'
+    : s.role === 'tablist'
+      ? 'a tab strip'
+      : `${s.childCount} child(ren)`;
   return {
     verdict: 'hides',
     why:
@@ -292,7 +321,9 @@ for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {
     const v = await json('/json/version');
     if (v.webSocketDebuggerUrl) wsUrl = v.webSocketDebuggerUrl;
-  } catch { /* Chrome is not listening yet; the loop polls until it is. */ }
+  } catch {
+    /* Chrome is not listening yet; the loop polls until it is. */
+  }
   if (!wsUrl) await wait(250);
 }
 if (!wsUrl) {
@@ -428,9 +459,7 @@ let fits = 0;
 let measured = 0;
 const rows = [];
 
-const TARGETS = stateRows.length
-  ? stateRows
-  : PAGES.map((p) => ({ label: p, page: p, qs: '' }));
+const TARGETS = stateRows.length ? stateRows : PAGES.map((p) => ({ label: p, page: p, qs: '' }));
 
 for (const target of TARGETS) {
   const page = target.label;
@@ -461,12 +490,17 @@ for (const target of TARGETS) {
     // read is indistinguishable from a gate that skipped the element. Every excused scroller prints with the
     // reason it was excused and the widest child it holds, so a person can disagree with the classification.
     for (const x of pageIntended) {
-      console.log(`      excused: ${x.s.path} (${x.s.clientWidth} of ${x.s.scrollWidth}px) - ${x.v.why}; widest child ${x.s.widest?.width}px «${x.s.widest?.text ?? ''}»`);
+      console.log(
+        `      excused: ${x.s.path} (${x.s.clientWidth} of ${x.s.scrollWidth}px) - ${x.v.why}; widest child ${x.s.widest?.width}px «${x.s.widest?.text ?? ''}»`,
+      );
     }
     for (const x of pageHides) {
-      console.log(`      ${x.s.path} (${x.s.direction}, ${x.s.clientWidth} of ${x.s.scrollWidth}px): ${x.v.why}`);
+      console.log(
+        `      ${x.s.path} (${x.s.direction}, ${x.s.clientWidth} of ${x.s.scrollWidth}px): ${x.v.why}`,
+      );
       for (const h of x.s.hidden) console.log(`        ${h.side}: «${h.text}»`);
-      for (const c of x.v.cells ?? []) console.log(`        cell ${c.path} (${c.clientWidth} of ${c.scrollWidth}px): «${c.text}»`);
+      for (const c of x.v.cells ?? [])
+        console.log(`        cell ${c.path} (${c.clientWidth} of ${c.scrollWidth}px): «${c.text}»`);
     }
   }
 }
@@ -508,7 +542,9 @@ if (neverReached.length) {
       group.tabs.set(def.tab, (group.tabs.get(def.tab) ?? 0) + 1);
     }
   }
-  console.log(`  states never reached by this run: ${neverReached.length} of ${stateTotal}, by page:`);
+  console.log(
+    `  states never reached by this run: ${neverReached.length} of ${stateTotal}, by page:`,
+  );
   for (const [page, group] of [...byPage].sort(([a], [b]) => a.localeCompare(b))) {
     const tabs = [...group.tabs]
       .sort(([a], [b]) => a.localeCompare(b))

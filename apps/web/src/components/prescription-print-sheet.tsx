@@ -46,9 +46,7 @@ function figure(qty: string): string {
  * catalogue's name keeps its own digits in the data.
  */
 function west(value: string): string {
-  return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) =>
-    String(d.charCodeAt(0) & 0xf),
-  );
+  return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 0xf));
 }
 
 /**
@@ -66,7 +64,6 @@ const SHOW_DIGIT = (n: number) => !(n === 1 || n === 2);
  */
 // The absolute stamp lives in lib/format now: one module decides formatting, and the sheet's own
 // Intl.DateTimeFormat was the same fact decided in a second place.
-
 
 function stamp(iso: string): string {
   const d = new Date(iso);
@@ -115,7 +112,8 @@ export function PrescriptionPrintSheet({
         {branch ? <p>{branch}</p> : null}
         <p className="mt-1 text-[12px] font-bold">{t('prescriptions.print_title')}</p>
         <p>
-          {t('prescriptions.date')}: <span className="tabular-nums">{dmy(detail.prescription_date)}</span>
+          {t('prescriptions.date')}:{' '}
+          <span className="tabular-nums">{dmy(detail.prescription_date)}</span>
         </p>
       </header>
 
@@ -168,7 +166,11 @@ export function PrescriptionPrintSheet({
                 {SHOW_DIGIT(Number(item.prescribed_qty)) ? (
                   <span className="tabular-nums">{figure(item.prescribed_qty)}</span>
                 ) : null}
-                <span className={SHOW_DIGIT(Number(item.prescribed_qty)) ? 'block text-[10px]' : 'tabular-nums'}>
+                <span
+                  className={
+                    SHOW_DIGIT(Number(item.prescribed_qty)) ? 'block text-[10px]' : 'tabular-nums'
+                  }
+                >
                   {counted(Number(item.prescribed_qty), PACKS)}
                 </span>
               </td>
@@ -186,7 +188,8 @@ export function PrescriptionPrintSheet({
       <footer className="mt-3 border-t border-black pt-2">
         <p>{t('prescriptions.signature')}</p>
         <p className="mt-2 text-[10px]">
-          {t('prescriptions.printed_at')}: <span className="tabular-nums">{stamp(detail.created_at)}</span>
+          {t('prescriptions.printed_at')}:{' '}
+          <span className="tabular-nums">{stamp(detail.created_at)}</span>
         </p>
       </footer>
     </div>

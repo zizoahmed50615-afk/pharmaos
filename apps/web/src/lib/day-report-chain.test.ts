@@ -39,7 +39,14 @@ describe('the day report chain', () => {
   });
 
   it('is exact in piasters rather than floats', () => {
-    const chain = dayReportChain({ ...terms, cashInSession: '0.10', cardInSession: '0.20', totalSales: '0.30', refunds: '0.00', netTotalSales: '0.30' });
+    const chain = dayReportChain({
+      ...terms,
+      cashInSession: '0.10',
+      cardInSession: '0.20',
+      totalSales: '0.30',
+      refunds: '0.00',
+      netTotalSales: '0.30',
+    });
     expect(chain.gross).toBe('0.30');
   });
 

@@ -72,7 +72,7 @@
  * vibe_unavailable.
  */
 
-import {spawn, execFileSync, spawnSync } from "node:child_process";
+import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
@@ -82,83 +82,92 @@ import {
   rmSync,
   statSync,
   writeFileSync,
-} from "node:fs";
-import {join, resolve, basename, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { constants, tmpdir } from "node:os";
-import { StringDecoder } from "node:string_decoder";
+} from 'node:fs';
+import { join, resolve, basename, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { constants, tmpdir } from 'node:os';
+import { StringDecoder } from 'node:string_decoder';
 const MAX_BUFFERED_CHARS = 1_048_576;
 
-const DEFAULT_TIMEOUT = "30m";
+const DEFAULT_TIMEOUT = '30m';
 const MAX_TIMER_MS = 2_147_483_647;
-const MAX_BRIEF_BYTES = (process.platform === "win32" ? 12 : 120) * 1024;
+const MAX_BRIEF_BYTES = (process.platform === 'win32' ? 12 : 120) * 1024;
 const PROBE_TIMEOUT_MS = 10_000;
 
-const IMPLEMENTER_KEY = "vibe";
+const IMPLEMENTER_KEY = 'vibe';
 
 function makeLineScanner(onObject) {
-  let buf = "";
+  let buf = '';
   return (chunk) => {
     if (!chunk) return;
     let start = 0;
     for (;;) {
-      const end = chunk.indexOf("\n", start);
+      const end = chunk.indexOf('\n', start);
       if (end === -1) break;
       const line = buf + chunk.slice(start, end);
-      buf = "";
+      buf = '';
       const trimmed = line.trim();
       if (trimmed) {
-        try { onObject(JSON.parse(trimmed)); } catch { /* skip non-JSON lines */ }
+        try {
+          onObject(JSON.parse(trimmed));
+        } catch {
+          /* skip non-JSON lines */
+        }
       }
       start = end + 1;
     }
     buf += chunk.slice(start);
-    if (buf.length > MAX_BUFFERED_CHARS) buf = "";
+    if (buf.length > MAX_BUFFERED_CHARS) buf = '';
   };
 }
 
 function applyFleetLane(opts, flagged) {
   if (!opts.lane) return;
-  const script = join(dirname(fileURLToPath(import.meta.url)), "../../delegate-setup/scripts/lane.mjs");
+  const script = join(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../delegate-setup/scripts/lane.mjs',
+  );
   if (!existsSync(script)) {
-    fail("--lane requires the delegate-setup skill installed beside this relay");
+    fail('--lane requires the delegate-setup skill installed beside this relay');
   }
   const r = spawnSync(
     process.execPath,
-    [script, "resolve", "--cwd", opts.cd, "--lane", opts.lane, "--implementer", IMPLEMENTER_KEY],
-    { encoding: "utf8", env: process.env },
+    [script, 'resolve', '--cwd', opts.cd, '--lane', opts.lane, '--implementer', IMPLEMENTER_KEY],
+    { encoding: 'utf8', env: process.env },
   );
   if (r.error) fail(`lane resolve failed: ${r.error.message}`);
   if (r.status !== 0) {
-    fail((r.stderr || "lane resolve failed").trim().replace(/^lane\.mjs:\s*/, ""));
+    fail((r.stderr || 'lane resolve failed').trim().replace(/^lane\.mjs:\s*/, ''));
   }
   let resolved;
   try {
-    const lines = (r.stdout || "").trim().split("\n").filter(Boolean);
+    const lines = (r.stdout || '').trim().split('\n').filter(Boolean);
     resolved = JSON.parse(lines[lines.length - 1]);
   } catch {
-    fail("lane resolve returned invalid JSON");
+    fail('lane resolve returned invalid JSON');
   }
   opts.laneSource = resolved.source;
   for (const [field, value] of Object.entries(resolved.dials || {})) {
     if (flagged.has(field)) continue;
-    if (field === "autonomy" && (flagged.has("autonomy") || flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "agent" && (flagged.has("agent") || flagged.has("readOnly"))) continue;
-    if (field === "sandbox" && (flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "permissionMode" && (flagged.has("permissionMode") || flagged.has("readOnly"))) continue;
     if (
-      field === "planOnly" &&
-      (flagged.has("planOnly") || flagged.has("readOnly") || flagged.has("fullAccess"))
+      field === 'autonomy' &&
+      (flagged.has('autonomy') || flagged.has('sandbox') || flagged.has('readOnly'))
+    )
+      continue;
+    if (field === 'agent' && (flagged.has('agent') || flagged.has('readOnly'))) continue;
+    if (field === 'sandbox' && (flagged.has('sandbox') || flagged.has('readOnly'))) continue;
+    if (field === 'permissionMode' && (flagged.has('permissionMode') || flagged.has('readOnly')))
+      continue;
+    if (
+      field === 'planOnly' &&
+      (flagged.has('planOnly') || flagged.has('readOnly') || flagged.has('fullAccess'))
     ) {
       continue;
     }
-    if (
-      field === "readOnly" &&
-      (flagged.has("readOnly") || flagged.has("fullAccess"))
-    ) {
+    if (field === 'readOnly' && (flagged.has('readOnly') || flagged.has('fullAccess'))) {
       continue;
     }
-    if (field === "force" && flagged.has("force")) continue;
+    if (field === 'force' && flagged.has('force')) continue;
     opts[field] = value;
   }
 }
@@ -196,15 +205,21 @@ function parseArgs(argv) {
       return value;
     };
     switch (arg) {
-      case "-h":
-      case "--help":
+      case '-h':
+      case '--help':
         process.stdout.write(headerComment());
         process.exit(0);
         break;
-      case "--brief": opts.brief = next(); break;
-      case "--cd": opts.cd = resolve(next()); break;
-      case "--lane": opts.lane = next(); break;
-      case "--max-turns": {
+      case '--brief':
+        opts.brief = next();
+        break;
+      case '--cd':
+        opts.cd = resolve(next());
+        break;
+      case '--lane':
+        opts.lane = next();
+        break;
+      case '--max-turns': {
         const v = next();
         const n = Number(v);
         if (!/^[1-9]\d*$/.test(v) || !Number.isSafeInteger(n)) {
@@ -213,7 +228,7 @@ function parseArgs(argv) {
         opts.maxTurns = n;
         break;
       }
-      case "--max-price": {
+      case '--max-price': {
         const v = next();
         const n = Number(v);
         if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(v) || !Number.isFinite(n) || n <= 0) {
@@ -222,7 +237,7 @@ function parseArgs(argv) {
         opts.maxPrice = n;
         break;
       }
-      case "--max-tokens": {
+      case '--max-tokens': {
         const v = next();
         const n = Number(v);
         if (!/^[1-9]\d*$/.test(v) || !Number.isSafeInteger(n)) {
@@ -231,37 +246,56 @@ function parseArgs(argv) {
         opts.maxTokens = n;
         break;
       }
-      case "--session": opts.session = next(); break;
-      case "--resume-last": opts.resumeLast = true; break;
-      case "--plan-only": opts.planOnly = true; flagged.add("planOnly"); flagged.add("readOnly"); break;
-      case "--full-access":
-        opts.fullAccess = true;
-        flagged.add("fullAccess");
-        flagged.add("planOnly");
-        flagged.add("readOnly");
+      case '--session':
+        opts.session = next();
         break;
-      case "--enabled-tools": opts.enabledTools.push(next()); break;
-      case "--disabled-tools": opts.disabledTools.push(next()); break;
-      case "--timeout": opts.timeout = next(); flagged.add("timeout"); break;
-      case "--out-dir": opts.outDir = resolve(next()); break;
+      case '--resume-last':
+        opts.resumeLast = true;
+        break;
+      case '--plan-only':
+        opts.planOnly = true;
+        flagged.add('planOnly');
+        flagged.add('readOnly');
+        break;
+      case '--full-access':
+        opts.fullAccess = true;
+        flagged.add('fullAccess');
+        flagged.add('planOnly');
+        flagged.add('readOnly');
+        break;
+      case '--enabled-tools':
+        opts.enabledTools.push(next());
+        break;
+      case '--disabled-tools':
+        opts.disabledTools.push(next());
+        break;
+      case '--timeout':
+        opts.timeout = next();
+        flagged.add('timeout');
+        break;
+      case '--out-dir':
+        opts.outDir = resolve(next());
+        break;
       default:
         fail(`unknown option: ${arg}`);
     }
   }
   applyFleetLane(opts, flagged);
   if (opts.resumeLast && opts.session) {
-    fail("--resume-last and --session are mutually exclusive; pass only one");
+    fail('--resume-last and --session are mutually exclusive; pass only one');
   }
-  if (opts.session !== null && !opts.session.trim()) fail("--session must not be empty");
+  if (opts.session !== null && !opts.session.trim()) fail('--session must not be empty');
   if (opts.planOnly && opts.fullAccess) {
-    fail("--plan-only and --full-access are mutually exclusive");
+    fail('--plan-only and --full-access are mutually exclusive');
   }
-  if (opts.enabledTools.some((tool) => !tool.trim())) fail("--enabled-tools must not be empty");
-  if (opts.disabledTools.some((tool) => !tool.trim())) fail("--disabled-tools must not be empty");
+  if (opts.enabledTools.some((tool) => !tool.trim())) fail('--enabled-tools must not be empty');
+  if (opts.disabledTools.some((tool) => !tool.trim())) fail('--disabled-tools must not be empty');
   // The watchdog is relay-only (vibe has no timeout flag), so a malformed
   // --timeout must fail loudly here — a silent 30m fallback would be wrong.
   if (parseDuration(opts.timeout) === null) {
-    fail(`--timeout "${opts.timeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`);
+    fail(
+      `--timeout "${opts.timeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`,
+    );
   }
   try {
     if (!statSync(opts.cd).isDirectory()) fail(`--cd is not a directory: ${opts.cd}`);
@@ -270,7 +304,8 @@ function parseArgs(argv) {
   }
   if (opts.outDir && existsSync(opts.outDir)) {
     try {
-      if (!statSync(opts.outDir).isDirectory()) fail(`--out-dir is not a directory: ${opts.outDir}`);
+      if (!statSync(opts.outDir).isDirectory())
+        fail(`--out-dir is not a directory: ${opts.outDir}`);
     } catch {
       fail(`cannot inspect --out-dir: ${opts.outDir}`);
     }
@@ -280,25 +315,25 @@ function parseArgs(argv) {
 
 function headerComment() {
   // The leading block comment doubles as --help text.
-  const src = readFileSync(new URL(import.meta.url), "utf8");
+  const src = readFileSync(new URL(import.meta.url), 'utf8');
   const match = src.match(/\/\*\*([\s\S]*?)\*\//);
-  if (!match) return "relay.mjs - dispatch a brief to vibe --prompt\n";
-  return `${match[1].replace(/^\s*\* ?/gm, "").trim()}\n`;
+  if (!match) return 'relay.mjs - dispatch a brief to vibe --prompt\n';
+  return `${match[1].replace(/^\s*\* ?/gm, '').trim()}\n`;
 }
 
 function readBrief(opts) {
   if (opts.brief) {
     if (!existsSync(opts.brief)) fail(`brief file not found: ${opts.brief}`);
-    return readFileSync(opts.brief, "utf8");
+    return readFileSync(opts.brief, 'utf8');
   }
   if (process.stdin.isTTY) {
-    fail("no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin");
+    fail('no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin');
   }
-  let stdin = "";
+  let stdin = '';
   try {
-    stdin = readFileSync(0, "utf8");
+    stdin = readFileSync(0, 'utf8');
   } catch {
-    stdin = "";
+    stdin = '';
   }
   return stdin;
 }
@@ -306,15 +341,16 @@ function readBrief(opts) {
 function vibeVersion(timeoutMs) {
   try {
     return {
-      version: execFileSync("vibe", ["--version"], {
-        encoding: "utf8",
-        timeout: Math.min(timeoutMs, PROBE_TIMEOUT_MS),
-        killSignal: "SIGKILL",
-      }).trim() || "unknown",
+      version:
+        execFileSync('vibe', ['--version'], {
+          encoding: 'utf8',
+          timeout: Math.min(timeoutMs, PROBE_TIMEOUT_MS),
+          killSignal: 'SIGKILL',
+        }).trim() || 'unknown',
       error: null,
     };
   } catch (error) {
-    if (error?.code === "ENOENT") return { version: null, error: null };
+    if (error?.code === 'ENOENT') return { version: null, error: null };
     return { version: null, error };
   }
 }
@@ -324,9 +360,7 @@ function parseDuration(duration) {
   if (!match || (!match[1] && !match[2] && !match[3])) return null;
   try {
     const seconds =
-      BigInt(match[1] || 0) * 3600n +
-      BigInt(match[2] || 0) * 60n +
-      BigInt(match[3] || 0);
+      BigInt(match[1] || 0) * 3600n + BigInt(match[2] || 0) * 60n + BigInt(match[3] || 0);
     const milliseconds = seconds * 1000n;
     if (milliseconds <= 0n || milliseconds > BigInt(MAX_TIMER_MS)) return null;
     return Number(milliseconds);
@@ -337,27 +371,30 @@ function parseDuration(duration) {
 
 function gitTouchedFiles(cwd) {
   try {
-    const output = execFileSync("git", ["status", "--porcelain"], {
+    const output = execFileSync('git', ['status', '--porcelain'], {
       cwd,
-      encoding: "utf8",
+      encoding: 'utf8',
       timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
+      killSignal: 'SIGKILL',
+      stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
     });
-    return output.split("\n").map((line) => line.trimEnd()).filter(Boolean);
+    return output
+      .split('\n')
+      .map((line) => line.trimEnd())
+      .filter(Boolean);
   } catch {
     return null;
   }
 }
 
-function killChild(child, signal = "SIGTERM") {
+function killChild(child, signal = 'SIGTERM') {
   if (!child || !child.pid) return;
-  if (process.platform === "win32") {
-    if (signal !== "SIGTERM") return;
+  if (process.platform === 'win32') {
+    if (signal !== 'SIGTERM') return;
     try {
-      execFileSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
-        stdio: ["ignore", "ignore", "inherit"],
+      execFileSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
+        stdio: ['ignore', 'ignore', 'inherit'],
       });
     } catch {
       // The process tree already exited.
@@ -376,7 +413,7 @@ function killChild(child, signal = "SIGTERM") {
 }
 
 function timestamp() {
-  return new Date().toISOString().replace(/[:.]/g, "-");
+  return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
 // Vibe 3.0 removed the builtin `plan` agent (`Error: Agent 'plan' was removed
@@ -386,29 +423,25 @@ function timestamp() {
 // same way opencode-delegate gates --variant. An unparseable string falls
 // back to `plan` — the agent every pre-3.0 line accepted.
 function vibeUsesAskAgent(version) {
-  const match = /(\d+)(?:\.\d+)*/.exec(String(version || ""));
+  const match = /(\d+)(?:\.\d+)*/.exec(String(version || ''));
   return match !== null && Number(match[1]) >= 3;
 }
 
 function agentName(opts, version) {
-  if (opts.planOnly) return vibeUsesAskAgent(version) ? "ask" : "plan";
-  if (opts.fullAccess) return "auto-approve";
-  return "accept-edits";
+  if (opts.planOnly) return vibeUsesAskAgent(version) ? 'ask' : 'plan';
+  if (opts.fullAccess) return 'auto-approve';
+  return 'accept-edits';
 }
 
 function buildArgv(opts, brief, version) {
-  const argv = [
-    "--output", "streaming",
-    "--agent", agentName(opts, version),
-    "--trust",
-  ];
-  if (opts.maxTurns != null) argv.push("--max-turns", String(opts.maxTurns));
-  if (opts.maxPrice != null) argv.push("--max-price", String(opts.maxPrice));
-  if (opts.maxTokens != null) argv.push("--max-tokens", String(opts.maxTokens));
-  if (opts.session) argv.push("--resume", opts.session);
-  else if (opts.resumeLast) argv.push("--continue");
-  for (const tool of opts.enabledTools) argv.push("--enabled-tools", tool);
-  for (const tool of opts.disabledTools) argv.push("--disabled-tools", tool);
+  const argv = ['--output', 'streaming', '--agent', agentName(opts, version), '--trust'];
+  if (opts.maxTurns != null) argv.push('--max-turns', String(opts.maxTurns));
+  if (opts.maxPrice != null) argv.push('--max-price', String(opts.maxPrice));
+  if (opts.maxTokens != null) argv.push('--max-tokens', String(opts.maxTokens));
+  if (opts.session) argv.push('--resume', opts.session);
+  else if (opts.resumeLast) argv.push('--continue');
+  for (const tool of opts.enabledTools) argv.push('--enabled-tools', tool);
+  for (const tool of opts.disabledTools) argv.push('--disabled-tools', tool);
   // Use --prompt=<brief>, not a separate ["--prompt", brief] pair: the equals
   // form binds a brief that starts with "-" instead of letting it parse as a flag.
   argv.push(`--prompt=${brief}`);
@@ -416,19 +449,19 @@ function buildArgv(opts, brief, version) {
 }
 
 function extractFromEvent(obj, textChunks) {
-  if (!obj || typeof obj !== "object") return;
+  if (!obj || typeof obj !== 'object') return;
 
   // Primary format: { role: "assistant", content: "..." }
-  if (obj.role === "assistant") {
+  if (obj.role === 'assistant') {
     const content =
-      typeof obj.content === "string"
+      typeof obj.content === 'string'
         ? obj.content
         : Array.isArray(obj.content)
           ? obj.content
-              .filter((c) => c && c.type === "text")
-              .map((c) => (typeof c.text === "string" ? c.text : ""))
-              .join("")
-          : "";
+              .filter((c) => c && c.type === 'text')
+              .map((c) => (typeof c.text === 'string' ? c.text : ''))
+              .join('')
+          : '';
     if (content) textChunks.push(content);
     return;
   }
@@ -438,31 +471,31 @@ function prepareRunDir(opts, brief) {
   const startedAt = new Date().toISOString();
   const outDir =
     opts.outDir ||
-    join(tmpdir(), "delegate-relay", `${basename(opts.cd) || "repo"}-${timestamp()}`);
+    join(tmpdir(), 'delegate-relay', `${basename(opts.cd) || 'repo'}-${timestamp()}`);
   mkdirSync(outDir, { recursive: true });
   const run = {
     startedAt,
-    briefPath: join(outDir, "brief.txt"),
-    finalPath: join(outDir, "final.txt"),
-    eventsPath: join(outDir, "events.jsonl"),
-    stderrPath: join(outDir, "stderr.txt"),
-    resultPath: join(outDir, "result.json"),
+    briefPath: join(outDir, 'brief.txt'),
+    finalPath: join(outDir, 'final.txt'),
+    eventsPath: join(outDir, 'events.jsonl'),
+    stderrPath: join(outDir, 'stderr.txt'),
+    resultPath: join(outDir, 'result.json'),
   };
   rmSync(run.finalPath, { force: true });
   rmSync(run.resultPath, { force: true });
-  writeFileSync(run.briefPath, brief, "utf8");
-  writeFileSync(run.eventsPath, "", "utf8");
-  writeFileSync(run.stderrPath, "", "utf8");
+  writeFileSync(run.briefPath, brief, 'utf8');
+  writeFileSync(run.eventsPath, '', 'utf8');
+  writeFileSync(run.stderrPath, '', 'utf8');
   return run;
 }
 
 function makeResultWriter(opts, version, run) {
   return (extra) => {
     const result = {
-      schema: "delegate-relay.result.v1",
+      schema: 'delegate-relay.result.v1',
       lane: opts.lane,
       laneSource: opts.laneSource,
-      tool: "vibe",
+      tool: 'vibe',
       workdir: opts.cd,
       agent: agentName(opts, version),
       maxTurns: opts.maxTurns,
@@ -480,7 +513,7 @@ function makeResultWriter(opts, version, run) {
       ...extra,
     };
     const temporary = `${run.resultPath}.${process.pid}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, "utf8");
+    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, 'utf8');
     renameSync(temporary, run.resultPath);
     return result;
   };
@@ -488,33 +521,33 @@ function makeResultWriter(opts, version, run) {
 
 function reportUnavailable(opts, writeResult, resultPath) {
   const result = writeResult({
-    status: "vibe_unavailable",
+    status: 'vibe_unavailable',
     exitCode: 127,
     signal: null,
-    finalMessage: "",
+    finalMessage: '',
     touchedFiles: gitTouchedFiles(opts.cd),
   });
   printSummary(result, resultPath);
   process.stderr.write(
-    "relay: `vibe` not found on PATH. Install `uv`, run `uv tool install mistral-vibe`, and configure MISTRAL_API_KEY.\n",
+    'relay: `vibe` not found on PATH. Install `uv`, run `uv tool install mistral-vibe`, and configure MISTRAL_API_KEY.\n',
   );
   process.exit(127);
 }
 
 function reportVersionFailure(opts, writeResult, run, error, timeoutMs) {
-  const timedOut = error?.code === "ETIMEDOUT";
-  const stderr = String(error?.stderr || "").trim();
-  if (stderr) writeFileSync(run.stderrPath, `${stderr}\n`, "utf8");
+  const timedOut = error?.code === 'ETIMEDOUT';
+  const stderr = String(error?.stderr || '').trim();
+  if (stderr) writeFileSync(run.stderrPath, `${stderr}\n`, 'utf8');
   const message = timedOut
     ? `vibe --version preflight timed out after ${Math.min(timeoutMs, PROBE_TIMEOUT_MS)}ms; Vibe was not dispatched`
-    : `vibe --version preflight failed${Number.isInteger(error?.status) ? ` with exit ${error.status}` : ""}; Vibe was not dispatched`;
+    : `vibe --version preflight failed${Number.isInteger(error?.status) ? ` with exit ${error.status}` : ''}; Vibe was not dispatched`;
   const result = writeResult({
-    status: timedOut ? "timeout" : "failed",
+    status: timedOut ? 'timeout' : 'failed',
     exitCode: timedOut ? 124 : Number.isInteger(error?.status) ? error.status : 1,
     signal: null,
-    finalMessage: "",
+    finalMessage: '',
     touchedFiles: gitTouchedFiles(opts.cd),
-    ...(stderr ? { stderrTail: stderr.split("\n").slice(-20) } : {}),
+    ...(stderr ? { stderrTail: stderr.split('\n').slice(-20) } : {}),
     error: message,
   });
   printSummary(result, run.resultPath);
@@ -525,15 +558,15 @@ function reportVersionFailure(opts, writeResult, run, error, timeoutMs) {
 function installPreflightSignalHandlers(opts, run, writeResult) {
   let active = true;
   const handlers = new Map();
-  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     const handler = () => {
       if (!active) return;
       active = false;
       const result = writeResult({
-        status: "aborted",
+        status: 'aborted',
         exitCode: 128 + (constants.signals[sig] || 15),
         signal: sig,
-        finalMessage: "",
+        finalMessage: '',
         touchedFiles: gitTouchedFiles(opts.cd),
         error: `the relay was killed by ${sig} during the vibe version preflight; Vibe was not dispatched`,
       });
@@ -550,10 +583,10 @@ function installPreflightSignalHandlers(opts, run, writeResult) {
 }
 
 function dispatchToVibe(opts, brief, run, writeResult, onReady, version) {
-  const child = spawn("vibe", buildArgv(opts, brief, version), {
+  const child = spawn('vibe', buildArgv(opts, brief, version), {
     cwd: opts.cd,
-    stdio: ["ignore", "pipe", "pipe"],
-    detached: process.platform !== "win32",
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: process.platform !== 'win32',
   });
 
   const textChunks = [];
@@ -562,29 +595,29 @@ function dispatchToVibe(opts, brief, run, writeResult, onReady, version) {
   // Decode across chunk boundaries: a multibyte UTF-8 character split between
   // two data events would otherwise decode as U+FFFD and corrupt the report.
   // Files get the raw bytes; only in-memory parsing goes through the decoders.
-  const stdoutDecoder = new StringDecoder("utf8");
-  const stderrDecoder = new StringDecoder("utf8");
+  const stdoutDecoder = new StringDecoder('utf8');
+  const stderrDecoder = new StringDecoder('utf8');
 
   const scan = makeLineScanner((obj) => extractFromEvent(obj, textChunks));
 
-  child.stdout.on("data", (chunk) => {
+  child.stdout.on('data', (chunk) => {
     appendFileSync(run.eventsPath, chunk);
     scan(stdoutDecoder.write(chunk));
   });
 
-  child.stderr.on("data", (chunk) => {
+  child.stderr.on('data', (chunk) => {
     process.stderr.write(chunk);
     appendFileSync(run.stderrPath, chunk);
     const text = stderrDecoder.write(chunk);
-    for (const line of text.split("\n")) {
+    for (const line of text.split('\n')) {
       if (line.trim()) stderrTail.push(line.trimEnd());
     }
     while (stderrTail.length > 20) stderrTail.shift();
   });
 
   const assembleFinal = () => {
-    const message = textChunks.at(-1) || "";
-    if (message) writeFileSync(run.finalPath, message, "utf8");
+    const message = textChunks.at(-1) || '';
+    if (message) writeFileSync(run.finalPath, message, 'utf8');
     return message;
   };
 
@@ -594,13 +627,13 @@ function dispatchToVibe(opts, brief, run, writeResult, onReady, version) {
   const timeoutMs = parseDuration(opts.timeout) ?? parseDuration(DEFAULT_TIMEOUT);
   const watchdogTimer = setTimeout(() => {
     watchdogFired = true;
-    child.once("exit", () => {
+    child.once('exit', () => {
       child.stdout.destroy();
       child.stderr.destroy();
     });
     killChild(child);
     sigkillTimer = setTimeout(() => {
-      if (!settled) killChild(child, "SIGKILL");
+      if (!settled) killChild(child, 'SIGKILL');
     }, 10_000);
   }, timeoutMs);
 
@@ -609,7 +642,7 @@ function dispatchToVibe(opts, brief, run, writeResult, onReady, version) {
     if (sigkillTimer) clearTimeout(sigkillTimer);
   };
 
-  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     process.on(sig, () => {
       if (settled) return;
       settled = true;
@@ -620,9 +653,9 @@ function dispatchToVibe(opts, brief, run, writeResult, onReady, version) {
         if (finalized) return;
         finalized = true;
         if (sigkillTimer) clearTimeout(sigkillTimer);
-        killChild(child, "SIGKILL");
+        killChild(child, 'SIGKILL');
         const result = writeResult({
-          status: "aborted",
+          status: 'aborted',
           exitCode,
           signal: sig,
           finalMessage: assembleFinal(),
@@ -633,7 +666,7 @@ function dispatchToVibe(opts, brief, run, writeResult, onReady, version) {
         printSummary(result, run.resultPath);
         process.exit(exitCode);
       };
-      child.once("exit", finishAbort);
+      child.once('exit', finishAbort);
       killChild(child);
       sigkillTimer = setTimeout(finishAbort, 2000);
     });
@@ -645,7 +678,7 @@ function dispatchToVibe(opts, brief, run, writeResult, onReady, version) {
   // gone the pipes hold nothing we still need, so drop them after a short drain grace and let
   // "close" run. This is the normal-exit twin of the stream teardown the watchdog already
   // does on the timeout path.
-  child.once("exit", () => {
+  child.once('exit', () => {
     // The implementer already exited. Leaving the watchdog armed lets a drain that
     // overlaps the remaining budget fire, set watchdogFired, and report timeout.
     if (!watchdogFired) clearWatchdog();
@@ -654,15 +687,15 @@ function dispatchToVibe(opts, brief, run, writeResult, onReady, version) {
       child.stdout.destroy();
       child.stderr.destroy();
     }, 500);
-    if (typeof drain.unref === "function") drain.unref();
+    if (typeof drain.unref === 'function') drain.unref();
   });
 
-  child.on("error", (err) => {
+  child.on('error', (err) => {
     if (settled) return;
     settled = true;
     clearWatchdog();
     const result = writeResult({
-      status: "failed",
+      status: 'failed',
       exitCode: 1,
       signal: null,
       finalMessage: assembleFinal(),
@@ -674,11 +707,11 @@ function dispatchToVibe(opts, brief, run, writeResult, onReady, version) {
     process.exit(1);
   });
 
-  child.on("close", (code, signal) => {
+  child.on('close', (code, signal) => {
     if (settled) return;
     settled = true;
     clearWatchdog();
-    if (watchdogFired) killChild(child, "SIGKILL");
+    if (watchdogFired) killChild(child, 'SIGKILL');
     // Force a delimiter so a final event without a trailing newline still parses:
     // the line scanner retains an un-newlined tail, and end() alone can hand it "".
     scan(`${stdoutDecoder.end()}\n`);
@@ -688,7 +721,7 @@ function dispatchToVibe(opts, brief, run, writeResult, onReady, version) {
     const mapped = code ?? (constants.signals[signal] ? 128 + constants.signals[signal] : 1);
     const exitCode = succeeded ? 0 : mapped === 0 ? 1 : mapped;
     const result = writeResult({
-      status: succeeded ? "completed" : watchdogFired ? "timeout" : "failed",
+      status: succeeded ? 'completed' : watchdogFired ? 'timeout' : 'failed',
       exitCode,
       signal: signal ?? null,
       finalMessage: assembleFinal(),
@@ -708,13 +741,13 @@ function dispatchToVibe(opts, brief, run, writeResult, onReady, version) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const brief = readBrief(opts);
-  if (!brief.trim()) fail("empty brief (pass --brief <file> or pipe the brief on stdin)");
-  if (brief.includes("\0")) fail("brief contains a NUL byte, which cannot be passed in --prompt");
+  if (!brief.trim()) fail('empty brief (pass --brief <file> or pipe the brief on stdin)');
+  if (brief.includes('\0')) fail('brief contains a NUL byte, which cannot be passed in --prompt');
 
   // vibe --prompt takes the prompt as a CLI argument, so the brief rides argv.
   // The OS caps command arguments; reject a huge brief before an opaque spawn
   // failure (Windows has the smaller limit).
-  const briefBytes = Buffer.byteLength(brief, "utf8");
+  const briefBytes = Buffer.byteLength(brief, 'utf8');
   if (briefBytes > MAX_BRIEF_BYTES) {
     fail(
       `brief is ${Math.round(briefBytes / 1024)}KB; keep large context in workspace files instead of argv`,
@@ -743,43 +776,43 @@ async function main() {
 
 function printSummary(result, resultPath) {
   const lines = [];
-  lines.push("");
+  lines.push('');
   lines.push(
-    `relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ""})  ·  vibe ${result.vibeVersion ?? "?"}`,
+    `relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ''})  ·  vibe ${result.vibeVersion ?? '?'}`,
   );
-  if (result.signal === "SIGKILL" && result.status === "failed") {
+  if (result.signal === 'SIGKILL' && result.status === 'failed') {
     lines.push(
-      "hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not a vibe error; check host memory and re-dispatch, or split the task into smaller briefs.",
+      'hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not a vibe error; check host memory and re-dispatch, or split the task into smaller briefs.',
     );
   }
-  if (result.signal === "SIGTERM" && result.status === "failed") {
+  if (result.signal === 'SIGTERM' && result.status === 'failed') {
     lines.push(
-      "hint: something outside the relay terminated vibe; relay watchdogs and relay signals report timeout or aborted instead.",
+      'hint: something outside the relay terminated vibe; relay watchdogs and relay signals report timeout or aborted instead.',
     );
   }
-  if (result.resumed) lines.push("mode: resumed an existing session");
+  if (result.resumed) lines.push('mode: resumed an existing session');
   const touched = result.touchedFiles;
   if (touched === null) {
-    lines.push("touched files: git unavailable - inspect the working tree directly");
+    lines.push('touched files: git unavailable - inspect the working tree directly');
   } else {
     lines.push(`touched files: ${touched.length}`);
     for (const file of touched.slice(0, 40)) lines.push(`  ${file}`);
     if (touched.length > 40) lines.push(`  ... and ${touched.length - 40} more`);
   }
   if (result.stderrTail && result.stderrTail.length) {
-    lines.push("last stderr:");
+    lines.push('last stderr:');
     for (const line of result.stderrTail.slice(-8)) lines.push(`  ${line}`);
   }
-  lines.push("");
-  lines.push("--- vibe final report ---");
-  lines.push(result.finalMessage || "(no final message captured)");
-  lines.push("--- end report ---");
-  lines.push("");
+  lines.push('');
+  lines.push('--- vibe final report ---');
+  lines.push(result.finalMessage || '(no final message captured)');
+  lines.push('--- end report ---');
+  lines.push('');
   lines.push(`result: ${resultPath}`);
   lines.push(
-    "relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.",
+    'relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.',
   );
-  process.stdout.write(`${lines.join("\n")}\n`);
+  process.stdout.write(`${lines.join('\n')}\n`);
 }
 
 main();

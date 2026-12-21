@@ -36,7 +36,7 @@ Cover these in order. Skip a heading only when it genuinely does not apply.
 3. **What to change** — the specific edits, in the order they make sense.
 4. **What to leave untouched** — files, patterns, and public interfaces that must not move. Warp has
    no sandbox, so this is a written boundary, not an enforced one.
-5. **Gates** — the project's *actual* commands. Read them out of `package.json`, `Makefile`, or the
+5. **Gates** — the project's _actual_ commands. Read them out of `package.json`, `Makefile`, or the
    CI config; do not invent `npm test` because it is conventional.
 6. **Report contract** — what the final message must state (below).
 7. **Do not commit** — say it explicitly. Committing is the orchestrator's job.

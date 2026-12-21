@@ -37,7 +37,11 @@ test('the formatter fixes two decimals and prints Latin digits, whatever the lan
   assert.match(format, /maximumFractionDigits:\s*2/, 'maximumFractionDigits is not 2');
   // Latin digits inside an isolated run is the app's numeral rule, and the locale tag is what
   // enforces it - dropping it silently follows the device.
-  assert.match(format, /Intl\.NumberFormat\(\s*'en-EG-u-nu-latn'/, 'the Latin-digit locale is gone');
+  assert.match(
+    format,
+    /Intl\.NumberFormat\(\s*'en-EG-u-nu-latn'/,
+    'the Latin-digit locale is gone',
+  );
 });
 
 test('a missing amount is not zero', () => {

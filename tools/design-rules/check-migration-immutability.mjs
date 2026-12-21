@@ -103,7 +103,9 @@ function main() {
   if (flag('--plant')) return plant();
 
   if (!existsSync(ALLOW)) {
-    console.error(`COULD NOT RUN  ${ALLOW} is missing, so there is no record of which files may be edited.`);
+    console.error(
+      `COULD NOT RUN  ${ALLOW} is missing, so there is no record of which files may be edited.`,
+    );
     return 2;
   }
   const allow = JSON.parse(readFileSync(ALLOW, 'utf8')).files ?? {};
@@ -111,12 +113,16 @@ function main() {
   try {
     found = modifications();
   } catch (error) {
-    console.error(`COULD NOT RUN  git history is not readable here: ${String(error.message).split('\n')[0]}`);
+    console.error(
+      `COULD NOT RUN  git history is not readable here: ${String(error.message).split('\n')[0]}`,
+    );
     return 2;
   }
   const files = Object.keys(found);
   if (!files.length) {
-    console.error(`REFUSING  no .sql file under ${DIR} at HEAD - an empty subject set is not a clean tree.`);
+    console.error(
+      `REFUSING  no .sql file under ${DIR} at HEAD - an empty subject set is not a clean tree.`,
+    );
     return 2;
   }
 
@@ -130,13 +136,21 @@ function main() {
     const recorded = allow[file] ?? 0;
     if (commits.length > recorded) {
       failures += 1;
-      console.error(`✖ ${file} edited after it was created: ${commits.length} edit(s) against ${recorded} recorded`);
+      console.error(
+        `✖ ${file} edited after it was created: ${commits.length} edit(s) against ${recorded} recorded`,
+      );
       for (const c of commits.slice(recorded)) console.error(`    ${c}`);
-      console.error('  The runner keys its ledger on the file stem, so an edit never runs on a database that');
-      console.error('  applied the stem before it. Ship a new migration that re-creates the object.');
+      console.error(
+        '  The runner keys its ledger on the file stem, so an edit never runs on a database that',
+      );
+      console.error(
+        '  applied the stem before it. Ship a new migration that re-creates the object.',
+      );
     } else if (commits.length < recorded) {
       stale += 1;
-      console.error(`✖ ${file} records ${recorded} edit(s) and has ${commits.length} - lower the record in this commit`);
+      console.error(
+        `✖ ${file} records ${recorded} edit(s) and has ${commits.length} - lower the record in this commit`,
+      );
     }
   }
   for (const file of allowed) {
@@ -158,14 +172,20 @@ function main() {
       `${allowed.length} recorded as already edited before this gate existed`,
   );
   if (failures) {
-    console.error(`FAIL  ${failures} migration file(s) edited beyond what is recorded; ${stale} stale record(s)`);
+    console.error(
+      `FAIL  ${failures} migration file(s) edited beyond what is recorded; ${stale} stale record(s)`,
+    );
     return 1;
   }
   if (stale) {
-    console.error(`STALE  ${stale} record(s) no longer match the history - lower them in this commit`);
+    console.error(
+      `STALE  ${stale} record(s) no longer match the history - lower them in this commit`,
+    );
     return 3;
   }
-  console.log(`PASS  every migration at HEAD is as it was created, except the ${allowed.length} recorded`);
+  console.log(
+    `PASS  every migration at HEAD is as it was created, except the ${allowed.length} recorded`,
+  );
   return 0;
 }
 

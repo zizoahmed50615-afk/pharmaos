@@ -219,7 +219,9 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
     // toast. The scroll runs again when the toast appears, and again after the measurement lands.
     const place = () => {
       const reserve = toastReserve();
-      const actions = document.querySelector('[data-returns-created-actions]') as HTMLElement | null;
+      const actions = document.querySelector(
+        '[data-returns-created-actions]',
+      ) as HTMLElement | null;
       if (actions) {
         actions.style.scrollMarginBottom = `${reserve}px`;
         actions.scrollIntoView({ block: 'end' });
@@ -364,78 +366,78 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
       style={toastUp ? { paddingBottom: 'var(--toast-height, 56px)' } : undefined}
     >
       <div className="min-w-0 space-y-6">
-      <form
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (invoiceNumber.trim()) lookupMut.mutate();
-        }}
-      >
-        <div className="min-w-56 flex-1 space-y-1.5">
-          <Label>{t('returns.invoice_number')}</Label>
-          <Input
-            aria-label={t('returns.invoice_number')}
-            data-returns-invoice=""
-            className="font-mono"
-            value={invoiceNumber}
-            onChange={(e) => setInvoiceNumber(e.target.value)}
-            placeholder="INV-YYYYMMDD-NNNN"
-            autoFocus
-          />
-        </div>
-        <Button type="submit" disabled={!invoiceNumber.trim() || lookupMut.isPending}>
-          {t('returns.search')}
-        </Button>
-      </form>
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (invoiceNumber.trim()) lookupMut.mutate();
+          }}
+        >
+          <div className="min-w-56 flex-1 space-y-1.5">
+            <Label>{t('returns.invoice_number')}</Label>
+            <Input
+              aria-label={t('returns.invoice_number')}
+              data-returns-invoice=""
+              className="font-mono"
+              value={invoiceNumber}
+              onChange={(e) => setInvoiceNumber(e.target.value)}
+              placeholder="INV-YYYYMMDD-NNNN"
+              autoFocus
+            />
+          </div>
+          <Button type="submit" disabled={!invoiceNumber.trim() || lookupMut.isPending}>
+            {t('returns.search')}
+          </Button>
+        </form>
 
-      {!invoice && !lookupMut.isPending && (
-        <p data-returns-hint="" className="text-sm text-[var(--text-muted)]">
-          {t('returns.lookup_hint')}
-        </p>
-      )}
+        {!invoice && !lookupMut.isPending && (
+          <p data-returns-hint="" className="text-sm text-[var(--text-muted)]">
+            {t('returns.lookup_hint')}
+          </p>
+        )}
 
-      {invoice && (
-        <Card>
-          <CardContent className="space-y-4 pt-6">
-            <div className="flex items-center justify-between">
-              <div className="text-sm text-ink-muted">
-                {t('returns.invoice_number')}:{' '}
-                <span className="font-mono">{invoice.invoice_number}</span>
+        {invoice && (
+          <Card>
+            <CardContent className="space-y-4 pt-6">
+              <div className="flex items-center justify-between">
+                <div className="text-sm text-ink-muted">
+                  {t('returns.invoice_number')}:{' '}
+                  <span className="font-mono">{invoice.invoice_number}</span>
+                </div>
+                <Badge
+                  tone={
+                    invoice.status === 'completed'
+                      ? 'success'
+                      : invoice.status === 'cancelled'
+                        ? 'danger'
+                        : 'neutral'
+                  }
+                >
+                  {t(`returns.status_${invoice.status}`) !== `returns.status_${invoice.status}`
+                    ? t(`returns.status_${invoice.status}`)
+                    : invoice.status}
+                </Badge>
               </div>
-              <Badge
-                tone={
-                  invoice.status === 'completed'
-                    ? 'success'
-                    : invoice.status === 'cancelled'
-                      ? 'danger'
-                      : 'neutral'
-                }
-              >
-                {t(`returns.status_${invoice.status}`) !== `returns.status_${invoice.status}`
-                  ? t(`returns.status_${invoice.status}`)
-                  : invoice.status}
-              </Badge>
-            </div>
 
-            {invoice.status !== 'completed' ? (
-              <p className="text-sm text-danger">{t('returns.not_completed')}</p>
-            ) : (
-              <>
-                {/* THE PERMISSION CLOSES THE DOOR, NOT THE TILL. This sentence sat under the
+              {invoice.status !== 'completed' ? (
+                <p className="text-sm text-danger">{t('returns.not_completed')}</p>
+              ) : (
+                <>
+                  {/* THE PERMISSION CLOSES THE DOOR, NOT THE TILL. This sentence sat under the
                     table, so a cashier without sales.return filled three lines and only then
                     found out it could not be submitted - a form that collects work it will
                     refuse. It is now the first thing under the invoice, and the lines below it
                     are drawn dimmed so the state is visible before the first keystroke. */}
-                {!canReturn && (
-                  <p
-                    role="note"
-                    data-returns-no-permission=""
-                    className="rounded-[var(--radius-md)] border border-border bg-surface-2 p-3 text-sm text-ink"
-                  >
-                    {t('returns.no_permission')}
-                  </p>
-                )}
-                {/* ONE COMPOSITION, TWO WIDTHS. This table used to be seven columns wide at
+                  {!canReturn && (
+                    <p
+                      role="note"
+                      data-returns-no-permission=""
+                      className="rounded-[var(--radius-md)] border border-border bg-surface-2 p-3 text-sm text-ink"
+                    >
+                      {t('returns.no_permission')}
+                    </p>
+                  )}
+                  {/* ONE COMPOSITION, TWO WIDTHS. This table used to be seven columns wide at
                     every width: measured at 390, the condition column - the whole point of the
                     screen, because it is what decides whether the pack goes back on the shelf -
                     was painted off the left edge of the viewport, and the card itself was cut.
@@ -444,307 +446,309 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
                     drift. So the same cells reflow instead: the header is dropped and each cell
                     carries its own label, from the same strings the header uses. The label is
                     width-scoped; the value never is. */}
-                <table
-                  className={`w-full text-sm max-sm:block ${canReturn ? '' : 'opacity-60'}`}
-                  aria-disabled={canReturn ? undefined : true}
-                >
-                  <thead className="max-sm:hidden">
-                    <tr className="border-b border-border text-xs text-ink-muted">
-                      <th className="p-2 text-start">{t('returns.medication')}</th>
-                      <th className="p-2 text-start">{t('returns.sold')}</th>
-                      <th className="p-2 text-start">{t('returns.already_returned')}</th>
-                      <th className="p-2 text-start">{t('returns.returnable')}</th>
-                      <th className="p-2 text-start">{t('returns.line_refund')}</th>
-                      <th className="p-2 text-start">{t('returns.qty_to_return')}</th>
-                      <th className="p-2 text-start">{t('returns.condition')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="max-sm:block">
-                    {invoice.lines.map((line) => {
-                      const max = Number(line.returnable_qty);
-                      const fullyReturned = max <= 0;
-                      return (
-                        <tr
-                          key={line.invoice_item_id}
-                          data-returns-line={line.invoice_item_id}
-                          className="border-b border-border/60 max-sm:mb-3 max-sm:grid max-sm:grid-cols-6 max-sm:gap-x-2 max-sm:gap-y-1 max-sm:rounded-[var(--radius-md)] max-sm:border max-sm:p-2"
-                        >
-                          <td
-                            className="p-2 font-medium text-ink max-sm:col-span-6 max-sm:block max-sm:p-0"
-                            data-returns-name=""
+                  <table
+                    className={`w-full text-sm max-sm:block ${canReturn ? '' : 'opacity-60'}`}
+                    aria-disabled={canReturn ? undefined : true}
+                  >
+                    <thead className="max-sm:hidden">
+                      <tr className="border-b border-border text-xs text-ink-muted">
+                        <th className="p-2 text-start">{t('returns.medication')}</th>
+                        <th className="p-2 text-start">{t('returns.sold')}</th>
+                        <th className="p-2 text-start">{t('returns.already_returned')}</th>
+                        <th className="p-2 text-start">{t('returns.returnable')}</th>
+                        <th className="p-2 text-start">{t('returns.line_refund')}</th>
+                        <th className="p-2 text-start">{t('returns.qty_to_return')}</th>
+                        <th className="p-2 text-start">{t('returns.condition')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="max-sm:block">
+                      {invoice.lines.map((line) => {
+                        const max = Number(line.returnable_qty);
+                        const fullyReturned = max <= 0;
+                        return (
+                          <tr
+                            key={line.invoice_item_id}
+                            data-returns-line={line.invoice_item_id}
+                            className="border-b border-border/60 max-sm:mb-3 max-sm:grid max-sm:grid-cols-6 max-sm:gap-x-2 max-sm:gap-y-1 max-sm:rounded-[var(--radius-md)] max-sm:border max-sm:p-2"
                           >
-                            {line.trade_name_ar ?? line.trade_name}
-                            {line.packaging_name_ar && (
-                              <span className="ms-1 text-xs text-ink-faint">
-                                ({line.packaging_name_ar})
-                              </span>
-                            )}
-                          </td>
-                          {/* THREE COUNTS, ONE ROW. At 390 each count had its own labelled row,
+                            <td
+                              className="p-2 font-medium text-ink max-sm:col-span-6 max-sm:block max-sm:p-0"
+                              data-returns-name=""
+                            >
+                              {line.trade_name_ar ?? line.trade_name}
+                              {line.packaging_name_ar && (
+                                <span className="ms-1 text-xs text-ink-faint">
+                                  ({line.packaging_name_ar})
+                                </span>
+                              )}
+                            </td>
+                            {/* THREE COUNTS, ONE ROW. At 390 each count had its own labelled row,
                               and three rows of one number is a card a pharmacist reads line by
                               line instead of at a glance: a three-line invoice came to 1,200px
                               of scroll. They sit side by side now, label over value, which is
                               still one cell per fact. */}
-                          <td className="p-2 tabular-nums text-ink-muted max-sm:col-span-2 max-sm:block max-sm:p-0">
-                            <span className="block text-xs text-ink-muted">
-                              {t('returns.sold')}
-                            </span>
-                            <span data-returns-sold="" className="text-ink">
-                              {line.sold_qty}
-                            </span>
-                          </td>
-                          <td className="p-2 tabular-nums text-ink-muted max-sm:col-span-2 max-sm:block max-sm:p-0">
-                            <span className="block text-xs text-ink-muted">
-                              {t('returns.already_returned')}
-                            </span>
-                            <span data-returns-returned="" className="text-ink">
-                              {line.returned_qty}
-                            </span>
-                          </td>
-                          <td className="p-2 tabular-nums text-ink-muted max-sm:col-span-2 max-sm:block max-sm:p-0">
-                            <span className="block text-xs text-ink-muted">
-                              {t('returns.returnable')}
-                            </span>
-                            <span data-returns-returnable="" className="text-ink">
-                              {line.returnable_qty}
-                            </span>
-                          </td>
-                          {/* WHAT THIS LINE REFUNDS. The dialog had the only total, so a
+                            <td className="p-2 tabular-nums text-ink-muted max-sm:col-span-2 max-sm:block max-sm:p-0">
+                              <span className="block text-xs text-ink-muted">
+                                {t('returns.sold')}
+                              </span>
+                              <span data-returns-sold="" className="text-ink">
+                                {line.sold_qty}
+                              </span>
+                            </td>
+                            <td className="p-2 tabular-nums text-ink-muted max-sm:col-span-2 max-sm:block max-sm:p-0">
+                              <span className="block text-xs text-ink-muted">
+                                {t('returns.already_returned')}
+                              </span>
+                              <span data-returns-returned="" className="text-ink">
+                                {line.returned_qty}
+                              </span>
+                            </td>
+                            <td className="p-2 tabular-nums text-ink-muted max-sm:col-span-2 max-sm:block max-sm:p-0">
+                              <span className="block text-xs text-ink-muted">
+                                {t('returns.returnable')}
+                              </span>
+                              <span data-returns-returnable="" className="text-ink">
+                                {line.returnable_qty}
+                              </span>
+                            </td>
+                            {/* WHAT THIS LINE REFUNDS. The dialog had the only total, so a
                               pharmacist could not see the money per line before committing -
                               and the owner's rule is that the refund and the shelf are two
                               separate facts per line. Estimated here, authoritative on the
                               credit note the server returns. */}
-                          <td className="p-2 tabular-nums text-ink max-sm:col-span-3 max-sm:block max-sm:p-0">
-                            <span className="block text-xs text-ink-muted">
-                              {t('returns.line_refund')}
-                            </span>
-                            {/* A LINE WITH NO QUANTITY TYPED HAS NO REFUND YET, and it says so
+                            <td className="p-2 tabular-nums text-ink max-sm:col-span-3 max-sm:block max-sm:p-0">
+                              <span className="block text-xs text-ink-muted">
+                                {t('returns.line_refund')}
+                              </span>
+                              {/* A LINE WITH NO QUANTITY TYPED HAS NO REFUND YET, and it says so
                                 rather than 0.00: a zero is a figure, and a row that has not
                                 been touched has not computed one. It also stops three
                                 untouched lines from all reading 0.00 ج.م, which is a table of
                                 three identical numbers that mean three different things. */}
-                            <span data-returns-line-refund="">
-                              {quantities[line.invoice_item_id]
-                                ? money(
-                                    lineRefund(line.unit_price, line.invoice_item_id),
-                                    invoice.currency_code,
-                                  )
-                                : '—'}
-                            </span>
-                          </td>
-                          <td className="p-2 max-sm:col-span-3 max-sm:block max-sm:p-0">
-                            <span className="block text-xs text-ink-muted">
-                              {t('returns.qty_to_return')}
-                            </span>
-                            <span className="flex items-center gap-2">
-                              <Input
-                                ref={(el) => {
-                                  qtyRefs.current[line.invoice_item_id] = el;
-                                }}
-                                className="w-24"
-                                data-returns-qty={line.invoice_item_id}
-                                inputMode="decimal"
-                                aria-label={`${t('returns.qty_to_return')} — ${line.trade_name_ar ?? line.trade_name}`}
-                                disabled={!canReturn || max <= 0}
-                                value={quantities[line.invoice_item_id] ?? ''}
-                                onChange={(e) =>
-                                  setQuantities((q) => ({
-                                    ...q,
-                                    [line.invoice_item_id]: e.target.value,
-                                  }))
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    focusNextReturnable(line.invoice_item_id);
+                              <span data-returns-line-refund="">
+                                {quantities[line.invoice_item_id]
+                                  ? money(
+                                      lineRefund(line.unit_price, line.invoice_item_id),
+                                      invoice.currency_code,
+                                    )
+                                  : '—'}
+                              </span>
+                            </td>
+                            <td className="p-2 max-sm:col-span-3 max-sm:block max-sm:p-0">
+                              <span className="block text-xs text-ink-muted">
+                                {t('returns.qty_to_return')}
+                              </span>
+                              <span className="flex items-center gap-2">
+                                <Input
+                                  ref={(el) => {
+                                    qtyRefs.current[line.invoice_item_id] = el;
+                                  }}
+                                  className="w-24"
+                                  data-returns-qty={line.invoice_item_id}
+                                  inputMode="decimal"
+                                  aria-label={`${t('returns.qty_to_return')} — ${line.trade_name_ar ?? line.trade_name}`}
+                                  disabled={!canReturn || max <= 0}
+                                  value={quantities[line.invoice_item_id] ?? ''}
+                                  onChange={(e) =>
+                                    setQuantities((q) => ({
+                                      ...q,
+                                      [line.invoice_item_id]: e.target.value,
+                                    }))
                                   }
-                                }}
-                                placeholder="0"
-                              />
-                            </span>
-                          </td>
-                          <td className="p-2 max-sm:col-span-6 max-sm:block max-sm:p-0">
-                            <span className="block text-xs text-ink-muted">
-                              {t('returns.condition')}
-                            </span>
-                            <div className="flex flex-col gap-1">
-                              <div className="flex items-center gap-1">
-                                {(['sound', 'damaged'] as const).map((c) => {
-                                  const active =
-                                    (conditions[line.invoice_item_id] ?? 'sound') === c;
-                                  return (
-                                    <Button
-                                      key={c}
-                                      type="button"
-                                      size="sm"
-                                      variant={
-                                        active
-                                          ? c === 'damaged'
-                                            ? 'danger'
-                                            : 'primary'
-                                          : 'outline'
-                                      }
-                                      aria-pressed={active}
-                                      data-returns-condition={`${line.invoice_item_id}:${c}`}
-                                      disabled={!canReturn || max <= 0}
-                                      onClick={() =>
-                                        setConditions((s) => ({
-                                          ...s,
-                                          [line.invoice_item_id]: c,
-                                        }))
-                                      }
-                                    >
-                                      {t(
-                                        c === 'sound'
-                                          ? 'returns.condition_sound'
-                                          : 'returns.condition_damaged',
-                                      )}
-                                    </Button>
-                                  );
-                                })}
-                              </div>
-                              {/* WHY THE LINE CANNOT COME BACK AGAIN. The quantity box and the
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      focusNextReturnable(line.invoice_item_id);
+                                    }
+                                  }}
+                                  placeholder="0"
+                                />
+                              </span>
+                            </td>
+                            <td className="p-2 max-sm:col-span-6 max-sm:block max-sm:p-0">
+                              <span className="block text-xs text-ink-muted">
+                                {t('returns.condition')}
+                              </span>
+                              <div className="flex flex-col gap-1">
+                                <div className="flex items-center gap-1">
+                                  {(['sound', 'damaged'] as const).map((c) => {
+                                    const active =
+                                      (conditions[line.invoice_item_id] ?? 'sound') === c;
+                                    return (
+                                      <Button
+                                        key={c}
+                                        type="button"
+                                        size="sm"
+                                        variant={
+                                          active
+                                            ? c === 'damaged'
+                                              ? 'danger'
+                                              : 'primary'
+                                            : 'outline'
+                                        }
+                                        aria-pressed={active}
+                                        data-returns-condition={`${line.invoice_item_id}:${c}`}
+                                        disabled={!canReturn || max <= 0}
+                                        onClick={() =>
+                                          setConditions((s) => ({
+                                            ...s,
+                                            [line.invoice_item_id]: c,
+                                          }))
+                                        }
+                                      >
+                                        {t(
+                                          c === 'sound'
+                                            ? 'returns.condition_sound'
+                                            : 'returns.condition_damaged',
+                                        )}
+                                      </Button>
+                                    );
+                                  })}
+                                </div>
+                                {/* WHY THE LINE CANNOT COME BACK AGAIN. The quantity box and the
                                   two condition buttons were simply dead on a fully returned
                                   line, and a dead control with no reason is a control the
                                   pharmacist taps twice and then distrusts. */}
-                              {fullyReturned ? (
-                                <span
-                                  data-returns-fully-returned=""
-                                  className="text-xs text-ink-muted"
-                                >
-                                  {t('returns.fully_returned')}
-                                </span>
-                              ) : (
-                                <span
-                                  data-returns-effect=""
-                                  className={
-                                    (conditions[line.invoice_item_id] ?? 'sound') === 'damaged'
-                                      ? 'text-xs text-danger'
-                                      : 'text-xs text-ink-muted'
-                                  }
-                                >
-                                  {t(
-                                    (conditions[line.invoice_item_id] ?? 'sound') === 'damaged'
-                                      ? 'returns.condition_damaged_effect'
-                                      : 'returns.condition_sound_effect',
-                                  )}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                                {fullyReturned ? (
+                                  <span
+                                    data-returns-fully-returned=""
+                                    className="text-xs text-ink-muted"
+                                  >
+                                    {t('returns.fully_returned')}
+                                  </span>
+                                ) : (
+                                  <span
+                                    data-returns-effect=""
+                                    className={
+                                      (conditions[line.invoice_item_id] ?? 'sound') === 'damaged'
+                                        ? 'text-xs text-danger'
+                                        : 'text-xs text-ink-muted'
+                                    }
+                                  >
+                                    {t(
+                                      (conditions[line.invoice_item_id] ?? 'sound') === 'damaged'
+                                        ? 'returns.condition_damaged_effect'
+                                        : 'returns.condition_sound_effect',
+                                    )}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
 
-                {/* THE FORM STAYS, AND SAYS WHY IT CANNOT BE USED. A cashier without
+                  {/* THE FORM STAYS, AND SAYS WHY IT CANNOT BE USED. A cashier without
                     `sales.return` used to lose the refund method, the reason and the create
                     button entirely: the screen simply had no bottom half, and nothing on it
                     said whether that was the product or a broken page. The controls are drawn
                     and disabled, and one sentence names the permission and who grants it. */}
-                {/* moved to the top of the card below - see the note there */}
-                <form
-                  className="space-y-4 border-t border-border pt-4"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    // isPending guard lives IN the handler: keyboard submit
-                    // (Enter) bypasses the button's disabled state.
-                    if (canReturn && totalQty > 0 && !createMut.isPending) setConfirmCreate(true);
-                  }}
-                >
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label>{t('returns.refund_method')}</Label>
-                      <Select
-                        aria-label={t('returns.refund_method')}
-                        value={refundMethod}
-                        disabled={!canReturn}
-                        onChange={(e) => setRefundMethod(e.target.value as RefundMethod)}
+                  {/* moved to the top of the card below - see the note there */}
+                  <form
+                    className="space-y-4 border-t border-border pt-4"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      // isPending guard lives IN the handler: keyboard submit
+                      // (Enter) bypasses the button's disabled state.
+                      if (canReturn && totalQty > 0 && !createMut.isPending) setConfirmCreate(true);
+                    }}
+                  >
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label>{t('returns.refund_method')}</Label>
+                        <Select
+                          aria-label={t('returns.refund_method')}
+                          value={refundMethod}
+                          disabled={!canReturn}
+                          onChange={(e) => setRefundMethod(e.target.value as RefundMethod)}
+                        >
+                          {REFUND_METHODS.map((m) => (
+                            <option key={m} value={m}>
+                              {t(`returns.method_${m}`)}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>{t('returns.reason')}</Label>
+                        <Input
+                          aria-label={t('returns.reason')}
+                          value={reason}
+                          disabled={!canReturn}
+                          onChange={(e) => setReason(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    {tenderBlocked && (
+                      <div
+                        ref={overrideRef}
+                        data-returns-tender-override=""
+                        className="space-y-1.5 rounded-[var(--radius-md)] border border-border bg-surface-2 p-3"
                       >
-                        {REFUND_METHODS.map((m) => (
-                          <option key={m} value={m}>
-                            {t(`returns.method_${m}`)}
-                          </option>
-                        ))}
-                      </Select>
+                        <p className="text-sm font-medium text-ink">
+                          {t('returns.override_title')}
+                        </p>
+                        <p className="text-xs text-ink-muted">{t('returns.override_hint')}</p>
+                        <Input
+                          ref={overrideInputRef}
+                          aria-label={t('returns.override_reason')}
+                          data-returns-override-reason=""
+                          value={overrideReason}
+                          onChange={(e) => setOverrideReason(e.target.value)}
+                          placeholder={t('returns.override_reason')}
+                        />
+                      </div>
+                    )}
+                    <div className="flex items-end justify-between gap-3">
+                      <p className="text-sm text-ink-muted" data-returns-est-total="">
+                        {t('returns.refund_total')}:{' '}
+                        <span className="tabular-nums text-ink">
+                          {money(estTotal, invoice.currency_code)}
+                        </span>
+                      </p>
+                      <Button
+                        type="submit"
+                        data-returns-create=""
+                        ref={createBtnRef}
+                        // THE REFUSAL'S OWN RULE. Once the API has refused a tender for want of a
+                        // manager's reason, this button says «إنشاء إشعار دائن» and the reason
+                        // field is empty: pressing it re-sends the same refused request. The
+                        // service wants ten characters; the button waits for them.
+                        disabled={
+                          !canReturn ||
+                          totalQty <= 0 ||
+                          createMut.isPending ||
+                          (tenderBlocked && overrideReason.trim().length < 10)
+                        }
+                      >
+                        {t('returns.create')}
+                      </Button>
                     </div>
-                    <div className="space-y-1.5">
-                      <Label>{t('returns.reason')}</Label>
-                      <Input
-                        aria-label={t('returns.reason')}
-                        value={reason}
-                        disabled={!canReturn}
-                        onChange={(e) => setReason(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  {tenderBlocked && (
-                    <div
-                      ref={overrideRef}
-                      data-returns-tender-override=""
-                      className="space-y-1.5 rounded-[var(--radius-md)] border border-border bg-surface-2 p-3"
-                    >
-                      <p className="text-sm font-medium text-ink">{t('returns.override_title')}</p>
-                      <p className="text-xs text-ink-muted">{t('returns.override_hint')}</p>
-                      <Input
-                        ref={overrideInputRef}
-                        aria-label={t('returns.override_reason')}
-                        data-returns-override-reason=""
-                        value={overrideReason}
-                        onChange={(e) => setOverrideReason(e.target.value)}
-                        placeholder={t('returns.override_reason')}
-                      />
-                    </div>
-                  )}
-                  <div className="flex items-end justify-between gap-3">
-                    <p className="text-sm text-ink-muted" data-returns-est-total="">
-                      {t('returns.refund_total')}:{' '}
-                      <span className="tabular-nums text-ink">
-                        {money(estTotal, invoice.currency_code)}
-                      </span>
-                    </p>
-                    <Button
-                      type="submit"
-                      data-returns-create=""
-                      ref={createBtnRef}
-                      // THE REFUSAL'S OWN RULE. Once the API has refused a tender for want of a
-                      // manager's reason, this button says «إنشاء إشعار دائن» and the reason
-                      // field is empty: pressing it re-sends the same refused request. The
-                      // service wants ten characters; the button waits for them.
-                      disabled={
-                        !canReturn ||
-                        totalQty <= 0 ||
-                        createMut.isPending ||
-                        (tenderBlocked && overrideReason.trim().length < 10)
-                      }
-                    >
-                      {t('returns.create')}
-                    </Button>
-                  </div>
-                </form>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      <ConfirmDialog
-        open={confirmCreate}
-        onClose={() => setConfirmCreate(false)}
-        onConfirm={() => {
-          createMut.mutate();
-          setConfirmCreate(false);
-        }}
-        pending={createMut.isPending}
-        title={t('returns.confirm_title')}
-        message={t('confirm.create_return.body').replace(
-          '{total}',
-          money(estTotal, invoice?.currency_code ?? 'EGP'),
+                  </form>
+                </>
+              )}
+            </CardContent>
+          </Card>
         )}
-        confirmLabel={t('returns.confirm_action')}
-        cancelLabel={t('users.cancel')}
-      />
+
+        <ConfirmDialog
+          open={confirmCreate}
+          onClose={() => setConfirmCreate(false)}
+          onConfirm={() => {
+            createMut.mutate();
+            setConfirmCreate(false);
+          }}
+          pending={createMut.isPending}
+          title={t('returns.confirm_title')}
+          message={t('confirm.create_return.body').replace(
+            '{total}',
+            money(estTotal, invoice?.currency_code ?? 'EGP'),
+          )}
+          confirmLabel={t('returns.confirm_action')}
+          cancelLabel={t('users.cancel')}
+        />
       </div>
       <aside className="hidden lg:block" data-returns-recent="">
         <Card>
@@ -771,9 +775,7 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
                 <Spinner />
               </div>
             ) : recentRows.length === 0 ? (
-              <p className="py-4 text-center text-xs text-ink-muted">
-                {t('returns.recent_empty')}
-              </p>
+              <p className="py-4 text-center text-xs text-ink-muted">{t('returns.recent_empty')}</p>
             ) : (
               <table className="w-full text-sm">
                 <tbody>
@@ -894,7 +896,13 @@ function ReturnHistoryRow({
         <td className="p-2 text-end max-sm:block max-sm:text-start">
           {/* 44 TALL: «عرض» measured 52x36 hit-tested, thirteen of them in a hundred-row
               history, every one a thumb miss on a phone. */}
-          <Button size="sm" variant="ghost" className="min-h-11" data-returns-view="" onClick={onView}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="min-h-11"
+            data-returns-view=""
+            onClick={onView}
+          >
             {t('returns.view')}
           </Button>
         </td>
@@ -1160,7 +1168,9 @@ function CreditNoteView({ detail }: { detail: ReturnDetail }) {
               </td>
               <td className="p-2 tabular-nums text-ink max-sm:flex max-sm:justify-between">
                 <span className="text-xs text-ink-muted sm:hidden">{t('returns.line_total')}</span>
-                <span data-returns-note-line-total="">{formatMoney(item.line_total, detail.currency_code)}</span>
+                <span data-returns-note-line-total="">
+                  {formatMoney(item.line_total, detail.currency_code)}
+                </span>
               </td>
             </tr>
           ))}

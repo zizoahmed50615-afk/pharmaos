@@ -28,7 +28,11 @@ End your reply with exactly one fenced `json` block and nothing after it:
 
 ```json
 {
-  "better": { "<criterion-key>": "A | B | same", "<criterion-key>": "A | B | same", "overall": "A | B | same" },
+  "better": {
+    "<criterion-key>": "A | B | same",
+    "<criterion-key>": "A | B | same",
+    "overall": "A | B | same"
+  },
   "why": "one or two sentences on the overall choice",
   "regressions": [
     { "worse_in": "A | B", "evidence": "file path(s) and where", "what": "what is worse" }

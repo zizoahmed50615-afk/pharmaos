@@ -143,10 +143,7 @@ export default function NotificationsPage() {
     // list's empty state and told the pharmacy it had no branch - over a database that did not
     // answer - and offered to create one. Only a successful empty read may say that.
     return (
-      <BranchReadFailed
-        error={branchesQuery.error}
-        onRetry={() => void branchesQuery.refetch()}
-      />
+      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
     );
   }
   if (branches.length === 0) {
@@ -199,8 +196,7 @@ export default function NotificationsPage() {
           {/* A literal space between the two runs: the count was an inline span
               with only a margin between it and the title, so the heading's
               accessible name read "الإشعاراتغير مقروء" - one word - while the
-              screen showed two. */}
-          {' '}
+              screen showed two. */}{' '}
           {unreadCount > 0 && (
             <span
               className="ms-3 align-middle text-sm font-semibold text-primary-600 tabular-nums"
@@ -397,7 +393,6 @@ export default function NotificationsPage() {
           ))}
         </div>
       </QueryState>
-
     </div>
   );
 }

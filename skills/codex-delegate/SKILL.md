@@ -89,7 +89,7 @@ when it returns:
   the result file — `… &` in bash/zsh (including Git Bash/WSL), or your shell's equivalent (`Start-Job`
   in PowerShell, `start /b` in cmd). The run is done when `result.json` exists with a `status`. (A
   pre-run usage error — bad args or an empty brief — instead exits with code 2 and a stderr message and
-  writes no result file, so check the exit code too. A missing `codex` binary exits 127 but *does* write
+  writes no result file, so check the exit code too. A missing `codex` binary exits 127 but _does_ write
   a `result.json` with status `codex_unavailable`.)
 
 Do not trust progress trackers over reality: a run is finished when `result.json` is written and the
@@ -146,8 +146,8 @@ builds on the same `codex` CLI, it doesn't replace the plugin. They point in dif
 - The plugin's `codex:codex-rescue` agent is a **forwarder**: it hands one task to Codex and returns
   the output. It deliberately does not poll, review, or commit.
 - The plugin's review command and stop-review gate run the **inverse** direction: **Codex reviews your work**.
-- `codex-delegate` is the **orchestration loop in the other direction**: *you* drive Codex to
-  implement across one task or a queue, and *you* review and land each result. That loop — brief →
+- `codex-delegate` is the **orchestration loop in the other direction**: _you_ drive Codex to
+  implement across one task or a queue, and _you_ review and land each result. That loop — brief →
   dispatch → poll → review → commit, with the orchestrator owning the commit — is what the plugin
   leaves to you, and what this skill encodes.
 

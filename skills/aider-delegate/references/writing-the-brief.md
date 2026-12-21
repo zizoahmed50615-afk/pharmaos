@@ -138,5 +138,5 @@ and anything you could not do.
 
 The relay writes your brief to `brief.txt` in the run directory and passes it to Aider with
 `--message-file`. It never rides argv, so there is no process-list exposure and no OS argument size
-cap to work around: a long brief is fine. Large *context* still belongs in files Aider reads, not
+cap to work around: a long brief is fine. Large _context_ still belongs in files Aider reads, not
 inlined into the brief.

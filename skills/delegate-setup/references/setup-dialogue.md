@@ -12,12 +12,12 @@ The grounding menu is `SKILL.md` step 3. When the user picks the interview:
 
 Allocation policy only. Users cannot rank model IDs — that is your job, not theirs.
 
-| # | Ask | What it settles |
-| --- | --- | --- |
-| 1 | What kind of work do you delegate most? | The main lane — and its **name**. “migrations”, “bug triage”, “release-prep” beat the canned `feature`/`tests`/`ui`/`fast`/`complex` five |
-| 2 | Which paid subscriptions should I burn, and which should I spare? | Quota economics. Discovery cannot see plans, limits, or what a run costs — only the user knows |
-| 3 | Any CLI you already trust — and for what kind of work? Any that has burned you? | Lived experience outranks your priors about the underlying models. Trust is scoped: an answer qualifies the CLI for work like the work that earned it — follow up on the scope before it qualifies a high-stakes lane. It is never an order to assign work: "trusted + spared" means qualified but normally excluded (the spare rule is in `SKILL.md` step 3) |
-| 4 | Default to fast and cheap, or slow and thorough? | Effort / variant dials, and who gets the `complex` lane |
+| #   | Ask                                                                             | What it settles                                                                                                                                                                                                                                                                                                                                               |
+| --- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | What kind of work do you delegate most?                                         | The main lane — and its **name**. “migrations”, “bug triage”, “release-prep” beat the canned `feature`/`tests`/`ui`/`fast`/`complex` five                                                                                                                                                                                                                     |
+| 2   | Which paid subscriptions should I burn, and which should I spare?               | Quota economics. Discovery cannot see plans, limits, or what a run costs — only the user knows                                                                                                                                                                                                                                                                |
+| 3   | Any CLI you already trust — and for what kind of work? Any that has burned you? | Lived experience outranks your priors about the underlying models. Trust is scoped: an answer qualifies the CLI for work like the work that earned it — follow up on the scope before it qualifies a high-stakes lane. It is never an order to assign work: "trusted + spared" means qualified but normally excluded (the spare rule is in `SKILL.md` step 3) |
+| 4   | Default to fast and cheap, or slow and thorough?                                | Effort / variant dials, and who gets the `complex` lane                                                                                                                                                                                                                                                                                                       |
 
 Stop at four.
 
@@ -34,8 +34,8 @@ form loses exactly what they exist to collect.
   genre (kinds of work — never a mix of domains and task types, which overlap), and treat a selection
   as a draft lane name, not a category.
 - **Questions 2 and 3 are set-valued.** The answer is a mapping across CLIs, so options must span the
-  *discovered* CLIs — never an arbitrary subset — with both directions expressible: burn *and* spare,
-  trust *and* burned-by. Multi-select if the harness has it; otherwise ask in prose.
+  _discovered_ CLIs — never an arbitrary subset — with both directions expressible: burn _and_ spare,
+  trust _and_ burned-by. Multi-select if the harness has it; otherwise ask in prose.
 - **Question 4 may be a closed choice.** Do not pre-mark an option as recommended — recommendations
   belong in the proposal, after the answers.
 - **Lead with question 1.** Its answer usually reshapes or removes the others — fewer than four is

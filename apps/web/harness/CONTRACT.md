@@ -46,20 +46,20 @@ Two warnings, both learned the same night:
 
 ### Inputs that select a state
 
-| variable                                                                            | meaning                                                                                                                                                                                      |
-| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| variable                                                                            | meaning                                                                                                                                                                                                                                    |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `HARNESS_PAGE`                                                                      | which page to mount: home, notifications, inventory, reports, settings, pos, returns, catalog, design, cashier, compliance, exchange, finance, tills, receivables, setup, purchases, receipt, roles, users, devices, health, alerts, about |
-| `HARNESS_WIDTHS`                                                                    | `width:height:label`, comma separated. e.g. `1440:1000:desktop,390:844:narrow`                                                                                                               |
-| `HARNESS_THEMES`                                                                    | `light,dark` (default both)                                                                                                                                                                  |
-| `HARNESS_OPEN`                                                                      | a driven in-page state: parked, customer, results, deleted, scanfail, alternatives, drawer, palette, fullscreen, exchange, exchange-result                                                   |
-| `HARNESS_CART`                                                                      | POS cart state: payable, tight, multiunit, heavy, rxmissing                                                                                                                                  |
-| `HARNESS_QUERY`, `HARNESS_ROLE`, `HARNESS_SCROLL`, `HARNESS_STATE`, `HARNESS_ROUTE` | search term, role, scroll offset, named state, router route                                                                                                                                  |
-| `HARNESS_SETTLE_MS`                                                                 | how long to wait before the shutter, for a state filled in steps                                                                                                                             |
-| `HARNESS_PROBE`                                                                     | a JS expression evaluated before the capture, its result printed                                                                                                                             |
-| `HARNESS_PACK`                                                                      | directory to write a measurement pack per frame                                                                                                                                              |
-| `HARNESS_ALLOW_DIRTY`                                                               | allow a pack from a tree that is not a clean checkout                                                                                                                                        |
-| `HARNESS_PAIR`, `HARNESS_FRAME`, `HARNESS_PAIR_TIME`                                | the capture's identity in the stamp (see below)                                                                                                                                              |
-| `HARNESS_NO_STAMP`                                                                  | draw no stamp at all                                                                                                                                                                         |
+| `HARNESS_WIDTHS`                                                                    | `width:height:label`, comma separated. e.g. `1440:1000:desktop,390:844:narrow`                                                                                                                                                             |
+| `HARNESS_THEMES`                                                                    | `light,dark` (default both)                                                                                                                                                                                                                |
+| `HARNESS_OPEN`                                                                      | a driven in-page state: parked, customer, results, deleted, scanfail, alternatives, drawer, palette, fullscreen, exchange, exchange-result                                                                                                 |
+| `HARNESS_CART`                                                                      | POS cart state: payable, tight, multiunit, heavy, rxmissing                                                                                                                                                                                |
+| `HARNESS_QUERY`, `HARNESS_ROLE`, `HARNESS_SCROLL`, `HARNESS_STATE`, `HARNESS_ROUTE` | search term, role, scroll offset, named state, router route                                                                                                                                                                                |
+| `HARNESS_SETTLE_MS`                                                                 | how long to wait before the shutter, for a state filled in steps                                                                                                                                                                           |
+| `HARNESS_PROBE`                                                                     | a JS expression evaluated before the capture, its result printed                                                                                                                                                                           |
+| `HARNESS_PACK`                                                                      | directory to write a measurement pack per frame                                                                                                                                                                                            |
+| `HARNESS_ALLOW_DIRTY`                                                               | allow a pack from a tree that is not a clean checkout                                                                                                                                                                                      |
+| `HARNESS_PAIR`, `HARNESS_FRAME`, `HARNESS_PAIR_TIME`                                | the capture's identity in the stamp (see below)                                                                                                                                                                                            |
+| `HARNESS_NO_STAMP`                                                                  | draw no stamp at all                                                                                                                                                                                                                       |
 
 ### Bundle freshness and provenance
 
@@ -83,10 +83,10 @@ They were not the same on the stores pack: the build was made at `9a731e05` and 
 
 So a sidecar now carries three fields, and they answer three questions:
 
-| field | question |
-|---|---|
-| `commit` | which commit was this build made from |
-| `treeAtShoot` | what was HEAD when the shutter was pressed |
+| field                    | question                                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `commit`                 | which commit was this build made from                                                                              |
+| `treeAtShoot`            | what was HEAD when the shutter was pressed                                                                         |
 | `commitDiffersFromBuild` | do those two differ (prefix comparison, because a full sha and a short sha compared with `!==` fire on every pack) |
 
 **A pack must be read against the contract in force when it was shot.** A pack shot before 2026-12-19 has a `commit` that answers the second question, and it is not wrong - it is answering a different one. Oldest-first reading is exactly where this gets misread, so the date is part of the record.
@@ -231,8 +231,12 @@ byte-identical, or a difference between two states means nothing at all.
 So `harness/frame-pairs.json` declares pairs and the relation each must hold:
 
 ```json
-{ "a": "", "b": "ddi-blocked", "relation": "differ",
-  "why": "a state that answers the interaction check with a 500 must not photograph as the resting cart" }
+{
+  "a": "",
+  "b": "ddi-blocked",
+  "relation": "differ",
+  "why": "a state that answers the interaction check with a 500 must not photograph as the resting cart"
+}
 ```
 
 `relation` is `identical` or `differ`. `node harness/check-frame-pairs.mjs --shoot` shoots each state named by a pair

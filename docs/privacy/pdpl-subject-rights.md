@@ -75,15 +75,15 @@ only means something when the identifiers are somewhere the transaction is not.
 
 ### `data_subjects`
 
-| column | notes |
-| --- | --- |
-| `id` | uuid pk |
-| `subject_token` | 32 hex, unique, generated. The reference that survives erasure and is what a later request is quoted. |
-| `full_name`, `phone`, `address_line` | direct identifiers, plaintext (they are the pharmacy's search keys, as `customers.name` was) |
-| `national_id_encrypted`, `insurance_number_encrypted` | AES-256-GCM at rest, same contexts as before (`customers.national_id`, `customers.insurance_number`) |
-| `notes` | free text; scrubbed on erasure because a note is where a pharmacist writes "ابنة الجيران" |
-| `status` | `active` \| `anonymised` |
-| `anonymised_at` | set iff anonymised |
+| column                                                | notes                                                                                                 |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `id`                                                  | uuid pk                                                                                               |
+| `subject_token`                                       | 32 hex, unique, generated. The reference that survives erasure and is what a later request is quoted. |
+| `full_name`, `phone`, `address_line`                  | direct identifiers, plaintext (they are the pharmacy's search keys, as `customers.name` was)          |
+| `national_id_encrypted`, `insurance_number_encrypted` | AES-256-GCM at rest, same contexts as before (`customers.national_id`, `customers.insurance_number`)  |
+| `notes`                                               | free text; scrubbed on erasure because a note is where a pharmacist writes "ابنة الجيران"             |
+| `status`                                              | `active` \| `anonymised`                                                                              |
+| `anonymised_at`                                       | set iff anonymised                                                                                    |
 
 Three CHECK constraints carry the promise, so a bug in a service cannot quietly
 break it:
@@ -151,14 +151,14 @@ is undecided), `enforced`, `enforced_by` (`blank_columns` \| `delete_rows`),
 
 Seeded:
 
-| code | retention | basis | enforced |
-| --- | --- | --- | --- |
-| `dispensing_record` | — | open question | no |
-| `prescription_record` | — | open question | no |
-| `controlled_substance_record` | — | open question | no |
-| `shortage_contact_details` | 90 days | `operational_need` (product default; the pharmacy may shorten it) | yes, blanks columns |
-| `access_export_log` | 730 days | `accountability` | yes, deletes rows |
-| `consent_evidence` | — | `accountability` | no |
+| code                          | retention | basis                                                             | enforced            |
+| ----------------------------- | --------- | ----------------------------------------------------------------- | ------------------- |
+| `dispensing_record`           | —         | open question                                                     | no                  |
+| `prescription_record`         | —         | open question                                                     | no                  |
+| `controlled_substance_record` | —         | open question                                                     | no                  |
+| `shortage_contact_details`    | 90 days   | `operational_need` (product default; the pharmacy may shorten it) | yes, blanks columns |
+| `access_export_log`           | 730 days  | `accountability`                                                  | yes, deletes rows   |
+| `consent_evidence`            | —         | `accountability`                                                  | no                  |
 
 A CHECK requires every rule to carry either a basis or the question it is
 waiting on, and an enforced rule to carry a period. A rule cannot be enforced
@@ -183,17 +183,17 @@ was made, by whom, and how much of it there was.
 All under `/api/v1`, CSRF on every mutation, permission tiers from
 `packages/shared/src/permissions.ts`.
 
-| method | path | permission | what it does |
-| --- | --- | --- | --- |
-| POST | `/subjects/{subject_id}/erasure` | `privacy.erase` | Records the request as received (channel, reference, note), anonymises the subject in the same transaction, writes the erasure event, audits it. Returns what was scrubbed and what was retained with the basis. |
-| GET | `/subjects/{subject_id}/erasure` | `privacy.view` | The requests and events for this subject, newest first. |
-| GET | `/subjects/{subject_id}/access-export?format=json\|csv` | `privacy.view` | Everything the pharmacy holds about the person, in one document. Records an export row and audits it. |
-| GET | `/subjects/{subject_id}/consents` | `privacy.view` | Live and withdrawn consents with notice version and dates. |
-| POST | `/subjects/{subject_id}/consents` | `privacy.consent` | Records a consent against a notice version, with purpose, channel and evidence reference. |
-| POST | `/subjects/{subject_id}/consents/{purpose}/withdraw` | `privacy.consent` | Withdraws the live consent for that purpose, with a reason. |
-| GET | `/privacy/notices` | `privacy.view` | The notice versions this device knows, newest first. |
-| GET | `/privacy/retention` | `privacy.view` | Every rule, what is due now, and the last sweep. |
-| POST | `/privacy/retention/run` | `privacy.retention` | Runs the sweep now and returns per-rule counts. |
+| method | path                                                    | permission          | what it does                                                                                                                                                                                                     |
+| ------ | ------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/subjects/{subject_id}/erasure`                        | `privacy.erase`     | Records the request as received (channel, reference, note), anonymises the subject in the same transaction, writes the erasure event, audits it. Returns what was scrubbed and what was retained with the basis. |
+| GET    | `/subjects/{subject_id}/erasure`                        | `privacy.view`      | The requests and events for this subject, newest first.                                                                                                                                                          |
+| GET    | `/subjects/{subject_id}/access-export?format=json\|csv` | `privacy.view`      | Everything the pharmacy holds about the person, in one document. Records an export row and audits it.                                                                                                            |
+| GET    | `/subjects/{subject_id}/consents`                       | `privacy.view`      | Live and withdrawn consents with notice version and dates.                                                                                                                                                       |
+| POST   | `/subjects/{subject_id}/consents`                       | `privacy.consent`   | Records a consent against a notice version, with purpose, channel and evidence reference.                                                                                                                        |
+| POST   | `/subjects/{subject_id}/consents/{purpose}/withdraw`    | `privacy.consent`   | Withdraws the live consent for that purpose, with a reason.                                                                                                                                                      |
+| GET    | `/privacy/notices`                                      | `privacy.view`      | The notice versions this device knows, newest first.                                                                                                                                                             |
+| GET    | `/privacy/retention`                                    | `privacy.view`      | Every rule, what is due now, and the last sweep.                                                                                                                                                                 |
+| POST   | `/privacy/retention/run`                                | `privacy.retention` | Runs the sweep now and returns per-rule counts.                                                                                                                                                                  |
 
 The customer endpoints gain `subject_id` and `is_anonymised` on the detail and
 list rows; nothing else about them changes.
@@ -243,8 +243,8 @@ every row has a value, the unique index goes on, and only then are the five colu
 **A customer row that cannot become a subject is a refusal, not a guess.** `customers.name` is
 NOT NULL but not non-blank, and `data_subjects_active_has_name` refuses an active subject whose
 name is empty or spaces. So the migration counts those rows first and raises with the number:
-*"pdpl backfill refused: N customer row(s) have a blank name. Give them a name, or delete them,
-then re-run. Nothing has been changed."* The alternatives - inventing a name, or marking a live
+_"pdpl backfill refused: N customer row(s) have a blank name. Give them a name, or delete them,
+then re-run. Nothing has been changed."_ The alternatives - inventing a name, or marking a live
 customer as anonymised - would put a lie in the record, and the second would make somebody
 unfindable at the counter.
 

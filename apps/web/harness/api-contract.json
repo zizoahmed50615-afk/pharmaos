@@ -13,131 +13,71 @@
   "routes": {
     "/api/v1/customers/{customer_id}": {
       "kind": "object",
-      "properties": [
-        "deleted"
-      ]
+      "properties": ["deleted"]
     },
     "/api/v1/finance/expenses/{expense_id}": {
       "kind": "object",
-      "properties": [
-        "deleted"
-      ]
+      "properties": ["deleted"]
     },
     "/api/v1/medications/{medication_id}": {
       "kind": "object",
-      "properties": [
-        "deleted"
-      ]
+      "properties": ["deleted"]
     },
     "/api/v1/medications/{medication_id}/barcodes/{barcode_id}": {
       "kind": "object",
-      "properties": [
-        "deleted"
-      ]
+      "properties": ["deleted"]
     },
     "/api/v1/pos/draft": {
       "kind": "object",
-      "properties": [
-        "discarded",
-        "till_id"
-      ]
+      "properties": ["discarded", "till_id"]
     },
     "/api/v1/roles/{role_id}": {
       "kind": "object",
-      "properties": [
-        "code",
-        "deleted",
-        "id"
-      ]
+      "properties": ["code", "deleted", "id"]
     },
     "/api/v1/till-printers/{address}": {
       "kind": "object",
-      "properties": [
-        "cleared"
-      ]
+      "properties": ["cleared"]
     },
     "/api/v1/users/{user_id}": {
       "kind": "object",
-      "properties": [
-        "deleted"
-      ]
+      "properties": ["deleted"]
     },
     "/api/v1/alerts": {
       "kind": "object",
-      "properties": [
-        "alerts",
-        "branch_id",
-        "pagination"
-      ]
+      "properties": ["alerts", "branch_id", "pagination"]
     },
     "/api/v1/alerts/summary": {
       "kind": "object",
-      "properties": [
-        "branch_id",
-        "critical",
-        "danger",
-        "total",
-        "warning"
-      ]
+      "properties": ["branch_id", "critical", "danger", "total", "warning"]
     },
     "/api/v1/audit/actors": {
       "kind": "list",
-      "properties": [
-        "count",
-        "full_name",
-        "username"
-      ]
+      "properties": ["count", "full_name", "username"]
     },
     "/api/v1/audit/entry/{entry_id}": {
       "kind": "object",
-      "properties": [
-        "chain_seq"
-      ]
+      "properties": ["chain_seq"]
     },
     "/api/v1/audit/log": {
       "kind": "object",
-      "properties": [
-        "next_cursor",
-        "rows",
-        "summary",
-        "total",
-        "window"
-      ]
+      "properties": ["next_cursor", "rows", "summary", "total", "window"]
     },
     "/api/v1/auth/me": {
       "kind": "object",
-      "properties": [
-        "user"
-      ]
+      "properties": ["user"]
     },
     "/api/v1/auth/totp/status": {
       "kind": "object",
-      "properties": [
-        "confirmed_at",
-        "enrolled",
-        "pending",
-        "recovery_codes_remaining"
-      ]
+      "properties": ["confirmed_at", "enrolled", "pending", "recovery_codes_remaining"]
     },
     "/api/v1/branches": {
       "kind": "list",
-      "properties": [
-        "country_code",
-        "currency_code",
-        "id",
-        "is_active",
-        "name"
-      ]
+      "properties": ["country_code", "currency_code", "id", "is_active", "name"]
     },
     "/api/v1/branches/{branch_id}": {
       "kind": "object",
-      "properties": [
-        "country_code",
-        "currency_code",
-        "id",
-        "is_active",
-        "name"
-      ]
+      "properties": ["country_code", "currency_code", "id", "is_active", "name"]
     },
     "/api/v1/cashier/sessions": {
       "kind": "list",
@@ -159,25 +99,15 @@
     },
     "/api/v1/cashier/sessions/current": {
       "kind": "object",
-      "properties": [
-        "session",
-        "summary"
-      ]
+      "properties": ["session", "summary"]
     },
     "/api/v1/cashier/sessions/{session_id}/movements": {
       "kind": "object",
-      "properties": [
-        "items"
-      ]
+      "properties": ["items"]
     },
     "/api/v1/cashier/sessions/{session_id}/report": {
       "kind": "object",
-      "properties": [
-        "audit_seal",
-        "post_close",
-        "session",
-        "summary"
-      ]
+      "properties": ["audit_seal", "post_close", "session", "summary"]
     },
     "/api/v1/catalog/completeness/branch/{branch_id}": {
       "kind": "object",
@@ -238,10 +168,7 @@
     },
     "/api/v1/catalog/coverage/items": {
       "kind": "object",
-      "properties": [
-        "items",
-        "total"
-      ]
+      "properties": ["items", "total"]
     },
     "/api/v1/catalog/coverage/items/{medication_id}": {
       "kind": "object",
@@ -264,28 +191,15 @@
     },
     "/api/v1/catalog/ddi-ingredients": {
       "kind": "list",
-      "properties": [
-        "ingredient_id",
-        "name"
-      ]
+      "properties": ["ingredient_id", "name"]
     },
     "/api/v1/catalog/medications/{medication_id}/alternatives": {
       "kind": "object",
-      "properties": [
-        "basis",
-        "counts",
-        "items",
-        "note",
-        "source"
-      ]
+      "properties": ["basis", "counts", "items", "note", "source"]
     },
     "/api/v1/catalog/medications/{medication_id}/identity": {
       "kind": "object",
-      "properties": [
-        "identity",
-        "ingredients",
-        "packs"
-      ]
+      "properties": ["identity", "ingredients", "packs"]
     },
     "/api/v1/catalog/packaging/{packaging_id}/prices": {
       "kind": "list",
@@ -309,13 +223,7 @@
     },
     "/api/v1/catalog/parse-gs1": {
       "kind": "object",
-      "properties": [
-        "batch_number",
-        "expiry_date",
-        "gtin",
-        "medication",
-        "serial_number"
-      ]
+      "properties": ["batch_number", "expiry_date", "gtin", "medication", "serial_number"]
     },
     "/api/v1/catalog/pipeline/batches": {
       "kind": "list",
@@ -393,12 +301,7 @@
     },
     "/api/v1/catalog/quarantine": {
       "kind": "object",
-      "properties": [
-        "batch_notes",
-        "counts",
-        "items",
-        "total"
-      ]
+      "properties": ["batch_notes", "counts", "items", "total"]
     },
     "/api/v1/catalog/quarantine/{quarantine_id}": {
       "kind": "object",
@@ -439,11 +342,7 @@
     },
     "/api/v1/catalog/units": {
       "kind": "list",
-      "properties": [
-        "id",
-        "name_ar",
-        "name_en"
-      ]
+      "properties": ["id", "name_ar", "name_en"]
     },
     "/api/v1/catalog/workbook-imports": {
       "kind": "list",
@@ -557,12 +456,7 @@
     },
     "/api/v1/compliance/services": {
       "kind": "object",
-      "properties": [
-        "eda",
-        "eta",
-        "licence",
-        "queues"
-      ]
+      "properties": ["eda", "eta", "licence", "queues"]
     },
     "/api/v1/compliance/tt-events": {
       "kind": "list",
@@ -617,9 +511,7 @@
     },
     "/api/v1/customers/{customer_id}/branches": {
       "kind": "object",
-      "properties": [
-        "branch_ids"
-      ]
+      "properties": ["branch_ids"]
     },
     "/api/v1/customers/{customer_id}/history": {
       "kind": "list",
@@ -648,39 +540,23 @@
     },
     "/api/v1/customers/{customer_id}/loyalty": {
       "kind": "object",
-      "properties": [
-        "balance",
-        "transactions"
-      ]
+      "properties": ["balance", "transactions"]
     },
     "/api/v1/customers/{customer_id}/store-credit": {
       "kind": "object",
-      "properties": [
-        "balance",
-        "customer_id",
-        "entries"
-      ]
+      "properties": ["balance", "customer_id", "entries"]
     },
     "/api/v1/devices": {
       "kind": "object",
-      "properties": [
-        "items"
-      ]
+      "properties": ["items"]
     },
     "/api/v1/devices/pairing/pending": {
       "kind": "object",
-      "properties": [
-        "items"
-      ]
+      "properties": ["items"]
     },
     "/api/v1/finance/expense-categories": {
       "kind": "list",
-      "properties": [
-        "id",
-        "is_active",
-        "name_ar",
-        "name_en"
-      ]
+      "properties": ["id", "is_active", "name_ar", "name_en"]
     },
     "/api/v1/finance/expenses": {
       "kind": "list",
@@ -700,11 +576,7 @@
     },
     "/api/v1/health": {
       "kind": "object",
-      "properties": [
-        "chain_database",
-        "database",
-        "status"
-      ]
+      "properties": ["chain_database", "database", "status"]
     },
     "/api/v1/health/ready": {
       "kind": "object",
@@ -739,13 +611,7 @@
     },
     "/api/v1/inventory/batch-report": {
       "kind": "object",
-      "properties": [
-        "branch_id",
-        "by_status",
-        "locked_value",
-        "sellable_value",
-        "totals"
-      ]
+      "properties": ["branch_id", "by_status", "locked_value", "sellable_value", "totals"]
     },
     "/api/v1/inventory/batches": {
       "kind": "list",
@@ -768,53 +634,31 @@
     },
     "/api/v1/inventory/branches": {
       "kind": "list",
-      "properties": [
-        "currency_code",
-        "id",
-        "name"
-      ]
+      "properties": ["currency_code", "id", "name"]
     },
     "/api/v1/inventory/counters/expired": {
       "kind": "object",
-      "properties": [
-        "count"
-      ]
+      "properties": ["count"]
     },
     "/api/v1/inventory/counters/expiring-90": {
       "kind": "object",
-      "properties": [
-        "count"
-      ]
+      "properties": ["count"]
     },
     "/api/v1/inventory/counters/low-stock": {
       "kind": "object",
-      "properties": [
-        "count"
-      ]
+      "properties": ["count"]
     },
     "/api/v1/inventory/drift": {
       "kind": "object",
-      "properties": [
-        "drift",
-        "ok"
-      ]
+      "properties": ["drift", "ok"]
     },
     "/api/v1/inventory/expiry-alerts": {
       "kind": "object",
-      "properties": [
-        "as_of",
-        "buckets",
-        "last_sweep_at",
-        "totals",
-        "windows"
-      ]
+      "properties": ["as_of", "buckets", "last_sweep_at", "totals", "windows"]
     },
     "/api/v1/inventory/opening": {
       "kind": "object",
-      "properties": [
-        "branch_id",
-        "sides"
-      ]
+      "properties": ["branch_id", "sides"]
     },
     "/api/v1/inventory/price-checks": {
       "kind": "list",
@@ -859,10 +703,7 @@
     },
     "/api/v1/inventory/suppliers": {
       "kind": "list",
-      "properties": [
-        "id",
-        "name"
-      ]
+      "properties": ["id", "name"]
     },
     "/api/v1/invoices/lookup": {
       "kind": "object",
@@ -890,9 +731,7 @@
     },
     "/api/v1/license/device": {
       "kind": "object",
-      "properties": [
-        "hwid"
-      ]
+      "properties": ["hwid"]
     },
     "/api/v1/license/status": {
       "kind": "object",
@@ -926,11 +765,7 @@
     },
     "/api/v1/license/tamper/history": {
       "kind": "object",
-      "properties": [
-        "clearances",
-        "count",
-        "hwid"
-      ]
+      "properties": ["clearances", "count", "hwid"]
     },
     "/api/v1/medications": {
       "kind": "list",
@@ -962,115 +797,67 @@
     },
     "/api/v1/mobile/alerts": {
       "kind": "object",
-      "properties": [
-        "has_more",
-        "items"
-      ]
+      "properties": ["has_more", "items"]
     },
     "/api/v1/mobile/alerts/summary": {
       "kind": "object",
-      "properties": [
-        "by_severity",
-        "by_status"
-      ]
+      "properties": ["by_severity", "by_status"]
     },
     "/api/v1/mobile/dashboard": {
       "kind": "object",
-      "properties": [
-        "cards",
-        "generated_at"
-      ]
+      "properties": ["cards", "generated_at"]
     },
     "/api/v1/mobile/expiry": {
       "kind": "object",
-      "properties": [
-        "has_more",
-        "items"
-      ]
+      "properties": ["has_more", "items"]
     },
     "/api/v1/mobile/inventory": {
       "kind": "object",
-      "properties": [
-        "has_more",
-        "items"
-      ]
+      "properties": ["has_more", "items"]
     },
     "/api/v1/mobile/notifications": {
       "kind": "object",
-      "properties": [
-        "has_more",
-        "items"
-      ]
+      "properties": ["has_more", "items"]
     },
     "/api/v1/mobile/notifications/unread-count": {
       "kind": "object",
-      "properties": [
-        "count"
-      ]
+      "properties": ["count"]
     },
     "/api/v1/mobile/overview": {
       "kind": "object",
-      "properties": [
-        "alerts_open",
-        "expiring_soon",
-        "low_stock",
-        "shortages_open"
-      ]
+      "properties": ["alerts_open", "expiring_soon", "low_stock", "shortages_open"]
     },
     "/api/v1/mobile/pair/status": {
       "kind": "object",
-      "properties": [
-        "pairing_id",
-        "state"
-      ]
+      "properties": ["pairing_id", "state"]
     },
     "/api/v1/mobile/shortages": {
       "kind": "object",
-      "properties": [
-        "has_more",
-        "items"
-      ]
+      "properties": ["has_more", "items"]
     },
     "/api/v1/mobile/shortages/{shortage_id}/substitutes": {
       "kind": "object",
-      "properties": [
-        "items"
-      ]
+      "properties": ["items"]
     },
     "/api/v1/notifications": {
       "kind": "object",
-      "properties": [
-        "branch_id",
-        "notifications",
-        "pagination"
-      ]
+      "properties": ["branch_id", "notifications", "pagination"]
     },
     "/api/v1/notifications/unread-count": {
       "kind": "object",
-      "properties": [
-        "branch_id",
-        "unread"
-      ]
+      "properties": ["branch_id", "unread"]
     },
     "/api/v1/permissions": {
       "kind": "list",
-      "properties": [
-        "code"
-      ]
+      "properties": ["code"]
     },
     "/api/v1/pos/ddi-override-reasons": {
       "kind": "object",
-      "properties": [
-        "reasons"
-      ]
+      "properties": ["reasons"]
     },
     "/api/v1/pos/ereceipt-readiness": {
       "kind": "object",
-      "properties": [
-        "enrolled",
-        "missing",
-        "ready"
-      ]
+      "properties": ["enrolled", "missing", "ready"]
     },
     "/api/v1/pos/invoices": {
       "kind": "list",
@@ -1205,28 +992,14 @@
     "/api/v1/pos/stock": {
       "kind": "map-of-records",
       "variants": {
-        "counted": [
-          "counted_at",
-          "quantity",
-          "state"
-        ],
-        "never_counted": [
-          "state"
-        ],
-        "unsellable": [
-          "counted_at",
-          "quantity",
-          "state",
-          "unusable"
-        ]
+        "counted": ["counted_at", "quantity", "state"],
+        "never_counted": ["state"],
+        "unsellable": ["counted_at", "quantity", "state", "unusable"]
       }
     },
     "/api/v1/pos/stock-ledger": {
       "kind": "list",
-      "properties": [
-        "medication_id",
-        "on_hand"
-      ]
+      "properties": ["medication_id", "on_hand"]
     },
     "/api/v1/prescriptions": {
       "kind": "list",
@@ -1258,10 +1031,7 @@
     },
     "/api/v1/printer": {
       "kind": "object",
-      "properties": [
-        "target",
-        "test"
-      ]
+      "properties": ["target", "test"]
     },
     "/api/v1/printer/discover": {
       "kind": "object",
@@ -1277,10 +1047,7 @@
     },
     "/api/v1/printer/till-printer": {
       "kind": "object",
-      "properties": [
-        "client_address",
-        "printer"
-      ]
+      "properties": ["client_address", "printer"]
     },
     "/api/v1/purchases/orders": {
       "kind": "list",
@@ -1327,10 +1094,7 @@
     },
     "/api/v1/purchases/returns": {
       "kind": "object",
-      "properties": [
-        "count",
-        "returns"
-      ]
+      "properties": ["count", "returns"]
     },
     "/api/v1/purchases/returns/{return_id}": {
       "kind": "object",
@@ -1381,30 +1145,15 @@
     },
     "/api/v1/purchases/suppliers/{supplier_id}/balance": {
       "kind": "object",
-      "properties": [
-        "balance",
-        "payments_recorded",
-        "supplier_id"
-      ]
+      "properties": ["balance", "payments_recorded", "supplier_id"]
     },
     "/api/v1/receivables/debtors": {
       "kind": "object",
-      "properties": [
-        "debtors",
-        "total",
-        "total_outstanding"
-      ]
+      "properties": ["debtors", "total", "total_outstanding"]
     },
     "/api/v1/reports/customers/analytics": {
       "kind": "object",
-      "properties": [
-        "basis",
-        "customers",
-        "date_from",
-        "date_to",
-        "pagination",
-        "summary"
-      ]
+      "properties": ["basis", "customers", "date_from", "date_to", "pagination", "summary"]
     },
     "/api/v1/reports/inventory/expiry-waste": {
       "kind": "object",
@@ -1465,21 +1214,11 @@
     },
     "/api/v1/reports/inventory/stock-level": {
       "kind": "object",
-      "properties": [
-        "branch_id",
-        "items",
-        "pagination",
-        "summary"
-      ]
+      "properties": ["branch_id", "items", "pagination", "summary"]
     },
     "/api/v1/reports/inventory/valuation": {
       "kind": "object",
-      "properties": [
-        "branch_id",
-        "items",
-        "pagination",
-        "totals"
-      ]
+      "properties": ["branch_id", "items", "pagination", "totals"]
     },
     "/api/v1/reports/profit-loss": {
       "kind": "object",
@@ -1511,12 +1250,7 @@
     },
     "/api/v1/reports/suppliers/performance": {
       "kind": "object",
-      "properties": [
-        "date_from",
-        "date_to",
-        "summary",
-        "suppliers"
-      ]
+      "properties": ["date_from", "date_to", "summary", "suppliers"]
     },
     "/api/v1/returns": {
       "kind": "list",
@@ -1565,21 +1299,11 @@
     },
     "/api/v1/roles": {
       "kind": "list",
-      "properties": [
-        "code",
-        "holders",
-        "id",
-        "is_system",
-        "name_ar",
-        "permissions",
-        "user_count"
-      ]
+      "properties": ["code", "holders", "id", "is_system", "name_ar", "permissions", "user_count"]
     },
     "/api/v1/sales/counters/pending": {
       "kind": "object",
-      "properties": [
-        "count"
-      ]
+      "properties": ["count"]
     },
     "/api/v1/setup/readiness": {
       "kind": "object",
@@ -1596,24 +1320,15 @@
     },
     "/api/v1/shortages": {
       "kind": "object",
-      "properties": [
-        "items",
-        "total"
-      ]
+      "properties": ["items", "total"]
     },
     "/api/v1/shortages/{shortage_id}/substitutes": {
       "kind": "object",
-      "properties": [
-        "items",
-        "warning_key"
-      ]
+      "properties": ["items", "warning_key"]
     },
     "/api/v1/stocktake/sessions": {
       "kind": "object",
-      "properties": [
-        "items",
-        "total"
-      ]
+      "properties": ["items", "total"]
     },
     "/api/v1/stocktake/sessions/{session_id}": {
       "kind": "object",
@@ -1636,27 +1351,15 @@
     },
     "/api/v1/stocktake/sessions/{session_id}/lines": {
       "kind": "object",
-      "properties": [
-        "items",
-        "total"
-      ]
+      "properties": ["items", "total"]
     },
     "/api/v1/subjects/{subject_id}/erasure": {
       "kind": "object",
-      "properties": [
-        "events",
-        "requests"
-      ]
+      "properties": ["events", "requests"]
     },
     "/api/v1/system/audit-integrity": {
       "kind": "object",
-      "properties": [
-        "anchor_log",
-        "anchors",
-        "chain",
-        "gap",
-        "intact"
-      ]
+      "properties": ["anchor_log", "anchors", "chain", "gap", "intact"]
     },
     "/api/v1/system/backup-health": {
       "kind": "object",
@@ -1673,12 +1376,7 @@
     },
     "/api/v1/system/health-details": {
       "kind": "object",
-      "properties": [
-        "app_version",
-        "generated_at",
-        "overall",
-        "sections"
-      ]
+      "properties": ["app_version", "generated_at", "overall", "sections"]
     },
     "/api/v1/system/operational-health": {
       "kind": "object",
@@ -1711,32 +1409,19 @@
     },
     "/api/v1/till-printers": {
       "kind": "object",
-      "properties": [
-        "client_address",
-        "device_default",
-        "items"
-      ]
+      "properties": ["client_address", "device_default", "items"]
     },
     "/api/v1/tills": {
       "kind": "object",
-      "properties": [
-        "client_address",
-        "items"
-      ]
+      "properties": ["client_address", "items"]
     },
     "/api/v1/tills/current": {
       "kind": "object",
-      "properties": [
-        "client_address",
-        "till"
-      ]
+      "properties": ["client_address", "till"]
     },
     "/api/v1/tills/lan-access": {
       "kind": "object",
-      "properties": [
-        "enabled",
-        "updated_at"
-      ]
+      "properties": ["enabled", "updated_at"]
     },
     "/api/v1/tills/status": {
       "kind": "object",
@@ -1771,18 +1456,11 @@
     },
     "/api/v1/users/{user_id}/branches": {
       "kind": "object",
-      "properties": [
-        "branch_ids"
-      ]
+      "properties": ["branch_ids"]
     },
     "/api/v1/finance/expense-categories/{category_id}": {
       "kind": "object",
-      "properties": [
-        "id",
-        "is_active",
-        "name_ar",
-        "name_en"
-      ]
+      "properties": ["id", "is_active", "name_ar", "name_en"]
     },
     "/api/v1/inventory/batches/{batch_id}": {
       "kind": "object",
@@ -1841,13 +1519,7 @@
     },
     "/api/v1/tax-profiles/{profile_id}": {
       "kind": "object",
-      "properties": [
-        "einvoice_system",
-        "id",
-        "medicine_vat_rate",
-        "name",
-        "vat_rate"
-      ]
+      "properties": ["einvoice_system", "id", "medicine_vat_rate", "name", "vat_rate"]
     },
     "/api/v1/tills/{till_id}": {
       "kind": "object",
@@ -1863,108 +1535,59 @@
     },
     "/api/v1/alerts/{alert_id}/acknowledge": {
       "kind": "object",
-      "properties": [
-        "id",
-        "status"
-      ]
+      "properties": ["id", "status"]
     },
     "/api/v1/alerts/{alert_id}/resolve": {
       "kind": "object",
-      "properties": [
-        "id",
-        "status"
-      ]
+      "properties": ["id", "status"]
     },
     "/api/v1/audit/log/export": {
       "kind": "object",
-      "properties": [
-        "chain_seq",
-        "entry_id",
-        "recorded"
-      ]
+      "properties": ["chain_seq", "entry_id", "recorded"]
     },
     "/api/v1/auth/logout": {
       "kind": "object",
-      "properties": [
-        "logged_out"
-      ]
+      "properties": ["logged_out"]
     },
     "/api/v1/auth/mobile/login": {
       "kind": "object",
-      "properties": [
-        "access_token",
-        "dsid",
-        "refresh_token",
-        "token_type"
-      ]
+      "properties": ["access_token", "dsid", "refresh_token", "token_type"]
     },
     "/api/v1/auth/mobile/logout": {
       "kind": "object",
-      "properties": [
-        "logged_out"
-      ]
+      "properties": ["logged_out"]
     },
     "/api/v1/auth/mobile/nonce": {
       "kind": "object",
-      "properties": [
-        "nonce",
-        "purpose"
-      ]
+      "properties": ["nonce", "purpose"]
     },
     "/api/v1/auth/mobile/refresh": {
       "kind": "object",
-      "properties": [
-        "access_token",
-        "refresh_token",
-        "token_type"
-      ]
+      "properties": ["access_token", "refresh_token", "token_type"]
     },
     "/api/v1/auth/password/change": {
       "kind": "object",
-      "properties": [
-        "access_token",
-        "changed",
-        "csrf_token",
-        "refresh_token",
-        "sessions_revoked"
-      ]
+      "properties": ["access_token", "changed", "csrf_token", "refresh_token", "sessions_revoked"]
     },
     "/api/v1/auth/re-verify": {
       "kind": "object",
-      "properties": [
-        "expires_at",
-        "review_id",
-        "token"
-      ]
+      "properties": ["expires_at", "review_id", "token"]
     },
     "/api/v1/auth/refresh": {
       "kind": "object",
-      "properties": [
-        "access_token",
-        "csrf_token",
-        "license_confinement",
-        "refresh_token",
-        "user"
-      ]
+      "properties": ["access_token", "csrf_token", "license_confinement", "refresh_token", "user"]
     },
     "/api/v1/auth/totp/confirm": {
       "kind": "object",
-      "properties": [
-        "recovery_codes"
-      ]
+      "properties": ["recovery_codes"]
     },
     "/api/v1/auth/totp/disable": {
       "kind": "object",
-      "properties": [
-        "disabled"
-      ]
+      "properties": ["disabled"]
     },
     "/api/v1/auth/totp/enrol": {
       "kind": "object",
-      "properties": [
-        "otpauth_uri",
-        "secret"
-      ]
+      "properties": ["otpauth_uri", "secret"]
     },
     "/api/v1/auth/totp/verify": {
       "kind": "object",
@@ -2281,12 +1904,7 @@
     },
     "/api/v1/compliance/ereceipts/drain": {
       "kind": "object",
-      "properties": [
-        "accepted",
-        "failed",
-        "processed",
-        "skipped_fail_closed"
-      ]
+      "properties": ["accepted", "failed", "processed", "skipped_fail_closed"]
     },
     "/api/v1/compliance/ereceipts/{row_id}/reissue": {
       "kind": "object",
@@ -2314,72 +1932,39 @@
     },
     "/api/v1/compliance/tt-events/drain": {
       "kind": "object",
-      "properties": [
-        "failed",
-        "processed",
-        "reported",
-        "skipped_fail_closed"
-      ]
+      "properties": ["failed", "processed", "reported", "skipped_fail_closed"]
     },
     "/api/v1/compliance/tt-events/import": {
       "kind": "object",
-      "properties": [
-        "imported"
-      ]
+      "properties": ["imported"]
     },
     "/api/v1/customers/{customer_id}/collections": {
       "kind": "object",
-      "properties": [
-        "amount",
-        "balance",
-        "cash_session_id",
-        "customer_id",
-        "entry_id",
-        "method"
-      ]
+      "properties": ["amount", "balance", "cash_session_id", "customer_id", "entry_id", "method"]
     },
     "/api/v1/devices/pairing/start": {
       "kind": "object",
-      "properties": [
-        "expires_at",
-        "pair_code",
-        "qr",
-        "qr_ready"
-      ]
+      "properties": ["expires_at", "pair_code", "qr", "qr_ready"]
     },
     "/api/v1/devices/pairing/{pairing_id}/approve": {
       "kind": "object",
-      "properties": [
-        "pairing_id",
-        "state"
-      ]
+      "properties": ["pairing_id", "state"]
     },
     "/api/v1/devices/pairing/{pairing_id}/reject": {
       "kind": "object",
-      "properties": [
-        "pairing_id",
-        "state"
-      ]
+      "properties": ["pairing_id", "state"]
     },
     "/api/v1/devices/revoke-all": {
       "kind": "object",
-      "properties": [
-        "revoked"
-      ]
+      "properties": ["revoked"]
     },
     "/api/v1/devices/{device_id}/reapprove/start": {
       "kind": "object",
-      "properties": [
-        "code",
-        "device_id",
-        "expires_at"
-      ]
+      "properties": ["code", "device_id", "expires_at"]
     },
     "/api/v1/devices/{device_id}/revoke": {
       "kind": "object",
-      "properties": [
-        "revoked"
-      ]
+      "properties": ["revoked"]
     },
     "/api/v1/exchanges": {
       "kind": "object",
@@ -2451,28 +2036,15 @@
     },
     "/api/v1/inventory/batches/{batch_id}/write-off-damaged": {
       "kind": "object",
-      "properties": [
-        "batch_id",
-        "damaged_quantity",
-        "held_quantity",
-        "quantity",
-        "sellable"
-      ]
+      "properties": ["batch_id", "damaged_quantity", "held_quantity", "quantity", "sellable"]
     },
     "/api/v1/inventory/batches/{batch_id}/write-off-expired": {
       "kind": "object",
-      "properties": [
-        "batch_id",
-        "held_quantity",
-        "quantity",
-        "sellable"
-      ]
+      "properties": ["batch_id", "held_quantity", "quantity", "sellable"]
     },
     "/api/v1/inventory/expiry-sweep": {
       "kind": "object",
-      "properties": [
-        "swept"
-      ]
+      "properties": ["swept"]
     },
     "/api/v1/inventory/opening/draft": {
       "kind": "object",
@@ -2539,9 +2111,7 @@
     },
     "/api/v1/inventory/rebuild": {
       "kind": "object",
-      "properties": [
-        "rows"
-      ]
+      "properties": ["rows"]
     },
     "/api/v1/inventory/receive": {
       "kind": "object",
@@ -2624,23 +2194,11 @@
     },
     "/api/v1/license/tamper/clear": {
       "kind": "object",
-      "properties": [
-        "cleared",
-        "cleared_at",
-        "cleared_by",
-        "reason",
-        "status"
-      ]
+      "properties": ["cleared", "cleared_at", "cleared_by", "reason", "status"]
     },
     "/api/v1/medications/{medication_id}/barcodes": {
       "kind": "object",
-      "properties": [
-        "barcode",
-        "barcode_type",
-        "id",
-        "is_primary",
-        "packaging_id"
-      ]
+      "properties": ["barcode", "barcode_type", "id", "is_primary", "packaging_id"]
     },
     "/api/v1/mobile/barcode/lookup": {
       "kind": "object",
@@ -2661,39 +2219,23 @@
     },
     "/api/v1/mobile/device/reapprove": {
       "kind": "object",
-      "properties": [
-        "device_id",
-        "state"
-      ]
+      "properties": ["device_id", "state"]
     },
     "/api/v1/mobile/pair/complete": {
       "kind": "object",
-      "properties": [
-        "pairing_id",
-        "state"
-      ]
+      "properties": ["pairing_id", "state"]
     },
     "/api/v1/notifications/read-all": {
       "kind": "object",
-      "properties": [
-        "branch_id",
-        "marked"
-      ]
+      "properties": ["branch_id", "marked"]
     },
     "/api/v1/notifications/{notification_id}/read": {
       "kind": "object",
-      "properties": [
-        "already_read",
-        "id"
-      ]
+      "properties": ["already_read", "id"]
     },
     "/api/v1/pos/ddi-ack": {
       "kind": "object",
-      "properties": [
-        "expires_at",
-        "review_id",
-        "token"
-      ]
+      "properties": ["expires_at", "review_id", "token"]
     },
     "/api/v1/pos/ddi-check": {
       "kind": "object",
@@ -2730,21 +2272,11 @@
     },
     "/api/v1/pos/discount-approval": {
       "kind": "object",
-      "properties": [
-        "approved_by_name",
-        "discount_percent",
-        "expires_at",
-        "token"
-      ]
+      "properties": ["approved_by_name", "discount_percent", "expires_at", "token"]
     },
     "/api/v1/pos/invoices/{invoice_id}/print": {
       "kind": "object",
-      "properties": [
-        "bytes",
-        "drawer",
-        "missing_glyphs",
-        "printed"
-      ]
+      "properties": ["bytes", "drawer", "missing_glyphs", "printed"]
     },
     "/api/v1/pos/parked/{parked_id}/cancel": {
       "kind": "object",
@@ -2842,29 +2374,15 @@
     },
     "/api/v1/printer/configure": {
       "kind": "object",
-      "properties": [
-        "client_address",
-        "label",
-        "printer_host",
-        "printer_port"
-      ]
+      "properties": ["client_address", "label", "printer_host", "printer_port"]
     },
     "/api/v1/printer/test": {
       "kind": "object",
-      "properties": [
-        "arabic_mode",
-        "bytes",
-        "seconds",
-        "sent",
-        "test",
-        "unsupported_chars"
-      ]
+      "properties": ["arabic_mode", "bytes", "seconds", "sent", "test", "unsupported_chars"]
     },
     "/api/v1/printer/test/confirm": {
       "kind": "object",
-      "properties": [
-        "test"
-      ]
+      "properties": ["test"]
     },
     "/api/v1/purchases/orders/{po_id}/approve": {
       "kind": "object",
@@ -2990,37 +2508,23 @@
     },
     "/api/v1/purchases/suppliers/{supplier_id}/payments": {
       "kind": "object",
-      "properties": [
-        "balance",
-        "supplier_id"
-      ]
+      "properties": ["balance", "supplier_id"]
     },
     "/api/v1/setup/finish": {
       "kind": "object",
-      "properties": [
-        "already_complete",
-        "status"
-      ]
+      "properties": ["already_complete", "status"]
     },
     "/api/v1/shortages/bulk": {
       "kind": "object",
-      "properties": [
-        "updated"
-      ]
+      "properties": ["updated"]
     },
     "/api/v1/shortages/create-po": {
       "kind": "object",
-      "properties": [
-        "items",
-        "po_id",
-        "po_number"
-      ]
+      "properties": ["items", "po_id", "po_number"]
     },
     "/api/v1/shortages/sync": {
       "kind": "object",
-      "properties": [
-        "rows_affected"
-      ]
+      "properties": ["rows_affected"]
     },
     "/api/v1/shortages/{shortage_id}/ask-again": {
       "kind": "object",
@@ -3156,23 +2660,15 @@
     },
     "/api/v1/system/backup/export-key": {
       "kind": "object",
-      "properties": [
-        "backup_key"
-      ]
+      "properties": ["backup_key"]
     },
     "/api/v1/system/backup/restore": {
       "kind": "object",
-      "properties": [
-        "file_name",
-        "report"
-      ]
+      "properties": ["file_name", "report"]
     },
     "/api/v1/system/setup-complete": {
       "kind": "object",
-      "properties": [
-        "already_complete",
-        "status"
-      ]
+      "properties": ["already_complete", "status"]
     },
     "/api/v1/till-printers/{address}/test": {
       "kind": "object",
@@ -3202,9 +2698,7 @@
     },
     "/api/v1/users/{user_id}/reset-password": {
       "kind": "object",
-      "properties": [
-        "reset"
-      ]
+      "properties": ["reset"]
     },
     "/api/v1/users/{user_id}/role": {
       "kind": "object",
@@ -3221,11 +2715,7 @@
     },
     "/api/v1/customers/{customer_id}/credit-limit": {
       "kind": "object",
-      "properties": [
-        "balance",
-        "credit_limit",
-        "customer_id"
-      ]
+      "properties": ["balance", "credit_limit", "customer_id"]
     },
     "/api/v1/medications/{medication_id}/ingredients": {
       "kind": "list",

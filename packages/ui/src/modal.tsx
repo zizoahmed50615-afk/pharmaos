@@ -72,8 +72,20 @@ const SIZE_CLASS: Record<ModalSize, string> = {
  *  user focus; a programmatic .focus() gets no ring at all, so the dialog reads it explicitly. */
 let lastInteractionWasKeyboard = true;
 if (typeof document !== 'undefined') {
-  document.addEventListener('keydown', () => { lastInteractionWasKeyboard = true; }, true);
-  document.addEventListener('pointerdown', () => { lastInteractionWasKeyboard = false; }, true);
+  document.addEventListener(
+    'keydown',
+    () => {
+      lastInteractionWasKeyboard = true;
+    },
+    true,
+  );
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      lastInteractionWasKeyboard = false;
+    },
+    true,
+  );
 }
 const openedFromKeyboard = () => lastInteractionWasKeyboard;
 
@@ -100,7 +112,16 @@ function ScrollBody({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Modal({ open, onClose, title, children, className, size = 'md', closeLabel, dismissible = true }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  className,
+  size = 'md',
+  closeLabel,
+  dismissible = true,
+}: ModalProps) {
   const ref = React.useRef<HTMLDivElement>(null);
   const idRef = React.useRef<number>(0);
   // A DIALOG IS NAMED BY ITS TITLE ELEMENT, not by a copy of the title string. aria-label repeats the

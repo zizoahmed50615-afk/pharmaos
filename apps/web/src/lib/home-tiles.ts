@@ -49,7 +49,13 @@ export const HOME_BLOCKS: readonly HomeBlock[] = [
     key: 'sales',
     labelKey: 'home.block.sales',
     tiles: [
-      { key: 'new_sale', labelKey: 'home.tile.new_sale', href: '/pos', primary: true, shortcut: 'Enter' },
+      {
+        key: 'new_sale',
+        labelKey: 'home.tile.new_sale',
+        href: '/pos',
+        primary: true,
+        shortcut: 'Enter',
+      },
       { key: 'sale_return', labelKey: 'home.tile.sale_return', href: '/returns' },
       { key: 'sales_view', labelKey: 'home.tile.sales_view', href: '/reports?tab=sales' },
     ],

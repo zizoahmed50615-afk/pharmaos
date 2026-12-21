@@ -10,10 +10,10 @@ are five different facts and five different fields. If a number could be two of 
 
 ## The floors, and which arm carries which
 
-| arm | pointer | floor | how it is produced |
-| --- | --- | --- | --- |
-| `default` | fine (a mouse) | 36 | Chrome launched with `--blink-settings=primaryPointerType=4,availablePointerTypes=4,...` |
-| `coarse` | a finger | 44 | touch emulation, verified per row |
+| arm       | pointer        | floor | how it is produced                                                                       |
+| --------- | -------------- | ----- | ---------------------------------------------------------------------------------------- |
+| `default` | fine (a mouse) | 36    | Chrome launched with `--blink-settings=primaryPointerType=4,availablePointerTypes=4,...` |
+| `coarse`  | a finger       | 44    | touch emulation, verified per row                                                        |
 
 The fine arm did not exist until 2026-12-20. Headless Chrome reports `pointer: none`, so the default arm matched
 neither pointer rule, fell to a floor of 32 that no product rule ever chose, and the gate printed
@@ -41,10 +41,10 @@ none of them. Those controls are neither small nor clipped; they are not rendere
 
 Measured on 390 and 768:
 
-| screen | disclosure | controls |
-| --- | --- | --- |
-| catalogue | «المزيد» | `select «نطاق التصدير»` 171x44, `a «تصدير ↓»` 238x44, `button «استيراد»` 238x44, `button «إضافة دواء»` 238x44 |
-| licence | «للدعم الفني» | `button «نسخ اسم الملف»` 49x44, `button «نسخ اسم الأداة»` 49x44 |
+| screen    | disclosure    | controls                                                                                                      |
+| --------- | ------------- | ------------------------------------------------------------------------------------------------------------- |
+| catalogue | «المزيد»      | `select «نطاق التصدير»` 171x44, `a «تصدير ↓»` 238x44, `button «استيراد»` 238x44, `button «إضافة دواء»` 238x44 |
+| licence   | «للدعم الفني» | `button «نسخ اسم الملف»` 49x44, `button «نسخ اسم الأداة»` 49x44                                               |
 
 None of these has been measured in any state by any run of this gate. Opening the disclosure is the next arm, and
 until it exists these eight are a named gap rather than an accepted size.
@@ -53,12 +53,12 @@ until it exists these eight are a named gap rather than an accepted size.
 
 A state nobody walks is a state nobody measured, so each one is a row here rather than a sentence somewhere else.
 
-| arm | status | what it would cover | why it is not running |
-| --- | --- | --- | --- |
-| open-disclosure state | **not built** | the eight controls listed above, on catalogue and licence | the probe renders the disclosure closed; opening it is a state the gate does not walk |
+| arm                                    | status                  | what it would cover                                                         | why it is not running                                                                                                                                 |
+| -------------------------------------- | ----------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| open-disclosure state                  | **not built**           | the eight controls listed above, on catalogue and licence                   | the probe renders the disclosure closed; opening it is a state the gate does not walk                                                                 |
 | hybrid pointer (`fine` + `any-coarse`) | **not measurable here** | a till with a mouse and a touchscreen on one machine, where the floor is 44 | this Chrome cannot present both pointers at once; the coarse arm plus the shape of the `precise` variant is the evidence, and it is not a measurement |
-| print-emulation sweep | **runs elsewhere** | `receipt`, `rxprint`, `zreport` | `render.mjs` measures them under print media; a page sweep of them finds an empty display |
-| the on-screen Z screen | **no harness page** | the counter report a cashier reads on the display | `zreport` renders the printed sheet; the interactive screen has no harness page at all |
+| print-emulation sweep                  | **runs elsewhere**      | `receipt`, `rxprint`, `zreport`                                             | `render.mjs` measures them under print media; a page sweep of them finds an empty display                                                             |
+| the on-screen Z screen                 | **no harness page**     | the counter report a cashier reads on the display                           | `zreport` renders the printed sheet; the interactive screen has no harness page at all                                                                |
 
 ## Coverage gaps this baseline does not close
 

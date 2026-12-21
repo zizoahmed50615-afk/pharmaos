@@ -17,7 +17,8 @@ const DIRS = [join(ROOT, 'harness')];
 // on the one screen where a sequence number is the fact being asserted. So a hit needs the key to be
 // a money key, or a currency token beside the amount.
 const GROUPED = /['"`]\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*['"`]/;
-const MONEY_KEY = /(amount|total|price|balance|subtotal|expected|tendered|paid|refund|cash|card|cost|expenses|float|value)\w*\s*[:=]/i;
+const MONEY_KEY =
+  /(amount|total|price|balance|subtotal|expected|tendered|paid|refund|cash|card|cost|expenses|float|value)\w*\s*[:=]/i;
 const CURRENCY = /ج\.م|EGP|\$|€/;
 
 const files = [];
@@ -25,7 +26,8 @@ const walk = (dir) => {
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
     if (statSync(full).isDirectory()) walk(full);
-    else if (/\.(ts|tsx|mjs|js|json)$/.test(name) && name !== 'fixture-money.allow.json') files.push(full);
+    else if (/\.(ts|tsx|mjs|js|json)$/.test(name) && name !== 'fixture-money.allow.json')
+      files.push(full);
   }
 };
 for (const d of DIRS) walk(d);
@@ -37,7 +39,11 @@ const allow = JSON.parse(readFileSync(allowPath, 'utf8')).entries ?? [];
 // one - both of which are worse than no ratchet.
 // Trailing punctuation differs between the allowlist and the file (a trailing comma, a bracket), and
 // the match is about the amount and the key, not about the comma.
-const normalise = (t) => t.replace(/\s+/g, ' ').trim().replace(/[,;]+$/, '');
+const normalise = (t) =>
+  t
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[,;]+$/, '');
 // KEYED ON THE TEXT ALONE. The harness's fixtures were split from one file into a directory, and a
 // key of file-plus-text called every pinned entry new the moment the files moved. The text of a
 // grouped money line is distinctive; the file it sits in is not, and the split will happen again.
@@ -68,7 +74,9 @@ for (const file of files) {
   });
 }
 if (hits.length) {
-  console.error(`grouped money in a fixture: ${hits.length} - the API sends plain decimals ('2845.50'), and a parser that does not strip separators reads these as a different number or NaN`);
+  console.error(
+    `grouped money in a fixture: ${hits.length} - the API sends plain decimals ('2845.50'), and a parser that does not strip separators reads these as a different number or NaN`,
+  );
   for (const h of hits) console.error(`  ${h.file}:${h.line}  ${h.text}`);
   process.exit(1);
 }
@@ -117,15 +125,15 @@ const tripleHits = (text, rel) => {
 // the selftest plants a triple that disagrees and requires exactly one hit back.
 if (process.env.HARNESS_TRIPLE_SELFTEST === '1') {
   const planted = [
-    '      expected_cash: \'4145.50\',',
-    '      counted_cash: \'3600.00\',',
+    "      expected_cash: '4145.50',",
+    "      counted_cash: '3600.00',",
     "      discrepancy: '-10.50',",
   ].join('\n');
   const caught = tripleHits(planted, 'selftest');
   const clean = tripleHits(
     [
-      '      expected_cash: \'4145.50\',',
-      '      counted_cash: \'3600.00\',',
+      "      expected_cash: '4145.50',",
+      "      counted_cash: '3600.00',",
       "      discrepancy: '-545.50',",
     ].join('\n'),
     'selftest',
@@ -136,7 +144,9 @@ if (process.env.HARNESS_TRIPLE_SELFTEST === '1') {
     );
     process.exit(1);
   }
-  console.log('triple selftest OK - a typed difference that disagrees is caught, a reconciling one is not');
+  console.log(
+    'triple selftest OK - a typed difference that disagrees is caught, a reconciling one is not',
+  );
 }
 
 const tripleProblems = [];

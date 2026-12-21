@@ -82,7 +82,6 @@ console.log(`server up on ${PORT}`);
 
 // ---------------- one frame ----------------
 
-
 // THE PACK THE SEAT CAN MEASURE, not one it has to read by eye.
 //
 // A sidecar that carries a file name, a commit and a viewport is a picture with a receipt. The
@@ -579,33 +578,33 @@ async function frame({ w, h, name }, theme, scrollEnd) {
   chrome.kill(process.env.REAL_HEADED === '1' ? 'SIGKILL' : 'SIGTERM');
 
   const sidecar = {
-      file,
-      sha256: sha(file),
-      width: w,
-      height: h,
-      theme,
-      dir: doc.dir,
-      path: doc.path,
-      documentHeight: doc.scrollHeight,
-      viewportHeight: doc.clientHeight,
-      scrolledToEnd: Boolean(scrollEnd),
-      h1: doc.title,
-      // PROVENANCE. A frame that cannot name the commit it was built from, the port that served
-      // it and the pid of the process that answered is not evidence: three times today an
-      // instrument reported success while showing a state that never happened - a stale server
-      // on the port, a tree transplanted out of a commit, a write silently refused for a missing
-      // cookie. All three would have been caught by these three fields disagreeing.
-      commit: process.env.REAL_COMMIT ?? null,
-      port: process.env.REAL_PORT ?? null,
-      serverPid: process.env.REAL_SERVER_PID ?? null,
-      // The pointer the numbers were measured under: `coarse` means the frame is what a finger
-      // gets, `fine` what a mouse gets. A count without this is not comparable to another count.
-      pointer: coarse ? 'coarse' : 'fine',
-      // The measurable half of the pack: see auditPage above for what each one answers.
-      bodyText: audit.bodyText,
-      controls: audit.controls,
-      clipped: audit.clipped,
-      assertion: audit.assertion,
+    file,
+    sha256: sha(file),
+    width: w,
+    height: h,
+    theme,
+    dir: doc.dir,
+    path: doc.path,
+    documentHeight: doc.scrollHeight,
+    viewportHeight: doc.clientHeight,
+    scrolledToEnd: Boolean(scrollEnd),
+    h1: doc.title,
+    // PROVENANCE. A frame that cannot name the commit it was built from, the port that served
+    // it and the pid of the process that answered is not evidence: three times today an
+    // instrument reported success while showing a state that never happened - a stale server
+    // on the port, a tree transplanted out of a commit, a write silently refused for a missing
+    // cookie. All three would have been caught by these three fields disagreeing.
+    commit: process.env.REAL_COMMIT ?? null,
+    port: process.env.REAL_PORT ?? null,
+    serverPid: process.env.REAL_SERVER_PID ?? null,
+    // The pointer the numbers were measured under: `coarse` means the frame is what a finger
+    // gets, `fine` what a mouse gets. A count without this is not comparable to another count.
+    pointer: coarse ? 'coarse' : 'fine',
+    // The measurable half of the pack: see auditPage above for what each one answers.
+    bodyText: audit.bodyText,
+    controls: audit.controls,
+    clipped: audit.clipped,
+    assertion: audit.assertion,
   };
   // THE SIDECAR IS A FILE, not only a line of stdout. A pack whose facts exist only in the
   // terminal scrollback is a pack that cannot be scanned later; the seat reads files.

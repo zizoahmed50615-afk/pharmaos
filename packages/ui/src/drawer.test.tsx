@@ -34,7 +34,16 @@ describe('Drawer', () => {
     // for the whole product. jsdom computes no stylesheet, so the rendered box itself is measured in
     // the harness (page=design, the inline drawer), not here - this test is what stops the class being
     // dropped, and the harness is what proves the class paints 44.
-    render(<Drawer closeLabel="إغلاق" scrimLockedLabel="لا يمكن الإغلاق بالضغط خارج النافذة" open onClose={() => {}} title="التنقل" items={items} />);
+    render(
+      <Drawer
+        closeLabel="إغلاق"
+        scrimLockedLabel="لا يمكن الإغلاق بالضغط خارج النافذة"
+        open
+        onClose={() => {}}
+        title="التنقل"
+        items={items}
+      />,
+    );
     for (const label of ['نقطة البيع', 'الأصناف']) {
       const row = screen.getByText(label).closest('a');
       expect(row?.className).toContain('min-h-[var(--control-h-md)]');

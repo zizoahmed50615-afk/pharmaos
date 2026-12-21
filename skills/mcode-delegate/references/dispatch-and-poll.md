@@ -33,21 +33,21 @@ path. See [`SKILL.md`](../SKILL.md) if you need to locate it.)
 
 Options:
 
-| Flag | Effect |
-| --- | --- |
-| `--brief <file>` | The brief. Omit it to read the brief from stdin (`node relay.mjs … < brief.txt`). |
-| `--cd <dir>` | Working root for MiniMax Code (default: current directory). It is the child's working directory, which `mcode exec` uses as its workspace; with no sandbox it is a starting point, not a boundary. |
-| `--lane <name>` | Fleet lane from `delegate-setup` config. Applies that lane's dials (`model`, `effort`, `timeout`, `readOnly`); fails if the lane's `implementer` is not this relay. Explicit flags win. |
-| `--model <ref>` | Model for this run as `provider/model` or `provider/model#variant` (default: MiniMax Code's own). The run's `resolvedModel` shows what actually answered. |
-| `--effort <level>` | Reasoning effort. Levels are model-specific; `mcode` rejects one the model does not offer (exit 2) and lists the valid set in stderr. |
-| `--permission <policy>` | `smart` (default) or `full`. `off` is refused. Neither is a sandbox — see `SKILL.md`. |
-| `--read-only` | Advisory read-only: an appended system prompt forbids edits, `smart` stays, and a Git-visible `readOnlyViolation` tripwire checks afterwards. Cannot be combined with `--permission full`. |
-| `--session <id>` | Continue one specific session by id (the `sessionId` from a prior `result.json`); send only the delta brief. |
-| `--mcode-path <file>` | The `mcode` executable to launch; overrides PATH. `MCODE_CLI` does the same. |
-| `--clean-env` | Pass only runtime basics (`PATH`, home, locale, temp, `MINIMAX_DATA_DIR`, and Windows equivalents) to MiniMax Code and its version preflight. This changes inherited variables only; it does not protect files or other same-user secrets. |
-| `--keep-env <name>` | Keep one additional variable under `--clean-env`; repeat for each — `MCODE_PROVIDER_API_KEY`, proxies, certificates, MCP settings. The name must be set and use portable environment-variable syntax. |
-| `--timeout <dur>` | Relay-side watchdog (e.g. `30m`, `2h`); on expiry the child is killed and `result.json` gets `status: "timeout"`. Off by default. |
-| `--out-dir <dir>` | Where artifacts go (default: a fresh private dir under the system temp dir). |
+| Flag                    | Effect                                                                                                                                                                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--brief <file>`        | The brief. Omit it to read the brief from stdin (`node relay.mjs … < brief.txt`).                                                                                                                                                          |
+| `--cd <dir>`            | Working root for MiniMax Code (default: current directory). It is the child's working directory, which `mcode exec` uses as its workspace; with no sandbox it is a starting point, not a boundary.                                         |
+| `--lane <name>`         | Fleet lane from `delegate-setup` config. Applies that lane's dials (`model`, `effort`, `timeout`, `readOnly`); fails if the lane's `implementer` is not this relay. Explicit flags win.                                                    |
+| `--model <ref>`         | Model for this run as `provider/model` or `provider/model#variant` (default: MiniMax Code's own). The run's `resolvedModel` shows what actually answered.                                                                                  |
+| `--effort <level>`      | Reasoning effort. Levels are model-specific; `mcode` rejects one the model does not offer (exit 2) and lists the valid set in stderr.                                                                                                      |
+| `--permission <policy>` | `smart` (default) or `full`. `off` is refused. Neither is a sandbox — see `SKILL.md`.                                                                                                                                                      |
+| `--read-only`           | Advisory read-only: an appended system prompt forbids edits, `smart` stays, and a Git-visible `readOnlyViolation` tripwire checks afterwards. Cannot be combined with `--permission full`.                                                 |
+| `--session <id>`        | Continue one specific session by id (the `sessionId` from a prior `result.json`); send only the delta brief.                                                                                                                               |
+| `--mcode-path <file>`   | The `mcode` executable to launch; overrides PATH. `MCODE_CLI` does the same.                                                                                                                                                               |
+| `--clean-env`           | Pass only runtime basics (`PATH`, home, locale, temp, `MINIMAX_DATA_DIR`, and Windows equivalents) to MiniMax Code and its version preflight. This changes inherited variables only; it does not protect files or other same-user secrets. |
+| `--keep-env <name>`     | Keep one additional variable under `--clean-env`; repeat for each — `MCODE_PROVIDER_API_KEY`, proxies, certificates, MCP settings. The name must be set and use portable environment-variable syntax.                                      |
+| `--timeout <dur>`       | Relay-side watchdog (e.g. `30m`, `2h`); on expiry the child is killed and `result.json` gets `status: "timeout"`. Off by default.                                                                                                          |
+| `--out-dir <dir>`       | Where artifacts go (default: a fresh private dir under the system temp dir).                                                                                                                                                               |
 
 Artifacts default to the system temp dir so relay-created files stay out of the target repository.
 On POSIX, that directory is mode `0700` and its files are created as `0600`. The touched-files report
@@ -122,10 +122,10 @@ The helper blocks until MiniMax Code finishes. Back it with whatever your orches
 - **Claude Code:** run the `Bash` call with `run_in_background: true`; you're notified on completion,
   then read `result.json`.
 - **Plain shell / other agents:** foreground for short tasks, or background and poll — `node relay.mjs
-  … &` in bash/zsh, or your shell's equivalent (`Start-Job` in PowerShell). A run is done when
+… &` in bash/zsh, or your shell's equivalent (`Start-Job` in PowerShell). A run is done when
   `result.json` exists with a `status`. **But** a pre-run usage error (bad args, empty brief) exits with
-  code 2 *before* writing any file — so check the exit code too, don't only watch for the file. (A
-  missing binary exits 127 but *does* write a `result.json` with status `mcode_unavailable`.)
+  code 2 _before_ writing any file — so check the exit code too, don't only watch for the file. (A
+  missing binary exits 127 but _does_ write a `result.json` with status `mcode_unavailable`.)
 
 ## When a run misbehaves
 
@@ -168,7 +168,7 @@ the run read or wrote, so treat it as sensitive as the repo itself.
 
 ## The commit boundary
 
-The helper never commits — by design, not omission. With no sandbox, MiniMax Code *can* write `.git`,
+The helper never commits — by design, not omission. With no sandbox, MiniMax Code _can_ write `.git`,
 which is the reason: a run that commits itself is a run you must unpick before you can review it. The
 robust contract is: MiniMax Code edits the working tree, the orchestrator reviews and commits. See
 [review-and-land.md](review-and-land.md).

@@ -36,7 +36,7 @@ designed-for, not yet proven.)
    then the installed app bundle. On Linux the app is an AppImage with no fixed install path, so
    the flag or the environment variable is required there — the relay guesses nothing.
 2. **A model provider is configured for the CLI**, with a key it can actually reach. Being signed
-   into the desktop app is *not* enough — see below.
+   into the desktop app is _not_ enough — see below.
 3. You are in (or will point `--cd` at) the target git repository.
 
 The relay records the CLI version and how it was resolved into `result.json`, so a surprising
@@ -60,10 +60,10 @@ Two pieces are needed, and they are separate:
        "zai": {
          "kind": "anthropic",
          "options": { "apiKeyRequired": true, "baseURL": "https://api.z.ai/api/anthropic" },
-         "models": { "glm-5.1": { "name": "GLM-5.1" } }
-       }
+         "models": { "glm-5.1": { "name": "GLM-5.1" } },
+       },
      },
-     "model": { "main": "zai/glm-5.1" }
+     "model": { "main": "zai/glm-5.1" },
    }
    ```
 
@@ -78,19 +78,19 @@ but no key was found: set one of those variables and re-run.
 
 ZCode's own term is **mode**. It has four values; only two are usable headlessly.
 
-| mode | Behaviour |
-| --- | --- |
-| `yolo` | **Writes.** ZCode's own default for `--prompt`, and this relay's write-capable default. |
-| `plan` | **Refuses edits.** What `--read-only` selects. |
+| mode    | Behaviour                                                                                                                         |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `yolo`  | **Writes.** ZCode's own default for `--prompt`, and this relay's write-capable default.                                           |
+| `plan`  | **Refuses edits.** What `--read-only` selects.                                                                                    |
 | `build` | **Rejected by this relay.** No permission client exists headlessly, so tools are blocked and the run exits 0 having done nothing. |
-| `edit` | Rejected for the same reason. |
+| `edit`  | Rejected for the same reason.                                                                                                     |
 
 Two limits stated plainly, because ZCode cannot enforce them:
 
 - **`plan` mode refused edits in testing, but the relay does not treat that as a guarantee.** It
   takes a Git fingerprint before the run and reports a tri-state `readOnlyViolation` afterwards.
   Confirm `touchedFiles` came back empty rather than assuming no edits.
-- **ZCode has no `--allowed-tools`.** Only the `--disallowed-tools` denylist exists, and it *is*
+- **ZCode has no `--allowed-tools`.** Only the `--disallowed-tools` denylist exists, and it _is_
   genuinely enforced. An explicit allowlisted tool surface is therefore impossible here — do not
   assume one.
 
@@ -135,7 +135,7 @@ The relay blocks until ZCode finishes, so back it with whatever your orchestrato
 - **Plain shell / other agents:** foreground for short tasks, or background it and poll the result
   file. The run is done when `result.json` exists with a `status`. A pre-run usage error exits 2 and
   writes **no** result file, so check the exit code too; a CLI that cannot be found exits 127 but
-  *does* write a `result.json` with status `zcode_unavailable`.
+  _does_ write a `result.json` with status `zcode_unavailable`.
 
 Do not trust progress trackers over reality: read the working tree, not a status line.
 

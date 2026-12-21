@@ -189,11 +189,36 @@ export const inventoryFixtures: Record<string, unknown> = {
   '/api/v1/inventory/shelf-history': {
     success: true,
     data: [
-      { created_at: '2026-12-19T09:14:00Z', shelf_old: null, shelf_new: 'A-3', actor_username: 'mostafa' },
-      { created_at: '2026-12-18T17:40:00Z', shelf_old: 'A-3', shelf_new: 'B-1', actor_username: 'mostafa' },
-      { created_at: '2026-12-17T11:02:00Z', shelf_old: 'B-1', shelf_new: 'A-3', actor_username: 'sara' },
-      { created_at: '2026-12-15T08:20:00Z', shelf_old: 'C-2', shelf_new: 'B-1', actor_username: 'sara' },
-      { created_at: '2026-12-12T19:55:00Z', shelf_old: null, shelf_new: 'C-2', actor_username: 'mostafa' },
+      {
+        created_at: '2026-12-19T09:14:00Z',
+        shelf_old: null,
+        shelf_new: 'A-3',
+        actor_username: 'mostafa',
+      },
+      {
+        created_at: '2026-12-18T17:40:00Z',
+        shelf_old: 'A-3',
+        shelf_new: 'B-1',
+        actor_username: 'mostafa',
+      },
+      {
+        created_at: '2026-12-17T11:02:00Z',
+        shelf_old: 'B-1',
+        shelf_new: 'A-3',
+        actor_username: 'sara',
+      },
+      {
+        created_at: '2026-12-15T08:20:00Z',
+        shelf_old: 'C-2',
+        shelf_new: 'B-1',
+        actor_username: 'sara',
+      },
+      {
+        created_at: '2026-12-12T19:55:00Z',
+        shelf_old: null,
+        shelf_new: 'C-2',
+        actor_username: 'mostafa',
+      },
     ],
   },
   // The reports page's default tab. Values are what the API returns (SalesReport):

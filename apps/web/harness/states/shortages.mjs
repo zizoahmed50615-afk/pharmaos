@@ -1,4 +1,3 @@
-
 export const shortagesStates = {
   SHrows: {
     page: 'shortages',
@@ -90,7 +89,8 @@ export const shortagesStates = {
   // refusal and the override rather than linking quietly.
   SHlink: {
     page: 'shortages',
-    open: 'link',    assert: `(() => {
+    open: 'link',
+    assert: `(() => {
       const dialog = document.querySelector('[role="dialog"]');
       if (!dialog) return { ok: false, dialog: false };
       const override = Array.from(dialog.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'ربط على أي حال');
@@ -219,7 +219,8 @@ export const shortagesStates = {
   // they said into the catalogue and link it - instead of «لا نتائج» and a close button.
   SHlinkEmpty: {
     page: 'shortages',
-    open: 'link-empty',    assert: `(() => {
+    open: 'link-empty',
+    assert: `(() => {
       const dialog = document.querySelector('[role="dialog"]');
       if (!dialog) return { ok: false, dialog: false };
       const action = Array.from(dialog.querySelectorAll('button')).find((b) =>

@@ -47,7 +47,7 @@ your own config `allow` rules (`Write(...)`, `Exec(...)`) still pre-approve thos
   working tree are the real scope — there is no OS sandbox on this path.
 - **`normal` (`--read-only`):** read-only tools auto-approve; edits and shell commands are refused.
   The relay pairs it with a read-only instruction in the brief and a Git-visible change tripwire
-  (`readOnlyViolation`). A change is *detected after the fact, not prevented*, and a config allow
+  (`readOnlyViolation`). A change is _detected after the fact, not prevented_, and a config allow
   rule can still pre-approve one.
 - **`dangerous`:** auto-approves everything. Explicit opt-in (`--permission-mode dangerous`).
 - **`--sandbox`:** OS-level exec sandbox (autonomous), Research Preview. On Linux it needs
@@ -119,7 +119,7 @@ when it returns:
   the result file — `… &` in bash/zsh, or your shell's equivalent. The run is done when `result.json`
   exists with a `status`. (A pre-run usage error — bad args or an empty brief — instead exits with code
   2 and a stderr message and writes no result file, so check the exit code too. A missing `devin`
-  binary exits 127 but *does* write a `result.json` with status `devin_unavailable`.)
+  binary exits 127 but _does_ write a `result.json` with status `devin_unavailable`.)
 
 A run is finished when `result.json` is written and the process has exited — read the working tree,
 not a status line. The implementer's full report is the `finalMessage` field in `result.json` (also
@@ -133,7 +133,7 @@ printed in full on stdout between the report markers).
   "gates passed" on faith.
 - **Read the diff** against the brief: did Devin do what was asked, nothing more (scope creep) and
   nothing less? `touchedFiles` in the result is your starting point — and because the default run had
-  no sandbox, check for edits and **deletions** *outside* the paths the brief named, not just inside
+  no sandbox, check for edits and **deletions** _outside_ the paths the brief named, not just inside
   them.
 - **Run the relevant guard skills** on the diff if you have them installed (clean-code-guard,
   test-guard, etc. from `guard-skills`) — this skill produces the work; those skills judge it.

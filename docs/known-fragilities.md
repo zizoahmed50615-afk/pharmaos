@@ -102,7 +102,7 @@ not a guard.
 ## A frame can assert a state its build did not have
 
 `render.mjs` builds from source, and a run started immediately after an edit wrote a picture of the
-*previous* build: the image was of the code before the fix while the report said after. An image is the
+_previous_ build: the image was of the code before the fix while the report said after. An image is the
 evidence of last resort, so a stale one is the most believable kind of wrong - the setup lane charged a
 disabled second control from a frame like this and had to withdraw it, and the control was white-filled,
 dark-texted and `disabled: false` on a fresh build.
@@ -309,6 +309,7 @@ merged - a merge would drag the old history back in, which is the thing the new 
 and the result says nothing about whether the replay kept the work.
 
 **What proves a replay is a pair of statements about the change:**
+
 1. `git diff <branch> <replay> -- <the files the branch changed>` is **empty** - every change is present and
    byte-identical;
 2. `git diff --name-only <new-base> <replay>` names **exactly those files** - nothing else moved.

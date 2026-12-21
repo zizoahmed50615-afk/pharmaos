@@ -222,7 +222,11 @@ export function CatalogImportModal({ open, onClose }: { open: boolean; onClose: 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label>{t('catalog.import_branch')}</Label>
-            <Select aria-label={t('catalog.import_branch')} value={effectiveBranch} onChange={(e) => setBranchId(e.target.value)}>
+            <Select
+              aria-label={t('catalog.import_branch')}
+              value={effectiveBranch}
+              onChange={(e) => setBranchId(e.target.value)}
+            >
               {branches.length === 0 && (
                 // A FAILED READ IS NOT A LIST THAT IS STILL COMING. This option said «جارٍ التحميل»
                 // forever when the branch read answered 500, so the import form sat there looking
@@ -294,34 +298,46 @@ export function CatalogImportModal({ open, onClose }: { open: boolean; onClose: 
                 Four zeroes carry no information the rejection line does not already carry, so the
                 space goes to the rows that do. */}
             {!(nothingToWrite && report.rejected.length > 0) && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {(report.outcome === 'preview' ? report.to_create : report.created) !== undefined && (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {(report.outcome === 'preview' ? report.to_create : report.created) !==
+                  undefined && (
+                  <Stat
+                    label={
+                      applied
+                        ? t('catalog.import_will_create_done')
+                        : t('catalog.import_will_create')
+                    }
+                    value={String(report.outcome === 'preview' ? report.to_create : report.created)}
+                  />
+                )}
+                {(report.outcome === 'preview' ? report.to_update : report.updated) !==
+                  undefined && (
+                  <Stat
+                    label={
+                      applied
+                        ? t('catalog.import_will_update_done')
+                        : t('catalog.import_will_update')
+                    }
+                    value={String(report.outcome === 'preview' ? report.to_update : report.updated)}
+                  />
+                )}
                 <Stat
-                  label={applied ? t('catalog.import_will_create_done') : t('catalog.import_will_create')}
-                  value={String(report.outcome === 'preview' ? report.to_create : report.created)}
+                  label={applied ? t('catalog.import_batches_done') : t('catalog.import_batches')}
+                  value={String(report.batches)}
                 />
-              )}
-              {(report.outcome === 'preview' ? report.to_update : report.updated) !== undefined && (
+                {(report.batches_skipped ?? 0) > 0 && (
+                  <Stat
+                    label={t('catalog.import_batches_skipped')}
+                    value={String(report.batches_skipped)}
+                  />
+                )}
                 <Stat
-                  label={applied ? t('catalog.import_will_update_done') : t('catalog.import_will_update')}
-                  value={String(report.outcome === 'preview' ? report.to_update : report.updated)}
+                  label={
+                    applied ? t('catalog.import_qty_total_done') : t('catalog.import_qty_total')
+                  }
+                  value={`${formatCount(Number(report.quantity_total))} ${t('catalog.unit_box')}`}
                 />
-              )}
-              <Stat
-                label={applied ? t('catalog.import_batches_done') : t('catalog.import_batches')}
-                value={String(report.batches)}
-              />
-              {(report.batches_skipped ?? 0) > 0 && (
-                <Stat
-                  label={t('catalog.import_batches_skipped')}
-                  value={String(report.batches_skipped)}
-                />
-              )}
-              <Stat
-                label={applied ? t('catalog.import_qty_total_done') : t('catalog.import_qty_total')}
-                value={`${formatCount(Number(report.quantity_total))} ${t('catalog.unit_box')}`}
-              />
-            </div>
+              </div>
             )}
             {(report.requires_prescription_defaulted ?? 0) > 0 && (
               <p className="rounded-[var(--radius-sm)] bg-warning-soft p-2 text-xs leading-5 text-warning-ink">
@@ -374,20 +390,23 @@ export function CatalogImportModal({ open, onClose }: { open: boolean; onClose: 
                       which reads as a multiplier rather than as "thirty rows broke this", and the
                       count is already stated once in the heading above. What a reader needs from
                       this line is which reasons exist; the number is above it. */}
-                  {Array.from(
-                    new Set(report.rejected.flatMap((r) => reasonsOf(r))),
-                  ).map((reason) => (
-                    <span key={reason} className="inline-block">
-                      {`${t(`catalog.reject.${reason}`)}${
-                        REJECT_COLUMN[reason] ? ` (${REJECT_COLUMN[reason]})` : ''
-                      }`}
-                      <span aria-hidden> · </span>
-                    </span>
-                  ))}
+                  {Array.from(new Set(report.rejected.flatMap((r) => reasonsOf(r)))).map(
+                    (reason) => (
+                      <span key={reason} className="inline-block">
+                        {`${t(`catalog.reject.${reason}`)}${
+                          REJECT_COLUMN[reason] ? ` (${REJECT_COLUMN[reason]})` : ''
+                        }`}
+                        <span aria-hidden> · </span>
+                      </span>
+                    ),
+                  )}
                 </p>
                 <div className="space-y-1.5 md:hidden">
                   {report.rejected.slice(0, PHONE_REJECTED_SHOWN).map((r, i) => (
-                    <div key={`${r.row}-b-${i}`} className="rounded-[var(--radius-sm)] border border-border p-2 text-xs">
+                    <div
+                      key={`${r.row}-b-${i}`}
+                      className="rounded-[var(--radius-sm)] border border-border p-2 text-xs"
+                    >
                       <p className="font-medium">
                         <span dir="ltr">{r.row}</span>
                         {' · '}
@@ -397,7 +416,10 @@ export function CatalogImportModal({ open, onClose }: { open: boolean; onClose: 
                         {t('catalog.import_column')}: {columnsOf(r)}
                       </p>
                       <p className="mt-0.5 text-ink-muted">
-                        {t('catalog.import_reason')}: {reasonsOf(r).map((x) => t(`catalog.reject.${x}`)).join(' · ')}
+                        {t('catalog.import_reason')}:{' '}
+                        {reasonsOf(r)
+                          .map((x) => t(`catalog.reject.${x}`))
+                          .join(' · ')}
                       </p>
                     </div>
                   ))}

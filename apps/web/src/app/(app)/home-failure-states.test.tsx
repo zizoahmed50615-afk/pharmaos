@@ -45,7 +45,6 @@ vi.mock('next/navigation', () => ({
 
 const mocks = vi.hoisted(() => ({ alertsFail: false, countersFail: false }));
 
-
 // THE PAGE ROUTES ON ENTER (the tile prints its shortcut, so the key has to work). That makes
 // next/navigation's router part of the page's render path, and a jsdom test without it throws
 // «invariant expected app router to be mounted» before a single assertion runs.
@@ -148,9 +147,9 @@ describe('the dashboard when a read fails', () => {
     expect(notice?.querySelectorAll('button')).toHaveLength(1);
     const unknown = [...container.querySelectorAll('[data-counter-state="unknown"]')];
     expect(unknown.length).toBeGreaterThan(0);
-    expect(unknown.every((mark) => mark.getAttribute('aria-label') === t('home.counter_unreadable'))).toBe(
-      true,
-    );
+    expect(
+      unknown.every((mark) => mark.getAttribute('aria-label') === t('home.counter_unreadable')),
+    ).toBe(true);
     // And no badge claims a value while its read failed.
     expect(container.querySelectorAll('[data-counter-state="value"]')).toHaveLength(0);
   });

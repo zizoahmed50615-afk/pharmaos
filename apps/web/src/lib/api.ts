@@ -41,7 +41,10 @@ export class ApiRequestError extends Error {
  * sends the first. A value this cannot read is null rather than a guess: a screen that invents a
  * wait and then retries into a server that is still down has taught the cashier to distrust it.
  */
-export function retryAfterSeconds(header: string | null | undefined, now = Date.now()): number | null {
+export function retryAfterSeconds(
+  header: string | null | undefined,
+  now = Date.now(),
+): number | null {
   const value = (header ?? '').trim();
   if (value === '') return null;
   if (/^\d+$/.test(value)) return Number(value);
@@ -3981,7 +3984,12 @@ export interface MissingEreceiptsReport {
   unenrolled_backlog: {
     count: number;
     since: string | null;
-    invoices: { invoice_number: string; created_at: string; total: string; currency_code: string }[];
+    invoices: {
+      invoice_number: string;
+      created_at: string;
+      total: string;
+      currency_code: string;
+    }[];
     list_truncated: boolean;
   } | null;
 }

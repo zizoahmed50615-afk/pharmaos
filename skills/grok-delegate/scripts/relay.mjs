@@ -92,23 +92,38 @@
  * file must therefore also treat a non-zero exit with no file as a usage error.
  */
 
-import { spawn, execSync, execFileSync as nativeExecFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync, renameSync, readFileSync, readdirSync, existsSync, appendFileSync, lstatSync, readlinkSync, openSync, readSync, closeSync, realpathSync, statSync } from "node:fs";
-import { join, relative, resolve, basename, dirname, isAbsolute, sep } from "node:path";
-import { fileURLToPath } from "node:url";
-import { constants, tmpdir } from "node:os";
-import { StringDecoder } from "node:string_decoder";
-import { TextDecoder } from "node:util";
+import { spawn, execSync, execFileSync as nativeExecFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  mkdirSync,
+  writeFileSync,
+  renameSync,
+  readFileSync,
+  readdirSync,
+  existsSync,
+  appendFileSync,
+  lstatSync,
+  readlinkSync,
+  openSync,
+  readSync,
+  closeSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
+import { join, relative, resolve, basename, dirname, isAbsolute, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { constants, tmpdir } from 'node:os';
+import { StringDecoder } from 'node:string_decoder';
+import { TextDecoder } from 'node:util';
 
 const MAX_BUFFERED_CHARS = 1_048_576;
 
 // A loaded Windows host made a 10s ceiling abort healthy dispatches; allow 60s (see #149).
 const VERSION_PROBE_TIMEOUT_MS = 60_000;
 const MAX_TIMER_MS = 2_147_483_647;
-const AUTONOMY_MODES = new Set(["workspace-write", "read-only", "full-access"]);
+const AUTONOMY_MODES = new Set(['workspace-write', 'read-only', 'full-access']);
 
-const IMPLEMENTER_KEY = "grok";
+const IMPLEMENTER_KEY = 'grok';
 
 let trustedGitRoot = null;
 // The same root in git's own literal spelling, captured by the bootstrap query.
@@ -119,12 +134,12 @@ let trustedGitRootGitForm = null;
 
 function insideGitRoot(root, cwd) {
   const path = relative(root, realpathSync(cwd));
-  return path === "" || (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path));
+  return path === '' || (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path));
 }
 
 // Git config entries are matched against forward-slashed literal paths on Windows.
 function fwd(path) {
-  return path.replaceAll("\\", "/");
+  return path.replaceAll('\\', '/');
 }
 
 // Compare two paths by filesystem identity, not by resolved path STRING. Node's
@@ -145,7 +160,7 @@ function samePhysicalDir(a, b) {
     const sa = statSync(a);
     const sb = statSync(b);
     if (sa.ino !== 0 && sb.ino !== 0) return sa.dev === sb.dev && sa.ino === sb.ino;
-    return relative(realpathSync(a), realpathSync(b)) === "";
+    return relative(realpathSync(a), realpathSync(b)) === '';
   } catch {
     return false;
   }
@@ -155,11 +170,11 @@ function configureGitTrust(opts) {
   if (opts.trustGitRoot === null) return;
   try {
     // Reject Git's wildcard trust syntax even on filesystems allowing literal '*'.
-    if (opts.trustGitRoot.includes("*")) throw new Error("wildcard trust is unsupported");
+    if (opts.trustGitRoot.includes('*')) throw new Error('wildcard trust is unsupported');
     const asGiven = resolve(opts.trustGitRoot);
     const root = realpathSync(asGiven);
-    if (root.includes("*")) throw new Error("wildcard trust is unsupported");
-    if (!insideGitRoot(root, opts.cd)) throw new Error("--cd is outside the supplied root");
+    if (root.includes('*')) throw new Error('wildcard trust is unsupported');
+    if (!insideGitRoot(root, opts.cd)) throw new Error('--cd is outside the supplied root');
     // Two Windows CI rounds proved literal-form enumeration (as-given, realpath,
     // 8.3 aliases) cannot reproduce the path spelling Git for Windows compares
     // safe.directory against. So ask git itself: the single-use wildcard trust
@@ -169,12 +184,18 @@ function configureGitTrust(opts) {
     // relay git call, and an on-disk directory identity check — never a resolved
     // path-string comparison (see samePhysicalDir) — proves it names the exact
     // physical root the user supplied.
-    const reported = nativeExecFileSync("git", ["-c", "safe.directory=*",
-      "rev-parse", "--show-toplevel"], {
-      cwd: asGiven, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10_000,
-    }).replace(/\r?\n$/, "");
+    const reported = nativeExecFileSync(
+      'git',
+      ['-c', 'safe.directory=*', 'rev-parse', '--show-toplevel'],
+      {
+        cwd: asGiven,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 10_000,
+      },
+    ).replace(/\r?\n$/, '');
     if (!samePhysicalDir(root, reported)) {
-      const detail = JSON.stringify({ asGiven, root, reported }).replace(/\s+/g, " ").slice(0, 300);
+      const detail = JSON.stringify({ asGiven, root, reported }).replace(/\s+/g, ' ').slice(0, 300);
       throw new Error(`path is not a Git worktree root (identity check failed: ${detail})`);
     }
     trustedGitRoot = fwd(root);
@@ -182,18 +203,24 @@ function configureGitTrust(opts) {
   } catch (err) {
     let cause = err?.message ?? String(err);
     if (err?.stderr != null) {
-      const gitStderr = (Buffer.isBuffer(err.stderr) ? err.stderr.toString("utf8") : String(err.stderr))
-        .replace(/\s+/g, " ").trim();
-      if (gitStderr && !cause.includes(gitStderr)) cause += ` — git stderr: ${gitStderr.slice(-300)}`;
+      const gitStderr = (
+        Buffer.isBuffer(err.stderr) ? err.stderr.toString('utf8') : String(err.stderr)
+      )
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (gitStderr && !cause.includes(gitStderr))
+        cause += ` — git stderr: ${gitStderr.slice(-300)}`;
     }
-    fail(`--trust-git-root must name an accessible exact Git worktree root containing --cd; Git must be available (wildcards are unsupported): ${cause}`);
+    fail(
+      `--trust-git-root must name an accessible exact Git worktree root containing --cd; Git must be available (wildcards are unsupported): ${cause}`,
+    );
   }
 }
 
 function execFileSync(file, args, options) {
   // Scope trust at the process boundary so the shared Git helpers stay identical.
   // Never mutate GIT_CONFIG_* or pass this exception to the Grok child process.
-  if (file === "git" && trustedGitRoot !== null) {
+  if (file === 'git' && trustedGitRoot !== null) {
     // cwd reaches this guard in two spellings: every check but one runs with the
     // --cd spelling the user supplied, while gitIndexFingerprints runs in the
     // toplevel spelling git itself reported — and those strings can differ for the
@@ -201,19 +228,28 @@ function execFileSync(file, args, options) {
     // the root itself by on-disk identity and keep the string test for containment.
     const callCwd = options?.cwd ?? process.cwd();
     if (!samePhysicalDir(trustedGitRoot, callCwd) && !insideGitRoot(trustedGitRoot, callCwd)) {
-      throw new Error("Git check is outside the explicitly trusted root");
+      throw new Error('Git check is outside the explicitly trusted root');
     }
     // safe.directory entries form a list: git matches its own spelling first,
     // the forward-slashed canonical form is belt-and-braces. Extra entries win
     // nothing and change nothing.
-    return nativeExecFileSync(file, ["-c", `safe.directory=${trustedGitRootGitForm}`,
-      "-c", `safe.directory=${trustedGitRoot}`, ...args], options);
+    return nativeExecFileSync(
+      file,
+      [
+        '-c',
+        `safe.directory=${trustedGitRootGitForm}`,
+        '-c',
+        `safe.directory=${trustedGitRoot}`,
+        ...args,
+      ],
+      options,
+    );
   }
   return nativeExecFileSync(file, args, options);
 }
 
 function makeEventScanner(onObject) {
-  let buf = "";
+  let buf = '';
   let index = 0;
   let depth = 0;
   let start = -1;
@@ -230,19 +266,23 @@ function makeEventScanner(onObject) {
         // real `{...}` that follows in the same chunk.
         if (inString) {
           if (escaped) escaped = false;
-          else if (ch === "\\") escaped = true;
+          else if (ch === '\\') escaped = true;
           else if (ch === '"') inString = false;
         } else if (ch === '"') {
           if (depth > 0) inString = true;
-        } else if (ch === "{") {
+        } else if (ch === '{') {
           if (depth === 0) start = index;
           depth += 1;
-        } else if (ch === "}") {
+        } else if (ch === '}') {
           if (depth > 0) {
             depth -= 1;
             if (depth === 0 && start !== -1) {
               const slice = buf.slice(start, index + 1);
-              try { onObject(JSON.parse(slice)); } catch { /* skip malformed */ }
+              try {
+                onObject(JSON.parse(slice));
+              } catch {
+                /* skip malformed */
+              }
               start = -1;
             }
           }
@@ -267,7 +307,7 @@ function makeEventScanner(onObject) {
         start = 0;
       }
     } else {
-      buf = "";
+      buf = '';
       index = 0;
       start = -1;
     }
@@ -276,36 +316,44 @@ function makeEventScanner(onObject) {
 
 function applyFleetLane(opts, flagged) {
   if (!opts.lane) return;
-  const script = join(dirname(fileURLToPath(import.meta.url)), "../../delegate-setup/scripts/lane.mjs");
+  const script = join(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../delegate-setup/scripts/lane.mjs',
+  );
   if (!existsSync(script)) {
-    fail("--lane requires the delegate-setup skill installed beside this relay");
+    fail('--lane requires the delegate-setup skill installed beside this relay');
   }
   const r = spawnSync(
     process.execPath,
-    [script, "resolve", "--cwd", opts.cd, "--lane", opts.lane, "--implementer", IMPLEMENTER_KEY],
-    { encoding: "utf8", env: process.env },
+    [script, 'resolve', '--cwd', opts.cd, '--lane', opts.lane, '--implementer', IMPLEMENTER_KEY],
+    { encoding: 'utf8', env: process.env },
   );
   if (r.error) fail(`lane resolve failed: ${r.error.message}`);
   if (r.status !== 0) {
-    fail((r.stderr || "lane resolve failed").trim().replace(/^lane\.mjs:\s*/, ""));
+    fail((r.stderr || 'lane resolve failed').trim().replace(/^lane\.mjs:\s*/, ''));
   }
   let resolved;
   try {
-    const lines = (r.stdout || "").trim().split("\n").filter(Boolean);
+    const lines = (r.stdout || '').trim().split('\n').filter(Boolean);
     resolved = JSON.parse(lines[lines.length - 1]);
   } catch {
-    fail("lane resolve returned invalid JSON");
+    fail('lane resolve returned invalid JSON');
   }
   opts.laneSource = resolved.source;
   for (const [field, value] of Object.entries(resolved.dials || {})) {
     if (flagged.has(field)) continue;
-    if (field === "autonomy" && (flagged.has("autonomy") || flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "agent" && (flagged.has("agent") || flagged.has("readOnly"))) continue;
-    if (field === "sandbox" && (flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "permissionMode" && (flagged.has("permissionMode") || flagged.has("readOnly"))) continue;
-    if (field === "planOnly" && (flagged.has("planOnly") || flagged.has("readOnly"))) continue;
-    if (field === "readOnly" && flagged.has("readOnly")) continue;
-    if (field === "force" && flagged.has("force")) continue;
+    if (
+      field === 'autonomy' &&
+      (flagged.has('autonomy') || flagged.has('sandbox') || flagged.has('readOnly'))
+    )
+      continue;
+    if (field === 'agent' && (flagged.has('agent') || flagged.has('readOnly'))) continue;
+    if (field === 'sandbox' && (flagged.has('sandbox') || flagged.has('readOnly'))) continue;
+    if (field === 'permissionMode' && (flagged.has('permissionMode') || flagged.has('readOnly')))
+      continue;
+    if (field === 'planOnly' && (flagged.has('planOnly') || flagged.has('readOnly'))) continue;
+    if (field === 'readOnly' && flagged.has('readOnly')) continue;
+    if (field === 'force' && flagged.has('force')) continue;
     opts[field] = value;
   }
 }
@@ -326,7 +374,7 @@ function parseArgs(argv) {
     model: null,
     effort: null,
     maxTurns: null,
-    autonomy: "workspace-write",
+    autonomy: 'workspace-write',
     resumeLast: false,
     session: null,
     timeout: null,
@@ -341,24 +389,56 @@ function parseArgs(argv) {
       return value;
     };
     switch (arg) {
-      case "-h":
-      case "--help":
+      case '-h':
+      case '--help':
         process.stdout.write(headerComment());
         process.exit(0);
         break;
-      case "--brief": opts.brief = next(); break;
-      case "--cd": opts.cd = resolve(next()); break;
-      case "--trust-git-root": opts.trustGitRoot = next(); break;
-      case "--lane": opts.lane = next(); break;
-      case "--model": opts.model = next(); flagged.add("model"); break;
-      case "--effort": opts.effort = next(); flagged.add("effort"); break;
-      case "--max-turns": opts.maxTurns = next(); break;
-      case "--read-only": opts.autonomy = "read-only"; flagged.add("autonomy"); flagged.add("readOnly"); break;
-      case "--full-access": opts.autonomy = "full-access"; flagged.add("autonomy"); break;
-      case "--resume-last": opts.resumeLast = true; break;
-      case "--session": opts.session = next(); break;
-      case "--timeout": opts.timeout = next(); flagged.add("timeout"); break;
-      case "--out-dir": opts.outDir = resolve(next()); break;
+      case '--brief':
+        opts.brief = next();
+        break;
+      case '--cd':
+        opts.cd = resolve(next());
+        break;
+      case '--trust-git-root':
+        opts.trustGitRoot = next();
+        break;
+      case '--lane':
+        opts.lane = next();
+        break;
+      case '--model':
+        opts.model = next();
+        flagged.add('model');
+        break;
+      case '--effort':
+        opts.effort = next();
+        flagged.add('effort');
+        break;
+      case '--max-turns':
+        opts.maxTurns = next();
+        break;
+      case '--read-only':
+        opts.autonomy = 'read-only';
+        flagged.add('autonomy');
+        flagged.add('readOnly');
+        break;
+      case '--full-access':
+        opts.autonomy = 'full-access';
+        flagged.add('autonomy');
+        break;
+      case '--resume-last':
+        opts.resumeLast = true;
+        break;
+      case '--session':
+        opts.session = next();
+        break;
+      case '--timeout':
+        opts.timeout = next();
+        flagged.add('timeout');
+        break;
+      case '--out-dir':
+        opts.outDir = resolve(next());
+        break;
       default:
         fail(`unknown option: ${arg}`);
     }
@@ -367,24 +447,26 @@ function parseArgs(argv) {
   // The watchdog is relay-only (the grok launch has no timeout flag), so a malformed
   // --timeout must fail loudly here - a silent no-watchdog fallback would be wrong.
   if (opts.timeout !== null && parseDuration(opts.timeout) === null) {
-    fail(`--timeout "${opts.timeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`);
+    fail(
+      `--timeout "${opts.timeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`,
+    );
   }
   if (!AUTONOMY_MODES.has(opts.autonomy)) {
     fail(`invalid autonomy "${opts.autonomy}"`);
   }
   if (opts.resumeLast && opts.session) {
-    fail("--resume-last and --session are mutually exclusive");
+    fail('--resume-last and --session are mutually exclusive');
   }
   // These values reach a shell on win32 (shell:true for the .cmd shim), so restrict them to safe tokens.
   const safeToken = /^[A-Za-z0-9][A-Za-z0-9._:\/-]*$/;
-  for (const flag of ["model", "effort", "session"]) {
+  for (const flag of ['model', 'effort', 'session']) {
     if (opts[flag] !== null && !safeToken.test(opts[flag])) {
       fail(`--${flag} value contains unsupported characters (allowed: letters, digits, . _ : / -)`);
     }
   }
   // Digits-only also keeps the value safe for the win32 shell launch.
   if (opts.maxTurns !== null && !/^[1-9]\d*$/.test(opts.maxTurns)) {
-    fail("--max-turns must be a positive integer");
+    fail('--max-turns must be a positive integer');
   }
   return opts;
 }
@@ -394,9 +476,7 @@ function parseDuration(duration) {
   if (!match || (!match[1] && !match[2] && !match[3])) return null;
   try {
     const seconds =
-      BigInt(match[1] || 0) * 3600n +
-      BigInt(match[2] || 0) * 60n +
-      BigInt(match[3] || 0);
+      BigInt(match[1] || 0) * 3600n + BigInt(match[2] || 0) * 60n + BigInt(match[3] || 0);
     const milliseconds = seconds * 1000n;
     if (milliseconds <= 0n || milliseconds > BigInt(MAX_TIMER_MS)) return null;
     return Number(milliseconds);
@@ -405,13 +485,13 @@ function parseDuration(duration) {
   }
 }
 
-function killChild(child, signal = "SIGTERM") {
+function killChild(child, signal = 'SIGTERM') {
   if (!child || !child.pid) return;
-  if (process.platform === "win32") {
-    if (signal !== "SIGTERM") return;
+  if (process.platform === 'win32') {
+    if (signal !== 'SIGTERM') return;
     try {
-      execFileSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
-        stdio: ["ignore", "ignore", "inherit"],
+      execFileSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
+        stdio: ['ignore', 'ignore', 'inherit'],
       });
     } catch {
       // The process tree already exited.
@@ -431,26 +511,26 @@ function killChild(child, signal = "SIGTERM") {
 
 function headerComment() {
   // The leading block comment doubles as --help text.
-  const src = readFileSync(new URL(import.meta.url), "utf8");
+  const src = readFileSync(new URL(import.meta.url), 'utf8');
   const match = src.match(/\/\*\*([\s\S]*?)\*\//);
-  if (!match) return "relay.mjs — dispatch a brief to grok --prompt-file\n";
-  return match[1].replace(/^\s*\* ?/gm, "").trim() + "\n";
+  if (!match) return 'relay.mjs — dispatch a brief to grok --prompt-file\n';
+  return match[1].replace(/^\s*\* ?/gm, '').trim() + '\n';
 }
 
 function readBrief(opts) {
   if (opts.brief) {
     if (!existsSync(opts.brief)) fail(`brief file not found: ${opts.brief}`);
-    return readFileSync(opts.brief, "utf8");
+    return readFileSync(opts.brief, 'utf8');
   }
   if (process.stdin.isTTY) {
-    fail("no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin");
+    fail('no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin');
   }
   // No --brief: read from stdin (fd 0). Empty stdin is an error.
-  let stdin = "";
+  let stdin = '';
   try {
-    stdin = readFileSync(0, "utf8");
+    stdin = readFileSync(0, 'utf8');
   } catch {
-    stdin = "";
+    stdin = '';
   }
   return stdin;
 }
@@ -460,7 +540,9 @@ function versionProbeTimeout(opts) {
   // own: a version probe that never returns would wedge the relay here, before any
   // result.json exists, and --timeout could not reach it.
   const timeoutMs = opts.timeout === null ? null : parseDuration(opts.timeout);
-  return timeoutMs === null ? VERSION_PROBE_TIMEOUT_MS : Math.min(timeoutMs, VERSION_PROBE_TIMEOUT_MS);
+  return timeoutMs === null
+    ? VERSION_PROBE_TIMEOUT_MS
+    : Math.min(timeoutMs, VERSION_PROBE_TIMEOUT_MS);
 }
 
 function grokVersion(probeTimeoutMs) {
@@ -471,21 +553,25 @@ function grokVersion(probeTimeoutMs) {
   const probe = (argv, timeout = probeTimeoutMs) => {
     try {
       const options = {
-        encoding: "utf8",
-        shell: process.platform === "win32",
+        encoding: 'utf8',
+        shell: process.platform === 'win32',
         timeout,
-        killSignal: "SIGKILL",
+        killSignal: 'SIGKILL',
       };
-      const version = (process.platform === "win32"
-        ? execSync(["grok", ...argv].join(" "), options)
-        : nativeExecFileSync("grok", argv, options)).trim();
-      return { version: version || "unknown", error: null };
+      const version = (
+        process.platform === 'win32'
+          ? execSync(['grok', ...argv].join(' '), options)
+          : nativeExecFileSync('grok', argv, options)
+      ).trim();
+      return { version: version || 'unknown', error: null };
     } catch (error) {
-      if (error?.code === "ENOENT") return { version: null, error: null };
+      if (error?.code === 'ENOENT') return { version: null, error: null };
       // shell:true routes a missing binary through cmd.exe, which reports it as a non-zero
       // exit rather than ENOENT; that is still "not installed", not a broken install.
-      if (process.platform === "win32" &&
-          /not recognized as an internal or external command/i.test(String(error?.stderr || ""))) {
+      if (
+        process.platform === 'win32' &&
+        /not recognized as an internal or external command/i.test(String(error?.stderr || ''))
+      ) {
         return { version: null, error: null };
       }
       // Anything else — a hung probe we killed, or a real non-zero exit — means grok is
@@ -498,32 +584,35 @@ function grokVersion(probeTimeoutMs) {
   // only answer the flag. A missing binary and a hung probe are both conclusive, though:
   // retrying either would only spend the bound a second time.
   const startedAt = performance.now();
-  const documented = probe(["version"]);
-  if (documented.version || !documented.error || documented.error.code === "ETIMEDOUT") return documented;
+  const documented = probe(['version']);
+  if (documented.version || !documented.error || documented.error.code === 'ETIMEDOUT')
+    return documented;
   const remainingMs = Math.floor(probeTimeoutMs - (performance.now() - startedAt));
-  if (remainingMs <= 0) return { version: null, error: { code: "ETIMEDOUT" } };
-  return probe(["--version"], remainingMs);
+  if (remainingMs <= 0) return { version: null, error: { code: 'ETIMEDOUT' } };
+  return probe(['--version'], remainingMs);
 }
 
 // Porcelain status alone cannot see every write. A path that is " M file" before a run and
 // " M file" after it produces an identical line, so comparing status lines proves nothing about
 // its contents — which is why the read-only tripwire below fingerprints the already-dirty paths
 // as well. Two sentinels stand for "could not fingerprint"; they are never treated as unchanged.
-const FINGERPRINT_UNREADABLE = "<unreadable>";
-const FINGERPRINT_DIRECTORY = "<directory>";
+const FINGERPRINT_UNREADABLE = '<unreadable>';
+const FINGERPRINT_DIRECTORY = '<directory>';
 
 function gitRepoRoot(cwd) {
   // Porcelain paths are relative to the repository ROOT, not to the directory git ran in
   // (--porcelain forces status.relativePaths off). Joining them against a --cd that is a
   // subdirectory would look for <repo>/src/src/file and find nothing at either end.
   try {
-    return execFileSync("git", ["rev-parse", "--show-toplevel"], {
-      cwd,
-      encoding: "utf8",
-      timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).replace(/\n$/, "") || null;
+    return (
+      execFileSync('git', ['rev-parse', '--show-toplevel'], {
+        cwd,
+        encoding: 'utf8',
+        timeout: 10_000,
+        killSignal: 'SIGKILL',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).replace(/\n$/, '') || null
+    );
   } catch {
     return null;
   }
@@ -534,15 +623,17 @@ function gitStatusEntries(cwd) {
   // quoted and escaped; -uall so an untracked directory is expanded into its files, because a
   // collapsed "?? dir/" line never changes when a file inside it does.
   try {
-    const output = execFileSync("git", ["status", "--porcelain", "-z", "-uall"], {
+    const output = execFileSync('git', ['status', '--porcelain', '-z', '-uall'], {
       cwd,
       timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
+      killSignal: 'SIGKILL',
+      stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
     });
-    const fields = new TextDecoder("utf-8", { fatal: true }).decode(output)
-      .split("\0").filter((field) => field.length > 0);
+    const fields = new TextDecoder('utf-8', { fatal: true })
+      .decode(output)
+      .split('\0')
+      .filter((field) => field.length > 0);
     const entries = [];
     for (let i = 0; i < fields.length; i += 1) {
       const entry = fields[i];
@@ -552,8 +643,8 @@ function gitStatusEntries(cwd) {
       // origin path as its own unprefixed field. Consume that field in both cases. A rename
       // origin belongs in the dirty set (the file moved away from it); a copy origin does not,
       // since a copy source can be a perfectly clean file.
-      const renamed = status.includes("R");
-      const copied = status.includes("C");
+      const renamed = status.includes('R');
+      const copied = status.includes('C');
       let origin = null;
       if (renamed || copied) {
         i += 1;
@@ -573,7 +664,7 @@ function dirtyPaths(cwd) {
   const paths = [];
   for (const entry of entries) {
     paths.push(entry.path);
-    if (entry.status.includes("R") && entry.origin !== null) paths.push(entry.origin);
+    if (entry.status.includes('R') && entry.origin !== null) paths.push(entry.origin);
   }
   return paths;
 }
@@ -585,10 +676,18 @@ function asciiFold(value) {
 function canonicalFilePath(path) {
   const absolute = resolve(path);
   let parent;
-  try { parent = realpathSync.native(dirname(absolute)); } catch { return absolute; }
+  try {
+    parent = realpathSync.native(dirname(absolute));
+  } catch {
+    return absolute;
+  }
   const leaf = basename(absolute);
   const canonical = join(parent, leaf);
-  try { lstatSync(canonical); } catch { return canonical; }
+  try {
+    lstatSync(canonical);
+  } catch {
+    return canonical;
+  }
   try {
     const entries = readdirSync(parent);
     if (entries.includes(leaf)) return canonical;
@@ -601,14 +700,20 @@ function canonicalFilePath(path) {
 
 function gitPathKey(root, path) {
   let canonicalRoot;
-  try { canonicalRoot = realpathSync.native(root); } catch { canonicalRoot = resolve(root); }
+  try {
+    canonicalRoot = realpathSync.native(root);
+  } catch {
+    canonicalRoot = resolve(root);
+  }
   const key = relative(canonicalRoot, canonicalFilePath(path));
-  return process.platform === "win32" ? key.replaceAll("\\", "/") : key;
+  return process.platform === 'win32' ? key.replaceAll('\\', '/') : key;
 }
 
 function gitPathIsExcluded(root, path, excluded, foldedExcluded) {
-  return excluded.has(path) ||
-    (foldedExcluded.has(asciiFold(path)) && excluded.has(gitPathKey(root, join(root, path))));
+  return (
+    excluded.has(path) ||
+    (foldedExcluded.has(asciiFold(path)) && excluded.has(gitPathKey(root, join(root, path))))
+  );
 }
 
 function gitTripwireState(cwd, excludedPaths) {
@@ -618,11 +723,14 @@ function gitTripwireState(cwd, excludedPaths) {
   if (entries === null) return null;
   const excluded = new Set(excludedPaths.map((path) => gitPathKey(root, path)));
   const foldedExcluded = new Set([...excluded].map(asciiFold));
-  return entries.flatMap((entry) => [
-    [entry.status, "path", entry.path],
-    ...(entry.origin === null ? [] : [[entry.status.replace(/[^RC]/g, " "), "origin", entry.origin]]),
-  ]
-    .filter(([, , path]) => !gitPathIsExcluded(root, path, excluded, foldedExcluded)));
+  return entries.flatMap((entry) =>
+    [
+      [entry.status, 'path', entry.path],
+      ...(entry.origin === null
+        ? []
+        : [[entry.status.replace(/[^RC]/g, ' '), 'origin', entry.origin]]),
+    ].filter(([, , path]) => !gitPathIsExcluded(root, path, excluded, foldedExcluded)),
+  );
 }
 
 function pathFingerprint(absolutePath) {
@@ -634,11 +742,11 @@ function pathFingerprint(absolutePath) {
   } catch (error) {
     // Absence is a state, not a failure - it differs from every real fingerprint, so a deletion
     // or a re-creation still registers. Any other errno means we genuinely cannot tell.
-    return error && error.code === "ENOENT" ? "absent" : FINGERPRINT_UNREADABLE;
+    return error && error.code === 'ENOENT' ? 'absent' : FINGERPRINT_UNREADABLE;
   }
   if (stats.isSymbolicLink()) {
     try {
-      return `symlink:${readlinkSync(absolutePath, { encoding: "buffer" }).toString("hex")}`;
+      return `symlink:${readlinkSync(absolutePath, { encoding: 'buffer' }).toString('hex')}`;
     } catch {
       return FINGERPRINT_UNREADABLE;
     }
@@ -651,20 +759,24 @@ function pathFingerprint(absolutePath) {
   try {
     // Streamed rather than read whole: an unignored multi-gigabyte artifact must not be pulled
     // into memory just to answer whether it changed.
-    const hash = createHash("sha256");
-    fd = openSync(absolutePath, "r");
+    const hash = createHash('sha256');
+    fd = openSync(absolutePath, 'r');
     const buffer = Buffer.allocUnsafe(64 * 1024);
     for (;;) {
       const read = readSync(fd, buffer, 0, buffer.length, null);
       if (read <= 0) break;
       hash.update(buffer.subarray(0, read));
     }
-    return `file:${(stats.mode & 0o7777).toString(8)}:${hash.digest("hex")}`;
+    return `file:${(stats.mode & 0o7777).toString(8)}:${hash.digest('hex')}`;
   } catch {
     return FINGERPRINT_UNREADABLE;
   } finally {
     if (fd !== undefined) {
-      try { closeSync(fd); } catch { /* already closed */ }
+      try {
+        closeSync(fd);
+      } catch {
+        /* already closed */
+      }
     }
   }
 }
@@ -672,18 +784,18 @@ function pathFingerprint(absolutePath) {
 function gitIndexFingerprints(root, paths) {
   if (paths.length === 0) return new Map();
   try {
-    const output = execFileSync("git", ["ls-files", "--stage", "-z"], {
+    const output = execFileSync('git', ['ls-files', '--stage', '-z'], {
       cwd: root,
       timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
+      killSignal: 'SIGKILL',
+      stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
     });
     const wanted = new Set(paths);
     const prints = new Map(paths.map((path) => [path, []]));
-    for (const field of new TextDecoder("utf-8", { fatal: true }).decode(output).split("\0")) {
+    for (const field of new TextDecoder('utf-8', { fatal: true }).decode(output).split('\0')) {
       if (!field) continue;
-      const separator = field.indexOf("\t");
+      const separator = field.indexOf('\t');
       if (separator === -1) return null;
       const path = field.slice(separator + 1);
       if (wanted.has(path)) prints.get(path).push(field.slice(0, separator));
@@ -720,7 +832,10 @@ function fingerprintDirtyPaths(cwd, excludedPaths) {
   const foldedExcluded = new Set([...excluded].map(asciiFold));
   return {
     root,
-    ...fingerprintPaths(root, paths.filter((path) => !gitPathIsExcluded(root, path, excluded, foldedExcluded))),
+    ...fingerprintPaths(
+      root,
+      paths.filter((path) => !gitPathIsExcluded(root, path, excluded, foldedExcluded)),
+    ),
   };
 }
 
@@ -733,11 +848,15 @@ function changedDirtyPaths(before) {
   const changed = [];
   for (const [path, print] of before.prints) {
     const current = now.prints.get(path);
-    const fileKnown = print.file !== FINGERPRINT_UNREADABLE && current.file !== FINGERPRINT_UNREADABLE;
-    const fileChanged = fileKnown &&
+    const fileKnown =
+      print.file !== FINGERPRINT_UNREADABLE && current.file !== FINGERPRINT_UNREADABLE;
+    const fileChanged =
+      fileKnown &&
       !(print.file === FINGERPRINT_DIRECTORY && current.file === FINGERPRINT_DIRECTORY) &&
       current.file !== print.file;
-    const indexChanged = print.index !== null && current.index !== null &&
+    const indexChanged =
+      print.index !== null &&
+      current.index !== null &&
       JSON.stringify(current.index) !== JSON.stringify(print.index);
     if (fileChanged || indexChanged) changed.push(path);
   }
@@ -750,7 +869,9 @@ function readOnlyVerdict(beforeTree, afterTree, beforeFingerprints) {
   // Collapsing that last case to false is the false assurance a tripwire must never give.
   const changed = changedDirtyPaths(beforeFingerprints);
   const porcelainMoved =
-    beforeTree !== null && afterTree !== null && JSON.stringify(beforeTree) !== JSON.stringify(afterTree);
+    beforeTree !== null &&
+    afterTree !== null &&
+    JSON.stringify(beforeTree) !== JSON.stringify(afterTree);
   if (porcelainMoved || changed.changed.length > 0) return true;
   if (beforeTree === null || afterTree === null || !changed.complete) return null;
   return false;
@@ -758,15 +879,18 @@ function readOnlyVerdict(beforeTree, afterTree, beforeFingerprints) {
 
 function gitTouchedFiles(cwd) {
   try {
-    const output = execFileSync("git", ["status", "--porcelain"], {
+    const output = execFileSync('git', ['status', '--porcelain'], {
       cwd,
-      encoding: "utf8",
+      encoding: 'utf8',
       timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
+      killSignal: 'SIGKILL',
+      stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
     });
-    return output.split("\n").map((line) => line.trimEnd()).filter(Boolean);
+    return output
+      .split('\n')
+      .map((line) => line.trimEnd())
+      .filter(Boolean);
   } catch {
     return null;
   }
@@ -774,7 +898,7 @@ function gitTouchedFiles(cwd) {
 
 function timestamp() {
   // Local script (not a workflow): Date is available and fine here.
-  return new Date().toISOString().replace(/[:.]/g, "-");
+  return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
 function autonomyFlags(autonomy) {
@@ -786,7 +910,7 @@ function autonomyFlags(autonomy) {
   //   read-only  — read everywhere; write ONLY /tmp + /var/tmp + ~/.grok/
   //   off        — unrestricted              (full-access opt-in)
   switch (autonomy) {
-    case "read-only":
+    case 'read-only':
       // Enforcement is the sandbox, not the permission mode. This previously
       // paired the sandbox with `--permission-mode plan`, but plan mode is
       // designed not to execute tools: headless, grok's first
@@ -805,12 +929,12 @@ function autonomyFlags(autonomy) {
       // ~/.grok/, so a repo under one of those paths is NOT protected by it,
       // and on macOS the profile does not restrict child-process network.
       // Keep verifying touchedFiles after a read-only run.
-      return ["--sandbox", "read-only", "--always-approve"];
-    case "full-access":
-      return ["--always-approve", "--sandbox", "off"];
-    case "workspace-write":
+      return ['--sandbox', 'read-only', '--always-approve'];
+    case 'full-access':
+      return ['--always-approve', '--sandbox', 'off'];
+    case 'workspace-write':
     default:
-      return ["--always-approve", "--sandbox", "workspace"];
+      return ['--always-approve', '--sandbox', 'workspace'];
   }
 }
 
@@ -820,29 +944,31 @@ function buildArgv(opts, run) {
   // sees it. Quote the two spaceable path args; --model/--effort/--session are
   // already restricted to safe tokens at parse time.
   // Ceiling: if quoting proves too blunt, drop shell:true and resolve the shim.
-  const quotePath = (p) => (process.platform === "win32" ? `"${p}"` : p);
+  const quotePath = (p) => (process.platform === 'win32' ? `"${p}"` : p);
   // Always: automation hygiene + structured events + working root.
   const argv = [
-    "--no-auto-update",
-    "--no-alt-screen",
-    "--output-format", "streaming-json",
-    "--cwd", quotePath(opts.cd),
+    '--no-auto-update',
+    '--no-alt-screen',
+    '--output-format',
+    'streaming-json',
+    '--cwd',
+    quotePath(opts.cd),
   ];
 
-  if (opts.resumeLast) argv.push("--continue");
-  else if (opts.session) argv.push("--resume", opts.session);
+  if (opts.resumeLast) argv.push('--continue');
+  else if (opts.session) argv.push('--resume', opts.session);
 
   // Re-pass autonomy on resume too — headless permission mode may not inherit.
   argv.push(...autonomyFlags(opts.autonomy));
 
-  if (opts.model) argv.push("--model", opts.model);
-  if (opts.effort) argv.push("--effort", opts.effort);
-  if (opts.maxTurns) argv.push("--max-turns", opts.maxTurns);
+  if (opts.model) argv.push('--model', opts.model);
+  if (opts.effort) argv.push('--effort', opts.effort);
+  if (opts.maxTurns) argv.push('--max-turns', opts.maxTurns);
 
   // Deliver the brief via a file, not argv: keeps it out of the host process
   // list, isn't bounded by the OS arg-length cap, and a brief that begins with
   // "-" can't be misread as a flag. prepareRunDir already wrote run.briefPath.
-  argv.push("--prompt-file", quotePath(run.briefPath));
+  argv.push('--prompt-file', quotePath(run.briefPath));
   return argv;
 }
 
@@ -861,9 +987,9 @@ function extractTextChunk(event) {
   // grok streams the assistant reply as {"type":"text","data":"…"}; reasoning
   // arrives as type:"thought" and is deliberately kept out of the report.
   // The type:"text"+event.text fallback covers a possible field rename.
-  if (event.type !== "text") return null;
-  if (typeof event.data === "string") return event.data;
-  if (typeof event.text === "string") return event.text;
+  if (event.type !== 'text') return null;
+  if (typeof event.data === 'string') return event.data;
+  if (typeof event.text === 'string') return event.text;
   return null;
 }
 
@@ -871,18 +997,20 @@ function prepareRunDir(opts, brief) {
   const startedAt = new Date().toISOString();
   // Default the run dir to system temp so the repo under review stays pristine —
   // the touched-files report must show only Grok's edits, not relay's artifacts.
-  const outDir = opts.outDir || join(tmpdir(), "delegate-relay", `${basename(opts.cd) || "repo"}-${timestamp()}`);
+  const outDir =
+    opts.outDir ||
+    join(tmpdir(), 'delegate-relay', `${basename(opts.cd) || 'repo'}-${timestamp()}`);
   mkdirSync(outDir, { recursive: true });
   const run = {
     startedAt,
-    eventsPath: join(outDir, "events.jsonl"),
-    finalPath: join(outDir, "final.txt"),
-    briefPath: join(outDir, "brief.txt"),
-    resultPath: join(outDir, "result.json"),
+    eventsPath: join(outDir, 'events.jsonl'),
+    finalPath: join(outDir, 'final.txt'),
+    briefPath: join(outDir, 'brief.txt'),
+    resultPath: join(outDir, 'result.json'),
   };
-  writeFileSync(run.briefPath, brief, "utf8");
-  writeFileSync(run.eventsPath, "", "utf8");
-  writeFileSync(run.finalPath, "", "utf8");
+  writeFileSync(run.briefPath, brief, 'utf8');
+  writeFileSync(run.eventsPath, '', 'utf8');
+  writeFileSync(run.finalPath, '', 'utf8');
   return run;
 }
 
@@ -892,10 +1020,10 @@ function makeResultWriter(opts, version, run) {
   // wrote so the caller can hand it straight to printSummary.
   return (extra) => {
     const result = {
-      schema: "delegate-relay.result.v1",
+      schema: 'delegate-relay.result.v1',
       lane: opts.lane,
       laneSource: opts.laneSource,
-      tool: "grok",
+      tool: 'grok',
       workdir: opts.cd,
       trustedGitRoot,
       autonomy: opts.autonomy,
@@ -913,34 +1041,44 @@ function makeResultWriter(opts, version, run) {
     // Publish atomically so a polling orchestrator never reads a half-written file
     // (same idiom as claude-delegate's writeJsonAtomic and qoder-delegate).
     const temporary = `${run.resultPath}.${process.pid}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, "utf8");
+    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, 'utf8');
     renameSync(temporary, run.resultPath);
     return result;
   };
 }
 
 function reportUnavailable(writeResult, resultPath) {
-  const result = writeResult({ status: "grok_unavailable", exitCode: 127, signal: null, sessionId: null, finalMessage: "", usage: null, touchedFiles: null });
+  const result = writeResult({
+    status: 'grok_unavailable',
+    exitCode: 127,
+    signal: null,
+    sessionId: null,
+    finalMessage: '',
+    usage: null,
+    touchedFiles: null,
+  });
   printSummary(result, resultPath);
-  process.stderr.write("relay: `grok` not found on PATH. Install it with `npm i -g @xai-official/grok` and run `grok login`.\n");
+  process.stderr.write(
+    'relay: `grok` not found on PATH. Install it with `npm i -g @xai-official/grok` and run `grok login`.\n',
+  );
   process.exit(127);
 }
 
 function reportVersionFailure(opts, writeResult, run, error, probeTimeoutMs) {
-  const timedOut = error?.code === "ETIMEDOUT";
-  const stderr = String(error?.stderr || "").trim();
+  const timedOut = error?.code === 'ETIMEDOUT';
+  const stderr = String(error?.stderr || '').trim();
   const message = timedOut
     ? `grok version preflight timed out after ${probeTimeoutMs}ms; Grok was not dispatched`
-    : `grok version preflight failed${Number.isInteger(error?.status) ? ` with exit ${error.status}` : ""}; Grok was not dispatched`;
+    : `grok version preflight failed${Number.isInteger(error?.status) ? ` with exit ${error.status}` : ''}; Grok was not dispatched`;
   const result = writeResult({
-    status: timedOut ? "timeout" : "failed",
+    status: timedOut ? 'timeout' : 'failed',
     exitCode: timedOut ? 124 : Number.isInteger(error?.status) ? error.status : 1,
     signal: null,
     sessionId: null,
-    finalMessage: "",
+    finalMessage: '',
     usage: null,
     touchedFiles: gitTouchedFiles(opts.cd),
-    stderrTail: stderr ? stderr.split("\n").slice(-20) : [],
+    stderrTail: stderr ? stderr.split('\n').slice(-20) : [],
     error: message,
   });
   printSummary(result, run.resultPath);
@@ -952,7 +1090,7 @@ function spawnShellLaunch(binary, argv, options, useShell) {
   if (!useShell) return spawn(binary, argv, options);
   // Node 24 warns when shell:true is paired with an args array. The args here
   // are already token-validated or quoted for cmd.exe, so serialize them once.
-  return spawn([binary, ...argv].join(" "), { ...options, shell: true });
+  return spawn([binary, ...argv].join(' '), { ...options, shell: true });
 }
 
 function dispatchToGrok(opts, run, writeResult) {
@@ -960,27 +1098,40 @@ function dispatchToGrok(opts, run, writeResult) {
   // ~/.grok stay writable), so a --read-only run snapshots the tree up front
   // and flags a violation in the result instead of relying on the flag alone.
   const relayArtifacts = [run.briefPath, run.eventsPath, run.finalPath, run.resultPath];
-  const beforeTree = opts.autonomy === "read-only" ? gitTripwireState(opts.cd, relayArtifacts) : null;
+  const beforeTree =
+    opts.autonomy === 'read-only' ? gitTripwireState(opts.cd, relayArtifacts) : null;
   // Working-tree and index state for paths that are ALREADY dirty. Their porcelain lines will not
   // move if the run edits them, so the line comparison alone cannot see those writes.
-  const beforeFingerprints = opts.autonomy === "read-only" ? fingerprintDirtyPaths(opts.cd, relayArtifacts) : null;
+  const beforeFingerprints =
+    opts.autonomy === 'read-only' ? fingerprintDirtyPaths(opts.cd, relayArtifacts) : null;
   // every dispatched result that reports touchedFiles carries the verdict, aborted runs included -
   // an aborted --read-only review can still have modified the tree
   const readOnlyFlag = () =>
-    opts.autonomy === "read-only"
-      ? { readOnlyViolation: readOnlyVerdict(beforeTree, gitTripwireState(opts.cd, relayArtifacts), beforeFingerprints) }
+    opts.autonomy === 'read-only'
+      ? {
+          readOnlyViolation: readOnlyVerdict(
+            beforeTree,
+            gitTripwireState(opts.cd, relayArtifacts),
+            beforeFingerprints,
+          ),
+        }
       : {};
   const argv = buildArgv(opts, run);
   // shell:true on Windows so the grok.cmd shim resolves (see grokVersion). Safe:
   // the brief is delivered via --prompt-file (never argv), --model/--effort/--session
   // are restricted to safe tokens at parse time, and the two path args are
   // quoted for win32 in buildArgv.
-  const child = spawnShellLaunch("grok", argv, {
-    cwd: opts.cd,
-    env: { ...process.env },
-    stdio: ["ignore", "pipe", "pipe"],
-    detached: process.platform !== "win32", // POSIX: lead a new process group so killChild can fell the whole tree
-  }, process.platform === "win32");
+  const child = spawnShellLaunch(
+    'grok',
+    argv,
+    {
+      cwd: opts.cd,
+      env: { ...process.env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32', // POSIX: lead a new process group so killChild can fell the whole tree
+    },
+    process.platform === 'win32',
+  );
 
   let sessionId = opts.session || null;
   let usage = null;
@@ -992,31 +1143,31 @@ function dispatchToGrok(opts, run, writeResult) {
     if (sid) sessionId = sid;
     const chunk = extractTextChunk(event);
     if (chunk) textChunks.push(chunk);
-    if (event.usage && typeof event.usage === "object") usage = event.usage;
+    if (event.usage && typeof event.usage === 'object') usage = event.usage;
   });
 
   // Decode across chunk boundaries: a multibyte UTF-8 character split between
   // two data events would otherwise decode as U+FFFD and corrupt the report.
-  const stdoutDecoder = new StringDecoder("utf8");
-  const stderrDecoder = new StringDecoder("utf8");
+  const stdoutDecoder = new StringDecoder('utf8');
+  const stderrDecoder = new StringDecoder('utf8');
 
-  child.stdout.on("data", (chunk) => {
+  child.stdout.on('data', (chunk) => {
     appendFileSync(run.eventsPath, chunk); // faithful raw record
     scan(stdoutDecoder.write(chunk));
   });
 
-  child.stderr.on("data", (chunk) => {
+  child.stderr.on('data', (chunk) => {
     process.stderr.write(chunk); // surface Grok progress live for the orchestrator
     const text = stderrDecoder.write(chunk);
-    for (const line of text.split("\n")) {
+    for (const line of text.split('\n')) {
       if (line.trim()) stderrTail.push(line.trimEnd());
     }
     while (stderrTail.length > 20) stderrTail.shift();
   });
 
   const assembleFinal = () => {
-    const message = textChunks.join("").trim();
-    if (message) writeFileSync(run.finalPath, message, "utf8");
+    const message = textChunks.join('').trim();
+    if (message) writeFileSync(run.finalPath, message, 'utf8');
     return message;
   };
 
@@ -1028,13 +1179,13 @@ function dispatchToGrok(opts, run, writeResult) {
   if (timeoutMs !== null) {
     watchdogTimer = setTimeout(() => {
       watchdogFired = true;
-      child.once("exit", () => {
+      child.once('exit', () => {
         child.stdout.destroy();
         child.stderr.destroy();
       });
       killChild(child);
       sigkillTimer = setTimeout(() => {
-        if (!settled) killChild(child, "SIGKILL");
+        if (!settled) killChild(child, 'SIGKILL');
       }, 10_000);
     }, timeoutMs);
   }
@@ -1048,14 +1199,14 @@ function dispatchToGrok(opts, run, writeResult) {
   // orchestrator's side (its command timeout, a stopped task, a closed terminal) writes
   // no result.json and leaves the grok child running or dying mid-edit with nothing
   // recording why. SIGTERM/SIGHUP registration is a no-op on Windows; SIGINT works there.
-  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     process.on(sig, () => {
       if (settled) return;
       settled = true;
       clearWatchdog();
       const touchedAtAbort = gitTouchedFiles(opts.cd);
       const abortedFields = {
-        status: "aborted",
+        status: 'aborted',
         exitCode: 128 + (constants.signals[sig] || 15),
         signal: sig,
         sessionId,
@@ -1070,7 +1221,7 @@ function dispatchToGrok(opts, run, writeResult) {
       printSummary(result, run.resultPath);
       killChild(child);
       setTimeout(() => {
-        killChild(child, "SIGKILL");
+        killChild(child, 'SIGKILL');
         // the child may flush files during the grace window; refresh the snapshot so the
         // artifact matches the tree the orchestrator will actually find
         const touchedAfterGrace = gitTouchedFiles(opts.cd);
@@ -1085,7 +1236,7 @@ function dispatchToGrok(opts, run, writeResult) {
   // gone the pipes hold nothing we still need, so drop them after a short drain grace and let
   // "close" run. This is the normal-exit twin of the stream teardown the watchdog already
   // does on the timeout path.
-  child.once("exit", () => {
+  child.once('exit', () => {
     // The implementer already exited. Leaving the watchdog armed lets a drain that
     // overlaps the remaining budget fire, set watchdogFired, and report timeout.
     if (!watchdogFired) clearWatchdog();
@@ -1094,16 +1245,16 @@ function dispatchToGrok(opts, run, writeResult) {
       child.stdout.destroy();
       child.stderr.destroy();
     }, 500);
-    if (typeof drain.unref === "function") drain.unref();
+    if (typeof drain.unref === 'function') drain.unref();
   });
 
-  child.on("error", (err) => {
+  child.on('error', (err) => {
     if (settled) return;
     settled = true;
     clearWatchdog();
     const touchedFiles = gitTouchedFiles(opts.cd);
     const result = writeResult({
-      status: "failed",
+      status: 'failed',
       exitCode: 1,
       signal: null,
       sessionId,
@@ -1117,13 +1268,13 @@ function dispatchToGrok(opts, run, writeResult) {
     process.exit(1);
   });
 
-  child.on("close", (code, signal) => {
+  child.on('close', (code, signal) => {
     if (settled) return;
     settled = true;
     clearWatchdog();
     // a descendant that ignored SIGTERM must not outlive the timeout report: once the
     // parent is down, sweep the group (no-op where taskkill already felled the tree)
-    if (watchdogFired) killChild(child, "SIGKILL");
+    if (watchdogFired) killChild(child, 'SIGKILL');
     const finalMessage = assembleFinal();
     const touchedFiles = gitTouchedFiles(opts.cd);
     // A timed-out run is never a success even if grok handles SIGTERM by exiting 0 -
@@ -1131,7 +1282,7 @@ function dispatchToGrok(opts, run, writeResult) {
     const succeeded = code === 0 && !watchdogFired;
     const mapped = code ?? (constants.signals[signal] ? 128 + constants.signals[signal] : 1);
     const result = writeResult({
-      status: succeeded ? "completed" : watchdogFired ? "timeout" : "failed",
+      status: succeeded ? 'completed' : watchdogFired ? 'timeout' : 'failed',
       exitCode: succeeded ? 0 : mapped === 0 ? 1 : mapped,
       signal: signal ?? null,
       sessionId,
@@ -1140,7 +1291,11 @@ function dispatchToGrok(opts, run, writeResult) {
       touchedFiles,
       ...readOnlyFlag(),
       ...(succeeded ? {} : { stderrTail: stderrTail.slice(-20) }),
-      ...(watchdogFired ? { error: `grok did not finish within --timeout ${opts.timeout}; killed by the relay watchdog` } : {}),
+      ...(watchdogFired
+        ? {
+            error: `grok did not finish within --timeout ${opts.timeout}; killed by the relay watchdog`,
+          }
+        : {}),
     });
     printSummary(result, run.resultPath);
     process.exit(result.exitCode);
@@ -1151,7 +1306,7 @@ function main() {
   const opts = parseArgs(process.argv.slice(2));
   configureGitTrust(opts);
   const brief = readBrief(opts);
-  if (!brief.trim()) fail("empty brief (pass --brief <file> or pipe the brief on stdin)");
+  if (!brief.trim()) fail('empty brief (pass --brief <file> or pipe the brief on stdin)');
 
   // Prepare the run dir before probing, so a preflight that times out or fails still has
   // somewhere to publish result.json rather than exiting silently.
@@ -1174,41 +1329,59 @@ function main() {
 
 function printSummary(result, resultPath) {
   const lines = [];
-  lines.push("");
-  lines.push(`relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ""})  ·  grok ${result.grokVersion ?? "?"}`);
-  if (result.signal === "SIGKILL" && result.status === "failed") lines.push("hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not a grok error; check host memory and re-dispatch, or split the task into smaller briefs.");
-  if (result.signal === "SIGTERM" && result.status === "failed") lines.push("hint: something outside the relay terminated grok (a supervisor, the session ending, or a manual kill) — when the relay itself does the killing it reports status \"timeout\" or \"aborted\" instead; inspect the working tree before re-dispatching.");
-  if (result.readOnlyViolation === null) lines.push("warning: this --read-only run could not be verified - git could not report, or a submodule or unreadable path left coverage incomplete; inspect the working tree directly.");
-  if (result.readOnlyViolation === true) lines.push("warning: a git-visible change was detected during this --read-only run — grok's read-only is best-effort; review the diff before trusting the run.");
+  lines.push('');
+  lines.push(
+    `relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ''})  ·  grok ${result.grokVersion ?? '?'}`,
+  );
+  if (result.signal === 'SIGKILL' && result.status === 'failed')
+    lines.push(
+      'hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not a grok error; check host memory and re-dispatch, or split the task into smaller briefs.',
+    );
+  if (result.signal === 'SIGTERM' && result.status === 'failed')
+    lines.push(
+      'hint: something outside the relay terminated grok (a supervisor, the session ending, or a manual kill) — when the relay itself does the killing it reports status "timeout" or "aborted" instead; inspect the working tree before re-dispatching.',
+    );
+  if (result.readOnlyViolation === null)
+    lines.push(
+      'warning: this --read-only run could not be verified - git could not report, or a submodule or unreadable path left coverage incomplete; inspect the working tree directly.',
+    );
+  if (result.readOnlyViolation === true)
+    lines.push(
+      "warning: a git-visible change was detected during this --read-only run — grok's read-only is best-effort; review the diff before trusting the run.",
+    );
   lines.push(`autonomy: ${result.autonomy}`);
-  if (result.resumeLast) lines.push("mode: resumed most recent session (--continue)");
-  else if (result.sessionId && result.status !== "grok_unavailable") {
+  if (result.resumeLast) lines.push('mode: resumed most recent session (--continue)');
+  else if (result.sessionId && result.status !== 'grok_unavailable') {
     lines.push(`session id (resume with: --session ${result.sessionId}): ${result.sessionId}`);
   }
   if (result.usage) {
     const u = result.usage;
-    lines.push(`tokens: ${u.total_tokens ?? "?"} total (in ${u.input_tokens ?? "?"}, out ${u.output_tokens ?? "?"})`);
+    lines.push(
+      `tokens: ${u.total_tokens ?? '?'} total (in ${u.input_tokens ?? '?'}, out ${u.output_tokens ?? '?'})`,
+    );
   }
   const touched = result.touchedFiles;
   if (touched === null) {
-    lines.push("touched files: git unavailable — inspect the working tree directly");
+    lines.push('touched files: git unavailable — inspect the working tree directly');
   } else {
     lines.push(`touched files: ${touched.length}`);
     for (const file of touched.slice(0, 40)) lines.push(`  ${file}`);
     if (touched.length > 40) lines.push(`  … and ${touched.length - 40} more`);
   }
   if (result.stderrTail && result.stderrTail.length) {
-    lines.push("last stderr:");
+    lines.push('last stderr:');
     for (const line of result.stderrTail.slice(-8)) lines.push(`  ${line}`);
   }
-  lines.push("");
-  lines.push("--- grok final report ---");
-  lines.push(result.finalMessage || "(no final message captured)");
-  lines.push("--- end report ---");
-  lines.push("");
+  lines.push('');
+  lines.push('--- grok final report ---');
+  lines.push(result.finalMessage || '(no final message captured)');
+  lines.push('--- end report ---');
+  lines.push('');
   lines.push(`result: ${resultPath}`);
-  lines.push("relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.");
-  process.stdout.write(`${lines.join("\n")}\n`);
+  lines.push(
+    'relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.',
+  );
+  process.stdout.write(`${lines.join('\n')}\n`);
 }
 
 main();

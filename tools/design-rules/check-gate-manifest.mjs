@@ -58,17 +58,18 @@ const NOT_IN_RUNNER = {
     'its own --self-test proves the matcher both ways.',
   'check:announced-errors':
     'node tools/design-rules/check-announced-errors.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
-    'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. A rendered error message ' +
+    "wiring is the release queue's: GATES and the check:all step list are the queue's alone. A rendered error message " +
     'outside a live region is silence beside a painted failure; the population, the proof both ways and the clean run ' +
     'are written in the declaredManual entry for the same file below. Its plant-audit entry is already written, so ' +
     'wiring it into GATES is a one-line change and needs no audit work.',
   'check:hidden-overlay':
     'node tools/design-rules/check-hidden-overlay.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
-    'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. A hidden wrapper around an ' +
+    "wiring is the release queue's: GATES and the check:all step list are the queue's alone. A hidden wrapper around an " +
     'overlay whose trigger lives outside it is a press that does nothing; the rule, the cross-file arm and the clean run ' +
     'are written in the declaredManual entry for the same file below. Its plant-audit entry is already written, so ' +
     'wiring it into GATES is a one-line change and needs no audit work.',
-  'check:upgrade-path': 'needs a PostgreSQL cluster to build two databases, so it is a push-time gate like gate:api rather than a save-time one - and it is named here rather than silently absent',
+  'check:upgrade-path':
+    'needs a PostgreSQL cluster to build two databases, so it is a push-time gate like gate:api rather than a save-time one - and it is named here rather than silently absent',
 };
 
 const pkg = JSON.parse(readFileSync(PKG, 'utf8'));
@@ -114,11 +115,15 @@ const gated = [...block[1].matchAll(/^\s*'([^']+)',/gm)].map((m) => m[1]);
 if (process.argv.includes('--populations')) {
   const at = process.argv.indexOf('--populations');
   const forwarded = process.argv.slice(at + 1);
-  const result = spawnSync('node', [join(ROOT, 'apps/web/scripts/check-populations.mjs'), ...forwarded], {
-    cwd: join(ROOT, 'apps/web'),
-    encoding: 'utf8',
-    stdio: 'inherit',
-  });
+  const result = spawnSync(
+    'node',
+    [join(ROOT, 'apps/web/scripts/check-populations.mjs'), ...forwarded],
+    {
+      cwd: join(ROOT, 'apps/web'),
+      encoding: 'utf8',
+      stdio: 'inherit',
+    },
+  );
   process.exit(result.status === null ? 2 : result.status);
 }
 
@@ -159,48 +164,48 @@ const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules'
 const declaredManual = {
   'tools/design-rules/check-error-chrome.mjs':
     'node tools/design-rules/check-error-chrome.mjs [--self-test] [--inventory] - NOT IN THE RUNNER YET, and the wiring is the ' +
-    'release queue\'s. The rule is the harness README\'s: a screen that returns an error branch still renders its own h1. It ' +
-    'flags a return that replaces the PAGE with an error element and carries no heading; an error branch inside the page\'s ' +
+    "release queue's. The rule is the harness README's: a screen that returns an error branch still renders its own h1. It " +
+    "flags a return that replaces the PAGE with an error element and carries no heading; an error branch inside the page's " +
     'JSX is not a subject, because the heading is already outside it. Population: the 34 page files under ' +
     'apps/web/src/app/(app)/**, of which 10 replace their whole render with a bare NoBranchState - alerts:83, cashier:130, ' +
     'inventory:132, notifications:141, pos:1842, purchases:205, receivables:68, reports:265, shortages:154, stocktake:88 - ' +
-    'and it exits 1 on them. It reads source, not pixels: it cannot prove the heading is visible, that it says the page\'s ' +
+    "and it exits 1 on them. It reads source, not pixels: it cannot prove the heading is visible, that it says the page's " +
     'title, or that the branch is reachable. That half needs the harness states and is a separate instrument. ' +
     '`--self-test` proves four cases in both directions.',
   'tools/design-rules/check-compliance-adapters.mjs':
-    'node tools/design-rules/check-compliance-adapters.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue\'s: ' +
-    'GATES and the check:all step list are the queue\'s alone. It fails when a class declared as a compliance adapter answers ' +
+    "node tools/design-rules/check-compliance-adapters.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue's: " +
+    "GATES and the check:all step list are the queue's alone. It fails when a class declared as a compliance adapter answers " +
     'a constant from every method, because the annotation then certifies a stub as the production adapter and nothing calls ' +
     'it. Green on fe0af095: "no undeclared stub adapter", 10 compliance modules, 20 classes. It needs no bundle and no ' +
     'database, so its home is the runner rather than this list.',
   'tools/design-rules/check-numeric-isolation.mjs':
-    'node tools/design-rules/check-numeric-isolation.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue\'s. It ' +
+    "node tools/design-rules/check-numeric-isolation.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue's. It " +
     'fails when a multi-part number sits in right-to-left text with no direction of its own, which is how `0 / 64` rendered ' +
     'as `64 / 0` on the recovery page. Green on fe0af095: every multi-part number isolated, 678 files scanned. Source only, ' +
     'so its home is the runner rather than this list.',
   'tools/design-rules/check-null-on-error.mjs':
-    'node tools/design-rules/check-null-on-error.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue\'s. It fails ' +
+    "node tools/design-rules/check-null-on-error.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue's. It fails " +
     'when a component returns null because its query ERRORED, because a surface that disappears when its answer is unknown ' +
     'is indistinguishable from one that was never meant to be there. RED on fe0af095 and not baselined: 2 undeclared ' +
     'null-on-error returns in 195 component files, with 2 lines declared - one of them marked DEFECT in its own declaration ' +
     '(apps/web/src/components/ereceipt-setup-notice.tsx:89). Declaring the check here records that it exists; it does not ' +
     'excuse the two returns.',
   'tools/design-rules/check-ratchet-hygiene.mjs':
-    'node tools/design-rules/check-ratchet-hygiene.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue\'s. It ' +
+    "node tools/design-rules/check-ratchet-hygiene.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue's. It " +
     'fails when a ratchet entry names something that no longer exists, which is an allowance nobody can spend down. RED on ' +
     'fe0af095: the ratchets manifest has drifted from the tree - 18 ratchet files, 5 with a zero-hit check - and the repair ' +
     'is to run generate-ratchets-manifest.mjs --write in the same commit as the ratchet change.',
   'tools/design-rules/check-hidden-overlay.mjs':
     'node tools/design-rules/check-hidden-overlay.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
-    'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. It walks every `.tsx` for ' +
+    "wiring is the release queue's: GATES and the check:all step list are the queue's alone. It walks every `.tsx` for " +
     'an element carrying a hiding utility class whose subtree holds an overlay - directly, or through a component indexed ' +
-    'as rendering one in another file - and fails when the overlay\'s open state is passed in from outside the wrapper, ' +
+    "as rendering one in another file - and fails when the overlay's open state is passed in from outside the wrapper, " +
     'because then the control that opens it survives and the thing it opens does not. On e8c8fff it reports the POS ' +
     'drawer gate at pos/page.tsx:4422 and exits 1; after the fix it reports 0 and prints the six wrappers it cleared, ' +
     'each with the reason. `--self-test` proves five arms, including the cross-file one.',
   'tools/design-rules/check-announced-errors.mjs':
     'node tools/design-rules/check-announced-errors.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
-    'wiring is the release queue\'s: GATES and the check:all step list are the queue\'s alone. It parses every `.tsx` ' +
+    "wiring is the release queue's: GATES and the check:all step list are the queue's alone. It parses every `.tsx` " +
     'with the TypeScript compiler, finds each rendered `formatApiErrorMessage(` / `formatLoadErrorMessage(` and fails ' +
     'when no ancestor element carries role=alert, role=status or aria-live. Nineteen such messages in fifteen files on ' +
     'e8c8fff; a prop to QueryState, QueryError or Field is announced by the component and printed OK, any other prop is ' +
@@ -209,7 +214,7 @@ const declaredManual = {
     'and `--self-test` proves the reader follows ancestors rather than proximity.',
   'apps/web/harness/check-live-region.mjs':
     'node harness/check-live-region.mjs [--pages a,b] [--widths 390,1440] [--plant] [--no-fail-pass] - NOT IN THE ' +
-    'RUNNER YET; GATES and the check:all list are the release queue\'s. It reads every rendered role=status / ' +
+    "RUNNER YET; GATES and the check:all list are the release queue's. It reads every rendered role=status / " +
     'role=alert / aria-live region at paint and fails when one carries no text, and it fails a state that paints ' +
     'a failure sentence with nothing announcing it. It also reads every <summary>, because that is the one ' +
     'disclosure the browser announces for free. Built 2026-12-20 from the settings error state: role=status, ' +
@@ -217,28 +222,28 @@ const declaredManual = {
     'injects a filled region and then empties it, so the gate is proved to read text and not presence.',
   'tools/design-rules/check-printed-equals-compared.mjs':
     'node tools/design-rules/check-printed-equals-compared.mjs [--list] [--plant] - NOT IN THE RUNNER YET; GATES ' +
-    'and the check:all list are the release queue\'s. It walks every check file for a measurement that is ' +
+    "and the check:all list are the release queue's. It walks every check file for a measurement that is " +
     'printed rounded and compared raw - the target-size gate reported a 43.5px control as "UNDER 44x44", and the ' +
     'contrast gate failed a pair at 4.496 and printed "4.5:1". Written 2026-12-20; it is green on this tree and ' +
     'found 4 on 828b9050, so it is a ratchet that starts at zero rather than a gate waiting for its first fix.',
   'tools/design-rules/check-error-subjects.mjs':
-    'node tools/design-rules/check-error-subjects.mjs [--list] [--plant] - NOT IN THE RUNNER YET, and the wiring '
- + 'is the release queue own: GATES and the check:all step list are the queue alone. It walks the i18n '
- + 'dictionary and the error sites in apps/web/src and fails on a failure message that names no subject - '
- + '«تعذر إتمام العملية» on a page whose only operation is loading that branch settings. Written 2026-12-20.',
+    'node tools/design-rules/check-error-subjects.mjs [--list] [--plant] - NOT IN THE RUNNER YET, and the wiring ' +
+    'is the release queue own: GATES and the check:all step list are the queue alone. It walks the i18n ' +
+    'dictionary and the error sites in apps/web/src and fails on a failure message that names no subject - ' +
+    '«تعذر إتمام العملية» on a page whose only operation is loading that branch settings. Written 2026-12-20.',
   'apps/web/harness/check-overflow.mjs':
-    'node harness/check-overflow.mjs --pages <page>[,<page>] [--plant] - NOT IN THE RUNNER: it needs a built ' + 
-    'bundle and a Chrome, like check:target-size, and it asks per fact whether the box leaves its container, ' + 
-    'whether it is clipped where nothing can reach it, whether the document itself overflows, and - the case a ' + 
-    'cashier hits - whether the list ends before its last row does, which it answers by scrolling the list own ' + 
-    'scroller to its end and re-measuring. Its six verdicts are outside, clipped, past-doc, reachable, sr-only and ' + 
-    'ok, so a fact that does not fit is not one finding. Declared here until the pack build runs it, because a ' + 
+    'node harness/check-overflow.mjs --pages <page>[,<page>] [--plant] - NOT IN THE RUNNER: it needs a built ' +
+    'bundle and a Chrome, like check:target-size, and it asks per fact whether the box leaves its container, ' +
+    'whether it is clipped where nothing can reach it, whether the document itself overflows, and - the case a ' +
+    'cashier hits - whether the list ends before its last row does, which it answers by scrolling the list own ' +
+    'scroller to its end and re-measuring. Its six verdicts are outside, clipped, past-doc, reachable, sr-only and ' +
+    'ok, so a fact that does not fit is not one finding. Declared here until the pack build runs it, because a ' +
     'check with no written command is invisible.',
   'apps/web/scripts/check-small-type-content.mjs':
-    'node scripts/check-small-type-content.mjs - NOT IN THE RUNNER YET: it reads the rendered element rather than ' + 
-    'the class list, so it needs a build. It answers the question the design gate cannot - text-2xs is a count ' + 
-    'against a programme ceiling and a count cannot tell chrome from content, so 13 legitimate uses read as 13 ' + 
-    'problems and a gate that reports problems where there are none is how a real one gets ignored later. This ' + 
+    'node scripts/check-small-type-content.mjs - NOT IN THE RUNNER YET: it reads the rendered element rather than ' +
+    'the class list, so it needs a build. It answers the question the design gate cannot - text-2xs is a count ' +
+    'against a programme ceiling and a count cannot tell chrome from content, so 13 legitimate uses read as 13 ' +
+    'problems and a gate that reports problems where there are none is how a real one gets ignored later. This ' +
     'one checks the rule per element instead of the number per file.',
   'apps/web/harness/check-real-route.mjs':
     'node harness/check-real-route.mjs /pos --widths 390x844:phone,1440x1000:desktop [--themes light,dark] - NOT IN ' +
@@ -257,7 +262,7 @@ const declaredManual = {
   'apps/web/harness/check-frame-pairs.mjs':
     'node harness/check-frame-pairs.mjs --shoot --dir /tmp/frame-pairs - NOT IN THE RUNNER: it shoots two frames ' +
     'per pair through render.mjs (35 seconds for two pairs) and compares their bytes. It answers a question no ' +
-    'source reading can - did this change anything on screen - and it is the instrument that found the POS lane\'s ' +
+    "source reading can - did this change anything on screen - and it is the instrument that found the POS lane's " +
     'dropped calc() as a byte-identical frame. Declared rather than wired because a gate in check:all that renders ' +
     'four times would add a minute to every run; the pack build is where it belongs, and the command is here for ' +
     'whoever wires it there.',
@@ -315,7 +320,9 @@ for (const dir of CHECK_DIRS) {
   }
 }
 if (checkFiles.length === 0) {
-  console.log('FAIL: the manifest read no check script at all - a list of nothing agrees with a list of nothing');
+  console.log(
+    'FAIL: the manifest read no check script at all - a list of nothing agrees with a list of nothing',
+  );
   process.exit(1);
 }
 // A plant for the guard itself: a file that is in neither list must be caught. --plant adds one.

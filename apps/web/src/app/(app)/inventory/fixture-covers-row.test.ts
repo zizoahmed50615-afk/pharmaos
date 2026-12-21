@@ -29,7 +29,10 @@ const PAGE = fileURLToPath(new URL('./page.tsx', import.meta.url));
 function rowFields(): string[] {
   const source = readFileSync(PAGE, 'utf8');
   const start = source.indexOf('rows.map((r: InventoryRow)');
-  expect(start, 'the stock table no longer maps InventoryRow - this test needs its new shape').toBeGreaterThan(-1);
+  expect(
+    start,
+    'the stock table no longer maps InventoryRow - this test needs its new shape',
+  ).toBeGreaterThan(-1);
   // The row ends at its closing </tr>; everything between is the component's own reads.
   const end = source.indexOf('</tr>', start);
   const block = source.slice(start, end);
@@ -40,7 +43,9 @@ function rowFields(): string[] {
     // that is not a field name into the set, and every assertion below would then pass over a read this
     // guard never actually saw - the same false pass the guard exists to prevent, one level down.
     if (field === undefined) {
-      throw new Error('the row read matched without a field name - the pattern and the capture group disagree');
+      throw new Error(
+        'the row read matched without a field name - the pattern and the capture group disagree',
+      );
     }
     fields.add(field);
   }
@@ -52,18 +57,24 @@ function rowFields(): string[] {
     // Same rule at the other extractor: an undefined body would split into nothing and the destructured
     // fields would silently vanish from the set, which is the false pass this arm was added to close.
     if (destructured === undefined) {
-      throw new Error('a destructure from r matched without a body - the pattern and the capture group disagree');
+      throw new Error(
+        'a destructure from r matched without a body - the pattern and the capture group disagree',
+      );
     }
     for (const part of destructured.split(',')) {
-      const name = part.split(':')[0]?.trim().replace(/^\.\.\./, '');
+      const name = part
+        .split(':')[0]
+        ?.trim()
+        .replace(/^\.\.\./, '');
       if (name && /^[a-z_][a-z0-9_]*$/.test(name)) fields.add(name);
     }
   }
   return [...fields].sort();
 }
 
-const rows = ((inventoryFixtures as Record<string, unknown>)['/api/v1/inventory'] as { data: unknown[] })
-  .data as Array<Record<string, unknown>>;
+const rows = (
+  (inventoryFixtures as Record<string, unknown>)['/api/v1/inventory'] as { data: unknown[] }
+).data as Array<Record<string, unknown>>;
 
 describe('the inventory fixture carries every field the row draws', () => {
   it('the row does not read a field this guard cannot see', () => {
@@ -102,6 +113,9 @@ describe('the inventory fixture carries every field the row draws', () => {
     // never photographs it.
     const nullable = ['batch_code', 'shelf_location', 'selling_price'];
     const withNull = nullable.filter((f) => rows.some((r) => Object.hasOwn(r, f) && r[f] === null));
-    expect(withNull, `no fixture row carries null for any of ${nullable.join(', ')}`).not.toHaveLength(0);
+    expect(
+      withNull,
+      `no fixture row carries null for any of ${nullable.join(', ')}`,
+    ).not.toHaveLength(0);
   });
 });

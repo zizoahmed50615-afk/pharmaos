@@ -124,19 +124,19 @@ await send('Page.enable');
 // this defect, because the set is closed - twenty-odd namespaces, and a product would have to be named one of
 // them to be a false positive.
 const DICTIONARY = readFileSync(new URL('../src/lib/i18n.ts', import.meta.url), 'utf8');
-const dictionaryKeys = [...DICTIONARY.matchAll(/'([a-z][a-zA-Z0-9_]*(?:\.[a-z][a-zA-Z0-9_]*)+)'\s*:/g)].map(
-  (m) => m[1],
-);
+const dictionaryKeys = [
+  ...DICTIONARY.matchAll(/'([a-z][a-zA-Z0-9_]*(?:\.[a-z][a-zA-Z0-9_]*)+)'\s*:/g),
+].map((m) => m[1]);
 const leafKeys = new Set(dictionaryKeys);
 const NAMESPACES = [
   ...new Set(
-    dictionaryKeys
-      .map((key) => key.split('.')[0])
-      .filter((namespace) => !leafKeys.has(namespace)),
+    dictionaryKeys.map((key) => key.split('.')[0]).filter((namespace) => !leafKeys.has(namespace)),
   ),
 ].sort();
 if (NAMESPACES.length === 0) {
-  throw new Error('raw-keys: read no namespace from the dictionary - a closed set of nothing would pass every page');
+  throw new Error(
+    'raw-keys: read no namespace from the dictionary - a closed set of nothing would pass every page',
+  );
 }
 
 const PROBE = `(() => {
@@ -228,8 +228,14 @@ const EXCLUSIONS = new Map([
   // screen its content is display:none, so there are no visible text nodes to scan at a screen width. It is
   // measured where it is read - the printed frame in the capture harness. Declared per width because that is
   // this gate's unit; the bidi gate declares it per state because that is its unit.
-  ['receipt:1440', 'the receipt is a print surface: on screen its content is display:none, so there is no visible text at a screen width. Measured where it is read - the printed frame in the capture harness'],
-  ['receipt:390', 'the receipt is a print surface: on screen its content is display:none, so there is no visible text at a screen width. Measured where it is read - the printed frame in the capture harness'],
+  [
+    'receipt:1440',
+    'the receipt is a print surface: on screen its content is display:none, so there is no visible text at a screen width. Measured where it is read - the printed frame in the capture harness',
+  ],
+  [
+    'receipt:390',
+    'the receipt is a print surface: on screen its content is display:none, so there is no visible text at a screen width. Measured where it is read - the printed frame in the capture harness',
+  ],
 ]);
 const unmeasured = ledger(EXCLUSIONS, 'page-width');
 let notMeasured = 0;
@@ -263,7 +269,9 @@ console.log(
 );
 // THE DENOMINATOR, SAID OUT LOUD. A list that is missing a page reports zero on that page by not asking.
 if (REGISTRY === null) {
-  console.log('  registry: unreadable - the list above cannot be checked against the harness pages');
+  console.log(
+    '  registry: unreadable - the list above cannot be checked against the harness pages',
+  );
 } else {
   const unswept = REGISTRY.filter((page) => !PAGES.includes(page));
   console.log(
@@ -272,7 +280,9 @@ if (REGISTRY === null) {
     }`,
   );
   if (unswept.length) {
-    console.log('  a page not on the list is a screen no raw key has been checked on - it is not a clean row');
+    console.log(
+      '  a page not on the list is a screen no raw key has been checked on - it is not a clean row',
+    );
   }
 }
 unmeasured.print();

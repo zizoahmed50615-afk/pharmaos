@@ -68,7 +68,9 @@ const scan = (text) => {
 
 if (process.argv.includes('--plant')) {
   // THE PLANT IS THE SHAPE THE DEFECT HAD, written into a synthetic source and scanned by the same function.
-  const planted = scan("const a = t(`errors.${code}`);\nconst b = t(key);\nconst c = t('roles.title');\n");
+  const planted = scan(
+    "const a = t(`errors.${code}`);\nconst b = t(key);\nconst c = t('roles.title');\n",
+  );
   const caught = planted.length === 2 && planted[0].line === 1 && planted[1].line === 2;
   console.log(
     `dynamic keys: plant ${caught ? 'caught' : 'NOT CAUGHT'} - an interpolated key and a key from a variable are findings, a literal key is not`,
@@ -117,7 +119,9 @@ if (process.argv.includes('--write-ratchet')) {
 }
 
 if (!recorded) {
-  console.log(`${summary}\nREFUSING: no ${relative(ROOT, RATCHET)} - record the count with --write-ratchet before this row can pass`);
+  console.log(
+    `${summary}\nREFUSING: no ${relative(ROOT, RATCHET)} - record the count with --write-ratchet before this row can pass`,
+  );
   process.exit(2);
 }
 
@@ -125,7 +129,8 @@ if (findings.length > recorded.count) {
   // EVERY FINDING, NOT THE FIRST FORTY. This printed forty of a hundred and three and then said "1 new", so
   // the one line the lane had to fix was the one line the report withheld - a count nobody could act on,
   // which is the same defect as a number whose population is narrower than its name.
-  for (const finding of findings) console.log(`  ✖ ${finding.file}:${finding.line}  ${finding.text}`);
+  for (const finding of findings)
+    console.log(`  ✖ ${finding.file}:${finding.line}  ${finding.text}`);
   const before = recorded.by_file ?? {};
   const rose = [...byFile.entries()]
     .map(([file, count]) => ({ file, count, was: before[file] ?? 0 }))

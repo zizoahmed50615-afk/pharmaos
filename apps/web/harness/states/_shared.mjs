@@ -23,13 +23,15 @@
 
 import { renderedNode } from '../rendered-node.mjs';
 
-export const visibleAssertion = (assertion) => `(${assertion.toString()})(${renderedNode.toString()})`;
+export const visibleAssertion = (assertion) =>
+  `(${assertion.toString()})(${renderedNode.toString()})`;
 
 export const OV_DUPLICATES = {
   text: [
     {
       pattern: 'الدواء',
-      reason: 'the filter control is labelled with the noun and the table heads a column with it; two different things - a control you type into and a column you read - told apart by position and control, not a repeated rendering',
+      reason:
+        'the filter control is labelled with the noun and the table heads a column with it; two different things - a control you type into and a column you read - told apart by position and control, not a repeated rendering',
     },
   ],
 };

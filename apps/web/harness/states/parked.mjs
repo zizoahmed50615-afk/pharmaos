@@ -66,7 +66,12 @@ export const parkedStates = {
       );
       const empty = Boolean(dialog?.innerText.includes('لا مبيعات معلّقة'));
       const rows = dialog ? dialog.querySelectorAll('tbody tr, [data-parked-cards] li').length : 0;
-      return { ok: !om && Boolean(dialog && empty && rows === 0), dialog: Boolean(dialog), empty, rows };
+      return {
+        ok: !om && Boolean(dialog && empty && rows === 0),
+        dialog: Boolean(dialog),
+        empty,
+        rows,
+      };
     }),
   },
   Phold: {
@@ -76,7 +81,8 @@ export const parkedStates = {
     open: 'parked',
     parked: 'hold',
     error: '',
-    reachedBy: 'Open More, then Parked Sales, while this till holds one cart and another till holds another.',
+    reachedBy:
+      'Open More, then Parked Sales, while this till holds one cart and another till holds another.',
     assertionText:
       'The dialog draws the open cart and the cart THIS till is holding, and says which of them is resumed.',
     // A DRIVEN STATE MUST PROVE ITS CLICKS LANDED. `data-open-missing` is set on the body when a
@@ -119,7 +125,9 @@ export const parkedStates = {
       const text = dialog?.innerText ?? '';
       return {
         openMissing: om,
-        ok: !om && Boolean(dialog && text.includes('سلة أم أحمد') && text.includes('فاتورة شركة النور')),
+        ok:
+          !om &&
+          Boolean(dialog && text.includes('سلة أم أحمد') && text.includes('فاتورة شركة النور')),
         dialog: Boolean(dialog),
         mine: text.includes('سلة أم أحمد'),
         other: text.includes('فاتورة شركة النور'),
@@ -148,7 +156,8 @@ export const parkedStates = {
     open: 'parked',
     parked: 'edge',
     error: '',
-    reachedBy: 'Open More, then Parked Sales, with a cart that has no description, no customer and no total.',
+    reachedBy:
+      'Open More, then Parked Sales, with a cart that has no description, no customer and no total.',
     assertionText:
       'The dialog draws a row with no description as «بدون وصف», one with six lines as three names plus «و3 غيرها», and one with exactly four lines as three names plus «و1».',
     // A DRIVEN STATE MUST PROVE ITS CLICKS LANDED. `data-open-missing` is set on the body when a
@@ -162,13 +171,15 @@ export const parkedStates = {
       const text = dialog?.innerText ?? '';
       return {
         openMissing: om,
-        ok: !om && Boolean(
-          dialog &&
-            text.includes('بدون وصف') &&
-            text.includes('بدون عميل') &&
-            text.includes('و3 غيرها') &&
-            text.includes('و1 غيرها'),
-        ),
+        ok:
+          !om &&
+          Boolean(
+            dialog &&
+              text.includes('بدون وصف') &&
+              text.includes('بدون عميل') &&
+              text.includes('و3 غيرها') &&
+              text.includes('و1 غيرها'),
+          ),
         dialog: Boolean(dialog),
         noLabel: text.includes('بدون وصف'),
         noCustomer: text.includes('بدون عميل'),
@@ -199,7 +210,8 @@ export const parkedStates = {
     parked: 'many',
     error: '',
     reachedBy: 'Open More, then Parked Sales, with twelve carts waiting in the branch.',
-    assertionText: 'The dialog draws twelve rows and its own scroller rather than the page growing.',
+    assertionText:
+      'The dialog draws twelve rows and its own scroller rather than the page growing.',
     // A DRIVEN STATE MUST PROVE ITS CLICKS LANDED. `data-open-missing` is set on the body when a
     // click= or type= step matched nothing; a state that ignores it photographs the previous screen
     // and calls it the state it asked for.
@@ -298,7 +310,8 @@ export const parkedStates = {
       const text = dialog?.innerText ?? '';
       return {
         openMissing: om,
-        ok: !om && Boolean(dialog && text.includes('إجمالي السلة') && text.includes('أصناف البيعة')),
+        ok:
+          !om && Boolean(dialog && text.includes('إجمالي السلة') && text.includes('أصناف البيعة')),
         dialog: Boolean(dialog),
         total: text.includes('إجمالي السلة'),
         count: text.includes('أصناف البيعة'),

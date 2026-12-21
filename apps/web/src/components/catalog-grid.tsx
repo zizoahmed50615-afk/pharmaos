@@ -93,7 +93,12 @@ interface ColumnDef {
   dir?: 'auto' | 'ltr';
 }
 
-const EDITABLE: ReadonlySet<ColumnKey> = new Set<ColumnKey>(['name', 'manufacturer', 'price', 'shelf']);
+const EDITABLE: ReadonlySet<ColumnKey> = new Set<ColumnKey>([
+  'name',
+  'manufacturer',
+  'price',
+  'shelf',
+]);
 
 const isEditable = (key: ColumnKey): key is EditableKey => EDITABLE.has(key);
 
@@ -123,7 +128,8 @@ function rowLabel(row: CatalogRow): string {
  */
 function provenanceLabel(provenance: CatalogRow['provenance']): string {
   if (provenance === 'imported') return t('catalog.provenance_imported');
-  if (provenance === 'imported_record_cleared') return t('catalog.provenance_imported_record_cleared');
+  if (provenance === 'imported_record_cleared')
+    return t('catalog.provenance_imported_record_cleared');
   if (provenance === 'manual') return t('catalog.provenance_manual');
   return '';
 }
@@ -239,7 +245,13 @@ export function CatalogGrid({
         sortKey: 'manufacturer',
         dir: 'auto',
       },
-      { key: 'barcode', label: t('catalog.barcode'), width: 'w-36', readOnly: t('catalog.grid_identity_note'), dir: 'ltr' },
+      {
+        key: 'barcode',
+        label: t('catalog.barcode'),
+        width: 'w-36',
+        readOnly: t('catalog.grid_identity_note'),
+        dir: 'ltr',
+      },
       {
         key: 'on_hand',
         label: t('catalog.col_stock'),
@@ -256,7 +268,12 @@ export function CatalogGrid({
         numeric: true,
       },
       { key: 'shelf', label: t('catalog.shelf'), width: 'w-20', dir: 'ltr' },
-      { key: 'status', label: t('catalog.status'), width: 'w-28', readOnly: t('catalog.grid_status_note') },
+      {
+        key: 'status',
+        label: t('catalog.status'),
+        width: 'w-28',
+        readOnly: t('catalog.grid_status_note'),
+      },
     ],
     [currency],
   );
@@ -273,7 +290,9 @@ export function CatalogGrid({
 
   const activeFilters = useMemo(
     () =>
-      (Object.entries(filters) as [ColumnKey, string][]).filter(([, value]) => (value ?? '').trim() !== ''),
+      (Object.entries(filters) as [ColumnKey, string][]).filter(
+        ([, value]) => (value ?? '').trim() !== '',
+      ),
     [filters],
   );
 
@@ -332,15 +351,13 @@ export function CatalogGrid({
   const spokenValue = (row: CatalogRow, column: ColumnDef): string => {
     switch (column.key) {
       case 'price':
-        return row.selling_price == null ? t('catalog.unpriced') : cellText(row, column.key, currency);
+        return row.selling_price == null
+          ? t('catalog.unpriced')
+          : cellText(row, column.key, currency);
       case 'shelf':
         return row.shelf_location?.trim() ? row.shelf_location : t('catalog.grid_shelf_unset');
       case 'name':
-        return (
-          row.trade_name_ar?.trim() ||
-          row.trade_name?.trim() ||
-          t('catalog.arabic_without')
-        );
+        return row.trade_name_ar?.trim() || row.trade_name?.trim() || t('catalog.arabic_without');
       default:
         return cellText(row, column.key, currency) || t('catalog.grid_blank');
     }
@@ -501,7 +518,10 @@ export function CatalogGrid({
   // money change with no preview is a change nobody agreed to.
   // ---------------------------------------------------------------------------------------------
   const buildPaste = useCallback(
-    (text: string, anchor: { r: number; c: number }): { changes: PasteChange[]; refused: string[] } => {
+    (
+      text: string,
+      anchor: { r: number; c: number },
+    ): { changes: PasteChange[]; refused: string[] } => {
       const lines = text.replace(/\r/g, '').split('\n');
       if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
       const matrix = lines.map((line) => line.split('\t'));
@@ -536,7 +556,9 @@ export function CatalogGrid({
       // cell through React state, and a paste that arrives in the same tick still sees the previous cell - so
       // a block pasted into the price column was mapped from the name column and refused. The focused cell is
       // in the DOM; read it there, the same rule the key handler follows.
-      const focused = (event.target as HTMLElement | null)?.closest?.('[data-cell]') as HTMLElement | null;
+      const focused = (event.target as HTMLElement | null)?.closest?.(
+        '[data-cell]',
+      ) as HTMLElement | null;
       const anchor = focused?.dataset.cell
         ? (() => {
             const [r, c] = focused.dataset.cell.split('-').map(Number);
@@ -629,7 +651,8 @@ export function CatalogGrid({
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTableElement>) => {
       const target = event.target as HTMLElement;
-      const inEditor = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT';
+      const inEditor =
+        target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT';
       if (inEditor) return;
       // THE CELL THE EVENT CAME FROM DECIDES, NOT THE ONE STATE THINKS IS ACTIVE. `onFocus` sets the active
       // cell through React state, and a key that arrives in the same tick as the focus still sees the previous
@@ -757,7 +780,8 @@ export function CatalogGrid({
       const finger = window.matchMedia('(max-width: 1023px)').matches;
       setFingerLayout(finger);
       setPointerKind(
-        window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: coarse)').matches
+        window.matchMedia('(pointer: coarse)').matches ||
+          window.matchMedia('(any-pointer: coarse)').matches
           ? 'coarse'
           : 'fine',
       );
@@ -795,7 +819,10 @@ export function CatalogGrid({
   return (
     <div className="space-y-2">
       {activeFilters.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted" data-catalog-filter-note="">
+        <div
+          className="flex flex-wrap items-center gap-2 text-xs text-ink-muted"
+          data-catalog-filter-note=""
+        >
           {/* THE FILTER SAYS HOW FAR IT REACHED. It narrows the rows that are loaded, and both numbers
               are printed because "no rows" from a page filter and "no rows" from the catalogue are
               different facts about the pharmacist's own data. */}
@@ -842,17 +869,26 @@ export function CatalogGrid({
                 honest fix: the rule is right about `change` and this line is not change due. */}
             {pendingPaste.changes.slice(0, 12).map((paste) => (
               <li key={`${paste.rowId}-${paste.column}`} className="tabular-nums">
-                {paste.rowLabel} — {columns.find((column) => column.key === paste.column)?.label ?? paste.column}
+                {paste.rowLabel} —{' '}
+                {columns.find((column) => column.key === paste.column)?.label ?? paste.column}
                 {': '}
                 {t('catalog.grid_paste_change', { from: paste.from || '—', to: paste.to || '—' })}
               </li>
             ))}
             {pendingPaste.changes.length > 12 && (
-              <li>{t('catalog.grid_paste_more', { n: String(pendingPaste.changes.length - 12) })}</li>
+              <li>
+                {t('catalog.grid_paste_more', { n: String(pendingPaste.changes.length - 12) })}
+              </li>
             )}
           </ul>
           <div className="mt-2 flex gap-2">
-            <Button type="button" size="sm" className="h-11 lg:group-data-[pointer=fine]:h-9" disabled={pasteBusy} onClick={() => void applyPaste()}>
+            <Button
+              type="button"
+              size="sm"
+              className="h-11 lg:group-data-[pointer=fine]:h-9"
+              disabled={pasteBusy}
+              onClick={() => void applyPaste()}
+            >
               {pasteBusy ? t('catalog.grid_paste_applying') : t('catalog.grid_paste_apply')}
             </Button>
             <Button
@@ -927,7 +963,13 @@ export function CatalogGrid({
                     key={column.key}
                     scope="col"
                     aria-sort={
-                      sorted ? (sort.direction === 'asc' ? 'ascending' : 'descending') : column.sortKey ? 'none' : undefined
+                      sorted
+                        ? sort.direction === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : column.sortKey
+                          ? 'none'
+                          : undefined
                     }
                     className={[
                       'sticky top-0 z-40 border-b border-border bg-surface p-0 text-start align-middle',
@@ -935,7 +977,12 @@ export function CatalogGrid({
                       column.numeric ? 'text-end' : '',
                     ].join(' ')}
                   >
-                    <div className={['flex items-center gap-1', column.numeric ? 'justify-end' : ''].join(' ')}>
+                    <div
+                      className={[
+                        'flex items-center gap-1',
+                        column.numeric ? 'justify-end' : '',
+                      ].join(' ')}
+                    >
                       {column.sortKey ? (
                         <button
                           type="button"
@@ -946,7 +993,13 @@ export function CatalogGrid({
                         >
                           <span className="min-w-0 leading-tight">{column.label}</span>
                           <Icon
-                            name={sorted ? (sort.direction === 'asc' ? 'chevron_up' : 'chevron_down') : 'chevron_sort'}
+                            name={
+                              sorted
+                                ? sort.direction === 'asc'
+                                  ? 'chevron_up'
+                                  : 'chevron_down'
+                                : 'chevron_sort'
+                            }
                             size={12}
                             className={sorted ? 'text-primary-600' : 'text-ink-faint'}
                           />
@@ -965,7 +1018,9 @@ export function CatalogGrid({
                         aria-label={t('catalog.grid_filter_column', { column: column.label })}
                         aria-expanded={openFilter === column.key}
                         aria-controls={`catalog-filter-${column.key}`}
-                        onClick={() => setOpenFilter((current) => (current === column.key ? null : column.key))}
+                        onClick={() =>
+                          setOpenFilter((current) => (current === column.key ? null : column.key))
+                        }
                       >
                         <Icon name="filter" size={12} />
                       </button>
@@ -979,7 +1034,10 @@ export function CatalogGrid({
                 {orderedColumns.map((column, c) => (
                   <th
                     key={column.key}
-                    className={['sticky top-11 z-20 border-b border-border bg-surface p-1 lg:top-12', c === 0 ? 'start-0 z-30 border-e' : ''].join(' ')}
+                    className={[
+                      'sticky top-11 z-20 border-b border-border bg-surface p-1 lg:top-12',
+                      c === 0 ? 'start-0 z-30 border-e' : '',
+                    ].join(' ')}
                   >
                     {openFilter === column.key ? (
                       <Input
@@ -990,7 +1048,10 @@ export function CatalogGrid({
                         placeholder={t('catalog.grid_filter_placeholder')}
                         className="h-11 px-2 text-xs lg:group-data-[pointer=fine]:h-9"
                         onChange={(event) =>
-                          setFilters((current) => ({ ...current, [column.key]: event.target.value }))
+                          setFilters((current) => ({
+                            ...current,
+                            [column.key]: event.target.value,
+                          }))
                         }
                         onKeyDown={(event) => {
                           if (event.key === 'Escape') {
@@ -1010,7 +1071,10 @@ export function CatalogGrid({
             {visible.map((row, r) => {
               const editingHere = edit && edit.rowId === row.id ? edit : null;
               return (
-                <tr key={row.id} className="group h-11 border-b border-border last:border-b-0 hover:bg-primary-50 lg:group-data-[pointer=fine]:h-9">
+                <tr
+                  key={row.id}
+                  className="group h-11 border-b border-border last:border-b-0 hover:bg-primary-50 lg:group-data-[pointer=fine]:h-9"
+                >
                   {orderedColumns.map((column, c) => {
                     const isActive = active.r === r && active.c === c;
                     const editing = editingHere && editingHere.column === column.key;
@@ -1045,23 +1109,27 @@ export function CatalogGrid({
                           else onOpenRow(row.id);
                         }}
                       >
-                        {savedFlash && savedFlash.rowId === row.id && savedFlash.column === column.key && (
-                          <span
-                            data-catalog-saved=""
-                            // INSIDE THE CELL. Straddling the top border put the chip on the header's
-                            // padding and made a 36px row look like a 42px one. The end side of a numeric
-                            // cell is empty space, so the chip lives there without covering the value.
-                            className="pointer-events-none absolute top-0.5 end-1 z-10 rounded-sm border border-success-border bg-success-soft px-1 text-[9px] leading-3 text-success-ink"
-                          >
-                            {t('catalog.grid_saved_short')}
-                          </span>
-                        )}
+                        {savedFlash &&
+                          savedFlash.rowId === row.id &&
+                          savedFlash.column === column.key && (
+                            <span
+                              data-catalog-saved=""
+                              // INSIDE THE CELL. Straddling the top border put the chip on the header's
+                              // padding and made a 36px row look like a 42px one. The end side of a numeric
+                              // cell is empty space, so the chip lives there without covering the value.
+                              className="pointer-events-none absolute top-0.5 end-1 z-10 rounded-sm border border-success-border bg-success-soft px-1 text-[9px] leading-3 text-success-ink"
+                            >
+                              {t('catalog.grid_saved_short')}
+                            </span>
+                          )}
                         {editing && edit ? (
                           <div className="p-0.5">
                             <input
                               autoFocus
                               value={edit.draft}
-                              dir={column.key === 'price' || column.key === 'shelf' ? 'ltr' : 'auto'}
+                              dir={
+                                column.key === 'price' || column.key === 'shelf' ? 'ltr' : 'auto'
+                              }
                               inputMode={column.key === 'price' ? 'decimal' : undefined}
                               aria-label={`${column.label} — ${rowLabel(row)}`}
                               aria-invalid={edit.error ? true : undefined}
@@ -1071,10 +1139,14 @@ export function CatalogGrid({
                                 // the two arms where a thumb does the typing - and a missed digit on a money field is a
                                 // wrong price on the shelf. 28 with a pointer at 1024 and up, where the grid is dense.
                                 'h-11 w-full min-w-0 rounded-sm border bg-panel px-1.5 text-sm lg:group-data-[pointer=fine]:h-9',
-                                edit.error ? 'border-danger text-ink' : 'border-border-control text-ink',
+                                edit.error
+                                  ? 'border-danger text-ink'
+                                  : 'border-border-control text-ink',
                                 column.numeric ? 'text-end tabular-nums' : '',
                               ].join(' ')}
-                              onChange={(event) => setEdit({ ...edit, draft: event.target.value, error: null })}
+                              onChange={(event) =>
+                                setEdit({ ...edit, draft: event.target.value, error: null })
+                              }
                               onBlur={() => {
                                 if (!edit.saving && !committed.current) void commit(edit);
                               }}
@@ -1110,7 +1182,12 @@ export function CatalogGrid({
                             )}
                           </div>
                         ) : (
-                          <CellBody row={row} column={column} currency={currency} onOpenRow={onOpenRow} />
+                          <CellBody
+                            row={row}
+                            column={column}
+                            currency={currency}
+                            onOpenRow={onOpenRow}
+                          />
                         )}
                       </td>
                     );
@@ -1161,7 +1238,10 @@ export function CatalogGrid({
               const scroller = scrollRef.current;
               if (!scroller) return;
               const rtl = getComputedStyle(scroller).direction === 'rtl';
-              scroller.scrollBy({ left: (rtl ? -1 : 1) * Math.round(scroller.clientWidth * 0.8), behavior: 'smooth' });
+              scroller.scrollBy({
+                left: (rtl ? -1 : 1) * Math.round(scroller.clientWidth * 0.8),
+                behavior: 'smooth',
+              });
             }}
           >
             <Icon name="chevron_down" size={16} className="rotate-90 rtl:-rotate-90" />
@@ -1270,7 +1350,11 @@ function CellBody({
     return (
       <div className="px-2 py-0.5">
         <span dir="ltr" className="block truncate font-mono text-xs text-ink">
-          {row.shelf_location?.trim() ? row.shelf_location : <span className="text-ink-muted">{t('catalog.grid_shelf_unset')}</span>}
+          {row.shelf_location?.trim() ? (
+            row.shelf_location
+          ) : (
+            <span className="text-ink-muted">{t('catalog.grid_shelf_unset')}</span>
+          )}
         </span>
       </div>
     );

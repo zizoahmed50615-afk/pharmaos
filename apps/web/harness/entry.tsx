@@ -2268,7 +2268,9 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
             ? await saleRequest.clone().text()
             : '{}';
       body = JSON.parse(raw);
-    } catch { /* a body that will not parse carries no discount fields, which is the same as absent */ }
+    } catch {
+      /* a body that will not parse carries no discount fields, which is the same as absent */
+    }
     const percent = Number(body.discount_percent ?? 0);
     if (Number.isFinite(percent) && percent >= 15 && !body.discount_approval_token) {
       // THE REFUSAL IS RECORDED, SO A FRAME CAN PROVE IT CAME FROM THE SERVER. A dialog on screen is

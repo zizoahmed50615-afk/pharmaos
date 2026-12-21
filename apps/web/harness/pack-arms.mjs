@@ -21,7 +21,14 @@
 // THE HYBRID TILL IS ITS OWN ARM. `desktop` is a 1440 screen with a mouse; `desktop-coarse` is the same
 // screen with a touchscreen on the counter, and it is the arm that hid 77 controls under the 44 floor for a
 // whole night because the pack had decided 1440 was a pointer screen. A width is not a device class.
-export const ARM_WIDTHS = { small: 320, narrow: 390, tablet: 768, mid: 1024, desktop: 1440, 'desktop-coarse': 1440 };
+export const ARM_WIDTHS = {
+  small: 320,
+  narrow: 390,
+  tablet: 768,
+  mid: 1024,
+  desktop: 1440,
+  'desktop-coarse': 1440,
+};
 
 /** The arms every pack must cover, in the order a reader expects them. */
 export const REQUIRED_ARMS = ['desktop', 'mid', 'tablet', 'narrow'];

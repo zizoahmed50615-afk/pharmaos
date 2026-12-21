@@ -61,7 +61,10 @@ const PAGES = [
 function verdictFor(failures, notMeasured) {
   if (failures > 0) {
     const lines = ['FAIL: a failed request must say so, and must never render as an empty result'];
-    if (notMeasured > 0) lines.push(`  and ${notMeasured} panel(s) were never exercised, so they are unverified either way`);
+    if (notMeasured > 0)
+      lines.push(
+        `  and ${notMeasured} panel(s) were never exercised, so they are unverified either way`,
+      );
     return { code: 1, lines };
   }
   if (notMeasured > 0) {
@@ -87,7 +90,9 @@ for (const [failures, notMeasured, code, pattern] of SELF_TEST) {
   const v = verdictFor(failures, notMeasured);
   const text = v.lines.join('\n');
   if (v.code !== code || !pattern.test(text)) {
-    console.log(`failure-states self-test FAILED for (findings ${failures}, unmeasured ${notMeasured}): exit ${v.code}, said "${text.split('\n')[0]}"`);
+    console.log(
+      `failure-states self-test FAILED for (findings ${failures}, unmeasured ${notMeasured}): exit ${v.code}, said "${text.split('\n')[0]}"`,
+    );
     process.exit(1);
   }
 }
@@ -283,10 +288,14 @@ for (const [name, state] of guarded) {
   const sentence = sentenceFor(state.expectError);
   if (!sentence) {
     failures += 1;
-    console.log(`  ${name}: FINDING - it declares expectError ${state.expectError}, which is not a code in src/lib/i18n.ts, so the guard cannot say what the page must show`);
+    console.log(
+      `  ${name}: FINDING - it declares expectError ${state.expectError}, which is not a code in src/lib/i18n.ts, so the guard cannot say what the page must show`,
+    );
     continue;
   }
-  console.log(`  ${name}: guarded - expectError ${state.expectError} must show "${sentence}" and a retry control`);
+  console.log(
+    `  ${name}: guarded - expectError ${state.expectError} must show "${sentence}" and a retry control`,
+  );
 }
 
 // THE DENOMINATOR. "Every row passes" means nothing without it: a page with three tabs is three panels,

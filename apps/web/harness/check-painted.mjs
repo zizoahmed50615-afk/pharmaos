@@ -45,7 +45,9 @@ const PORT = Number(process.env.PAINTED_PORT || 9444);
 // A ring this many pixels outside the control, compared with the control's own pixels.
 const RING = 6;
 
-const pageBook = JSON.parse(readFileSync(new URL('./target-size-pages.json', import.meta.url), 'utf8'));
+const pageBook = JSON.parse(
+  readFileSync(new URL('./target-size-pages.json', import.meta.url), 'utf8'),
+);
 const ALL_PAGES = [
   ...new Set([
     ...Object.values(pageBook.mapping).filter((v) => typeof v === 'string'),
@@ -71,12 +73,19 @@ if (requested) {
     .filter(Boolean)
     .filter((p) => !ALL_PAGES.includes(p));
   if (unknown.length) {
-    console.error(`REFUSING: --pages named ${unknown.join(', ')}, which the harness does not have.`);
+    console.error(
+      `REFUSING: --pages named ${unknown.join(', ')}, which the harness does not have.`,
+    );
     process.exit(2);
   }
 }
 const PAGES = requested
-  ? SWEEP_PAGES.filter((p) => requested.split(',').map((x) => x.trim()).includes(p))
+  ? SWEEP_PAGES.filter((p) =>
+      requested
+        .split(',')
+        .map((x) => x.trim())
+        .includes(p),
+    )
   : SWEEP_PAGES;
 
 // ---------------------------------------------------------------- the predicate
@@ -149,7 +158,8 @@ function decodePng(buf) {
     pos += 12 + len;
   }
   const bpp = colorType === 6 ? 4 : colorType === 2 ? 3 : 0;
-  if (!bpp || bitDepth !== 8) throw new Error(`unsupported png (colorType ${colorType}, depth ${bitDepth})`);
+  if (!bpp || bitDepth !== 8)
+    throw new Error(`unsupported png (colorType ${colorType}, depth ${bitDepth})`);
   const raw = inflateSync(Buffer.concat(idat));
   const stride = width * bpp;
   const out = Buffer.alloc(width * height * bpp);
@@ -192,7 +202,8 @@ export function paintVerdict(img, box) {
   const y0 = Math.max(0, box.y);
   const x1 = Math.min(img.width - 1, box.x + box.w - 1);
   const y1 = Math.min(img.height - 1, box.y + box.h - 1);
-  if (x1 - x0 < 2 || y1 - y0 < 2) return { verdict: 'skipped', why: 'the box is too small to sample' };
+  if (x1 - x0 < 2 || y1 - y0 < 2)
+    return { verdict: 'skipped', why: 'the box is too small to sample' };
   const inside = new Set();
   for (let y = y0; y <= y1; y += 2) for (let x = x0; x <= x1; x += 2) inside.add(key(img, x, y));
   // THE RING JUST OUTSIDE. Sampled on all four sides at the same stride, and the corners are skipped: a
@@ -249,7 +260,9 @@ for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {
     const v = await json('/json/version');
     if (v.webSocketDebuggerUrl) wsUrl = v.webSocketDebuggerUrl;
-  } catch { /* Chrome is not listening yet; the loop polls until it is. */ }
+  } catch {
+    /* Chrome is not listening yet; the loop polls until it is. */
+  }
   if (!wsUrl) await wait(250);
 }
 if (!wsUrl) {
@@ -293,7 +306,11 @@ const measure = async (url, width) => {
   await wait(3200);
   const ev = await send('Runtime.evaluate', { expression: CONTROLS, returnByValue: true }, S);
   const data = JSON.parse(ev.result.result.value || '{}');
-  const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, S);
+  const shot = await send(
+    'Page.captureScreenshot',
+    { format: 'png', captureBeyondViewport: false },
+    S,
+  );
   const raw = Buffer.from(shot.result.data, 'base64');
   if (process.env.PAINTED_DUMP) {
     const { writeFileSync } = await import('node:fs');
@@ -325,8 +342,14 @@ if (argv.includes('--self-test')) {
   <body style="margin:0;background:#ffffff">
     <div role="button" aria-label="لوحة" style="width:150px;height:60px;margin:20px;background:#e8eef7"></div>
   </body></html>`;
-  const blankTileShot = await measure(`data:text/html;charset=utf-8,${encodeURIComponent(blankTile)}`, 390);
-  const buttonShot = await measure(`data:text/html;charset=utf-8,${encodeURIComponent(button)}`, 390);
+  const blankTileShot = await measure(
+    `data:text/html;charset=utf-8,${encodeURIComponent(blankTile)}`,
+    390,
+  );
+  const buttonShot = await measure(
+    `data:text/html;charset=utf-8,${encodeURIComponent(button)}`,
+    390,
+  );
   const tile = blankShot.controls.find((c) => c.tag === 'div') ?? blankShot.controls[0];
   const blankVerdict = tile ? paintVerdict(blankShot.img, tile) : { verdict: 'none' };
   const btn = buttonShot.controls.find((c) => c.tag === 'button');
@@ -361,9 +384,14 @@ const rows = [];
 
 for (const page of PAGES) {
   for (const width of WIDTHS) {
-    const data = await measure(`file://${DIST}/page.html?theme=light&page=${encodeURIComponent(page)}`, width);
+    const data = await measure(
+      `file://${DIST}/page.html?theme=light&page=${encodeURIComponent(page)}`,
+      width,
+    );
     if (data.pageMissing) {
-      console.error(`  ${page} @${width}: NOT RUN - the harness has no page called "${data.pageMissing}"`);
+      console.error(
+        `  ${page} @${width}: NOT RUN - the harness has no page called "${data.pageMissing}"`,
+      );
       continue;
     }
     const controls = data.controls ?? [];

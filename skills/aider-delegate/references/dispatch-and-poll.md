@@ -20,23 +20,23 @@ commits.
 node "<skill-dir>/scripts/relay.mjs" --brief brief.txt --cd /path/to/repo
 ```
 
-| Flag | Effect |
-| --- | --- |
-| `--brief <file>` | Path to the brief. Omit to read it from stdin. |
-| `--cd <dir>` | Working root for Aider. Default: current directory. |
-| `--lane <name>` | Apply a fleet lane's dials from delegate-setup. Explicit flags win. Per-orchestrator global fleets: export `DELEGATE_ORCHESTRATOR=<identity>` with the dispatch — the relay passes its environment to the fleet resolver, never guessing the identity from the implementer key, and an invalid or unconfigured selector exits 2 before the implementer starts. See the delegate-setup fleet schema. |
-| `--model <name>` | Aider's `--model`. Default: Aider's own configured model. |
-| `--api-base <url>` | Aider's `--openai-api-base`, for an OpenAI-compatible server. |
-| `--edit-format <fmt>` | Aider's `--edit-format` (e.g. `diff`, `whole`, `udiff`). |
-| `--architect` | Aider's `--architect` edit format. Mutually exclusive with `--edit-format`. |
-| `--file <path>` | Add a file to Aider's editing scope. Repeatable. |
-| `--read <path>` | Add a read-only context file. Repeatable. |
-| `--subtree-only` | Restrict Aider to the current subtree. |
-| `--read-only` | Dispatch as Aider's `--dry-run`: no files modified. |
-| `--resume-last` | Restore Aider's chat history for this repo. Send a delta brief. |
-| `--history-file <path>` | Pin a specific chat history file (Aider's `--chat-history-file`). |
-| `--timeout <dur>` | Relay watchdog, h/m/s. Default `30m`. |
-| `--out-dir <dir>` | Where run artifacts go. Default: a fresh dir under the system temp dir. A reused directory has its previous `final.txt` and `result.json` removed before dispatch, so a poller can never read the last run's result as this one's. |
+| Flag                    | Effect                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--brief <file>`        | Path to the brief. Omit to read it from stdin.                                                                                                                                                                                                                                                                                                                                                      |
+| `--cd <dir>`            | Working root for Aider. Default: current directory.                                                                                                                                                                                                                                                                                                                                                 |
+| `--lane <name>`         | Apply a fleet lane's dials from delegate-setup. Explicit flags win. Per-orchestrator global fleets: export `DELEGATE_ORCHESTRATOR=<identity>` with the dispatch — the relay passes its environment to the fleet resolver, never guessing the identity from the implementer key, and an invalid or unconfigured selector exits 2 before the implementer starts. See the delegate-setup fleet schema. |
+| `--model <name>`        | Aider's `--model`. Default: Aider's own configured model.                                                                                                                                                                                                                                                                                                                                           |
+| `--api-base <url>`      | Aider's `--openai-api-base`, for an OpenAI-compatible server.                                                                                                                                                                                                                                                                                                                                       |
+| `--edit-format <fmt>`   | Aider's `--edit-format` (e.g. `diff`, `whole`, `udiff`).                                                                                                                                                                                                                                                                                                                                            |
+| `--architect`           | Aider's `--architect` edit format. Mutually exclusive with `--edit-format`.                                                                                                                                                                                                                                                                                                                         |
+| `--file <path>`         | Add a file to Aider's editing scope. Repeatable.                                                                                                                                                                                                                                                                                                                                                    |
+| `--read <path>`         | Add a read-only context file. Repeatable.                                                                                                                                                                                                                                                                                                                                                           |
+| `--subtree-only`        | Restrict Aider to the current subtree.                                                                                                                                                                                                                                                                                                                                                              |
+| `--read-only`           | Dispatch as Aider's `--dry-run`: no files modified.                                                                                                                                                                                                                                                                                                                                                 |
+| `--resume-last`         | Restore Aider's chat history for this repo. Send a delta brief.                                                                                                                                                                                                                                                                                                                                     |
+| `--history-file <path>` | Pin a specific chat history file (Aider's `--chat-history-file`).                                                                                                                                                                                                                                                                                                                                   |
+| `--timeout <dur>`       | Relay watchdog, h/m/s. Default `30m`.                                                                                                                                                                                                                                                                                                                                                               |
+| `--out-dir <dir>`       | Where run artifacts go. Default: a fresh dir under the system temp dir. A reused directory has its previous `final.txt` and `result.json` removed before dispatch, so a poller can never read the last run's result as this one's.                                                                                                                                                                  |
 
 Relative `--file`, `--read`, and `--history-file` paths resolve against `--cd`, not the relay's own
 cwd, so they mean what they look like they mean regardless of flag order.
@@ -69,18 +69,18 @@ The default `30m` watchdog suits short runs. Implementation briefs routinely nee
 
 These are not configurable, and the reason matters:
 
-| Flag | Why |
-| --- | --- |
-| `--no-auto-commits` | Aider's `--auto-commits` defaults to `True` and would commit its own edits. |
-| `--no-dirty-commits` | Aider's `--dirty-commits` defaults to `True` and would commit your pre-existing uncommitted work before starting. |
-| `--no-gitignore` | Aider otherwise writes `.aider*` into `.gitignore` on startup, dirtying the tree. |
-| `--yes-always` | A headless run cannot answer a confirmation prompt. |
-| `--no-suggest-shell-commands` | The other half of `--yes-always`. Aider's `--suggest-shell-commands` defaults to `True`, and an auto-confirmed suggestion runs on the host with nobody reading it. This is a blast-radius reduction, not a sandbox. |
-| `--no-analytics` | No telemetry from a dispatched run. Aider's own `--analytics` default is `random`, which opts some sessions in by itself. |
-| `--no-check-update` | No version check on a dispatch path. |
-| `--no-detect-urls` | Aider's `--detect-urls` defaults to `True` and offers to scrape any URL in the message. Under `--yes-always` that offer is auto-accepted, so a URL in the brief becomes an unannounced outbound fetch - and, with Playwright absent, a run that hangs until the watchdog fires. |
-| `--no-pretty` | Colour codes would corrupt the captured report. |
-| `--no-stream` | Whole responses; the relay captures text, not a live view. |
+| Flag                          | Why                                                                                                                                                                                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--no-auto-commits`           | Aider's `--auto-commits` defaults to `True` and would commit its own edits.                                                                                                                                                                                                     |
+| `--no-dirty-commits`          | Aider's `--dirty-commits` defaults to `True` and would commit your pre-existing uncommitted work before starting.                                                                                                                                                               |
+| `--no-gitignore`              | Aider otherwise writes `.aider*` into `.gitignore` on startup, dirtying the tree.                                                                                                                                                                                               |
+| `--yes-always`                | A headless run cannot answer a confirmation prompt.                                                                                                                                                                                                                             |
+| `--no-suggest-shell-commands` | The other half of `--yes-always`. Aider's `--suggest-shell-commands` defaults to `True`, and an auto-confirmed suggestion runs on the host with nobody reading it. This is a blast-radius reduction, not a sandbox.                                                             |
+| `--no-analytics`              | No telemetry from a dispatched run. Aider's own `--analytics` default is `random`, which opts some sessions in by itself.                                                                                                                                                       |
+| `--no-check-update`           | No version check on a dispatch path.                                                                                                                                                                                                                                            |
+| `--no-detect-urls`            | Aider's `--detect-urls` defaults to `True` and offers to scrape any URL in the message. Under `--yes-always` that offer is auto-accepted, so a URL in the brief becomes an unannounced outbound fetch - and, with Playwright absent, a run that hangs until the watchdog fires. |
+| `--no-pretty`                 | Colour codes would corrupt the captured report.                                                                                                                                                                                                                                 |
+| `--no-stream`                 | Whole responses; the relay captures text, not a live view.                                                                                                                                                                                                                      |
 
 The first two are why this skill can promise a reviewable diff. If you drive `aider` by hand instead,
 pass them yourself.
@@ -89,27 +89,27 @@ pass them yourself.
 
 Everything lands in the run directory (temp by default, so the repo under review stays clean):
 
-| File | Contents |
-| --- | --- |
-| `brief.txt` | The brief as dispatched - and the file Aider reads via `--message-file`. |
-| `final.txt` | Aider's report, when one was captured. |
-| `stderr.txt` | Aider's stderr, streamed through to your terminal as well. |
-| `result.json` | The structured result, written atomically. |
+| File          | Contents                                                                 |
+| ------------- | ------------------------------------------------------------------------ |
+| `brief.txt`   | The brief as dispatched - and the file Aider reads via `--message-file`. |
+| `final.txt`   | Aider's report, when one was captured.                                   |
+| `stderr.txt`  | Aider's stderr, streamed through to your terminal as well.               |
+| `result.json` | The structured result, written atomically.                               |
 
 `result.json` speaks `delegate-relay.result.v1`:
 
-| Field | Meaning |
-| --- | --- |
-| `status` | `completed`, `failed`, `timeout`, `aborted`, or `aider_unavailable`. |
-| `exitCode` | Aider's exit code, or 128+signal, or 127 when the binary is missing. An exit-0 model/endpoint failure detected in the report is remapped to `1`. |
-| `signal` | The signal that killed the child, else `null`. |
-| `aiderVersion` | What `aider --version` reported. |
-| `finalMessage` | Aider's own report. |
-| `touchedFiles` | `git status --porcelain` lines. `[]` when the tree is clean, `null` when git cannot report. |
-| `readOnly` | Whether this was dispatched as a dry run. |
-| `resumed` | Whether chat history was restored. |
-| `error` | Present on **every** non-clean outcome, including an ordinary nonzero exit; says what went wrong. |
-| `stderrTail` | Last stderr lines, on a non-clean outcome. |
+| Field          | Meaning                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `status`       | `completed`, `failed`, `timeout`, `aborted`, or `aider_unavailable`.                                                                             |
+| `exitCode`     | Aider's exit code, or 128+signal, or 127 when the binary is missing. An exit-0 model/endpoint failure detected in the report is remapped to `1`. |
+| `signal`       | The signal that killed the child, else `null`.                                                                                                   |
+| `aiderVersion` | What `aider --version` reported.                                                                                                                 |
+| `finalMessage` | Aider's own report.                                                                                                                              |
+| `touchedFiles` | `git status --porcelain` lines. `[]` when the tree is clean, `null` when git cannot report.                                                      |
+| `readOnly`     | Whether this was dispatched as a dry run.                                                                                                        |
+| `resumed`      | Whether chat history was restored.                                                                                                               |
+| `error`        | Present on **every** non-clean outcome, including an ordinary nonzero exit; says what went wrong.                                                |
+| `stderrTail`   | Last stderr lines, on a non-clean outcome.                                                                                                       |
 
 ## Waiting for completion
 
@@ -134,7 +134,7 @@ Completion means the process exited and `result.json` exists. Trust that over an
   the tree may be partial.
 - **`--read-only` run that changed something.** Aider's `--dry-run` is Aider's promise, not the
   relay's measurement, so the relay warns when a read-only run leaves changed paths behind. Only the
-  files Aider *generates* are excluded from that check - `.aider.chat.history.md`,
+  files Aider _generates_ are excluded from that check - `.aider.chat.history.md`,
   `.aider.input.history`, `.aider.llm.history`, and the `.aider.tags.cache.v*` directory - because it
   writes them even under `--dry-run`. Aider's user-managed settings are deliberately **not** excluded:
   if `.aider.conf.yml`, `.aider.model.settings.yml`, `.aider.model.metadata.json`, or `.aiderignore`

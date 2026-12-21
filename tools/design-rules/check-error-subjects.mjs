@@ -76,21 +76,125 @@ const PLANT = flag('--plant');
 // worse than no gate. The list below is what the product's own screens call the things that can fail; it is
 // still typed by a person, which is why it prints on every --list run.
 const SUBJECTS = [
-  'فرع', 'فروع', 'مستخدم', 'حساب', 'صلاحي', 'دور', 'كلمة', 'باركود', 'رمز', 'مصادق', 'تحقق',
-  'صنف', 'أصناف', 'دواء', 'أدوية', 'مخزون', 'مخزن', 'كمية', 'سعر', 'أسعار', 'دفعة', 'صلاحية',
-  'فاتورة', 'فواتير', 'إيصال', 'مرتجع', 'مشتريات', 'بيع', 'شراء', 'طلب', 'وردية', 'كاشير', 'درج',
-  'عميل', 'عملاء', 'مورد', 'تقرير', 'تقارير', 'سجل', 'تدقيق', 'سلة', 'إقرار', 'خصم', 'استبدال',
-  'خادم', 'اتصال', 'شبكة', 'إنترنت', 'جلسة', 'تسجيل', 'دخول', 'جهاز', 'هاتف', 'تطبيق', 'طابعة',
-  'ملف', 'ملفات', 'بيانات', 'نسخة', 'نسخ', 'ترخيص', 'اشتراك', 'برنامج', 'إعداد', 'تاريخ', 'وقت',
-  'وحدة', 'تحويل', 'استلام', 'استيراد', 'تجهيز', 'صرف', 'وصفة', 'تفاعل', 'تداخل', 'تنبيه', 'إشعار',
-  'صيدلي', 'مالك', 'مدير', 'إجازة', 'عنوان', 'نص', 'حروف', 'صيان', 'سطر', 'تسلسل', 'عبوة', 'ورق',
-  'تعليق', 'بوابة', 'ساعة', 'نسبة', 'قيمة', 'مبلغ', 'رصيد', 'تحصيل', 'تسوية', 'طباعة',
-  'أرقام', 'افتتاح', 'سماح', 'صف', 'صفوف', 'استعاد', 'مطابق', 'شركة', 'مصنع',
-  'آجل', 'نواقص', 'حالة', 'مصادر', 'تغليف', 'تعبئة',
+  'فرع',
+  'فروع',
+  'مستخدم',
+  'حساب',
+  'صلاحي',
+  'دور',
+  'كلمة',
+  'باركود',
+  'رمز',
+  'مصادق',
+  'تحقق',
+  'صنف',
+  'أصناف',
+  'دواء',
+  'أدوية',
+  'مخزون',
+  'مخزن',
+  'كمية',
+  'سعر',
+  'أسعار',
+  'دفعة',
+  'صلاحية',
+  'فاتورة',
+  'فواتير',
+  'إيصال',
+  'مرتجع',
+  'مشتريات',
+  'بيع',
+  'شراء',
+  'طلب',
+  'وردية',
+  'كاشير',
+  'درج',
+  'عميل',
+  'عملاء',
+  'مورد',
+  'تقرير',
+  'تقارير',
+  'سجل',
+  'تدقيق',
+  'سلة',
+  'إقرار',
+  'خصم',
+  'استبدال',
+  'خادم',
+  'اتصال',
+  'شبكة',
+  'إنترنت',
+  'جلسة',
+  'تسجيل',
+  'دخول',
+  'جهاز',
+  'هاتف',
+  'تطبيق',
+  'طابعة',
+  'ملف',
+  'ملفات',
+  'بيانات',
+  'نسخة',
+  'نسخ',
+  'ترخيص',
+  'اشتراك',
+  'برنامج',
+  'إعداد',
+  'تاريخ',
+  'وقت',
+  'وحدة',
+  'تحويل',
+  'استلام',
+  'استيراد',
+  'تجهيز',
+  'صرف',
+  'وصفة',
+  'تفاعل',
+  'تداخل',
+  'تنبيه',
+  'إشعار',
+  'صيدلي',
+  'مالك',
+  'مدير',
+  'إجازة',
+  'عنوان',
+  'نص',
+  'حروف',
+  'صيان',
+  'سطر',
+  'تسلسل',
+  'عبوة',
+  'ورق',
+  'تعليق',
+  'بوابة',
+  'ساعة',
+  'نسبة',
+  'قيمة',
+  'مبلغ',
+  'رصيد',
+  'تحصيل',
+  'تسوية',
+  'طباعة',
+  'أرقام',
+  'افتتاح',
+  'سماح',
+  'صف',
+  'صفوف',
+  'استعاد',
+  'مطابق',
+  'شركة',
+  'مصنع',
+  'آجل',
+  'نواقص',
+  'حالة',
+  'مصادر',
+  'تغليف',
+  'تعبئة',
 ];
 const PLACEHOLDER = /\{[^}]+\}/;
 // A key whose NAME says failure. Used only to compute the NOT JUDGED list.
-const FAIL_NAME = /(^|[._-])(error|errors|failed|failure|unable|unavailable|offline|denied|invalid|retry)([._-]|$)/i;
+const FAIL_NAME =
+  /(^|[._-])(error|errors|failed|failure|unable|unavailable|offline|denied|invalid|retry)([._-]|$)/i;
 
 // ── the dictionary ───────────────────────────────────────────────────────────────────────────────────
 const source = readFileSync(I18N, 'utf8');
@@ -192,7 +296,8 @@ function errorSites() {
 // ones that instruct. This is the second correction the first run forced: the default error sentence passed
 // because it says "tell the owner or the manager", and «راجع الكميات. توجد كمية غير صالحة» failed even though
 // its second sentence names the quantity.
-const IMPERATIVE = /^(أعد|حاول|راجع|اختر|افتح|حدّث|حدث|أبلغ|تحقق|انتظر|أكمل|جدّد|جدد|اكتب|اضغط|أضف|احذف|أصلح|تواصل|جرّب|اضبط|أدخل|حدد|أدخل|صحّح|أغلق|أغلق|سجّل|سجل|اتصل|اقرأ|اختر|استخدم)(?=\s|$)/;
+const IMPERATIVE =
+  /^(أعد|حاول|راجع|اختر|افتح|حدّث|حدث|أبلغ|تحقق|انتظر|أكمل|جدّد|جدد|اكتب|اضغط|أضف|احذف|أصلح|تواصل|جرّب|اضبط|أدخل|حدد|أدخل|صحّح|أغلق|أغلق|سجّل|سجل|اتصل|اقرأ|اختر|استخدم)(?=\s|$)/;
 const DECLARATIVE = (value) =>
   value
     .split(/(?<=[.!؟])\s+/)
@@ -232,7 +337,8 @@ function judge(key, value, exempt) {
   const field = statement(value).match(PLACEHOLDER);
   if (field) return { verdict: 'names-a-field', detail: field[0] };
   const term = subjectTerm(value);
-  if (term && pointerOnly(statement(value))) return { verdict: 'points-at-a-subject', detail: term };
+  if (term && pointerOnly(statement(value)))
+    return { verdict: 'points-at-a-subject', detail: term };
   if (term) return { verdict: 'names-a-subject', detail: term };
   if (exempt) return { verdict: 'exempt', detail: exempt };
   return { verdict: 'no-subject', detail: null };
@@ -256,7 +362,8 @@ function run(i18nText, siteHits) {
 
   const population = new Map(); // key -> arm
   for (const key of ar.keys()) if (key.startsWith('errors.')) population.set(key, 'A:errors.*');
-  for (const key of siteHits.keys()) if (ar.has(key) && !population.has(key)) population.set(key, 'C:error-site');
+  for (const key of siteHits.keys())
+    if (ar.has(key) && !population.has(key)) population.set(key, 'C:error-site');
 
   const namedLikeFailure = [...ar.keys()].filter((k) => FAIL_NAME.test(k) && !population.has(k));
 
@@ -267,7 +374,13 @@ function run(i18nText, siteHits) {
     const value = ar.get(key);
     const verdict = judge(key, value, exempt[key]);
     if (verdict.verdict === 'points-at-a-subject') {
-      pointers.push({ key, arm, detail: verdict.detail, value, where: (siteHits.get(key) ?? []).map((s) => s.where) });
+      pointers.push({
+        key,
+        arm,
+        detail: verdict.detail,
+        value,
+        where: (siteHits.get(key) ?? []).map((s) => s.where),
+      });
     } else if (verdict.verdict === 'no-subject') {
       findings.push({
         key,
@@ -296,7 +409,9 @@ function run(i18nText, siteHits) {
   // is a loophole: the screen that knows its subject and the one that does not become indistinguishable. So a
   // site that still renders an exempt key must be named in the exemption file as `key@file:line` with its own
   // reason, and the gate is green only when there are none left.
-  const siteExemptions = Object.fromEntries(Object.entries(exempt).filter(([k]) => k.includes('@')));
+  const siteExemptions = Object.fromEntries(
+    Object.entries(exempt).filter(([k]) => k.includes('@')),
+  );
   const undecided = [];
   for (const key of Object.keys(exempt).filter((k) => !k.includes('@'))) {
     for (const site of siteHits.get(key) ?? []) {
@@ -308,12 +423,35 @@ function run(i18nText, siteHits) {
     .filter(([, reason]) => typeof reason !== 'string' || reason.trim().length < 12)
     .map(([k]) => k);
 
-  return { ar, en, population, findings, pointers, accepted, namedLikeFailure, stale, noReason, exempt, undecided, siteExemptions };
+  return {
+    ar,
+    en,
+    population,
+    findings,
+    pointers,
+    accepted,
+    namedLikeFailure,
+    stale,
+    noReason,
+    exempt,
+    undecided,
+    siteExemptions,
+  };
 }
 
 const { hits, scanned, calls } = errorSites();
 const result = run(source, hits);
-const { population, findings, pointers, accepted, namedLikeFailure, stale, noReason, exempt, undecided } = result;
+const {
+  population,
+  findings,
+  pointers,
+  accepted,
+  namedLikeFailure,
+  stale,
+  noReason,
+  exempt,
+  undecided,
+} = result;
 
 // ── plants: the check's first run is a test of the check ────────────────────────────────────────────
 if (PLANT) {
@@ -321,13 +459,41 @@ if (PLANT) {
   const body = (pairs) =>
     `export const dictionaries = {\n  ar: {\n${pairs.map(([k, v]) => `    '${k}': '${v}',`).join('\n')}\n  },\n  en: {\n    'plant.generic': 'The operation could not be completed',\n  },\n};\n`;
   const cases = [
-    { name: 'generic', pairs: [['errors.E-PLT-001', 'تعذر إتمام العملية. أعد المحاولة']], want: 'no-subject' },
-    { name: 'subject', pairs: [['errors.E-PLT-002', 'تعذر تحميل إعدادات الفرع. أعد المحاولة']], want: 'names-a-subject' },
-    { name: 'field', pairs: [['errors.E-PLT-003', 'تعذر تحميل {name}. أعد المحاولة']], want: 'names-a-field' },
-    { name: 'server', pairs: [['errors.E-PLT-004', 'تعذر الاتصال بالخادم. تحقق من الشبكة']], want: 'names-a-subject' },
-    { name: 'pointer', pairs: [['errors.E-PLT-005', 'هذا الصف محسوم بالفعل. افتح الصنف نفسه']], want: 'points-at-a-subject' },
-    { name: 'instruction', pairs: [['errors.E-PLT-006', 'تعذر إتمام العملية. أبلغ المالك أو المدير']], want: 'no-subject' },
-    { name: 'second-sentence', pairs: [['errors.E-PLT-007', 'راجع الكميات. توجد كمية غير صالحة']], want: 'names-a-subject' },
+    {
+      name: 'generic',
+      pairs: [['errors.E-PLT-001', 'تعذر إتمام العملية. أعد المحاولة']],
+      want: 'no-subject',
+    },
+    {
+      name: 'subject',
+      pairs: [['errors.E-PLT-002', 'تعذر تحميل إعدادات الفرع. أعد المحاولة']],
+      want: 'names-a-subject',
+    },
+    {
+      name: 'field',
+      pairs: [['errors.E-PLT-003', 'تعذر تحميل {name}. أعد المحاولة']],
+      want: 'names-a-field',
+    },
+    {
+      name: 'server',
+      pairs: [['errors.E-PLT-004', 'تعذر الاتصال بالخادم. تحقق من الشبكة']],
+      want: 'names-a-subject',
+    },
+    {
+      name: 'pointer',
+      pairs: [['errors.E-PLT-005', 'هذا الصف محسوم بالفعل. افتح الصنف نفسه']],
+      want: 'points-at-a-subject',
+    },
+    {
+      name: 'instruction',
+      pairs: [['errors.E-PLT-006', 'تعذر إتمام العملية. أبلغ المالك أو المدير']],
+      want: 'no-subject',
+    },
+    {
+      name: 'second-sentence',
+      pairs: [['errors.E-PLT-007', 'راجع الكميات. توجد كمية غير صالحة']],
+      want: 'names-a-subject',
+    },
   ];
   let ok = true;
   for (const c of cases) {
@@ -338,15 +504,27 @@ if (PLANT) {
     const verdict = judge(c.pairs[0][0], ar.get(c.pairs[0][0]), null).verdict;
     const pass = verdict === c.want;
     if (!pass) ok = false;
-    console.log(`  plant ${c.name}: wanted ${c.want}, got ${verdict} - ${pass ? 'caught' : 'MISSED'}`);
+    console.log(
+      `  plant ${c.name}: wanted ${c.want}, got ${verdict} - ${pass ? 'caught' : 'MISSED'}`,
+    );
   }
   // the exemption arm, on the real path
-  const exemptVerdict = judge('errors.E-PLT-001', 'تعذر إتمام العملية', 'the default for an unknown cause');
+  const exemptVerdict = judge(
+    'errors.E-PLT-001',
+    'تعذر إتمام العملية',
+    'the default for an unknown cause',
+  );
   const exemptPass = exemptVerdict.verdict === 'exempt';
   if (!exemptPass) ok = false;
-  console.log(`  plant exempt: wanted exempt, got ${exemptVerdict.verdict} - ${exemptPass ? 'caught' : 'MISSED'}`);
+  console.log(
+    `  plant exempt: wanted exempt, got ${exemptVerdict.verdict} - ${exemptPass ? 'caught' : 'MISSED'}`,
+  );
   rmSync(dir, { recursive: true, force: true });
-  console.log(ok ? '\nPLANT CAUGHT: every plant landed on its verdict' : '\nPLANT NOT CAUGHT: the check does not decide what it says it decides');
+  console.log(
+    ok
+      ? '\nPLANT CAUGHT: every plant landed on its verdict'
+      : '\nPLANT NOT CAUGHT: the check does not decide what it says it decides',
+  );
   process.exit(ok ? 0 : 2);
 }
 
@@ -388,9 +566,11 @@ console.log(
 );
 
 if (findings.length) {
-  console.error(`\nFAIL: ${findings.length} failure message(s) name no subject. Each one leaves the reader ` +
-    'unable to tell a load failure from a save failure from an expired session, and those need three ' +
-    'different next actions:');
+  console.error(
+    `\nFAIL: ${findings.length} failure message(s) name no subject. Each one leaves the reader ` +
+      'unable to tell a load failure from a save failure from an expired session, and those need three ' +
+      'different next actions:',
+  );
   for (const f of findings) {
     const where = f.where.length ? ` at ${f.where.slice(0, 3).join(', ')}` : '';
     console.error(`  ${f.key} [${f.arm}]${where}`);
@@ -423,7 +603,9 @@ if (undecided.length) {
 }
 
 if (stale.length) {
-  console.error(`\nFAIL: ${stale.length} stale exemption(s) - the key no longer fails, or is no longer in the population:`);
+  console.error(
+    `\nFAIL: ${stale.length} stale exemption(s) - the key no longer fails, or is no longer in the population:`,
+  );
   for (const k of stale) console.error(`  ${k}: ${exempt[k]}`);
 }
 if (noReason.length) {
@@ -437,7 +619,8 @@ if (LIST) {
   if (namedLikeFailure.length) {
     console.log('\n  named like a failure, not judged (a label is not a message):');
     for (const k of namedLikeFailure.slice(0, 60)) console.log(`    ${k}`);
-    if (namedLikeFailure.length > 60) console.log(`    ... and ${namedLikeFailure.length - 60} more`);
+    if (namedLikeFailure.length > 60)
+      console.log(`    ... and ${namedLikeFailure.length - 60} more`);
   }
 }
 
@@ -449,6 +632,10 @@ if (!population.size) {
   process.exit(2);
 }
 
-const failed = findings.length > 0 || undecided.length > 0 || stale.length > 0 || noReason.length > 0;
-if (!failed) console.log(`\nerror-subjects gate OK: ${population.size} failure message(s), every one names what failed`);
+const failed =
+  findings.length > 0 || undecided.length > 0 || stale.length > 0 || noReason.length > 0;
+if (!failed)
+  console.log(
+    `\nerror-subjects gate OK: ${population.size} failure message(s), every one names what failed`,
+  );
 process.exit(failed ? 1 : 0);

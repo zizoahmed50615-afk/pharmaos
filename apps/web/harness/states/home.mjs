@@ -1,4 +1,3 @@
-
 export const homeStates = {
   S10bootFailure: {
     page: 'home',

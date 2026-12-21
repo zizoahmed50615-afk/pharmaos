@@ -308,7 +308,8 @@ export const prescriptionStates = {
         },
         {
           pattern: 'العميل',
-          reason: 'the form asks who the prescription is for; the register column behind it uses the same word',
+          reason:
+            'the form asks who the prescription is for; the register column behind it uses the same word',
         },
       ],
     },
@@ -417,7 +418,8 @@ export const prescriptionStates = {
         },
         {
           pattern: 'عرض',
-          reason: 'one view control per row - a hundred rows, a hundred actions on a hundred subjects',
+          reason:
+            'one view control per row - a hundred rows, a hundred actions on a hundred subjects',
         },
       ],
     },

@@ -173,18 +173,26 @@ for (const file of scanned) {
 if (PLANT) {
   const planted = scanSource(join(SRC, 'plant/synthetic.tsx'), stripComments(PLANT_SOURCE));
   if (!planted.length) {
-    console.error('field association: PLANT NOT CAUGHT - a Label beside a control with no htmlFor, no id and no aria-label was scanned and reported as associated, so this gate is not reading the pair it names.');
+    console.error(
+      'field association: PLANT NOT CAUGHT - a Label beside a control with no htmlFor, no id and no aria-label was scanned and reported as associated, so this gate is not reading the pair it names.',
+    );
     process.exit(2);
   }
-  console.log(`field association: plant caught - ${planted[0].label} reported at line ${planted[0].line}`);
+  console.log(
+    `field association: plant caught - ${planted[0].label} reported at line ${planted[0].line}`,
+  );
   // THE SHAPE THAT SHIPPED. Without this arm the wrapper rule is untested, and a rule nobody has seen
   // fire is a rule nobody knows works.
   const wrapped = scanSource(join(SRC, 'plant/synthetic.tsx'), stripComments(PLANT_WRAPPED));
   if (!wrapped.length) {
-    console.error('field association: WRAPPED PLANT NOT CAUGHT - a Label followed by a wrapper div and then a control with no name was reported as associated. This is the POS customer field, which shipped with no name while this gate said 0.');
+    console.error(
+      'field association: WRAPPED PLANT NOT CAUGHT - a Label followed by a wrapper div and then a control with no name was reported as associated. This is the POS customer field, which shipped with no name while this gate said 0.',
+    );
     process.exit(2);
   }
-  console.log(`field association: wrapped plant caught - ${wrapped[0].label} reported at line ${wrapped[0].line}`);
+  console.log(
+    `field association: wrapped plant caught - ${wrapped[0].label} reported at line ${wrapped[0].line}`,
+  );
 }
 
 // --pairs prints the offending labels with their line numbers. The count is the
@@ -230,7 +238,9 @@ const allowedTotal = Object.values(ratchet).reduce((sum, n) => sum + n, 0);
 // then print "gate OK" - on a tree with four real unassociated labels and on the tree that fixed them. The
 // number that makes a green mean something is how many files were READ, not how many had a finding.
 if (scanned.length === 0) {
-  console.log(`FAIL: the walk found no source under ${SRC} - a glob that stopped matching is not a clean tree`);
+  console.log(
+    `FAIL: the walk found no source under ${SRC} - a glob that stopped matching is not a clean tree`,
+  );
   process.exit(1);
 }
 console.log(

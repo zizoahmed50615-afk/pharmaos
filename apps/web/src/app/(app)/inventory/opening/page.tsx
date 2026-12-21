@@ -94,10 +94,7 @@ export default function OpeningBalancesPage() {
     // with no branch: the branch field empty and the list below it empty, both true of a
     // pharmacy whose branch read did not answer. Only a successful empty read may say that.
     return (
-      <BranchReadFailed
-        error={branchesQuery.error}
-        onRetry={() => void branchesQuery.refetch()}
-      />
+      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
     );
   }
   return (
@@ -181,7 +178,7 @@ export default function OpeningBalancesPage() {
             the [data-dialog-actions] bar; this form's two buttons sat in a bare div, so the check refused
             to score them ("no [data-dialog-actions] bar, and the panel has controls") rather than guessing
             which div was the bar. Same element, now saying what it is. */}
-        <div data-dialog-actions className="flex justify-end gap-2 border-t border-border pt-4">
+          <div data-dialog-actions className="flex justify-end gap-2 border-t border-border pt-4">
             <Button type="button" variant="outline" onClick={() => setReverseFor(null)}>
               {t('common.cancel')}
             </Button>

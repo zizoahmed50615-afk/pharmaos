@@ -469,11 +469,7 @@ export default function SetupPage() {
               ) : (
                 <div className="mt-1 space-y-2">
                   <p className="text-sm text-danger">{t('setup.license.hwid_unavailable')}</p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void licenseQuery.refetch()}
-                  >
+                  <Button variant="outline" size="sm" onClick={() => void licenseQuery.refetch()}>
                     {t('common.retry')}
                   </Button>
                 </div>
@@ -805,7 +801,10 @@ export default function SetupPage() {
                       // check is open, and no pack had ever photographed one with the database
                       // failing - so `data-setup-action` lets a state assert the sentence it
                       // carries rather than search the whole page for Latin.
-                      <p className="mt-1 text-xs font-semibold text-ink" data-setup-action={check.action}>
+                      <p
+                        className="mt-1 text-xs font-semibold text-ink"
+                        data-setup-action={check.action}
+                      >
                         {action}
                       </p>
                     )}
@@ -852,7 +851,10 @@ export default function SetupPage() {
             {(report.open_blocking ?? []).includes('backup_key') && (
               <div className="space-y-2">
                 <p className="text-sm text-ink-muted">{t('setup.backup_key.hint')}</p>
-                <Link href="/settings" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary-700 underline">
+                <Link
+                  href="/settings"
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-primary-700 underline"
+                >
                   {t('setup.backup_key.open')}
                 </Link>
               </div>
@@ -869,9 +871,7 @@ export default function SetupPage() {
                       size="lg" button inside it, because the button's own box is not what the browser
                       makes pressable. min-h-11 on the link makes the pressable box 44. */}
                   <Link href="/pos" className="inline-flex min-h-11 items-center">
-                    <Button size="lg">
-                      {t('setup.ready.open_pos')}
-                    </Button>
+                    <Button size="lg">{t('setup.ready.open_pos')}</Button>
                   </Link>
                   {/* «READY» IS TRUE AND INCOMPLETE, SO THE SCREEN SAYS BOTH. A sale
                       answers E-CSH-005 until a drawer is open, and a shift is opened
@@ -991,8 +991,7 @@ function ImportOutcome({
             {/* THE IMPORT'S OWN DETAIL, not a location the API cannot promise: `error_detail` is
                 prose the importer wrote, which today may be a row and a trade name or may be the
                 reason the process stopped. A label that promised a row would lie half the time. */}
-            {t('setup.catalog.error_detail')}{' '}
-            <span>{job.error_detail}</span>
+            {t('setup.catalog.error_detail')} <span>{job.error_detail}</span>
           </p>
         )}
         {job.error_code && (

@@ -299,7 +299,8 @@ function DecisionCard({
         {!row.existing_product && row.reason_code === 'no_licence_holder' ? (
           <div className="space-y-1.5">
             <Label htmlFor={`maker-${row.id}`}>{t('trust.review.manufacturer_label')}</Label>
-            <Input aria-label={t('trust.review.manufacturer_label')}
+            <Input
+              aria-label={t('trust.review.manufacturer_label')}
               id={`maker-${row.id}`}
               value={manufacturer}
               onChange={(event) => setManufacturer(event.target.value)}
@@ -313,7 +314,8 @@ function DecisionCard({
         {rejecting ? (
           <div className="space-y-1.5">
             <Label htmlFor={`reason-${row.id}`}>{t('trust.review.reject_label')}</Label>
-            <Input aria-label={t('trust.review.reject_label')}
+            <Input
+              aria-label={t('trust.review.reject_label')}
               id={`reason-${row.id}`}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
@@ -416,7 +418,9 @@ function ReviewTab({ canDecide }: { canDecide: boolean }) {
       {heldCount > 0 && (
         <Card>
           <CardContent className="space-y-1 pt-4">
-            <p className="text-lg font-semibold">{t('trust.review.headline', { count: heldCount })}</p>
+            <p className="text-lg font-semibold">
+              {t('trust.review.headline', { count: heldCount })}
+            </p>
             <p className="text-sm text-ink-muted">{t('trust.review.intro')}</p>
           </CardContent>
         </Card>
@@ -811,39 +815,39 @@ function CoverageTab() {
       </QueryState>
 
       {summary.isError ? null : (
-      <QueryState
-        isLoading={items.isLoading && !summary.isError}
-        isError={items.isError && !summary.isError}
-        onRetry={() => void items.refetch()}
-        isEmpty={list.length === 0}
-        emptyText={t('trust.coverage.items_empty')}
-        errorText={t('trust.coverage.list_load_error')}
-        retryLabel={t('common.retry')}
-      >
-        <Card>
-          <CardContent className="space-y-2 pt-4">
-            <p className="font-semibold">
-              {/* TWO HEADINGS, ONE RULE: a block says how much of the thing it is showing. The default
+        <QueryState
+          isLoading={items.isLoading && !summary.isError}
+          isError={items.isError && !summary.isError}
+          onRetry={() => void items.refetch()}
+          isEmpty={list.length === 0}
+          emptyText={t('trust.coverage.items_empty')}
+          errorText={t('trust.coverage.list_load_error')}
+          retryLabel={t('common.retry')}
+        >
+          <Card>
+            <CardContent className="space-y-2 pt-4">
+              <p className="font-semibold">
+                {/* TWO HEADINGS, ONE RULE: a block says how much of the thing it is showing. The default
                   card named a list and gave no number over 47 rows, and the axis table below is titled
                   «ما ينقص الكتالوج» while carrying five axes against eight gap fields - so a reader
                   could not tell either block's scope from its own words. */}
-              {onlyMissing
-                ? t('trust.coverage.items_filtered_count', {
-                    what: gapText(onlyMissing),
-                    shown: String(list.length),
-                    total: String(chipCount(onlyMissing) ?? items.data?.total ?? list.length),
-                  })
-                : t('trust.coverage.items_title_count', {
-                    shown: String(list.length),
-                    total: String(items.data?.total ?? list.length),
-                  })}
-            </p>
-            {list.map((item) => (
-              <CoverageRow key={item.medication_id} item={item} currency={currency} />
-            ))}
-          </CardContent>
-        </Card>
-      </QueryState>
+                {onlyMissing
+                  ? t('trust.coverage.items_filtered_count', {
+                      what: gapText(onlyMissing),
+                      shown: String(list.length),
+                      total: String(chipCount(onlyMissing) ?? items.data?.total ?? list.length),
+                    })
+                  : t('trust.coverage.items_title_count', {
+                      shown: String(list.length),
+                      total: String(items.data?.total ?? list.length),
+                    })}
+              </p>
+              {list.map((item) => (
+                <CoverageRow key={item.medication_id} item={item} currency={currency} />
+              ))}
+            </CardContent>
+          </Card>
+        </QueryState>
       )}
     </div>
   );

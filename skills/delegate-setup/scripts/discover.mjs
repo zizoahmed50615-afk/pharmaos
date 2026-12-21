@@ -15,11 +15,18 @@
  * Node built-ins only. Probed CLIs may contact their own services.
  */
 
-import { execSync, execFileSync, spawnSync } from "node:child_process";
-import { accessSync, constants as fsConstants, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { delimiter, isAbsolute, join, resolve, sep } from "node:path";
-import { IMPLEMENTERS } from "./implementers.mjs";
+import { execSync, execFileSync, spawnSync } from 'node:child_process';
+import {
+  accessSync,
+  constants as fsConstants,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, isAbsolute, join, resolve, sep } from 'node:path';
+import { IMPLEMENTERS } from './implementers.mjs';
 
 const PROBE_TIMEOUT_MS = 10_000;
 
@@ -53,19 +60,19 @@ function resolveBinary(binary) {
   // POSIX lookup, so spawn still resolves there and discovery must agree. Only
   // an absent PATH (spawn falls back to the system default path, never the
   // current directory) or an empty one on Windows reports nothing.
-  if (pathValue === undefined || (pathValue === "" && process.platform === "win32")) return null;
+  if (pathValue === undefined || (pathValue === '' && process.platform === 'win32')) return null;
   const pathEntries = pathValue
     .split(delimiter)
-    .map((entry) => entry.replace(/^"(.*)"$/, "$1"))
+    .map((entry) => entry.replace(/^"(.*)"$/, '$1'))
     // An empty component means the current directory in POSIX lookup, which is
     // where a relay's own spawn would find the binary. Dropping it made
     // discovery report a CLI as missing that dispatch can actually run.
-    .map((entry) => (entry.length === 0 && process.platform !== "win32" ? "." : entry))
+    .map((entry) => (entry.length === 0 && process.platform !== 'win32' ? '.' : entry))
     .filter((entry) => entry.length > 0);
 
-  if (process.platform === "win32") {
-    const pathExt = (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD")
-      .split(";")
+  if (process.platform === 'win32') {
+    const pathExt = (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD')
+      .split(';')
       .map((ext) => ext.trim().toLowerCase())
       .filter(Boolean);
     for (const entry of pathEntries) {
@@ -98,8 +105,8 @@ function resolveBinary(binary) {
 function expandCandidate(raw) {
   const expanded = raw
     .replace(/^~(?=\/)/, homedir())
-    .replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (_, name) => process.env[name] || "");
-  return expanded.split("/").join(sep);
+    .replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (_, name) => process.env[name] || '');
+  return expanded.split('/').join(sep);
 }
 
 /**
@@ -111,27 +118,28 @@ function expandCandidate(raw) {
  * carries the bundle path when a launcher (node) runs it.
  */
 function resolveLaunch(impl) {
-  if (impl.key === "commandcode" && process.env.COMMANDCODE_BIN) {
+  if (impl.key === 'commandcode' && process.env.COMMANDCODE_BIN) {
     const configured = process.env.COMMANDCODE_BIN;
-    if (process.platform === "win32" && !isAbsolute(configured)) return null;
+    if (process.platform === 'win32' && !isAbsolute(configured)) return null;
     const command = /[\\/]/.test(configured) ? resolve(configured) : resolveBinary(configured);
     if (!command) return null;
     try {
       const comspec = process.env.ComSpec || process.env.COMSPEC;
       if (
-        process.platform === "win32" &&
+        process.platform === 'win32' &&
         comspec &&
         realpathSync.native(command).toLowerCase() === realpathSync.native(comspec).toLowerCase()
-      ) return null;
+      )
+        return null;
       if (statSync(command).isFile()) return { path: command, command, prefixArgs: [] };
     } catch {
       // report it missing below
     }
     return null;
   }
-  if (impl.key === "mcode" && process.env.MCODE_CLI) {
+  if (impl.key === 'mcode' && process.env.MCODE_CLI) {
     const configured = process.env.MCODE_CLI;
-    if (process.platform === "win32" && !isAbsolute(configured)) return null;
+    if (process.platform === 'win32' && !isAbsolute(configured)) return null;
     const command = /[\\/]/.test(configured) ? resolve(configured) : resolveBinary(configured);
     try {
       if (command && statSync(command).isFile()) return { path: command, command, prefixArgs: [] };
@@ -140,8 +148,8 @@ function resolveLaunch(impl) {
     }
     return null;
   }
-  if (process.platform === "win32" && impl.key === "commandcode") {
-    const command = resolveBinary("cmdc");
+  if (process.platform === 'win32' && impl.key === 'commandcode') {
+    const command = resolveBinary('cmdc');
     return command ? { path: command, command, prefixArgs: [] } : null;
   }
   const onPath = resolveBinary(impl.binary);
@@ -164,7 +172,7 @@ function needsWindowsShell(impl, launch) {
   // A node-launched bundle is a real executable and never needs the shell, even
   // for an implementer whose PATH binary would.
   if (launch.prefixArgs.length > 0) return false;
-  return process.platform === "win32" && (impl.winShell || /\.(?:cmd|bat)$/i.test(launch.command));
+  return process.platform === 'win32' && (impl.winShell || /\.(?:cmd|bat)$/i.test(launch.command));
 }
 
 /** Quote a path for cmd.exe when shell:true; reject metacharacters. */
@@ -177,11 +185,11 @@ function quoteForCmd(value) {
 
 function runProbe(launch, args, useShell) {
   const probeArgs = [...launch.prefixArgs, ...args];
-  const command = useShell ? [quoteForCmd(launch.command), ...probeArgs].join(" ") : launch.command;
+  const command = useShell ? [quoteForCmd(launch.command), ...probeArgs].join(' ') : launch.command;
   const options = {
-    encoding: "utf8",
+    encoding: 'utf8',
     timeout: PROBE_TIMEOUT_MS,
-    stdio: ["pipe", "pipe", "pipe"],
+    stdio: ['pipe', 'pipe', 'pipe'],
     shell: useShell,
   };
   return useShell ? execSync(command, options) : execFileSync(command, probeArgs, options);
@@ -189,31 +197,31 @@ function runProbe(launch, args, useShell) {
 
 /** Probe output is colorized (opencode); patterns match the plain text. */
 function stripAnsi(text) {
-  return text.replace(/\x1b\[[0-9;]*m/g, "");
+  return text.replace(/\x1b\[[0-9;]*m/g, '');
 }
 
 /** spawnSync, not runProbe: success-path stderr matters (codex prints login status there). */
 function captureProbe(launch, args, useShell) {
   try {
     const probeArgs = [...launch.prefixArgs, ...args];
-    const command = useShell ? [quoteForCmd(launch.command), ...probeArgs].join(" ") : launch.command;
+    const command = useShell
+      ? [quoteForCmd(launch.command), ...probeArgs].join(' ')
+      : launch.command;
     const options = {
-      encoding: "utf8",
+      encoding: 'utf8',
       timeout: PROBE_TIMEOUT_MS,
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: ['pipe', 'pipe', 'pipe'],
       shell: useShell,
     };
-    const result = useShell
-      ? spawnSync(command, options)
-      : spawnSync(command, probeArgs, options);
-    const stdout = result.stdout || "";
+    const result = useShell ? spawnSync(command, options) : spawnSync(command, probeArgs, options);
+    const stdout = result.stdout || '';
     return {
       ok: !result.error && result.status === 0,
       stdout,
-      output: stripAnsi(`${stdout}${result.stderr || ""}`),
+      output: stripAnsi(`${stdout}${result.stderr || ''}`),
     };
   } catch {
-    return { ok: false, stdout: "", output: "" };
+    return { ok: false, stdout: '', output: '' };
   }
 }
 
@@ -224,7 +232,7 @@ function probeVersion(impl, launch) {
       const raw = runProbe(launch, versionArgs, useShell);
       const firstLine = raw.trim().split(/\r?\n/, 1)[0].trim();
       if (!firstLine) return null;
-      if (impl.versionFormat !== "colon-prefix") return firstLine;
+      if (impl.versionFormat !== 'colon-prefix') return firstLine;
       return /^([^:\s]+):/.exec(firstLine)?.[1] ?? firstLine;
     } catch {
       return null;
@@ -240,7 +248,7 @@ function probeVersion(impl, launch) {
 function readAuthField(raw, jsonField) {
   try {
     const field = JSON.parse(raw)[jsonField];
-    return typeof field === "boolean" ? field : null;
+    return typeof field === 'boolean' ? field : null;
   } catch {
     return null;
   }
@@ -255,7 +263,7 @@ function probeAuth(impl, launch, captured = null) {
     try {
       return readAuthField(runProbe(launch, args, useShell), jsonField);
     } catch (error) {
-      const combined = `${error.stdout || ""}${error.stderr || ""}`;
+      const combined = `${error.stdout || ''}${error.stderr || ''}`;
       if (combined.trim()) {
         const parsed = readAuthField(combined, jsonField);
         if (parsed !== null) return parsed;
@@ -276,7 +284,7 @@ function probeAuth(impl, launch, captured = null) {
   return ok ? true : null;
 }
 
-function modelResult(identifiers, status = "reported") {
+function modelResult(identifiers, status = 'reported') {
   const unique = [...new Set(identifiers)].filter(Boolean);
   return {
     status,
@@ -286,40 +294,48 @@ function modelResult(identifiers, status = "reported") {
 }
 
 function failedModels() {
-  return { status: "failed", values: [], truncated: false };
+  return { status: 'failed', values: [], truncated: false };
 }
 
 function parseModelLines(raw, format) {
-  if (format === "trae") {
+  if (format === 'trae') {
     // `traecli debug models` prints a JSON document ({"models":[{"slug":...}]}),
     // not line-oriented text, so it is parsed whole instead of split into lines.
     try {
       const parsed = JSON.parse(raw);
       const slugs = (parsed.models || [])
         .map((model) => model && model.slug)
-        .filter((slug) => typeof slug === "string" && slug);
+        .filter((slug) => typeof slug === 'string' && slug);
       return modelResult(slugs);
     } catch {
       return failedModels();
     }
   }
-  const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
   let identifiers;
-  if (format === "cursor") {
+  if (format === 'cursor') {
     identifiers = lines
-      .filter((line) => line !== "Available models" && !line.startsWith("Tip:"))
+      .filter((line) => line !== 'Available models' && !line.startsWith('Tip:'))
       .map((line) => line.split(/\s+-\s+/, 1)[0]);
-  } else if (format === "grok") {
+  } else if (format === 'grok') {
     identifiers = lines
-      .filter((line) => line.startsWith("* "))
-      .map((line) => line.slice(2).replace(/\s*\(default\)$/, "").trim());
-  } else if (format === "commandcode") {
+      .filter((line) => line.startsWith('* '))
+      .map((line) =>
+        line
+          .slice(2)
+          .replace(/\s*\(default\)$/, '')
+          .trim(),
+      );
+  } else if (format === 'commandcode') {
     // "vendor/name  description" rows, grouped under plain-text section headers and a
     // count line. A slash in the first column is what separates a model row from those.
     identifiers = lines
       .map((line) => line.split(/\s+/, 1)[0])
-      .filter((first) => first.includes("/"));
-  } else if (format === "table") {
+      .filter((first) => first.includes('/'));
+  } else if (format === 'table') {
     identifiers = lines
       .slice(1)
       .map((line) => line.split(/\s+/))
@@ -341,7 +357,7 @@ function parseModelCache(raw) {
   }
   if (!Array.isArray(parsed?.models)) return failedModels();
   return modelResult(
-    parsed.models.map((entry) => (typeof entry?.slug === "string" ? entry.slug : "")),
+    parsed.models.map((entry) => (typeof entry?.slug === 'string' ? entry.slug : '')),
   );
 }
 
@@ -354,14 +370,14 @@ function modelFilePath(probe) {
 function probeModels(impl, launch, captured = null) {
   const probe = impl.modelProbe;
   if (!probe) {
-    return { status: "unsupported", values: [], truncated: false };
+    return { status: 'unsupported', values: [], truncated: false };
   }
   if (probe.static) {
-    return modelResult(probe.static, "aliases");
+    return modelResult(probe.static, 'aliases');
   }
   if (probe.file) {
     try {
-      return parseModelCache(readFileSync(modelFilePath(probe), "utf8"));
+      return parseModelCache(readFileSync(modelFilePath(probe), 'utf8'));
     } catch {
       // No cache until the CLI has run once; that is not a discovery failure worth throwing on.
       return failedModels();
@@ -386,7 +402,7 @@ function usageContainers(base, path) {
     for (const dir of dirs) {
       for (const entry of readEntries(dir)) {
         if (!entry.isDirectory()) continue;
-        if (segment !== "*" && entry.name !== segment) continue;
+        if (segment !== '*' && entry.name !== segment) continue;
         next.push(join(dir, entry.name));
       }
     }
@@ -411,7 +427,7 @@ function probeUsage(impl) {
   const probe = impl.usageProbe;
   if (!probe) return null;
   const envDir = probe.envDir && process.env[probe.envDir];
-  const base = envDir ? join(envDir, probe.envSubdir || "") : join(homedir(), probe.homeSubdir);
+  const base = envDir ? join(envDir, probe.envSubdir || '') : join(homedir(), probe.homeSubdir);
   try {
     if (!statSync(base).isDirectory()) return null;
   } catch {
@@ -423,7 +439,7 @@ function probeUsage(impl) {
   let lastUsed = 0;
   for (const dir of usageContainers(base, probe.path)) {
     for (const entry of readEntries(dir)) {
-      if (probe.entry !== "any" && entry.isDirectory() !== (probe.entry === "dir")) continue;
+      if (probe.entry !== 'any' && entry.isDirectory() !== (probe.entry === 'dir')) continue;
       if (!probe.match.test(entry.name)) continue;
       sessions += 1;
       const entryPath = join(dir, entry.name);
@@ -445,13 +461,13 @@ function probeUsage(impl) {
 }
 
 function main(argv) {
-  if (argv.includes("--help") || argv.includes("-h")) {
+  if (argv.includes('--help') || argv.includes('-h')) {
     process.stdout.write(HELP);
     process.exit(0);
   }
-  const withUsage = argv.includes("--usage");
-  if (argv.some((arg) => arg !== "--usage")) {
-    process.stderr.write("discover.mjs: unexpected arguments. Use --help.\n");
+  const withUsage = argv.includes('--usage');
+  if (argv.some((arg) => arg !== '--usage')) {
+    process.stderr.write('discover.mjs: unexpected arguments. Use --help.\n');
     process.exit(2);
   }
 
@@ -489,7 +505,7 @@ function main(argv) {
   }
 
   process.stdout.write(
-    `${JSON.stringify({ version: "delegate-discover.v1", discovered, missing }, null, 2)}\n`,
+    `${JSON.stringify({ version: 'delegate-discover.v1', discovered, missing }, null, 2)}\n`,
   );
 }
 

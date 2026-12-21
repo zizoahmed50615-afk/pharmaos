@@ -185,7 +185,9 @@ for (const theme of THEMES) {
 
 if (PLANT) {
   if (failures === 0) {
-    console.log('current marker: PLANT NOT CAUGHT - the bar was removed from the DOM and every row still passed, so this gate is not measuring the marker it names');
+    console.log(
+      'current marker: PLANT NOT CAUGHT - the bar was removed from the DOM and every row still passed, so this gate is not measuring the marker it names',
+    );
     process.exit(1);
   }
   console.log(`current marker: plant caught - ${failures} row(s) failed with the bar removed`);

@@ -167,8 +167,7 @@ export const usePosCarts = create<CartStore>((set, get) => ({
     });
   },
 
-  reset: () =>
-    set({ carts: {}, deleted: {}, hydrated: {}, revs: {}, noticeRev: {}, spent: {} }),
+  reset: () => set({ carts: {}, deleted: {}, hydrated: {}, revs: {}, noticeRev: {}, spent: {} }),
 }));
 
 /** Read the lines for one tab. Returns a stable empty array before the first write. */

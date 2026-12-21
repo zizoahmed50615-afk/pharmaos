@@ -42,36 +42,67 @@ function analyze(source, pages) {
     const line = i + 1;
     const trimmed = raw.trim();
     if (trimmed === '') return;
-    if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*') || trimmed.endsWith('*/')) return;
+    if (
+      trimmed.startsWith('//') ||
+      trimmed.startsWith('*') ||
+      trimmed.startsWith('/*') ||
+      trimmed.endsWith('*/')
+    )
+      return;
     const im = IMPORT.exec(raw);
-    if (im) { imports.push({ line, name: im[1], page: im[2] }); return; }
+    if (im) {
+      imports.push({ line, name: im[1], page: im[2] });
+      return;
+    }
     const sp = SPREAD.exec(raw);
-    if (sp) { spreads.push({ line, name: sp[1] }); return; }
-    if (raw === OPEN || raw === CLOSE) { structural++; return; }
-    failures.push(`shape: line ${line} is not an import, a spread, a brace or a comment - a fixture written here belongs in harness/fixtures/<family>.ts: ${JSON.stringify(raw)}`);
+    if (sp) {
+      spreads.push({ line, name: sp[1] });
+      return;
+    }
+    if (raw === OPEN || raw === CLOSE) {
+      structural++;
+      return;
+    }
+    failures.push(
+      `shape: line ${line} is not an import, a spread, a brace or a comment - a fixture written here belongs in harness/fixtures/<family>.ts: ${JSON.stringify(raw)}`,
+    );
   });
 
   const wcLines = source.split('\n').length - (source.endsWith('\n') ? 1 : 0);
-  if (structural !== 2) failures.push(`shape: expected 2 structural lines ("${OPEN}" and "${CLOSE}"), found ${structural}`);
+  if (structural !== 2)
+    failures.push(
+      `shape: expected 2 structural lines ("${OPEN}" and "${CLOSE}"), found ${structural}`,
+    );
 
   const familyPages = pages.filter((n) => n.endsWith('.ts'));
   const importedPages = new Set(imports.map((i) => `${i.page}.ts`));
   for (const page of familyPages) {
-    if (!importedPages.has(page)) failures.push(`imported: harness/fixtures/${page} exists and is not imported by the queue - its fixtures reach no screen`);
+    if (!importedPages.has(page))
+      failures.push(
+        `imported: harness/fixtures/${page} exists and is not imported by the queue - its fixtures reach no screen`,
+      );
   }
   for (const im of imports) {
-    if (!pages.includes(`${im.page}.ts`)) failures.push(`imported: line ${im.line} imports ./fixtures/${im.page}, which does not exist`);
+    if (!pages.includes(`${im.page}.ts`))
+      failures.push(
+        `imported: line ${im.line} imports ./fixtures/${im.page}, which does not exist`,
+      );
   }
 
   const imported = new Set(imports.map((i) => i.name));
   const spreadNames = new Set(spreads.map((s) => s.name));
   for (const im of imports) {
-    if (!spreadNames.has(im.name)) failures.push(`spread: line ${im.line} imports ${im.name} and no "  ...${im.name}," puts it in the registry - the half-merge this gate exists for`);
+    if (!spreadNames.has(im.name))
+      failures.push(
+        `spread: line ${im.line} imports ${im.name} and no "  ...${im.name}," puts it in the registry - the half-merge this gate exists for`,
+      );
   }
   for (const sp of spreads) {
-    if (!imported.has(sp.name)) failures.push(`spread: line ${sp.line} spreads ${sp.name}, which nothing imports`);
+    if (!imported.has(sp.name))
+      failures.push(`spread: line ${sp.line} spreads ${sp.name}, which nothing imports`);
   }
-  if (spreads.length !== imports.length) failures.push(`spread: ${imports.length} import(s) but ${spreads.length} spread(s)`);
+  if (spreads.length !== imports.length)
+    failures.push(`spread: ${imports.length} import(s) but ${spreads.length} spread(s)`);
 
   return { failures, imports, spreads, structural, wcLines, familyPages };
 }
@@ -87,8 +118,14 @@ if (process.argv.includes('--self-test')) {
     '};',
     '',
   ].join('\n');
-  const INLINE = GOOD.replace('  ...bFixtures,\n};', "  ...bFixtures,\n  '/api/v1/queued': { success: true },\n};");
-  const HALF = GOOD.replace("import { bFixtures } from './fixtures/b';", "import { bFixtures } from './fixtures/b';\nimport { cFixtures } from './fixtures/c';");
+  const INLINE = GOOD.replace(
+    '  ...bFixtures,\n};',
+    "  ...bFixtures,\n  '/api/v1/queued': { success: true },\n};",
+  );
+  const HALF = GOOD.replace(
+    "import { bFixtures } from './fixtures/b';",
+    "import { bFixtures } from './fixtures/b';\nimport { cFixtures } from './fixtures/c';",
+  );
   const PAGES = ['a.ts', 'b.ts'];
   const arms = [
     ['clean', GOOD, PAGES, null],
@@ -101,10 +138,16 @@ if (process.argv.includes('--self-test')) {
     const r = analyze(src, pages);
     const hit = expect === null ? r.failures.length === 0 : r.failures.some((f) => expect.test(f));
     if (!hit) bad++;
-    console.log(`  ${hit ? 'PASS' : 'FAIL'}  ${label}${expect === null ? '' : ` -> ${expect.source}`}`);
+    console.log(
+      `  ${hit ? 'PASS' : 'FAIL'}  ${label}${expect === null ? '' : ` -> ${expect.source}`}`,
+    );
     if (!hit) for (const f of r.failures) console.log(`          ${f}`);
   }
-  console.log(bad === 0 ? `PASS  self-test: ${arms.length} arms` : `FAIL  self-test: ${bad} of ${arms.length} arms wrong`);
+  console.log(
+    bad === 0
+      ? `PASS  self-test: ${arms.length} arms`
+      : `FAIL  self-test: ${bad} of ${arms.length} arms wrong`,
+  );
   process.exit(bad === 0 ? 0 : 1);
 }
 
@@ -130,7 +173,8 @@ try {
 
 const r = analyze(source, pages);
 const failures = [...r.failures];
-if (pages.length === 0) failures.push(`imported: ${relative(ROOT, DIR)} does not exist - the split is gone`);
+if (pages.length === 0)
+  failures.push(`imported: ${relative(ROOT, DIR)} does not exist - the split is gone`);
 
 // --- counted: routes per family, the total, and the sum ---------------------------------------------
 const per = [];
@@ -151,16 +195,27 @@ for (const k of all) {
   if (seen.has(k)) dupes.push(k);
   seen.set(k, true);
 }
-for (const k of dupes) failures.push(`counted: route ${k} is declared in two family files - in the spread the later one silently wins`);
-if (sum !== seen.size) failures.push(`counted: ${sum} declaration(s) but ${seen.size} distinct route(s)`);
+for (const k of dupes)
+  failures.push(
+    `counted: route ${k} is declared in two family files - in the spread the later one silently wins`,
+  );
+if (sum !== seen.size)
+  failures.push(`counted: ${sum} declaration(s) but ${seen.size} distinct route(s)`);
 
-for (const [page, n, typed] of per) console.log(`  ${String(n).padStart(3)} routes  ${String(typed).padStart(3)} typed  ${page}`);
-console.log(`  ${String(seen.size).padStart(3)} routes total across ${per.length} file(s), ${untyped} untyped, ${r.wcLines} line(s) in fixtures.ts`);
+for (const [page, n, typed] of per)
+  console.log(`  ${String(n).padStart(3)} routes  ${String(typed).padStart(3)} typed  ${page}`);
+console.log(
+  `  ${String(seen.size).padStart(3)} routes total across ${per.length} file(s), ${untyped} untyped, ${r.wcLines} line(s) in fixtures.ts`,
+);
 
 if (failures.length) {
   for (const f of failures) console.log(`  FAIL  ${f}`);
-  console.log(`FAIL  ${failures.length} finding(s) in the fixtures queue (${seen.size} route(s) across ${per.length} file(s))`);
+  console.log(
+    `FAIL  ${failures.length} finding(s) in the fixtures queue (${seen.size} route(s) across ${per.length} file(s))`,
+  );
   process.exit(1);
 }
-console.log(`PASS  fixtures.ts is an import list: ${r.imports.length} import(s), ${r.spreads.length} spread(s), ${seen.size} route(s) across ${per.length} file(s), none duplicated, ${untyped} untyped`);
+console.log(
+  `PASS  fixtures.ts is an import list: ${r.imports.length} import(s), ${r.spreads.length} spread(s), ${seen.size} route(s) across ${per.length} file(s), none duplicated, ${untyped} untyped`,
+);
 process.exit(0);

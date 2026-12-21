@@ -71,7 +71,7 @@ In the brief, instruct Antigravity to run commands synchronously, wait for them 
 end its reply while waiting on a task. A write-capable run that terminates pending background tasks
 when Git fingerprints confirm no working-tree changes is reported by the relay as `failed`, even with a final message.
 
-`<verification_loop>` is only useful if it names the project's *actual* commands. Read the repo's
+`<verification_loop>` is only useful if it names the project's _actual_ commands. Read the repo's
 `AGENTS.md` / `CLAUDE.md` / `Makefile` / `package.json` first and copy the real ones in (`make test`,
 `npm run lint`, `cargo test`, `pytest -q`, whatever it is). A brief that says "run the tests" without
 naming them gets you an implementer that guesses - or skips.

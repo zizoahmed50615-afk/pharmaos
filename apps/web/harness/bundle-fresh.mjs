@@ -100,7 +100,14 @@ export function checkBundleFresh({
       current = null;
     }
     if (current && current === stamped.sourceFingerprint) {
-      return { ok: true, reason: null, source: sources, bundle: oldestBundle, files, freshBy: 'fingerprint' };
+      return {
+        ok: true,
+        reason: null,
+        source: sources,
+        bundle: oldestBundle,
+        files,
+        freshBy: 'fingerprint',
+      };
     }
     if (current && current !== stamped.sourceFingerprint) {
       return {

@@ -34,7 +34,10 @@ export function Toaster() {
     if (!el) return;
     const root = document.documentElement;
     const apply = () =>
-      root.style.setProperty('--toast-height', `${Math.round(el.getBoundingClientRect().height)}px`);
+      root.style.setProperty(
+        '--toast-height',
+        `${Math.round(el.getBoundingClientRect().height)}px`,
+      );
     apply();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply);
     ro?.observe(el);

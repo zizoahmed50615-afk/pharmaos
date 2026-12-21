@@ -28,6 +28,7 @@ it into every brief in the queue:
 
 ```markdown
 # Standing constraints (apply to every task in this queue)
+
 - Do not add dependencies.
 - Do not reformat files you are not otherwise changing.
 - Public API in src/api/ is frozen; changing it fails review.
@@ -35,7 +36,7 @@ it into every brief in the queue:
 ```
 
 Add to this block as you learn. If task 3's review caught a drive-by refactor, task 4's brief should
-forbid it explicitly. The block is how a queue gets *more* reliable as it runs rather than less.
+forbid it explicitly. The block is how a queue gets _more_ reliable as it runs rather than less.
 
 ## Fresh session per task, usually
 

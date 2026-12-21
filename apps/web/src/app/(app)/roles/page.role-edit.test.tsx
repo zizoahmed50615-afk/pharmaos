@@ -133,7 +133,9 @@ describe('editing a role', () => {
 
     // The editor opens on the role's current grants, so an untick is a real removal and not a
     // starting point of nothing.
-    const existing = host.querySelector<HTMLInputElement>('[id="edit-stock_helper-inventory.count"]');
+    const existing = host.querySelector<HTMLInputElement>(
+      '[id="edit-stock_helper-inventory.count"]',
+    );
     expect(existing?.checked).toBe(true);
     const added = host.querySelector<HTMLInputElement>('[id="edit-stock_helper-sales.discount"]');
     expect(added?.checked).toBe(false);

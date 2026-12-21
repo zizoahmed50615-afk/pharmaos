@@ -89,7 +89,7 @@ export function Stat(
   if (props.money) {
     if (!moneyFormatter) {
       throw new Error(
-        'Stat: a money figure was rendered before any formatter was registered. Call setMoneyFormatter(formatMoney) at the app root; rendering the amount as a string here would be the weak contract wearing the strong one\'s clothes.',
+        "Stat: a money figure was rendered before any formatter was registered. Call setMoneyFormatter(formatMoney) at the app root; rendering the amount as a string here would be the weak contract wearing the strong one's clothes.",
       );
     }
     value = moneyFormatter(props.money.amount, props.money.currency);

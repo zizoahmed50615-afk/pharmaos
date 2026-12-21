@@ -85,6 +85,8 @@ if (findings.length === 0) {
   );
   process.exit(0);
 }
-console.log(`FAIL: ${findings.length} element(s) carry content at ${SMALL}, which is the chrome floor:`);
+console.log(
+  `FAIL: ${findings.length} element(s) carry content at ${SMALL}, which is the chrome floor:`,
+);
 for (const f of findings) console.log(`  ${f.file}:${f.line} holds ${f.kind}\n    ${f.text}`);
 process.exit(1);

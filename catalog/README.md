@@ -23,20 +23,20 @@ actually measured.
 
 ## Measured coverage
 
-| metric                                                                    | value                      |
-| ------------------------------------------------------------------------- | -------------------------- |
-| products                                                                  | 27,617                     |
-| with a price                                                              | 27,616 (100%)              |
-| with a barcode in the shipped files                                        | 0 (measured 2026-12-20)    |
-| with a registration number                                                | 0                          |
-| with active-ingredient text                                               | 24,689 (89.4%)             |
-| every ingredient mapped                                                   | 17,263 (62.5%)             |
-| some ingredients mapped                                                   | 4,794 (17.4%)              |
-| any ingredient mapped                                                     | 22,057 (79.9%)             |
-| no ingredient could be mapped                                             | 2,632 (9.5%)               |
-| no ingredient text at all                                                 | 2,928 (10.6%)              |
-| ingredient tokens mapped                                                  | 50,912 / 62,981 (80.8%)    |
-| distinct ingredients                                                      | 2,168                      |
+| metric                              | value                   |
+| ----------------------------------- | ----------------------- |
+| products                            | 27,617                  |
+| with a price                        | 27,616 (100%)           |
+| with a barcode in the shipped files | 0 (measured 2026-12-20) |
+| with a registration number          | 0                       |
+| with active-ingredient text         | 24,689 (89.4%)          |
+| every ingredient mapped             | 17,263 (62.5%)          |
+| some ingredients mapped             | 4,794 (17.4%)           |
+| any ingredient mapped               | 22,057 (79.9%)          |
+| no ingredient could be mapped       | 2,632 (9.5%)            |
+| no ingredient text at all           | 2,928 (10.6%)           |
+| ingredient tokens mapped            | 50,912 / 62,981 (80.8%) |
+| distinct ingredients                | 2,168                   |
 
 **The barcode row used to read 10,900 (39.5%), and no file in this repository can produce that
 number.** Measured on 2026-12-20: `catalog/import/egyptian-catalogue-seed.csv` has seven
@@ -48,8 +48,8 @@ NULL` returns 0, and `medication_barcodes` is empty. The 10,900 was measured aga
 earlier source that had the field; the artefacts that ship here do not, so the figure is
 recorded as history rather than as coverage. A reader who needs barcodes should not expect
 them from these files.
-| products with two or more ingredients (usable for interaction pairs)      | 9,147                      |
-| mappings reviewed by a human                                              | 0                          |
+| products with two or more ingredients (usable for interaction pairs) | 9,147 |
+| mappings reviewed by a human | 0 |
 
 Confidence tiers across the 22,057 mapped products: 20,967 have every ingredient at
 ≥ 0.90, 1,051 sit at 0.85, and 39 fall below 0.85.

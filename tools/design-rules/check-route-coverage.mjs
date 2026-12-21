@@ -46,7 +46,8 @@ export function judge(routes, mapping) {
     const entry = mapping[route];
     if (entry === undefined) missing.push(route);
     else if (typeof entry === 'string') measured.push(route);
-    else if (entry && typeof entry.unreachable === 'string') unreachable.push({ route, reason: entry.unreachable });
+    else if (entry && typeof entry.unreachable === 'string')
+      unreachable.push({ route, reason: entry.unreachable });
     else missing.push(route);
   }
   return { measured, unreachable, missing };
@@ -56,14 +57,27 @@ const selfTest = process.argv.includes('--self-test');
 if (selfTest) {
   const arms = [];
   const clean = judge(['/', '/pos'], { '/': 'home', '/pos': 'pos' });
-  arms.push(['two mapped routes are measured and nothing is missing', clean.measured.length === 2 && clean.missing.length === 0]);
+  arms.push([
+    'two mapped routes are measured and nothing is missing',
+    clean.measured.length === 2 && clean.missing.length === 0,
+  ]);
   const declared = judge(['/login'], { '/login': { unreachable: 'outside the shell' } });
-  arms.push(['a route declared unreachable is listed with its reason, not counted as measured',
-    declared.measured.length === 0 && declared.unreachable.length === 1 && declared.unreachable[0].reason === 'outside the shell']);
+  arms.push([
+    'a route declared unreachable is listed with its reason, not counted as measured',
+    declared.measured.length === 0 &&
+      declared.unreachable.length === 1 &&
+      declared.unreachable[0].reason === 'outside the shell',
+  ]);
   const gap = judge(['/', '/devices'], { '/': 'home' });
-  arms.push(['a route in neither column is MISSING', gap.missing.length === 1 && gap.missing[0] === '/devices']);
+  arms.push([
+    'a route in neither column is MISSING',
+    gap.missing.length === 1 && gap.missing[0] === '/devices',
+  ]);
   const malformed = judge(['/x'], { '/x': { reason: 'wrong key' } });
-  arms.push(['an entry that is neither a page nor a reason is MISSING, not silently counted', malformed.missing.length === 1]);
+  arms.push([
+    'an entry that is neither a page nor a reason is MISSING, not silently counted',
+    malformed.missing.length === 1,
+  ]);
   for (const [name, ok] of arms) console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name}`);
   const blind = arms.filter(([, ok]) => !ok);
   if (blind.length) {
@@ -91,4 +105,6 @@ if (missing.length) {
   );
   process.exit(1);
 }
-console.log(`route coverage OK: every route is measured or named as not measured (${unreachable.length} declared)`);
+console.log(
+  `route coverage OK: every route is measured or named as not measured (${unreachable.length} declared)`,
+);

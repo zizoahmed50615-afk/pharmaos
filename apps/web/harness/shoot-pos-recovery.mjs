@@ -1,7 +1,15 @@
 // Run each frame separately: one assertion or pack failure must not stop the rest.
 // Usage: node harness/shoot-pos-recovery.mjs /path/to/new/pack [public-state ...]
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATES } from './states.mjs';
@@ -207,7 +215,11 @@ for (const name of selected.length ? selected : Object.keys(keys)) {
         assertion: definition.assertionText,
         viewport: { width: viewport?.width ?? 0, height: viewport?.height ?? 0 },
         theme,
-        status: hasEvidence ? (shot.status === 0 ? 'captured' : 'captured-pack-failed') : 'not-captured',
+        status: hasEvidence
+          ? shot.status === 0
+            ? 'captured'
+            : 'captured-pack-failed'
+          : 'not-captured',
         file: hasEvidence ? basename(measured.capture) : null,
         pack: `measured/${report}`,
         sourceCommit: measured?.provenance?.bundle?.sourceCommit ?? null,
@@ -375,7 +387,9 @@ manifest.commit ??= manifest.frames.find((frame) => frame.sourceCommit)?.sourceC
 for (const frame of manifest.frames) {
   const shotAt = String(frame.sourceCommit ?? '');
   const packAt = String(manifest.commit ?? '');
-  frame.olderHead = Boolean(shotAt && packAt && !packAt.startsWith(shotAt) && !shotAt.startsWith(packAt));
+  frame.olderHead = Boolean(
+    shotAt && packAt && !packAt.startsWith(shotAt) && !shotAt.startsWith(packAt),
+  );
 }
 // ONE FRAME PER CELL, LAST THING BEFORE THE WRITE. The merge with `previous` re-adds carried entries
 // after the derivation, so a dedupe that ran before it would be undone by it - which is exactly what

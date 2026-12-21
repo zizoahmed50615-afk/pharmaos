@@ -160,11 +160,11 @@ Then propose the lanes. Name them after the work the user described; fall back t
 
 Show:
 
-| Lane | Implementer | Model | Effort / variant | Basis | Source (if updating) |
-| --- | --- | --- | --- | --- | --- |
-| feature | opencode | opencode/grok | variant: high | your answer + schema requirement | — |
-| tests | codex | — | — | usage data | — |
-| ui | claude | — | — | my opinion (implementer) | — |
+| Lane    | Implementer | Model         | Effort / variant | Basis                            | Source (if updating) |
+| ------- | ----------- | ------------- | ---------------- | -------------------------------- | -------------------- |
+| feature | opencode    | opencode/grok | variant: high    | your answer + schema requirement | —                    |
+| tests   | codex       | —             | —                | usage data                       | —                    |
+| ui      | claude      | —             | —                | my opinion (implementer)         | —                    |
 
 **Basis** is mandatory on every lane: `your answer` / `usage data` / `repo` / `my opinion` /
 `schema requirement` (a dial the schema forces is neither evidence nor opinion — say so). A lane you

@@ -147,7 +147,9 @@ function sourceFiles(root) {
   };
   walk(root);
   if (out.length === 0) {
-    console.log(`FAIL: the walk found no .tsx source under ${root} - a glob that stopped matching is not a clean tree`);
+    console.log(
+      `FAIL: the walk found no .tsx source under ${root} - a glob that stopped matching is not a clean tree`,
+    );
     process.exit(1);
   }
   return out;

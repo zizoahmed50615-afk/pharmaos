@@ -62,7 +62,13 @@ afterEach(() => {
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const render = () =>
-  act(() => root.render(<QueryClientProvider client={client}><AppSettingsCard /></QueryClientProvider>));
+  act(() =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <AppSettingsCard />
+      </QueryClientProvider>,
+    ),
+  );
 const box = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]');
 
 describe('app settings card', () => {
@@ -100,7 +106,10 @@ describe('app settings card', () => {
     // has no DOM test of its own - it mounts a dozen query-backed cards - so
     // this asserts the two lines that make the control reachable, and says it
     // is a source check rather than a rendered one.
-    const source = readFileSync(resolve(process.cwd(), 'src/app/(app)/my-settings/page.tsx'), 'utf8');
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/app/(app)/my-settings/page.tsx'),
+      'utf8',
+    );
     expect(source).toContain("import { AppSettingsCard } from '@/components/app-settings-card'");
     expect(source).toContain('<AppSettingsCard />');
   });

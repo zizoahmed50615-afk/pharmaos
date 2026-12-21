@@ -111,8 +111,7 @@ refuse it because the tests left colliding rows behind, and a fresh one passes. 
 a database built by `rebuild-qa-db.sh`, never on one a suite has touched** - and read a raise as the check
 working rather than as the migration being broken.
 
-Two are built and idle as of this writing: `pharmaos_qa_lane1` and `pharmaos_qa_tax2023`, both at
-155.
+Two are built and idle as of this writing: `pharmaos_qa_lane1` and `pharmaos_qa_tax2023`, both at 155.
 
 ## Run the API suite against it
 

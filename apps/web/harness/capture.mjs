@@ -95,8 +95,7 @@ export function rectsMoved(before, after) {
   // offset is subtracted so a scroll costs nothing, and a real reflow still reports every edge.
   const db = before?.document ?? {};
   const da = after?.document ?? {};
-  const reflow =
-    db.scrollHeight !== da.scrollHeight || db.scrollWidth !== da.scrollWidth;
+  const reflow = db.scrollHeight !== da.scrollHeight || db.scrollWidth !== da.scrollWidth;
   const dy = reflow ? 0 : (da.scrollY ?? 0) - (db.scrollY ?? 0);
   for (const key of Object.keys(before)) {
     if (key === 'document') continue;
@@ -110,7 +109,13 @@ export function rectsMoved(before, after) {
     for (const edge of ['l', 'r', 't', 'b']) {
       const shift = edge === 't' || edge === 'b' ? dy : 0;
       if (!same(a[edge] + shift, b[edge]))
-        moved.push({ rect: key, edge, before: a[edge] + shift, after: b[edge], scrollAdjusted: shift !== 0 });
+        moved.push({
+          rect: key,
+          edge,
+          before: a[edge] + shift,
+          after: b[edge],
+          scrollAdjusted: shift !== 0,
+        });
     }
   }
   return moved;

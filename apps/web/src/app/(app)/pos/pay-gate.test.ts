@@ -46,8 +46,12 @@ describe('tenderState', () => {
   });
 
   it('rejects a cash split that is not a real split of the total', () => {
-    expect(tenderState({ ...base, method: 'mixed', splitCash: '100', tendered: '100' }).blocked).toBe(true);
-    expect(tenderState({ ...base, method: 'mixed', splitCash: '0', tendered: '1' }).blocked).toBe(true);
+    expect(
+      tenderState({ ...base, method: 'mixed', splitCash: '100', tendered: '100' }).blocked,
+    ).toBe(true);
+    expect(tenderState({ ...base, method: 'mixed', splitCash: '0', tendered: '1' }).blocked).toBe(
+      true,
+    );
   });
 });
 

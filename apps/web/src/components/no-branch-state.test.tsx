@@ -70,7 +70,15 @@ describe('NoBranchState', () => {
 
   it('names who can act instead, and shows no control, to a reader who cannot', async () => {
     setEffectivePermissions(['inventory.view']);
-    act(() => useAuth.getState().setUser({ id: 'u', username: 'cashier', role: 'cashier', full_name: 'cashier', permissions: ['inventory.view'] } as never));
+    act(() =>
+      useAuth.getState().setUser({
+        id: 'u',
+        username: 'cashier',
+        role: 'cashier',
+        full_name: 'cashier',
+        permissions: ['inventory.view'],
+      } as never),
+    );
     await act(async () => root.render(<NoBranchState />));
 
     expect(container.textContent).toContain(t('no_branch.ask_manager'));

@@ -120,7 +120,10 @@ export default function AuditLogPage() {
   // hold tells a reader those are the twelve largest in the window; the order is asked for
   // as a parameter and the server answers for the whole window. `seq` is the ledger's own
   // order and the default, because an audit log read out of order is a different document.
-  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'seq', dir: 'desc' });
+  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({
+    key: 'seq',
+    dir: 'desc',
+  });
   // The export's own failure state. It sits with the other hooks on purpose: it used to be
   // declared below the permission gate, which is a hook after a conditional return - the
   // screen rendered once without it and threw on the next render, and the frame came out
@@ -132,13 +135,27 @@ export default function AuditLogPage() {
   const DESCENDING_PREFIX = '\u002D';
   const sortParam = sort.dir === 'desc' ? `${DESCENDING_PREFIX}${sort.key}` : sort.key;
   const toggleSort = (key: SortKey) =>
-    setSort((prev) => (prev.key === key ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'seq' || key === 'time' ? 'desc' : 'asc' }));
+    setSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+        : { key, dir: key === 'seq' || key === 'time' ? 'desc' : 'asc' },
+    );
 
   const filterBranch = allBranches ? undefined : branchId || undefined;
   const activeFilterCount = [family, actor, !allBranches ? branchId : ''].filter(Boolean).length;
 
   const logQuery = useInfiniteQuery({
-    queryKey: ['audit-log', dateFrom, dateTo, filterBranch ?? 'all', actor, family, search, seq, sortParam],
+    queryKey: [
+      'audit-log',
+      dateFrom,
+      dateTo,
+      filterBranch ?? 'all',
+      actor,
+      family,
+      search,
+      seq,
+      sortParam,
+    ],
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) =>
       listAuditLog({
@@ -243,12 +260,20 @@ export default function AuditLogPage() {
       setExportError(true);
       return;
     }
-    const cell = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+    const cell = (value: string) =>
+      /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
     const header = [
-      [t('audit.export_window', { from: toDayFirstDisplay(dateFrom), to: toDayFirstDisplay(dateTo) })],
+      [
+        t('audit.export_window', {
+          from: toDayFirstDisplay(dateFrom),
+          to: toDayFirstDisplay(dateTo),
+        }),
+      ],
       [
         t('audit.export_filters', {
-          branch: allBranches ? t('audit.branch_all') : (branches.find((b) => b.id === branchId)?.name ?? ''),
+          branch: allBranches
+            ? t('audit.branch_all')
+            : (branches.find((b) => b.id === branchId)?.name ?? ''),
           actor: actor || t('audit.export_any'),
           family: family ? t(familyLabelKey(family)) : t('audit.export_any'),
           search: search || t('audit.export_any'),
@@ -263,11 +288,22 @@ export default function AuditLogPage() {
             : t('audit.export_not_recorded'),
       ],
       [],
-      [t('audit.col_time'), t('audit.col_action'), t('audit.col_reference'), t('audit.actor'), t('audit.branch'), t('audit.col_amount'), t('audit.details_show')],
+      [
+        t('audit.col_time'),
+        t('audit.col_action'),
+        t('audit.col_reference'),
+        t('audit.actor'),
+        t('audit.branch'),
+        t('audit.col_amount'),
+        t('audit.details_show'),
+      ],
     ];
     const body = rows.map((row) => [
       row.created_at ? formatDateTime(row.created_at) : '',
-      (() => { const key = ACTION_LABEL_KEYS[row.action]; return key ? t(key) : row.action; })(),
+      (() => {
+        const key = ACTION_LABEL_KEYS[row.action];
+        return key ? t(key) : row.action;
+      })(),
       referenceText(row),
       row.actor_full_name ?? row.actor_username ?? t('audit.actor_missing'),
       row.branch_name ?? t('audit.branch_missing'),
@@ -411,89 +447,89 @@ export default function AuditLogPage() {
           data-audit-filters=""
           className={`${filtersOpen ? 'flex' : 'hidden sm:flex'} basis-full flex-col gap-1 sm:basis-auto sm:flex-row sm:items-end sm:gap-2`}
         >
-        <div className="flex basis-full flex-col gap-1 sm:basis-auto">
-          <Label htmlFor="audit-family" className="text-xs">
-            {t('audit.family')}
-          </Label>
-          <Select
-            id="audit-family"
-            aria-label={t('audit.family')}
-            value={family}
-            onChange={(e) => setFamily(e.target.value)}
-            className="w-full sm:w-auto sm:min-w-36"
-          >
-            <option value="">{t('audit.family_all')}</option>
-            {FAMILY_ORDER.map((key) => (
-              <option key={key} value={key}>
-                {t(familyLabelKey(key))}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div className="flex basis-full flex-col gap-1 sm:basis-auto">
-          <Label htmlFor="audit-actor" className="text-xs">
-            {t('audit.actor')}
-          </Label>
-          <Select
-            id="audit-actor"
-            aria-label={t('audit.actor')}
-            value={actor}
-            onChange={(e) => setActor(e.target.value)}
-            className="w-full sm:w-auto sm:min-w-36"
-          >
-            <option value="">{t('audit.actor_all')}</option>
-            {actors.map((a) => (
-              <option key={a.username} value={a.username}>
-                {a.full_name ? `${a.full_name} — ${a.username}` : a.username}
-              </option>
-            ))}
-          </Select>
-        </div>
-        {/* THE FILTER IS MISSING BECAUSE THE READ FAILED, NOT BECAUSE THERE IS ONE BRANCH. The
-            select below renders only when the list has rows, so a 500 from the branch read removed
-            the branch filter from an audit screen with nothing on it saying so - and the trail then
-            read as unfiltered when the reader had asked for a branch. */}
-        {branchesQuery.isError ? (
           <div className="flex basis-full flex-col gap-1 sm:basis-auto">
-            <Label className="text-xs">{t('audit.branch')}</Label>
-            <BranchReadFailedInline
-              error={branchesQuery.error}
-              onRetry={() => void branchesQuery.refetch()}
-            />
-          </div>
-        ) : null}
-        {branches.length > 0 ? (
-          <div className="flex basis-full flex-col gap-1 sm:basis-auto">
-            <Label htmlFor="audit-branch" className="text-xs">
-              {t('audit.branch')}
+            <Label htmlFor="audit-family" className="text-xs">
+              {t('audit.family')}
             </Label>
             <Select
-              id="audit-branch"
-              aria-label={t('audit.branch')}
-              value={allBranches ? '' : branchId}
-              onChange={(e) => {
-                if (e.target.value === '') {
-                  setAllBranches(true);
-                } else {
-                  setAllBranches(false);
-                  selectBranch(e.target.value);
-                }
-              }}
+              id="audit-family"
+              aria-label={t('audit.family')}
+              value={family}
+              onChange={(e) => setFamily(e.target.value)}
               className="w-full sm:w-auto sm:min-w-36"
             >
-              {/* «كل المستخدمين» under a branch label was the users option pasted into the
-                  branch select. It is «كل الفروع», and it is always present, because "no
-                  branch chosen" is now the screen's default and a select that cannot show
-                  its own default lies about which filter is on. */}
-              <option value="">{t('audit.branch_all')}</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
+              <option value="">{t('audit.family_all')}</option>
+              {FAMILY_ORDER.map((key) => (
+                <option key={key} value={key}>
+                  {t(familyLabelKey(key))}
                 </option>
               ))}
             </Select>
           </div>
-        ) : null}
+          <div className="flex basis-full flex-col gap-1 sm:basis-auto">
+            <Label htmlFor="audit-actor" className="text-xs">
+              {t('audit.actor')}
+            </Label>
+            <Select
+              id="audit-actor"
+              aria-label={t('audit.actor')}
+              value={actor}
+              onChange={(e) => setActor(e.target.value)}
+              className="w-full sm:w-auto sm:min-w-36"
+            >
+              <option value="">{t('audit.actor_all')}</option>
+              {actors.map((a) => (
+                <option key={a.username} value={a.username}>
+                  {a.full_name ? `${a.full_name} — ${a.username}` : a.username}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {/* THE FILTER IS MISSING BECAUSE THE READ FAILED, NOT BECAUSE THERE IS ONE BRANCH. The
+            select below renders only when the list has rows, so a 500 from the branch read removed
+            the branch filter from an audit screen with nothing on it saying so - and the trail then
+            read as unfiltered when the reader had asked for a branch. */}
+          {branchesQuery.isError ? (
+            <div className="flex basis-full flex-col gap-1 sm:basis-auto">
+              <Label className="text-xs">{t('audit.branch')}</Label>
+              <BranchReadFailedInline
+                error={branchesQuery.error}
+                onRetry={() => void branchesQuery.refetch()}
+              />
+            </div>
+          ) : null}
+          {branches.length > 0 ? (
+            <div className="flex basis-full flex-col gap-1 sm:basis-auto">
+              <Label htmlFor="audit-branch" className="text-xs">
+                {t('audit.branch')}
+              </Label>
+              <Select
+                id="audit-branch"
+                aria-label={t('audit.branch')}
+                value={allBranches ? '' : branchId}
+                onChange={(e) => {
+                  if (e.target.value === '') {
+                    setAllBranches(true);
+                  } else {
+                    setAllBranches(false);
+                    selectBranch(e.target.value);
+                  }
+                }}
+                className="w-full sm:w-auto sm:min-w-36"
+              >
+                {/* «كل المستخدمين» under a branch label was the users option pasted into the
+                  branch select. It is «كل الفروع», and it is always present, because "no
+                  branch chosen" is now the screen's default and a select that cannot show
+                  its own default lies about which filter is on. */}
+                <option value="">{t('audit.branch_all')}</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
         </div>
         {seq !== null ? (
           <button
@@ -533,7 +569,10 @@ export default function AuditLogPage() {
                   390 and its number sat 20px below its neighbours, so the row read as two rows.
                   The label holds two lines in every tile whether its own text needs them or not. */}
               <p className="min-h-9 text-xs text-ink-muted">{t('audit.entries')}</p>
-              <p data-audit-summary-entries="" className="text-base font-bold tabular-nums text-ink sm:text-xl">
+              <p
+                data-audit-summary-entries=""
+                className="text-base font-bold tabular-nums text-ink sm:text-xl"
+              >
                 {formatCount(summary.entries)}
               </p>
               {/* THE DENOMINATOR, WHEN IT DIFFERS. «3» alone is a sample; «3 من 7 في الفترة»
@@ -551,7 +590,10 @@ export default function AuditLogPage() {
           <Card>
             <CardContent className="py-3">
               <p className="min-h-9 text-xs text-ink-muted">{t('audit.actors_label')}</p>
-              <p data-audit-summary-actors="" className="text-base font-bold tabular-nums text-ink sm:text-xl">
+              <p
+                data-audit-summary-actors=""
+                className="text-base font-bold tabular-nums text-ink sm:text-xl"
+              >
                 {formatCount(summary.actors)}
               </p>
             </CardContent>
@@ -559,7 +601,10 @@ export default function AuditLogPage() {
           <Card>
             <CardContent className="py-3">
               <p className="min-h-9 text-xs text-ink-muted">{t('audit.head_seq')}</p>
-              <p data-audit-summary-head="" className="text-base font-bold tabular-nums text-ink sm:text-xl">
+              <p
+                data-audit-summary-head=""
+                className="text-base font-bold tabular-nums text-ink sm:text-xl"
+              >
                 {summary.head_seq === null
                   ? filtersActive
                     ? t('audit.head_none_filtered')
@@ -589,103 +634,107 @@ export default function AuditLogPage() {
           <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
             <p className="text-sm font-medium text-ink">{t('audit.chain_title')}</p>
             <p className="text-xs text-ink-muted">{t('audit.chain_hint')}</p>
-            {integrity.data ? (
-              (() => {
-                // THREE FACTS, THREE STATES. The chain can be broken; the chain can hold
-                // while the seal file is MISSING, which proves nothing about a deleted
-                // tail; and only the third case is "clean". A zero in the problems slot
-                // for an absent file tells a pharmacist the seals are clean, which is the
-                // one thing this card exists not to say.
-                const broken = integrity.data.chain.length > 0 || integrity.data.anchors.length > 0;
-                const sealsMissing = integrity.data.anchor_log.some((line) =>
-                  /is missing/i.test(line),
-                );
-                const state = broken ? 'broken' : sealsMissing ? 'seals-missing' : 'intact';
-                return (
-                  <div data-audit-chain-state={state} className="mt-1 space-y-1">
-                    <Badge tone={broken ? 'danger' : sealsMissing ? 'warning' : 'success'}>
-                      {broken
-                        ? t('audit.chain_broken')
-                        : sealsMissing
-                          ? t('audit.chain_seals_missing')
-                          : t('audit.chain_intact')}
-                    </Badge>
-                    <p className="text-xs text-ink-muted">
-                      {broken
-                        ? brokenDetail(integrity.data)
-                        : sealsMissing
-                          ? t('audit.chain_seals_missing_desc')
-                          : t('audit.chain_intact_detail', {
-                              entries: formatCount(summary?.entries ?? 0),
-                            })}
-                    </p>
-                    {/* EVERY POSITION THE VERDICT NAMES IS OPENABLE. The card said entry
+            {integrity.data
+              ? (() => {
+                  // THREE FACTS, THREE STATES. The chain can be broken; the chain can hold
+                  // while the seal file is MISSING, which proves nothing about a deleted
+                  // tail; and only the third case is "clean". A zero in the problems slot
+                  // for an absent file tells a pharmacist the seals are clean, which is the
+                  // one thing this card exists not to say.
+                  const broken =
+                    integrity.data.chain.length > 0 || integrity.data.anchors.length > 0;
+                  const sealsMissing = integrity.data.anchor_log.some((line) =>
+                    /is missing/i.test(line),
+                  );
+                  const state = broken ? 'broken' : sealsMissing ? 'seals-missing' : 'intact';
+                  return (
+                    <div data-audit-chain-state={state} className="mt-1 space-y-1">
+                      <Badge tone={broken ? 'danger' : sealsMissing ? 'warning' : 'success'}>
+                        {broken
+                          ? t('audit.chain_broken')
+                          : sealsMissing
+                            ? t('audit.chain_seals_missing')
+                            : t('audit.chain_intact')}
+                      </Badge>
+                      <p className="text-xs text-ink-muted">
+                        {broken
+                          ? brokenDetail(integrity.data)
+                          : sealsMissing
+                            ? t('audit.chain_seals_missing_desc')
+                            : t('audit.chain_intact_detail', {
+                                entries: formatCount(summary?.entries ?? 0),
+                              })}
+                      </p>
+                      {/* EVERY POSITION THE VERDICT NAMES IS OPENABLE. The card said entry
                         1,140 was the corrupted one and gave a reader no way to reach it: the
                         list starts at the head and pages back twelve at a time. A verdict
                         that names a record without handing it over is the screen knowing
                         something and keeping it. */}
-                    {[
-                      ...integrity.data.chain.map((problem) => {
-                        const key = chainProblemKey(problem.problem);
-                        return {
-                          id: problem.id,
-                          seq: problem.chain_seq,
-                          problem: key ? t(key) : problem.problem,
-                        };
-                      }),
-                      ...integrity.data.anchors.map((anchor) => {
-                        const key = chainProblemKey(anchor.problem);
-                        return {
-                          id: anchor.anchor_id,
-                          seq: anchor.chain_seq,
-                          problem: key ? t(key) : anchor.problem,
-                        };
-                      }),
-                    ]
-                      .slice(0, 5)
-                      .map((problem) => (
-                        <p key={problem.id} className="text-xs text-danger">
-                          {t('audit.chain_problem_at', {
-                            seq: formatCount(problem.seq),
-                            problem: problem.problem,
-                          })}{' · '}
-                          <button
-                            type="button"
-                            data-audit-open-seq={problem.seq}
-                            onClick={() => setSeq(problem.seq)}
-                            className="inline-flex min-h-11 items-center rounded-[var(--radius-sm)] px-1 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                          >
-                            {t('audit.chain_open_entry')}
-                          </button>
-                        </p>
-                      ))}
-                    {/* THE TAIL IS THE SEAL'S FACT, NOT THE CHAIN'S. Three cases, three whole
+                      {[
+                        ...integrity.data.chain.map((problem) => {
+                          const key = chainProblemKey(problem.problem);
+                          return {
+                            id: problem.id,
+                            seq: problem.chain_seq,
+                            problem: key ? t(key) : problem.problem,
+                          };
+                        }),
+                        ...integrity.data.anchors.map((anchor) => {
+                          const key = chainProblemKey(anchor.problem);
+                          return {
+                            id: anchor.anchor_id,
+                            seq: anchor.chain_seq,
+                            problem: key ? t(key) : anchor.problem,
+                          };
+                        }),
+                      ]
+                        .slice(0, 5)
+                        .map((problem) => (
+                          <p key={problem.id} className="text-xs text-danger">
+                            {t('audit.chain_problem_at', {
+                              seq: formatCount(problem.seq),
+                              problem: problem.problem,
+                            })}
+                            {' · '}
+                            <button
+                              type="button"
+                              data-audit-open-seq={problem.seq}
+                              onClick={() => setSeq(problem.seq)}
+                              className="inline-flex min-h-11 items-center rounded-[var(--radius-sm)] px-1 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                            >
+                              {t('audit.chain_open_entry')}
+                            </button>
+                          </p>
+                        ))}
+                      {/* THE TAIL IS THE SEAL'S FACT, NOT THE CHAIN'S. Three cases, three whole
                         sentences: a seal at the head with nothing after it, a seal with rows
                         beyond it (those rows are outside every seal, so a removal among them
                         shows nothing), and no seal at all - which is the state where the end
                         of the ledger is unprotected and the card has to say so. The old pair
                         of clauses assumed a last seal even in the state that says there is
                         none, which is the same defect the zero clause had. */}
-                    <p data-audit-chain-gap="" className="text-xs text-ink-muted">
-                      {integrity.data.gap.sealed_seq === null
-                        ? t('audit.chain_gap_no_seal')
-                        : integrity.data.gap.rows_unsealed === 0
-                          ? t('audit.chain_gap_sealed', {
-                              seq: formatCount(integrity.data.gap.sealed_seq),
-                            })
-                          : t('audit.chain_gap_open', {
-                              seq: formatCount(integrity.data.gap.sealed_seq),
-                              count: formatCount(integrity.data.gap.rows_unsealed),
-                            })}
-                    </p>
-                  </div>
-                );
-              })()
-            ) : null}
+                      <p data-audit-chain-gap="" className="text-xs text-ink-muted">
+                        {integrity.data.gap.sealed_seq === null
+                          ? t('audit.chain_gap_no_seal')
+                          : integrity.data.gap.rows_unsealed === 0
+                            ? t('audit.chain_gap_sealed', {
+                                seq: formatCount(integrity.data.gap.sealed_seq),
+                              })
+                            : t('audit.chain_gap_open', {
+                                seq: formatCount(integrity.data.gap.sealed_seq),
+                                count: formatCount(integrity.data.gap.rows_unsealed),
+                              })}
+                      </p>
+                    </div>
+                  );
+                })()
+              : null}
             {integrity.isError ? (
               <p className="mt-1 text-xs text-danger">
                 {t('audit.chain_check_failed')}
-                {formatApiErrorMessage(integrity.error) ? ` — ${formatApiErrorMessage(integrity.error)}` : ''}
+                {formatApiErrorMessage(integrity.error)
+                  ? ` — ${formatApiErrorMessage(integrity.error)}`
+                  : ''}
               </p>
             ) : null}
           </div>
@@ -704,101 +753,142 @@ export default function AuditLogPage() {
           card is not drawn at all: an empty grid under a failure sentence is a second, quieter
           claim about the same fact. */}
       {logQuery.isError ? null : (
-      <QueryState
-        isLoading={logQuery.isLoading}
-        isError={logQuery.isError}
-        onRetry={() => void logQuery.refetch()}
-        isEmpty={!logQuery.isLoading && !logQuery.isError && rows.length === 0}
-        errorText={logErrorText}
-        retryLabel={t('audit.retry')}
-        emptyText={filtersActive ? t('audit.empty_filtered') : t('audit.empty_title')}
-        emptyDescription={
-          filtersActive
-            ? t('audit.empty_filtered_desc', { from: toDayFirstDisplay(dateFrom), to: toDayFirstDisplay(dateTo) })
-            : t('audit.empty_desc', { from: toDayFirstDisplay(dateFrom), to: toDayFirstDisplay(dateTo) })
-        }
-        // THE PERIOD-EMPTY STATE OFFERS NO BUTTON. «Widen to 30 days» guessed at what a
-        // reader wanted and could not always change the answer: this ledger's seven-day
-        // window already reached its newest entry, so widening it found nothing the query
-        // had missed. A dead control in an empty state is the same defect as a dead retry
-        // after a 403. The sentence points at the two date fields above instead, which can
-        // always change the answer. The filtered-empty state keeps its act, because clearing
-        // a filter always does.
-        emptyAction={
-          filtersActive ? (
-            <Button variant="outline" onClick={clearFilters}>
-              {t('audit.clear')}
-            </Button>
-          ) : null
-        }
-      >
-        <Card>
-          <CardContent className="p-0">
-            {/* THE SHEET. An audit log is scanned and compared down a column, not read across a
+        <QueryState
+          isLoading={logQuery.isLoading}
+          isError={logQuery.isError}
+          onRetry={() => void logQuery.refetch()}
+          isEmpty={!logQuery.isLoading && !logQuery.isError && rows.length === 0}
+          errorText={logErrorText}
+          retryLabel={t('audit.retry')}
+          emptyText={filtersActive ? t('audit.empty_filtered') : t('audit.empty_title')}
+          emptyDescription={
+            filtersActive
+              ? t('audit.empty_filtered_desc', {
+                  from: toDayFirstDisplay(dateFrom),
+                  to: toDayFirstDisplay(dateTo),
+                })
+              : t('audit.empty_desc', {
+                  from: toDayFirstDisplay(dateFrom),
+                  to: toDayFirstDisplay(dateTo),
+                })
+          }
+          // THE PERIOD-EMPTY STATE OFFERS NO BUTTON. «Widen to 30 days» guessed at what a
+          // reader wanted and could not always change the answer: this ledger's seven-day
+          // window already reached its newest entry, so widening it found nothing the query
+          // had missed. A dead control in an empty state is the same defect as a dead retry
+          // after a 403. The sentence points at the two date fields above instead, which can
+          // always change the answer. The filtered-empty state keeps its act, because clearing
+          // a filter always does.
+          emptyAction={
+            filtersActive ? (
+              <Button variant="outline" onClick={clearFilters}>
+                {t('audit.clear')}
+              </Button>
+            ) : null
+          }
+        >
+          <Card>
+            <CardContent className="p-0">
+              {/* THE SHEET. An audit log is scanned and compared down a column, not read across a
                 sentence: an auditor reads the times, then the people, then the amounts. The
                 composed row was right for one entry read once and wrong for two hundred compared.
                 A cell is one string, so there is nothing to compose and nothing to reorder.
                 At 390 the sheet scrolls sideways with the time column pinned - the same table,
                 not a second composition for the same facts. */}
-            <p data-audit-scroll-hint="" className="px-4 pt-3 text-2xs text-ink-muted sm:hidden">
-              {t('audit.scroll_hint', { count: formatCount(7) })}
-            </p>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm" data-audit-grid="">
-                <thead>
-                  <tr className="border-b border-border bg-surface-2 text-xs text-ink-muted">
-                    <SortHeader column="time" label={t('audit.col_time')} sort={sort} onSort={toggleSort} pinned />
-                    <SortHeader column="action" label={t('audit.col_action')} sort={sort} onSort={toggleSort} />
-                    {/* المرجع AND رقم القيد CARRIED THE SAME DIGITS THREE COLUMNS APART. An entry has
+              <p data-audit-scroll-hint="" className="px-4 pt-3 text-2xs text-ink-muted sm:hidden">
+                {t('audit.scroll_hint', { count: formatCount(7) })}
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-sm" data-audit-grid="">
+                  <thead>
+                    <tr className="border-b border-border bg-surface-2 text-xs text-ink-muted">
+                      <SortHeader
+                        column="time"
+                        label={t('audit.col_time')}
+                        sort={sort}
+                        onSort={toggleSort}
+                        pinned
+                      />
+                      <SortHeader
+                        column="action"
+                        label={t('audit.col_action')}
+                        sort={sort}
+                        onSort={toggleSort}
+                      />
+                      {/* المرجع AND رقم القيد CARRIED THE SAME DIGITS THREE COLUMNS APART. An entry has
                         two names - the document it is about and its position in the ledger - and the
                         position is what the chain card names, what the seq control takes and what the
                         default order sorts by. It is the row's order, not a fact about the entry, so it
                         is not a column: it lives in the expansion's sentence and in the seq control. */}
-                    <th scope="col" className="whitespace-nowrap px-3 py-2 text-start font-medium">
-                      {t('audit.col_reference')}
-                    </th>
-                    <SortHeader column="actor" label={t('audit.actor')} sort={sort} onSort={toggleSort} />
-                    <SortHeader column="branch" label={t('audit.branch')} sort={sort} onSort={toggleSort} />
-                    <SortHeader column="amount" label={t('audit.col_amount')} sort={sort} onSort={toggleSort} />
-                    <th scope="col" className="whitespace-nowrap px-3 py-2 text-start font-medium">
-                      {t('audit.details_show')}
-                    </th>
-                    {/* A TRAILING SPACER THE WIDTH OF THE PIN. At 390 the sheet scrolls sideways under a
+                      <th
+                        scope="col"
+                        className="whitespace-nowrap px-3 py-2 text-start font-medium"
+                      >
+                        {t('audit.col_reference')}
+                      </th>
+                      <SortHeader
+                        column="actor"
+                        label={t('audit.actor')}
+                        sort={sort}
+                        onSort={toggleSort}
+                      />
+                      <SortHeader
+                        column="branch"
+                        label={t('audit.branch')}
+                        sort={sort}
+                        onSort={toggleSort}
+                      />
+                      <SortHeader
+                        column="amount"
+                        label={t('audit.col_amount')}
+                        sort={sort}
+                        onSort={toggleSort}
+                      />
+                      <th
+                        scope="col"
+                        className="whitespace-nowrap px-3 py-2 text-start font-medium"
+                      >
+                        {t('audit.details_show')}
+                      </th>
+                      {/* A TRAILING SPACER THE WIDTH OF THE PIN. At 390 the sheet scrolls sideways under a
                         pinned time column, and without this the furthest the sheet could scroll left the
                         amount underneath the pin: the freeze existed and the pair it exists for (when, and
                         how much) was never on screen together. The spacer lets a row scroll clear of the
                         pin. It is empty and aria-hidden: it is room, not a fact. */}
-                    <th scope="col" aria-hidden className="w-24 p-0" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <AuditGridRow
-                      key={row.id}
-                      row={row}
-                      broken={row.chain_seq !== null && brokenSeqs.has(row.chain_seq)}
-                    />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <p className="text-xs text-ink-muted tabular-nums">
-                {t('audit.showing', { shown: formatCount(rows.length), total: formatCount(total) })}
-              </p>
-              {logQuery.hasNextPage ? (
-                <Button
-                  variant="outline"
-                  disabled={logQuery.isFetchingNextPage}
-                  onClick={() => void logQuery.fetchNextPage()}
-                >
-                  {logQuery.isFetchingNextPage ? t('audit.loading_more') : t('audit.load_more')}
-                </Button>
-              ) : null}
-            </div>
-          </CardContent>
-        </Card>
-      </QueryState>
+                      <th scope="col" aria-hidden className="w-24 p-0" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <AuditGridRow
+                        key={row.id}
+                        row={row}
+                        broken={row.chain_seq !== null && brokenSeqs.has(row.chain_seq)}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                <p className="text-xs text-ink-muted tabular-nums">
+                  {t('audit.showing', {
+                    shown: formatCount(rows.length),
+                    total: formatCount(total),
+                  })}
+                </p>
+                {logQuery.hasNextPage ? (
+                  <Button
+                    variant="outline"
+                    disabled={logQuery.isFetchingNextPage}
+                    onClick={() => void logQuery.fetchNextPage()}
+                  >
+                    {logQuery.isFetchingNextPage ? t('audit.loading_more') : t('audit.load_more')}
+                  </Button>
+                ) : null}
+              </div>
+            </CardContent>
+          </Card>
+        </QueryState>
       )}
     </div>
   );
@@ -1008,7 +1098,10 @@ function AuditGridRow({ row, broken }: { row: AuditRow; broken: boolean }) {
               MUCH are on screen together, and a column that scrolls under the pin never is. The
               column itself is hidden at this width, so the figure is printed once per frame. */}
           {row.amount && row.currency_code ? (
-            <span data-audit-amount-pinned="" className="block text-2xs font-medium text-ink sm:hidden">
+            <span
+              data-audit-amount-pinned=""
+              className="block text-2xs font-medium text-ink sm:hidden"
+            >
               {formatMoney(row.amount, row.currency_code)}
             </span>
           ) : null}

@@ -54,7 +54,9 @@ const grant = (role: 'super_admin' | 'cashier') => {
   const codes = Object.keys(PERMISSIONS).filter((code) => systemRoleHasPermission(role, code));
   setEffectivePermissions(codes);
   act(() =>
-    useAuth.getState().setUser({ id: 'u', username: role, role, full_name: role, permissions: codes } as never),
+    useAuth
+      .getState()
+      .setUser({ id: 'u', username: role, role, full_name: role, permissions: codes } as never),
   );
 };
 

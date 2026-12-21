@@ -47,7 +47,9 @@ for (const root of ROOTS) {
   try {
     files = walk(root).filter((p) => p.endsWith('.tsx') && !p.includes('.test.'));
     if (files.length === 0) {
-      console.log(`FAIL: the walk found no .tsx page under ${root} - a glob that stopped matching is not a clean tree`);
+      console.log(
+        `FAIL: the walk found no .tsx page under ${root} - a glob that stopped matching is not a clean tree`,
+      );
       process.exit(1);
     }
   } catch {
@@ -90,7 +92,9 @@ for (const root of ROOTS) {
       const visible = literal
         ? withoutTitles.includes(literal)
         : key
-          ? new RegExp(`(?<!title=\\{)\\bt\\(\\s*'${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`).test(withoutTitles)
+          ? new RegExp(
+              `(?<!title=\\{)\\bt\\(\\s*'${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`,
+            ).test(withoutTitles)
           : new RegExp(`\\b${expr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(withoutTitles);
       if (!visible) {
         // A SCREEN-READER-ONLY COPY IS A COPY, BUT NOT FOR A SIGHTED TOUCH USER. The top menus carry
@@ -102,7 +106,8 @@ for (const root of ROOTS) {
         // comparison cannot see it and a block comparison can.
         const block = lines.slice(Math.max(0, i - 2), i + 16).join('\n');
         const srOnlyCopy = /sr-only/.test(block);
-        if (srOnlyCopy) screenReaderOnly.push(`${rel}:${i + 1} <${tag} title={${expr.slice(0, 60)}}>`);
+        if (srOnlyCopy)
+          screenReaderOnly.push(`${rel}:${i + 1} <${tag} title={${expr.slice(0, 60)}}>`);
         else problems.push(`${rel}:${i + 1} <${tag} title={${expr.slice(0, 60)}}>`);
       }
     }
@@ -137,11 +142,17 @@ if (!ratchet.measured_at_commit) {
   process.exit(2);
 }
 if (problems.length > ratchet.max) {
-  console.error(`\ntitle-facts: ${problems.length}, the ratchet allows ${ratchet.max} (measured at ${ratchet.measured_at_commit.slice(0, 8)}).`);
+  console.error(
+    `\ntitle-facts: ${problems.length}, the ratchet allows ${ratchet.max} (measured at ${ratchet.measured_at_commit.slice(0, 8)}).`,
+  );
   process.exit(1);
 }
 if (problems.length < ratchet.max) {
-  console.error(`\ntitle-facts: ${problems.length}, the ratchet still allows ${ratchet.max} - lower it to ${problems.length} in this commit.`);
+  console.error(
+    `\ntitle-facts: ${problems.length}, the ratchet still allows ${ratchet.max} - lower it to ${problems.length} in this commit.`,
+  );
   process.exit(1);
 }
-console.log(`\ntitle-facts: ${problems.length}, equal to the ratchet measured at ${ratchet.measured_at_commit.slice(0, 8)} - it may only go down.`);
+console.log(
+  `\ntitle-facts: ${problems.length}, equal to the ratchet measured at ${ratchet.measured_at_commit.slice(0, 8)} - it may only go down.`,
+);

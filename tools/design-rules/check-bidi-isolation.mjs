@@ -46,7 +46,7 @@
  *
  * The rules and the worked examples - the reading-order test, what reverses, and what to do - are in
  * packages/ui/src/bidi.md. This check points at it rather than restating it.
-  * PROVED TO FIRE, 2026-12-19, on f0ee4984. Planted one line in apps/web/src/components/save-state-hint.tsx:
+ * PROVED TO FIRE, 2026-12-19, on f0ee4984. Planted one line in apps/web/src/components/save-state-hint.tsx:
  *   export const __plant_bidi = <span>تم كتابة {typed} / {max} حرف</span>;
  *
  *   ✖ apps/web/src/components/save-state-hint.tsx gained 1 unisolated numeric run(s) (now 1, ratchet 0)
@@ -59,7 +59,7 @@
  * Arabic around it did NOT fire, and should not - this rule is about a number inside right-to-left text, not about
  * a slash. A gate that failed on that plant would fail on every latin-only figure in the product.
  *
-*/
+ */
 /* this is a gate: its report is stdout. The path rule in eslint.config.mjs says this once for tools/**; a per-file directive
    here would be a second copy of it, and a directive that suppresses nothing is worse than none. *
  * THE OTHER ARM, same run: the clean tree printed "✓ no file is above its ratchet: 0 hit(s) pinned over 0 file(s)

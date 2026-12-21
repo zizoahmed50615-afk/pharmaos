@@ -71,7 +71,11 @@ describe('POS search row', () => {
     // RTL paragraph the strength went first and the INN dropped below it, so the
     // row read "1g" and then the ingredient - the dose before the molecule - with
     // the separator left dangling at the end of the second line.
-    const html = render({ ...base, strength: '1g', scientific_name: 'Amoxicillin + Clavulanic acid' });
+    const html = render({
+      ...base,
+      strength: '1g',
+      scientific_name: 'Amoxicillin + Clavulanic acid',
+    });
     const identity = html.slice(html.indexOf('data-pos-result-identity'));
     expect(identity).toContain('dir="ltr"');
     const inn = identity.indexOf('Amoxicillin + Clavulanic acid');

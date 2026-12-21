@@ -78,7 +78,7 @@
  * was killed and forwarded the kill to omp), or omp_unavailable.
  */
 
-import {spawn, execFileSync, spawnSync } from "node:child_process";
+import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
@@ -88,26 +88,35 @@ import {
   rmSync,
   statSync,
   writeFileSync,
-} from "node:fs";
-import {join, resolve, basename, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { constants, tmpdir } from "node:os";
-import { StringDecoder } from "node:string_decoder";
+} from 'node:fs';
+import { join, resolve, basename, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { constants, tmpdir } from 'node:os';
+import { StringDecoder } from 'node:string_decoder';
 const MAX_BUFFERED_CHARS = 1_048_576;
 
-const DEFAULT_TIMEOUT = "30m";
+const DEFAULT_TIMEOUT = '30m';
 const MAX_TIMER_MS = 2_147_483_647;
 const VERSION_TIMEOUT_MS = 10_000;
-const READ_ONLY_TOOLS = "read,grep,glob";
-const THINKING_LEVELS = new Set(["off", "auto", "minimal", "low", "medium", "high", "xhigh", "max"]);
+const READ_ONLY_TOOLS = 'read,grep,glob';
+const THINKING_LEVELS = new Set([
+  'off',
+  'auto',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+]);
 // --model, --provider, and --session values must not look like flags. omp is
 // launched without a shell, so this is flag-injection defense, not quoting.
 const SAFE_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
 
-const IMPLEMENTER_KEY = "omp";
+const IMPLEMENTER_KEY = 'omp';
 
 function makeEventScanner(onObject) {
-  let buf = "";
+  let buf = '';
   let index = 0;
   let depth = 0;
   let start = -1;
@@ -124,19 +133,23 @@ function makeEventScanner(onObject) {
         // real `{...}` that follows in the same chunk.
         if (inString) {
           if (escaped) escaped = false;
-          else if (ch === "\\") escaped = true;
+          else if (ch === '\\') escaped = true;
           else if (ch === '"') inString = false;
         } else if (ch === '"') {
           if (depth > 0) inString = true;
-        } else if (ch === "{") {
+        } else if (ch === '{') {
           if (depth === 0) start = index;
           depth += 1;
-        } else if (ch === "}") {
+        } else if (ch === '}') {
           if (depth > 0) {
             depth -= 1;
             if (depth === 0 && start !== -1) {
               const slice = buf.slice(start, index + 1);
-              try { onObject(JSON.parse(slice)); } catch { /* skip malformed */ }
+              try {
+                onObject(JSON.parse(slice));
+              } catch {
+                /* skip malformed */
+              }
               start = -1;
             }
           }
@@ -161,7 +174,7 @@ function makeEventScanner(onObject) {
         start = 0;
       }
     } else {
-      buf = "";
+      buf = '';
       index = 0;
       start = -1;
     }
@@ -170,42 +183,50 @@ function makeEventScanner(onObject) {
 
 function applyFleetLane(opts, flagged) {
   if (!opts.lane) return;
-  const script = join(dirname(fileURLToPath(import.meta.url)), "../../delegate-setup/scripts/lane.mjs");
+  const script = join(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../delegate-setup/scripts/lane.mjs',
+  );
   if (!existsSync(script)) {
-    fail("--lane requires the delegate-setup skill installed beside this relay");
+    fail('--lane requires the delegate-setup skill installed beside this relay');
   }
   const r = spawnSync(
     process.execPath,
-    [script, "resolve", "--cwd", opts.cd, "--lane", opts.lane, "--implementer", IMPLEMENTER_KEY],
-    { encoding: "utf8", env: process.env },
+    [script, 'resolve', '--cwd', opts.cd, '--lane', opts.lane, '--implementer', IMPLEMENTER_KEY],
+    { encoding: 'utf8', env: process.env },
   );
   if (r.error) fail(`lane resolve failed: ${r.error.message}`);
   if (r.status !== 0) {
-    fail((r.stderr || "lane resolve failed").trim().replace(/^lane\.mjs:\s*/, ""));
+    fail((r.stderr || 'lane resolve failed').trim().replace(/^lane\.mjs:\s*/, ''));
   }
   let resolved;
   try {
-    const lines = (r.stdout || "").trim().split("\n").filter(Boolean);
+    const lines = (r.stdout || '').trim().split('\n').filter(Boolean);
     resolved = JSON.parse(lines[lines.length - 1]);
   } catch {
-    fail("lane resolve returned invalid JSON");
+    fail('lane resolve returned invalid JSON');
   }
   opts.laneSource = resolved.source;
   for (const [field, value] of Object.entries(resolved.dials || {})) {
     if (flagged.has(field)) continue;
-    if (field === "autonomy" && (flagged.has("autonomy") || flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "agent" && (flagged.has("agent") || flagged.has("readOnly"))) continue;
-    if (field === "sandbox" && (flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "permissionMode" && (flagged.has("permissionMode") || flagged.has("readOnly"))) continue;
-    if (field === "planOnly" && (flagged.has("planOnly") || flagged.has("readOnly"))) continue;
-    if (field === "readOnly" && flagged.has("readOnly")) continue;
-    if (field === "force" && flagged.has("force")) continue;
-    if (field === "effort") {
-      if (flagged.has("thinking")) continue;
+    if (
+      field === 'autonomy' &&
+      (flagged.has('autonomy') || flagged.has('sandbox') || flagged.has('readOnly'))
+    )
+      continue;
+    if (field === 'agent' && (flagged.has('agent') || flagged.has('readOnly'))) continue;
+    if (field === 'sandbox' && (flagged.has('sandbox') || flagged.has('readOnly'))) continue;
+    if (field === 'permissionMode' && (flagged.has('permissionMode') || flagged.has('readOnly')))
+      continue;
+    if (field === 'planOnly' && (flagged.has('planOnly') || flagged.has('readOnly'))) continue;
+    if (field === 'readOnly' && flagged.has('readOnly')) continue;
+    if (field === 'force' && flagged.has('force')) continue;
+    if (field === 'effort') {
+      if (flagged.has('thinking')) continue;
       opts.thinking = value;
       continue;
     }
-    if (field === "thinking" && flagged.has("thinking")) continue;
+    if (field === 'thinking' && flagged.has('thinking')) continue;
     opts[field] = value;
   }
 }
@@ -220,9 +241,7 @@ function parseDuration(duration) {
   if (!match || (!match[1] && !match[2] && !match[3])) return null;
   try {
     const seconds =
-      BigInt(match[1] || 0) * 3600n +
-      BigInt(match[2] || 0) * 60n +
-      BigInt(match[3] || 0);
+      BigInt(match[1] || 0) * 3600n + BigInt(match[2] || 0) * 60n + BigInt(match[3] || 0);
     const milliseconds = seconds * 1000n;
     if (milliseconds <= 0n || milliseconds > BigInt(MAX_TIMER_MS)) return null;
     return Number(milliseconds);
@@ -257,43 +276,74 @@ function parseArgs(argv) {
       return value;
     };
     switch (arg) {
-      case "-h":
-      case "--help":
+      case '-h':
+      case '--help':
         process.stdout.write(headerComment());
         process.exit(0);
         break;
-      case "--brief": opts.brief = next(); break;
-      case "--cd": opts.cd = resolve(next()); break;
-      case "--lane": opts.lane = next(); break;
-      case "--provider": opts.provider = next(); flagged.add("provider"); break;
-      case "--model": opts.model = next(); flagged.add("model"); break;
-      case "--thinking": opts.thinking = next(); flagged.add("thinking"); break;
-      case "--session": opts.session = next(); break;
-      case "--resume-last": opts.resumeLast = true; break;
-      case "--read-only": opts.readOnly = true; flagged.add("readOnly"); break;
-      case "--approve": opts.approve = true; break;
-      case "--timeout": opts.timeout = next(); flagged.add("timeout"); break;
-      case "--out-dir": opts.outDir = resolve(next()); break;
+      case '--brief':
+        opts.brief = next();
+        break;
+      case '--cd':
+        opts.cd = resolve(next());
+        break;
+      case '--lane':
+        opts.lane = next();
+        break;
+      case '--provider':
+        opts.provider = next();
+        flagged.add('provider');
+        break;
+      case '--model':
+        opts.model = next();
+        flagged.add('model');
+        break;
+      case '--thinking':
+        opts.thinking = next();
+        flagged.add('thinking');
+        break;
+      case '--session':
+        opts.session = next();
+        break;
+      case '--resume-last':
+        opts.resumeLast = true;
+        break;
+      case '--read-only':
+        opts.readOnly = true;
+        flagged.add('readOnly');
+        break;
+      case '--approve':
+        opts.approve = true;
+        break;
+      case '--timeout':
+        opts.timeout = next();
+        flagged.add('timeout');
+        break;
+      case '--out-dir':
+        opts.outDir = resolve(next());
+        break;
       default:
         fail(`unknown option: ${arg}`);
     }
   }
   applyFleetLane(opts, flagged);
   if (opts.resumeLast && opts.session) {
-    fail("--resume-last and --session are mutually exclusive; pass only one");
+    fail('--resume-last and --session are mutually exclusive; pass only one');
   }
-  for (const flag of ["model", "provider", "session"]) {
+  for (const flag of ['model', 'provider', 'session']) {
     if (opts[flag] !== null && !SAFE_TOKEN.test(opts[flag])) {
       fail(`--${flag} value contains unsupported characters (allowed: letters, digits, . _ : / -)`);
     }
   }
   if (opts.thinking !== null && !THINKING_LEVELS.has(opts.thinking)) {
-    fail(`invalid --thinking "${opts.thinking}" (expected: ${[...THINKING_LEVELS].join(", ")})`);
+    fail(`invalid --thinking "${opts.thinking}" (expected: ${[...THINKING_LEVELS].join(', ')})`);
   }
   if (parseDuration(opts.timeout) === null) {
-    fail(`--timeout "${opts.timeout}" is not a duration; use h/m/s strings like 30m, 90s, or 1h30m`);
+    fail(
+      `--timeout "${opts.timeout}" is not a duration; use h/m/s strings like 30m, 90s, or 1h30m`,
+    );
   }
-  if (parseDuration(opts.timeout) === 0) fail("--timeout must be greater than zero");
+  if (parseDuration(opts.timeout) === 0) fail('--timeout must be greater than zero');
   // setTimeout overflows past 2^31 - 1 ms (~24.8 days) and fires immediately,
   // which would read as an instant spurious timeout — reject it up front.
   if (parseDuration(opts.timeout) > 2_147_483_647) {
@@ -307,34 +357,34 @@ function parseArgs(argv) {
 
 function headerComment() {
   // The leading block comment doubles as --help text.
-  const src = readFileSync(new URL(import.meta.url), "utf8");
+  const src = readFileSync(new URL(import.meta.url), 'utf8');
   const match = src.match(/\/\*\*([\s\S]*?)\*\//);
-  if (!match) return "relay.mjs - dispatch a brief to omp --mode json\n";
-  return `${match[1].replace(/^\s*\* ?/gm, "").trim()}\n`;
+  if (!match) return 'relay.mjs - dispatch a brief to omp --mode json\n';
+  return `${match[1].replace(/^\s*\* ?/gm, '').trim()}\n`;
 }
 
 function readBrief(opts) {
   if (opts.brief) {
     if (!existsSync(opts.brief)) fail(`brief file not found: ${opts.brief}`);
-    return readFileSync(opts.brief, "utf8");
+    return readFileSync(opts.brief, 'utf8');
   }
   if (process.stdin.isTTY) {
-    fail("no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin");
+    fail('no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin');
   }
   try {
-    return readFileSync(0, "utf8");
+    return readFileSync(0, 'utf8');
   } catch {
-    return "";
+    return '';
   }
 }
 
-function killChild(child, signal = "SIGTERM") {
+function killChild(child, signal = 'SIGTERM') {
   if (!child || !child.pid) return;
-  if (process.platform === "win32") {
-    if (signal !== "SIGTERM") return;
+  if (process.platform === 'win32') {
+    if (signal !== 'SIGTERM') return;
     try {
-      execFileSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
-        stdio: ["ignore", "ignore", "inherit"],
+      execFileSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
+        stdio: ['ignore', 'ignore', 'inherit'],
       });
     } catch {
       // The process tree already exited.
@@ -354,109 +404,131 @@ function killChild(child, signal = "SIGTERM") {
 
 async function ompVersion(timeoutMs, onChild) {
   const limit = Math.min(timeoutMs, VERSION_TIMEOUT_MS);
-  const runProbe = (command, argv, options = {}) => new Promise((resolveProbe) => {
-    const child = spawn(command, argv, {
-      stdio: ["ignore", "pipe", "pipe"],
-      detached: process.platform !== "win32",
-      ...options,
+  const runProbe = (command, argv, options = {}) =>
+    new Promise((resolveProbe) => {
+      const child = spawn(command, argv, {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: process.platform !== 'win32',
+        ...options,
+      });
+      onChild(child);
+      let stdout = '';
+      let stderr = '';
+      let settled = false;
+      let timedOut = false;
+      let timer;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolveProbe({ stdout, stderr, ...result });
+      };
+      child.stdout.on('data', (chunk) => {
+        stdout += chunk;
+      });
+      child.stderr.on('data', (chunk) => {
+        stderr += chunk;
+      });
+      child.on('error', (error) => finish({ code: null, error, timedOut: false }));
+      child.on('close', (code) => finish({ code, error: null, timedOut }));
+      timer = setTimeout(() => {
+        timedOut = true;
+        killChild(child, process.platform === 'win32' ? 'SIGTERM' : 'SIGKILL');
+      }, limit);
     });
-    onChild(child);
-    let stdout = "";
-    let stderr = "";
-    let settled = false;
-    let timedOut = false;
-    let timer;
-    const finish = (result) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolveProbe({ stdout, stderr, ...result });
-    };
-    child.stdout.on("data", (chunk) => { stdout += chunk; });
-    child.stderr.on("data", (chunk) => { stderr += chunk; });
-    child.on("error", (error) => finish({ code: null, error, timedOut: false }));
-    child.on("close", (code) => finish({ code, error: null, timedOut }));
-    timer = setTimeout(() => {
-      timedOut = true;
-      killChild(child, process.platform === "win32" ? "SIGTERM" : "SIGKILL");
-    }, limit);
-  });
 
-  const probe = await runProbe("omp", ["--version"]);
+  const probe = await runProbe('omp', ['--version']);
   if (probe.timedOut) {
-    return { version: null, error: Object.assign(new Error("omp --version timed out"), { code: "ETIMEDOUT", stderr: probe.stderr }) };
+    return {
+      version: null,
+      error: Object.assign(new Error('omp --version timed out'), {
+        code: 'ETIMEDOUT',
+        stderr: probe.stderr,
+      }),
+    };
   }
-  if (probe.error && probe.error.code === "ENOENT") return { version: null, error: null };
+  if (probe.error && probe.error.code === 'ENOENT') return { version: null, error: null };
   if (probe.error) return { version: null, error: probe.error };
   if (probe.code !== 0) {
-    return { version: null, error: Object.assign(new Error("omp --version failed"), { status: probe.code, stderr: probe.stderr }) };
+    return {
+      version: null,
+      error: Object.assign(new Error('omp --version failed'), {
+        status: probe.code,
+        stderr: probe.stderr,
+      }),
+    };
   }
-  return { version: probe.stdout.trim() || "unknown", error: null };
+  return { version: probe.stdout.trim() || 'unknown', error: null };
 }
 
 function gitTouchedFiles(cwd) {
   try {
-    const output = execFileSync("git", ["status", "--porcelain"], {
+    const output = execFileSync('git', ['status', '--porcelain'], {
       cwd,
-      encoding: "utf8",
+      encoding: 'utf8',
       timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
+      killSignal: 'SIGKILL',
+      stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
     });
-    return output.split("\n").map((line) => line.trimEnd()).filter(Boolean);
+    return output
+      .split('\n')
+      .map((line) => line.trimEnd())
+      .filter(Boolean);
   } catch {
     return null;
   }
 }
 
 function timestamp() {
-  return new Date().toISOString().replace(/[:.]/g, "-");
+  return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
 function buildArgv(opts) {
   // The brief rides stdin, never argv. --mode json is print mode: omp reads
   // the piped brief, streams events, and exits.
-  const argv = ["--mode", "json"];
-  if (opts.provider) argv.push("--provider", opts.provider);
-  if (opts.model) argv.push("--model", opts.model);
-  if (opts.thinking) argv.push("--thinking", opts.thinking);
-  if (opts.session) argv.push("--session", opts.session);
-  else if (opts.resumeLast) argv.push("--continue");
-  if (!opts.readOnly) argv.push("--yolo");
-  if (opts.readOnly) argv.push("--tools", READ_ONLY_TOOLS);
-  if (!opts.approve) argv.push("--no-extensions", "--no-skills", "--no-rules");
+  const argv = ['--mode', 'json'];
+  if (opts.provider) argv.push('--provider', opts.provider);
+  if (opts.model) argv.push('--model', opts.model);
+  if (opts.thinking) argv.push('--thinking', opts.thinking);
+  if (opts.session) argv.push('--session', opts.session);
+  else if (opts.resumeLast) argv.push('--continue');
+  if (!opts.readOnly) argv.push('--yolo');
+  if (opts.readOnly) argv.push('--tools', READ_ONLY_TOOLS);
+  if (!opts.approve) argv.push('--no-extensions', '--no-skills', '--no-rules');
   return argv;
 }
 
 function prepareRunDir(opts, brief) {
   const startedAt = new Date().toISOString();
-  const outDir = opts.outDir || join(tmpdir(), "delegate-relay", `${basename(opts.cd) || "repo"}-${timestamp()}`);
+  const outDir =
+    opts.outDir ||
+    join(tmpdir(), 'delegate-relay', `${basename(opts.cd) || 'repo'}-${timestamp()}`);
   mkdirSync(outDir, { recursive: true });
   const run = {
     startedAt,
-    briefPath: join(outDir, "brief.txt"),
-    finalPath: join(outDir, "final.txt"),
-    eventsPath: join(outDir, "events.jsonl"),
-    stderrPath: join(outDir, "stderr.txt"),
-    resultPath: join(outDir, "result.json"),
+    briefPath: join(outDir, 'brief.txt'),
+    finalPath: join(outDir, 'final.txt'),
+    eventsPath: join(outDir, 'events.jsonl'),
+    stderrPath: join(outDir, 'stderr.txt'),
+    resultPath: join(outDir, 'result.json'),
   };
   // A reused --out-dir must not leak a previous run's artifacts into this one.
   rmSync(run.finalPath, { force: true });
   rmSync(run.resultPath, { force: true });
-  writeFileSync(run.briefPath, brief, "utf8");
-  writeFileSync(run.eventsPath, "", "utf8");
-  writeFileSync(run.stderrPath, "", "utf8");
+  writeFileSync(run.briefPath, brief, 'utf8');
+  writeFileSync(run.eventsPath, '', 'utf8');
+  writeFileSync(run.stderrPath, '', 'utf8');
   return run;
 }
 
 function makeResultWriter(opts, version, run) {
   return (extra) => {
     const result = {
-      schema: "delegate-relay.result.v1",
+      schema: 'delegate-relay.result.v1',
       lane: opts.lane,
       laneSource: opts.laneSource,
-      tool: "omp",
+      tool: 'omp',
       workdir: opts.cd,
       provider: opts.provider,
       model: opts.model,
@@ -476,7 +548,7 @@ function makeResultWriter(opts, version, run) {
     };
     // Atomic write: a polling orchestrator never reads a half-written result.
     const temporary = `${run.resultPath}.${process.pid}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, "utf8");
+    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, 'utf8');
     renameSync(temporary, run.resultPath);
     return result;
   };
@@ -484,7 +556,7 @@ function makeResultWriter(opts, version, run) {
 
 function reportUnavailable(writeResult, resultPath) {
   const result = writeResult({
-    status: "omp_unavailable",
+    status: 'omp_unavailable',
     exitCode: 127,
     signal: null,
     sessionId: null,
@@ -492,23 +564,25 @@ function reportUnavailable(writeResult, resultPath) {
     actualModel: null,
     usage: null,
     stopReason: null,
-    finalMessage: "",
+    finalMessage: '',
     touchedFiles: null,
   });
   printSummary(result, resultPath);
-  process.stderr.write("relay: `omp` not found on PATH. Install with `bun install -g @oh-my-pi/pi-coding-agent`, then authenticate (`/login`, or an API-key environment variable).\n");
+  process.stderr.write(
+    'relay: `omp` not found on PATH. Install with `bun install -g @oh-my-pi/pi-coding-agent`, then authenticate (`/login`, or an API-key environment variable).\n',
+  );
   process.exit(127);
 }
 
 function reportVersionFailure(writeResult, run, error, timeoutMs) {
-  const timedOut = error && error.code === "ETIMEDOUT";
-  const stderr = String((error && error.stderr) || "").trim();
-  if (stderr) writeFileSync(run.stderrPath, `${stderr}\n`, "utf8");
+  const timedOut = error && error.code === 'ETIMEDOUT';
+  const stderr = String((error && error.stderr) || '').trim();
+  if (stderr) writeFileSync(run.stderrPath, `${stderr}\n`, 'utf8');
   const message = timedOut
     ? `omp --version preflight timed out after ${Math.min(timeoutMs, VERSION_TIMEOUT_MS)}ms; omp was not dispatched`
-    : `omp --version preflight failed${Number.isInteger(error && error.status) ? ` with exit ${error.status}` : ""}; omp was not dispatched`;
+    : `omp --version preflight failed${Number.isInteger(error && error.status) ? ` with exit ${error.status}` : ''}; omp was not dispatched`;
   const result = writeResult({
-    status: timedOut ? "timeout" : "failed",
+    status: timedOut ? 'timeout' : 'failed',
     exitCode: timedOut ? 124 : Number.isInteger(error && error.status) ? error.status : 1,
     signal: null,
     sessionId: null,
@@ -516,9 +590,9 @@ function reportVersionFailure(writeResult, run, error, timeoutMs) {
     actualModel: null,
     usage: null,
     stopReason: null,
-    finalMessage: "",
+    finalMessage: '',
     touchedFiles: null,
-    ...(stderr ? { stderrTail: stderr.split("\n").slice(-20) } : {}),
+    ...(stderr ? { stderrTail: stderr.split('\n').slice(-20) } : {}),
     error: message,
   });
   printSummary(result, run.resultPath);
@@ -529,12 +603,12 @@ function reportVersionFailure(writeResult, run, error, timeoutMs) {
 function installPreflightSignalHandlers(opts, run, writeResult, getChild) {
   let active = true;
   const handlers = new Map();
-  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     const handler = () => {
       if (!active) return;
       active = false;
       const result = writeResult({
-        status: "aborted",
+        status: 'aborted',
         exitCode: 128 + (constants.signals[sig] || 15),
         signal: sig,
         sessionId: null,
@@ -542,13 +616,13 @@ function installPreflightSignalHandlers(opts, run, writeResult, getChild) {
         actualModel: null,
         usage: null,
         stopReason: null,
-        finalMessage: "",
+        finalMessage: '',
         touchedFiles: gitTouchedFiles(opts.cd),
         error: `the relay was killed by ${sig} during the omp version preflight; omp was not dispatched`,
       });
       printSummary(result, run.resultPath);
       const child = getChild();
-      if (child) killChild(child, process.platform === "win32" ? "SIGTERM" : "SIGKILL");
+      if (child) killChild(child, process.platform === 'win32' ? 'SIGTERM' : 'SIGKILL');
       process.exit(result.exitCode);
     };
     handlers.set(sig, handler);
@@ -561,13 +635,13 @@ function installPreflightSignalHandlers(opts, run, writeResult, getChild) {
 }
 
 function dispatchToOmp(opts, brief, run, writeResult) {
-  const child = spawn("omp", buildArgv(opts), {
+  const child = spawn('omp', buildArgv(opts), {
     cwd: opts.cd,
-    stdio: ["pipe", "pipe", "pipe"],
+    stdio: ['pipe', 'pipe', 'pipe'],
     // Native binary on every platform, including Windows. Never shell: a shell
     // would reinterpret the (already stdin-delivered) session, and omp.exe is
     // not a .cmd shim.
-    detached: process.platform !== "win32", // POSIX: lead a new process group so killChild can fell the whole tree
+    detached: process.platform !== 'win32', // POSIX: lead a new process group so killChild can fell the whole tree
   });
 
   let sessionId = null;
@@ -579,41 +653,44 @@ function dispatchToOmp(opts, brief, run, writeResult) {
   const textChunks = [];
   const stderrTail = [];
   const scan = makeEventScanner((event) => {
-    if (event.type === "session" && typeof event.id === "string") {
+    if (event.type === 'session' && typeof event.id === 'string') {
       sessionId = event.id;
     }
-    if (event.type === "message_end" && event.message && event.message.role === "assistant") {
+    if (event.type === 'message_end' && event.message && event.message.role === 'assistant') {
       const content = event.message.content;
-      if (typeof content === "string") textChunks.push(content);
+      if (typeof content === 'string') textChunks.push(content);
       if (Array.isArray(content)) {
         for (const part of content) {
-          if (part && part.type === "text" && typeof part.text === "string") textChunks.push(part.text);
+          if (part && part.type === 'text' && typeof part.text === 'string')
+            textChunks.push(part.text);
         }
       }
-      if (typeof event.message.provider === "string") actualProvider = event.message.provider;
-      if (typeof event.message.model === "string") actualModel = event.message.model;
-      if (event.message.usage && typeof event.message.usage === "object") usage = event.message.usage;
-      if (typeof event.message.stopReason === "string") stopReason = event.message.stopReason;
-      if (typeof event.message.errorMessage === "string") assistantError = event.message.errorMessage;
+      if (typeof event.message.provider === 'string') actualProvider = event.message.provider;
+      if (typeof event.message.model === 'string') actualModel = event.message.model;
+      if (event.message.usage && typeof event.message.usage === 'object')
+        usage = event.message.usage;
+      if (typeof event.message.stopReason === 'string') stopReason = event.message.stopReason;
+      if (typeof event.message.errorMessage === 'string')
+        assistantError = event.message.errorMessage;
     }
   });
 
   // Decode across chunk boundaries: a multibyte UTF-8 character split between
   // two data events would otherwise decode as U+FFFD and corrupt the report.
   // Files get the raw bytes; only in-memory parsing goes through the decoders.
-  const stdoutDecoder = new StringDecoder("utf8");
-  const stderrDecoder = new StringDecoder("utf8");
+  const stdoutDecoder = new StringDecoder('utf8');
+  const stderrDecoder = new StringDecoder('utf8');
 
-  child.stdout.on("data", (chunk) => {
+  child.stdout.on('data', (chunk) => {
     appendFileSync(run.eventsPath, chunk);
     scan(stdoutDecoder.write(chunk));
   });
 
-  child.stderr.on("data", (chunk) => {
+  child.stderr.on('data', (chunk) => {
     process.stderr.write(chunk);
     appendFileSync(run.stderrPath, chunk);
     const text = stderrDecoder.write(chunk);
-    for (const line of text.split("\n")) {
+    for (const line of text.split('\n')) {
       if (line.trim()) stderrTail.push(line.trimEnd());
     }
     while (stderrTail.length > 20) stderrTail.shift();
@@ -621,13 +698,13 @@ function dispatchToOmp(opts, brief, run, writeResult) {
 
   // A fast-exiting omp (usage error, crashed startup) closes the pipe before
   // the write; swallow EPIPE here — the exit code reports the failure.
-  child.stdin.on("error", () => {});
+  child.stdin.on('error', () => {});
   child.stdin.write(brief);
   child.stdin.end();
 
   const assembleFinal = () => {
-    const message = textChunks.join("\n\n");
-    if (message) writeFileSync(run.finalPath, message, "utf8");
+    const message = textChunks.join('\n\n');
+    if (message) writeFileSync(run.finalPath, message, 'utf8');
     return message;
   };
 
@@ -637,13 +714,13 @@ function dispatchToOmp(opts, brief, run, writeResult) {
   const timeoutMs = parseDuration(opts.timeout) ?? parseDuration(DEFAULT_TIMEOUT);
   const watchdogTimer = setTimeout(() => {
     watchdogFired = true;
-    child.once("exit", () => {
+    child.once('exit', () => {
       child.stdout.destroy();
       child.stderr.destroy();
     });
     killChild(child);
     sigkillTimer = setTimeout(() => {
-      if (!settled) killChild(child, "SIGKILL");
+      if (!settled) killChild(child, 'SIGKILL');
     }, 10_000);
   }, timeoutMs);
 
@@ -656,13 +733,13 @@ function dispatchToOmp(opts, brief, run, writeResult) {
   // orchestrator's side (its command timeout, a stopped task, a closed terminal) writes
   // no result.json and leaves the omp child running or dying mid-edit with nothing
   // recording why. SIGTERM/SIGHUP registration is a no-op on Windows; SIGINT works there.
-  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     process.on(sig, () => {
       if (settled) return;
       settled = true;
       clearWatchdog();
       const abortedFields = {
-        status: "aborted",
+        status: 'aborted',
         exitCode: 128 + (constants.signals[sig] || 15),
         signal: sig,
         sessionId,
@@ -679,7 +756,7 @@ function dispatchToOmp(opts, brief, run, writeResult) {
       printSummary(result, run.resultPath);
       killChild(child);
       setTimeout(() => {
-        killChild(child, "SIGKILL");
+        killChild(child, 'SIGKILL');
         // the child may flush files during the grace window; refresh the snapshot so the
         // artifact matches the tree the orchestrator will actually find
         writeResult({ ...abortedFields, touchedFiles: gitTouchedFiles(opts.cd) });
@@ -693,7 +770,7 @@ function dispatchToOmp(opts, brief, run, writeResult) {
   // gone the pipes hold nothing we still need, so drop them after a short drain grace and let
   // "close" run. This is the normal-exit twin of the stream teardown the watchdog already
   // does on the timeout path.
-  child.once("exit", () => {
+  child.once('exit', () => {
     // The implementer already exited. Leaving the watchdog armed lets a drain that
     // overlaps the remaining budget fire, set watchdogFired, and report timeout.
     if (!watchdogFired) clearWatchdog();
@@ -702,15 +779,15 @@ function dispatchToOmp(opts, brief, run, writeResult) {
       child.stdout.destroy();
       child.stderr.destroy();
     }, 500);
-    if (typeof drain.unref === "function") drain.unref();
+    if (typeof drain.unref === 'function') drain.unref();
   });
 
-  child.on("error", (err) => {
+  child.on('error', (err) => {
     if (settled) return;
     settled = true;
     clearWatchdog();
     const result = writeResult({
-      status: "failed",
+      status: 'failed',
       exitCode: 1,
       signal: null,
       sessionId,
@@ -726,21 +803,21 @@ function dispatchToOmp(opts, brief, run, writeResult) {
     process.exit(1);
   });
 
-  child.on("close", (code, signal) => {
+  child.on('close', (code, signal) => {
     if (settled) return;
     settled = true;
     clearWatchdog();
     // a descendant that ignored SIGTERM must not outlive the timeout report: once the
     // parent is down, sweep the group (no-op where taskkill already felled the tree)
-    if (watchdogFired) killChild(child, "SIGKILL");
+    if (watchdogFired) killChild(child, 'SIGKILL');
     // A timed-out run is failed even if omp handles SIGTERM by exiting 0 —
     // orchestrators key off status and the relay exit code.
-    const assistantFailed = stopReason === "error" || stopReason === "aborted";
+    const assistantFailed = stopReason === 'error' || stopReason === 'aborted';
     const succeeded = code === 0 && !watchdogFired && !assistantFailed;
     const mapped = code ?? (constants.signals[signal] ? 128 + constants.signals[signal] : 1);
     const exitCode = succeeded ? 0 : mapped === 0 ? 1 : mapped;
     const result = writeResult({
-      status: succeeded ? "completed" : watchdogFired ? "timeout" : "failed",
+      status: succeeded ? 'completed' : watchdogFired ? 'timeout' : 'failed',
       exitCode,
       signal: signal ?? null,
       sessionId,
@@ -751,8 +828,14 @@ function dispatchToOmp(opts, brief, run, writeResult) {
       finalMessage: assembleFinal(),
       touchedFiles: gitTouchedFiles(opts.cd),
       ...(succeeded ? {} : { stderrTail: stderrTail.slice(-20) }),
-      ...(watchdogFired ? { error: `omp did not finish within --timeout ${opts.timeout}; killed by the relay watchdog` } : {}),
-      ...(!watchdogFired && assistantFailed ? { error: assistantError || `omp ended with stopReason "${stopReason}"` } : {}),
+      ...(watchdogFired
+        ? {
+            error: `omp did not finish within --timeout ${opts.timeout}; killed by the relay watchdog`,
+          }
+        : {}),
+      ...(!watchdogFired && assistantFailed
+        ? { error: assistantError || `omp ended with stopReason "${stopReason}"` }
+        : {}),
     });
     printSummary(result, run.resultPath);
     process.exit(result.exitCode);
@@ -762,14 +845,21 @@ function dispatchToOmp(opts, brief, run, writeResult) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const brief = readBrief(opts);
-  if (!brief.trim()) fail("empty brief (pass --brief <file> or pipe the brief on stdin)");
+  if (!brief.trim()) fail('empty brief (pass --brief <file> or pipe the brief on stdin)');
 
   const timeoutMs = parseDuration(opts.timeout) ?? parseDuration(DEFAULT_TIMEOUT);
   const run = prepareRunDir(opts, brief);
   let writeResult = makeResultWriter(opts, null, run);
   let preflightChild = null;
-  const clearPreflightSignals = installPreflightSignalHandlers(opts, run, writeResult, () => preflightChild);
-  const probe = await ompVersion(timeoutMs, (child) => { preflightChild = child; });
+  const clearPreflightSignals = installPreflightSignalHandlers(
+    opts,
+    run,
+    writeResult,
+    () => preflightChild,
+  );
+  const probe = await ompVersion(timeoutMs, (child) => {
+    preflightChild = child;
+  });
   writeResult = makeResultWriter(opts, probe.version, run);
   if (!probe.version && !probe.error) {
     clearPreflightSignals();
@@ -787,37 +877,51 @@ async function main() {
 
 function printSummary(result, resultPath) {
   const lines = [];
-  lines.push("");
-  lines.push(`relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ""})  ·  omp ${result.ompVersion ?? "?"}`);
-  if (result.signal === "SIGKILL" && result.status === "failed") lines.push("hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not an omp error; check host memory and re-dispatch, or split the task into smaller briefs.");
-  if (result.signal === "SIGTERM" && result.status === "failed") lines.push("hint: something outside the relay terminated omp (a supervisor, the session ending, or a manual kill) — when the relay itself does the killing it reports status \"timeout\" or \"aborted\" instead; inspect the working tree before re-dispatching.");
+  lines.push('');
+  lines.push(
+    `relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ''})  ·  omp ${result.ompVersion ?? '?'}`,
+  );
+  if (result.signal === 'SIGKILL' && result.status === 'failed')
+    lines.push(
+      'hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not an omp error; check host memory and re-dispatch, or split the task into smaller briefs.',
+    );
+  if (result.signal === 'SIGTERM' && result.status === 'failed')
+    lines.push(
+      'hint: something outside the relay terminated omp (a supervisor, the session ending, or a manual kill) — when the relay itself does the killing it reports status "timeout" or "aborted" instead; inspect the working tree before re-dispatching.',
+    );
   if (result.readOnly) lines.push(`mode: read-only (tools ${READ_ONLY_TOOLS})`);
-  if (result.yolo) lines.push("mode: --yolo (tools.approvalMode yolo)");
-  if (result.projectTrusted) lines.push("mode: project resources trusted (--approve)");
-  if (result.resumed) lines.push("mode: resumed an existing session");
+  if (result.yolo) lines.push('mode: --yolo (tools.approvalMode yolo)');
+  if (result.projectTrusted) lines.push('mode: project resources trusted (--approve)');
+  if (result.resumed) lines.push('mode: resumed an existing session');
   if (result.thinking) lines.push(`thinking: ${result.thinking}`);
-  if (result.actualModel) lines.push(`model: ${result.actualProvider ? `${result.actualProvider}/` : ""}${result.actualModel}`);
-  if (result.sessionId) lines.push(`session id (resume with: --session ${result.sessionId}): ${result.sessionId}`);
+  if (result.actualModel)
+    lines.push(
+      `model: ${result.actualProvider ? `${result.actualProvider}/` : ''}${result.actualModel}`,
+    );
+  if (result.sessionId)
+    lines.push(`session id (resume with: --session ${result.sessionId}): ${result.sessionId}`);
   const touched = result.touchedFiles;
   if (touched === null) {
-    lines.push("touched files: git unavailable - inspect the working tree directly");
+    lines.push('touched files: git unavailable - inspect the working tree directly');
   } else {
     lines.push(`touched files: ${touched.length}`);
     for (const file of touched.slice(0, 40)) lines.push(`  ${file}`);
     if (touched.length > 40) lines.push(`  ... and ${touched.length - 40} more`);
   }
   if (result.stderrTail && result.stderrTail.length) {
-    lines.push("last stderr:");
+    lines.push('last stderr:');
     for (const line of result.stderrTail.slice(-8)) lines.push(`  ${line}`);
   }
-  lines.push("");
-  lines.push("--- omp final report ---");
-  lines.push(result.finalMessage || "(no final message captured)");
-  lines.push("--- end report ---");
-  lines.push("");
+  lines.push('');
+  lines.push('--- omp final report ---');
+  lines.push(result.finalMessage || '(no final message captured)');
+  lines.push('--- end report ---');
+  lines.push('');
   lines.push(`result: ${resultPath}`);
-  lines.push("relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.");
-  process.stdout.write(`${lines.join("\n")}\n`);
+  lines.push(
+    'relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.',
+  );
+  process.stdout.write(`${lines.join('\n')}\n`);
 }
 
 main();

@@ -59,7 +59,8 @@ export function scanText(text) {
       if (!'+-*/'.includes(ch)) continue;
       const before = stripped[i - 1] ?? '';
       const after = stripped[i + 1] ?? '';
-      if (('_ '.includes(before) || before === '') && ('_ '.includes(after) || after === '')) continue;
+      if (('_ '.includes(before) || before === '') && ('_ '.includes(after) || after === ''))
+        continue;
       findings.push({ value: inner.slice(0, 70), operator: ch, at: i });
       break;
     }
@@ -80,7 +81,8 @@ export function scanCss(text) {
       if (!'+-*/'.includes(ch)) continue;
       const before = stripped[i - 1] ?? '';
       const after = stripped[i + 1] ?? '';
-      if (('_ '.includes(before) || before === '') && ('_ '.includes(after) || after === '')) continue;
+      if (('_ '.includes(before) || before === '') && ('_ '.includes(after) || after === ''))
+        continue;
       findings.push({ value: `calc(${inner})`.slice(0, 70), operator: ch, at: i });
       break;
     }
@@ -92,10 +94,26 @@ function main() {
   if (process.argv.includes('--self-test')) {
     const cases = [
       ['a class value without spaces is caught', scanText('class="h-[calc(100%-2rem)]"').length, 1],
-      ['a class value with underscores is clean', scanText('class="h-[calc(100%_-_2rem)]"').length, 0],
-      ['a var name is not a subtraction', scanText('class="h-[calc(100dvh_-_var(--pos-bar-reserve))]"').length, 0],
-      ['a var name without spaces IS a subtraction', scanText('class="h-[calc(100dvh-var(--pos-bar-reserve))]"').length, 1],
-      ['a multiplication inside min() is caught', scanText('class="max-w-[min(20rem,calc(100vw-var(--m)*2))]"').length, 1],
+      [
+        'a class value with underscores is clean',
+        scanText('class="h-[calc(100%_-_2rem)]"').length,
+        0,
+      ],
+      [
+        'a var name is not a subtraction',
+        scanText('class="h-[calc(100dvh_-_var(--pos-bar-reserve))]"').length,
+        0,
+      ],
+      [
+        'a var name without spaces IS a subtraction',
+        scanText('class="h-[calc(100dvh-var(--pos-bar-reserve))]"').length,
+        1,
+      ],
+      [
+        'a multiplication inside min() is caught',
+        scanText('class="max-w-[min(20rem,calc(100vw-var(--m)*2))]"').length,
+        1,
+      ],
       ['css without spaces is caught', scanCss('a { max-height: calc(100dvh-2rem); }').length, 1],
       ['css with spaces is clean', scanCss('a { max-height: calc(100dvh - 2rem); }').length, 0],
     ];
@@ -105,13 +123,19 @@ function main() {
       if (!ok) bad++;
       console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}: ${got} finding(s), wanted ${want}`);
     }
-    console.log(bad === 0 ? `self-test PASS  ${cases.length} cases, both directions` : `self-test FAIL  ${bad} of ${cases.length}`);
+    console.log(
+      bad === 0
+        ? `self-test PASS  ${cases.length} cases, both directions`
+        : `self-test FAIL  ${bad} of ${cases.length}`,
+    );
     process.exit(bad === 0 ? 0 : 1);
   }
 
   const files = ROOTS.flatMap((root) => walk(join(ROOT, root)));
   if (files.length === 0) {
-    console.error('NOT RUN  the walk found no source file, so "no dropped calc" would mean nothing');
+    console.error(
+      'NOT RUN  the walk found no source file, so "no dropped calc" would mean nothing',
+    );
     process.exit(2);
   }
 
@@ -122,16 +146,22 @@ function main() {
     const rel = relative(ROOT, file);
     values += [...text.matchAll(/\[([^\]\n]*calc\([^\]\n]*)\]/g)].length;
     for (const f of file.endsWith('.css') ? scanCss(text) : scanText(text)) {
-      findings.push({ ...f, file: rel, line: text.slice(0, text.indexOf(f.value.slice(0, 20))).split('\n').length });
+      findings.push({
+        ...f,
+        file: rel,
+        line: text.slice(0, text.indexOf(f.value.slice(0, 20))).split('\n').length,
+      });
     }
   }
-  if (process.argv.includes('--plant')) findings.push({ file: '(planted)', line: 1, value: 'calc(100%-2rem)', operator: '-' });
+  if (process.argv.includes('--plant'))
+    findings.push({ file: '(planted)', line: 1, value: 'calc(100%-2rem)', operator: '-' });
 
   console.log(
     `calc spacing: ${files.length} file(s) scanned, ${values} arbitrary value(s) containing calc(), ` +
       `${findings.length} with an operator CSS will refuse`,
   );
-  for (const f of findings) console.log(`  FINDING ${f.file}:${f.line}  ${f.value}  (operator '${f.operator}')`);
+  for (const f of findings)
+    console.log(`  FINDING ${f.file}:${f.line}  ${f.value}  (operator '${f.operator}')`);
   console.log(
     findings.length === 0
       ? `PASS  every calc() in a class has whitespace or an underscore around its operators (${values} value(s) over ${files.length} file(s))`

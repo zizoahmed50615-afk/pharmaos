@@ -38,7 +38,8 @@ const ALLOWED = [
   {
     file: 'src/app/(app)/page.tsx',
     what: 'leading-tight',
-    reason: 'the keyboard chip: font-mono, dir=ltr, aria-hidden, a shortcut glyph and never a sentence',
+    reason:
+      'the keyboard chip: font-mono, dir=ltr, aria-hidden, a shortcut glyph and never a sentence',
   },
   {
     file: 'src/components/catalog-grid.tsx',

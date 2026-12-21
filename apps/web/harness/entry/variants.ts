@@ -17,7 +17,6 @@ import { params, BASELINE_FIXTURE } from './params';
 
 export type DdiCheckResultFixture = Awaited<ReturnType<typeof posApi.checkPosDrugInteractions>>;
 
-
 // ?query=not-enrolled and ?query=no-tax-profile put the compliance screen in the two states
 // where the branch cannot issue an e-receipt, so the line that says so has a frame rather
 // than only an assertion. Everything else about the page is the ordinary branch.
@@ -119,7 +118,9 @@ export const OVERSELL_ROWS = [
 ];
 
 export function oversellPayload(withMoney: boolean) {
-  const rows = (BASELINE_FIXTURE ? OVERSELL_ROWS.filter((r) => r.variance_id !== 'ov4') : OVERSELL_ROWS).map((row) => {
+  const rows = (
+    BASELINE_FIXTURE ? OVERSELL_ROWS.filter((r) => r.variance_id !== 'ov4') : OVERSELL_ROWS
+  ).map((row) => {
     if (withMoney) return row;
     const { unit_cost, shortfall_value, outstanding_value, ...rest } = row;
     void unit_cost;
@@ -264,7 +265,8 @@ if (COMPLIANCE_VARIANT === 'real-credentials') {
 // is the fourth - a licence running on a machine it was not issued for, which the API has always sent and
 // no screen said. `unlicensed` is deliberately absent: an unlicensed device never reaches /about, because
 // the shell re-gates on any status outside active/grace/read_only and renders its own recovery card.
-export const ABOUT_VARIANT = (params.get('page') ?? '') === 'about' ? (params.get('query') ?? '') : '';
+export const ABOUT_VARIANT =
+  (params.get('page') ?? '') === 'about' ? (params.get('query') ?? '') : '';
 
 type LicenceBody = {
   status: string;
@@ -463,7 +465,6 @@ if (params.get('drawer') === 'open') {
   };
 }
 
-
 // ======================= prescriptions (الوصفات) =======================
 // The register's own shapes, spelled the way the routes spell them (PrescriptionListRow,
 // PrescriptionOut, ControlledSubstanceLogData), because a fixture that invents a field
@@ -617,7 +618,10 @@ if (RX_VARIANT !== 'off') {
   // and the client used to throw away, so the sentence that reports it has a frame.
   const rxMany = RX_VARIANT === 'many';
   const rxRows = rxMany
-    ? Array.from({ length: 100 }, (_, i) => ({ ...RX_ROWS[i % RX_ROWS.length]!, id: `rx-many-${i}` }))
+    ? Array.from({ length: 100 }, (_, i) => ({
+        ...RX_ROWS[i % RX_ROWS.length]!,
+        id: `rx-many-${i}`,
+      }))
     : RX_ROWS;
   fixtures['/api/v1/prescriptions'] = {
     success: true,
@@ -637,7 +641,13 @@ if (RX_VARIANT !== 'off') {
   };
   fixtures['/api/v1/customers/cu-2'] = {
     success: true,
-    data: { id: 'cu-2', name: 'كريم السيد', phone: '01115550987', is_active: true, balance: '0.00' },
+    data: {
+      id: 'cu-2',
+      name: 'كريم السيد',
+      phone: '01115550987',
+      is_active: true,
+      balance: '0.00',
+    },
   };
   fixtures['/api/v1/controlled-substances/log'] = {
     success: true,

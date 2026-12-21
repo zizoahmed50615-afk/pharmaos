@@ -117,10 +117,15 @@ export function assertDistinctPictures(frames) {
     if (!byHash.has(hash)) byHash.set(hash, []);
     byHash.get(hash).push({ ...frame, badge });
   }
-  const collisions = [...byHash.entries()].filter(([, list]) => new Set(list.map((f) => f.badge)).size > 1);
+  const collisions = [...byHash.entries()].filter(
+    ([, list]) => new Set(list.map((f) => f.badge)).size > 1,
+  );
   if (collisions.length > 0) {
     const detail = collisions
-      .map(([hash, list]) => `${hash.slice(0, 12)}: ${list.map((f) => `${f.file.split('/').pop()} [${f.badge}]`).join(' vs ')}`)
+      .map(
+        ([hash, list]) =>
+          `${hash.slice(0, 12)}: ${list.map((f) => `${f.file.split('/').pop()} [${f.badge}]`).join(' vs ')}`,
+      )
       .join('\n  ');
     throw new Error(`duplicate pictures in the set (same IDAT, different badges):\n  ${detail}`);
   }

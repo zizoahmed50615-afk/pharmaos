@@ -50,7 +50,9 @@ if (existsSync(workflow)) {
   // than reporting its absence as a gap.
   const pin = text.match(/python-version:\s*['"]?([0-9]+\.[0-9]+)/);
   const resolves = /Resolve the runner's own Python 3\.12/.test(text);
-  const trigger = /workflow_dispatch/.test(text) ? 'dispatched by hand' : 'triggered by the workflow';
+  const trigger = /workflow_dispatch/.test(text)
+    ? 'dispatched by hand'
+    : 'triggered by the workflow';
   const how = pin
     ? `python-version ${pin[1]}`
     : resolves

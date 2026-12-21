@@ -7,7 +7,13 @@ import { fileURLToPath } from 'node:url';
 
 import { createHash } from 'node:crypto';
 
-import { assertDistinctPictures, idatHash, pngSize, readProvenance, withProvenance } from './frame-provenance.mjs';
+import {
+  assertDistinctPictures,
+  idatHash,
+  pngSize,
+  readProvenance,
+  withProvenance,
+} from './frame-provenance.mjs';
 
 const fileHash = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
@@ -25,10 +31,22 @@ const a = readFileSync(A);
 const b = readFileSync(B);
 
 // 1. Provenance goes in, the picture does not change.
-const stamped = withProvenance(a, { Commit: 'deadbee', State: 'waiting', Theme: 'light', Viewport: '390x844', Font: 'system-arabic' });
+const stamped = withProvenance(a, {
+  Commit: 'deadbee',
+  State: 'waiting',
+  Theme: 'light',
+  Viewport: '390x844',
+  Font: 'system-arabic',
+});
 assert.equal(idatHash(stamped), idatHash(a), 'embedding provenance must not change the picture');
 assert.notEqual(stamped.length, a.length, 'it must change the file, or the trap does not exist');
-assert.deepEqual(readProvenance(stamped), { Commit: 'deadbee', State: 'waiting', Theme: 'light', Viewport: '390x844', Font: 'system-arabic' });
+assert.deepEqual(readProvenance(stamped), {
+  Commit: 'deadbee',
+  State: 'waiting',
+  Theme: 'light',
+  Viewport: '390x844',
+  Font: 'system-arabic',
+});
 
 // 2. Different pictures hash differently.
 assert.notEqual(idatHash(a), idatHash(b));
@@ -59,17 +77,28 @@ assert.equal(
 
 // 5. Two frames with the SAME badge may be identical: a re-shoot is not a defect.
 assert.equal(
-  assertDistinctPictures([
-    { file: A, state: 'waiting', theme: 'light', viewport: '390x844' },
-    { file: join(dir, 'again.png'), state: 'waiting', theme: 'light', viewport: '390x844' },
-  ].map((f) => (f.file.endsWith('again.png') ? { ...f, file: (copyFileSync(A, f.file), f.file) } : f))),
+  assertDistinctPictures(
+    [
+      { file: A, state: 'waiting', theme: 'light', viewport: '390x844' },
+      { file: join(dir, 'again.png'), state: 'waiting', theme: 'light', viewport: '390x844' },
+    ].map((f) =>
+      f.file.endsWith('again.png') ? { ...f, file: (copyFileSync(A, f.file), f.file) } : f,
+    ),
+  ),
   1,
 );
 
 // 6. WHY THIS FILE EXISTS: a whole-file check passes the very set the IDAT check refuses.
-assert.notEqual(fileHash(A), fileHash(copied), 'the copied frame differs at file level, so a file check would pass it');
-assert.equal(idatHash(readFileSync(A)), idatHash(readFileSync(copied)), 'and is the same picture, which is what must be caught');
-
+assert.notEqual(
+  fileHash(A),
+  fileHash(copied),
+  'the copied frame differs at file level, so a file check would pass it',
+);
+assert.equal(
+  idatHash(readFileSync(A)),
+  idatHash(readFileSync(copied)),
+  'and is the same picture, which is what must be caught',
+);
 
 // 7. THE SIZE GATE: the file says what it is, and a pack that claims a width the file does not have is
 // refused rather than stamped. This caught nothing tonight only because the first thing it was pointed at

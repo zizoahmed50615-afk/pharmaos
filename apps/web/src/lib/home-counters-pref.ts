@@ -39,10 +39,7 @@ export function readHomeCounters(storage: CountersStorage | null | undefined): b
   }
 }
 
-export function writeHomeCounters(
-  storage: CountersStorage | null | undefined,
-  on: boolean,
-): void {
+export function writeHomeCounters(storage: CountersStorage | null | undefined, on: boolean): void {
   if (!storage) return;
   try {
     storage.setItem(HOME_COUNTERS_KEY, on ? 'on' : 'off');

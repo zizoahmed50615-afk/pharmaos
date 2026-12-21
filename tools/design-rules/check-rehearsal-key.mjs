@@ -163,7 +163,9 @@ if (reaches.length > 0) {
 // spec exclusion stays as a second lock, and the artifact scan proves the construction holds.
 const SRC_FILES = walk(SRC);
 if (SRC_FILES.length === 0) {
-  console.log(`FAIL: the walk found no source under ${SRC} - a glob that stopped matching is not a clean tree`);
+  console.log(
+    `FAIL: the walk found no source under ${SRC} - a glob that stopped matching is not a clean tree`,
+  );
   process.exit(1);
 }
 const strayInPackage = SRC_FILES.filter((f) => /(^|\/)dev_keys\.py$/.test(f));

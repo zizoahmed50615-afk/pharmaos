@@ -48,8 +48,7 @@ export function DdiOverrideDialog({
   // first term - and a code the dictionary knows gets its own sentence, while one it does not gets
   // the plain statement that the check did not complete. Neither line is typed by hand here.
   const failureCode = (failure.split(':')[0] ?? '').trim();
-  const failureSentence =
-    errorTextForCode(failureCode) ?? t('pos.ddi_override_reason_unknown');
+  const failureSentence = errorTextForCode(failureCode) ?? t('pos.ddi_override_reason_unknown');
 
   return (
     <Modal open onClose={onClose} title={t('pos.ddi_override_title')}>

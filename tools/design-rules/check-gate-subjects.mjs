@@ -30,7 +30,7 @@
  *   node tools/design-rules/check-gate-subjects.mjs           the rule, over every check script
  *   node tools/design-rules/check-gate-subjects.mjs --audit   the list, with what each gate would print
  *   node tools/design-rules/check-gate-subjects.mjs --self-test
-  * PROVED TO FIRE, 2026-12-19, on f0ee4984 - and it needed no plant, which is the strongest form. Run on this lane's
+ * PROVED TO FIRE, 2026-12-19, on f0ee4984 - and it needed no plant, which is the strongest form. Run on this lane's
  * own tip it named two walking checks:
  *
  *   gate subjects: 76 check script(s), 32 that walk a directory
@@ -43,7 +43,7 @@
  * check-dialog-reach and was guarded in the same commit that added the pin. A gate that finds a defect in its
  * author's own file on its first run after landing is the only evidence that matters about whether it works.
  *
-*/
+ */
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, relative } from 'node:path';
@@ -82,13 +82,18 @@ function checkScripts() {
 
 /** The variable a walk lands in, and whether the file guards it against being empty. */
 export function analyse(source) {
-  const walkVar = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:walk|collect|list)\w*\s*\(/.exec(source)?.[1]
-    ?? /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*readdirSync\s*\(/.exec(source)?.[1]
-    ?? null;
+  const walkVar =
+    /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:walk|collect|list)\w*\s*\(/.exec(
+      source,
+    )?.[1] ??
+    /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*readdirSync\s*\(/.exec(source)?.[1] ??
+    null;
   const walks = /readdirSync\s*\(|\bwalk\s*\(/.test(source);
   let guarded = false;
   if (walkVar) {
-    const guard = new RegExp(`(!\\s*${walkVar}\\.length)|(${walkVar}\\.length\\s*(===|==|<|<=)\\s*[01]\\b)`);
+    const guard = new RegExp(
+      `(!\\s*${walkVar}\\.length)|(${walkVar}\\.length\\s*(===|==|<|<=)\\s*[01]\\b)`,
+    );
     // A NAMED FLOOR IS A STRONGER GUARD THAN A ZERO TEST, AND THE DETECTOR HAS TO BE ABLE TO TELL. It could
     // only see `=== 0` and `< 1`, so a gate that refuses below a floor of 60 - which catches a shrunken walk
     // as well as an empty one - was reported as unguarded, and the fix it asked for was a redundant zero test
@@ -106,26 +111,48 @@ export function analyse(source) {
     // is the same fact written as a function, and a detector that only reads comparisons reports it as
     // unguarded - which is how the guards lane's own floor was flagged twice. So the third form is accepted:
     // the walked length is handed to a function, and the answer is acted on by an exit.
-    const call = new RegExp(`(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*[A-Za-z_$][\\w$]*\\(\\s*${walkVar}\\.length`).exec(source);
+    const call = new RegExp(
+      `(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*[A-Za-z_$][\\w$]*\\(\\s*${walkVar}\\.length`,
+    ).exec(source);
     const calledGuard = Boolean(
-      call && new RegExp(`if\\s*\\(\\s*!?${call[1]}\\s*\\)[^{]*\\{[\\s\\S]{0,200}?process\\.exit`, 's').test(source),
+      call &&
+        new RegExp(
+          `if\\s*\\(\\s*!?${call[1]}\\s*\\)[^{]*\\{[\\s\\S]{0,200}?process\\.exit`,
+          's',
+        ).test(source),
     );
     guarded = (guard.test(source) && !nonsense) || namedFloor || calledGuard;
   } else if (walks) {
     // A walk whose result is never named cannot be guarded by name; accept any zero-length test nearby, or a
     // length handed to a function whose answer is acted on by an exit - the call form, which is how a walk
     // assigned through a ternary (`const all = existsSync(dir) ? files(dir) : []`) guards itself.
-    const genericCall = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\(\s*[A-Za-z_$][\w$]*\.length/.exec(source);
+    const genericCall =
+      /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\(\s*[A-Za-z_$][\w$]*\.length/.exec(
+        source,
+      );
     guarded =
       /(length\s*(===|==|<)\s*[01]\b)/.test(source) ||
-      Boolean(genericCall && new RegExp(`if\\s*\\(\\s*!?${genericCall[1]}\\s*\\)[^{]*\\{[\\s\\S]{0,200}?process\\.exit`, 's').test(source));
+      Boolean(
+        genericCall &&
+          new RegExp(
+            `if\\s*\\(\\s*!?${genericCall[1]}\\s*\\)[^{]*\\{[\\s\\S]{0,200}?process\\.exit`,
+            's',
+          ).test(source),
+      );
   }
   // The pass line: the last line that claims success.
   const lines = source.split('\n');
-  const passIdx = lines.map((l, i) => (/PASS|gate OK|✓ no |\bOK\b/.test(l) ? i : -1)).filter((i) => i >= 0).pop();
+  const passIdx = lines
+    .map((l, i) => (/PASS|gate OK|✓ no |\bOK\b/.test(l) ? i : -1))
+    .filter((i) => i >= 0)
+    .pop();
   const passLine = passIdx === undefined ? null : lines[passIdx].trim().slice(0, 160);
   // A denominator is a count of subjects: a number rendered beside a unit word, from a variable.
-  const printsCount = passLine ? /(\$\{[^}]*\.length\}|\$\{[^}]*\bcount\b[^}]*\}|\$\{total\}|\d+ (file|page|node|pair|control|row|screen|key|sentence|element|source|symbol|test|dialog|table|frame)s?)/i.test(passLine) : false;
+  const printsCount = passLine
+    ? /(\$\{[^}]*\.length\}|\$\{[^}]*\bcount\b[^}]*\}|\$\{total\}|\d+ (file|page|node|pair|control|row|screen|key|sentence|element|source|symbol|test|dialog|table|frame)s?)/i.test(
+        passLine,
+      )
+    : false;
   // ARM 2: a fixed list of subjects. It cannot be walked empty, but it can be EDITED empty, or edited down
   // one page at a time, and nothing about a green says which. So the list must either be guarded, printed
   // with its length, or derived from a file that owns the population.
@@ -138,13 +165,19 @@ export function analyse(source) {
   }
   const splitDecl = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*'[^']{6,}'\s*\.split\(/g;
   while ((m = splitDecl.exec(source))) lists.push(m[1]);
-  const derived = /readFileSync\([^)]*(\.json|pages|routes)/.test(source) || /target-size-pages|route-coverage|\.json'\)/.test(source);
+  const derived =
+    /readFileSync\([^)]*(\.json|pages|routes)/.test(source) ||
+    /target-size-pages|route-coverage|\.json'\)/.test(source);
   // A SUBJECT LIST IS ONE THAT IS ITERATED. `const ORDER = ['asc','desc']` is a vocabulary, not a population;
   // a list that drives a `for (const x of LIST)` is what a gate measures, and it is what can shrink to
   // nothing while the green stays green. Narrowing to iterated lists is what keeps this arm off correct code.
-  const iterated = lists.filter((name) => new RegExp(`for\\s*\\(\\s*(?:const|let|var)\\s+[\\w$]+\\s+of\\s+${name}\\b`).test(source));
+  const iterated = lists.filter((name) =>
+    new RegExp(`for\\s*\\(\\s*(?:const|let|var)\\s+[\\w$]+\\s+of\\s+${name}\\b`).test(source),
+  );
   const listState = iterated.map((name) => {
-    const guarded = new RegExp(`(!\\s*${name}\\.length)|(${name}\\.length\\s*(===|==|<|<=)\\s*[01]\\b)`).test(source);
+    const guarded = new RegExp(
+      `(!\\s*${name}\\.length)|(${name}\\.length\\s*(===|==|<|<=)\\s*[01]\\b)`,
+    ).test(source);
     const printed = new RegExp(`\\$\\{[^}]*${name}\\.length[^}]*\\}`).test(source);
     return { name, guarded, printed };
   });
@@ -162,7 +195,19 @@ export function analyse(source) {
   // do for its gate and nobody does for the other forty-three.
   const shellsOut = /spawnSync\s*\(|execSync\s*\(|execFileSync\s*\(/.test(source);
   const saysNotRun = /NOT RUN/.test(source);
-  return { walkVar, walks, guarded, passLine, printsCount, lists, listState, unguardedLists, derived, shellsOut, saysNotRun };
+  return {
+    walkVar,
+    walks,
+    guarded,
+    passLine,
+    printsCount,
+    lists,
+    listState,
+    unguardedLists,
+    derived,
+    shellsOut,
+    saysNotRun,
+  };
 }
 
 const scripts = checkScripts();
@@ -175,10 +220,32 @@ for (const [rel, script] of scripts) {
 
 if (has('--self-test')) {
   const cases = [
-    ['an unguarded walk is caught', analyse('const scanned = walk(SRC);\nconsole.log("gate OK");'), (r) => r.walks && !r.guarded],
-    ['a guarded walk passes', analyse('const scanned = walk(SRC);\nif (scanned.length === 0) process.exit(1);\nconsole.log("gate OK");'), (r) => r.guarded],
-    ['a negated guard counts', analyse('const files = walk(SRC);\nif (!files.length) throw new Error("nothing");\nconsole.log("PASS");'), (r) => r.guarded],
-    ['a denominator in the pass line is seen', analyse('const scanned = walk(SRC);\nif (!scanned.length) process.exit(1);\nconsole.log(`PASS 0 findings in ${scanned.length} files`);'), (r) => r.printsCount],
+    [
+      'an unguarded walk is caught',
+      analyse('const scanned = walk(SRC);\nconsole.log("gate OK");'),
+      (r) => r.walks && !r.guarded,
+    ],
+    [
+      'a guarded walk passes',
+      analyse(
+        'const scanned = walk(SRC);\nif (scanned.length === 0) process.exit(1);\nconsole.log("gate OK");',
+      ),
+      (r) => r.guarded,
+    ],
+    [
+      'a negated guard counts',
+      analyse(
+        'const files = walk(SRC);\nif (!files.length) throw new Error("nothing");\nconsole.log("PASS");',
+      ),
+      (r) => r.guarded,
+    ],
+    [
+      'a denominator in the pass line is seen',
+      analyse(
+        'const scanned = walk(SRC);\nif (!scanned.length) process.exit(1);\nconsole.log(`PASS 0 findings in ${scanned.length} files`);',
+      ),
+      (r) => r.printsCount,
+    ],
     ['a bare PASS is not a denominator', analyse('console.log("PASS");'), (r) => !r.printsCount],
   ];
   let bad = 0;
@@ -187,7 +254,11 @@ if (has('--self-test')) {
     if (!ok) bad++;
     console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}`);
   }
-  console.log(bad === 0 ? `self-test PASS  ${cases.length} cases` : `self-test FAIL  ${bad} of ${cases.length}`);
+  console.log(
+    bad === 0
+      ? `self-test PASS  ${cases.length} cases`
+      : `self-test FAIL  ${bad} of ${cases.length}`,
+  );
   process.exit(bad === 0 ? 0 : 1);
 }
 
@@ -196,7 +267,9 @@ const unguarded = walkers.filter((r) => !r.guarded);
 const noDenominator = rows.filter((r) => r.passLine && !r.printsCount);
 const listy = rows.filter((r) => r.unguardedLists.length > 0);
 const RATCHET = join(ROOT, 'tools/design-rules/gate-subjects.ratchet.json');
-const pinnedShellOut = existsSync(RATCHET) ? JSON.parse(readFileSync(RATCHET, 'utf8')).shellsOutWithoutNotRun ?? [] : [];
+const pinnedShellOut = existsSync(RATCHET)
+  ? (JSON.parse(readFileSync(RATCHET, 'utf8')).shellsOutWithoutNotRun ?? [])
+  : [];
 const shellOuts = rows.filter((r) => r.shellsOut && !r.saysNotRun);
 const newShellOuts = shellOuts.filter((r) => !pinnedShellOut.includes(r.rel));
 // THE WALKING ARM CAN BE PINNED TOO, AND ONLY BY NAME. It failed on two scripts on this tree: one was this lane's
@@ -204,23 +277,31 @@ const newShellOuts = shellOuts.filter((r) => !pinnedShellOut.includes(r.rel));
 // 9f9b03e4). A gate that stays red on somebody else's file is a gate the next person switches off, so the pin
 // exists to keep the red meaningful: named, dated, reported to the lane that owns it, and removable only when the
 // walk is guarded.
-const pinnedWalkers = existsSync(RATCHET) ? JSON.parse(readFileSync(RATCHET, 'utf8')).walkingWithoutEmptyGuard ?? [] : [];
+const pinnedWalkers = existsSync(RATCHET)
+  ? (JSON.parse(readFileSync(RATCHET, 'utf8')).walkingWithoutEmptyGuard ?? [])
+  : [];
 const newUnguarded = unguarded.filter((r) => !pinnedWalkers.includes(r.rel));
 
 if (has('--audit')) {
-  console.log(`check scripts: ${rows.length}, of which ${walkers.length} discover their subjects by walking a directory`);
+  console.log(
+    `check scripts: ${rows.length}, of which ${walkers.length} discover their subjects by walking a directory`,
+  );
   console.log(`\nWOULD PRINT PASS ON AN EMPTY WALK (${unguarded.length}):`);
   for (const r of unguarded) console.log(`  ${r.rel}  [${r.script}]`);
   console.log(`\nFIXED SUBJECT LIST THAT IS NEITHER GUARDED NOR PRINTED (${listy.length}):`);
-  for (const r of listy) console.log(`  ${r.rel}  [${r.script}]  ${r.unguardedLists.map((l) => l.name).join(', ')}`);
+  for (const r of listy)
+    console.log(`  ${r.rel}  [${r.script}]  ${r.unguardedLists.map((l) => l.name).join(', ')}`);
   console.log(`\nSHELLS OUT WITH NO NOT RUN BRANCH (${shellOuts.length}):`);
-  for (const r of shellOuts) console.log(`  ${r.rel}  [${r.script}]${pinnedShellOut.includes(r.rel) ? '' : '   NEW'}`);
+  for (const r of shellOuts)
+    console.log(`  ${r.rel}  [${r.script}]${pinnedShellOut.includes(r.rel) ? '' : '   NEW'}`);
   console.log(`\nPASS LINE WITHOUT A DENOMINATOR (${noDenominator.length}):`);
   for (const r of noDenominator) console.log(`  ${r.rel}  [${r.script}]\n      ${r.passLine}`);
   process.exit(0);
 }
 
-console.log(`gate subjects: ${rows.length} check script(s), ${walkers.length} that walk a directory`);
+console.log(
+  `gate subjects: ${rows.length} check script(s), ${walkers.length} that walk a directory`,
+);
 for (const r of unguarded)
   console.log(
     `  ${pinnedWalkers.includes(r.rel) ? 'pinned' : 'FAIL'} ${r.rel} [${r.script}] walks a directory and never fails when it is empty`,
@@ -234,12 +315,17 @@ for (const r of unguarded)
 // review and the count is in the pass line; --strict-lists exits on it for the day each list carries a
 // declaration saying which it is.
 for (const r of listy) {
-  console.log(`  review ${r.rel} [${r.script}] iterates a declared list and neither guards nor prints it: ${r.unguardedLists.map((l) => l.name).join(', ')}`);
+  console.log(
+    `  review ${r.rel} [${r.script}] iterates a declared list and neither guards nor prints it: ${r.unguardedLists.map((l) => l.name).join(', ')}`,
+  );
 }
 for (const r of newShellOuts) {
-  console.log(`  FAIL ${r.rel} [${r.script}] shells out to a tool and has no NOT RUN branch: an empty report from a missing package becomes a pass`);
+  console.log(
+    `  FAIL ${r.rel} [${r.script}] shells out to a tool and has no NOT RUN branch: an empty report from a missing package becomes a pass`,
+  );
 }
-const failures = newUnguarded.length + newShellOuts.length + (has('--strict-lists') ? listy.length : 0);
+const failures =
+  newUnguarded.length + newShellOuts.length + (has('--strict-lists') ? listy.length : 0);
 console.log(
   failures === 0
     ? `PASS  every walking check fails on an empty subject set (${walkers.length} of ${rows.length} scripts walk, ${pinnedWalkers.length} pinned by name in gate-subjects.ratchet.json and printed above); ${shellOuts.length} shell-out(s) have no NOT RUN branch, ${pinnedShellOut.length} pinned by name (${newShellOuts.length} new); ${listy.length} iterated list(s) are unguarded and unprinted, printed above for review and not failed on`

@@ -82,7 +82,8 @@ export default function DashboardHome() {
   // belongs to the field.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+        return;
       if (event.defaultPrevented) return;
       const active = document.activeElement as HTMLElement | null;
       const tag = active?.tagName ?? '';
@@ -193,126 +194,128 @@ export default function DashboardHome() {
             data-icon-slot="end"
             className="flex items-center gap-4 rounded-[var(--radius-md)] border border-danger/30 bg-danger-soft px-4 py-0"
           >
-          <Link
-            href="/alerts"
-            aria-label={`${t('alerts.title')}: ${urgent}`}
-            className="flex min-h-11 min-w-0 flex-1 items-center gap-4"
-          >
-            {/* A LABEL, NOT A BUTTON (scorer, 19 Dec: three judges read this tag as a dismiss
+            <Link
+              href="/alerts"
+              aria-label={`${t('alerts.title')}: ${urgent}`}
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-4"
+            >
+              {/* A LABEL, NOT A BUTTON (scorer, 19 Dec: three judges read this tag as a dismiss
                 control). It was a bordered rounded pill in the same shape language as the row's
                 actions, at the same height; a bordered shape that does not press is a lie about
                 what it is. Plain coloured text with a leading dot, and the border stays for things
                 that actually press. */}
-            <span
-              data-alert-severity=""
-              className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-danger-ink"
-            >
-              <span aria-hidden className="size-2 rounded-full bg-danger" />
-              {t('alerts.severity_critical')}
-            </span>
-            {/* The sentence is the wide form. On a phone it is most of the row,
+              <span
+                data-alert-severity=""
+                className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-danger-ink"
+              >
+                <span aria-hidden className="size-2 rounded-full bg-danger" />
+                {t('alerts.severity_critical')}
+              </span>
+              {/* The sentence is the wide form. On a phone it is most of the row,
                 which leaves the item - the part a person acts on - as "بارا…".
                 Narrow keeps the number and gives the words to the item. */}
-            {/* THE NUMBER GETS ITS NOUN (scorer, 19 Dec: at 390 and 320 the row read «● حرج 18»
+              {/* THE NUMBER GETS ITS NOUN (scorer, 19 Dec: at 390 and 320 the row read «● حرج 18»
                 with no «تنبيه» anywhere, and a bare number beside a severity tag can be read as
                 either - a count of alerts or a count of something else. The counted form carries
                 the Arabic plural band with it, so 2 does not print «2 تنبيه». */}
-            <span className="shrink-0 text-sm font-semibold text-danger-ink md:hidden">
-              {counted(urgent, NOTIFICATIONS, getLocale())}
-            </span>
-            {/* A guaranteed gap at the inline start: the sentence begins one
+              <span className="shrink-0 text-sm font-semibold text-danger-ink md:hidden">
+                {counted(urgent, NOTIFICATIONS, getLocale())}
+              </span>
+              {/* A guaranteed gap at the inline start: the sentence begins one
                 letter away from the badge, and at 1280 the ت of تنبيهات was read
                 as a clipped letter. A sentence about a critical stock fault does
                 not get to lose its first glyph to a tight join, so it carries its
                 own padding as well as the row's gap. */}
-            <span className="hidden shrink-0 px-1 text-sm font-medium whitespace-nowrap text-danger-ink md:inline">
-              {/* ONE ALERT IS NOT «تنبيهات» (scorer, r25: the zero-branch frames read «تنبيهات عاجلة
+              <span className="hidden shrink-0 px-1 text-sm font-medium whitespace-nowrap text-danger-ink md:inline">
+                {/* ONE ALERT IS NOT «تنبيهات» (scorer, r25: the zero-branch frames read «تنبيهات عاجلة
                   تحتاج انتباهك: 1» beside a chip on the same line that correctly said «تنبيه واحد»).
                   The counted chip inflects and the sentence did not, so the screen said both. A
                   count of one takes the singular noun and the singular verb; every other count
                   keeps the plural, the same band rule the chip already follows. */}
-              {t(urgent === 1 ? 'alerts.banner_urgent_one' : 'alerts.banner_urgent').replace(
-                '{count}',
-                String(urgent),
-              )}
-            </span>
-            {topAlert && (
-              // TWO FORMS OF ONE MESSAGE, and the phone one carries the meaning now. It used to
-              // keep the name alone and drop the noun and the reason - the full sentence was in
-              // the DOM, so the words were not cut off, they were not rendered - which meant a
-              // phone reader saw a drug and a count and no statement of what was wrong with it.
-              // The name gets two lines and truncates; the reason gets its own line and does not.
-              <>
-                <span
-                  className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm text-danger-ink md:hidden"
-                  data-home-top-alert=""
-                >
-                  {/* The name clamps at two lines, and the dose unit is protected from breaking:
+                {t(urgent === 1 ? 'alerts.banner_urgent_one' : 'alerts.banner_urgent').replace(
+                  '{count}',
+                  String(urgent),
+                )}
+              </span>
+              {topAlert && (
+                // TWO FORMS OF ONE MESSAGE, and the phone one carries the meaning now. It used to
+                // keep the name alone and drop the noun and the reason - the full sentence was in
+                // the DOM, so the words were not cut off, they were not rendered - which meant a
+                // phone reader saw a drug and a count and no statement of what was wrong with it.
+                // The name gets two lines and truncates; the reason gets its own line and does not.
+                <>
+                  <span
+                    className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm text-danger-ink md:hidden"
+                    data-home-top-alert=""
+                  >
+                    {/* The name clamps at two lines, and the dose unit is protected from breaking:
                       at 320 it was cutting inside the unit - «250 م» is neither mg nor ml. */}
-                  {/* THE NAME CLAMPS; THE REASON DOES NOT. The scorer's finding at 390 and 320 was
+                    {/* THE NAME CLAMPS; THE REASON DOES NOT. The scorer's finding at 390 and 320 was
                       that the strip dropped «ومشاكل ملف الأختام: 2» - the tail of the reason, which
                       is the part that says how many. A clamp on a template sentence hides its
                       numbers by construction, and this strip is the top of the page: when it grows,
                       it grows into empty space and nothing below it moves. A reason the reader
                       cannot finish is not a warning, it is a teaser. */}
-                  <span className={topHasDistinctReason ? 'line-clamp-2 font-medium' : 'font-medium'}>
-                    {protectUnits(topSubject)}
+                    <span
+                      className={topHasDistinctReason ? 'line-clamp-2 font-medium' : 'font-medium'}
+                    >
+                      {protectUnits(topSubject)}
+                    </span>
+                    {topHasDistinctReason && (
+                      <span className="text-xs">{protectUnits(topReason)}</span>
+                    )}
                   </span>
-                  {topHasDistinctReason && (
-                    <span className="text-xs">{protectUnits(topReason)}</span>
-                  )}
-                </span>
-                {/* TWO LINES AT md AND UP TOO (scorer, 19 Dec: at 768 the reason was cut inside
+                  {/* TWO LINES AT md AND UP TOO (scorer, 19 Dec: at 768 the reason was cut inside
                     «الكمية» - «نفدت الك...» - while the same string fits at 1024). The strip has
                     the page height to spare, and a reason that ends in an ellipsis is a reason
                     the reader has to guess. */}
-                <span
-                  className="hidden min-w-0 flex-1 text-sm text-danger-ink md:block"
-                  data-home-top-alert=""
-                >
-                  {protectUnits(renderAlertMessage(topAlert))}
-                </span>
-                {/* The raw diagnostic is a support artifact, not copy: it is never interpolated
+                  <span
+                    className="hidden min-w-0 flex-1 text-sm text-danger-ink md:block"
+                    data-home-top-alert=""
+                  >
+                    {protectUnits(renderAlertMessage(topAlert))}
+                  </span>
+                  {/* The raw diagnostic is a support artifact, not copy: it is never interpolated
                     into the sentence above (renderAlertMessage fills only params on the user-safe
                     allowlist, so a path or a server sentence is withheld), and it
                     is available here for whoever supports the pharmacy. A path or an English
                     server sentence inside an Arabic alert is what a pharmacist was reading. */}
-              </>
-            )}
-            <svg
-              aria-hidden
-              viewBox="0 0 12 12"
-              className="size-3 shrink-0 text-danger"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M7.5 2.5 4 6l3.5 3.5" />
-            </svg>
-          </Link>
-          {/* A CAPTION THAT LOOKS PRESSABLE, BESIDE A CONTROL WITH NO WORDS (scorer, r28, from the
+                </>
+              )}
+              <svg
+                aria-hidden
+                viewBox="0 0 12 12"
+                className="size-3 shrink-0 text-danger"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M7.5 2.5 4 6l3.5 3.5" />
+              </svg>
+            </Link>
+            {/* A CAPTION THAT LOOKS PRESSABLE, BESIDE A CONTROL WITH NO WORDS (scorer, r28, from the
               other side: at 1440 the label read like a control and was inert, at 390 the strip was
               pressable and carried a bare «‹»). The label is now inside the pressable element at
               every width - the short form below md where the row has no room, the full one at md
               and up - and it carries the full label as its accessible name. */}
-          {topAlert && canSeeDiagnostics && alertDiagnostic(topAlert) && (
-            <details className="shrink-0 self-center" data-home-top-alert-diagnostic="">
-              <summary
-                aria-label={t('alerts.technical_details')}
-                className="cursor-pointer list-none whitespace-nowrap text-xs text-ink-muted underline-offset-2 hover:underline"
-              >
-                <span className="md:hidden">{t('alerts.technical_details_short')}</span>
-                <span className="hidden md:inline">{t('alerts.technical_details')}</span>
-              </summary>
-              {/* RAW DIAGNOSTICS, LABELLED AS SUCH (scorer, r25). */}
-              <p className="mt-1 text-xs text-ink-muted">{t('alerts.raw_diagnostics')}</p>
-              <p dir="ltr" className="mt-1 break-words text-start text-xs text-ink-muted">
-                {alertDiagnostic(topAlert)}
-              </p>
-            </details>
-          )}
+            {topAlert && canSeeDiagnostics && alertDiagnostic(topAlert) && (
+              <details className="shrink-0 self-center" data-home-top-alert-diagnostic="">
+                <summary
+                  aria-label={t('alerts.technical_details')}
+                  className="cursor-pointer list-none whitespace-nowrap text-xs text-ink-muted underline-offset-2 hover:underline"
+                >
+                  <span className="md:hidden">{t('alerts.technical_details_short')}</span>
+                  <span className="hidden md:inline">{t('alerts.technical_details')}</span>
+                </summary>
+                {/* RAW DIAGNOSTICS, LABELLED AS SUCH (scorer, r25). */}
+                <p className="mt-1 text-xs text-ink-muted">{t('alerts.raw_diagnostics')}</p>
+                <p dir="ltr" className="mt-1 break-words text-start text-xs text-ink-muted">
+                  {alertDiagnostic(topAlert)}
+                </p>
+              </details>
+            )}
           </div>
         )}
 

@@ -6,13 +6,13 @@ the push token is read from the vault at push time, never from a file in this re
 
 ## What has to be running
 
-| Piece | How | Notes |
-| --- | --- | --- |
-| Postgres | PG 16.2 from the zonky binaries at `/tmp/pgz/bin`, data `/tmp/rehearsal`, port 5433, db `pharmaos`, user `postgres` | pgserver's own PG has no `pgcrypto`; the zonky build does. Clients from pgserver's `pginstall/bin`. |
-| Migrations | `python tools/apply-migrations.py` | 155 on this tree. |
-| API | `PYTHONPATH=apps/api/src DATABASE_URL=postgresql+asyncpg://… setsid /tmp/api-venv/bin/python /tmp/api-launch.py` on 8000 | **The venv has `asyncpg`, not psycopg.** `+psycopg` fails with `ModuleNotFoundError` and `+psycopg2` fails with "requires an async driver". This cost half an hour and two wrong frames. |
-| Licence | `pharmaos_license_cli issue …` then `POST /api/v1/license/activate` with the raw file body | The launcher trusts the rehearsal key plus a locally generated issuer key (kid `60ffd149`). |
-| Web | `PHARMAOS_API_INTERNAL_URL=http://127.0.0.1:8000 npx next start -p 3100` | A server already bound to 3100 keeps serving its **own** build: kill it before every shoot, or the frames silently come from the previous commit. `BUILD_ID` ending `-dirty` means the tree is not the commit. |
+| Piece      | How                                                                                                                      | Notes                                                                                                                                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Postgres   | PG 16.2 from the zonky binaries at `/tmp/pgz/bin`, data `/tmp/rehearsal`, port 5433, db `pharmaos`, user `postgres`      | pgserver's own PG has no `pgcrypto`; the zonky build does. Clients from pgserver's `pginstall/bin`.                                                                                                            |
+| Migrations | `python tools/apply-migrations.py`                                                                                       | 155 on this tree.                                                                                                                                                                                              |
+| API        | `PYTHONPATH=apps/api/src DATABASE_URL=postgresql+asyncpg://… setsid /tmp/api-venv/bin/python /tmp/api-launch.py` on 8000 | **The venv has `asyncpg`, not psycopg.** `+psycopg` fails with `ModuleNotFoundError` and `+psycopg2` fails with "requires an async driver". This cost half an hour and two wrong frames.                       |
+| Licence    | `pharmaos_license_cli issue …` then `POST /api/v1/license/activate` with the raw file body                               | The launcher trusts the rehearsal key plus a locally generated issuer key (kid `60ffd149`).                                                                                                                    |
+| Web        | `PHARMAOS_API_INTERNAL_URL=http://127.0.0.1:8000 npx next start -p 3100`                                                 | A server already bound to 3100 keeps serving its **own** build: kill it before every shoot, or the frames silently come from the previous commit. `BUILD_ID` ending `-dirty` means the tree is not the commit. |
 
 ## Failure rig
 
@@ -105,10 +105,10 @@ value a token the reader must transcribe exactly"**, and if it is, it gets the L
 
 Three readings of the same receive dialog at 390, and only the third survived measurement:
 
-1. **"The buttons are outside the panel."** They are outside the *panel's* box at scroll top, and the
+1. **"The buttons are outside the panel."** They are outside the _panel's_ box at scroll top, and the
    panel's own `scrollHeight == clientHeight`, so scrolling the panel does nothing. **The scroller is
    one level in**: `Modal` renders `ScrollBody` with an inner `min-h-0 flex-1 overflow-y-auto` div,
-   measured at **scrollHeight 968 / clientHeight 623**. Scrolling *that* puts «إلغاء» and
+   measured at **scrollHeight 968 / clientHeight 623**. Scrolling _that_ puts «إلغاء» and
    «استلام مخزون» at y 711–755, inside a panel whose bottom is 781, inside an 844 viewport.
    **Reachable.** The lesson: identify the scroll container by name before concluding a control is
    unreachable, and never scroll the panel and call it the body.

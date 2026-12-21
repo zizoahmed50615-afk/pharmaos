@@ -570,7 +570,7 @@ read.
 
 1. **The question is `git merge-base --is-ancestor <remote-tip> HEAD`.** If it exits non-zero, rebase onto
    the remote tip and push the result. "Is my commit's parent the merge base" is true whenever the remote
-   moved ahead *without touching my parent* - which is the ordinary case, and therefore the case the guard
+   moved ahead _without touching my parent_ - which is the ordinary case, and therefore the case the guard
    must not wave through. A guard that holds in every situation except the one it exists for is worse than
    no guard, because it produces confidence.
 2. **`--force-with-lease` answers "did anyone else push since I looked", not "is my history a superset".**

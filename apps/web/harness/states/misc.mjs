@@ -1,4 +1,3 @@
-
 export const miscStates = {
   // THE CODES THIS SCREEN USED TO PRINT RAW, and the English sentence it printed on an Arabic page.
   // `?query=health-codes` answers production's own shapes: a `database_ahead_of_code` reason, a dotted

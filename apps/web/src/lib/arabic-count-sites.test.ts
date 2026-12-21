@@ -29,7 +29,6 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
-
 describe('POS: insufficient stock line', () => {
   // The sentence carries four figures: the quantity asked and the same quantity in the
   // smallest unit, then the shelf's answer in both. Every one of them is a counted

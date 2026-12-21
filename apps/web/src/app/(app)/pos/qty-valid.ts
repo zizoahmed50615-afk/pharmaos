@@ -13,6 +13,12 @@ export function qtyIsInvalid(qty: unknown): boolean {
 }
 
 /** True when any line cannot be sold as entered, or any money figure failed to compute. */
-export function hasInvalidQuantity(lines: readonly { qty: unknown }[], totalsCents: readonly number[]): boolean {
-  return totalsCents.some((cents) => !Number.isFinite(cents)) || lines.some((line) => qtyIsInvalid(line.qty));
+export function hasInvalidQuantity(
+  lines: readonly { qty: unknown }[],
+  totalsCents: readonly number[],
+): boolean {
+  return (
+    totalsCents.some((cents) => !Number.isFinite(cents)) ||
+    lines.some((line) => qtyIsInvalid(line.qty))
+  );
 }

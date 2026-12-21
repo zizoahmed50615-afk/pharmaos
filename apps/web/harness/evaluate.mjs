@@ -342,9 +342,7 @@ await send('Runtime.enable', {}, sid);
 
 const results = [];
 for (const theme of ['light', 'dark']) {
-  for (const [name, width, height] of (
-    process.env.HARNESS_WIDTHS ?? DEFAULT_WIDTHS
-  )
+  for (const [name, width, height] of (process.env.HARNESS_WIDTHS ?? DEFAULT_WIDTHS)
     .split(',')
     .map((entry) => {
       const [w, h, label] = entry.split(':');

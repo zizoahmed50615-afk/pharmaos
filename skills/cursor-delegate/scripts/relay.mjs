@@ -80,26 +80,34 @@
  * to cursor-agent), or cursor_agent_unavailable.
  */
 
-import {spawn, execSync, execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync, renameSync, rmSync, readFileSync, existsSync, appendFileSync } from "node:fs";
-import {join, resolve, basename, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { constants, tmpdir } from "node:os";
-import { StringDecoder } from "node:string_decoder";
+import { spawn, execSync, execFileSync, spawnSync } from 'node:child_process';
+import {
+  mkdirSync,
+  writeFileSync,
+  renameSync,
+  rmSync,
+  readFileSync,
+  existsSync,
+  appendFileSync,
+} from 'node:fs';
+import { join, resolve, basename, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { constants, tmpdir } from 'node:os';
+import { StringDecoder } from 'node:string_decoder';
 const MAX_BUFFERED_CHARS = 1_048_576;
 
-const DEFAULT_TIMEOUT = "30m";
+const DEFAULT_TIMEOUT = '30m';
 const MAX_TIMER_MS = 2_147_483_647;
 // A loaded Windows host made a 10s ceiling abort healthy dispatches; allow 60s (see #149).
 const VERSION_PROBE_TIMEOUT_MS = 60_000;
 const SAFE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:@/[\],=-]*$/;
 const SAFE_SESSION = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
-const SANDBOX_MODES = new Set(["enabled", "disabled"]);
+const SANDBOX_MODES = new Set(['enabled', 'disabled']);
 
-const IMPLEMENTER_KEY = "cursor";
+const IMPLEMENTER_KEY = 'cursor';
 
 function makeEventScanner(onObject) {
-  let buf = "";
+  let buf = '';
   let index = 0;
   let depth = 0;
   let start = -1;
@@ -116,19 +124,23 @@ function makeEventScanner(onObject) {
         // real `{...}` that follows in the same chunk.
         if (inString) {
           if (escaped) escaped = false;
-          else if (ch === "\\") escaped = true;
+          else if (ch === '\\') escaped = true;
           else if (ch === '"') inString = false;
         } else if (ch === '"') {
           if (depth > 0) inString = true;
-        } else if (ch === "{") {
+        } else if (ch === '{') {
           if (depth === 0) start = index;
           depth += 1;
-        } else if (ch === "}") {
+        } else if (ch === '}') {
           if (depth > 0) {
             depth -= 1;
             if (depth === 0 && start !== -1) {
               const slice = buf.slice(start, index + 1);
-              try { onObject(JSON.parse(slice)); } catch { /* skip malformed */ }
+              try {
+                onObject(JSON.parse(slice));
+              } catch {
+                /* skip malformed */
+              }
               start = -1;
             }
           }
@@ -153,7 +165,7 @@ function makeEventScanner(onObject) {
         start = 0;
       }
     } else {
-      buf = "";
+      buf = '';
       index = 0;
       start = -1;
     }
@@ -162,36 +174,44 @@ function makeEventScanner(onObject) {
 
 function applyFleetLane(opts, flagged) {
   if (!opts.lane) return;
-  const script = join(dirname(fileURLToPath(import.meta.url)), "../../delegate-setup/scripts/lane.mjs");
+  const script = join(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../delegate-setup/scripts/lane.mjs',
+  );
   if (!existsSync(script)) {
-    fail("--lane requires the delegate-setup skill installed beside this relay");
+    fail('--lane requires the delegate-setup skill installed beside this relay');
   }
   const r = spawnSync(
     process.execPath,
-    [script, "resolve", "--cwd", opts.cd, "--lane", opts.lane, "--implementer", IMPLEMENTER_KEY],
-    { encoding: "utf8", env: process.env },
+    [script, 'resolve', '--cwd', opts.cd, '--lane', opts.lane, '--implementer', IMPLEMENTER_KEY],
+    { encoding: 'utf8', env: process.env },
   );
   if (r.error) fail(`lane resolve failed: ${r.error.message}`);
   if (r.status !== 0) {
-    fail((r.stderr || "lane resolve failed").trim().replace(/^lane\.mjs:\s*/, ""));
+    fail((r.stderr || 'lane resolve failed').trim().replace(/^lane\.mjs:\s*/, ''));
   }
   let resolved;
   try {
-    const lines = (r.stdout || "").trim().split("\n").filter(Boolean);
+    const lines = (r.stdout || '').trim().split('\n').filter(Boolean);
     resolved = JSON.parse(lines[lines.length - 1]);
   } catch {
-    fail("lane resolve returned invalid JSON");
+    fail('lane resolve returned invalid JSON');
   }
   opts.laneSource = resolved.source;
   for (const [field, value] of Object.entries(resolved.dials || {})) {
     if (flagged.has(field)) continue;
-    if (field === "autonomy" && (flagged.has("autonomy") || flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "agent" && (flagged.has("agent") || flagged.has("readOnly"))) continue;
-    if (field === "sandbox" && (flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "permissionMode" && (flagged.has("permissionMode") || flagged.has("readOnly"))) continue;
-    if (field === "planOnly" && (flagged.has("planOnly") || flagged.has("readOnly"))) continue;
-    if (field === "readOnly" && flagged.has("readOnly")) continue;
-    if (field === "force" && flagged.has("force")) continue;
+    if (
+      field === 'autonomy' &&
+      (flagged.has('autonomy') || flagged.has('sandbox') || flagged.has('readOnly'))
+    )
+      continue;
+    if (field === 'agent' && (flagged.has('agent') || flagged.has('readOnly'))) continue;
+    if (field === 'sandbox' && (flagged.has('sandbox') || flagged.has('readOnly'))) continue;
+    if (field === 'permissionMode' && (flagged.has('permissionMode') || flagged.has('readOnly')))
+      continue;
+    if (field === 'planOnly' && (flagged.has('planOnly') || flagged.has('readOnly'))) continue;
+    if (field === 'readOnly' && flagged.has('readOnly')) continue;
+    if (field === 'force' && flagged.has('force')) continue;
     opts[field] = value;
   }
 }
@@ -228,24 +248,55 @@ function parseArgs(argv) {
       return value;
     };
     switch (arg) {
-      case "-h":
-      case "--help":
+      case '-h':
+      case '--help':
         process.stdout.write(headerComment());
         process.exit(0);
         break;
-      case "--brief": opts.brief = next(); break;
-      case "--cd": opts.cd = resolve(next()); break;
-      case "--lane": opts.lane = next(); break;
-      case "--model": opts.model = next(); flagged.add("model"); break;
-      case "--read-only": opts.readOnly = true; flagged.add("readOnly"); break;
-      case "--sandbox": opts.sandbox = next(); flagged.add("sandbox"); break;
-      case "--no-force": opts.force = false; flagged.add("force"); break;
-      case "--session": opts.session = next(); break;
-      case "--resume-last": opts.resumeLast = true; break;
-      case "--add-dir": opts.addDirs.push(next()); break;
-      case "--timeout": opts.timeout = next(); flagged.add("timeout"); break;
-      case "--stall-timeout": opts.stallTimeout = next(); break;
-      case "--out-dir": opts.outDir = resolve(next()); break;
+      case '--brief':
+        opts.brief = next();
+        break;
+      case '--cd':
+        opts.cd = resolve(next());
+        break;
+      case '--lane':
+        opts.lane = next();
+        break;
+      case '--model':
+        opts.model = next();
+        flagged.add('model');
+        break;
+      case '--read-only':
+        opts.readOnly = true;
+        flagged.add('readOnly');
+        break;
+      case '--sandbox':
+        opts.sandbox = next();
+        flagged.add('sandbox');
+        break;
+      case '--no-force':
+        opts.force = false;
+        flagged.add('force');
+        break;
+      case '--session':
+        opts.session = next();
+        break;
+      case '--resume-last':
+        opts.resumeLast = true;
+        break;
+      case '--add-dir':
+        opts.addDirs.push(next());
+        break;
+      case '--timeout':
+        opts.timeout = next();
+        flagged.add('timeout');
+        break;
+      case '--stall-timeout':
+        opts.stallTimeout = next();
+        break;
+      case '--out-dir':
+        opts.outDir = resolve(next());
+        break;
       default:
         fail(`unknown option: ${arg}`);
     }
@@ -255,65 +306,71 @@ function parseArgs(argv) {
     fail(`--sandbox "${opts.sandbox}" is invalid; expected enabled or disabled`);
   }
   if (opts.resumeLast && opts.session) {
-    fail("--resume-last and --session are mutually exclusive; pass only one");
+    fail('--resume-last and --session are mutually exclusive; pass only one');
   }
   if (opts.model !== null && !SAFE_MODEL.test(opts.model)) {
-    fail("--model contains unsupported characters (allowed: letters, digits, . _ : @ / [ ] , = -)");
+    fail('--model contains unsupported characters (allowed: letters, digits, . _ : @ / [ ] , = -)');
   }
   if (opts.session !== null && !SAFE_SESSION.test(opts.session)) {
-    fail("--session contains unsupported characters (allowed: letters, digits, . _ : -)");
+    fail('--session contains unsupported characters (allowed: letters, digits, . _ : -)');
   }
   // cursor-agent resolves a relative --add-dir against ITS cwd, so resolve
   // against --cd (not the relay's own cwd) — and only after the loop, since
   // --add-dir may appear before --cd on the command line. resolve() passes
   // absolutes through.
   opts.addDirs = opts.addDirs.map((dir) => resolve(opts.cd, dir));
-  if (process.platform === "win32" && opts.addDirs.some((dir) => /[\0\r\n"%!]/.test(dir))) {
-    fail("--add-dir cannot contain %, !, a quote, or a newline when cursor-agent launches through cmd.exe");
+  if (process.platform === 'win32' && opts.addDirs.some((dir) => /[\0\r\n"%!]/.test(dir))) {
+    fail(
+      '--add-dir cannot contain %, !, a quote, or a newline when cursor-agent launches through cmd.exe',
+    );
   }
   // The watchdog is relay-only (cursor-agent has no timeout flag), so a
   // malformed --timeout must fail loudly here — a silent 30m fallback would be wrong.
   if (parseDuration(opts.timeout) === null) {
-    fail(`--timeout "${opts.timeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`);
+    fail(
+      `--timeout "${opts.timeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`,
+    );
   }
   if (opts.stallTimeout !== null && parseDuration(opts.stallTimeout) === null) {
-    fail(`--stall-timeout "${opts.stallTimeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`);
+    fail(
+      `--stall-timeout "${opts.stallTimeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`,
+    );
   }
   return opts;
 }
 
 function headerComment() {
   // The leading block comment doubles as --help text.
-  const src = readFileSync(new URL(import.meta.url), "utf8");
+  const src = readFileSync(new URL(import.meta.url), 'utf8');
   const match = src.match(/\/\*\*([\s\S]*?)\*\//);
-  if (!match) return "relay.mjs — dispatch a brief to cursor-agent -p\n";
-  return `${match[1].replace(/^\s*\* ?/gm, "").trim()}\n`;
+  if (!match) return 'relay.mjs — dispatch a brief to cursor-agent -p\n';
+  return `${match[1].replace(/^\s*\* ?/gm, '').trim()}\n`;
 }
 
 function readBrief(opts) {
   if (opts.brief) {
     if (!existsSync(opts.brief)) fail(`brief file not found: ${opts.brief}`);
-    return readFileSync(opts.brief, "utf8");
+    return readFileSync(opts.brief, 'utf8');
   }
   if (process.stdin.isTTY) {
-    fail("no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin");
+    fail('no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin');
   }
-  let stdin = "";
+  let stdin = '';
   try {
-    stdin = readFileSync(0, "utf8");
+    stdin = readFileSync(0, 'utf8');
   } catch {
-    stdin = "";
+    stdin = '';
   }
   return stdin;
 }
 
-function killChild(child, signal = "SIGTERM") {
+function killChild(child, signal = 'SIGTERM') {
   if (!child || !child.pid) return;
-  if (process.platform === "win32") {
-    if (signal !== "SIGTERM") return;
+  if (process.platform === 'win32') {
+    if (signal !== 'SIGTERM') return;
     try {
-      execFileSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
-        stdio: ["ignore", "ignore", "inherit"],
+      execFileSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
+        stdio: ['ignore', 'ignore', 'inherit'],
       });
     } catch {
       // The process tree already exited.
@@ -339,18 +396,21 @@ function cursorAgentVersion(timeoutMs) {
     // avoids Node's DEP0190 warning. POSIX is unaffected. (git installs a real
     // git.exe and must NOT go through a shell — see gitTouchedFiles.)
     const options = {
-      encoding: "utf8",
+      encoding: 'utf8',
       timeout: Math.min(timeoutMs, VERSION_PROBE_TIMEOUT_MS),
-      killSignal: "SIGKILL",
+      killSignal: 'SIGKILL',
     };
-    const out = process.platform === "win32"
-      ? execSync("cursor-agent --version", options).trim()
-      : execFileSync("cursor-agent", ["--version"], options).trim();
-    return { version: out || "unknown", error: null };
+    const out =
+      process.platform === 'win32'
+        ? execSync('cursor-agent --version', options).trim()
+        : execFileSync('cursor-agent', ['--version'], options).trim();
+    return { version: out || 'unknown', error: null };
   } catch (error) {
-    if (error?.code === "ENOENT") return { version: null, error: null };
-    if (process.platform === "win32" &&
-        /not recognized as an internal or external command/i.test(String(error?.stderr || ""))) {
+    if (error?.code === 'ENOENT') return { version: null, error: null };
+    if (
+      process.platform === 'win32' &&
+      /not recognized as an internal or external command/i.test(String(error?.stderr || ''))
+    ) {
       return { version: null, error: null };
     }
     return { version: null, error };
@@ -362,9 +422,7 @@ function parseDuration(duration) {
   if (!match || (!match[1] && !match[2] && !match[3])) return null;
   try {
     const seconds =
-      BigInt(match[1] || 0) * 3600n +
-      BigInt(match[2] || 0) * 60n +
-      BigInt(match[3] || 0);
+      BigInt(match[1] || 0) * 3600n + BigInt(match[2] || 0) * 60n + BigInt(match[3] || 0);
     const milliseconds = seconds * 1000n;
     if (milliseconds <= 0n || milliseconds > BigInt(MAX_TIMER_MS)) return null;
     return Number(milliseconds);
@@ -375,22 +433,25 @@ function parseDuration(duration) {
 
 function gitTouchedFiles(cwd) {
   try {
-    const output = execFileSync("git", ["status", "--porcelain"], {
+    const output = execFileSync('git', ['status', '--porcelain'], {
       cwd,
-      encoding: "utf8",
+      encoding: 'utf8',
       timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
+      killSignal: 'SIGKILL',
+      stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
     });
-    return output.split("\n").map((line) => line.trimEnd()).filter(Boolean);
+    return output
+      .split('\n')
+      .map((line) => line.trimEnd())
+      .filter(Boolean);
   } catch {
     return null;
   }
 }
 
 function timestamp() {
-  return new Date().toISOString().replace(/[:.]/g, "-");
+  return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
 function winq(value) {
@@ -399,48 +460,50 @@ function winq(value) {
   // parameterized model ("opus[context=1m,effort=high]") would be re-tokenized
   // by the shim's PowerShell hop. Quote the spaceable/parameterized values on
   // Windows only — on POSIX the quotes would become literal characters.
-  return process.platform === "win32" ? `"${value}"` : value;
+  return process.platform === 'win32' ? `"${value}"` : value;
 }
 
 function buildArgv(opts) {
-  const argv = ["--print", "--output-format", "stream-json", "--trust"];
-  if (opts.readOnly) argv.push("--mode", "ask");
-  else if (opts.force) argv.push("--force");
-  if (opts.sandbox) argv.push("--sandbox", opts.sandbox);
-  if (opts.model) argv.push("--model", winq(opts.model));
-  if (opts.session) argv.push("--resume", winq(opts.session));
-  else if (opts.resumeLast) argv.push("--continue");
-  for (const dir of opts.addDirs) argv.push("--add-dir", winq(dir));
+  const argv = ['--print', '--output-format', 'stream-json', '--trust'];
+  if (opts.readOnly) argv.push('--mode', 'ask');
+  else if (opts.force) argv.push('--force');
+  if (opts.sandbox) argv.push('--sandbox', opts.sandbox);
+  if (opts.model) argv.push('--model', winq(opts.model));
+  if (opts.session) argv.push('--resume', winq(opts.session));
+  else if (opts.resumeLast) argv.push('--continue');
+  for (const dir of opts.addDirs) argv.push('--add-dir', winq(dir));
   return argv;
 }
 
 function prepareRunDir(opts, brief) {
   const startedAt = new Date().toISOString();
-  const outDir = opts.outDir || join(tmpdir(), "delegate-relay", `${basename(opts.cd) || "repo"}-${timestamp()}`);
+  const outDir =
+    opts.outDir ||
+    join(tmpdir(), 'delegate-relay', `${basename(opts.cd) || 'repo'}-${timestamp()}`);
   mkdirSync(outDir, { recursive: true });
   const run = {
     startedAt,
-    briefPath: join(outDir, "brief.txt"),
-    finalPath: join(outDir, "final.txt"),
-    eventsPath: join(outDir, "events.jsonl"),
-    stderrPath: join(outDir, "stderr.txt"),
-    resultPath: join(outDir, "result.json"),
+    briefPath: join(outDir, 'brief.txt'),
+    finalPath: join(outDir, 'final.txt'),
+    eventsPath: join(outDir, 'events.jsonl'),
+    stderrPath: join(outDir, 'stderr.txt'),
+    resultPath: join(outDir, 'result.json'),
   };
   rmSync(run.finalPath, { force: true });
   rmSync(run.resultPath, { force: true });
-  writeFileSync(run.briefPath, brief, "utf8");
-  writeFileSync(run.eventsPath, "", "utf8");
-  writeFileSync(run.stderrPath, "", "utf8");
+  writeFileSync(run.briefPath, brief, 'utf8');
+  writeFileSync(run.eventsPath, '', 'utf8');
+  writeFileSync(run.stderrPath, '', 'utf8');
   return run;
 }
 
 function makeResultWriter(opts, version, run) {
   return (extra) => {
     const result = {
-      schema: "delegate-relay.result.v1",
+      schema: 'delegate-relay.result.v1',
       lane: opts.lane,
       laneSource: opts.laneSource,
-      tool: "cursor-agent",
+      tool: 'cursor-agent',
       workdir: opts.cd,
       model: opts.model,
       readOnly: opts.readOnly,
@@ -458,7 +521,7 @@ function makeResultWriter(opts, version, run) {
       ...extra,
     };
     const temporary = `${run.resultPath}.${process.pid}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, "utf8");
+    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, 'utf8');
     renameSync(temporary, run.resultPath);
     return result;
   };
@@ -466,39 +529,41 @@ function makeResultWriter(opts, version, run) {
 
 function reportUnavailable(writeResult, resultPath) {
   const result = writeResult({
-    status: "cursor_agent_unavailable",
+    status: 'cursor_agent_unavailable',
     exitCode: 127,
     signal: null,
     sessionId: null,
     resolvedModel: null,
     permissionMode: null,
     usage: null,
-    finalMessage: "",
+    finalMessage: '',
     touchedFiles: null,
   });
   printSummary(result, resultPath);
-  process.stderr.write("relay: `cursor-agent` not found on PATH. Install the Cursor CLI (https://cursor.com/cli) and run `cursor-agent login`.\n");
+  process.stderr.write(
+    'relay: `cursor-agent` not found on PATH. Install the Cursor CLI (https://cursor.com/cli) and run `cursor-agent login`.\n',
+  );
   process.exit(127);
 }
 
 function reportVersionFailure(opts, writeResult, run, error, timeoutMs) {
-  const timedOut = error?.code === "ETIMEDOUT";
-  const stderr = String(error?.stderr || "").trim();
-  if (stderr) writeFileSync(run.stderrPath, `${stderr}\n`, "utf8");
+  const timedOut = error?.code === 'ETIMEDOUT';
+  const stderr = String(error?.stderr || '').trim();
+  if (stderr) writeFileSync(run.stderrPath, `${stderr}\n`, 'utf8');
   const message = timedOut
     ? `cursor-agent --version preflight timed out after ${Math.min(timeoutMs, VERSION_PROBE_TIMEOUT_MS)}ms; Cursor was not dispatched`
-    : `cursor-agent --version preflight failed${Number.isInteger(error?.status) ? ` with exit ${error.status}` : ""}; Cursor was not dispatched`;
+    : `cursor-agent --version preflight failed${Number.isInteger(error?.status) ? ` with exit ${error.status}` : ''}; Cursor was not dispatched`;
   const result = writeResult({
-    status: timedOut ? "timeout" : "failed",
+    status: timedOut ? 'timeout' : 'failed',
     exitCode: timedOut ? 124 : Number.isInteger(error?.status) ? error.status : 1,
     signal: null,
     sessionId: null,
     resolvedModel: null,
     permissionMode: null,
     usage: null,
-    finalMessage: "",
+    finalMessage: '',
     touchedFiles: gitTouchedFiles(opts.cd),
-    ...(stderr ? { stderrTail: stderr.split("\n").slice(-20) } : {}),
+    ...(stderr ? { stderrTail: stderr.split('\n').slice(-20) } : {}),
     error: message,
   });
   printSummary(result, run.resultPath);
@@ -509,19 +574,19 @@ function reportVersionFailure(opts, writeResult, run, error, timeoutMs) {
 function installPreflightSignalHandlers(opts, run, writeResult) {
   let active = true;
   const handlers = new Map();
-  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     const handler = () => {
       if (!active) return;
       active = false;
       const result = writeResult({
-        status: "aborted",
+        status: 'aborted',
         exitCode: 128 + (constants.signals[sig] || 15),
         signal: sig,
         sessionId: null,
         resolvedModel: null,
         permissionMode: null,
         usage: null,
-        finalMessage: "",
+        finalMessage: '',
         touchedFiles: gitTouchedFiles(opts.cd),
         error: `the relay was killed by ${sig} during the cursor-agent version preflight; Cursor was not dispatched`,
       });
@@ -545,9 +610,18 @@ function dispatchToCursor(opts, brief, run, writeResult) {
   // plus the win32-quoted model and directory values. detached on POSIX: the
   // child leads a new process group so killChild can fell the whole tree.
   const argv = buildArgv(opts);
-  const child = process.platform === "win32"
-    ? spawn(["cursor-agent", ...argv].join(" "), { cwd: opts.cd, stdio: ["pipe", "pipe", "pipe"], shell: true })
-    : spawn("cursor-agent", argv, { cwd: opts.cd, stdio: ["pipe", "pipe", "pipe"], detached: true });
+  const child =
+    process.platform === 'win32'
+      ? spawn(['cursor-agent', ...argv].join(' '), {
+          cwd: opts.cd,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          shell: true,
+        })
+      : spawn('cursor-agent', argv, {
+          cwd: opts.cd,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          detached: true,
+        });
 
   let sessionId = null;
   let resolvedModel = null;
@@ -565,50 +639,53 @@ function dispatchToCursor(opts, brief, run, writeResult) {
   let lastActivity = Date.now();
   const toolsInFlight = new Set();
   const scan = makeEventScanner((event) => {
-    if (event.type === "tool_call" && typeof event.call_id === "string") {
-      if (event.subtype === "started") toolsInFlight.add(event.call_id);
-      else if (event.subtype === "completed") toolsInFlight.delete(event.call_id);
+    if (event.type === 'tool_call' && typeof event.call_id === 'string') {
+      if (event.subtype === 'started') toolsInFlight.add(event.call_id);
+      else if (event.subtype === 'completed') toolsInFlight.delete(event.call_id);
     }
-    if (typeof event.session_id === "string") sessionId = event.session_id;
-    if (event.type === "system" && event.subtype === "init") {
-      if (typeof event.model === "string") resolvedModel = event.model;
-      if (typeof event.permissionMode === "string") permissionMode = event.permissionMode;
+    if (typeof event.session_id === 'string') sessionId = event.session_id;
+    if (event.type === 'system' && event.subtype === 'init') {
+      if (typeof event.model === 'string') resolvedModel = event.model;
+      if (typeof event.permissionMode === 'string') permissionMode = event.permissionMode;
     }
-    if (event.type === "assistant" && event.message && Array.isArray(event.message.content)) {
+    if (event.type === 'assistant' && event.message && Array.isArray(event.message.content)) {
       for (const part of event.message.content) {
-        if (part && part.type === "text" && typeof part.text === "string") textChunks.push(part.text);
+        if (part && part.type === 'text' && typeof part.text === 'string')
+          textChunks.push(part.text);
       }
     }
-    if (event.type === "result") {
-      if (typeof event.result === "string") resultMessage = event.result;
+    if (event.type === 'result') {
+      if (typeof event.result === 'string') resultMessage = event.result;
       if (event.is_error === true) resultIsError = true;
-      if (event.usage && typeof event.usage === "object") usage = event.usage;
+      if (event.usage && typeof event.usage === 'object') usage = event.usage;
     }
   });
 
   // The brief rides stdin: no process-list exposure, no OS argv-size cap.
-  child.stdin.on("error", () => { /* child exited before reading the brief; its exit code tells the story */ });
+  child.stdin.on('error', () => {
+    /* child exited before reading the brief; its exit code tells the story */
+  });
   child.stdin.write(brief);
   child.stdin.end();
 
   // Decode across chunk boundaries: a multibyte UTF-8 character split between
   // two data events would otherwise decode as U+FFFD and corrupt the report.
   // Files get the raw bytes; only in-memory parsing goes through the decoders.
-  const stdoutDecoder = new StringDecoder("utf8");
-  const stderrDecoder = new StringDecoder("utf8");
+  const stdoutDecoder = new StringDecoder('utf8');
+  const stderrDecoder = new StringDecoder('utf8');
 
-  child.stdout.on("data", (chunk) => {
+  child.stdout.on('data', (chunk) => {
     lastActivity = Date.now();
     appendFileSync(run.eventsPath, chunk);
     scan(stdoutDecoder.write(chunk));
   });
 
-  child.stderr.on("data", (chunk) => {
+  child.stderr.on('data', (chunk) => {
     lastActivity = Date.now();
     process.stderr.write(chunk);
     appendFileSync(run.stderrPath, chunk);
     const text = stderrDecoder.write(chunk);
-    for (const line of text.split("\n")) {
+    for (const line of text.split('\n')) {
       if (line.trim()) stderrTail.push(line.trimEnd());
     }
     while (stderrTail.length > 20) stderrTail.shift();
@@ -617,8 +694,8 @@ function dispatchToCursor(opts, brief, run, writeResult) {
   const assembleFinal = () => {
     // Prefer the result event's own report; fall back to the assistant text
     // stream when the run died before emitting one.
-    const message = resultMessage && resultMessage.trim() ? resultMessage : textChunks.join("\n\n");
-    if (message) writeFileSync(run.finalPath, message, "utf8");
+    const message = resultMessage && resultMessage.trim() ? resultMessage : textChunks.join('\n\n');
+    if (message) writeFileSync(run.finalPath, message, 'utf8');
     return message;
   };
 
@@ -630,41 +707,47 @@ function dispatchToCursor(opts, brief, run, writeResult) {
   const fireWatchdog = () => {
     if (watchdogFired || settled) return;
     watchdogFired = true;
-    child.once("exit", () => {
+    child.once('exit', () => {
       child.stdout.destroy();
       child.stderr.destroy();
     });
     killChild(child);
     sigkillTimer = setTimeout(() => {
-      if (!settled) killChild(child, "SIGKILL");
+      if (!settled) killChild(child, 'SIGKILL');
     }, 10_000);
   };
   const watchdogTimer = setTimeout(fireWatchdog, timeoutMs);
   const stallMs = opts.stallTimeout === null ? null : parseDuration(opts.stallTimeout);
-  const stallPoll = stallMs === null ? null : setInterval(() => {
-    if (watchdogFired || settled) return;
-    if (toolsInFlight.size > 0) {
-      lastActivity = Date.now();
-    } else if (Date.now() - lastActivity >= stallMs) {
-      stallFired = true;
-      fireWatchdog();
-    }
-  }, Math.min(5_000, Math.max(250, Math.floor(stallMs / 4))));
+  const stallPoll =
+    stallMs === null
+      ? null
+      : setInterval(
+          () => {
+            if (watchdogFired || settled) return;
+            if (toolsInFlight.size > 0) {
+              lastActivity = Date.now();
+            } else if (Date.now() - lastActivity >= stallMs) {
+              stallFired = true;
+              fireWatchdog();
+            }
+          },
+          Math.min(5_000, Math.max(250, Math.floor(stallMs / 4))),
+        );
 
   // The relay's own death must still produce a result: without this, a kill from the
   // orchestrator's side (its command timeout, a stopped task, a closed terminal) writes
   // no result.json and leaves the cursor-agent child running or dying mid-edit with
   // nothing recording why. SIGTERM/SIGHUP registration is a no-op on Windows; SIGINT works there.
-  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     process.on(sig, () => {
       if (settled) return;
       settled = true;
       clearTimeout(watchdogTimer);
-    if (stallPoll) clearInterval(stallPoll);
+      if (stallPoll) clearInterval(stallPoll);
       if (sigkillTimer) clearTimeout(sigkillTimer);
       const touched = gitTouchedFiles(opts.cd);
       const abortedFields = {
-        status: "aborted",
+        status: 'aborted',
         exitCode: 128 + (constants.signals[sig] || 15),
         signal: sig,
         sessionId,
@@ -680,7 +763,7 @@ function dispatchToCursor(opts, brief, run, writeResult) {
       printSummary(result, run.resultPath);
       killChild(child);
       setTimeout(() => {
-        killChild(child, "SIGKILL");
+        killChild(child, 'SIGKILL');
         // the child may flush files during the grace window; refresh the snapshot so the
         // artifact matches the tree the orchestrator will actually find
         const late = gitTouchedFiles(opts.cd);
@@ -695,12 +778,12 @@ function dispatchToCursor(opts, brief, run, writeResult) {
   // gone the pipes hold nothing we still need, so drop them after a short drain grace and let
   // "close" run. This is the normal-exit twin of the stream teardown the watchdog already
   // does on the timeout path.
-  child.once("exit", () => {
+  child.once('exit', () => {
     // The implementer already exited. Leaving the watchdog armed lets a drain that
     // overlaps the remaining budget fire, set watchdogFired, and report timeout.
     if (!watchdogFired) {
       clearTimeout(watchdogTimer);
-    if (stallPoll) clearInterval(stallPoll);
+      if (stallPoll) clearInterval(stallPoll);
       if (sigkillTimer) clearTimeout(sigkillTimer);
     }
     const drain = setTimeout(() => {
@@ -708,10 +791,10 @@ function dispatchToCursor(opts, brief, run, writeResult) {
       child.stdout.destroy();
       child.stderr.destroy();
     }, 500);
-    if (typeof drain.unref === "function") drain.unref();
+    if (typeof drain.unref === 'function') drain.unref();
   });
 
-  child.on("error", (err) => {
+  child.on('error', (err) => {
     if (settled) return;
     settled = true;
     clearTimeout(watchdogTimer);
@@ -719,7 +802,7 @@ function dispatchToCursor(opts, brief, run, writeResult) {
     if (sigkillTimer) clearTimeout(sigkillTimer);
     const touched = gitTouchedFiles(opts.cd);
     const result = writeResult({
-      status: "failed",
+      status: 'failed',
       exitCode: 1,
       signal: null,
       sessionId,
@@ -735,7 +818,7 @@ function dispatchToCursor(opts, brief, run, writeResult) {
     process.exit(1);
   });
 
-  child.on("close", (code, signal) => {
+  child.on('close', (code, signal) => {
     if (settled) return;
     settled = true;
     clearTimeout(watchdogTimer);
@@ -743,7 +826,7 @@ function dispatchToCursor(opts, brief, run, writeResult) {
     if (sigkillTimer) clearTimeout(sigkillTimer);
     // a descendant that ignored SIGTERM must not outlive the timeout report: once the
     // parent is down, sweep the group (no-op where taskkill already felled the tree)
-    if (watchdogFired) killChild(child, "SIGKILL");
+    if (watchdogFired) killChild(child, 'SIGKILL');
     // A timed-out run is failed even if cursor-agent handles SIGTERM by exiting 0 —
     // orchestrators key off status and the relay exit code. A result event with
     // is_error true is failed even on exit 0.
@@ -752,7 +835,13 @@ function dispatchToCursor(opts, brief, run, writeResult) {
     const exitCode = succeeded ? 0 : mapped === 0 ? 1 : mapped;
     const touched = gitTouchedFiles(opts.cd);
     const result = writeResult({
-      status: succeeded ? "completed" : stallFired ? "stalled" : watchdogFired ? "timeout" : "failed",
+      status: succeeded
+        ? 'completed'
+        : stallFired
+          ? 'stalled'
+          : watchdogFired
+            ? 'timeout'
+            : 'failed',
       exitCode,
       signal: signal ?? null,
       sessionId,
@@ -762,9 +851,19 @@ function dispatchToCursor(opts, brief, run, writeResult) {
       finalMessage: assembleFinal(),
       touchedFiles: touched,
       ...(succeeded ? {} : { stderrTail: stderrTail.slice(-20) }),
-      ...(watchdogFired && !stallFired ? { error: `cursor-agent did not finish within --timeout ${opts.timeout}; killed by the relay watchdog` } : {}),
-      ...(stallFired ? { error: `cursor-agent produced no output for --stall-timeout ${opts.stallTimeout} with no tool call in flight; killed by the relay stall watchdog — inspect the working tree, then resume the session with a delta brief` } : {}),
-      ...(resultIsError && !watchdogFired ? { error: "cursor-agent reported an error result (is_error: true in its result event)" } : {}),
+      ...(watchdogFired && !stallFired
+        ? {
+            error: `cursor-agent did not finish within --timeout ${opts.timeout}; killed by the relay watchdog`,
+          }
+        : {}),
+      ...(stallFired
+        ? {
+            error: `cursor-agent produced no output for --stall-timeout ${opts.stallTimeout} with no tool call in flight; killed by the relay stall watchdog — inspect the working tree, then resume the session with a delta brief`,
+          }
+        : {}),
+      ...(resultIsError && !watchdogFired
+        ? { error: 'cursor-agent reported an error result (is_error: true in its result event)' }
+        : {}),
     });
     printSummary(result, run.resultPath);
     process.exit(result.exitCode);
@@ -774,7 +873,7 @@ function dispatchToCursor(opts, brief, run, writeResult) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const brief = readBrief(opts);
-  if (!brief.trim()) fail("empty brief (pass --brief <file> or pipe the brief on stdin)");
+  if (!brief.trim()) fail('empty brief (pass --brief <file> or pipe the brief on stdin)');
 
   const timeoutMs = parseDuration(opts.timeout);
   const run = prepareRunDir(opts, brief);
@@ -801,34 +900,48 @@ async function main() {
 
 function printSummary(result, resultPath) {
   const lines = [];
-  lines.push("");
-  lines.push(`relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ""})  ·  cursor-agent ${result.cursorAgentVersion ?? "?"}`);
-  if (result.signal === "SIGKILL" && result.status === "failed") lines.push("hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not a cursor-agent error; check host memory and re-dispatch, or split the task into smaller briefs.");
-  if (result.signal === "SIGTERM" && result.status === "failed") lines.push("hint: something outside the relay terminated cursor-agent (a supervisor, the session ending, or a manual kill) — when the relay itself does the killing it reports status \"timeout\", \"stalled\", or \"aborted\" instead; inspect the working tree before re-dispatching.");
-  if (result.resumed) lines.push("mode: resumed an existing session");
-  if (result.readOnly) lines.push("mode: read-only (ask)");
-  if (result.resolvedModel) lines.push(`model: ${result.resolvedModel}${result.permissionMode ? `  ·  permission mode: ${result.permissionMode}` : ""}`);
-  if (result.sessionId) lines.push(`session id (resume with: --session ${result.sessionId}): ${result.sessionId}`);
+  lines.push('');
+  lines.push(
+    `relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ''})  ·  cursor-agent ${result.cursorAgentVersion ?? '?'}`,
+  );
+  if (result.signal === 'SIGKILL' && result.status === 'failed')
+    lines.push(
+      'hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not a cursor-agent error; check host memory and re-dispatch, or split the task into smaller briefs.',
+    );
+  if (result.signal === 'SIGTERM' && result.status === 'failed')
+    lines.push(
+      'hint: something outside the relay terminated cursor-agent (a supervisor, the session ending, or a manual kill) — when the relay itself does the killing it reports status "timeout", "stalled", or "aborted" instead; inspect the working tree before re-dispatching.',
+    );
+  if (result.resumed) lines.push('mode: resumed an existing session');
+  if (result.readOnly) lines.push('mode: read-only (ask)');
+  if (result.resolvedModel)
+    lines.push(
+      `model: ${result.resolvedModel}${result.permissionMode ? `  ·  permission mode: ${result.permissionMode}` : ''}`,
+    );
+  if (result.sessionId)
+    lines.push(`session id (resume with: --session ${result.sessionId}): ${result.sessionId}`);
   const touched = result.touchedFiles;
   if (touched === null) {
-    lines.push("touched files: git unavailable — inspect the working tree directly");
+    lines.push('touched files: git unavailable — inspect the working tree directly');
   } else {
     lines.push(`touched files: ${touched.length}`);
     for (const file of touched.slice(0, 40)) lines.push(`  ${file}`);
     if (touched.length > 40) lines.push(`  ... and ${touched.length - 40} more`);
   }
   if (result.stderrTail && result.stderrTail.length) {
-    lines.push("last stderr:");
+    lines.push('last stderr:');
     for (const line of result.stderrTail.slice(-8)) lines.push(`  ${line}`);
   }
-  lines.push("");
-  lines.push("--- cursor-agent final report ---");
-  lines.push(result.finalMessage || "(no final message captured)");
-  lines.push("--- end report ---");
-  lines.push("");
+  lines.push('');
+  lines.push('--- cursor-agent final report ---');
+  lines.push(result.finalMessage || '(no final message captured)');
+  lines.push('--- end report ---');
+  lines.push('');
   lines.push(`result: ${resultPath}`);
-  lines.push("relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.");
-  process.stdout.write(`${lines.join("\n")}\n`);
+  lines.push(
+    'relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.',
+  );
+  process.stdout.write(`${lines.join('\n')}\n`);
 }
 
 main();

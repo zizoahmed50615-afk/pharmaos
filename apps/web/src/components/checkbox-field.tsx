@@ -31,10 +31,7 @@ export function Checkbox({
     // on the production build: the label boxes were 351x22 at 1440 and 292x22 at 390). The row now
     // takes the product's own 44px control floor, so the pressed area is the row and not the glyph.
     // The type size is unchanged: the criterion is the pressed area, not the label.
-    <label
-      htmlFor={id}
-      className="flex min-h-11 items-center gap-2 text-sm text-[var(--text)]"
-    >
+    <label htmlFor={id} className="flex min-h-11 items-center gap-2 text-sm text-[var(--text)]">
       {/* THE ROW IS THE TARGET, AND IT IS THE ONLY TARGET. The box is 16x16 and always will be - a
           checkbox is a checkbox - so the thing a thumb hits is the label around it, which takes the
           product's own floor (min-h-11). Padding on the input was tried first and does not exist:

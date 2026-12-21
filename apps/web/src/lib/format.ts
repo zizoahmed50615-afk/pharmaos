@@ -305,9 +305,7 @@ export function formatDate(value: string | Date): string {
   // and formatted in the reader's zone. Callers used to slice the first ten characters off a
   // timestamp to get here, which took the UTC day and called it the reader's.
   const d =
-    value instanceof Date
-      ? value
-      : new Date(value.length > 10 ? value : `${value}T00:00:00`);
+    value instanceof Date ? value : new Date(value.length > 10 ? value : `${value}T00:00:00`);
   if (Number.isNaN(d.getTime())) return String(value);
   return stripBidiMarks(dateTimeFmt().date.format(d));
 }

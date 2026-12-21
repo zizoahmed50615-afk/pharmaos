@@ -32,7 +32,14 @@
 //
 // Usage: node scripts/check-three-states.mjs [--ratchet <file>] [--root <dir>] [--dict <file>]
 //                                            [--update] [--worklist <file>] [--self-test]
-import { readFileSync, readdirSync, statSync, writeFileSync, mkdtempSync, mkdirSync } from 'node:fs';
+import {
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+  mkdtempSync,
+  mkdirSync,
+} from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -74,7 +81,10 @@ if (has('--self-test')) {
     "const q3 = useQuery({ queryKey: ['x'] });\nreturn isEmpty ? <p>{t('k.empty')}</p> : <p>ok</p>;\n// errorText is mentioned nowhere, so the file-level test does not cover q3.\n",
   );
   // A binding that does have one.
-  write(join(clean, 'src/b.tsx'), "const q2 = useQuery({ queryKey: ['y'] });\nif (q2.isError) return <p role=\"alert\">{t('k.err')}</p>;\n");
+  write(
+    join(clean, 'src/b.tsx'),
+    "const q2 = useQuery({ queryKey: ['y'] });\nif (q2.isError) return <p role=\"alert\">{t('k.err')}</p>;\n",
+  );
   // A useQueries binding whose failure is read off the entries, not off the binding.
   write(
     join(clean, 'src/d.tsx'),
@@ -93,7 +103,19 @@ if (has('--self-test')) {
   };
   const run = (root, ratchet) => {
     try {
-      const out = execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--root', join(root, 'src'), '--dict', join(root, 'src/lib/i18n.ts'), '--ratchet', ratchet], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      const out = execFileSync(
+        process.execPath,
+        [
+          fileURLToPath(import.meta.url),
+          '--root',
+          join(root, 'src'),
+          '--dict',
+          join(root, 'src/lib/i18n.ts'),
+          '--ratchet',
+          ratchet,
+        ],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      );
       return { code: 0, out };
     } catch (error) {
       return { code: error.status ?? 1, out: `${error.stdout ?? ''}${error.stderr ?? ''}` };
@@ -101,24 +123,74 @@ if (has('--self-test')) {
   };
   const cases = [];
   const expect = (label, got, want) => {
-    const ok = got.code === want.code && (want.names ?? []).every((n) => got.out.includes(n)) && (want.silent ?? []).every((n) => !got.out.includes(n));
+    const ok =
+      got.code === want.code &&
+      (want.names ?? []).every((n) => got.out.includes(n)) &&
+      (want.silent ?? []).every((n) => !got.out.includes(n));
     cases.push({ label, ok, code: got.code, out: got.out });
   };
-  const empty = ratchetFor('r-empty.json', { measured_at_commit: 'fixture', identities: [], allowances: [] });
-  const allowsQ3 = ratchetFor('r-q3.json', { measured_at_commit: 'fixture', identities: ['src/e.tsx: q3'], allowances: [] });
-  const allowsTooMuch = ratchetFor('r-extra.json', { measured_at_commit: 'fixture', identities: ['src/e.tsx: q3', 'src/b.tsx: q2'], allowances: [] });
-  const noReason = ratchetFor('r-noreason.json', { measured_at_commit: 'fixture', identities: [], allowances: [{ identity: 'src/e.tsx: q3', reason: 'chrome' }] });
-  const withReason = ratchetFor('r-reason.json', { measured_at_commit: 'fixture', identities: [], allowances: [{ identity: 'src/e.tsx: q3', reason: 'A nudge that cannot compute its own action has nothing to say to the person in front of it.' }] });
-  expect('a binding with no failure branch is caught and named', run(clean, empty), { code: 1, names: ['src/e.tsx: q3'], silent: ['src/b.tsx', 'src/d.tsx'] });
-  expect('the same binding, allowed, clears', run(clean, allowsQ3), { code: 0, silent: ['src/d.tsx'] });
-  expect('a row the tree no longer justifies is stale', run(clean, allowsTooMuch), { code: 1, names: ['src/b.tsx: q2'] });
-  expect('an allowance needs a reason in words', run(clean, noReason), { code: 1, names: ['no reason in a pharmacist'] });
-  expect('an allowance with a reason is excluded and printed', run(clean, withReason), { code: 0, names: ['nothing useful to say'] });
-  expect('two states sharing a sentence are caught', run(dirty, empty), { code: 1, names: ['which is the empty copy'] });
+  const empty = ratchetFor('r-empty.json', {
+    measured_at_commit: 'fixture',
+    identities: [],
+    allowances: [],
+  });
+  const allowsQ3 = ratchetFor('r-q3.json', {
+    measured_at_commit: 'fixture',
+    identities: ['src/e.tsx: q3'],
+    allowances: [],
+  });
+  const allowsTooMuch = ratchetFor('r-extra.json', {
+    measured_at_commit: 'fixture',
+    identities: ['src/e.tsx: q3', 'src/b.tsx: q2'],
+    allowances: [],
+  });
+  const noReason = ratchetFor('r-noreason.json', {
+    measured_at_commit: 'fixture',
+    identities: [],
+    allowances: [{ identity: 'src/e.tsx: q3', reason: 'chrome' }],
+  });
+  const withReason = ratchetFor('r-reason.json', {
+    measured_at_commit: 'fixture',
+    identities: [],
+    allowances: [
+      {
+        identity: 'src/e.tsx: q3',
+        reason:
+          'A nudge that cannot compute its own action has nothing to say to the person in front of it.',
+      },
+    ],
+  });
+  expect('a binding with no failure branch is caught and named', run(clean, empty), {
+    code: 1,
+    names: ['src/e.tsx: q3'],
+    silent: ['src/b.tsx', 'src/d.tsx'],
+  });
+  expect('the same binding, allowed, clears', run(clean, allowsQ3), {
+    code: 0,
+    silent: ['src/d.tsx'],
+  });
+  expect('a row the tree no longer justifies is stale', run(clean, allowsTooMuch), {
+    code: 1,
+    names: ['src/b.tsx: q2'],
+  });
+  expect('an allowance needs a reason in words', run(clean, noReason), {
+    code: 1,
+    names: ['no reason in a pharmacist'],
+  });
+  expect('an allowance with a reason is excluded and printed', run(clean, withReason), {
+    code: 0,
+    names: ['nothing useful to say'],
+  });
+  expect('two states sharing a sentence are caught', run(dirty, empty), {
+    code: 1,
+    names: ['which is the empty copy'],
+  });
   const failed = cases.filter((c) => !c.ok);
   for (const c of cases) console.log(`  ${c.ok ? 'ok  ' : 'FAIL'}  ${c.label} (exit ${c.code})`);
   if (failed.length) {
-    console.error(`\nthree-states: SELF-TEST FAILED - ${failed.length} of ${cases.length} arm(s) did not behave as its name says.`);
+    console.error(
+      `\nthree-states: SELF-TEST FAILED - ${failed.length} of ${cases.length} arm(s) did not behave as its name says.`,
+    );
     for (const c of failed) console.error(`\n--- ${c.label}\n${c.out}`);
     process.exit(2);
   }
@@ -175,7 +247,9 @@ function scan(root, dictFile) {
   // failed and empty copies are written where they are shown; the API client is not a surface at all.
   const scanned = walk(root).filter((p) => p.endsWith('.tsx') && !p.includes('.test.'));
   if (scanned.length === 0) {
-    return { refused: `the walk found no .tsx page under ${root} - a glob that stopped matching is not a clean tree` };
+    return {
+      refused: `the walk found no .tsx page under ${root} - a glob that stopped matching is not a clean tree`,
+    };
   }
   for (const file of scanned) {
     const text = readFileSync(file, 'utf8');
@@ -237,11 +311,15 @@ let ratchet;
 try {
   ratchet = JSON.parse(readFileSync(RATCHET, 'utf8'));
 } catch (error) {
-  console.error(`\nthree-states: no ratchet at ${RATCHET} (${error.message}). A count with nothing to compare it against is a number, not a gate.`);
+  console.error(
+    `\nthree-states: no ratchet at ${RATCHET} (${error.message}). A count with nothing to compare it against is a number, not a gate.`,
+  );
   process.exit(2);
 }
 if (!ratchet.measured_at_commit) {
-  console.error('\nthree-states: the ratchet names no measured_at_commit, so the baseline cannot be re-measured.');
+  console.error(
+    '\nthree-states: the ratchet names no measured_at_commit, so the baseline cannot be re-measured.',
+  );
   process.exit(2);
 }
 if (!Array.isArray(ratchet.identities)) {
@@ -253,7 +331,9 @@ if (!Array.isArray(ratchet.identities)) {
 const allowances = ratchet.allowances ?? [];
 for (const a of allowances) {
   if (!a.identity || !a.reason || a.reason.trim().length < 20) {
-    console.error(`\nthree-states: an allowance has no reason in a pharmacist's words: ${JSON.stringify(a)}. An allowance without a reason is a fix that was quietly dropped.`);
+    console.error(
+      `\nthree-states: an allowance has no reason in a pharmacist's words: ${JSON.stringify(a)}. An allowance without a reason is a fix that was quietly dropped.`,
+    );
     process.exit(1);
   }
 }
@@ -267,14 +347,20 @@ const ratchetCount = count(ratchet.identities);
 if (UPDATE) {
   const dirty = (() => {
     try {
-      return execFileSync('git', ['status', '--porcelain'], { cwd: join(APP, '..', '..'), encoding: 'utf8' }).trim();
+      return execFileSync('git', ['status', '--porcelain'], {
+        cwd: join(APP, '..', '..'),
+        encoding: 'utf8',
+      }).trim();
     } catch {
       return '';
     }
   })();
   const head = (() => {
     try {
-      return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: join(APP, '..', '..'), encoding: 'utf8' }).trim();
+      return execFileSync('git', ['rev-parse', 'HEAD'], {
+        cwd: join(APP, '..', '..'),
+        encoding: 'utf8',
+      }).trim();
     } catch {
       return 'unknown';
     }
@@ -308,12 +394,16 @@ if (result.noFailed.length) {
   for (const p of result.noFailed) console.error(`  ${p}`);
 }
 if (result.noEmpty.length) {
-  console.log(`\n${result.noEmpty.length} file(s) fetch and show neither an empty nor a failed state (named, not counted as a pass):`);
+  console.log(
+    `\n${result.noEmpty.length} file(s) fetch and show neither an empty nor a failed state (named, not counted as a pass):`,
+  );
   for (const p of result.noEmpty) console.log(`  ${p}`);
 }
 
 if (allowances.length) {
-  console.log(`\n${allowances.length} allowance(s) - a failure here has nothing useful to say on this surface, and that is the reason:`);
+  console.log(
+    `\n${allowances.length} allowance(s) - a failure here has nothing useful to say on this surface, and that is the reason:`,
+  );
   for (const a of allowances) console.log(`  ${a.identity}\n    ${a.reason}`);
 }
 
@@ -345,7 +435,9 @@ if (WORKLIST) {
     if (!byQuery.has(u.query)) byQuery.set(u.query, []);
     byQuery.get(u.query).push(u.file);
   }
-  const rows = [...byQuery.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  const rows = [...byQuery.entries()].sort(
+    (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]),
+  );
   const lines = [
     '# Three-states worklist',
     '',
@@ -358,11 +450,19 @@ if (WORKLIST) {
     '',
     '| query | bindings | files |',
     '| --- | --- | --- |',
-    ...rows.map(([q, files]) => `| \`${q}\` | ${files.length} | ${files.map((f) => `\`${f}\``).join('<br>')} |`),
+    ...rows.map(
+      ([q, files]) =>
+        `| \`${q}\` | ${files.length} | ${files.map((f) => `\`${f}\``).join('<br>')} |`,
+    ),
     '',
   ];
   if (allowances.length) {
-    lines.push('## Allowances', '', 'A failure here has nothing useful to say to a pharmacist on this surface:', '');
+    lines.push(
+      '## Allowances',
+      '',
+      'A failure here has nothing useful to say to a pharmacist on this surface:',
+      '',
+    );
     for (const a of allowances) lines.push(`- \`${a.identity}\` - ${a.reason}`);
     lines.push('');
   }
@@ -382,14 +482,20 @@ if (result.problems.length || result.noFailed.length) {
 
 if (newcomers.length || stale.length) {
   if (newcomers.length) {
-    console.error(`\n${newcomers.length} binding(s) the ratchet does not allow - a failure here renders as the empty case, and it is not in the baseline:`);
+    console.error(
+      `\n${newcomers.length} binding(s) the ratchet does not allow - a failure here renders as the empty case, and it is not in the baseline:`,
+    );
     for (const n of newcomers) console.error(`  ${n}`);
   }
   if (stale.length) {
-    console.error(`\n${stale.length} row(s) in the ratchet that the tree no longer justifies - delete each one in this commit, a ratchet may only shrink by hand:`);
+    console.error(
+      `\n${stale.length} row(s) in the ratchet that the tree no longer justifies - delete each one in this commit, a ratchet may only shrink by hand:`,
+    );
     for (const s of stale) console.error(`  ${s}`);
   }
   process.exit(1);
 }
 
-console.log(`\nthree-states: every one of the ${governedCount.size} identit(ies) is in the baseline measured at ${String(ratchet.measured_at_commit).slice(0, 8)} - it may only go down.`);
+console.log(
+  `\nthree-states: every one of the ${governedCount.size} identit(ies) is in the baseline measured at ${String(ratchet.measured_at_commit).slice(0, 8)} - it may only go down.`,
+);

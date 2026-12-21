@@ -1,11 +1,7 @@
 {
   "mode": "score",
   "round": "3",
-  "criteria": [
-    "clarity",
-    "layout",
-    "trust"
-  ],
+  "criteria": ["clarity", "layout", "trust"],
   "judges": {
     "Ada": {
       "scores": {

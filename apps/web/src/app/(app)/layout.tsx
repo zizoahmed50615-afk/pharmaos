@@ -320,7 +320,9 @@ export function LicenseRecoveryCard({
     tamper: t('shell.license_state_tamper_body'),
     other: null,
   }[state];
-  const failureMessage = failure ? t(`settings.software_license.fail_${failure.failureClass}`) : null;
+  const failureMessage = failure
+    ? t(`settings.software_license.fail_${failure.failureClass}`)
+    : null;
   const message = licenseMessage ?? '';
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
@@ -389,7 +391,6 @@ export function LicenseRecoveryCard({
             </div>
           )}
 
-
           {(keystoreUnavailable ?? false) ? (
             <div className="rounded-[var(--radius-md)] border border-danger/30 bg-danger-soft p-3 text-sm text-danger-ink">
               {t('shell.keystore_recovery')}
@@ -422,35 +423,37 @@ export function LicenseRecoveryCard({
                     neutral characters take the paragraph's direction (the dot moves to the wrong end)
                     and a long token wraps mid-name. So each name leaves the sentence: its own line,
                     monospace, direction-isolated, non-wrapping, with the copy control beside it. */}
-              <ol className="mt-2 list-none space-y-3 text-sm text-ink-muted">
-                <li>
-                  {t('shell.license_step1_text')}
-                  <span className="mt-1 flex flex-wrap items-center gap-2">
-                    <code
-                      dir="ltr"
-                      className="whitespace-nowrap rounded-[var(--radius-sm)] bg-surface px-2 py-1 font-mono text-xs text-ink"
-                    >
-                      {FILE_NAMES.license}
-                    </code>
-                    <CopyButton value={FILE_NAMES.license} label={t('shell.license_copy_file')} />
-                  </span>
-                </li>
-                <li>
-                  {t('shell.license_step2_text')}
-                  <span className="mt-1 flex flex-wrap items-center gap-2">
-                    <code
-                      dir="ltr"
-                      className="whitespace-nowrap rounded-[var(--radius-sm)] bg-surface px-2 py-1 font-mono text-xs text-ink"
-                    >
-                      {FILE_NAMES.tool}
-                    </code>
-                    <CopyButton value={FILE_NAMES.tool} label={t('shell.license_copy_tool')} />
-                  </span>
-                </li>
-                <li>
-                  {tamperWithSession ? t('shell.license_step3_session') : t('shell.license_step3')}
-                </li>
-              </ol>
+                <ol className="mt-2 list-none space-y-3 text-sm text-ink-muted">
+                  <li>
+                    {t('shell.license_step1_text')}
+                    <span className="mt-1 flex flex-wrap items-center gap-2">
+                      <code
+                        dir="ltr"
+                        className="whitespace-nowrap rounded-[var(--radius-sm)] bg-surface px-2 py-1 font-mono text-xs text-ink"
+                      >
+                        {FILE_NAMES.license}
+                      </code>
+                      <CopyButton value={FILE_NAMES.license} label={t('shell.license_copy_file')} />
+                    </span>
+                  </li>
+                  <li>
+                    {t('shell.license_step2_text')}
+                    <span className="mt-1 flex flex-wrap items-center gap-2">
+                      <code
+                        dir="ltr"
+                        className="whitespace-nowrap rounded-[var(--radius-sm)] bg-surface px-2 py-1 font-mono text-xs text-ink"
+                      >
+                        {FILE_NAMES.tool}
+                      </code>
+                      <CopyButton value={FILE_NAMES.tool} label={t('shell.license_copy_tool')} />
+                    </span>
+                  </li>
+                  <li>
+                    {tamperWithSession
+                      ? t('shell.license_step3_session')
+                      : t('shell.license_step3')}
+                  </li>
+                </ol>
               </details>
 
               <LicenseUploadButton className="w-full" onActivated={() => onActivated?.()} />
@@ -466,21 +469,13 @@ export function LicenseRecoveryCard({
               screen in the state where they are most upset. The rule: at 390 the primary action is
               visible without scrolling, in every state. */}
           {normalizedTamper && (
-            <TamperRecovery
-              hwid={hwid}
-              onCleared={() => onCleared?.()}
-              onRetry={onRetry}
-            />
+            <TamperRecovery hwid={hwid} onCleared={() => onCleared?.()} onRetry={onRetry} />
           )}
           {normalizedTamper && (
             <p className="text-sm text-ink-muted">{t('shell.tamper_alternative')}</p>
           )}
           {!normalizedTamper && (
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={onRetry}
-            >
+            <Button variant="outline" className="w-full" onClick={onRetry}>
               {t('shell.retry')}
             </Button>
           )}
@@ -512,7 +507,8 @@ function LicenseRequiredScreen({
   });
   const normalizedCode = code.startsWith('errors.') ? code.slice('errors.'.length) : code;
   const keystoreUnavailable =
-    statusQuery.data?.diagnostic === 'device_keystore_unavailable' || normalizedCode === 'E-LIC-009';
+    statusQuery.data?.diagnostic === 'device_keystore_unavailable' ||
+    normalizedCode === 'E-LIC-009';
   const messageCode = keystoreUnavailable ? 'E-LIC-009' : normalizedCode;
   const state: 'never' | 'lost' | 'tamper' | 'other' =
     messageCode === 'E-LIC-006'

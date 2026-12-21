@@ -75,25 +75,40 @@
  * with no file as a usage error.
  */
 
-import {spawn, execSync, execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync, renameSync, readFileSync, readdirSync, existsSync, appendFileSync, statSync, readlinkSync, lstatSync, openSync, readSync, closeSync, realpathSync } from "node:fs";
-import {join, resolve, basename, dirname, sep, isAbsolute, relative } from "node:path";
-import { fileURLToPath } from "node:url";
-import { constants, tmpdir, homedir } from "node:os";
-import { StringDecoder } from "node:string_decoder";
-import { createHash } from "node:crypto";
+import { spawn, execSync, execFileSync, spawnSync } from 'node:child_process';
+import {
+  mkdirSync,
+  writeFileSync,
+  renameSync,
+  readFileSync,
+  readdirSync,
+  existsSync,
+  appendFileSync,
+  statSync,
+  readlinkSync,
+  lstatSync,
+  openSync,
+  readSync,
+  closeSync,
+  realpathSync,
+} from 'node:fs';
+import { join, resolve, basename, dirname, sep, isAbsolute, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { constants, tmpdir, homedir } from 'node:os';
+import { StringDecoder } from 'node:string_decoder';
+import { createHash } from 'node:crypto';
 
 // A loaded Windows host made a 10s ceiling abort healthy dispatches; allow 60s (see #149).
 const VERSION_PROBE_TIMEOUT_MS = 60_000;
 const MAX_BUFFERED_CHARS = 1_048_576;
 const MAX_TIMER_MS = 2_147_483_647;
-const SCHEMA = "delegate-relay.result.v1";
+const SCHEMA = 'delegate-relay.result.v1';
 // ZCode's own --mode. build/edit are documented by the CLI but omitted here: a
 // headless run has no permission client, so they block every write tool and exit
 // 0 having changed nothing. Reporting that as "completed" is the failure mode
 // this repo already hit once (issue #55), so they are rejected up front instead.
-const ZCODE_MODES = new Set(["plan", "yolo"]);
-const ZCODE_REJECTED_MODES = new Set(["build", "edit"]);
+const ZCODE_MODES = new Set(['plan', 'yolo']);
+const ZCODE_REJECTED_MODES = new Set(['build', 'edit']);
 // ZCode session ids are sess_<uuid>. This value can reach cmd.exe on win32 when the
 // CLI resolved to a .cmd shim, so keep it to a shell-safe token shape.
 const SAFE_SESSION = /^sess_[A-Za-z0-9][A-Za-z0-9._:-]*$/;
@@ -103,45 +118,53 @@ const SAFE_TOOLS = /^[A-Za-z0-9][A-Za-z0-9 ,.:*()_/-]*$/;
 
 // ZCode reads no stdin, so the brief travels as an attached file and the prompt
 // is this fixed instruction. Keep the two in lockstep with writing-the-brief.md.
-const ATTACH_PROMPT = "Follow the attached brief exactly.";
-const BUNDLE_RELATIVE = ["resources", "glm", "zcode.cjs"];
+const ATTACH_PROMPT = 'Follow the attached brief exactly.';
+const BUNDLE_RELATIVE = ['resources', 'glm', 'zcode.cjs'];
 
-const IMPLEMENTER_KEY = "zcode";
+const IMPLEMENTER_KEY = 'zcode';
 
 function applyFleetLane(opts, flagged) {
   if (!opts.lane) return;
-  const script = join(dirname(fileURLToPath(import.meta.url)), "../../delegate-setup/scripts/lane.mjs");
+  const script = join(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../delegate-setup/scripts/lane.mjs',
+  );
   if (!existsSync(script)) {
-    fail("--lane requires the delegate-setup skill installed beside this relay");
+    fail('--lane requires the delegate-setup skill installed beside this relay');
   }
   const r = spawnSync(
     process.execPath,
-    [script, "resolve", "--cwd", opts.cd, "--lane", opts.lane, "--implementer", IMPLEMENTER_KEY],
-    { encoding: "utf8", env: process.env },
+    [script, 'resolve', '--cwd', opts.cd, '--lane', opts.lane, '--implementer', IMPLEMENTER_KEY],
+    { encoding: 'utf8', env: process.env },
   );
   if (r.error) fail(`lane resolve failed: ${r.error.message}`);
   if (r.status !== 0) {
-    fail((r.stderr || "lane resolve failed").trim().replace(/^lane\.mjs:\s*/, ""));
+    fail((r.stderr || 'lane resolve failed').trim().replace(/^lane\.mjs:\s*/, ''));
   }
   let resolved;
   try {
-    const lines = (r.stdout || "").trim().split("\n").filter(Boolean);
+    const lines = (r.stdout || '').trim().split('\n').filter(Boolean);
     resolved = JSON.parse(lines[lines.length - 1]);
   } catch {
-    fail("lane resolve returned invalid JSON");
+    fail('lane resolve returned invalid JSON');
   }
   opts.laneSource = resolved.source;
   for (const [field, value] of Object.entries(resolved.dials || {})) {
     if (flagged.has(field)) continue;
-    if (field === "autonomy" && (flagged.has("autonomy") || flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "agent" && (flagged.has("agent") || flagged.has("readOnly"))) continue;
-    if (field === "sandbox" && (flagged.has("sandbox") || flagged.has("readOnly"))) continue;
-    if (field === "permissionMode" && (flagged.has("permissionMode") || flagged.has("readOnly"))) continue;
-    if (field === "planOnly" && (flagged.has("planOnly") || flagged.has("readOnly"))) continue;
-    if (field === "readOnly" && (flagged.has("readOnly") || flagged.has("mode"))) continue;
-    if (field === "force" && flagged.has("force")) continue;
+    if (
+      field === 'autonomy' &&
+      (flagged.has('autonomy') || flagged.has('sandbox') || flagged.has('readOnly'))
+    )
+      continue;
+    if (field === 'agent' && (flagged.has('agent') || flagged.has('readOnly'))) continue;
+    if (field === 'sandbox' && (flagged.has('sandbox') || flagged.has('readOnly'))) continue;
+    if (field === 'permissionMode' && (flagged.has('permissionMode') || flagged.has('readOnly')))
+      continue;
+    if (field === 'planOnly' && (flagged.has('planOnly') || flagged.has('readOnly'))) continue;
+    if (field === 'readOnly' && (flagged.has('readOnly') || flagged.has('mode'))) continue;
+    if (field === 'force' && flagged.has('force')) continue;
     opts[field] = value;
-    if (field === "sandbox") opts.sandboxConfigured = true;
+    if (field === 'sandbox') opts.sandboxConfigured = true;
   }
 }
 
@@ -175,22 +198,49 @@ function parseArgs(argv) {
       return value;
     };
     switch (arg) {
-      case "-h":
-      case "--help":
+      case '-h':
+      case '--help':
         process.stdout.write(headerComment());
         process.exit(0);
         break;
-      case "--brief": opts.brief = next(); break;
-      case "--cd": opts.cd = resolve(next()); break;
-      case "--lane": opts.lane = next(); break;
-      case "--mode": opts.mode = next(); flagged.add("mode"); flagged.add("permissionMode"); break;
-      case "--read-only": opts.readOnly = true; flagged.add("readOnly"); break;
-      case "--disallowed-tools": opts.disallowedTools = next(); flagged.add("disallowedTools"); break;
-      case "--resume-last": opts.resumeLast = true; break;
-      case "--session": opts.session = next(); break;
-      case "--zcode-path": opts.zcodePath = resolve(next()); break;
-      case "--timeout": opts.timeout = next(); flagged.add("timeout"); break;
-      case "--out-dir": opts.outDir = resolve(next()); break;
+      case '--brief':
+        opts.brief = next();
+        break;
+      case '--cd':
+        opts.cd = resolve(next());
+        break;
+      case '--lane':
+        opts.lane = next();
+        break;
+      case '--mode':
+        opts.mode = next();
+        flagged.add('mode');
+        flagged.add('permissionMode');
+        break;
+      case '--read-only':
+        opts.readOnly = true;
+        flagged.add('readOnly');
+        break;
+      case '--disallowed-tools':
+        opts.disallowedTools = next();
+        flagged.add('disallowedTools');
+        break;
+      case '--resume-last':
+        opts.resumeLast = true;
+        break;
+      case '--session':
+        opts.session = next();
+        break;
+      case '--zcode-path':
+        opts.zcodePath = resolve(next());
+        break;
+      case '--timeout':
+        opts.timeout = next();
+        flagged.add('timeout');
+        break;
+      case '--out-dir':
+        opts.outDir = resolve(next());
+        break;
       default:
         fail(`unknown option: ${arg}`);
     }
@@ -198,33 +248,40 @@ function parseArgs(argv) {
   applyFleetLane(opts, flagged);
   // delegate-setup carries ZCode's --mode as the `permissionMode` dial, so accept
   // either name from a lane without inventing a second dial vocabulary.
-  if (opts.mode === null && typeof opts.permissionMode === "string") opts.mode = opts.permissionMode;
-  if (opts.readOnly && opts.mode !== null && opts.mode !== "plan") {
+  if (opts.mode === null && typeof opts.permissionMode === 'string')
+    opts.mode = opts.permissionMode;
+  if (opts.readOnly && opts.mode !== null && opts.mode !== 'plan') {
     fail(`--read-only conflicts with --mode ${opts.mode}; read-only runs use ZCode's plan mode`);
   }
-  if (opts.mode === null) opts.mode = opts.readOnly ? "plan" : "yolo";
+  if (opts.mode === null) opts.mode = opts.readOnly ? 'plan' : 'yolo';
   if (ZCODE_REJECTED_MODES.has(opts.mode)) {
-    fail(`--mode ${opts.mode} cannot write in a headless run: ZCode has no permission client there, so its write tools are blocked and the run exits 0 having changed nothing. Use --mode yolo to write, or --read-only for plan mode.`);
+    fail(
+      `--mode ${opts.mode} cannot write in a headless run: ZCode has no permission client there, so its write tools are blocked and the run exits 0 having changed nothing. Use --mode yolo to write, or --read-only for plan mode.`,
+    );
   }
   if (!ZCODE_MODES.has(opts.mode)) {
-    fail(`invalid --mode "${opts.mode}" (expected: ${[...ZCODE_MODES].join(", ")})`);
+    fail(`invalid --mode "${opts.mode}" (expected: ${[...ZCODE_MODES].join(', ')})`);
   }
-  opts.readOnly = opts.mode === "plan";
+  opts.readOnly = opts.mode === 'plan';
   if (opts.disallowedTools !== null && !SAFE_TOOLS.test(opts.disallowedTools)) {
-    fail("--disallowed-tools contains unsupported characters (allowed: letters, digits, spaces, and , . : * ( ) _ / -)");
+    fail(
+      '--disallowed-tools contains unsupported characters (allowed: letters, digits, spaces, and , . : * ( ) _ / -)',
+    );
   }
   // The watchdog is relay-only (ZCode has no timeout flag), so a malformed
   // --timeout must fail loudly here - a silent no-watchdog fallback would be wrong.
   if (opts.timeout !== null && parseDuration(opts.timeout) === null) {
-    fail(`--timeout "${opts.timeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`);
+    fail(
+      `--timeout "${opts.timeout}" is invalid or too long; use a positive h/m/s duration no longer than about 24 days`,
+    );
   }
   if (opts.session !== null && opts.resumeLast) {
-    fail("--session and --resume-last are mutually exclusive; pass only one");
+    fail('--session and --resume-last are mutually exclusive; pass only one');
   }
   // This value can reach cmd.exe on win32 when ZCode resolved to a .cmd shim, so
   // accept only the shell-safe sess_ token shape ZCode itself issues.
   if (opts.session !== null && !SAFE_SESSION.test(opts.session)) {
-    fail("--session must be a ZCode session id of the form sess_... (letters, digits, . _ : -)");
+    fail('--session must be a ZCode session id of the form sess_... (letters, digits, . _ : -)');
   }
   return opts;
 }
@@ -234,9 +291,7 @@ function parseDuration(duration) {
   if (!match || (!match[1] && !match[2] && !match[3])) return null;
   try {
     const seconds =
-      BigInt(match[1] || 0) * 3600n +
-      BigInt(match[2] || 0) * 60n +
-      BigInt(match[3] || 0);
+      BigInt(match[1] || 0) * 3600n + BigInt(match[2] || 0) * 60n + BigInt(match[3] || 0);
     const milliseconds = seconds * 1000n;
     if (milliseconds <= 0n || milliseconds > BigInt(MAX_TIMER_MS)) return null;
     return Number(milliseconds);
@@ -245,13 +300,13 @@ function parseDuration(duration) {
   }
 }
 
-function killChild(child, signal = "SIGTERM") {
+function killChild(child, signal = 'SIGTERM') {
   if (!child || !child.pid) return;
-  if (process.platform === "win32") {
-    if (signal !== "SIGTERM") return;
+  if (process.platform === 'win32') {
+    if (signal !== 'SIGTERM') return;
     try {
-      execFileSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
-        stdio: ["ignore", "ignore", "inherit"],
+      execFileSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
+        stdio: ['ignore', 'ignore', 'inherit'],
       });
     } catch {
       // The process tree already exited.
@@ -271,26 +326,26 @@ function killChild(child, signal = "SIGTERM") {
 
 function headerComment() {
   // The leading block comment doubles as --help text.
-  const src = readFileSync(new URL(import.meta.url), "utf8");
+  const src = readFileSync(new URL(import.meta.url), 'utf8');
   const match = src.match(/\/\*\*([\s\S]*?)\*\//);
-  if (!match) return "relay.mjs — dispatch a brief to the ZCode CLI\n";
-  return match[1].replace(/^\s*\* ?/gm, "").trim() + "\n";
+  if (!match) return 'relay.mjs — dispatch a brief to the ZCode CLI\n';
+  return match[1].replace(/^\s*\* ?/gm, '').trim() + '\n';
 }
 
 function readBrief(opts) {
   if (opts.brief) {
     if (!existsSync(opts.brief)) fail(`brief file not found: ${opts.brief}`);
-    return readFileSync(opts.brief, "utf8");
+    return readFileSync(opts.brief, 'utf8');
   }
   // No --brief: read from stdin (fd 0). Empty stdin is an error.
   if (process.stdin.isTTY) {
-    fail("no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin");
+    fail('no --brief given and stdin is a TTY; pass --brief <file> or pipe the brief on stdin');
   }
-  let stdin = "";
+  let stdin = '';
   try {
-    stdin = readFileSync(0, "utf8");
+    stdin = readFileSync(0, 'utf8');
   } catch {
-    stdin = "";
+    stdin = '';
   }
   return stdin;
 }
@@ -300,20 +355,26 @@ function versionProbeTimeout(opts) {
   // its own: a `zcode --version` that never returns would wedge the relay here, before
   // any result.json exists, and --timeout could not reach it.
   const timeoutMs = opts.timeout === null ? null : parseDuration(opts.timeout);
-  return timeoutMs === null ? VERSION_PROBE_TIMEOUT_MS : Math.min(timeoutMs, VERSION_PROBE_TIMEOUT_MS);
+  return timeoutMs === null
+    ? VERSION_PROBE_TIMEOUT_MS
+    : Math.min(timeoutMs, VERSION_PROBE_TIMEOUT_MS);
 }
 
 /** Walk PATH for a bare binary name, honouring PATHEXT on win32. */
 function onPath(binary) {
-  const pathValue = process.env.PATH || process.env.Path || "";
+  const pathValue = process.env.PATH || process.env.Path || '';
   if (!pathValue) return null;
   const entries = pathValue
-    .split(process.platform === "win32" ? ";" : ":")
-    .map((entry) => entry.replace(/^"(.*)"$/, "$1"))
+    .split(process.platform === 'win32' ? ';' : ':')
+    .map((entry) => entry.replace(/^"(.*)"$/, '$1'))
     .filter((entry) => entry.length > 0);
-  const suffixes = process.platform === "win32"
-    ? (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").map((ext) => ext.trim()).filter(Boolean)
-    : [""];
+  const suffixes =
+    process.platform === 'win32'
+      ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD')
+          .split(';')
+          .map((ext) => ext.trim())
+          .filter(Boolean)
+      : [''];
   for (const entry of entries) {
     for (const suffix of suffixes) {
       const candidate = join(resolve(entry), `${binary}${suffix}`);
@@ -330,14 +391,14 @@ function onPath(binary) {
 /** Where the ZCode desktop app keeps its bundled CLI, per platform. */
 function bundleCandidates() {
   const home = homedir();
-  if (process.platform === "win32") {
-    const local = process.env.LOCALAPPDATA || join(home, "AppData", "Local");
-    return [join(local, "Programs", "ZCode", ...BUNDLE_RELATIVE)];
+  if (process.platform === 'win32') {
+    const local = process.env.LOCALAPPDATA || join(home, 'AppData', 'Local');
+    return [join(local, 'Programs', 'ZCode', ...BUNDLE_RELATIVE)];
   }
-  if (process.platform === "darwin") {
+  if (process.platform === 'darwin') {
     return [
-      join("/Applications", "ZCode.app", "Contents", "Resources", "glm", "zcode.cjs"),
-      join(home, "Applications", "ZCode.app", "Contents", "Resources", "glm", "zcode.cjs"),
+      join('/Applications', 'ZCode.app', 'Contents', 'Resources', 'glm', 'zcode.cjs'),
+      join(home, 'Applications', 'ZCode.app', 'Contents', 'Resources', 'glm', 'zcode.cjs'),
     ];
   }
   // Linux ships an AppImage with no fixed install path, so there is nothing
@@ -361,22 +422,22 @@ function asTarget(file, source) {
  * takes the same path rather than exiting 2.
  */
 function resolveZcode(opts) {
-  const named = opts.zcodePath || (process.env.ZCODE_CLI || "").trim();
+  const named = opts.zcodePath || (process.env.ZCODE_CLI || '').trim();
   if (named) {
     if (!existsSync(named)) return null;
-    return asTarget(resolve(named), opts.zcodePath ? "flag" : "env");
+    return asTarget(resolve(named), opts.zcodePath ? 'flag' : 'env');
   }
-  const fromPath = onPath("zcode");
-  if (fromPath) return asTarget(fromPath, "path");
+  const fromPath = onPath('zcode');
+  if (fromPath) return asTarget(fromPath, 'path');
   for (const candidate of bundleCandidates()) {
-    if (existsSync(candidate)) return asTarget(candidate, "bundle");
+    if (existsSync(candidate)) return asTarget(candidate, 'bundle');
   }
   return null;
 }
 
 /** True when the resolved command is a Windows shim that only cmd.exe can launch. */
 function needsShell(target) {
-  return process.platform === "win32" && /\.(?:cmd|bat)$/i.test(target.command);
+  return process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(target.command);
 }
 
 /**
@@ -396,7 +457,7 @@ function spawnShellLaunch(command, argv, options, useShell) {
   if (!useShell) return spawn(command, argv, options);
   // Node 24 warns when shell:true is paired with an args array. The shim path
   // and any spaceable argv values are quoted before they reach cmd.exe.
-  return spawn([command, ...argv].join(" "), { ...options, shell: true });
+  return spawn([command, ...argv].join(' '), { ...options, shell: true });
 }
 
 function zcodeVersion(target, probeTimeoutMs) {
@@ -405,22 +466,26 @@ function zcodeVersion(target, probeTimeoutMs) {
     // auto-appends .exe, never .cmd, so it would ENOENT on a working install.
     // A `node <bundle>` launch is a real executable and must NOT get the flag.
     const options = {
-      encoding: "utf8",
+      encoding: 'utf8',
       shell: needsShell(target),
       timeout: probeTimeoutMs,
-      killSignal: "SIGKILL",
+      killSignal: 'SIGKILL',
       env: process.env,
     };
-    const version = (needsShell(target)
-      ? execSync([launchCommand(target), ...target.prefixArgs, "--version"].join(" "), options)
-      : execFileSync(launchCommand(target), [...target.prefixArgs, "--version"], options)).trim();
-    return { version: version || "unknown", error: null };
+    const version = (
+      needsShell(target)
+        ? execSync([launchCommand(target), ...target.prefixArgs, '--version'].join(' '), options)
+        : execFileSync(launchCommand(target), [...target.prefixArgs, '--version'], options)
+    ).trim();
+    return { version: version || 'unknown', error: null };
   } catch (error) {
-    if (error?.code === "ENOENT") return { version: null, error: null };
+    if (error?.code === 'ENOENT') return { version: null, error: null };
     // shell:true routes a missing binary through cmd.exe, which reports it as a non-zero
     // exit rather than ENOENT; that is still "not installed", not a broken install.
-    if (process.platform === "win32" &&
-        /not recognized as an internal or external command/i.test(String(error?.stderr || ""))) {
+    if (
+      process.platform === 'win32' &&
+      /not recognized as an internal or external command/i.test(String(error?.stderr || ''))
+    ) {
       return { version: null, error: null };
     }
     // Anything else — a hung probe we killed, or a real non-zero exit — means ZCode is
@@ -430,21 +495,23 @@ function zcodeVersion(target, probeTimeoutMs) {
   }
 }
 
-const FINGERPRINT_UNREADABLE = "<unreadable>";
-const FINGERPRINT_DIRECTORY = "<directory>";
+const FINGERPRINT_UNREADABLE = '<unreadable>';
+const FINGERPRINT_DIRECTORY = '<directory>';
 
 function gitRepoRoot(cwd) {
   // Porcelain paths are relative to the repository ROOT, not to the directory git ran in
   // (--porcelain forces status.relativePaths off). Joining them against a --cd that is a
   // subdirectory would look for <repo>/src/src/file and find nothing at either end.
   try {
-    return execFileSync("git", ["rev-parse", "--show-toplevel"], {
-      cwd,
-      encoding: "utf8",
-      timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).replace(/\n$/, "") || null;
+    return (
+      execFileSync('git', ['rev-parse', '--show-toplevel'], {
+        cwd,
+        encoding: 'utf8',
+        timeout: 10_000,
+        killSignal: 'SIGKILL',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).replace(/\n$/, '') || null
+    );
   } catch {
     return null;
   }
@@ -455,15 +522,17 @@ function gitStatusEntries(cwd) {
   // quoted and escaped; -uall so an untracked directory is expanded into its files, because a
   // collapsed "?? dir/" line never changes when a file inside it does.
   try {
-    const output = execFileSync("git", ["status", "--porcelain", "-z", "-uall"], {
+    const output = execFileSync('git', ['status', '--porcelain', '-z', '-uall'], {
       cwd,
       timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
+      killSignal: 'SIGKILL',
+      stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
     });
-    const fields = new TextDecoder("utf-8", { fatal: true }).decode(output)
-      .split("\0").filter((field) => field.length > 0);
+    const fields = new TextDecoder('utf-8', { fatal: true })
+      .decode(output)
+      .split('\0')
+      .filter((field) => field.length > 0);
     const entries = [];
     for (let i = 0; i < fields.length; i += 1) {
       const entry = fields[i];
@@ -473,8 +542,8 @@ function gitStatusEntries(cwd) {
       // origin path as its own unprefixed field. Consume that field in both cases. A rename
       // origin belongs in the dirty set (the file moved away from it); a copy origin does not,
       // since a copy source can be a perfectly clean file.
-      const renamed = status.includes("R");
-      const copied = status.includes("C");
+      const renamed = status.includes('R');
+      const copied = status.includes('C');
       let origin = null;
       if (renamed || copied) {
         i += 1;
@@ -494,7 +563,7 @@ function dirtyPaths(cwd) {
   const paths = [];
   for (const entry of entries) {
     paths.push(entry.path);
-    if (entry.status.includes("R") && entry.origin !== null) paths.push(entry.origin);
+    if (entry.status.includes('R') && entry.origin !== null) paths.push(entry.origin);
   }
   return paths;
 }
@@ -506,10 +575,18 @@ function asciiFold(value) {
 function canonicalFilePath(path) {
   const absolute = resolve(path);
   let parent;
-  try { parent = realpathSync.native(dirname(absolute)); } catch { return absolute; }
+  try {
+    parent = realpathSync.native(dirname(absolute));
+  } catch {
+    return absolute;
+  }
   const leaf = basename(absolute);
   const canonical = join(parent, leaf);
-  try { lstatSync(canonical); } catch { return canonical; }
+  try {
+    lstatSync(canonical);
+  } catch {
+    return canonical;
+  }
   try {
     const entries = readdirSync(parent);
     if (entries.includes(leaf)) return canonical;
@@ -522,14 +599,20 @@ function canonicalFilePath(path) {
 
 function gitPathKey(root, path) {
   let canonicalRoot;
-  try { canonicalRoot = realpathSync.native(root); } catch { canonicalRoot = resolve(root); }
+  try {
+    canonicalRoot = realpathSync.native(root);
+  } catch {
+    canonicalRoot = resolve(root);
+  }
   const key = relative(canonicalRoot, canonicalFilePath(path));
-  return process.platform === "win32" ? key.replaceAll("\\", "/") : key;
+  return process.platform === 'win32' ? key.replaceAll('\\', '/') : key;
 }
 
 function gitPathIsExcluded(root, path, excluded, foldedExcluded) {
-  return excluded.has(path) ||
-    (foldedExcluded.has(asciiFold(path)) && excluded.has(gitPathKey(root, join(root, path))));
+  return (
+    excluded.has(path) ||
+    (foldedExcluded.has(asciiFold(path)) && excluded.has(gitPathKey(root, join(root, path))))
+  );
 }
 
 function gitTripwireState(cwd, excludedPaths) {
@@ -539,11 +622,14 @@ function gitTripwireState(cwd, excludedPaths) {
   if (entries === null) return null;
   const excluded = new Set(excludedPaths.map((path) => gitPathKey(root, path)));
   const foldedExcluded = new Set([...excluded].map(asciiFold));
-  return entries.flatMap((entry) => [
-    [entry.status, "path", entry.path],
-    ...(entry.origin === null ? [] : [[entry.status.replace(/[^RC]/g, " "), "origin", entry.origin]]),
-  ]
-    .filter(([, , path]) => !gitPathIsExcluded(root, path, excluded, foldedExcluded)));
+  return entries.flatMap((entry) =>
+    [
+      [entry.status, 'path', entry.path],
+      ...(entry.origin === null
+        ? []
+        : [[entry.status.replace(/[^RC]/g, ' '), 'origin', entry.origin]]),
+    ].filter(([, , path]) => !gitPathIsExcluded(root, path, excluded, foldedExcluded)),
+  );
 }
 
 function pathFingerprint(absolutePath) {
@@ -555,11 +641,11 @@ function pathFingerprint(absolutePath) {
   } catch (error) {
     // Absence is a state, not a failure - it differs from every real fingerprint, so a deletion
     // or a re-creation still registers. Any other errno means we genuinely cannot tell.
-    return error && error.code === "ENOENT" ? "absent" : FINGERPRINT_UNREADABLE;
+    return error && error.code === 'ENOENT' ? 'absent' : FINGERPRINT_UNREADABLE;
   }
   if (stats.isSymbolicLink()) {
     try {
-      return `symlink:${readlinkSync(absolutePath, { encoding: "buffer" }).toString("hex")}`;
+      return `symlink:${readlinkSync(absolutePath, { encoding: 'buffer' }).toString('hex')}`;
     } catch {
       return FINGERPRINT_UNREADABLE;
     }
@@ -572,20 +658,24 @@ function pathFingerprint(absolutePath) {
   try {
     // Streamed rather than read whole: an unignored multi-gigabyte artifact must not be pulled
     // into memory just to answer whether it changed.
-    const hash = createHash("sha256");
-    fd = openSync(absolutePath, "r");
+    const hash = createHash('sha256');
+    fd = openSync(absolutePath, 'r');
     const buffer = Buffer.allocUnsafe(64 * 1024);
     for (;;) {
       const read = readSync(fd, buffer, 0, buffer.length, null);
       if (read <= 0) break;
       hash.update(buffer.subarray(0, read));
     }
-    return `file:${(stats.mode & 0o7777).toString(8)}:${hash.digest("hex")}`;
+    return `file:${(stats.mode & 0o7777).toString(8)}:${hash.digest('hex')}`;
   } catch {
     return FINGERPRINT_UNREADABLE;
   } finally {
     if (fd !== undefined) {
-      try { closeSync(fd); } catch { /* already closed */ }
+      try {
+        closeSync(fd);
+      } catch {
+        /* already closed */
+      }
     }
   }
 }
@@ -593,18 +683,18 @@ function pathFingerprint(absolutePath) {
 function gitIndexFingerprints(root, paths) {
   if (paths.length === 0) return new Map();
   try {
-    const output = execFileSync("git", ["ls-files", "--stage", "-z"], {
+    const output = execFileSync('git', ['ls-files', '--stage', '-z'], {
       cwd: root,
       timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
+      killSignal: 'SIGKILL',
+      stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
     });
     const wanted = new Set(paths);
     const prints = new Map(paths.map((path) => [path, []]));
-    for (const field of new TextDecoder("utf-8", { fatal: true }).decode(output).split("\0")) {
+    for (const field of new TextDecoder('utf-8', { fatal: true }).decode(output).split('\0')) {
       if (!field) continue;
-      const separator = field.indexOf("\t");
+      const separator = field.indexOf('\t');
       if (separator === -1) return null;
       const path = field.slice(separator + 1);
       if (wanted.has(path)) prints.get(path).push(field.slice(0, separator));
@@ -641,7 +731,10 @@ function fingerprintDirtyPaths(cwd, excludedPaths) {
   const foldedExcluded = new Set([...excluded].map(asciiFold));
   return {
     root,
-    ...fingerprintPaths(root, paths.filter((path) => !gitPathIsExcluded(root, path, excluded, foldedExcluded))),
+    ...fingerprintPaths(
+      root,
+      paths.filter((path) => !gitPathIsExcluded(root, path, excluded, foldedExcluded)),
+    ),
   };
 }
 
@@ -654,11 +747,15 @@ function changedDirtyPaths(before) {
   const changed = [];
   for (const [path, print] of before.prints) {
     const current = now.prints.get(path);
-    const fileKnown = print.file !== FINGERPRINT_UNREADABLE && current.file !== FINGERPRINT_UNREADABLE;
-    const fileChanged = fileKnown &&
+    const fileKnown =
+      print.file !== FINGERPRINT_UNREADABLE && current.file !== FINGERPRINT_UNREADABLE;
+    const fileChanged =
+      fileKnown &&
       !(print.file === FINGERPRINT_DIRECTORY && current.file === FINGERPRINT_DIRECTORY) &&
       current.file !== print.file;
-    const indexChanged = print.index !== null && current.index !== null &&
+    const indexChanged =
+      print.index !== null &&
+      current.index !== null &&
       JSON.stringify(current.index) !== JSON.stringify(print.index);
     if (fileChanged || indexChanged) changed.push(path);
   }
@@ -671,7 +768,9 @@ function readOnlyVerdict(beforeTree, afterTree, beforeFingerprints) {
   // Collapsing that last case to false is the false assurance a tripwire must never give.
   const changed = changedDirtyPaths(beforeFingerprints);
   const porcelainMoved =
-    beforeTree !== null && afterTree !== null && JSON.stringify(beforeTree) !== JSON.stringify(afterTree);
+    beforeTree !== null &&
+    afterTree !== null &&
+    JSON.stringify(beforeTree) !== JSON.stringify(afterTree);
   if (porcelainMoved || changed.changed.length > 0) return true;
   if (beforeTree === null || afterTree === null || !changed.complete) return null;
   return false;
@@ -679,15 +778,18 @@ function readOnlyVerdict(beforeTree, afterTree, beforeFingerprints) {
 
 function gitTouchedFiles(cwd) {
   try {
-    const output = execFileSync("git", ["status", "--porcelain"], {
+    const output = execFileSync('git', ['status', '--porcelain'], {
       cwd,
-      encoding: "utf8",
+      encoding: 'utf8',
       timeout: 10_000,
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
+      killSignal: 'SIGKILL',
+      stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
     });
-    return output.split("\n").map((line) => line.trimEnd()).filter(Boolean);
+    return output
+      .split('\n')
+      .map((line) => line.trimEnd())
+      .filter(Boolean);
   } catch {
     return null;
   }
@@ -695,7 +797,7 @@ function gitTouchedFiles(cwd) {
 
 function timestamp() {
   // Local script (not a workflow): Date is available and fine here.
-  return new Date().toISOString().replace(/[:.]/g, "-");
+  return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
 function buildArgv(opts, target, briefPath) {
@@ -704,15 +806,15 @@ function buildArgv(opts, target, briefPath) {
   // so quote exactly those there. A `node <bundle>` launch passes argv directly.
   const shellQuoted = needsShell(target);
   const quote = (value) => (shellQuoted ? `"${value}"` : value);
-  const argv = ["--cwd", quote(opts.cd), "--json", "--no-color", "--mode", opts.mode];
-  if (opts.disallowedTools) argv.push("--disallowed-tools", quote(opts.disallowedTools));
+  const argv = ['--cwd', quote(opts.cd), '--json', '--no-color', '--mode', opts.mode];
+  if (opts.disallowedTools) argv.push('--disallowed-tools', quote(opts.disallowedTools));
   // ZCode's own resume terms: --resume takes a sess_ id, -c continues the latest
   // session for --cwd (directory-scoped, not a global "last").
-  if (opts.session) argv.push("--resume", opts.session);
-  else if (opts.resumeLast) argv.push("-c");
+  if (opts.session) argv.push('--resume', opts.session);
+  else if (opts.resumeLast) argv.push('-c');
   // The brief is a file, not prompt text: ZCode reads no stdin, and argv is
   // bounded on Windows. --prompt carries only the fixed instruction.
-  argv.push("--attach", quote(briefPath), "--prompt", quote(ATTACH_PROMPT));
+  argv.push('--attach', quote(briefPath), '--prompt', quote(ATTACH_PROMPT));
   return argv;
 }
 
@@ -724,11 +826,11 @@ function buildArgv(opts, target, briefPath) {
  * when nothing parses, which the caller reports rather than hides.
  */
 function parseZcodeOutput(stdout) {
-  const start = stdout.indexOf("{");
+  const start = stdout.indexOf('{');
   if (start === -1) return null;
   try {
     const parsed = JSON.parse(stdout.slice(start));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -738,17 +840,19 @@ function prepareRunDir(opts, brief) {
   const startedAt = new Date().toISOString();
   // Default the run dir to system temp so the repo under review stays pristine —
   // the touched-files report must show only ZCode's edits, not relay's artifacts.
-  const outDir = opts.outDir || join(tmpdir(), "delegate-relay", `${basename(opts.cd) || "repo"}-${timestamp()}`);
+  const outDir =
+    opts.outDir ||
+    join(tmpdir(), 'delegate-relay', `${basename(opts.cd) || 'repo'}-${timestamp()}`);
   mkdirSync(outDir, { recursive: true });
   const run = {
     startedAt,
-    outputPath: join(outDir, "output.json"),
-    finalPath: join(outDir, "final.txt"),
+    outputPath: join(outDir, 'output.json'),
+    finalPath: join(outDir, 'final.txt'),
     // .md, and attached rather than piped: ZCode reads no stdin.
-    briefPath: join(outDir, "brief.md"),
-    resultPath: join(outDir, "result.json"),
+    briefPath: join(outDir, 'brief.md'),
+    resultPath: join(outDir, 'result.json'),
   };
-  writeFileSync(run.briefPath, brief, "utf8");
+  writeFileSync(run.briefPath, brief, 'utf8');
   return run;
 }
 
@@ -780,36 +884,48 @@ function makeResultWriter(opts, version, run, target) {
     // Publish atomically so a polling orchestrator never reads a half-written file
     // (same idiom as claude-delegate's writeJsonAtomic and qoder-delegate).
     const temporary = `${run.resultPath}.${process.pid}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, "utf8");
+    writeFileSync(temporary, `${JSON.stringify(result, null, 2)}\n`, 'utf8');
     renameSync(temporary, run.resultPath);
     return result;
   };
 }
 
 function reportUnavailable(writeResult, resultPath) {
-  const result = writeResult({ status: "zcode_unavailable", exitCode: 127, signal: null, sessionId: null, finalMessage: "", touchedFiles: null, readOnlyViolation: null, usage: null, contextWindow: null });
+  const result = writeResult({
+    status: 'zcode_unavailable',
+    exitCode: 127,
+    signal: null,
+    sessionId: null,
+    finalMessage: '',
+    touchedFiles: null,
+    readOnlyViolation: null,
+    usage: null,
+    contextWindow: null,
+  });
   printSummary(result, resultPath);
-  process.stderr.write("relay: no ZCode CLI found. ZCode ships its CLI inside the desktop app, so point at it with --zcode-path <file> or ZCODE_CLI, put a `zcode` shim on PATH, or install the ZCode desktop app.\n");
+  process.stderr.write(
+    'relay: no ZCode CLI found. ZCode ships its CLI inside the desktop app, so point at it with --zcode-path <file> or ZCODE_CLI, put a `zcode` shim on PATH, or install the ZCode desktop app.\n',
+  );
   process.exit(127);
 }
 
 function reportVersionFailure(opts, writeResult, run, error, probeTimeoutMs) {
-  const timedOut = error?.code === "ETIMEDOUT";
-  const stderr = String(error?.stderr || "").trim();
+  const timedOut = error?.code === 'ETIMEDOUT';
+  const stderr = String(error?.stderr || '').trim();
   const message = timedOut
     ? `zcode --version preflight timed out after ${probeTimeoutMs}ms; ZCode was not dispatched`
-    : `zcode --version preflight failed${Number.isInteger(error?.status) ? ` with exit ${error.status}` : ""}; ZCode was not dispatched`;
+    : `zcode --version preflight failed${Number.isInteger(error?.status) ? ` with exit ${error.status}` : ''}; ZCode was not dispatched`;
   const result = writeResult({
-    status: timedOut ? "timeout" : "failed",
+    status: timedOut ? 'timeout' : 'failed',
     exitCode: timedOut ? 124 : Number.isInteger(error?.status) ? error.status : 1,
     signal: null,
     sessionId: null,
-    finalMessage: "",
+    finalMessage: '',
     touchedFiles: gitTouchedFiles(opts.cd),
     readOnlyViolation: null,
     usage: null,
     contextWindow: null,
-    stderrTail: stderr ? stderr.split("\n").slice(-20) : [],
+    stderrTail: stderr ? stderr.split('\n').slice(-20) : [],
     error: message,
   });
   printSummary(result, run.resultPath);
@@ -817,7 +933,15 @@ function reportVersionFailure(opts, writeResult, run, error, probeTimeoutMs) {
   process.exit(result.exitCode);
 }
 
-function dispatchToZcode(opts, run, target, writeResult, beforeTree, beforeFingerprints, relayArtifacts) {
+function dispatchToZcode(
+  opts,
+  run,
+  target,
+  writeResult,
+  beforeTree,
+  beforeFingerprints,
+  relayArtifacts,
+) {
   const argv = buildArgv(opts, target, run.briefPath);
   // shell:true only for a .cmd/.bat shim on win32 (see zcodeVersion); a
   // `node <bundle>` launch is a real executable and passes argv directly. Safe
@@ -825,27 +949,32 @@ function dispatchToZcode(opts, run, target, writeResult, beforeTree, beforeFinge
   // holds only the mode enum, a pattern-checked session id and tool denylist,
   // and file paths, with spaceable values quoted when the shell is involved.
   // detached on POSIX: the child leads a new process group so killChild can fell the whole tree
-  const child = spawnShellLaunch(launchCommand(target), [...target.prefixArgs, ...argv], {
-    cwd: opts.cd,
-    stdio: ["ignore", "pipe", "pipe"],
-    detached: process.platform !== "win32",
-    env: process.env,
-  }, needsShell(target));
+  const child = spawnShellLaunch(
+    launchCommand(target),
+    [...target.prefixArgs, ...argv],
+    {
+      cwd: opts.cd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
+      env: process.env,
+    },
+    needsShell(target),
+  );
 
-  let stdoutBuf = "";
+  let stdoutBuf = '';
   let stdoutTruncated = false;
   const stderrTail = [];
 
   // Decode across chunk boundaries: a multibyte UTF-8 character split between
   // two data events would otherwise decode as U+FFFD and corrupt the report.
-  const stdoutDecoder = new StringDecoder("utf8");
-  const stderrDecoder = new StringDecoder("utf8");
+  const stdoutDecoder = new StringDecoder('utf8');
+  const stderrDecoder = new StringDecoder('utf8');
 
   // ZCode prints ONE JSON document at the end rather than a stream, so stdout is
   // buffered whole and parsed at close. The bound keeps a runaway CLI from
   // exhausting memory; past it we keep the HEAD, since the document starts there
   // and a truncated tail is reported rather than silently parsed.
-  child.stdout.on("data", (chunk) => {
+  child.stdout.on('data', (chunk) => {
     if (stdoutTruncated) return;
     stdoutBuf += stdoutDecoder.write(chunk);
     if (stdoutBuf.length > MAX_BUFFERED_CHARS) {
@@ -854,10 +983,10 @@ function dispatchToZcode(opts, run, target, writeResult, beforeTree, beforeFinge
     }
   });
 
-  child.stderr.on("data", (chunk) => {
+  child.stderr.on('data', (chunk) => {
     process.stderr.write(chunk); // surface ZCode progress live for the orchestrator
     const text = stderrDecoder.write(chunk);
-    for (const line of text.split("\n")) {
+    for (const line of text.split('\n')) {
       if (line.trim()) stderrTail.push(line.trimEnd());
     }
     while (stderrTail.length > 20) stderrTail.shift();
@@ -871,13 +1000,13 @@ function dispatchToZcode(opts, run, target, writeResult, beforeTree, beforeFinge
   if (timeoutMs !== null) {
     watchdogTimer = setTimeout(() => {
       watchdogFired = true;
-      child.once("exit", () => {
+      child.once('exit', () => {
         child.stdout.destroy();
         child.stderr.destroy();
       });
       killChild(child);
       sigkillTimer = setTimeout(() => {
-        if (!settled) killChild(child, "SIGKILL");
+        if (!settled) killChild(child, 'SIGKILL');
       }, 10_000);
     }, timeoutMs);
   }
@@ -891,18 +1020,18 @@ function dispatchToZcode(opts, run, target, writeResult, beforeTree, beforeFinge
   // orchestrator's side (its command timeout, a stopped task, a closed terminal) writes
   // no result.json and leaves the ZCode child running or dying mid-edit with nothing
   // recording why. SIGTERM/SIGHUP registration is a no-op on Windows; SIGINT works there.
-  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     process.on(sig, () => {
       if (settled) return;
       settled = true;
       clearWatchdog();
       const partial = parseZcodeOutput(stdoutBuf);
       const abortedFields = {
-        status: "aborted",
+        status: 'aborted',
         exitCode: 128 + (constants.signals[sig] || 15),
         signal: sig,
         sessionId: partial?.sessionId ?? null,
-        finalMessage: typeof partial?.response === "string" ? partial.response : "",
+        finalMessage: typeof partial?.response === 'string' ? partial.response : '',
         touchedFiles: gitTouchedFiles(opts.cd),
         readOnlyViolation: null,
         usage: partial?.usage ?? null,
@@ -914,7 +1043,7 @@ function dispatchToZcode(opts, run, target, writeResult, beforeTree, beforeFinge
       printSummary(result, run.resultPath);
       killChild(child);
       setTimeout(() => {
-        killChild(child, "SIGKILL");
+        killChild(child, 'SIGKILL');
         // the child may flush files during the grace window; refresh the snapshot so the
         // artifact matches the tree the orchestrator will actually find
         writeResult({ ...abortedFields, touchedFiles: gitTouchedFiles(opts.cd) });
@@ -928,7 +1057,7 @@ function dispatchToZcode(opts, run, target, writeResult, beforeTree, beforeFinge
   // gone the pipes hold nothing we still need, so drop them after a short drain grace and let
   // "close" run. This is the normal-exit twin of the stream teardown the watchdog already
   // does on the timeout path.
-  child.once("exit", () => {
+  child.once('exit', () => {
     // The implementer already exited. Leaving the watchdog armed lets a drain that
     // overlaps the remaining budget fire, set watchdogFired, and report timeout.
     if (!watchdogFired) clearWatchdog();
@@ -937,32 +1066,44 @@ function dispatchToZcode(opts, run, target, writeResult, beforeTree, beforeFinge
       child.stdout.destroy();
       child.stderr.destroy();
     }, 500);
-    if (typeof drain.unref === "function") drain.unref();
+    if (typeof drain.unref === 'function') drain.unref();
   });
 
-  child.on("error", (err) => {
+  child.on('error', (err) => {
     if (settled) return;
     settled = true;
     clearWatchdog();
-    const result = writeResult({ status: "failed", exitCode: 1, signal: null, sessionId: null, finalMessage: "", touchedFiles: gitTouchedFiles(opts.cd), readOnlyViolation: null, usage: null, contextWindow: null, error: String(err && err.message ? err.message : err) });
+    const result = writeResult({
+      status: 'failed',
+      exitCode: 1,
+      signal: null,
+      sessionId: null,
+      finalMessage: '',
+      touchedFiles: gitTouchedFiles(opts.cd),
+      readOnlyViolation: null,
+      usage: null,
+      contextWindow: null,
+      error: String(err && err.message ? err.message : err),
+    });
     printSummary(result, run.resultPath);
     process.exit(1);
   });
 
-  child.on("close", (code, signal) => {
+  child.on('close', (code, signal) => {
     if (settled) return;
     settled = true;
     clearWatchdog();
     // a descendant that ignored SIGTERM must not outlive the timeout report: once the
     // parent is down, sweep the group (no-op where taskkill already felled the tree)
-    if (watchdogFired) killChild(child, "SIGKILL");
+    if (watchdogFired) killChild(child, 'SIGKILL');
     stdoutBuf += stdoutDecoder.end();
     // Preserve the raw stream before parsing, so nothing is lost when the
     // document is malformed and the reviewer has to read it themselves.
-    if (stdoutBuf) writeFileSync(run.outputPath, stdoutBuf, "utf8");
+    if (stdoutBuf) writeFileSync(run.outputPath, stdoutBuf, 'utf8');
     const parsed = parseZcodeOutput(stdoutBuf);
-    const finalMessage = typeof parsed?.response === "string" ? parsed.response.trim() : stdoutBuf.trim();
-    if (finalMessage) writeFileSync(run.finalPath, `${finalMessage}\n`, "utf8");
+    const finalMessage =
+      typeof parsed?.response === 'string' ? parsed.response.trim() : stdoutBuf.trim();
+    if (finalMessage) writeFileSync(run.finalPath, `${finalMessage}\n`, 'utf8');
     // A timed-out run is never a success even if ZCode handles SIGTERM by exiting 0 -
     // orchestrators key off status and the relay exit code.
     const succeeded = code === 0 && !watchdogFired;
@@ -973,7 +1114,7 @@ function dispatchToZcode(opts, run, target, writeResult, beforeTree, beforeFinge
       ? readOnlyVerdict(beforeTree, gitTripwireState(opts.cd, relayArtifacts), beforeFingerprints)
       : null;
     const result = writeResult({
-      status: succeeded ? "completed" : watchdogFired ? "timeout" : "failed",
+      status: succeeded ? 'completed' : watchdogFired ? 'timeout' : 'failed',
       exitCode: succeeded ? 0 : mapped === 0 ? 1 : mapped,
       signal: signal ?? null,
       sessionId: parsed?.sessionId ?? null,
@@ -984,11 +1125,19 @@ function dispatchToZcode(opts, run, target, writeResult, beforeTree, beforeFinge
       contextWindow: parsed?.projection?.contextWindow ?? null,
       // Say so rather than pretend: a run whose document did not parse still has
       // a status, but its sessionId and usage are unknown and the report is raw.
-      ...(parsed ? {} : { parseWarning: stdoutTruncated
-        ? `ZCode's stdout exceeded ${MAX_BUFFERED_CHARS} characters and was truncated; the JSON result could not be parsed. finalMessage is the raw head — read outputPath.`
-        : "ZCode's stdout did not contain a parseable JSON result; finalMessage is the raw output — read outputPath." }),
+      ...(parsed
+        ? {}
+        : {
+            parseWarning: stdoutTruncated
+              ? `ZCode's stdout exceeded ${MAX_BUFFERED_CHARS} characters and was truncated; the JSON result could not be parsed. finalMessage is the raw head — read outputPath.`
+              : "ZCode's stdout did not contain a parseable JSON result; finalMessage is the raw output — read outputPath.",
+          }),
       ...(succeeded ? {} : { stderrTail: stderrTail.slice(-20) }),
-      ...(watchdogFired ? { error: `ZCode did not finish within --timeout ${opts.timeout}; killed by the relay watchdog` } : {}),
+      ...(watchdogFired
+        ? {
+            error: `ZCode did not finish within --timeout ${opts.timeout}; killed by the relay watchdog`,
+          }
+        : {}),
     });
     printSummary(result, run.resultPath);
     process.exit(result.exitCode);
@@ -998,7 +1147,7 @@ function dispatchToZcode(opts, run, target, writeResult, beforeTree, beforeFinge
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const brief = readBrief(opts);
-  if (!brief.trim()) fail("empty brief (pass --brief <file> or pipe the brief on stdin)");
+  if (!brief.trim()) fail('empty brief (pass --brief <file> or pipe the brief on stdin)');
 
   // Prepare the run dir before probing, so a preflight that times out or fails still has
   // somewhere to publish result.json rather than exiting silently.
@@ -1037,36 +1186,50 @@ function main() {
 
 function printSummary(result, resultPath) {
   const lines = [];
-  lines.push("");
-  lines.push(`relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ""})  ·  zcode ${result.zcodeVersion ?? "?"}${result.zcodeSource ? ` (${result.zcodeSource})` : ""}`);
-  if (result.signal === "SIGKILL" && result.status === "failed") lines.push("hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not a ZCode error; check host memory and re-dispatch, or split the task into smaller briefs.");
-  if (result.signal === "SIGTERM" && result.status === "failed") lines.push("hint: something outside the relay terminated ZCode (a supervisor, the session ending, or a manual kill) — when the relay itself does the killing it reports status \"timeout\" or \"aborted\" instead; inspect the working tree before re-dispatching.");
-  if (result.mode) lines.push(`mode: ${result.mode}${result.readOnly ? " (read-only)" : ""}`);
-  if (result.resumeLast) lines.push("resume: latest session for this directory");
+  lines.push('');
+  lines.push(
+    `relay: ${result.status} (exit ${result.exitCode}${result.signal ? `, killed by ${result.signal}` : ''})  ·  zcode ${result.zcodeVersion ?? '?'}${result.zcodeSource ? ` (${result.zcodeSource})` : ''}`,
+  );
+  if (result.signal === 'SIGKILL' && result.status === 'failed')
+    lines.push(
+      'hint: the host killed the process (commonly the OOM killer or a supervisor timeout) — this is not a ZCode error; check host memory and re-dispatch, or split the task into smaller briefs.',
+    );
+  if (result.signal === 'SIGTERM' && result.status === 'failed')
+    lines.push(
+      'hint: something outside the relay terminated ZCode (a supervisor, the session ending, or a manual kill) — when the relay itself does the killing it reports status "timeout" or "aborted" instead; inspect the working tree before re-dispatching.',
+    );
+  if (result.mode) lines.push(`mode: ${result.mode}${result.readOnly ? ' (read-only)' : ''}`);
+  if (result.resumeLast) lines.push('resume: latest session for this directory');
   if (result.session) lines.push(`resume: session ${result.session}`);
-  if (result.sessionId) lines.push(`session id (resume with: --session ${result.sessionId}): ${result.sessionId}`);
-  if (result.readOnlyViolation === true) lines.push("READ-ONLY VIOLATION: the tree changed during a plan-mode run — inspect it before trusting this result.");
+  if (result.sessionId)
+    lines.push(`session id (resume with: --session ${result.sessionId}): ${result.sessionId}`);
+  if (result.readOnlyViolation === true)
+    lines.push(
+      'READ-ONLY VIOLATION: the tree changed during a plan-mode run — inspect it before trusting this result.',
+    );
   if (result.parseWarning) lines.push(`warning: ${result.parseWarning}`);
   const touched = result.touchedFiles;
   if (touched === null) {
-    lines.push("touched files: git unavailable — inspect the working tree directly");
+    lines.push('touched files: git unavailable — inspect the working tree directly');
   } else {
     lines.push(`touched files: ${touched.length}`);
     for (const file of touched.slice(0, 40)) lines.push(`  ${file}`);
     if (touched.length > 40) lines.push(`  … and ${touched.length - 40} more`);
   }
   if (result.stderrTail && result.stderrTail.length) {
-    lines.push("last stderr:");
+    lines.push('last stderr:');
     for (const line of result.stderrTail.slice(-8)) lines.push(`  ${line}`);
   }
-  lines.push("");
-  lines.push("--- zcode final report ---");
-  lines.push(result.finalMessage || "(no final message captured)");
-  lines.push("--- end report ---");
-  lines.push("");
+  lines.push('');
+  lines.push('--- zcode final report ---');
+  lines.push(result.finalMessage || '(no final message captured)');
+  lines.push('--- end report ---');
+  lines.push('');
   lines.push(`result: ${resultPath}`);
-  lines.push("relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.");
-  process.stdout.write(`${lines.join("\n")}\n`);
+  lines.push(
+    'relay does not commit. Review the diff, re-run the project gates yourself, then commit from the orchestrator.',
+  );
+  process.stdout.write(`${lines.join('\n')}\n`);
 }
 
 main();

@@ -33,22 +33,22 @@ path. See [`SKILL.md`](../SKILL.md) if you need to locate it.)
 
 Options:
 
-| Flag | Effect |
-| --- | --- |
-| `--brief <file>` | The brief. Omit it to read the brief from stdin (`node relay.mjs … < brief.txt`). |
-| `--cd <dir>` | Working root for Devin (default: current directory). It is the child's working directory, which Devin uses as its workspace; with no sandbox it is a starting point, not a boundary. |
-| `--lane <name>` | Fleet lane from `delegate-setup` config. Applies that lane's dials (`model`, `permissionMode`, `timeout`, `readOnly`); fails if the lane's `implementer` is not this relay. Explicit flags win. |
-| `--model <name>` | Model for this run, one of Devin's fuzzy names (`opus`, `claude-opus-4.6`, `codex`, …; default: Devin's own configured model). |
-| `--permission-mode <mode>` | `normal`/`auto`, `accept-edits`, `smart` (default), `dangerous`/`yolo`/`bypass`. See `SKILL.md` for what each auto-approves. |
-| `--sandbox` | Devin's Research Preview OS-level exec sandbox (selects `autonomous`). On Linux it needs `bwrap`+`socat`. Cannot be combined with `--read-only`. |
-| `--read-only` | Read-only posture: `--permission-mode normal` plus a read-only instruction in the brief, checked afterwards by a Git-visible `readOnlyViolation` tripwire. Cannot be combined with `--sandbox` or a non-`normal` `--permission-mode`. |
-| `--session <id>` | Continue one specific session by id (the `sessionId` from a prior `result.json`); send only the delta brief. |
-| `--resume-last` | Continue the most recent session in the working directory. Mutually exclusive with `--session`. |
-| `--devin-path <file>` | The `devin` executable to launch; overrides PATH. `DEVIN_CLI` does the same. |
-| `--clean-env` | Pass only runtime basics (`PATH`, home, locale, temp, `DEVIN_CLI`, and Windows equivalents) to Devin and its version preflight. This changes inherited variables only; it does not protect files or other same-user secrets. |
-| `--keep-env <name>` | Keep one additional variable under `--clean-env`; repeat for each — environment-backed auth, proxies, certificates, MCP settings. The name must be set and use portable environment-variable syntax. |
-| `--timeout <dur>` | Relay-side watchdog (e.g. `30m`, `2h`); on expiry the child is killed and `result.json` gets `status: "timeout"`. Off by default. Devin has no timeout flag of its own. |
-| `--out-dir <dir>` | Where artifacts go (default: a fresh private dir under the system temp dir). |
+| Flag                       | Effect                                                                                                                                                                                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--brief <file>`           | The brief. Omit it to read the brief from stdin (`node relay.mjs … < brief.txt`).                                                                                                                                                     |
+| `--cd <dir>`               | Working root for Devin (default: current directory). It is the child's working directory, which Devin uses as its workspace; with no sandbox it is a starting point, not a boundary.                                                  |
+| `--lane <name>`            | Fleet lane from `delegate-setup` config. Applies that lane's dials (`model`, `permissionMode`, `timeout`, `readOnly`); fails if the lane's `implementer` is not this relay. Explicit flags win.                                       |
+| `--model <name>`           | Model for this run, one of Devin's fuzzy names (`opus`, `claude-opus-4.6`, `codex`, …; default: Devin's own configured model).                                                                                                        |
+| `--permission-mode <mode>` | `normal`/`auto`, `accept-edits`, `smart` (default), `dangerous`/`yolo`/`bypass`. See `SKILL.md` for what each auto-approves.                                                                                                          |
+| `--sandbox`                | Devin's Research Preview OS-level exec sandbox (selects `autonomous`). On Linux it needs `bwrap`+`socat`. Cannot be combined with `--read-only`.                                                                                      |
+| `--read-only`              | Read-only posture: `--permission-mode normal` plus a read-only instruction in the brief, checked afterwards by a Git-visible `readOnlyViolation` tripwire. Cannot be combined with `--sandbox` or a non-`normal` `--permission-mode`. |
+| `--session <id>`           | Continue one specific session by id (the `sessionId` from a prior `result.json`); send only the delta brief.                                                                                                                          |
+| `--resume-last`            | Continue the most recent session in the working directory. Mutually exclusive with `--session`.                                                                                                                                       |
+| `--devin-path <file>`      | The `devin` executable to launch; overrides PATH. `DEVIN_CLI` does the same.                                                                                                                                                          |
+| `--clean-env`              | Pass only runtime basics (`PATH`, home, locale, temp, `DEVIN_CLI`, and Windows equivalents) to Devin and its version preflight. This changes inherited variables only; it does not protect files or other same-user secrets.          |
+| `--keep-env <name>`        | Keep one additional variable under `--clean-env`; repeat for each — environment-backed auth, proxies, certificates, MCP settings. The name must be set and use portable environment-variable syntax.                                  |
+| `--timeout <dur>`          | Relay-side watchdog (e.g. `30m`, `2h`); on expiry the child is killed and `result.json` gets `status: "timeout"`. Off by default. Devin has no timeout flag of its own.                                                               |
+| `--out-dir <dir>`          | Where artifacts go (default: a fresh private dir under the system temp dir).                                                                                                                                                          |
 
 Artifacts default to the system temp dir so relay-created files stay out of the target repository. On
 POSIX, that directory is mode `0700` and its files are created as `0600`. The touched-files report
@@ -131,10 +131,10 @@ The helper blocks until Devin finishes. Back it with whatever your orchestrator 
 - **Claude Code:** run the `Bash` call with `run_in_background: true`; you're notified on completion,
   then read `result.json`.
 - **Plain shell / other agents:** foreground for short tasks, or background and poll — `node relay.mjs
-  … &` in bash/zsh, or your shell's equivalent (`Start-Job` in PowerShell). A run is done when
+… &` in bash/zsh, or your shell's equivalent (`Start-Job` in PowerShell). A run is done when
   `result.json` exists with a `status`. **But** a pre-run usage error (bad args, empty brief) exits with
-  code 2 *before* writing any file — so check the exit code too, don't only watch for the file. (A
-  missing binary exits 127 but *does* write a `result.json` with status `devin_unavailable`.)
+  code 2 _before_ writing any file — so check the exit code too, don't only watch for the file. (A
+  missing binary exits 127 but _does_ write a `result.json` with status `devin_unavailable`.)
 
 ## When a run misbehaves
 
@@ -182,7 +182,7 @@ itself.
 
 ## The commit boundary
 
-The helper never commits — by design, not omission. In a write-capable mode Devin *can* write `.git`
+The helper never commits — by design, not omission. In a write-capable mode Devin _can_ write `.git`
 (its default `smart` mode refuses mutating `git` commands, but `dangerous` does not), which is the
 reason: a run that commits itself is a run you must unpick before you can review it. The robust
 contract is: Devin edits the working tree, the orchestrator reviews and commits. See

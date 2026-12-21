@@ -34,7 +34,10 @@ if (process.argv.includes('--self-test')) {
   const { execFileSync } = await import('node:child_process');
   const { mkdtempSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
-  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex');
+  const png = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489',
+    'hex',
+  );
   const sha = createHash('sha256').update(png).digest('hex');
   const frame = {
     frame: 'S1-pos-390-light.png',
@@ -54,12 +57,16 @@ if (process.argv.includes('--self-test')) {
     const d = mkdtempSync(join(tmpdir(), 'verify-pack-selftest-'));
     writeFileSync(join(d, 'manifest.json'), JSON.stringify(manifest));
     writeFileSync(join(d, 'S1-pos-390-light.png'), png);
-    if (withSidecar) writeFileSync(join(d, 'S1-pos-390-light.pack.json'), JSON.stringify({ commit: 'abc1234' }));
+    if (withSidecar)
+      writeFileSync(join(d, 'S1-pos-390-light.pack.json'), JSON.stringify({ commit: 'abc1234' }));
     return d;
   };
   const verdict = (d) => {
     try {
-      execFileSync('node', [fileURLToPath(import.meta.url), d], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      execFileSync('node', [fileURLToPath(import.meta.url), d], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
       return { code: 0, out: '' };
     } catch (e) {
       return { code: e.status ?? 1, out: String(e.stderr ?? '') };
@@ -67,11 +74,34 @@ if (process.argv.includes('--self-test')) {
   };
   const arms = [
     ['a valid pack passes', () => verdict(build(valid)).code === 0],
-    ['a frame entry that names no file is refused by name, not by crashing',
-      () => { const v = verdict(build({ ...valid, frames: [{ ...frame, frame: null }] })); return v.code === 1 && v.out.includes('names no file'); }],
-    ['a frame entry with no sha256 is refused', () => { const v = verdict(build({ ...valid, frames: [{ ...frame, sha256: undefined }] })); return v.code === 1 && v.out.includes('records no sha256'); }],
-    ['a frame the manifest names and the disk does not have is refused', () => { const v = verdict(build({ ...valid, frames: [{ ...frame, frame: 'ghost.png' }] })); return v.code === 1 && v.out.includes('not on disk'); }],
-    ['a frame with no sidecar is refused', () => { const v = verdict(build(valid, false)); return v.code === 1 && v.out.includes('sidecar missing'); }],
+    [
+      'a frame entry that names no file is refused by name, not by crashing',
+      () => {
+        const v = verdict(build({ ...valid, frames: [{ ...frame, frame: null }] }));
+        return v.code === 1 && v.out.includes('names no file');
+      },
+    ],
+    [
+      'a frame entry with no sha256 is refused',
+      () => {
+        const v = verdict(build({ ...valid, frames: [{ ...frame, sha256: undefined }] }));
+        return v.code === 1 && v.out.includes('records no sha256');
+      },
+    ],
+    [
+      'a frame the manifest names and the disk does not have is refused',
+      () => {
+        const v = verdict(build({ ...valid, frames: [{ ...frame, frame: 'ghost.png' }] }));
+        return v.code === 1 && v.out.includes('not on disk');
+      },
+    ],
+    [
+      'a frame with no sidecar is refused',
+      () => {
+        const v = verdict(build(valid, false));
+        return v.code === 1 && v.out.includes('sidecar missing');
+      },
+    ],
   ];
   const results = arms.map(([name, fn]) => {
     let ok = false;
@@ -84,7 +114,9 @@ if (process.argv.includes('--self-test')) {
     return ok;
   });
   if (results.some((ok) => !ok)) {
-    console.error('\nSELF-TEST FAILED: a pack verifier that cannot refuse a broken pack is a rubber stamp.');
+    console.error(
+      '\nSELF-TEST FAILED: a pack verifier that cannot refuse a broken pack is a rubber stamp.',
+    );
     process.exit(2);
   }
   console.log(`self-test: ${results.length} of ${results.length} arms`);
@@ -115,10 +147,12 @@ try {
   fail('manifest.json does not parse', String(e.message ?? e));
 }
 const frames = Array.isArray(m.frames) ? m.frames : [];
-if (frames.length === 0) fail('the manifest declares no frames', 'a pack with no frames is not a pack');
+if (frames.length === 0)
+  fail('the manifest declares no frames', 'a pack with no frames is not a pack');
 
 const commit = m.commit ?? m.head ?? null;
-if (!commit) fail('the manifest names no commit', 'a pack that cannot name its commit cannot be checked out');
+if (!commit)
+  fail('the manifest names no commit', 'a pack that cannot name its commit cannot be checked out');
 
 // 2. every frame, hashed.
 //
@@ -137,7 +171,10 @@ for (const [index, f] of frames.entries()) {
     );
   }
   if (f.sha256 !== undefined && typeof f.sha256 !== 'string') {
-    fail(`frame entry ${index} has a sha256 that is not a string: ${f.frame}`, JSON.stringify(f.sha256));
+    fail(
+      `frame entry ${index} has a sha256 that is not a string: ${f.frame}`,
+      JSON.stringify(f.sha256),
+    );
   }
   if (typeof f.sha256 !== 'string' || f.sha256.length === 0) {
     fail(
@@ -150,7 +187,8 @@ for (const [index, f] of frames.entries()) {
   if (!existsSync(p)) fail(`frame named by the manifest is not on disk: ${f.frame}`);
   const bytes = readFileSync(p);
   const sha = createHash('sha256').update(bytes).digest('hex');
-  if (f.sha256 && sha !== f.sha256) fail(`sha256 mismatch: ${f.frame}`, `manifest ${f.sha256}, file ${sha}`);
+  if (f.sha256 && sha !== f.sha256)
+    fail(`sha256 mismatch: ${f.frame}`, `manifest ${f.sha256}, file ${sha}`);
   if (typeof f.bytes === 'number' && bytes.length !== f.bytes) {
     fail(`byte count mismatch: ${f.frame}`, `manifest ${f.bytes}, file ${bytes.length}`);
   }
@@ -170,14 +208,18 @@ for (const f of frames) {
   const sideCommit = j.commit ?? j.provenance?.commit ?? null;
   if (!sideCommit) fail(`sidecar records no commit: ${side}`);
   if (sideCommit !== commit && !j.older_head) {
-    fail(`sidecar commit disagrees with the pack: ${side}`, `sidecar ${sideCommit}, manifest ${commit}`);
+    fail(
+      `sidecar commit disagrees with the pack: ${side}`,
+      `sidecar ${sideCommit}, manifest ${commit}`,
+    );
   }
 }
 
 // 4. one frame per cell, and the required arms covered.
 const arms = m.arms ?? [];
 for (const arm of REQUIRED_ARMS) {
-  if (!arms.includes(arm)) fail(`required arm not covered: ${arm}`, `arms in this pack: ${arms.join(', ')}`);
+  if (!arms.includes(arm))
+    fail(`required arm not covered: ${arm}`, `arms in this pack: ${arms.join(', ')}`);
 }
 const seen = new Map();
 for (const f of frames) {
@@ -185,13 +227,19 @@ for (const f of frames) {
   // with a mouse and the same screen with a touchscreen are the same 1440x1000 and two different devices -
   // and a key of size+theme called them one cell and refused the pack that carries both.
   const key = `${f.state}|${f.viewport?.name ?? `${f.viewport?.width}x${f.viewport?.height}`}|${f.theme}`;
-  if (seen.has(key)) fail('two frames claim the same cell', `${key}: ${seen.get(key)} and ${f.frame}`);
+  if (seen.has(key))
+    fail('two frames claim the same cell', `${key}: ${seen.get(key)} and ${f.frame}`);
   seen.set(key, f.frame);
 }
 
 // 5. the aggregate, recomputed.
 const aggregate = createHash('sha256')
-  .update(frames.map((f) => `${f.frame} ${f.sha256}`).sort().join('\n'))
+  .update(
+    frames
+      .map((f) => `${f.frame} ${f.sha256}`)
+      .sort()
+      .join('\n'),
+  )
   .digest('hex')
   .slice(0, 8);
 if (m.aggregate && m.aggregate !== aggregate) {
@@ -209,7 +257,9 @@ if (m.aggregate && m.aggregate !== aggregate) {
 // Outside a work tree the question cannot be asked, and a check that cannot run must not look like a
 // check that passed: it says so, on its own line, and the PASS line carries the same note.
 const trackedNote = (() => {
-  const inside = spawnSync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8' });
+  const inside = spawnSync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree'], {
+    encoding: 'utf8',
+  });
   if (inside.status !== 0 || inside.stdout.trim() !== 'true') {
     return 'NOT CHECKED: the pack is outside a git work tree, so whether its files are tracked cannot be answered here';
   }
@@ -219,7 +269,9 @@ const trackedNote = (() => {
     if (!frame) continue;
     const paths = [frame, frame.replace(/\.png$/, '.pack.json')];
     for (const rel of paths) {
-      const r = spawnSync('git', ['-C', dir, 'ls-files', '--error-unmatch', rel], { encoding: 'utf8' });
+      const r = spawnSync('git', ['-C', dir, 'ls-files', '--error-unmatch', rel], {
+        encoding: 'utf8',
+      });
       if (r.status !== 0) untracked.push(rel);
     }
   }
@@ -235,7 +287,10 @@ const trackedNote = (() => {
 const states = [...new Set(frames.map((f) => f.state))].sort();
 const pngs = readdirSync(dir).filter((n) => n.endsWith('.png')).length;
 if (pngs !== frames.length) {
-  fail('frame files on disk do not match the manifest', `${pngs} png on disk, ${frames.length} in the manifest`);
+  fail(
+    'frame files on disk do not match the manifest',
+    `${pngs} png on disk, ${frames.length} in the manifest`,
+  );
 }
 
 console.log(

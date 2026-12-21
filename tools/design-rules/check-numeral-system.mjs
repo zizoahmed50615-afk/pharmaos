@@ -42,7 +42,7 @@
  *   node tools/design-rules/check-numeral-system.mjs --write-ratchet FILE
  *   node tools/design-rules/check-numeral-system.mjs --inventory         every finding, grouped by arm
  *   node tools/design-rules/check-numeral-system.mjs --self-test         prove the detector, both ways
-  * PROVED TO FIRE, 2026-12-19, on f0ee4984 - not by reading the code, by breaking the product. Took the value of
+ * PROVED TO FIRE, 2026-12-19, on f0ee4984 - not by reading the code, by breaking the product. Took the value of
  * `errors.E-AUTH-003` in apps/web/src/lib/i18n.ts and replaced its `15` with `١٥`:
  *
  *   FINDING i18n.ts:79  errors.E-AUTH-003
@@ -55,7 +55,7 @@
  * already fired once on a real defect (i18n.ts:1173, «٤٧٧٢» against «4772» in English) - that is the finding it
  * was written from, not a plant.
  *
-*/
+ */
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, relative } from 'node:path';
@@ -94,7 +94,13 @@ export function scanDictionary(arText, enText, arStartLine) {
   while ((m = entry.exec(enText))) {
     const [, key, value] = m;
     if (ARABIC_INDIC.test(value)) {
-      findings.push({ arm: 'dictionary', where: `i18n.ts (en)`, key, value, other: arValues.get(key) ?? null });
+      findings.push({
+        arm: 'dictionary',
+        where: `i18n.ts (en)`,
+        key,
+        value,
+        other: arValues.get(key) ?? null,
+      });
       continue;
     }
     const ar = arValues.get(key);
@@ -191,7 +197,10 @@ export function scanSourceLiterals(text, file) {
     // lib/pos-line-money.ts both hold one. Exempt by SHAPE - a run that is exactly the ten digits in
     // order - not by file name, so a copy of the table anywhere is exempt and a numeral written into a
     // sentence anywhere is not.
-    const TEN = ['\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669', '\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'];
+    const TEN = [
+      '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669',
+      '\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9',
+    ];
     if (TEN.includes(run)) {
       exempt.table++;
       continue;
@@ -202,18 +211,32 @@ export function scanSourceLiterals(text, file) {
     // normalise. A regex that DISPLAYS a digit would be a template with the digit in its text, which
     // still fails below.
     const classes = [...lineText.matchAll(/\/\[[^\]]*\]\/[gimsuy]*/g)];
-    if (classes.some((c) => m.index - (stripped.indexOf(lineText) >= 0 ? 0 : 0) >= 0 && indexInside(stripped, line, c.index, c[0].length, m.index))) {
+    if (
+      classes.some(
+        (c) =>
+          m.index - (stripped.indexOf(lineText) >= 0 ? 0 : 0) >= 0 &&
+          indexInside(stripped, line, c.index, c[0].length, m.index),
+      )
+    ) {
       exempt.regexClass++;
       continue;
     }
-    findings.push({ arm: 'source', where: `${file}:${line}`, detail: lineText.trim().slice(0, 120) });
+    findings.push({
+      arm: 'source',
+      where: `${file}:${line}`,
+      detail: lineText.trim().slice(0, 120),
+    });
   }
   return { findings, exempt };
 }
 
 /** True when `at` falls inside a span that begins at column `col` of `line` in the whole document. */
 function indexInside(text, line, col, length, at) {
-  const lineStart = text.split('\n').slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
+  const lineStart =
+    text
+      .split('\n')
+      .slice(0, line - 1)
+      .join('\n').length + (line > 1 ? 1 : 0);
   return at >= lineStart + col && at < lineStart + col + length;
 }
 
@@ -273,19 +296,28 @@ function collect() {
 function print(findings, files) {
   const byArm = { dictionary: [], mechanism: [], source: [] };
   for (const f of findings) byArm[f.arm].push(f);
-  console.log(`numeral system: ${files} source files, dictionary parsed at apps/web/src/lib/i18n.ts`);
+  console.log(
+    `numeral system: ${files} source files, dictionary parsed at apps/web/src/lib/i18n.ts`,
+  );
   console.log(`  dictionary literals with Arabic-Indic digits: ${byArm.dictionary.length}`);
   console.log(`  formatters that do not pin the numeral system: ${byArm.mechanism.length}`);
   console.log(`  source literals with Arabic-Indic digits:     ${byArm.source.length}`);
-  console.log(`  exempt, and why: ${exempt.table} numeral table(s) (the normaliser that enforces this rule), ${exempt.regexClass} regex character class(es)`);
+  console.log(
+    `  exempt, and why: ${exempt.table} numeral table(s) (the normaliser that enforces this rule), ${exempt.regexClass} regex character class(es)`,
+  );
   for (const f of byArm.dictionary) {
     console.log(`  FINDING ${f.where}  ${f.key}`);
     console.log(`          ar: ${f.value}`);
     if (f.other) console.log(`          en: ${f.other}`);
   }
-  for (const f of [...byArm.mechanism, ...byArm.source]) console.log(`  FINDING ${f.where}  ${f.detail}`);
+  for (const f of [...byArm.mechanism, ...byArm.source])
+    console.log(`  FINDING ${f.where}  ${f.detail}`);
   const total = findings.length;
-  console.log(total === 0 ? 'PASS  one numeral system: no Arabic-Indic digit is written by this product' : `FAIL  ${total} finding(s)`);
+  console.log(
+    total === 0
+      ? 'PASS  one numeral system: no Arabic-Indic digit is written by this product'
+      : `FAIL  ${total} finding(s)`,
+  );
   return total;
 }
 
@@ -300,33 +332,103 @@ function selfTest() {
   const enHit = `    'k.one': 'Code (4772 for a pharmacy)',\n`;
   t('dictionary: Arabic-Indic literal is caught', scanDictionary(arHit, enHit, 100).length, 1);
   const f = scanDictionary(arHit, enHit, 100)[0];
-  t('dictionary: the English counterpart is carried as evidence', f.other === 'Code (4772 for a pharmacy)', true);
-  t('dictionary: a value with no digits is clean', scanDictionary(`    'k.two': 'نص بلا أرقام',\n`, `    'k.two': 'text',\n`, 1).length, 0);
-  t('dictionary: Western digits in both are clean', scanDictionary(`    'k.three': 'كود (4772)',\n`, `    'k.three': 'Code (4772)',\n`, 1).length, 0);
+  t(
+    'dictionary: the English counterpart is carried as evidence',
+    f.other === 'Code (4772 for a pharmacy)',
+    true,
+  );
+  t(
+    'dictionary: a value with no digits is clean',
+    scanDictionary(`    'k.two': 'نص بلا أرقام',\n`, `    'k.two': 'text',\n`, 1).length,
+    0,
+  );
+  t(
+    'dictionary: Western digits in both are clean',
+    scanDictionary(`    'k.three': 'كود (4772)',\n`, `    'k.three': 'Code (4772)',\n`, 1).length,
+    0,
+  );
 
   // arm B, both directions
-  t('mechanism: an unpinned formatter is caught', scanMechanisms(`const f = new Intl.NumberFormat(locale, {});`, 'x.ts').length, 1);
-  t('mechanism: a pinned inline locale is clean', scanMechanisms('const f = new Intl.NumberFormat(`${getLocale()}-u-nu-latn`, {});', 'x.ts').length, 0);
-  t('mechanism: a pinned local reused is clean', scanMechanisms('const locale = `${getLocale()}-u-nu-latn`;\nconst f = new Intl.NumberFormat(locale, {});', 'x.ts').length, 0);
-  t('mechanism: a bare toLocaleString is caught', scanMechanisms('const s = n.toLocaleString();', 'x.ts').length, 1);
-  t('mechanism: a pinned toLocaleString is clean', scanMechanisms(`const s = n.toLocaleString('ar-u-nu-latn');`, 'x.ts').length, 0);
-  t('mechanism: the type annotation is not a call', scanMechanisms('const m = new Map<string, Intl.NumberFormat>();', 'x.ts').length, 0);
+  t(
+    'mechanism: an unpinned formatter is caught',
+    scanMechanisms(`const f = new Intl.NumberFormat(locale, {});`, 'x.ts').length,
+    1,
+  );
+  t(
+    'mechanism: a pinned inline locale is clean',
+    scanMechanisms('const f = new Intl.NumberFormat(`${getLocale()}-u-nu-latn`, {});', 'x.ts')
+      .length,
+    0,
+  );
+  t(
+    'mechanism: a pinned local reused is clean',
+    scanMechanisms(
+      'const locale = `${getLocale()}-u-nu-latn`;\nconst f = new Intl.NumberFormat(locale, {});',
+      'x.ts',
+    ).length,
+    0,
+  );
+  t(
+    'mechanism: a bare toLocaleString is caught',
+    scanMechanisms('const s = n.toLocaleString();', 'x.ts').length,
+    1,
+  );
+  t(
+    'mechanism: a pinned toLocaleString is clean',
+    scanMechanisms(`const s = n.toLocaleString('ar-u-nu-latn');`, 'x.ts').length,
+    0,
+  );
+  t(
+    'mechanism: the type annotation is not a call',
+    scanMechanisms('const m = new Map<string, Intl.NumberFormat>();', 'x.ts').length,
+    0,
+  );
 
   // arm C, both directions
-  t('source: a literal is caught', scanSourceLiterals(`const s = 'عدد ٣ أصناف';`, 'x.tsx').findings.length, 1);
-  t('source: a comment is not a literal', scanSourceLiterals('// «٠» is 2x2 device pixels of ink, «٢» is 6x11', 'x.tsx').findings.length, 0);
-  t('source: a block comment is not a literal', scanSourceLiterals('/* the «٤٧٧٢» case */\nconst s = 1;', 'x.tsx').findings.length, 0);
-  t('source: Western digits are clean', scanSourceLiterals(`const s = '12 أصناف';`, 'x.tsx').findings.length, 0);
-  t('source: a numeral table is exempt', scanSourceLiterals(`const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';`, 'x.ts').findings.length, 0);
-  t('source: a regex character class is exempt', scanSourceLiterals(`return text.replace(/[٠-٩۰-۹]/g, (d) => d);`, 'x.ts').findings.length, 0);
+  t(
+    'source: a literal is caught',
+    scanSourceLiterals(`const s = 'عدد ٣ أصناف';`, 'x.tsx').findings.length,
+    1,
+  );
+  t(
+    'source: a comment is not a literal',
+    scanSourceLiterals('// «٠» is 2x2 device pixels of ink, «٢» is 6x11', 'x.tsx').findings.length,
+    0,
+  );
+  t(
+    'source: a block comment is not a literal',
+    scanSourceLiterals('/* the «٤٧٧٢» case */\nconst s = 1;', 'x.tsx').findings.length,
+    0,
+  );
+  t(
+    'source: Western digits are clean',
+    scanSourceLiterals(`const s = '12 أصناف';`, 'x.tsx').findings.length,
+    0,
+  );
+  t(
+    'source: a numeral table is exempt',
+    scanSourceLiterals(`const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';`, 'x.ts').findings.length,
+    0,
+  );
+  t(
+    'source: a regex character class is exempt',
+    scanSourceLiterals(`return text.replace(/[٠-٩۰-۹]/g, (d) => d);`, 'x.ts').findings.length,
+    0,
+  );
 
   let bad = 0;
   for (const c of cases) {
     const ok = JSON.stringify(c.got) === JSON.stringify(c.want);
     if (!ok) bad++;
-    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${c.name}${ok ? '' : ` (got ${JSON.stringify(c.got)}, want ${JSON.stringify(c.want)})`}`);
+    console.log(
+      `  ${ok ? 'ok  ' : 'FAIL'} ${c.name}${ok ? '' : ` (got ${JSON.stringify(c.got)}, want ${JSON.stringify(c.want)})`}`,
+    );
   }
-  console.log(bad === 0 ? `self-test PASS  ${cases.length} cases, both directions` : `self-test FAIL  ${bad} of ${cases.length}`);
+  console.log(
+    bad === 0
+      ? `self-test PASS  ${cases.length} cases, both directions`
+      : `self-test FAIL  ${bad} of ${cases.length}`,
+  );
   process.exit(bad === 0 ? 0 : 1);
 }
 
@@ -357,7 +459,9 @@ if (writePath) {
     source: findings.filter((f) => f.arm === 'source').map((f) => f.where),
   };
   writeFileSync(join(ROOT, writePath), `${JSON.stringify(pinned, null, 2)}\n`);
-  console.log(`wrote ${writePath}: ${pinned.dictionary.length} dictionary key(s), ${pinned.mechanism.length} mechanism(s), ${pinned.source.length} source literal(s)`);
+  console.log(
+    `wrote ${writePath}: ${pinned.dictionary.length} dictionary key(s), ${pinned.mechanism.length} mechanism(s), ${pinned.source.length} source literal(s)`,
+  );
   process.exit(0);
 }
 
@@ -365,11 +469,20 @@ if (ratchetPath) {
   const pinned = JSON.parse(readFileSync(join(ROOT, ratchetPath), 'utf8'));
   const pinnedKeys = new Set(pinned.dictionary ?? []);
   const pinnedWhere = new Set([...(pinned.mechanism ?? []), ...(pinned.source ?? [])]);
-  const fresh = findings.filter((f) => (f.arm === 'dictionary' ? !pinnedKeys.has(f.key) : !pinnedWhere.has(f.where)));
+  const fresh = findings.filter((f) =>
+    f.arm === 'dictionary' ? !pinnedKeys.has(f.key) : !pinnedWhere.has(f.where),
+  );
   print(findings, files);
-  const gone = [...pinnedKeys].filter((k) => !findings.some((f) => f.arm === 'dictionary' && f.key === k));
-  if (gone.length) console.log(`  fixed since the ratchet was written, remove from ${ratchetPath}: ${gone.join(', ')}`);
-  console.log(`  against the ratchet: ${findings.length - fresh.length} pinned, ${fresh.length} new`);
+  const gone = [...pinnedKeys].filter(
+    (k) => !findings.some((f) => f.arm === 'dictionary' && f.key === k),
+  );
+  if (gone.length)
+    console.log(
+      `  fixed since the ratchet was written, remove from ${ratchetPath}: ${gone.join(', ')}`,
+    );
+  console.log(
+    `  against the ratchet: ${findings.length - fresh.length} pinned, ${fresh.length} new`,
+  );
   process.exit(fresh.length === 0 ? 0 : 1);
 }
 

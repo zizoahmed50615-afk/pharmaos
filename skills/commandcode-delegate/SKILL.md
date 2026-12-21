@@ -108,7 +108,7 @@ resume when it returns:
   the result file — `… &` in bash/zsh, or your shell's equivalent. The run is done when `result.json`
   exists with a `status`. (A pre-run usage error — bad args or an empty brief — instead exits with code
   2 and a stderr message and writes no result file, so check the exit code too. A missing `cmd` binary
-  exits 127 but *does* write a `result.json` with status `commandcode_unavailable`.)
+  exits 127 but _does_ write a `result.json` with status `commandcode_unavailable`.)
 
 Do not trust progress trackers over reality: a run is finished when `result.json` is written and the
 process has exited. Read the working tree, not a status line. The implementer's full report is the
@@ -122,7 +122,7 @@ process has exited. Read the working tree, not a status line. The implementer's 
   "gates passed" on faith.
 - **Read the diff** against the brief: did it do what was asked, nothing more (scope creep) and
   nothing less? `touchedFiles` in the result is your starting point — and because the run was
-  full-trust, check for edits *outside* the paths the brief named, not just inside them.
+  full-trust, check for edits _outside_ the paths the brief named, not just inside them.
 - **Run the relevant guard skills** on the diff if you have them installed (clean-code-guard,
   test-guard, etc. from `guard-skills`) — this skill produces the work; those skills judge it.
 - For schema/migration changes, round-trip them; for removals, grep for dangling references.

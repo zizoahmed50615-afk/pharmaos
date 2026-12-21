@@ -201,13 +201,17 @@ const PLANT_TOKEN = 'plant-token-not-in-the-stylesheet-xyz';
 const PLANT_KEY = 'plant-translation-key-not-a-class';
 const PLANT_SOURCE = [
   `export const planted = <div className="flex ${PLANT_TOKEN}" />;`,
-  "export const planted2 = <div className={`p-2 ${cond === t('" + PLANT_KEY + "') ? 'a' : 'b'}`} />;",
+  "export const planted2 = <div className={`p-2 ${cond === t('" +
+    PLANT_KEY +
+    "') ? 'a' : 'b'}`} />;",
 ].join('\n');
 
 const used = new Map();
 const FILES = walk(SRC);
 if (FILES.length === 0) {
-  console.log(`FAIL: the walk found no source under ${SRC} - a glob that stopped matching is not a clean tree`);
+  console.log(
+    `FAIL: the walk found no source under ${SRC} - a glob that stopped matching is not a clean tree`,
+  );
   process.exit(1);
 }
 for (const file of FILES) {
@@ -250,15 +254,21 @@ const dead = [...used]
 if (PLANT) {
   const caught = dead.some(([token]) => token === PLANT_TOKEN);
   if (!caught) {
-    console.error(`class tokens: PLANT NOT CAUGHT - ${PLANT_TOKEN} was written in a source and not reported as dead, so this gate is not reading class names.`);
+    console.error(
+      `class tokens: PLANT NOT CAUGHT - ${PLANT_TOKEN} was written in a source and not reported as dead, so this gate is not reading class names.`,
+    );
     process.exit(2);
   }
   const leaked = [...used.keys()].some((token) => token === PLANT_KEY);
   if (leaked) {
-    console.error(`class tokens: PLANT LEAKED - the translation key ${PLANT_KEY} inside a className expression was read as a class token, so a t() call in a className is being reported as a lost class.`);
+    console.error(
+      `class tokens: PLANT LEAKED - the translation key ${PLANT_KEY} inside a className expression was read as a class token, so a t() call in a className is being reported as a lost class.`,
+    );
     process.exit(2);
   }
-  console.log(`class tokens: plant caught - ${PLANT_TOKEN} reported dead; the t('${PLANT_KEY}') argument inside a className was not read as a class (${dead.length} dead token(s) in this run)`);
+  console.log(
+    `class tokens: plant caught - ${PLANT_TOKEN} reported dead; the t('${PLANT_KEY}') argument inside a className was not read as a class (${dead.length} dead token(s) in this run)`,
+  );
   process.exit(0);
 }
 

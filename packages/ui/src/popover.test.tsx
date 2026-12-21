@@ -106,7 +106,10 @@ describe('Popover', () => {
     // <button> inside <button> is invalid nesting, two focusable stops for one control, and two announced
     // names - the POS screen had every Popover trigger that way. The child IS the trigger now.
     const { container } = render(
-      <Popover label="المزيد" trigger={<button type="button">المزيد - المبيعات المعلّقة (2)</button>}>
+      <Popover
+        label="المزيد"
+        trigger={<button type="button">المزيد - المبيعات المعلّقة (2)</button>}
+      >
         <p>محتوى</p>
       </Popover>,
     );

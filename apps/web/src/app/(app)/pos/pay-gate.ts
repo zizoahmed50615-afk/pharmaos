@@ -114,7 +114,13 @@ export function ddiOutcome(i: {
  * must refuse for it exactly as it refuses for a quantity of zero. The order below is the order
  * the cashier should be told, most actionable first.
  */
-export type CartBlockReason = 'empty' | 'checking' | 'invalid_qty' | 'unlinked_rx' | 'expired' | null;
+export type CartBlockReason =
+  | 'empty'
+  | 'checking'
+  | 'invalid_qty'
+  | 'unlinked_rx'
+  | 'expired'
+  | null;
 
 export function cartPayBlocker(i: {
   lineCount: number;

@@ -46,12 +46,14 @@ const ALIASES = {
   error: {
     param: 'fail',
     env: 'HARNESS_ERROR',
-    reason: 'the state names the failure, the URL carries it as `&fail=` and entry.tsx reads FAIL_PATH',
+    reason:
+      'the state names the failure, the URL carries it as `&fail=` and entry.tsx reads FAIL_PATH',
   },
   clicks: {
     param: 'click',
     env: 'HARNESS_CLICK',
-    reason: 'the state declares a click chain, the URL carries one `&click=` of `;`-separated selectors',
+    reason:
+      'the state declares a click chain, the URL carries one `&click=` of `;`-separated selectors',
   },
   // The lane that owns these two named them: `plantPath` is the path to answer empty and it travels as
   // `&fail=`, while `plant` carries the plant's own value and now travels as `&plant=` - the arm used to
@@ -61,7 +63,8 @@ const ALIASES = {
   plantPath: {
     param: 'fail',
     env: 'HARNESS_PLANTPATH',
-    reason: 'the state names the path to answer empty; the URL carries it as `&fail=` and entry.tsx reads FAIL_PATH',
+    reason:
+      'the state names the path to answer empty; the URL carries it as `&fail=` and entry.tsx reads FAIL_PATH',
   },
 };
 
@@ -76,7 +79,9 @@ try {
 // --- the selector list: `for (const key of [ 'a', 'b', ... ]) {` -----------------------------------
 const listMatch = source.match(/for \(const key of \[([\s\S]*?)\]\) \{/);
 if (!listMatch) {
-  console.log('NOT RUN  the selector list (`for (const key of [ ... ])`) was not found in render.mjs');
+  console.log(
+    'NOT RUN  the selector list (`for (const key of [ ... ])`) was not found in render.mjs',
+  );
   process.exit(1);
 }
 const selectors = [...listMatch[1].matchAll(/'([A-Za-z][A-Za-z0-9]*)'/g)].map((m) => m[1]);
@@ -87,13 +92,17 @@ const selectors = [...listMatch[1].matchAll(/'([A-Za-z][A-Za-z0-9]*)'/g)].map((m
 // parameters out of sixteen - a parser that quietly sees a tenth of its subject.
 const urlLine = source.split('\n').find((l) => l.includes('const url = `file://${OUT}/page.html?'));
 if (!urlLine) {
-  console.log('NOT RUN  the URL template (`const url = `file://${OUT}/page.html?...`) was not found');
+  console.log(
+    'NOT RUN  the URL template (`const url = `file://${OUT}/page.html?...`) was not found',
+  );
   process.exit(1);
 }
 const template = urlLine;
 const params = new Set([...template.matchAll(/[?&]([A-Za-z][A-Za-z0-9]*)=/g)].map((m) => m[1]));
 // The env vars the template reads, so an arm nothing can set is visible too.
-const envNames = new Set([...template.matchAll(/process\.env\.(HARNESS_[A-Z0-9_]+)/g)].map((m) => m[1]));
+const envNames = new Set(
+  [...template.matchAll(/process\.env\.(HARNESS_[A-Z0-9_]+)/g)].map((m) => m[1]),
+);
 
 const failures = [];
 const noted = [];
@@ -101,14 +110,20 @@ for (const key of selectors) {
   const alias = ALIASES[key];
   if (alias) {
     if (alias.param && !params.has(alias.param)) {
-      failures.push(`travelled: "${key}" is aliased to "&${alias.param}=" and the template has no such arm`);
+      failures.push(
+        `travelled: "${key}" is aliased to "&${alias.param}=" and the template has no such arm`,
+      );
     } else {
-      noted.push(`  NOTE  selector "${key}"${alias.param ? ` travels as "&${alias.param}="` : ' reaches no URL parameter'} - ${alias.reason}`);
+      noted.push(
+        `  NOTE  selector "${key}"${alias.param ? ` travels as "&${alias.param}="` : ' reaches no URL parameter'} - ${alias.reason}`,
+      );
     }
     continue;
   }
   if (!params.has(key)) {
-    failures.push(`travelled: a state can declare "${key}" and the URL template has no "&${key}=" arm - the declaration reaches nothing`);
+    failures.push(
+      `travelled: a state can declare "${key}" and the URL template has no "&${key}=" arm - the declaration reaches nothing`,
+    );
   }
 }
 
@@ -138,15 +153,23 @@ const ENV_ONLY = {
 for (const env of [...envNames].sort()) {
   if (setters.has(env)) continue;
   if (ENV_ONLY[env]) continue;
-  failures.push(`set: the URL template reads ${env} and no selector in the list sets it - an arm nothing can reach`);
+  failures.push(
+    `set: the URL template reads ${env} and no selector in the list sets it - an arm nothing can reach`,
+  );
 }
 
-console.log(`  ${selectors.length} selector(s), ${params.size} URL parameter(s), ${envNames.size} env var(s) read by the template`);
+console.log(
+  `  ${selectors.length} selector(s), ${params.size} URL parameter(s), ${envNames.size} env var(s) read by the template`,
+);
 for (const n of noted) console.log(n);
 if (failures.length) {
   for (const f of failures) console.log(`  FAIL  ${f}`);
-  console.log(`FAIL  ${failures.length} finding(s): a selector that cannot travel, or an arm nothing can set`);
+  console.log(
+    `FAIL  ${failures.length} finding(s): a selector that cannot travel, or an arm nothing can set`,
+  );
   process.exit(1);
 }
-console.log(`PASS  every one of ${selectors.length} selector(s) has a URL parameter, and every env var the template reads is set by one${noted.length ? ` (${noted.length} declared exception(s), printed above)` : ''}`);
+console.log(
+  `PASS  every one of ${selectors.length} selector(s) has a URL parameter, and every env var the template reads is set by one${noted.length ? ` (${noted.length} declared exception(s), printed above)` : ''}`,
+);
 process.exit(0);

@@ -31,7 +31,10 @@ type ApiEnvelope = {
   data?: { challenge?: string; totp_required?: boolean };
 };
 
-async function postJson(path: string, body: unknown): Promise<{ response: Response; json: ApiEnvelope | null }> {
+async function postJson(
+  path: string,
+  body: unknown,
+): Promise<{ response: Response; json: ApiEnvelope | null }> {
   const response = await fetch(`${apiBase()}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json' },
@@ -48,10 +51,7 @@ function errorCode(json: ApiEnvelope | null): string {
 }
 
 /** Sign in with a username and password. */
-export async function submitPassword(
-  username: string,
-  password: string,
-): Promise<LoginOutcome> {
+export async function submitPassword(username: string, password: string): Promise<LoginOutcome> {
   let result: { response: Response; json: ApiEnvelope | null };
   try {
     result = await postJson('/api/v1/auth/login', { username, password });

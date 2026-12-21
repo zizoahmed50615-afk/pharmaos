@@ -38,7 +38,9 @@ const steps = chain
   .map((s) => s.trim().replace(/^npm run (-s )?/, ''))
   .filter(Boolean);
 if (steps.length < 10) {
-  console.error(`check register: read only ${steps.length} step(s) out of check:all - refusing to run a register that is mostly missing`);
+  console.error(
+    `check register: read only ${steps.length} step(s) out of check:all - refusing to run a register that is mostly missing`,
+  );
   process.exit(2);
 }
 
@@ -85,7 +87,11 @@ const record = (step, code, ms) => {
 for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
   process.on(signal, () => {
     const done = new Set(progress.steps.map((s) => s.step));
-    progress.cut = { after: progress.steps.at(-1)?.step ?? null, signal, at: new Date().toISOString() };
+    progress.cut = {
+      after: progress.steps.at(-1)?.step ?? null,
+      signal,
+      at: new Date().toISOString(),
+    };
     progress.not_run = steps.filter((s) => !done.has(s));
     writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
     console.error(

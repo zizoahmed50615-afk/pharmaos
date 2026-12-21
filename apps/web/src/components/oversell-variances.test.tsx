@@ -170,11 +170,23 @@ describe('oversold-stock reader', () => {
 
   it('draws a negative figure as a negative, isolated left-to-right, and says the negative is correct', async () => {
     getOversellVariances.mockResolvedValueOnce(
-      payload([line(4, { shortfall: '3', shortfall_returned: '4', outstanding: '-1', outstanding_value: '-7.25' })], 1),
+      payload(
+        [
+          line(4, {
+            shortfall: '3',
+            shortfall_returned: '4',
+            outstanding: '-1',
+            outstanding_value: '-7.25',
+          }),
+        ],
+        1,
+      ),
     );
     await render(<OversellVariances branchId="b1" currencyCode="EGP" />);
 
-    const cells = Array.from(container.querySelectorAll('span[dir="ltr"]')).map((s) => s.textContent ?? '');
+    const cells = Array.from(container.querySelectorAll('span[dir="ltr"]')).map(
+      (s) => s.textContent ?? '',
+    );
     expect(cells.some((t) => t.trim().startsWith('-1'))).toBe(true);
     expect(cells.some((t) => t.includes('-7.25'))).toBe(true);
     // No figure may end with its minus: that is the RTL reordering this isolation exists to stop.

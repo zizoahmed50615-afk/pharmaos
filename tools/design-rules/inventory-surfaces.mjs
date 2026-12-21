@@ -72,8 +72,18 @@ for (const file of walk(join(WEB, 'src'))) {
 /* 3. STATES THE HARNESS DECLARES -------------------------------------------------------------------- */
 const statesSource = readFileSync(join(WEB, 'harness/states.mjs'), 'utf8');
 const states = [...statesSource.matchAll(/^\s{2}'([\w./-]+)':\s*\{/gm)].map((m) => m[1]);
-const pages = [...new Set([...statesSource.matchAll(/^\s{4}page:\s*'([^']+)'/gm)].map((m) => m[1]))];
-const openValues = [...new Set([...readFileSync(join(WEB, 'harness/entry.tsx'), 'utf8').matchAll(/params\.get\('open'\) === '([^']+)'/g)].map((m) => m[1]))];
+const pages = [
+  ...new Set([...statesSource.matchAll(/^\s{4}page:\s*'([^']+)'/gm)].map((m) => m[1])),
+];
+const openValues = [
+  ...new Set(
+    [
+      ...readFileSync(join(WEB, 'harness/entry.tsx'), 'utf8').matchAll(
+        /params\.get\('open'\) === '([^']+)'/g,
+      ),
+    ].map((m) => m[1]),
+  ),
+];
 
 /* 4. WRITE ROUTES THE APP CALLS --------------------------------------------------------------------- */
 // A WRITE IS A `method:` ON A REQUEST, NOT A TYPED apiFetch. The first version required the generic parameter and the
@@ -84,16 +94,35 @@ for (const file of appFiles) {
   const text = readFileSync(file, 'utf8');
   for (const m of text.matchAll(/method:\s*'(POST|PATCH|PUT|DELETE)'/g)) {
     const before = text.slice(Math.max(0, m.index - 400), m.index);
-    const path = [...before.matchAll(/['`](\/[\w\-./{}$:]+)['`]/g)].pop()?.[1] ?? '(path not on the same call)';
+    const path =
+      [...before.matchAll(/['`](\/[\w\-./{}$:]+)['`]/g)].pop()?.[1] ??
+      '(path not on the same call)';
     writes.push({ path, method: m[1], file: relative(ROOT, file) });
   }
 }
 const byMethod = writes.reduce((acc, w) => ({ ...acc, [w.method]: (acc[w.method] ?? 0) + 1 }), {});
 
 const report = {
-  responsiveHides: { total: hides.length, files: Object.keys(byFile).length, byFile, sample: hides.slice(0, 40) },
-  dialogs: { callSites, files: Object.keys(dialogFiles).length, declared: declaredDialogs.length, declaredNames: declaredDialogs.map((d) => d.name), byFile: dialogFiles },
-  states: { declared: states.length, names: states, pages, openValues: openValues.length, openValueNames: openValues },
+  responsiveHides: {
+    total: hides.length,
+    files: Object.keys(byFile).length,
+    byFile,
+    sample: hides.slice(0, 40),
+  },
+  dialogs: {
+    callSites,
+    files: Object.keys(dialogFiles).length,
+    declared: declaredDialogs.length,
+    declaredNames: declaredDialogs.map((d) => d.name),
+    byFile: dialogFiles,
+  },
+  states: {
+    declared: states.length,
+    names: states,
+    pages,
+    openValues: openValues.length,
+    openValueNames: openValues,
+  },
   writeRoutes: { total: writes.length, byMethod, paths: [...new Set(writes.map((w) => w.path))] },
 };
 
@@ -102,13 +131,30 @@ if (process.argv.includes('--json')) {
   process.exit(0);
 }
 
-console.log(`INVENTORY, not a gate. Tree: ${process.env.GIT_TIP ?? '(see git log)'}. Nothing here fails.\n`);
-console.log(`1. RESPONSIVE HIDES           ${hides.length} class(es) in ${Object.keys(byFile).length} file(s)`);
-for (const [file, n] of Object.entries(byFile).sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`     ${String(n).padStart(3)}  ${file}`);
-console.log(`\n2. DIALOGS                    ${callSites} call site(s) in ${Object.keys(dialogFiles).length} file(s); ${declaredDialogs.length} declared in harness/dialogs.json`);
+console.log(
+  `INVENTORY, not a gate. Tree: ${process.env.GIT_TIP ?? '(see git log)'}. Nothing here fails.\n`,
+);
+console.log(
+  `1. RESPONSIVE HIDES           ${hides.length} class(es) in ${Object.keys(byFile).length} file(s)`,
+);
+for (const [file, n] of Object.entries(byFile)
+  .sort((a, b) => b[1] - a[1])
+  .slice(0, 12))
+  console.log(`     ${String(n).padStart(3)}  ${file}`);
+console.log(
+  `\n2. DIALOGS                    ${callSites} call site(s) in ${Object.keys(dialogFiles).length} file(s); ${declaredDialogs.length} declared in harness/dialogs.json`,
+);
 console.log(`     declared: ${declaredDialogs.map((d) => d.name).join(', ')}`);
-console.log(`     so ${callSites - declaredDialogs.length} call site(s) have no harness state that opens them`);
-console.log(`\n3. STATES                     ${states.length} declared over ${pages.length} page(s); ${openValues.length} open= value(s) in entry.tsx`);
+console.log(
+  `     so ${callSites - declaredDialogs.length} call site(s) have no harness state that opens them`,
+);
+console.log(
+  `\n3. STATES                     ${states.length} declared over ${pages.length} page(s); ${openValues.length} open= value(s) in entry.tsx`,
+);
 console.log(`     pages: ${pages.join(', ')}`);
-console.log(`\n4. WRITE ROUTES               ${writes.length} call(s): ${Object.entries(byMethod).map(([k, v]) => `${v} ${k}`).join(', ')}`);
+console.log(
+  `\n4. WRITE ROUTES               ${writes.length} call(s): ${Object.entries(byMethod)
+    .map(([k, v]) => `${v} ${k}`)
+    .join(', ')}`,
+);
 console.log(`     distinct paths: ${report.writeRoutes.paths.length}`);

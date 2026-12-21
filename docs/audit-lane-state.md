@@ -1,20 +1,24 @@
 # Audit log lane - state at 21:59, 19 Dec
 
 ## Branch
+
 origin/audit/r1 = 9b054dea (pushed). Chain:
-- a23e5b1a  the log opens unfiltered + window_entries denominator + the count test
-- 9b054dea  opening unfiltered is not a filter being on (filtersActive term)
+
+- a23e5b1a the log opens unfiltered + window_entries denominator + the count test
+- 9b054dea opening unfiltered is not a filter being on (filtersActive term)
 - 9b054dea is what the SECOND pack's 28 frames were shot from (tree 9c27c9be)
-- b3ba720c  the screen fix + the 7 states (the FIRST pack's frames)
-- b8c5ffdc  the `seq` test (9/9 green)
-- 733e8559  the corruption test's precondition + harness/pack-provenance-table.mjs
-Forked from 38ab0ab6 (base tree c02983f9). Checkout: /tmp/pharma (workspace box).
+- b3ba720c the screen fix + the 7 states (the FIRST pack's frames)
+- b8c5ffdc the `seq` test (9/9 green)
+- 733e8559 the corruption test's precondition + harness/pack-provenance-table.mjs
+  Forked from 38ab0ab6 (base tree c02983f9). Checkout: /tmp/pharma (workspace box).
 
 ## The pack that was sent
+
 /downloads/audit-pack-b3ba720c.zip (2.3 MB) - 28 PNG + 28 pack.json + PACK.md + MANIFEST.md + integrity-evidence.txt
 Pack dir: /downloads/audit2/<STATE>/ (A1pop A2empty A5filtered A4seals A6intact A3broken A7reach)
 
 ## Next run, in order
+
 1. **390 reorder**: chain card above the tiles, WITH the empty states measured in the same change.
    Measured today at 390: tiles y527-624 (97), chain card y640-726 (86), A2empty's empty card y690-819
    (fits, 844). Moving the card up pushes the empty states ~40px down -> they would cross the fold.
@@ -27,6 +31,7 @@ Pack dir: /downloads/audit2/<STATE>/ (A1pop A2empty A5filtered A4seals A6intact 
 4. Still uncovered and stated in PACK.md: the evidence block, rows 5-12, the fully-sealed gap variant.
 
 ## Shoot recipe (works)
+
     /tmp/shoot-audit.sh <STATE> <SETTLE_MS> '<CLICKS>'
       A1pop 1500 '' | A2empty 5000 '' | A5filtered 5000 '' | A4seals 5000 'css=[data-audit-chain-check]'
       A6intact 5000 'css=[data-audit-chain-check]' | A3broken 5000 'css=[data-audit-chain-check]'
@@ -39,6 +44,7 @@ Pack dir: /downloads/audit2/<STATE>/ (A1pop A2empty A5filtered A4seals A6intact 
     Tree must be CLEAN for HARNESS_PACK, else "refusing to write round evidence from a dirty tree".
 
 ## API tests (works)
+
     cd /tmp/pharma/apps/api
     .venv/bin/python /tmp/reset_db.py          # drop+create pharmaos_qa_audit[2]
     .venv/bin/python /tmp/apply_mig.py         # 155 migrations from /tmp/pharma/supabase/migrations
@@ -52,6 +58,7 @@ Pack dir: /downloads/audit2/<STATE>/ (A1pop A2empty A5filtered A4seals A6intact 
     The corruption test leaves the DB corrupted: reset before every run.
 
 ## Gates at 733e8559
+
 green: typecheck, check:i18n (3173 keys), check:labels, check:field-association (0/0),
 check:numerals, check:arabic-units, check:states, check:controls, check:stateshape, check:dateformat
 red, not mine: check:design raw-value budget 22 vs 19 (compliance/page.tsx, packages/ui/modal.tsx,
@@ -59,6 +66,7 @@ packages/ui/query-state.tsx - routed by main); check:register lists shell.licens
 check:rawkeys times out at 120s for the whole tree - scope it.
 
 ## Standing decisions
+
 - Western digits for data everywhere, Arabic-Indic nowhere (owner's ruling via main).
 - One separator in the text when a cell joins two fields; a margin is not a separator.
 - Absence is stated in words in its own slot, never a bare dash in one and silence in another.
@@ -66,6 +74,7 @@ check:rawkeys times out at 120s for the whole tree - scope it.
 - Do not edit shared primitives (Label, Button) or another screen's files.
 
 ## OWNER'S RULING on the 390 layout (from main, 21:59) - do this first next run
+
 **Collapse the chain card when there is nothing to report**: title, ONE line saying the chain
 is clean / that there is nothing in the window, the check button, and nothing else. Do NOT hide
 the check button - it is the action the screen exists for. The rule generalises: a card with
@@ -78,8 +87,8 @@ OPEN QUESTION to settle while doing it: the resting card's hint is the standing 
 BE that sentence or say where it goes; if it is dropped from the resting states it is absent from
 A1pop/A2empty/A5filtered/A7reach and the fact table has to say so.
 
-
 ## Measured 22:20 - the 390 collapse
+
 The resting chain card at 390 is 86px, and it goes: **24px padding, 20px title, 42px for the standing
 sentence at two lines.** The sentence stays by the owner's ruling, so the collapse recovers the 8px
 of padding and nothing more.
@@ -92,6 +101,7 @@ collapse is needed for the fold. The 8px padding change is cosmetic; make it wit
 change rather than its own shoot.
 
 ## Owed next
+
 1. Fixture: people-family rows with `branch_id: null`, so a frame can show a branchless entry being
    kept by the unfiltered default. This is the case the last fix came from and no frame carries it.
 2. The 8px padding collapse on the resting card.

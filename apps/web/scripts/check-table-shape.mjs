@@ -33,7 +33,9 @@ let skipped = 0;
 const failures = [];
 const FILES = walk(SRC);
 if (FILES.length === 0) {
-  console.log(`FAIL: the walk found no source under ${SRC} - a glob that stopped matching is not a clean tree`);
+  console.log(
+    `FAIL: the walk found no source under ${SRC} - a glob that stopped matching is not a clean tree`,
+  );
   process.exit(1);
 }
 for (const file of FILES) {
@@ -66,7 +68,10 @@ for (const file of FILES) {
     // BOTH sides, which keeps the comparison honest at each width and still catches a stray spacer.
     const visible = (tag) =>
       (body.match(new RegExp(`<${tag}\\b[^>]*>`, 'g')) ?? []).filter(
-        (el) => !/(?:^|[\s"'`])(?:max-sm|max-md|sm|md|lg|xl):hidden(?:[\s"'`]|$)|(?:^|[\s"'`])hidden(?:[\s"'`]|$)/.test(el),
+        (el) =>
+          !/(?:^|[\s"'`])(?:max-sm|max-md|sm|md|lg|xl):hidden(?:[\s"'`]|$)|(?:^|[\s"'`])hidden(?:[\s"'`]|$)/.test(
+            el,
+          ),
       ).length;
     const heads = visible('th');
     const cells = visible('td');

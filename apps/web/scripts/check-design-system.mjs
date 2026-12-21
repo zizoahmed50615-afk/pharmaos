@@ -92,7 +92,7 @@ if (PLANT) {
     // THE FORM THE RULE COUNTS IS THE BRACKETED ARBITRARY VALUE - p-[13px], text-[#ff0000] - not a style object.
     // A style object measured 0 and the gate said PLANT NOT CAUGHT, which was the counter telling the truth about
     // what it reads rather than a gate defect.
-    "export const planted = () => <div className=\"p-[13px] text-[#ff0000]\" />;\n",
+    'export const planted = () => <div className="p-[13px] text-[#ff0000]" />;\n',
   );
 }
 
@@ -517,10 +517,14 @@ if (PLANT) {
   rmSync(PLANT_DIR, { recursive: true, force: true });
   const reported = plantedVerdict.problems.some((line) => line.includes('planted.tsx'));
   if (!plantedCount || !reported) {
-    console.error('design: PLANT NOT CAUGHT - a file carrying a raw hex and a raw px was walked and the raw-value rule reported nothing about it, so this gate is not counting the values it names.');
+    console.error(
+      'design: PLANT NOT CAUGHT - a file carrying a raw hex and a raw px was walked and the raw-value rule reported nothing about it, so this gate is not counting the values it names.',
+    );
     process.exit(2);
   }
-  console.log(`design: plant caught - the planted file measured ${plantedCount} raw value(s) and the budget comparison reported it as over an empty budget`);
+  console.log(
+    `design: plant caught - the planted file measured ${plantedCount} raw value(s) and the budget comparison reported it as over an empty budget`,
+  );
   process.exit(0);
 }
 process.exit(failed ? 1 : 0);

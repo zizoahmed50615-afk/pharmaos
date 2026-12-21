@@ -2,12 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 
-const SOURCE_ROOTS = [
-  'apps/web/src',
-  'packages/ui/src',
-  'packages/shared/src',
-  'apps/desktop/src',
-];
+const SOURCE_ROOTS = ['apps/web/src', 'packages/ui/src', 'packages/shared/src', 'apps/desktop/src'];
 // THE HARNESS IS A DIRECTORY OF INSTRUMENTS WITH A HANDFUL OF FILES THE BUNDLE ACTUALLY IMPORTS. Hashing the
 // whole directory made editing a check script, a state declaration, `dialogs.json` or this file's own notes
 // invalidate the bundle - so a gate refused on a change that could not alter one byte of what it was about to
@@ -81,7 +76,12 @@ export function sourceCoverage(root) {
   return {
     files: files.length,
     harness,
-    populations: [...SOURCE_ROOTS, ...HARNESS_BUNDLE_INPUTS, ...HARNESS_BUNDLE_DIRS, ...SOURCE_CONFIG_FILES],
+    populations: [
+      ...SOURCE_ROOTS,
+      ...HARNESS_BUNDLE_INPUTS,
+      ...HARNESS_BUNDLE_DIRS,
+      ...SOURCE_CONFIG_FILES,
+    ],
   };
 }
 

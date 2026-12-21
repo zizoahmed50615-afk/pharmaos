@@ -87,14 +87,18 @@ const normaliseUnit = (token) => token.replace(EDGE_PUNCTUATION, '');
 function shape(run) {
   if (!/[.,]/.test(run)) return { money: false };
   const parts = run.split('.');
-  if (parts.length > 2) return { money: true, ok: false, why: `${parts.length - 1} decimal points` };
+  if (parts.length > 2)
+    return { money: true, ok: false, why: `${parts.length - 1} decimal points` };
   if (parts.length === 1) {
-    if (/^\d{1,3}(,\d{3})+$/.test(run)) return { money: true, ok: false, why: 'no decimals (money prints two)' };
-    if (/^\d+,\d{1,2}$/.test(run)) return { money: true, ok: false, why: 'a comma used as the decimal separator' };
+    if (/^\d{1,3}(,\d{3})+$/.test(run))
+      return { money: true, ok: false, why: 'no decimals (money prints two)' };
+    if (/^\d+,\d{1,2}$/.test(run))
+      return { money: true, ok: false, why: 'a comma used as the decimal separator' };
     return { money: true, ok: false, why: 'malformed thousands grouping' };
   }
   const [intPart, frac] = parts;
-  if (frac.length !== 2) return { money: true, ok: false, why: `${frac.length} decimal(s) (money prints two)` };
+  if (frac.length !== 2)
+    return { money: true, ok: false, why: `${frac.length} decimal(s) (money prints two)` };
   if (intPart.includes(',') && !/^\d{1,3}(,\d{3})+$/.test(intPart))
     return { money: true, ok: false, why: 'malformed thousands grouping' };
   const value = Math.abs(Number(`${intPart.replace(/,/g, '')}.${frac}`));

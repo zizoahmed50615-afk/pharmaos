@@ -50,7 +50,8 @@ export const REQUIRED_VIEWPORT_FIELDS = ['name', 'width', 'height'];
  */
 export function missingSidecarFields(record) {
   const missing = [];
-  if (!record || typeof record !== 'object' || Array.isArray(record)) return ['(the sidecar is not an object)'];
+  if (!record || typeof record !== 'object' || Array.isArray(record))
+    return ['(the sidecar is not an object)'];
   for (const field of REQUIRED_SIDECAR_FIELDS) {
     const value = record[field];
     if (value === undefined || value === null) missing.push(field);
@@ -64,10 +65,12 @@ export function missingSidecarFields(record) {
   const viewport = record.viewport;
   if (viewport && typeof viewport === 'object') {
     for (const field of REQUIRED_VIEWPORT_FIELDS) {
-      if (viewport[field] === undefined || viewport[field] === null) missing.push(`viewport.${field}`);
+      if (viewport[field] === undefined || viewport[field] === null)
+        missing.push(`viewport.${field}`);
     }
   }
   const measured = record.assertion?.measured;
-  if (!measured || typeof measured !== 'object' || measured.ok === undefined) missing.push('assertion.measured.ok');
+  if (!measured || typeof measured !== 'object' || measured.ok === undefined)
+    missing.push('assertion.measured.ok');
   return missing;
 }

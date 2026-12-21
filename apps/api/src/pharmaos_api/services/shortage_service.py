@@ -486,7 +486,7 @@ async def create_catalogue_item_for_shortage(
                     == func.pharmaos_search_key(name),
                 ),
             )
-            .order_by(Medication.is_active.desc(), Medication.created_at.asc())
+            .order_by(Medication.is_active.desc(), Medication.created_at.asc(), Medication.id.asc())
             .limit(1)
         )
     ).scalar_one_or_none()
@@ -521,7 +521,7 @@ async def create_catalogue_item_for_shortage(
                 ShortageItem.is_deleted.is_(False),
                 ShortageItem.status.in_(("open", "ordered")),
             )
-            .order_by(ShortageItem.created_at.asc())
+            .order_by(ShortageItem.created_at.asc(), ShortageItem.id.asc())
             .limit(1)
         )
     ).scalar_one_or_none()

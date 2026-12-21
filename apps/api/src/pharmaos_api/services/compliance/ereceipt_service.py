@@ -1628,7 +1628,7 @@ async def unenrolled_backlog(
         await session.execute(
             select(Invoice.invoice_number, Invoice.created_at, Invoice.total, Invoice.currency_code)
             .where(*scope)
-            .order_by(Invoice.created_at.desc())
+            .order_by(Invoice.created_at.desc(), Invoice.id.desc())
             .limit(_BACKLOG_LIST_LIMIT)
         )
     ).all()

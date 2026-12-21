@@ -392,7 +392,7 @@ _VALUE_SQL = text("""
            (SELECT b.barcode
               FROM medication_barcodes b
              WHERE b.medication_id = m.id AND NOT b.is_deleted
-             ORDER BY b.created_at DESC NULLS LAST
+             ORDER BY b.created_at DESC NULLS LAST, b.id DESC
              LIMIT 1) AS barcode_value
       FROM medications m
      WHERE m.id = :m AND NOT m.is_deleted

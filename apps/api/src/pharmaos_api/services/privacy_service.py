@@ -345,7 +345,7 @@ async def erasure_history(session: AsyncSession, subject_id: uuid.UUID) -> dict[
             await session.execute(
                 select(SubjectErasureRequest)
                 .where(SubjectErasureRequest.subject_id == subject_id)
-                .order_by(SubjectErasureRequest.received_at.desc())
+                .order_by(SubjectErasureRequest.received_at.desc(), SubjectErasureRequest.id.desc())
             )
         ).scalars()
     )
@@ -632,7 +632,7 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
             session,
             select(Invoice)
             .where(Invoice.customer_id.in_(customer_ids), Invoice.is_deleted.is_(False))
-            .order_by(Invoice.created_at.desc()),
+            .order_by(Invoice.created_at.desc(), Invoice.id.desc()),
         )
         if customer_ids
         else []
@@ -642,7 +642,7 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
             session,
             select(Return)
             .where(Return.customer_id.in_(customer_ids), Return.is_deleted.is_(False))
-            .order_by(Return.created_at.desc()),
+            .order_by(Return.created_at.desc(), Return.id.desc()),
         )
         if customer_ids
         else []
@@ -666,7 +666,7 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
                     select(Invoice.id).where(Invoice.customer_id.in_(customer_ids))
                 )
             )
-            .order_by(ControlledSubstanceLog.created_at.desc()),
+            .order_by(ControlledSubstanceLog.created_at.desc(), ControlledSubstanceLog.id.desc()),
         )
         if customer_ids
         else []
@@ -676,7 +676,7 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
             session,
             select(LoyaltyTransaction)
             .where(LoyaltyTransaction.customer_id.in_(customer_ids))
-            .order_by(LoyaltyTransaction.created_at.desc()),
+            .order_by(LoyaltyTransaction.created_at.desc(), LoyaltyTransaction.id.desc()),
         )
         if customer_ids
         else []
@@ -686,7 +686,7 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
             session,
             select(CustomerStoreCreditEntry)
             .where(CustomerStoreCreditEntry.customer_id.in_(customer_ids))
-            .order_by(CustomerStoreCreditEntry.created_at.desc()),
+            .order_by(CustomerStoreCreditEntry.created_at.desc(), CustomerStoreCreditEntry.id.desc()),
         )
         if customer_ids
         else []
@@ -696,7 +696,7 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
             session,
             select(CustomerLedgerEntry)
             .where(CustomerLedgerEntry.customer_id.in_(customer_ids))
-            .order_by(CustomerLedgerEntry.created_at.desc()),
+            .order_by(CustomerLedgerEntry.created_at.desc(), CustomerLedgerEntry.id.desc()),
         )
         if customer_ids
         else []

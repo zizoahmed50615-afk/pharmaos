@@ -128,9 +128,16 @@ jobs:
             fi
           fi
           exit $status
-      - name: black, the same command ci.yml runs
+      - name: black, the pinned formatter over the API
         working-directory: apps/api
         run: python -m black --check src tests
+      # THE OLD NAME WAS FALSE. This step said "black, the same command ci.yml runs" and ci.yml has
+      # no black step at all (`grep -in black .github/workflows/ci.yml` finds nothing). A name that
+      # asserts a provenance that does not exist is how a step nobody maintains survives: this one
+      # failed on every run for a reason nobody read, and because it is step 8 of 11, the two pytest
+      # steps behind it - "pytest without a database" and "pytest for the licence CLI" - were skipped
+      # every time. The job is called "Lint and the database-free tests" and the database-free tests
+      # had not executed in CI at all.
       # --config is not optional here. black takes its configuration from the
       # common ancestor of the paths it is given, so adding a path outside
       # apps/api moves that ancestor to the repository root, where there is no

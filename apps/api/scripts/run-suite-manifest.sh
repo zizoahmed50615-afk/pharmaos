@@ -146,7 +146,16 @@ for r in rows:
 total, done = len(manifest["chunks"]), len(by_chunk)
 passed = sum(r["passed"] for r in by_chunk.values())
 failed = sum(r["failed"] for r in by_chunk.values())
-print(f"\nmanifest: {total} chunk(s) of {manifest['size']} file(s), {len(manifest['files'])} file(s) total")
+# A MANIFEST HAS TWO SHAPES AND THE REPORT MUST READ BOTH. The file-count one carries
+# "size" (files per chunk); the measured-time one packs by seconds and has no fixed size,
+# so reading manifest['size'] unconditionally raised KeyError: 'size' and killed the run
+# AFTER its chunk had passed - measured 21 Dec: chunk 0 green with 211 passed, then a
+# traceback, and a resumed run that could only ever do one chunk per invocation.
+if "size" in manifest:
+    packing = f"{manifest['size']} file(s) per chunk"
+else:
+    packing = "packed by measured time"
+print(f"\nmanifest: {total} chunk(s), {len(manifest['files'])} file(s) total ({packing})")
 print(f"recorded: {done}/{total} chunk(s), {passed} test(s) passed, {failed} test(s) failed")
 if done < total:
     print(f"INCOMPLETE: chunks still to run: {sorted(set(range(total)) - set(by_chunk))}")

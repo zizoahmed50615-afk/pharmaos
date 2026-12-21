@@ -48,9 +48,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+# NO WORKFLOW-LEVEL CONCURRENCY. It used to sit here as `group: ci-${{ github.ref }}`
+# with `cancel-in-progress: true`, which meant every push cancelled the run already in
+# flight for that ref. Measured on 21 Dec: the JS job on 270592b1 reached step 11 of 13
+# and was cancelled 4 seconds after the next push created its run, and the two steps it
+# never ran were `pnpm test` and the icon-side check. Each job now carries its own group,
+# so the cheap jobs still get cancelled by a new push and the test job does not.
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -64,10 +67,17 @@ jobs:
   # that number and not on anyone's laptop.
   # ---------------------------------------------------------------------------
 
+  # The frontend suite has never completed in CI because every push cancelled the run
+  # before the tests started, and a test job that can be cancelled by the next commit is
+  # a test job that reports nothing. This job's group is its own and nothing cancels it;
+  # a second push waits its turn instead of killing the first.
   js:
     name: JS — format / lint / typecheck / build / i18n / tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: ci-js-${{ github.ref }}
+      cancel-in-progress: false
     env:
       # The desktop build is tsc-only; the Electron binary is never executed here.
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -159,6 +169,9 @@ jobs:
     name: Python lint ratchet (ruff 0.15.21)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: ci-lint-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -193,6 +206,9 @@ jobs:
     name: Wheel · SBOM · OSV
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: ci-artifacts-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -232,6 +248,9 @@ jobs:
     name: Migrations up/down/re-up · seed freshness · double apply
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: ci-migrations-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

@@ -3564,7 +3564,20 @@ async def shelf_history(
         .mappings()
         .all()
     )
-    return [dict(r) for r in rows]
+    # LITERAL KEYS, ONE ROW AT A TIME. `[dict(r) for r in rows]` handed back whatever the query
+    # selected, so the response-model audit could not compare this return path with the model the
+    # route declares - the shape was the query's, not the contract's. The keys below are the five
+    # the query selects, and ShelfHistoryRowData declares the same five.
+    return [
+        {
+            "created_at": r["created_at"],
+            "actor_username": r["actor_username"],
+            "shelf_old": r["shelf_old"],
+            "shelf_new": r["shelf_new"],
+            "source": r["source"],
+        }
+        for r in rows
+    ]
 
 
 async def shelf_contents(

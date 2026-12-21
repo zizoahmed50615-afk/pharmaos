@@ -120,6 +120,9 @@ class ShortageRowData(BaseModel):
     # WHO TOOK THE CALL, AND WHEN. A shortage nobody can attribute is one two staff cannot
     # reconcile: the row is a record of a request a person made to a person.
     created_at: str | None = None
+    #: WHO TOOK THE CALL. The handler has always produced it; the model dropped it, so the row
+    #: said who created it only by name, and a name is not a user id.
+    created_by: str | None = None
     created_by_name: str | None = None
     last_asked_at: str | None
     ordered_at: str | None

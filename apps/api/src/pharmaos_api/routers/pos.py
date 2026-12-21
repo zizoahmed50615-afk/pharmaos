@@ -1164,7 +1164,27 @@ class DdiOverrideIn(BaseModel):
     approver_password: str = Field(min_length=1, max_length=256)
 
 
-@router.post("/ddi-override")
+class DdiOverrideData(BaseModel):
+    """The one-sale grant a manager issued past a failed interaction check.
+
+    `token` is single-use and short-lived, and it is the thing the sale consumes - the audit
+    record is written before the token exists, so the record cannot be missing for a sale that
+    was authorised. `failure` is what the manager was shown when they approved.
+    """
+
+    token: str
+    expires_at: str
+    review_id: str
+    approved_by_name: str
+    failure: str
+
+
+class DdiOverrideOut(BaseModel):
+    success: Literal[True]
+    data: DdiOverrideData
+
+
+@router.post("/ddi-override", response_model=DdiOverrideOut)
 async def issue_ddi_override(
     body: DdiOverrideIn,
     request: Request,
@@ -1322,8 +1342,14 @@ async def create_sale(
             # The compliance sentence the customer's receipt no longer prints: it is
             # the pharmacy's registration status, so it belongs on the screen of the
             # person who can act on it, not on the paper the customer takes home.
+            # THE STATE, NOT THE WHOLE RECEIPT. This asked load_invoice_receipt for one
+            # string, which built the invoice, the branch, the settings, every line and the
+            # payments a second time on the hottest path in the product - 27 statements
+            # became 34. The state rule still lives in receipt_service, once.
             "ereceipt_note": receipt_service.ereceipt_note(
-                (await receipt_service.load_invoice_receipt(session, invoice.id)).ereceipt_state
+                await receipt_service.ereceipt_state_for(
+                    session, invoice_id=invoice.id, branch_id=invoice.branch_id
+                )
             ),
             # Who rang it up. The session names the drawer; this names the person
             # the drawer is counted against, so a receipt can be traced to both

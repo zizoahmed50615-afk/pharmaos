@@ -1,5 +1,5 @@
 {
-  "note": "Three sets, all of which can only shrink, plus the routes whose return path the walk cannot read. `unresolved`, `required_unproduced` and `drops` are empty as of 2026-12-18: the audit compares every shape a route can answer and the handlers now send what their models declare. `unreadable` names the routes that answer a map keyed at run time, each labelled permanent or temporary with what would make it readable, so a boundary is a decision rather than a place things go to be forgotten. `GET /api/v1/pos/stock` left this list on 2026-12-19: its payload is now `dict[str, PosStockEntry]` with a discriminated record per line, which the walk reads, so the map is no longer a place the check stops.",
+  "note": "Three sets, all of which can only shrink, plus the routes whose return path the walk cannot read. `unresolved`, `required_unproduced` and `drops` are empty as of 2026-12-18: the audit compares every shape a route can answer and the handlers now send what their models declare. `unreadable` names the routes that answer a map keyed at run time, each labelled permanent or temporary with what would make it readable, so a boundary is a decision rather than a place things go to be forgotten. `GET /api/v1/pos/stock` left this list on 2026-12-19: its payload is now `dict[str, PosStockEntry]` with a discriminated record per line, which the walk reads, so the map is no longer a place the check stops. On 2026-12-21 three routes were named: GET and POST /api/v1/returns answer a `refund_parts` map keyed by refund method (permanent boundary, the model declares the dict), (the licence tamper route left the list on 2026-12-21: recovery.tamper_state now builds its dict literally, so the walk reads it). The audit covers three routes fewer than when this file was written, which is a fact about the guard, not an improvement: the returns payload became a map and the licence route's return path stopped being readable.",
   "unresolved": [],
   "required_unproduced": [],
   "unreadable": [
@@ -12,6 +12,16 @@
       "route": "GET /api/v1/system/health-details",
       "reason": "a dict comprehension keyed at run time (`rows`), so the payload is a map rather than a fixed set of keys",
       "label": "permanent: the route answers a map keyed at run time and the model declares it as a dict, so there is no fixed key set to compare against and nobody should look at it again"
+    },
+    {
+      "route": "GET /api/v1/returns/{return_id}",
+      "reason": "a dict comprehension keyed at run time (`parts`), so the payload is a map rather than a fixed set of keys",
+      "label": "permanent: `refund_parts` is a map keyed by refund method at run time and the model declares it as `dict[str, str]`, so there is no fixed key set to compare against and nobody should look at it again"
+    },
+    {
+      "route": "POST /api/v1/returns",
+      "reason": "a dict comprehension keyed at run time (`parts`), so the payload is a map rather than a fixed set of keys",
+      "label": "permanent: `refund_parts` is a map keyed by refund method at run time and the model declares it as `dict[str, str]`, so there is no fixed key set to compare against and nobody should look at it again"
     }
   ],
   "drops": []

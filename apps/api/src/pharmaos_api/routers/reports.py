@@ -824,6 +824,10 @@ class OversellLinesData(BaseModel):
     line_count: int
     shortfall_quantity: str
     returned_quantity: str
+    #: Units whose cost nobody recorded, so no value can be put on them. Produced only for a
+    #: caller allowed to see money, and dropped by this model until 21 Dec 2026 - the screen
+    #: showed a value it could not explain.
+    uncosted_units: str | None = None
     outstanding_quantity: str
     value: str | None = None
     outstanding_value: str | None = None

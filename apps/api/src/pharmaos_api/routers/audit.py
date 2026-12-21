@@ -96,6 +96,10 @@ class AuditPageData(BaseModel):
     total: int
     next_cursor: int | None
     summary: AuditSummaryOut
+    #: The ordering the server actually applied. The handler returns it and the model used to
+    #: drop it, so a screen showing "-seq" had no way to say how the page was ordered - and a
+    #: reader comparing two pages could not tell a different sort from a different window.
+    sort: str
 
 
 class AuditPageOut(BaseModel):

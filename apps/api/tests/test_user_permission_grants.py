@@ -275,7 +275,22 @@ async def test_the_users_list_carries_the_effective_set(
     )
     listed = await client.get("/api/v1/users", headers={"X-CSRF-Token": admin_csrf})
     assert listed.status_code == 200, listed.text
-    row = next(u for u in listed.json()["data"] if u["id"] == str(viewer.id))
+    body = listed.json()
+    rows = body["data"]
+    # THE LIST IS PAGINATED (limit 50, skip 0) AND THIS TEST PICKED ITSELF OUT OF PAGE ONE.
+    # On a database earlier runs have written to, the viewer is past page one: `next(...)`
+    # found nothing, StopIteration inside a coroutine became RuntimeError, and the failure
+    # looked nothing like its cause - a test that passes until the data grows. The numbers
+    # are in the message now, so the next reader sees the population rather than a
+    # traceback. (The gate builds a fresh database, so this is a lane-database symptom; the
+    # message is what makes it legible when it happens.)
+    matches = [u for u in rows if u["id"] == str(viewer.id)]
+    assert matches, (
+        f"the users list returned {len(rows)} row(s) of {body.get('meta', {}).get('total', '?')} "
+        f"and this test's user is not among them: the list is paginated (limit 50, skip 0) and "
+        "the viewer is past the first page on a database other tests have written to."
+    )
+    row = matches[0]
     assert _codes(row).get("settings.roles") == "grant"
     # An account with no role is a real answer, not a missing field.
     assert isinstance(row["permissions"], list)

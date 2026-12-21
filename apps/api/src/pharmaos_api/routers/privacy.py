@@ -204,7 +204,23 @@ async def withdraw_consent(
     )
 
 
-@router.get("/subjects/{subject_id}/access-export")
+class AccessExportResponse(Response):
+    """The access export as a document, not an envelope.
+
+    A response class of its own because FastAPI documents the success body from
+    `response_class`, and the default would publish `application/json` for a route that can
+    answer a CSV file. The concrete media type is set on the instance per request (json or
+    text/csv), which is why the class names the family rather than one of the two.
+    """
+
+    media_type = "application/octet-stream"
+
+
+@router.get(
+    "/subjects/{subject_id}/access-export",
+    response_class=AccessExportResponse,
+    response_model=None,
+)
 async def access_export(
     subject_id: uuid.UUID,
     format: Literal["json", "csv"] = Query(default="json"),

@@ -945,7 +945,55 @@ async def list_serials(
     )
 
 
-@router.get("/inventory/shelf-contents")
+class ShelfContentRowData(BaseModel):
+    """One batch of a medicine RECORDED on this shelf.
+
+    The batch fields are nullable because the join is a LEFT one: a medicine whose slot is set
+    but which has no batch row still belongs on the shelf answer, with the quantity and the
+    expiry unknown rather than absent. The grain is a batch of a medicine recorded here, not a
+    batch proven to be here - `basis` on the parent says so in words.
+    """
+
+    medication_id: uuid.UUID
+    trade_name_ar: str | None
+    trade_name: str
+    batch_id: uuid.UUID | None
+    batch_number: str | None
+    expiry_date: dt.date | None
+    quantity: Decimal | None
+    status: str | None
+    shelf_location: str | None
+
+
+class ShelfContentsData(BaseModel):
+    shelf: str
+    #: What the rows are, in words, so a caller cannot mistake the grain.
+    basis: str
+    medicines: int
+    rows: list[ShelfContentRowData]
+
+
+class ShelfContentsOut(BaseModel):
+    success: Literal[True]
+    data: ShelfContentsData
+
+
+class ShelfHistoryRowData(BaseModel):
+    """One recorded shelf move: when, by whom, from where to where, and from which writer."""
+
+    created_at: dt.datetime
+    actor_username: str | None
+    shelf_old: str | None
+    shelf_new: str | None
+    source: str | None
+
+
+class ShelfHistoryOut(BaseModel):
+    success: Literal[True]
+    data: list[ShelfHistoryRowData]
+
+
+@router.get("/inventory/shelf-contents", response_model=ShelfContentsOut)
 async def get_shelf_contents(
     branch_id: uuid.UUID = Query(),
     shelf: str = Query(min_length=1, max_length=16),
@@ -961,7 +1009,7 @@ async def get_shelf_contents(
     return success_envelope(await svc.shelf_contents(session, branch_id=branch_id, shelf=shelf))
 
 
-@router.get("/inventory/shelf-history")
+@router.get("/inventory/shelf-history", response_model=ShelfHistoryOut)
 async def get_shelf_history(
     branch_id: uuid.UUID = Query(),
     medication_id: uuid.UUID = Query(),

@@ -49,12 +49,38 @@ def _payload(row: UserPreferences | None) -> dict[str, object]:
     false` lets the client tell "you chose system" from "nobody has chosen yet" - which is what
     decides whether the device's local value may seed the row on first load.
     """
+    # LITERAL, NOT A SPREAD. `{**DEFAULTS, ...}` made the return path unreadable to the
+    # response-model audit, so PreferencesData was never compared with what the route sends.
     if row is None:
-        return {**DEFAULTS, "stored": False}
+        return {
+            "theme": DEFAULTS["theme"],
+            "font_size": DEFAULTS["font_size"],
+            "locale": DEFAULTS["locale"],
+            "stored": False,
+        }
     return {"theme": row.theme, "font_size": row.font_size, "locale": row.locale, "stored": True}
 
 
-@router.get("/me/preferences")
+class PreferencesData(BaseModel):
+    """The three choices, and whether they are stored or the defaults.
+
+    `stored: false` is a fact, not an absence: a person who has never opened the screen has no
+    row, and the client needs to tell "you chose system" from "nobody has chosen yet" - which
+    is what decides whether the device's local value may seed the row on first load.
+    """
+
+    theme: str
+    font_size: str
+    locale: str
+    stored: bool
+
+
+class PreferencesOut(BaseModel):
+    success: Literal[True]
+    data: PreferencesData
+
+
+@router.get("/me/preferences", response_model=PreferencesOut)
 async def get_preferences(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session, scope="function"),
@@ -71,7 +97,7 @@ async def get_preferences(
     return success_envelope(_payload(row))
 
 
-@router.put("/me/preferences")
+@router.put("/me/preferences", response_model=PreferencesOut)
 async def put_preferences(
     body: PreferencesIn,
     request: Request,

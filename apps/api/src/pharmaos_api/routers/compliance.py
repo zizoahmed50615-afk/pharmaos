@@ -312,6 +312,9 @@ class EreceiptBacklogInvoice(BaseModel):
     invoice_number: str
     created_at: str
     total: str
+    #: The invoice's own currency. A money value carries its unit: without it the screen
+    #: printed a bare «50.00» on the page that says what the pharmacy is owed.
+    currency_code: str
 
 
 class EreceiptUnenrolledBacklogData(BaseModel):

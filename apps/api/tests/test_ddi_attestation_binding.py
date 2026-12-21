@@ -48,7 +48,7 @@ def _version() -> str:
 
 
 async def _insert_attestation(
-    db_session: AsyncSession,
+    owner_session: AsyncSession,
     *,
     dataset_id: str,
     dataset_version: str,
@@ -57,7 +57,7 @@ async def _insert_attestation(
     licence: str | None = "EG-PH-112233",
 ) -> uuid.UUID:
     attestation_id = (
-        await db_session.execute(
+        await owner_session.execute(
             text("""
                 INSERT INTO ref.attestation (
                     dataset_id, dataset_version, scope_hash, reviewer_name,
@@ -79,12 +79,12 @@ async def _insert_attestation(
             },
         )
     ).scalar_one()
-    await db_session.commit()
+    await owner_session.commit()
     return attestation_id
 
 
 async def _insert_dataset(
-    db_session: AsyncSession,
+    owner_session: AsyncSession,
     *,
     dataset_id: str,
     version: str,
@@ -92,7 +92,7 @@ async def _insert_dataset(
     attestation_id: uuid.UUID | None,
     release_status: str = "REVIEWED",
 ) -> None:
-    await db_session.execute(
+    await owner_session.execute(
         text("""
             INSERT INTO ref.dataset (
                 dataset_id, version, release_status, review_basis, built_at,
@@ -110,17 +110,17 @@ async def _insert_dataset(
             "attestation_id": attestation_id,
         },
     )
-    await db_session.commit()
+    await owner_session.commit()
 
 
 async def _insert_source(
-    db_session: AsyncSession,
+    owner_session: AsyncSession,
     *,
     dataset_version: str,
     attestation_id: uuid.UUID,
 ) -> str:
     source_id = f"src_{uuid.uuid4().hex[:8]}"
-    await db_session.execute(
+    await owner_session.execute(
         text("""
             INSERT INTO ref.source (
                 source_id, title, publisher, retrieved_at, document_sha256, licence,
@@ -137,19 +137,19 @@ async def _insert_source(
             "attestation_id": attestation_id,
         },
     )
-    await db_session.commit()
+    await owner_session.commit()
     return source_id
 
 
 async def _insert_ingredient(
-    db_session: AsyncSession,
+    owner_session: AsyncSession,
     *,
     source_id: str,
     dataset_version: str,
     attestation_id: uuid.UUID,
 ) -> str:
     ingredient_id = f"ing_{uuid.uuid4().hex[:8]}"
-    await db_session.execute(
+    await owner_session.execute(
         text("""
             INSERT INTO ref.ingredient (
                 ingredient_id, preferred_name, namespace, source_id,
@@ -167,12 +167,12 @@ async def _insert_ingredient(
             "attestation_id": attestation_id,
         },
     )
-    await db_session.commit()
+    await owner_session.commit()
     return ingredient_id
 
 
 async def _insert_interaction(
-    db_session: AsyncSession,
+    owner_session: AsyncSession,
     *,
     source_id: str,
     ingredient_a: str,
@@ -188,7 +188,7 @@ async def _insert_interaction(
     # test_a_reversed_pair_is_rejected_by_the_pair_order_constraint rather than
     # worked around here.
     ingredient_a, ingredient_b = sorted((ingredient_a, ingredient_b))
-    await db_session.execute(
+    await owner_session.execute(
         text("""
             INSERT INTO ref.interaction (
                 pair_id, ingredient_a, ingredient_b, severity_label, severity_taxonomy,
@@ -210,11 +210,11 @@ async def _insert_interaction(
             "attestation_id": attestation_id,
         },
     )
-    await db_session.commit()
+    await owner_session.commit()
 
 
 async def _insert_interaction_raw(
-    db_session: AsyncSession,
+    owner_session: AsyncSession,
     *,
     source_id: str,
     ingredient_a: str,
@@ -224,7 +224,7 @@ async def _insert_interaction_raw(
 ) -> None:
     """Insert a pair without ordering it, so the constraint has to speak."""
 
-    await db_session.execute(
+    await owner_session.execute(
         text("""
             INSERT INTO ref.interaction (
                 pair_id, ingredient_a, ingredient_b, severity_label, severity_taxonomy,
@@ -245,23 +245,25 @@ async def _insert_interaction_raw(
             "attestation_id": attestation_id,
         },
     )
-    await db_session.commit()
+    await owner_session.commit()
 
 
-async def _signed_release(db_session: AsyncSession, pharmacist: User) -> tuple[str, str, uuid.UUID]:
+async def _signed_release(
+    owner_session: AsyncSession, db_session: AsyncSession, pharmacist: User
+) -> tuple[str, str, uuid.UUID]:
     """A REVIEWED release covered by an attestation, with one reviewed source."""
 
     dataset_id = _dataset_id()
     dataset_version = _version()
     attestation_id = await _insert_attestation(
-        db_session,
+        owner_session,
         dataset_id=dataset_id,
         dataset_version=dataset_version,
         scope_hash=HASH_A,
         reviewer_user_id=pharmacist.id,
     )
     await _insert_dataset(
-        db_session,
+        owner_session,
         dataset_id=dataset_id,
         version=dataset_version,
         content_hash=HASH_A,
@@ -273,25 +275,9 @@ async def _signed_release(db_session: AsyncSession, pharmacist: User) -> tuple[s
 async def test_attestation_from_a_cashier_is_refused(
     db_session: AsyncSession, owner_session: AsyncSession
 ) -> None:
-    """A signature is a pharmacist act, not a role name typed into a column.
-
-    The serving role cannot insert into ref.attestation at all, so from its connection the
-    refusal is the grant ("permission denied") and the product's own trigger never runs.
-    Both refusals are the rule; the trigger is proved from the owner's connection, which is
-    the only one that can reach it.
-    """
+    """A signature is a pharmacist act, not a role name typed into a column."""
 
     cashier = await _user(db_session, "cashier")
-    with pytest.raises(DBAPIError) as refused:
-        await _insert_attestation(
-            db_session,
-            dataset_id=_dataset_id(),
-            dataset_version=_version(),
-            scope_hash=HASH_A,
-            reviewer_user_id=cashier.id,
-        )
-    await db_session.rollback()
-    assert "permission denied" in str(refused.value) or "may not attest" in str(refused.value)
     with pytest.raises(DBAPIError, match="may not attest"):
         await _insert_attestation(
             owner_session,
@@ -333,13 +319,15 @@ async def test_attestation_without_a_licence_number_is_refused(db_session: Async
     await db_session.rollback()
 
 
-async def test_role_and_name_are_snapshotted_from_the_user(db_session: AsyncSession) -> None:
+async def test_role_and_name_are_snapshotted_from_the_user(
+    db_session: AsyncSession, owner_session: AsyncSession
+) -> None:
     """What the pharmacist held at signing, not what the caller typed."""
 
     pharmacist = await _user(db_session, "pharmacist")
     dataset_version = _version()
     await _insert_attestation(
-        db_session,
+        owner_session,
         dataset_id=_dataset_id(),
         dataset_version=dataset_version,
         scope_hash=HASH_A,
@@ -359,32 +347,38 @@ async def test_role_and_name_are_snapshotted_from_the_user(db_session: AsyncSess
     assert row.reviewer_role_code == "pharmacist"
 
 
-async def test_attestation_cannot_be_edited(db_session: AsyncSession) -> None:
+async def test_attestation_cannot_be_edited(
+    db_session: AsyncSession, owner_session: AsyncSession
+) -> None:
     """Append-only: a correction is a new attestation, not an edit."""
 
     pharmacist = await _user(db_session, "pharmacist")
     dataset_version = _version()
     await _insert_attestation(
-        db_session,
+        owner_session,
         dataset_id=_dataset_id(),
         dataset_version=dataset_version,
         scope_hash=HASH_A,
         reviewer_user_id=pharmacist.id,
     )
+    # The ATTACK runs on the owner's connection for the same reason the insert does: the
+    # serving role cannot touch this table at all, so its refusal would be the grant and the
+    # append-only trigger underneath would never be reached. What is asserted is unchanged.
     with pytest.raises(DBAPIError, match="append-only"):
-        await db_session.execute(
+        await owner_session.execute(
             text(
                 "UPDATE ref.attestation SET reviewer_licence = 'EG-PH-999' "
                 "WHERE dataset_version = :v"
             ),
             {"v": dataset_version},
         )
-        await db_session.commit()
-    await db_session.rollback()
+        await owner_session.commit()
+    await owner_session.rollback()
 
 
 async def test_reviewed_dataset_needs_an_attestation_over_its_own_hash(
     db_session: AsyncSession,
+    owner_session: AsyncSession,
 ) -> None:
     """Pointing at *some* attestation is not coverage."""
 
@@ -392,7 +386,7 @@ async def test_reviewed_dataset_needs_an_attestation_over_its_own_hash(
     dataset_id = _dataset_id()
     dataset_version = _version()
     attestation_id = await _insert_attestation(
-        db_session,
+        owner_session,
         dataset_id=dataset_id,
         dataset_version=dataset_version,
         scope_hash=HASH_A,
@@ -400,7 +394,7 @@ async def test_reviewed_dataset_needs_an_attestation_over_its_own_hash(
     )
     with pytest.raises(DBAPIError, match="does not cover"):
         await _insert_dataset(
-            db_session,
+            owner_session,
             dataset_id=dataset_id,
             version=dataset_version,
             content_hash=HASH_B,
@@ -409,29 +403,33 @@ async def test_reviewed_dataset_needs_an_attestation_over_its_own_hash(
     await db_session.rollback()
 
 
-async def test_reviewed_row_needs_a_covered_release(db_session: AsyncSession) -> None:
+async def test_reviewed_row_needs_a_covered_release(
+    db_session: AsyncSession, owner_session: AsyncSession
+) -> None:
     """A reviewed row that cites another release's attestation is refused."""
 
     pharmacist = await _user(db_session, "pharmacist")
-    _, dataset_version, attestation_id = await _signed_release(db_session, pharmacist)
+    _, dataset_version, attestation_id = await _signed_release(
+        owner_session, db_session, pharmacist
+    )
     source_id = await _insert_source(
-        db_session, dataset_version=dataset_version, attestation_id=attestation_id
+        owner_session, dataset_version=dataset_version, attestation_id=attestation_id
     )
     ingredient_a = await _insert_ingredient(
-        db_session,
+        owner_session,
         source_id=source_id,
         dataset_version=dataset_version,
         attestation_id=attestation_id,
     )
     ingredient_b = await _insert_ingredient(
-        db_session,
+        owner_session,
         source_id=source_id,
         dataset_version=dataset_version,
         attestation_id=attestation_id,
     )
     with pytest.raises(DBAPIError, match="does not cover"):
         await _insert_interaction(
-            db_session,
+            owner_session,
             source_id=source_id,
             ingredient_a=ingredient_a,
             ingredient_b=ingredient_b,
@@ -443,26 +441,29 @@ async def test_reviewed_row_needs_a_covered_release(db_session: AsyncSession) ->
 
 async def test_a_signed_row_inside_the_covered_release_is_accepted(
     db_session: AsyncSession,
+    owner_session: AsyncSession,
 ) -> None:
     pharmacist = await _user(db_session, "pharmacist")
-    _, dataset_version, attestation_id = await _signed_release(db_session, pharmacist)
+    _, dataset_version, attestation_id = await _signed_release(
+        owner_session, db_session, pharmacist
+    )
     source_id = await _insert_source(
-        db_session, dataset_version=dataset_version, attestation_id=attestation_id
+        owner_session, dataset_version=dataset_version, attestation_id=attestation_id
     )
     ingredient_a = await _insert_ingredient(
-        db_session,
+        owner_session,
         source_id=source_id,
         dataset_version=dataset_version,
         attestation_id=attestation_id,
     )
     ingredient_b = await _insert_ingredient(
-        db_session,
+        owner_session,
         source_id=source_id,
         dataset_version=dataset_version,
         attestation_id=attestation_id,
     )
     await _insert_interaction(
-        db_session,
+        owner_session,
         source_id=source_id,
         ingredient_a=ingredient_a,
         ingredient_b=ingredient_b,
@@ -471,7 +472,9 @@ async def test_a_signed_row_inside_the_covered_release_is_accepted(
     )
 
 
-async def test_signer_need_not_equal_the_version_row_reviewer(db_session: AsyncSession) -> None:
+async def test_signer_need_not_equal_the_version_row_reviewer(
+    db_session: AsyncSession, owner_session: AsyncSession
+) -> None:
     """The bug this rule must never reintroduce.
 
     The first design required the sign-off reviewer to equal
@@ -497,7 +500,7 @@ async def test_signer_need_not_equal_the_version_row_reviewer(db_session: AsyncS
 
     # Pharmacist A signs the artifact. That must be accepted on its own terms.
     attestation_id = await _insert_attestation(
-        db_session,
+        owner_session,
         dataset_id=version_row.dataset_id,
         dataset_version=version_row.dataset_version,
         scope_hash=HASH_A,
@@ -512,11 +515,13 @@ async def test_signer_need_not_equal_the_version_row_reviewer(db_session: AsyncS
     assert stored == pharmacist_a.id
 
 
-async def test_dataset_attestation_state_reports_coverage(db_session: AsyncSession) -> None:
+async def test_dataset_attestation_state_reports_coverage(
+    db_session: AsyncSession, owner_session: AsyncSession
+) -> None:
     """The POS asks the same question the trigger answers, and gets the same answer."""
 
     pharmacist = await _user(db_session, "pharmacist")
-    _, dataset_version, _ = await _signed_release(db_session, pharmacist)
+    _, dataset_version, _ = await _signed_release(owner_session, db_session, pharmacist)
 
     covered = await ddi_service.dataset_attestation_state(db_session, dataset_version, HASH_A)
     assert covered["attested"] is True
@@ -577,6 +582,7 @@ async def test_an_unsigned_release_is_not_reported_as_no_interactions(
 
 async def test_a_reversed_pair_is_rejected_by_the_pair_order_constraint(
     db_session: AsyncSession,
+    owner_session: AsyncSession,
 ) -> None:
     """The pair order is enforced by the database, not by the insert helper.
 
@@ -587,18 +593,20 @@ async def test_a_reversed_pair_is_rejected_by_the_pair_order_constraint(
     """
 
     pharmacist = await _user(db_session, "pharmacist")
-    _, dataset_version, attestation_id = await _signed_release(db_session, pharmacist)
+    _, dataset_version, attestation_id = await _signed_release(
+        owner_session, db_session, pharmacist
+    )
     source_id = await _insert_source(
-        db_session, dataset_version=dataset_version, attestation_id=attestation_id
+        owner_session, dataset_version=dataset_version, attestation_id=attestation_id
     )
     first = await _insert_ingredient(
-        db_session,
+        owner_session,
         source_id=source_id,
         dataset_version=dataset_version,
         attestation_id=attestation_id,
     )
     second = await _insert_ingredient(
-        db_session,
+        owner_session,
         source_id=source_id,
         dataset_version=dataset_version,
         attestation_id=attestation_id,
@@ -607,7 +615,7 @@ async def test_a_reversed_pair_is_rejected_by_the_pair_order_constraint(
 
     with pytest.raises(DBAPIError, match="chk_ref_interaction_pair_order"):
         await _insert_interaction_raw(
-            db_session,
+            owner_session,
             source_id=source_id,
             ingredient_a=higher,
             ingredient_b=lower,

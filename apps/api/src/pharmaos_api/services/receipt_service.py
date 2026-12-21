@@ -331,6 +331,78 @@ def select_receipt_qr(
     return qr, eta_uuid, status
 
 
+async def ereceipt_state_inputs(
+    session: AsyncSession,
+    *,
+    invoice_id: uuid.UUID,
+    branch_id: uuid.UUID,
+    settings: object | None,
+) -> tuple[dict[str, object] | None, str | None, bool]:
+    """The two inputs `select_receipt_qr` needs, and whether the branch is enrolled.
+
+    ONE HOME for this rule. The printable receipt and the sale response both need the
+    e-receipt state, and the sale response used to pay for a whole receipt - the invoice,
+    the branch, the settings, every line and the payments - to get one string out of it.
+    That is where POST /api/v1/pos/sale's extra queries came from; a second copy of this
+    decision in the route would have been the same defect in a new place.
+    """
+    eta_enrolled = settings is not None and getattr(settings, "eta_enrolled", False)
+    state: dict[str, object] | None = None
+    branch_state: str | None = None
+    if not eta_enrolled:
+        # OUTSIDE THE GUARD ON PURPOSE. Every state of (tax number on file or not) x (enrolled or
+        # not) now says one sentence on the paper, and the two halves of this one are decided here
+        # rather than left to two bands that could disagree.
+        has_tax_no = settings is not None and (
+            normalize_tax_registration_no(str(getattr(settings, "tax_registration_no", "") or ""))
+            is not None
+        )
+        branch_state = (
+            ERECEIPT_STATE_NOT_ENROLLED if has_tax_no else ERECEIPT_STATE_NOT_ENROLLED_NO_TAX
+        )
+    else:
+        # A tax-document problem never costs a print (patch 13's rule, closed here by patches 17
+        # and 18). By the time this runs the cashier has taken the money and handed over the
+        # medicine, so refusing punishes the customer for the branch's own missing data. Each
+        # condition instead gets a sentence on the paper that names it and says what to do, in the
+        # same shape as the missing-reference band. Nothing here is silent: the order is the one a
+        # person fixing it would follow - the branch's tax profile first, then the number the
+        # authority needs, then whether the QR is switched on.
+        profile = await config_service.get_tax_profile(session, branch_id)
+        if profile is None or profile.einvoice_system != config_service.ETA_SYSTEM:
+            branch_state = ERECEIPT_STATE_PROFILE
+        elif (
+            normalize_tax_registration_no(str(getattr(settings, "tax_registration_no", "") or ""))
+            is None
+        ):
+            # Nine digits or nothing: the reference the QR is built from cannot be honest without
+            # it, and the seller block on the queued row names the same column.
+            branch_state = ERECEIPT_STATE_MISSING
+        elif not getattr(settings, "show_qr_code", False):
+            branch_state = ERECEIPT_STATE_QR_OFF
+        # The row is ALWAYS read, even when the branch's own form already decided what the paper
+        # says. Skipping it made the selector answer "missing" for a branch whose QR is switched
+        # off - the row existed, with its 64-hex reference, and the paper told the cashier the
+        # reference was missing instead of naming the setting that hid the QR. The reference the
+        # authority issued is true whatever the form says, so it prints either way.
+        state = await ereceipt_service.receipt_state(session, invoice_id)
+    return state, branch_state, eta_enrolled
+
+
+async def ereceipt_state_for(
+    session: AsyncSession, *, invoice_id: uuid.UUID, branch_id: uuid.UUID
+) -> str | None:
+    """Just the state string, for a caller that already has the invoice in hand."""
+    settings = await config_service.get_settings(session, branch_id)
+    state, branch_state, eta_enrolled = await ereceipt_state_inputs(
+        session, invoice_id=invoice_id, branch_id=branch_id, settings=settings
+    )
+    _, _, ereceipt_state = select_receipt_qr(
+        eta_enrolled=eta_enrolled, state=state, branch_state=branch_state
+    )
+    return ereceipt_state
+
+
 async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> InvoiceReceipt:
     invoice = (
         await session.execute(
@@ -344,42 +416,9 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
     if branch is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Branch not found.")
     settings = await config_service.get_settings(session, invoice.branch_id)
-    eta_enrolled = settings is not None and settings.eta_enrolled
-    state = None
-    branch_state: str | None = None
-    if not eta_enrolled:
-        # OUTSIDE THE GUARD ON PURPOSE. Every state of (tax number on file or not) x (enrolled or
-        # not) now says one sentence on the paper, and the two halves of this one are decided here
-        # rather than left to two bands that could disagree.
-        has_tax_no = settings is not None and (
-            normalize_tax_registration_no(str(settings.tax_registration_no or "")) is not None
-        )
-        branch_state = (
-            ERECEIPT_STATE_NOT_ENROLLED if has_tax_no else ERECEIPT_STATE_NOT_ENROLLED_NO_TAX
-        )
-    else:
-        # A tax-document problem never costs a print (patch 13's rule, closed here by patches 17
-        # and 18). By the time this runs the cashier has taken the money and handed over the
-        # medicine, so refusing punishes the customer for the branch's own missing data. Each
-        # condition instead gets a sentence on the paper that names it and says what to do, in the
-        # same shape as the missing-reference band. Nothing here is silent: the order is the one a
-        # person fixing it would follow - the branch's tax profile first, then the number the
-        # authority needs, then whether the QR is switched on.
-        profile = await config_service.get_tax_profile(session, invoice.branch_id)
-        if profile is None or profile.einvoice_system != config_service.ETA_SYSTEM:
-            branch_state = ERECEIPT_STATE_PROFILE
-        elif normalize_tax_registration_no(str(settings.tax_registration_no or "")) is None:
-            # Nine digits or nothing: the reference the QR is built from cannot be honest without
-            # it, and the seller block on the queued row names the same column.
-            branch_state = ERECEIPT_STATE_MISSING
-        elif not settings.show_qr_code:
-            branch_state = ERECEIPT_STATE_QR_OFF
-        # The row is ALWAYS read, even when the branch's own form already decided what the paper
-        # says. Skipping it made the selector answer "missing" for a branch whose QR is switched
-        # off - the row existed, with its 64-hex reference, and the paper told the cashier the
-        # reference was missing instead of naming the setting that hid the QR. The reference the
-        # authority issued is true whatever the form says, so it prints either way.
-        state = await ereceipt_service.receipt_state(session, invoice.id)
+    state, branch_state, eta_enrolled = await ereceipt_state_inputs(
+        session, invoice_id=invoice.id, branch_id=invoice.branch_id, settings=settings
+    )
 
     rows = (
         await session.execute(

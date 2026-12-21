@@ -110,8 +110,20 @@ async def tamper_state(session: AsyncSession) -> dict[str, Any]:
     # that cannot be computed is absent rather than guessed, and never stops the screen from
     # rendering. Read-only - _look performs no writes.
     cause = await _cause_snapshot(session, row) if tampered else None
+    # BUILT LITERALLY, NOT SPREAD. The keys a caller gets are the ones written here, which is
+    # what lets the response-model audit read this return path and compare it with
+    # TamperStateData - the spread over `cause` made the shape unreadable, so the licence
+    # screen's model was the one route the audit could not check. Every key below is declared
+    # on TamperStateData, and `stores` defaults to a list because the model says so.
+    snapshot = cause or {}
     return {
-        **(cause or {}),
+        "cause": snapshot.get("cause"),
+        "stores": list(snapshot.get("stores") or []),
+        "first_bad_seq": snapshot.get("first_bad_seq"),
+        "failure": snapshot.get("failure"),
+        "claimed_head_seq": snapshot.get("claimed_head_seq"),
+        "db_head_seq": snapshot.get("db_head_seq"),
+        "can_accept": snapshot.get("can_accept"),
         "tampered": tampered,
         "waiting_until": waiting.isoformat() if waiting is not None and now < waiting else None,
         "cleared_at": row.tamper_cleared_at.isoformat() if row.tamper_cleared_at else None,

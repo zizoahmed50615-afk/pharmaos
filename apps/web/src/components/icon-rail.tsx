@@ -24,6 +24,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { getUnreadCount } from '@/lib/api';
+import { UnreadBadge, unreadNameSuffix, unreadStateOf } from './unread-badge';
 import { useAuth } from '@/lib/auth-store';
 import { t } from '@/lib/i18n';
 import { railItemsForRole } from '@/lib/rail-items';
@@ -74,13 +75,14 @@ export function IconRail({ role }: { role: string | null | undefined }) {
     enabled: canNotifications,
     refetchInterval: 30_000,
   });
-  const unread = unreadQuery.data?.unread ?? 0;
+  // The failure enters HERE, named at the binding: unread-badge.tsx decides what it means,
+  // but this line is where a read that failed becomes a state a surface can draw.
+  const unread = unreadStateOf({ isError: unreadQuery.isError, data: unreadQuery.data });
   // A FAILED READ IS NOT A ZERO. The badge used to be drawn only when the count was above
   // zero, so a read that failed took the badge away and the bell said "nothing unread" - the
   // same lie the home screen's counters were fixed for, and it survived here because a bell
   // with no number looks like a bell with nothing to say. The count now has four states: a
   // number, nothing when it is zero, and an explicit unknown when the read failed.
-  const unreadUnknown = unreadQuery.isError;
 
   // Fullscreen exists to remove chrome, and a rail is chrome. No session means
   // no rail: the route-less slots are drawn for every signed-in role, so an
@@ -136,19 +138,12 @@ export function IconRail({ role }: { role: string | null | undefined }) {
             );
           }
           const isActive = active === item.href;
-          const showUnread = item.href === '/notifications' && unread > 0;
-          const showUnreadUnknown = item.href === '/notifications' && unreadUnknown;
           // THE STATE IS IN THE NAME (scorer, 19 Dec, finding 7: an unknown mark with no
-          // accessible name is a glyph a screen reader announces as nothing). The badge sits
-          // INSIDE the link, and a link with an aria-label is named by that label alone - so the
-          // mark's own label never reached anyone, and a screen reader heard "الإشعارات" whether
-          // there were 26 unread, none, or a read that failed. The count and the failure are now
-          // in the link's own name, which is also its title, so the two cannot drift apart.
-          const unreadState = showUnreadUnknown
-            ? `: ${t('notifications.unread_unknown')}`
-            : showUnread
-              ? `: ${unread > 99 ? '99+' : unread}`
-              : '';
+          // accessible name is a glyph a screen reader announces as nothing). The badge sits INSIDE
+          // the link, and a link with an aria-label is named by that label alone - so the count and
+          // the failure are composed into the link's own name, which is also its title, and the
+          // composition lives in unread-badge.tsx so all three surfaces say it the same way.
+          const unreadState = item.href === '/notifications' ? unreadNameSuffix(unread) : '';
           return (
             <li key={item.href}>
               <Link
@@ -169,21 +164,9 @@ export function IconRail({ role }: { role: string | null | undefined }) {
                 )}
               >
                 <Icon name={item.icon} size={20} />
-                {showUnread && (
-                  <span
-                    aria-hidden
-                    data-rail-unread=""
-                    className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-2xs font-bold text-on-danger tabular-nums"
-                  >
-                    {unread > 99 ? '99+' : unread}
-                  </span>
+                {item.href === '/notifications' && (
+                  <UnreadBadge view={unread} surface="rail" />
                 )}
-                {/* A QUESTION MARK IN A BADGE IS A RIDDLE. The pill shows a count when there is a
-                    count and renders nothing when there is not: «؟» told a sighted touch user nothing,
-                    and aria-hidden meant a screen reader got nothing either. The state is still in the
-                    link's own name above (unreadState), so assistive tech hears that the read failed; the
-                    explanation a person can read lives on the notifications screen, in visible text at
-                    every width. */}
               </Link>
             </li>
           );

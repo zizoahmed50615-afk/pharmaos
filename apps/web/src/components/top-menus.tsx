@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { selectTab } from '@/components/tab-bar';
 import { getUnreadCount } from '@/lib/api';
+import { UnreadBadge, unreadNameSuffix, unreadStateOf } from './unread-badge';
 import { useAuth } from '@/lib/auth-store';
 import { t } from '@/lib/i18n';
 import { toneOf } from '@/lib/nav-groups';
@@ -210,19 +211,16 @@ export function TopMenus({
     enabled: canNotifications,
     refetchInterval: 30_000,
   });
-  const unreadUnknown = unreadQuery.isError;
   // THE COUNT, NOT ONLY THE FAILURE (scorer, 19 Dec, finding 7). The drawer row drew a «؟» when
   // the read failed and nothing at all when it succeeded, so a pharmacist on a phone - where the
   // rail is not drawn - never saw how many notifications were waiting, and the manifest's own
   // sentence about this state ("the unread count sits on the row that names it, reads 99+") was
   // describing a badge the drawer did not draw. Same cache entry as the rail: one read, two
   // surfaces, four states.
-  const unread = unreadQuery.data?.unread ?? 0;
-  const drawerUnreadState = unreadUnknown
-    ? `: ${t('notifications.unread_unknown')}`
-    : unread > 0
-      ? `: ${unread > 99 ? '99+' : unread}`
-      : '';
+  // The failure enters HERE, named at the binding: unread-badge.tsx decides what it means,
+  // but this line is where a read that failed becomes a state a surface can draw.
+  const unread = unreadStateOf({ isError: unreadQuery.isError, data: unreadQuery.data });
+  const drawerUnreadState = unreadNameSuffix(unread);
 
   // How many menus fit beside the brand, the pill and the account cluster. The
   // bar has a fixed width and the menus have no spare room in it, so the answer
@@ -702,16 +700,7 @@ export function TopMenus({
             {/* AN UNKNOWN COUNT RENDERS NOTHING. It drew «؟» - a riddle for a sighted touch user and
                 silence for a screen reader (aria-hidden). The count shows when there is one; the reason a
                 count could not be read is a sentence on the notifications screen, in visible text. */}
-            {unread > 0 ? (
-              <span
-                aria-hidden
-                data-unread-badge=""
-                data-phone-unread=""
-                className="absolute end-1 bottom-1 rounded-full bg-danger px-1 text-2xs leading-tight font-bold text-on-danger tabular-nums"
-              >
-                {unread > 99 ? '99+' : unread}
-              </span>
-            ) : null}
+            <UnreadBadge view={unread} surface="phone" />
           </Link>
         )}
         <button
@@ -857,8 +846,12 @@ export function TopMenus({
                               className="flex min-h-11 items-center gap-2 px-3 py-1.5 text-sm text-[var(--text)] hover:bg-surface"
                             >
                               <span className="min-w-0 flex-1">{t(item.labelKey)}</span>
-                              {/* The drawer's unread badge shows a count or nothing - see the phone
-                                  badge above: «؟» is not information. */}
+                              {/* The drawer repeats the failure, not the number: a menu row is a
+                                  destination, and the count is on the phone bell one tap away. The
+                                  mark comes from the same component as the other two surfaces. */}
+                              {item.href === '/notifications' && (
+                                <UnreadBadge view={unread} surface="drawer" counts={false} />
+                              )}
                             </Link>
                           </li>
                         ) : (

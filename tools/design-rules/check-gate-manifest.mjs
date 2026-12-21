@@ -74,6 +74,38 @@ const NOT_IN_RUNNER = {
 
 const pkg = JSON.parse(readFileSync(PKG, 'utf8'));
 const scripts = pkg.scripts ?? {};
+/**
+ * A CHECK RUN BY THE ROOT OR BY CI IS NOT AN ORPHAN. check-format.mjs is run on every push - the JS job runs
+ * `pnpm format:check` (.github/workflows/ci.yml) and that script is defined in the ROOT package.json - but
+ * this walker only read apps/web/package.json, so a check that runs on every push was reported as "invoked by
+ * nothing". Measured on 21 Dec 2026: it exited 1 on a tree where the file was wired all along.
+ *
+ * The population is now the app's scripts, the runner, the root's scripts, and the CI workflows, and a file is
+ * accounted for when a CI step names the script that runs it. That is the narrowest true claim: it says
+ * something invokes the check on every push, not that the step passed.
+ */
+const rootScripts = (() => {
+  try {
+    return JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts ?? {};
+  } catch {
+    return {};
+  }
+})();
+let ciText = (() => {
+  try {
+    const dir = join(ROOT, '.github/workflows');
+    return readdirSync(dir)
+      .filter((f) => /\.ya?ml$/.test(f))
+      .map((f) => readFileSync(join(dir, f), 'utf8'))
+      .join('\n');
+  } catch {
+    return '';
+  }
+})();
+const ciRuns = (name) => {
+  const quoted = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:pnpm|npm run|yarn)\\s+${quoted}(?:\\s|$|"|')`).test(ciText);
+};
 const gateSource = readFileSync(GATE, 'utf8');
 /**
  * THE RUNNER HAS TO PARSE. On 2026-12-20 a missing comma in the POPULATION map left gate.mjs unparseable for
@@ -327,29 +359,54 @@ if (checkFiles.length === 0) {
 }
 // A plant for the guard itself: a file that is in neither list must be caught. --plant adds one.
 const PLANT = process.argv.includes('--plant');
-if (PLANT) checkFiles.push('apps/web/harness/check-planted-orphan.mjs');
+if (PLANT) {
+  checkFiles.push('apps/web/harness/check-planted-orphan.mjs');
+  // Two more, for the root-and-CI population added on 21 Dec 2026. One is a root script that a CI step really
+  // runs and must be accounted for; the other is a root script no CI step names and must stay unaccounted.
+  // Without the second, widening the population would quietly absorb orphans - a walker that reads root
+  // scripts and cannot tell a script CI runs from a name is the same gate problem one level up.
+  checkFiles.push('tools/design-rules/check-planted-root-run.mjs');
+  checkFiles.push('tools/design-rules/check-planted-root-unrun.mjs');
+  rootScripts['check:planted-root-run'] = 'node tools/design-rules/check-planted-root-run.mjs';
+  rootScripts['check:planted-root-unrun'] = 'node tools/design-rules/check-planted-root-unrun.mjs';
+  ciText += '\n      - run: pnpm check:planted-root-run\n';
+}
 
 const scriptFor = (file) => {
   const base = file.split('/').pop();
-  return Object.entries(scripts).find(([, command]) => String(command).includes(base))?.[0] ?? null;
+  return (
+    Object.entries(scripts).find(([, command]) => String(command).includes(base))?.[0] ??
+    Object.entries(rootScripts).find(([, command]) => String(command).includes(base))?.[0] ??
+    null
+  );
 };
 const invoked = [];
 const manual = [];
+const byCi = [];
 const unaccounted = [];
 for (const file of checkFiles) {
   const script = scriptFor(file);
   if (script && gated.includes(script)) invoked.push(file);
   else if (declaredManual[file]) manual.push(file);
+  else if (script && rootScripts[script] && ciRuns(script)) byCi.push({ file, script });
   else unaccounted.push({ file, script });
 }
 console.log(
-  `gate-manifest population: ${checkFiles.length} check file(s), ${invoked.length} invoked by a gate, ${manual.length} declared manual, ${unaccounted.length} unaccounted`,
+  `gate-manifest population: ${checkFiles.length} check file(s), ${invoked.length} invoked by a gate, ${byCi.length} invoked by a CI step, ${manual.length} declared manual, ${unaccounted.length} unaccounted`,
 );
 for (const file of manual) console.log(`  manual: ${file} - ${declaredManual[file]}`);
+for (const { file, script } of byCi)
+  console.log(`  by CI: ${file} - the CI workflow runs \`${script}\` (root package.json: ${rootScripts[script]})`);
 if (PLANT) {
   const caught = unaccounted.some((u) => u.file.endsWith('check-planted-orphan.mjs'));
+  const rootSeen = byCi.some((u) => u.file.endsWith('check-planted-root-run.mjs'));
+  const unrunStays = unaccounted.some((u) => u.file.endsWith('check-planted-root-unrun.mjs'));
   console.log(`self-test: planted orphan ${caught ? 'CAUGHT' : 'NOT CAUGHT'}`);
-  process.exit(caught ? 0 : 1);
+  console.log(`self-test: planted root-invoked check ${rootSeen ? 'SEEN' : 'NOT SEEN'}`);
+  console.log(
+    `self-test: planted root script no CI step runs ${unrunStays ? 'STILL UNACCOUNTED' : 'WRONGLY ACCOUNTED'}`,
+  );
+  process.exit(caught && rootSeen && unrunStays ? 0 : 1);
 }
 
 const missingScript = gated.filter((name) => !scripts[name]);
@@ -395,10 +452,10 @@ if (unaudited.length > 0) {
 if (unaccounted.length > 0) {
   failed = 1;
   console.log(
-    `\nA check file is in neither the runner nor the declared manual list: ${unaccounted.map((u) => u.file).join(', ')}`,
+    `\nA check file is in neither the runner, a CI step, nor the declared manual list: ${unaccounted.map((u) => u.file).join(', ')}`,
   );
   console.log(
-    'A check that exists and is invoked by nothing reports nothing and counts as coverage. Wire it, or declare it manual with its command and the reason.',
+    'A check that exists and is invoked by nothing reports nothing and counts as coverage. Wire it, run it from a CI step, or declare it manual with its command and the reason.',
   );
 }
 if (missingScript.length > 0) {

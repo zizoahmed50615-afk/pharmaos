@@ -247,7 +247,15 @@ async def test_the_catalogue_tells_never_received_from_sold_out(
     )
     await db_session.commit()
 
-    r = await client.get("/api/v1/medications", params={"branch_id": str(branch.id), "limit": 50})
+    # SEARCH FOR THE ROW THIS TEST CREATED. Listing without a filter reads one page of a
+    # catalogue whose size the test does not control: on a database with more than a page of
+    # medicines the new row is off-page and the assertion below raised KeyError, so the test
+    # passed only on a database small enough to fit one page - the same defect as a gate whose
+    # population cannot contain the thing it claims to cover.
+    r = await client.get(
+        "/api/v1/medications",
+        params={"branch_id": str(branch.id), "limit": 50, "search": new_name},
+    )
     assert r.status_code == 200, r.text
     rows = {row["trade_name"]: row for row in r.json()["data"]}
     assert rows[new_name]["never_received"] is True

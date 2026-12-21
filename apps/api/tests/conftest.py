@@ -528,15 +528,14 @@ def pytest_sessionstart(session):  # noqa: ANN001, ARG001
     conn = _sync_conn()
     if conn is None:
         return
-    with contextlib.suppress(Exception):
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-                "WHERE datname = current_database() AND pid <> pg_backend_pid() "
-                "AND state LIKE 'idle in transaction%' "
-                "AND extract(epoch FROM backend_start) < %s",
-                (_SESSION_STARTED_AT[0],),
-            )
+    with contextlib.suppress(Exception), conn.cursor() as cur:
+        cur.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+            "WHERE datname = current_database() AND pid <> pg_backend_pid() "
+            "AND state LIKE 'idle in transaction%' "
+            "AND extract(epoch FROM backend_start) < %s",
+            (_SESSION_STARTED_AT[0],),
+        )
 
 
 def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001, ARG001
@@ -551,7 +550,7 @@ def _leaked_connections() -> list[tuple]:
     if conn is None:
         return []
     started = _SESSION_STARTED_AT[0] if _SESSION_STARTED_AT else 0.0
-    sql = (
+    sql = (  # noqa: S608 - the only interpolation is a float
         "SELECT pid, coalesce(application_name, ''), state, backend_start::text, "
         "left(regexp_replace(coalesce(query, ''), '\\s+', ' ', 'g'), 120) "
         "FROM pg_stat_activity WHERE datname = current_database() "

@@ -41,9 +41,7 @@ def identity():
 def _matcher(identity, tmp_path, names):
     payload = {
         "minConceptGroup": {
-            "minConcept": [
-                {"rxcui": f"rx{i}", "name": name} for i, name in enumerate(names)
-            ]
+            "minConcept": [{"rxcui": f"rx{i}", "name": name} for i, name in enumerate(names)]
         }
     }
     path = tmp_path / "rx_in.json"
@@ -71,9 +69,12 @@ def test_counter_ion_list_names_no_active_ingredient(identity):
     """A word that names an active must never be on the droppable list."""
     for active in ("bicarbonate", "magnesium", "calcium", "potassium", "sodium"):
         if active in identity.SALT_WORDS:
-            assert active in {"sodium", "potassium", "calcium", "magnesium"}, (
-                f"{active} names an active ingredient and must not be droppable"
-            )
+            assert active in {
+                "sodium",
+                "potassium",
+                "calcium",
+                "magnesium",
+            }, f"{active} names an active ingredient and must not be droppable"
 
 
 def test_trailing_bare_number_needs_a_space(identity, tmp_path):

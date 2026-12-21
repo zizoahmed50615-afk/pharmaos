@@ -47,9 +47,7 @@ def identity():
 def _matcher(identity, tmp_path, names):
     payload = {
         "minConceptGroup": {
-            "minConcept": [
-                {"rxcui": f"rx{i}", "name": name} for i, name in enumerate(names)
-            ]
+            "minConcept": [{"rxcui": f"rx{i}", "name": name} for i, name in enumerate(names)]
         }
     }
     path = tmp_path / "rx_in.json"
@@ -99,15 +97,15 @@ def test_shipped_table_obeys_its_own_rule(identity):
     table = identity.APPROVED_STEM_VARIANTS
     assert table, "the variant table is empty; the approvals were lost"
     for variant, target in table.items():
-        assert variant[:6] == target[:6], (
-            f"{variant} -> {target} shares fewer than six leading characters"
-        )
-        assert abs(len(variant) - len(target)) <= 2, (
-            f"{variant} -> {target} differs by more than two characters"
-        )
-        assert set(re.findall(r"\d+", variant)) == set(re.findall(r"\d+", target)), (
-            f"{variant} -> {target} does not carry the same numbers"
-        )
+        assert (
+            variant[:6] == target[:6]
+        ), f"{variant} -> {target} shares fewer than six leading characters"
+        assert (
+            abs(len(variant) - len(target)) <= 2
+        ), f"{variant} -> {target} differs by more than two characters"
+        assert set(re.findall(r"\d+", variant)) == set(
+            re.findall(r"\d+", target)
+        ), f"{variant} -> {target} does not carry the same numbers"
 
 
 def test_variant_table_does_not_shadow_a_real_name(identity):

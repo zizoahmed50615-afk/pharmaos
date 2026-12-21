@@ -47,9 +47,7 @@ def _matcher(identity, tmp_path, names):
     """A matcher over a hand-written vocabulary, loaded through the real entry point."""
     payload = {
         "minConceptGroup": {
-            "minConcept": [
-                {"rxcui": f"rx{i}", "name": name} for i, name in enumerate(names)
-            ]
+            "minConcept": [{"rxcui": f"rx{i}", "name": name} for i, name in enumerate(names)]
         }
     }
     path = tmp_path / "rx_in.json"
@@ -59,9 +57,7 @@ def _matcher(identity, tmp_path, names):
 
 def test_near_miss_pair_is_refused(identity, tmp_path):
     """dapoxetine must not resolve to paroxetine or duloxetine."""
-    matcher = _matcher(
-        identity, tmp_path, ["paroxetine", "duloxetine", "cyanocobalamin"]
-    )
+    matcher = _matcher(identity, tmp_path, ["paroxetine", "duloxetine", "cyanocobalamin"])
     result = matcher.match("dapoxetine")
     assert result is None, f"dapoxetine resolved to {result!r}; these are different drugs"
 
@@ -148,15 +144,15 @@ class TestHazardousPairsStayRefused:
         assert result[3] == "synonym", f"resolved by {result[3]}, not by the approved table"
         entry = identity.SYNONYMS.pop("cyanocobalamine")
         try:
-            assert matcher.match("cyanocobalamine") is None, (
-                "something other than the approved table resolved the spelling variant"
-            )
+            assert (
+                matcher.match("cyanocobalamine") is None
+            ), "something other than the approved table resolved the spelling variant"
         finally:
             identity.SYNONYMS["cyanocobalamine"] = entry
 
     @pytest.mark.parametrize(("token", "candidate", "why"), HAZARDS)
     def test_refused(self, identity, tmp_path, token, candidate, why):
         matcher = _matcher(identity, tmp_path, [candidate])
-        assert matcher.match(token) is None, (
-            f"{token!r} resolved to {candidate!r} by similarity alone; {why}"
-        )
+        assert (
+            matcher.match(token) is None
+        ), f"{token!r} resolved to {candidate!r} by similarity alone; {why}"

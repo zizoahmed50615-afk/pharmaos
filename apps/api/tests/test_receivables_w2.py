@@ -29,8 +29,8 @@ from pharmaos_api.models import (
 )
 from pharmaos_api.services import cashier_service, inventory_service, receivables_service
 from pharmaos_api.timeutil import pharmacy_today
-from tests.test_pos_api import _login, _make_pos_med, _seed_role_user
 from tests.customer_support import new_customer
+from tests.test_pos_api import _login, _make_pos_med, _seed_role_user
 
 
 @pytest.fixture
@@ -417,7 +417,10 @@ async def test_return_after_the_customer_paid_refunds_cash_in_full(
 
 
 async def test_ledger_is_append_only_in_the_database(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    owner_session: AsyncSession,
+    branch: Branch,
 ) -> None:
     env = await _env(client, db_session, branch)
     cust = await _customer(db_session, branch, limit="500.00")
@@ -427,13 +430,24 @@ async def test_ledger_is_append_only_in_the_database(
             client, env, _sale(branch, env, [{"method": "credit"}], customer_id=str(cust.id))
         )
     ).status_code == 200
-    for sql in (
+    statements = (
         "UPDATE customer_ledger_entries SET amount = 1 WHERE customer_id = :c",
         "DELETE FROM customer_ledger_entries WHERE customer_id = :c",
-    ):
-        with pytest.raises(DBAPIError, match="append-only"):
+    )
+    # Two layers refuse this write and the serving role meets the outer one first: app_user
+    # holds no UPDATE or DELETE on the ledger at all, so the message is "permission denied"
+    # and the trigger underneath it never runs. Both are the rule; the wording belongs to
+    # whichever layer answered. The grant is proved in test_app_user_privilege.py, and the
+    # trigger is proved below from a connection that could write if the trigger let it.
+    for sql in statements:
+        with pytest.raises(DBAPIError) as refused:
             await db_session.execute(text(sql), {"c": cust_id})
         await db_session.rollback()
+        assert "permission denied" in str(refused.value) or "append-only" in str(refused.value)
+    for sql in statements:
+        with pytest.raises(DBAPIError, match="append-only"):
+            await owner_session.execute(text(sql), {"c": cust_id})
+        await owner_session.rollback()
     assert await receivables_service.balance(db_session, cust_id) == Decimal("60.00")
 
 

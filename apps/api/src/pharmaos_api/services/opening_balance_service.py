@@ -83,8 +83,9 @@ _APPROVE_INSERT_SQL: dict[str, str] = {
     ),
     "supplier": (
         "INSERT INTO supplier_ledger_entries"
-        " (branch_id, supplier_id, entry_type, amount, reference, note, created_by)"
-        " VALUES (:b, CAST(:p AS uuid), 'opening_balance', :a, :ref, :n, :u)"
+        " (branch_id, supplier_id, entry_type, amount, reference, note, business_day,"
+        "  created_by)"
+        " VALUES (:b, CAST(:p AS uuid), 'opening_balance', :a, :ref, :n, :d, :u)"
     ),
 }
 # A reversal is a note on both sides, so it uses the form without a reference column.
@@ -96,8 +97,8 @@ _REVERSE_INSERT_SQL: dict[str, str] = {
     ),
     "supplier": (
         "INSERT INTO supplier_ledger_entries"
-        " (branch_id, supplier_id, entry_type, amount, note, created_by)"
-        " VALUES (:b, CAST(:p AS uuid), 'opening_balance', :a, :n, :u)"
+        " (branch_id, supplier_id, entry_type, amount, note, business_day, created_by)"
+        " VALUES (:b, CAST(:p AS uuid), 'opening_balance', :a, :n, :d, :u)"
     ),
 }
 #: Only the supplier ledger carries a document number.
@@ -358,10 +359,8 @@ async def approve(
             "n": note,
             "u": actor.id,
         }
-        if side == "customer":
-            # A carried-over customer balance settles no document, so it records its own
-            # day; the supplier ledger has no such column yet.
-            params["d"] = pharmacy_today()
+        # Neither side's opening balance settles a document, so both record their own day.
+        params["d"] = pharmacy_today()
         if _HAS_REFERENCE[side]:
             params["ref"] = line.get("reference")
         await session.execute(text(_APPROVE_INSERT_SQL[side]).bindparams(**params))
@@ -448,7 +447,7 @@ async def reverse(
                 a=-Decimal(str(line["amount"])),
                 n=f"opening balance reversed: {reason.strip()}",
                 u=actor.id,
-                **({"d": pharmacy_today()} if row["side"] == "customer" else {}),
+                d=pharmacy_today(),
             )
         )
     await session.execute(

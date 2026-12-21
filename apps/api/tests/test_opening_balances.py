@@ -193,8 +193,9 @@ async def test_a_balance_posted_before_the_states_existed_reads_as_predates_appr
     await db_session.execute(
         text(
             "INSERT INTO supplier_ledger_entries"
-            " (branch_id, supplier_id, entry_type, amount, note, created_by)"
-            " VALUES (:b, CAST(:s AS uuid), 'opening_balance', 500.00, 'cutover, old path', :u)"
+            " (branch_id, supplier_id, entry_type, amount, note, business_day, created_by)"
+            " VALUES (:b, CAST(:s AS uuid), 'opening_balance', 500.00, 'cutover, old path',"
+            " CURRENT_DATE, :u)"
         ).bindparams(b=branch.id, s=str(party), u=actor.id)
     )
     await db_session.commit()

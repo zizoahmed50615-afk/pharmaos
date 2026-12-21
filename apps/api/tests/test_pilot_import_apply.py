@@ -461,8 +461,8 @@ async def test_supplier_opening_balance_then_a_delivery_then_a_payment(
     await db_session.execute(
         text(
             "INSERT INTO supplier_ledger_entries"
-            " (branch_id, supplier_id, entry_type, amount, method, note)"
-            " VALUES (:b, :s, 'supplier_payment', -300, 'bank', 'transfer')"
+            " (branch_id, supplier_id, entry_type, amount, method, note, business_day)"
+            " VALUES (:b, :s, 'supplier_payment', -300, 'bank', 'transfer', CURRENT_DATE)"
         ).bindparams(b=importer["branch_id"], s=supplier_id)
     )
     await db_session.commit()

@@ -175,7 +175,9 @@ async def test_every_document_number_is_allocated_by_the_one_numbering_function(
     numbers = [
         await return_service._next_return_number(db_session, branch.id),
         await purchase_service._next_po_number(db_session, branch.id),
-        await sales_service._next_invoice_number(db_session, branch.id),
+        # The invoice number's day is the invoice's recorded day, so the sale path
+        # passes it in; the other two still read it from the clock.
+        await sales_service._next_invoice_number(db_session, branch.id, pharmacy_today()),
     ]
     await db_session.commit()
 

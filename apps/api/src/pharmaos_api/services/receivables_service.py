@@ -40,6 +40,7 @@ from pharmaos_api.services import (
     idempotency,
     payment_service,
 )
+from pharmaos_api.timeutil import pharmacy_today
 
 _CENT = Decimal("0.01")
 _ZERO = Decimal("0.00")
@@ -191,6 +192,7 @@ async def book_credit_sale(
         amount=_q2(amount),
         invoice_id=invoice.id,
         cash_session_id=invoice.cash_session_id,
+        business_day=pharmacy_today(),
         created_by=actor.id,
     )
     session.add(entry)
@@ -260,6 +262,7 @@ async def relief_for_return(
         invoice_id=invoice.id,
         return_id=return_id,
         cash_session_id=cash_session_id,
+        business_day=pharmacy_today(),
         created_by=actor.id,
     )
     session.add(entry)
@@ -338,6 +341,7 @@ async def collect(
         cash_session_id=open_session.id if open_session is not None else None,
         method=method,
         note=(note.strip()[:200] if note and note.strip() else None),
+        business_day=pharmacy_today(),
         created_by=actor.id,
         idempotency_key=idempotency_key,
         idempotency_fingerprint=idem_fingerprint,

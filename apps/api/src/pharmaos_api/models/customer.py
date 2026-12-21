@@ -9,10 +9,11 @@ at it, survives.
 loyalty_points is the derived balance; the append-only loyalty_transactions ledger is the truth.
 """
 
+import datetime as dt
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Numeric, String, text
+from sqlalchemy import BigInteger, Boolean, Date, ForeignKey, Numeric, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -84,6 +85,10 @@ class CustomerLedgerEntry(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
         UUID(as_uuid=True), ForeignKey("customers.id"), nullable=False
     )
     entry_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    #: The day this row belongs to, recorded when it is written. A ledger entry has no
+    #: document to inherit a day from when it settles nothing (a collection on account, an
+    #: opening balance), so it records its own - never recomputed from a later clock.
+    business_day: Mapped[dt.date] = mapped_column(Date, nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     invoice_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("invoices.id"), nullable=True

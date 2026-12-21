@@ -923,7 +923,7 @@ async def day_report(
                 SELECT method, COUNT(*) AS n, COALESCE(-SUM(amount), 0) AS amount
                 FROM customer_ledger_entries
                 WHERE branch_id = :b AND NOT is_deleted AND entry_type = 'collection'
-                  AND CAST(created_at AS date) = :d
+                  AND business_day = :d
                 GROUP BY method
                 """).bindparams(b=branch_id, d=day))).all()
 
@@ -1006,9 +1006,9 @@ async def day_report(
                        COALESCE(SUM(amount) FILTER (WHERE amount > 0), 0),
                        COUNT(*) FILTER (WHERE amount < 0),
                        COALESCE(-SUM(amount) FILTER (WHERE amount < 0), 0)
-                FROM cash_movements
-                WHERE branch_id = :b AND NOT is_deleted
-                  AND CAST(created_at AS date) = :d
+                FROM cash_movements m
+                JOIN cash_sessions cs ON cs.id = m.cash_session_id
+                WHERE m.branch_id = :b AND NOT m.is_deleted AND cs.business_day = :d
                 """).bindparams(b=branch_id, d=day))).one()
 
     cash_exp_n, cash_exp = _expense_bucket("cash")

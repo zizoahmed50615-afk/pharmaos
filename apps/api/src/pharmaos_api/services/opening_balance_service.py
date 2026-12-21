@@ -28,6 +28,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from pharmaos_api.db import settle
+from pharmaos_api.timeutil import pharmacy_today
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -77,8 +78,8 @@ _LATER_REAL_SQL: dict[str, str] = {
 _APPROVE_INSERT_SQL: dict[str, str] = {
     "customer": (
         "INSERT INTO customer_ledger_entries"
-        " (branch_id, customer_id, entry_type, amount, note, created_by)"
-        " VALUES (:b, CAST(:p AS uuid), 'opening_balance', :a, :n, :u)"
+        " (branch_id, customer_id, entry_type, amount, note, business_day, created_by)"
+        " VALUES (:b, CAST(:p AS uuid), 'opening_balance', :a, :n, :d, :u)"
     ),
     "supplier": (
         "INSERT INTO supplier_ledger_entries"
@@ -90,8 +91,8 @@ _APPROVE_INSERT_SQL: dict[str, str] = {
 _REVERSE_INSERT_SQL: dict[str, str] = {
     "customer": (
         "INSERT INTO customer_ledger_entries"
-        " (branch_id, customer_id, entry_type, amount, note, created_by)"
-        " VALUES (:b, CAST(:p AS uuid), 'opening_balance', :a, :n, :u)"
+        " (branch_id, customer_id, entry_type, amount, note, business_day, created_by)"
+        " VALUES (:b, CAST(:p AS uuid), 'opening_balance', :a, :n, :d, :u)"
     ),
     "supplier": (
         "INSERT INTO supplier_ledger_entries"
@@ -357,6 +358,10 @@ async def approve(
             "n": note,
             "u": actor.id,
         }
+        if side == "customer":
+            # A carried-over customer balance settles no document, so it records its own
+            # day; the supplier ledger has no such column yet.
+            params["d"] = pharmacy_today()
         if _HAS_REFERENCE[side]:
             params["ref"] = line.get("reference")
         await session.execute(text(_APPROVE_INSERT_SQL[side]).bindparams(**params))
@@ -443,6 +448,7 @@ async def reverse(
                 a=-Decimal(str(line["amount"])),
                 n=f"opening balance reversed: {reason.strip()}",
                 u=actor.id,
+                **({"d": pharmacy_today()} if row["side"] == "customer" else {}),
             )
         )
     await session.execute(

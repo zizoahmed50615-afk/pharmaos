@@ -14,6 +14,7 @@ Three defects this file pins, all found by reading the drawer rather than by sco
    "which cashier's drawer did this manager close" needed a join to a table that can change.
 """
 
+import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -88,14 +89,22 @@ async def test_the_database_refuses_two_open_sessions_on_one_till(
 
     db_session.add(
         CashSession(
-            branch_id=branch.id, cashier_id=first.id, till_id=till.id, opening_float=Decimal("0")
+            branch_id=branch.id,
+            cashier_id=first.id,
+            till_id=till.id,
+            opening_float=Decimal("0"),
+            business_day=dt.date(2026, 12, 21),
         )
     )
     await db_session.commit()
 
     db_session.add(
         CashSession(
-            branch_id=branch.id, cashier_id=second.id, till_id=till.id, opening_float=Decimal("0")
+            branch_id=branch.id,
+            cashier_id=second.id,
+            till_id=till.id,
+            opening_float=Decimal("0"),
+            business_day=dt.date(2026, 12, 21),
         )
     )
     with pytest.raises(IntegrityError):

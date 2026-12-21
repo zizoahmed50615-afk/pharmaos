@@ -1,93 +1,93 @@
-"""The lint ratchet: a known red is a number, not a shrug.
+"""The lint ratchet: ONE baseline, and it is the gate's.
 
-`ruff check apps/api/src` is not clean on this branch and was not clean before the work
-that added this file: 76 findings, most of them E501 in files nobody was touching. A check
-that is red on its own baseline cannot report a new red - the next person sees a wall of
-findings, concludes "it is always like this", and stops reading. That is exactly the
-condition that lets a real defect hide.
+`tools/lint-rules/check_ruff.py --ratchet tools/lint-rules/ruff.ratchet.json` is the check
+CI runs, against the project's own command (`ruff check src tests ../../tools/catalog-egypt`,
+cwd apps/api). This file used to carry a second baseline of its own -
+`tests/lint_baseline.json`, 49 findings against `ruff check src` alone, while its own
+docstring said 76 - so the pytest suite and the gate could disagree about the same tree and
+one of them was always stale. That is a guard carrying its own copy of the truth: the
+number in the copy stops meaning anything the moment the real command changes, and it
+reported 232 findings against a ratchet of 49 on a tree the gate called green at 517.
 
-So the baseline is written down per file and the test fails in two directions:
-  * a file carrying MORE findings than its baseline fails, which is a new red;
-  * a file that is not in the baseline and carries any finding fails, which is a new file
-    arriving with debt;
-and the ratchet can only shrink: a file whose count fell below its baseline fails until the
-baseline is lowered, so the number always means what it says.
-
-The baseline is 76 rather than zero. Green here means "no worse than the debt we already
-had", not "clean", and the file says so where a reader will see it.
+So this file no longer keeps a number. It runs the gate's own script against the gate's own
+ratchet file and reports what that says, plus the properties the file has to keep for the
+number to mean something: the total is the sum of the per-file counts, the commit it was
+taken on is a commit this repository knows, and no second baseline exists to drift from it.
 """
 
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
-from collections import Counter
+import sys
 from pathlib import Path
 
-import pytest
+REPO = Path(__file__).resolve().parents[3]
+GATE = REPO / "tools" / "lint-rules" / "check_ruff.py"
+RATCHET = REPO / "tools" / "lint-rules" / "ruff.ratchet.json"
+#: The copy this file used to carry. Named so its return is a failure, not a surprise.
+RETIRED_BASELINE = Path(__file__).with_name("lint_baseline.json")
 
-API_ROOT = Path(__file__).resolve().parents[1]
-BASELINE = Path(__file__).with_name("lint_baseline.json")
+
+def _ratchet() -> dict[str, object]:
+    return json.loads(RATCHET.read_text(encoding="utf-8"))
 
 
-def _ruff_findings() -> Counter[str]:
-    ruff = shutil.which("ruff")
-    if ruff is None:
-        pytest.skip("ruff is not installed in this environment; the gate runs it")
-    result = subprocess.run(
-        [ruff, "check", "src", "--output-format", "concise"],
-        cwd=API_ROOT,
+def test_the_gate_passes_on_this_tree() -> None:
+    """The verdict is the gate's, not this file's: one command, one number.
+
+    No skip when ruff is missing. A check that cannot run is not a green check, and a skip
+    line saying why is not read by anybody at 3am: check_ruff.py refuses a verdict (exit 2)
+    and this fails on it. A machine that cannot run the gate is named in the gate register
+    as not running it, which is the honest half of the same rule.
+    """
+    result = subprocess.run(  # noqa: S603 - resolved interpreter, fixed arguments
+        [sys.executable, str(GATE), "--ratchet", str(RATCHET)],
+        cwd=REPO,
         capture_output=True,
         text=True,
+        timeout=600,
     )
-    counts: Counter[str] = Counter()
-    for line in result.stdout.splitlines():
-        # "src/pharmaos_api/services/x.py:12:101: E501 Line too long"
-        if ":" not in line:
-            continue
-        path = line.split(":", 1)[0]
-        if path.endswith(".py"):
-            counts[path] += 1
-    return counts
+    assert result.returncode == 0, (
+        "the lint gate is red on this tree:\n" + (result.stdout + result.stderr)[-4000:]
+    )
+    assert "PASS" in result.stdout, result.stdout
 
 
-def test_no_file_carries_more_lint_findings_than_its_baseline() -> None:
-    baseline = json.loads(BASELINE.read_text())
-    allowed = baseline["files"]
-    findings = _ruff_findings()
-
-    worse = {
-        path: (count, allowed.get(path, 0))
-        for path, count in findings.items()
-        if count > allowed.get(path, 0)
-    }
-    assert not worse, (
-        "These files carry more ruff findings than the recorded baseline (file: now > was). "
-        "A new finding is a new red, even on a branch that already has debt:\n  "
-        + "\n  ".join(f"{path}: {now} > {was}" for path, (now, was) in sorted(worse.items()))
+def test_the_ratchet_has_one_total() -> None:
+    """Two numbers for one backlog is how the copy got stale in the first place."""
+    recorded = _ratchet()
+    files = recorded["files"]
+    meta = recorded["_meta"]
+    assert isinstance(files, dict) and isinstance(meta, dict)
+    assert meta["total"] == sum(files.values()), (
+        f"the recorded total ({meta['total']}) and the per-file counts "
+        f"({sum(files.values())}) disagree; the total is what a reader checks first"
     )
 
 
-def test_the_ratchet_only_falls() -> None:
-    """A baseline above the real count hides the next defect behind slack nobody chose."""
-    baseline = json.loads(BASELINE.read_text())
-    findings = _ruff_findings()
-    slack = {
-        path: (allowed, findings.get(path, 0))
-        for path, allowed in baseline["files"].items()
-        if findings.get(path, 0) < allowed
-    }
-    assert not slack, (
-        "These files have fewer findings than their baseline; lower it in the same commit, "
-        "because the number is supposed to mean what it says:\n  "
-        + "\n  ".join(f"{path}: {was} > {now}" for path, (was, now) in sorted(slack.items()))
+def test_the_ratchet_names_a_commit_this_repository_knows() -> None:
+    """A number taken on another tree is another tree's number: the ratchet this replaced
+    was taken at a6dfec7b9, which is not an object in this repository, and the tree already
+    carried 568 against it."""
+    meta = _ratchet()["_meta"]
+    assert isinstance(meta, dict)
+    commit = str(meta["commit"])
+    resolved = subprocess.run(  # noqa: S603 - resolved git, fixed arguments
+        ["git", "-C", str(REPO), "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert resolved.returncode == 0, (
+        f"the ratchet was taken at {commit}, which is not a commit in this repository: the "
+        "number belongs to another tree. Re-take it here with --write-ratchet."
     )
 
 
-def test_the_total_matches_the_recorded_baseline() -> None:
-    baseline = json.loads(BASELINE.read_text())
-    assert baseline["baseline"] == sum(baseline["files"].values()), (
-        "the recorded total and the per-file numbers disagree; the total is what a reader "
-        "checks first, so it has to be the sum of the parts"
+def test_no_second_baseline_exists() -> None:
+    """The retired copy is deleted, and a new one would be a new home for the same truth."""
+    assert not RETIRED_BASELINE.exists(), (
+        f"{RETIRED_BASELINE.name} is back: the lint baseline lives in "
+        "tools/lint-rules/ruff.ratchet.json, the file the gate reads. One baseline."
     )

@@ -135,7 +135,24 @@ jobs:
             echo "== $gate"
             pnpm run "$gate"
           done
-      - run: pnpm test
+      # THE SUITE RUNS IN MORE THAN ONE TIMEZONE, because a suite with one timezone measures a
+      # machine. On 21 Dec the frontend suite passed on every laptop in Cairo and failed in CI:
+      # the licence's valid-until was read back with the LOCAL date getters, so a process in UTC
+      # printed 30/03/2027 for a licence issued for the 31st - an expiry shown a day early to a
+      # pharmacy whose clock is behind the issuer's. One zone could not see it.
+      #
+      # Three arms, chosen for the directions that break rather than for coverage theatre:
+      #   UTC                 the runner's own clock, and two hours behind the issuer
+      #   Africa/Cairo        the pharmacy's clock, where the defect was invisible
+      #   Pacific/Kiritimati  UTC+14, east of the issuer, so the day boundary is crossed the other way
+      - name: Run pnpm test (UTC, the pharmacy's clock, and one ahead of it)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for zone in UTC Africa/Cairo Pacific/Kiritimati; do
+            echo "== pnpm test under TZ=$zone"
+            TZ="$zone" pnpm test
+          done
       # The icon-side check reads rendered rects, so it needs the harness page and a
       # browser. It is here rather than in check:all because check:all must stay
       # browser-free, and it is in CI rather than left to memory because the defect it

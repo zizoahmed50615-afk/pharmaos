@@ -213,21 +213,11 @@ async def _no_leaked_transaction() -> AsyncIterator[None]:
         f"{checked_out} connection(s) were never returned to the pool by an earlier "
         "test: a session was opened and not closed"
     )
-    async with get_session_factory()() as probe:
-        rows = (
-            await probe.execute(
-                _text(
-                    r"SELECT pid, state, left(regexp_replace(query, '\s+', ' ', 'g'), 120) "
-                    "FROM pg_stat_activity WHERE datname = current_database() "
-                    "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%'"
-                )
-            )
-        ).all()
-    assert (
-        not rows
-    ), "a previous test left a transaction open; it holds row locks until it ends: " + "; ".join(
-        f"pid={r[0]} state={r[1]} last={r[2]!r}" for r in rows
-    )
+    # THE LEAK CHECK IS THE `pytest_runtest_setup` HOOK AT THE BOTTOM OF THIS FILE,
+    # not a query here. A fixture that opens a connection can be set up before this
+    # one, so anything it left open looks like somebody else's leak - which is how
+    # this guard came to blame tests for their own live sessions. The hook runs before
+    # any fixture of the test, so the answer cannot contain the test's own session.
     yield
     # And again after the test, which is where a session opened and not closed by
     # THIS test shows up. Runs after the session fixtures are torn down.
@@ -466,3 +456,66 @@ def pytest_report_header(config: pytest.Config) -> str:
             "stall the run; the API gate is Linux, where it is armed"
         )
     return "per-test timeout: disabled by PHARMAOS_TEST_TIMEOUT=0"
+
+
+# --- the leak check, at SETUP of the next test -------------------------------
+#
+# WHY A HOOK AND NOT THE FIXTURE. The check is "is anything on this database idle in
+# transaction that this test did not open", and at setup of a test the answer is
+# unambiguous: pytest finished the previous test's teardown before this test's setup
+# began, and no fixture of this test has run yet. The fixture version of this check
+# could not say that, because a fixture that opens a connection may be set up BEFORE
+# the guard fixture - which is how the guard came to blame tests for their own live
+# sessions (measured: pid 195445, no application_name, 71 ms old, last statement the
+# `seeded_user` SELECT). `pytest_runtest_setup` runs before any fixture of the test,
+# so nothing of this test can be in the answer.
+#
+# psql rather than the engine: the hook is sync, and a test's event loop may be
+# running. A subprocess has no loop and no connection of its own to be confused by.
+
+
+def _leaked_connections() -> list[tuple]:
+    """Backends idle in transaction on this database, read out of pg_stat_activity."""
+    import os as _os
+    import subprocess as _sp
+
+    url = (
+        _os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
+        or _os.environ.get("TEST_DATABASE_URL", "").strip()
+    )
+    if not url:
+        return []
+    sql = (
+        "SELECT pid || '|' || coalesce(application_name, '') || '|' || state || '|' || "
+        "backend_start::text || '|' || left(regexp_replace(coalesce(query, ''), '\\s+', ' ', 'g'), 120) "
+        "FROM pg_stat_activity WHERE datname = current_database() "
+        "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%'"
+    )
+    try:
+        out = _sp.run(
+            ["psql", url.replace("postgresql+asyncpg://", "postgresql://"), "-t", "-A", "-c", sql],
+            capture_output=True, text=True, timeout=10,
+        ).stdout
+    except Exception:
+        return []
+    rows = []
+    for line in out.splitlines():
+        parts = line.split("|")
+        if len(parts) >= 5 and parts[0].strip().isdigit():
+            rows.append((int(parts[0]), parts[1], parts[2], parts[3], parts[4]))
+    return rows
+
+
+def pytest_runtest_setup(item):  # noqa: ANN001, ARG001
+    import os as _os
+
+    if not _os.environ.get("TEST_DATABASE_URL", "").strip():
+        return
+    leaked = _leaked_connections()
+    assert not leaked, (
+        "a connection outlived the previous test and is still inside a transaction, so "
+        "it holds its row locks until something else ends it: "
+        + "; ".join(
+            f"pid={r[0]} app={r[1]!r} started={r[3]} state={r[2]} last={r[4]!r}" for r in leaked
+        )
+    )

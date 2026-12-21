@@ -173,12 +173,23 @@ async def _record_refusal(
             )
         ).scalar_one_or_none()
         locked = left == 0
+        # THE ROW NAMES WHO WAS REFUSED, not only what was typed. `actor_username`
+        # carries the string the caller sent; the id is what an investigation joins on,
+        # and a refusal row with a NULL actor is unattributable. The attempt reached
+        # here because the account exists (a bad password or a lock), so the row is
+        # loaded in this same transaction and passed as the actor.
+        refused_actor = await own.get(User, user_id)
         await audit_service.record(
             own,
             AuditAction.AUTH_LOGIN_FAILED,
+            actor=refused_actor,
             actor_username=attempted[:50],
             metadata={
-                "result": "locked" if locked else "bad_password",
+                # THE FAILED ROW SAYS WHAT THE ATTEMPT WAS, not what it caused. The
+                # attempt that trips the lock is still a bad password, and the lock is
+                # recorded on its own row below - a reader asking how many refusals were
+                # bad passwords must not lose the last one to a relabel.
+                "result": "bad_password",
                 "failed_attempts": settings.max_login_attempts if locked else (left or 0),
             },
         )

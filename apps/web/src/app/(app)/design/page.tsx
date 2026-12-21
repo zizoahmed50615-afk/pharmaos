@@ -382,7 +382,7 @@ function Catalogue({
                 type="button"
                 data-design-drawer-open={theme}
                 onClick={() => setDrawerOpen(true)}
-                className="rounded-md border border-border px-3 py-2 text-sm text-ink"
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-border px-3 py-2 text-sm text-ink"
               >
                 {t('design.drawer_open')}
               </button>

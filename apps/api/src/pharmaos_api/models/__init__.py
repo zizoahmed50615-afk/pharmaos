@@ -32,6 +32,7 @@ from pharmaos_api.models.customer import (
     CustomerBranch,
     CustomerClinicalFlag,
     CustomerLedgerEntry,
+    CustomerPaymentAllocation,
     CustomerStoreCreditEntry,
     LoyaltyTransaction,
 )
@@ -129,6 +130,7 @@ __all__ = [
     "Customer",
     "CustomerBranch",
     "CustomerLedgerEntry",
+    "CustomerPaymentAllocation",
     "CustomerStoreCreditEntry",
     "DataSubject",
     "DdiAckToken",

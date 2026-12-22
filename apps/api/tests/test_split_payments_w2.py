@@ -20,8 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch, Payment, User
 from pharmaos_api.services import cashier_service, inventory_service, receipt_service
 from pharmaos_api.timeutil import pharmacy_today
-from tests.test_pos_api import _login, _make_pos_med, _seed_role_user
 from tests.drawer_support import open_drawer_for_username
+from tests.test_pos_api import _login, _make_pos_med, _seed_role_user
 
 
 @pytest.fixture
@@ -360,11 +360,23 @@ async def test_one_line_may_take_the_rest_of_the_server_total(
     assert too_much.status_code == 422, too_much.text
 
 
-async def test_sales_report_keeps_totals_with_a_mixed_bucket(
+async def test_sales_report_splits_a_mixed_sale_into_its_tenders(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, actor: User
 ) -> None:
-    """Reports stay invoice-sourced: a split sale is its own "mixed" row (not split
-    by method) and the gross is unchanged — nothing is dropped or double counted."""
+    """The report says how the money was taken, not that it was taken two ways.
+
+    This test used to pin the opposite: a split sale was its own "mixed" row, on
+    the reasoning that the report stayed invoice-sourced and the gross did not
+    move. The gross indeed did not move, but the CASH did not either - the whole
+    60.00 sat in a bucket no till recognises, and the Z-report for the same day
+    said 25.00. Two reports of one day, two answers, is the defect this replaces
+    (the agreement is now held by tests/test_report_cash_agreement.py as a
+    standing comparison).
+
+    What this test still holds, unchanged: nothing is dropped or double counted.
+    The buckets add up to the gross, and the invoice count stays the number of
+    invoices - the split sale's two tenders are money, not two sales.
+    """
     csrf, ids = await _setup(client, db_session, branch, actor)
     split = [{"method": "cash", "amount": "25.00"}, {"method": "card"}]
     assert (await _post(client, csrf, _sale(branch, ids, payments=split))).status_code == 200
@@ -378,9 +390,16 @@ async def test_sales_report_keeps_totals_with_a_mixed_bucket(
     assert r.status_code == 200, r.text
     data = r.json()["data"]
     by_method = {row["method"]: row for row in data["by_payment_method"]}
-    assert by_method["mixed"]["total"] == "60.00" and by_method["mixed"]["count"] == 1
-    assert by_method["cash"]["total"] == "60.00"
+    assert (
+        "mixed" not in by_method
+    ), f"a split sale is still bucketed under a word no till recognises: {by_method}"
+    # 25 cash from the split sale + 60 cash from the plain one.
+    assert by_method["cash"]["total"] == "85.00"
+    assert by_method["card"]["total"] == "35.00"
     assert data["summary"]["gross_sales"] == "120.00"
+    assert data["summary"]["invoice_count"] == 2, "two sales, however many tenders they took"
+    assert data["mixed_invoice_count"] == 1
+    assert sum(Decimal(row["total"]) for row in data["by_payment_method"]) == Decimal("120.00")
 
 
 async def test_returning_a_mixed_invoice_nets_the_ledger_and_caps_the_refund(

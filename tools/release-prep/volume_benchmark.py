@@ -131,13 +131,33 @@ async def _seed() -> tuple[str, str]:
         async with conn.transaction():
             await conn.execute(
                 """
+                -- business_day is NOT NULL since 20261221000600 (a document records the
+                -- day it belongs to). This statement never set it, so the benchmark has
+                -- been unable to seed since that migration landed - the same class of
+                -- breakage as the subtotal trigger above, and found the same way.
                 INSERT INTO invoices
-                    (branch_id, invoice_number, currency_code, subtotal, total, created_by)
-                SELECT $1, 'GEN-PERF-INV-' || lpad(g::text, 5, '0'), 'EGP', 5.00, 5.00, $2
+                    (branch_id, invoice_number, business_day, currency_code, subtotal, total,
+                     created_by)
+                SELECT $1, 'GEN-PERF-INV-' || lpad(g::text, 5, '0'), CURRENT_DATE, 'EGP',
+                       5.00, 5.00, $2
                 FROM generate_series(1, 50000) AS g
                 """,
                 branch_id,
                 user_id,
+            )
+            # AND THE SALE IS PAID. Since 20261222000200 a deferred constraint trigger
+            # holds invoice.total = SUM(payments.amount) at COMMIT, so invoices with no
+            # tender row are refused - the same shape the subtotal trigger already
+            # refused above, one table over. A benchmark that cannot create a sale the
+            # product can create is measuring a world that does not exist, which is
+            # exactly the failure this file's own comment records from the last time.
+            await conn.execute(
+                """
+                INSERT INTO payments (branch_id, invoice_id, amount, method, created_by)
+                SELECT i.branch_id, i.id, i.total, 'cash', i.created_by
+                FROM invoices i
+                WHERE i.invoice_number LIKE 'GEN-PERF-INV-%'
+                """,
             )
             await conn.execute(
                 """

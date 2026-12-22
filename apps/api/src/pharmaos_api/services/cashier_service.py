@@ -894,6 +894,19 @@ async def day_report(
     card_in_n, card_in = _bucket("card", True)
     cash_out_n, cash_out = _bucket("cash", False)
     card_out_n, card_out = _bucket("card", False)
+    # 20261222000300: an e-wallet (InstaPay, a telco wallet) and a bank transfer are
+    # money the pharmacy RECEIVED, so they are sales like cash and card - but they are
+    # not in the drawer, so they get their own lines rather than being folded into
+    # either. A Z-report that called a wallet payment "cash" would overstate the
+    # drawer by exactly the wallet takings.
+    wallet_in_n, wallet_in = _bucket("wallet", True)
+    wallet_out_n, wallet_out = _bucket("wallet", False)
+    bank_in_n, bank_in = _bucket("bank_transfer", True)
+    bank_out_n, bank_out = _bucket("bank_transfer", False)
+    wallet_sales_n = wallet_in_n + wallet_out_n
+    wallet_sales = _q2(wallet_in + wallet_out)
+    bank_sales_n = bank_in_n + bank_out_n
+    bank_sales = _q2(bank_in + bank_out)
     # WAVE 2 / D-03: the part of sales left on a customer's account (آجل). It is
     # gross sales but NOT money in the drawer/card terminal, so it has its own line.
     credit_in_n, credit_in = _bucket("credit", True)
@@ -915,14 +928,23 @@ async def day_report(
     exchange_sales_n = ex_in_n + ex_out_n
     exchange_sales = _q2(ex_in + ex_out)
     total_sales = _q2(
-        cash_in + card_in + cash_out + card_out + credit_sales + store_credit_sales + exchange_sales
+        cash_in
+        + card_in
+        + cash_out
+        + card_out
+        + wallet_sales
+        + bank_sales
+        + credit_sales
+        + store_credit_sales
+        + exchange_sales
     )
 
     # Debt collected today (money IN from debtors) and debt cancelled by returns.
     collection_rows = (await session.execute(text("""
                 SELECT method, COUNT(*) AS n, COALESCE(-SUM(amount), 0) AS amount
                 FROM customer_ledger_entries
-                WHERE branch_id = :b AND NOT is_deleted AND entry_type = 'collection'
+                WHERE branch_id = :b AND NOT is_deleted
+                  AND entry_type IN ('collection', 'collection_reversal')
                   AND business_day = :d
                 GROUP BY method
                 """).bindparams(b=branch_id, d=day))).all()
@@ -935,6 +957,8 @@ async def day_report(
 
     coll_cash_n, coll_cash = _collection_bucket("cash")
     coll_card_n, coll_card = _collection_bucket("card")
+    coll_wallet_n, coll_wallet = _collection_bucket("wallet")
+    coll_bank_n, coll_bank = _collection_bucket("bank_transfer")
 
     # A return of a credit sale may be paid partly by cancelling debt (a negative
     # `credit` payment line); only the remainder leaves the drawer/card terminal.
@@ -971,6 +995,8 @@ async def day_report(
     cash_refund_n, cash_refund = _refund_bucket("cash")
     card_refund_n, card_refund = _refund_bucket("card")
     credit_refund_n, credit_refund = _refund_bucket("store_credit")
+    wallet_refund_n, wallet_refund = _refund_bucket("wallet")
+    bank_refund_n, bank_refund = _refund_bucket("bank_transfer")
 
     # WAVE 2 / B19 — the part of a credit note applied to a replacement sale. It
     # is not money out of the drawer, but it IS a refund: the customer gave goods
@@ -985,7 +1011,15 @@ async def day_report(
     exchange_refund_n, exchange_refund = int(exchange_refund_row[0]), _q2(
         Decimal(exchange_refund_row[1])
     )
-    total_refunds = _q2(cash_refund + card_refund + credit_refund + relief_total + exchange_refund)
+    total_refunds = _q2(
+        cash_refund
+        + card_refund
+        + wallet_refund
+        + bank_refund
+        + credit_refund
+        + relief_total
+        + exchange_refund
+    )
 
     # C5 — the day's expenses (by payment method, on their own expense_date).
     expense_rows = (await session.execute(text("""
@@ -1102,10 +1136,20 @@ async def day_report(
         "card_in_session": {"count": card_in_n, "total": str(card_in)},
         "cash_outside_sessions": {"count": cash_out_n, "total": str(cash_out)},
         "card_outside_sessions": {"count": card_out_n, "total": str(card_out)},
+        "wallet_in_session": {"count": wallet_in_n, "total": str(wallet_in)},
+        "wallet_outside_sessions": {"count": wallet_out_n, "total": str(wallet_out)},
+        "bank_transfer_in_session": {"count": bank_in_n, "total": str(bank_in)},
+        "bank_transfer_outside_sessions": {"count": bank_out_n, "total": str(bank_out)},
+        "collections_wallet": {"count": coll_wallet_n, "total": str(coll_wallet)},
+        "collections_bank_transfer": {"count": coll_bank_n, "total": str(coll_bank)},
+        "refunds_wallet": {"count": wallet_refund_n, "total": str(wallet_refund)},
+        "refunds_bank_transfer": {"count": bank_refund_n, "total": str(bank_refund)},
         "invoice_count": cash_in_n
         + card_in_n
         + cash_out_n
         + card_out_n
+        + wallet_sales_n
+        + bank_sales_n
         + credit_n
         + store_credit_sales_n
         + exchange_sales_n,

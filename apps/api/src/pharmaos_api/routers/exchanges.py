@@ -80,7 +80,7 @@ class ExchangeSaleLineIn(BaseModel):
 class ExchangePaymentIn(BaseModel):
     # The trade-in line is NOT accepted from a client: it comes from the credit
     # note this call creates (see sales_service.EXCHANGE_PAYMENT_METHOD).
-    method: str = Field(pattern="^(cash|card|store_credit|credit)$")
+    method: str = Field(pattern="^(cash|card|wallet|bank_transfer|store_credit|credit)$")
     amount: Decimal | None = Field(default=None, ge=0, le=Decimal("100000000"))
 
 
@@ -90,7 +90,9 @@ class ExchangeIn(BaseModel):
     return_lines: list[ExchangeReturnLineIn] = Field(min_length=1, max_length=200)
     new_lines: list[ExchangeSaleLineIn] = Field(min_length=1, max_length=200)
     payments: list[ExchangePaymentIn] = Field(default_factory=list, max_length=4)
-    refund_method: str = Field(default="cash", pattern="^(cash|card|store_credit)$")
+    refund_method: str = Field(
+        default="cash", pattern="^(cash|card|wallet|bank_transfer|store_credit)$"
+    )
     reason: str | None = Field(default=None, max_length=500)
     ddi_ack_token: str | None = Field(default=None, max_length=200)
     # F-05: an exchange is a credit note AND a sale in one transaction, so a retry

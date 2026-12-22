@@ -313,31 +313,41 @@ async def test_daily_reports_meet_the_3s_budget_at_pilot_scale(
     )
 
     b = str(branch.id)
+    # A sale carries a seller and a tender row since 20261222000200, so the fixture
+    # writes both: a performance measurement over invoices the write path cannot
+    # produce would be measuring a table this product never creates.
+    seller_id = (
+        await db_session.execute(text("SELECT id FROM users ORDER BY created_at LIMIT 1"))
+    ).scalar_one()
     # 20k invoices across the year + 2k dense TODAY rows (local midnight via
     # date_trunc in the SESSION timezone — the M7 local-day convention).
     await db_session.execute(
         text(
-            "INSERT INTO invoices (branch_id, invoice_number, status, currency_code, subtotal, "
-            "tax_amount, total, payment_method, created_at, business_day) "
+            "WITH inv AS (INSERT INTO invoices (branch_id, invoice_number, status, currency_code, "
+            "subtotal, tax_amount, total, payment_method, created_at, business_day, created_by) "
             "SELECT :b, 'PERF-' || g, 'completed', 'EGP', 30.00, 0, 30.00, "
             "(ARRAY['cash','card'])[1 + g % 2], "
             "date_trunc('day', NOW()) + interval '10 hours' + (g % 600) * interval '1 minute', "
-            "date_trunc('day', NOW())::date "
-            "FROM generate_series(1, 2000) g"
+            "date_trunc('day', NOW())::date, :u "
+            "FROM generate_series(1, 2000) g RETURNING id, branch_id, total, payment_method), "
+            "tender AS (INSERT INTO payments (branch_id, invoice_id, amount, method) "
+            "SELECT branch_id, id, total, payment_method FROM inv) SELECT count(*) FROM inv"
         ),
-        {"b": b},
+        {"b": b, "u": seller_id},
     )
     await db_session.execute(
         text(
-            "INSERT INTO invoices (branch_id, invoice_number, status, currency_code, subtotal, "
-            "tax_amount, total, payment_method, created_at, business_day) "
+            "WITH inv AS (INSERT INTO invoices (branch_id, invoice_number, status, currency_code, "
+            "subtotal, tax_amount, total, payment_method, created_at, business_day, created_by) "
             "SELECT :b, 'PERF-' || g, 'completed', 'EGP', 30.00, 0, 30.00, "
             "(ARRAY['cash','card'])[1 + g % 2], "
             "NOW() - (g % 365) * interval '1 day' - (g % 24) * interval '1 hour', "
-            "(NOW() - (g % 365) * interval '1 day' - (g % 24) * interval '1 hour')::date "
-            "FROM generate_series(2001, 22000) g"
+            "(NOW() - (g % 365) * interval '1 day' - (g % 24) * interval '1 hour')::date, :u "
+            "FROM generate_series(2001, 22000) g RETURNING id, branch_id, total, payment_method), "
+            "tender AS (INSERT INTO payments (branch_id, invoice_id, amount, method) "
+            "SELECT branch_id, id, total, payment_method FROM inv) SELECT count(*) FROM inv"
         ),
-        {"b": b},
+        {"b": b, "u": seller_id},
     )
     # 2 sale lines per invoice (strip @30.00 = 10 tablets of a 2.00 batch).
     await db_session.execute(
@@ -359,7 +369,7 @@ async def test_daily_reports_meet_the_3s_budget_at_pilot_scale(
             "i.created_at, i.business_day FROM invoices i WHERE i.branch_id = :b "
             "AND i.invoice_number LIKE 'PERF-2%' LIMIT 2000"
         ),
-        {"b": b},
+        {"b": b, "u": seller_id},
     )
     await db_session.execute(
         text(
@@ -379,7 +389,7 @@ async def test_daily_reports_meet_the_3s_budget_at_pilot_scale(
             "SELECT :b, cat.id, 50.00, 'EGP', CURRENT_DATE - (g % 30), 'cash' "
             "FROM generate_series(1, 500) g, cat"
         ),
-        {"b": b},
+        {"b": b, "u": seller_id},
     )
 
     today = (await db_session.execute(text("SELECT CURRENT_DATE"))).scalar_one()

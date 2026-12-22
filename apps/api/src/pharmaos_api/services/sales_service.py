@@ -148,14 +148,18 @@ class ResolvedPayment:
 # line on the customer's account — only valid in `payments` with a customer whose
 # credit limit allows it. "store_credit" (رصيد متجر, WAVE 2 / D-04) spends the
 # customer's issued store credit — also needs a customer (and enough balance).
-SALE_PAYMENT_METHODS = ("cash", "card", "credit", "store_credit")
+# "wallet" is an EXTERNAL e-wallet (InstaPay, a telco wallet, a bank's app) and
+# "bank_transfer" is money into the pharmacy's account. Neither is store_credit,
+# which is the pharmacy's own balance being spent: one is money received, the
+# other is a liability settled.
+SALE_PAYMENT_METHODS = ("cash", "card", "wallet", "bank_transfer", "credit", "store_credit")
 # WAVE 2 / B19: the trade-in value of an exchange. NOT in SALE_PAYMENT_METHODS on
 # purpose — a client can never tender a sale with "exchange" (that would be free
 # money); the line exists only when create_sale is called by exchange_service
 # with `exchange_credit_available`, which is the value of a credit note this
 # transaction is creating.
 EXCHANGE_PAYMENT_METHOD = "exchange"
-LEGACY_PAYMENT_METHODS = ("cash", "card")  # the single `payment_method` field
+LEGACY_PAYMENT_METHODS = ("cash", "card", "wallet", "bank_transfer")  # one-tender field
 MIXED_PAYMENT_METHOD = "mixed"
 _MAX_PAYMENT_LINES = len(SALE_PAYMENT_METHODS)
 _CENT = Decimal("0.01")

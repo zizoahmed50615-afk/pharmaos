@@ -398,3 +398,14 @@ Two things anyone probing this shape will get wrong, both found by hurting ourse
   ledger's append-only guard off in a scratch database until someone noticed. The migration is
   safe only because it re-enables inside the same transaction; a probe that does not is not a
   probe, it is a schema change.
+
+## A test that names a query it no longer describes: test_query_plans.py:227
+
+`apps/api/tests/test_query_plans.py::test_sales_report_scan_is_index_backed` EXPLAINs a
+hand-written query with a `created_at` range and asserts the sales report scans invoices by
+`(branch_id, created_at)`. Since 9c94a94e the report filters `business_day`, so the query the test
+explains is not the query the report runs. It passes because the query is hand-written: the test
+proves a plan for a statement nobody executes. A stale claim, not a red test - it cannot fail, which
+is why it went unnoticed. The repair is to EXPLAIN the report's own statement (or a copy asserted
+against the source, the way the head-total probe does) and to name the index the report's
+`business_day` filter actually uses.

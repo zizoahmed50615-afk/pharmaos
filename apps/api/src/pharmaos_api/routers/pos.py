@@ -12,6 +12,7 @@ Every endpoint carries a permission dependency (CLAUDE.md mandatory rule).
 
 import asyncio
 import contextlib
+import datetime as dt
 import logging
 import uuid
 from decimal import Decimal
@@ -19,7 +20,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,6 +34,7 @@ from pharmaos_api.models import (
     InvoiceItem,
     Medication,
     MedicationPackaging,
+    Payment,
     User,
 )
 from pharmaos_api.models.privacy import DataSubject
@@ -413,6 +415,10 @@ class InvoiceReceiptData(BaseModel):
     created_at_display: str
     payment_method: str
     payment_method_display: str
+    #: Who served this customer (invoices.created_by). The browser-printed receipt
+    #: reads this field, so a receipt printed from the screen names the seller
+    #: exactly like the one the thermal printer produces.
+    seller_name: str | None
     payments: list[InvoiceReceiptPaymentOut]
     currency_code: str
     currency_symbol: str
@@ -712,7 +718,11 @@ class SaleLineIn(BaseModel):
 
 
 class PaymentLineIn(BaseModel):
-    method: str = Field(pattern="^(cash|card|credit|store_credit)$")
+    # The same six the service accepts (sales_service.SALE_PAYMENT_METHODS). This
+    # pattern is the HTTP boundary, and it is where a new method is easiest to forget:
+    # widening the service alone leaves the route refusing a tender the ledger can
+    # already hold, which is a 422 at the counter and nothing in the service tests.
+    method: str = Field(pattern="^(cash|card|wallet|bank_transfer|credit|store_credit)$")
     # Omit on (at most) one line to take the rest of the server-computed total.
     amount: Decimal | None = Field(default=None, gt=0, le=Decimal("10000000"))
 
@@ -721,7 +731,7 @@ class SaleIn(BaseModel):
     branch_id: uuid.UUID
     lines: list[SaleLineIn] = Field(min_length=1, max_length=200)
     # Single-method sale (legacy shape). Omit when sending `payments`.
-    payment_method: str | None = Field(default=None, pattern="^(cash|card)$")
+    payment_method: str | None = Field(default=None, pattern="^(cash|card|wallet|bank_transfer)$")
     # WAVE 2: split tender — one line per method; must add up to the sale total.
     payments: list[PaymentLineIn] | None = Field(default=None, min_length=1, max_length=4)
     # M10 — cash received from the customer (change persists on the invoice).
@@ -1400,6 +1410,7 @@ def _receipt_json(r: receipt_service.InvoiceReceipt, *, thermal_ready: bool) -> 
         "created_at_display": receipt_datetime_display(r.created_at),
         "payment_method": r.payment_method,
         "payment_method_display": r.payment_method_display,
+        "seller_name": r.seller_name,
         "payments": [
             {"method": line.method, "display": line.display, "amount": str(line.amount)}
             for line in r.payment_lines
@@ -1446,61 +1457,143 @@ def _receipt_json(r: receipt_service.InvoiceReceipt, *, thermal_ready: bool) -> 
     }
 
 
+class TenderLineOut(BaseModel):
+    """One way part of a sale was paid: the row in the money ledger."""
+
+    method: str
+    amount: str
+
+
 class InvoiceSummaryOut(BaseModel):
-    """One past sale, as much as a cashier needs to recognise it before reprinting."""
+    """One past sale: enough to recognise it, reprint it, and say who sold it.
+
+    `payment_method` is the invoice's one-word summary, and for a sale paid in
+    more than one way it reads "mixed" - which is why `payments` carries the
+    tenders themselves. A reader that shows only `payment_method` cannot say how
+    much of a split sale was cash, and one that shows `payments` can.
+    """
 
     id: str
     invoice_number: str
+    #: The day the document belongs to (recorded at issue), which is the day every
+    #: report counts it in. `created_at` is the wall clock the row was written at.
+    business_day: str
     created_at: str
     total: str
     currency_code: str
     status: str
+    customer_id: str | None
     customer_name: str | None
+    #: The person who rang the sale up (invoices.created_by). Null only on rows written
+    #: before an actor was recorded, which no current write path produces.
+    seller_id: str | None
+    seller_name: str | None
+    payment_method: str
+    payments: list[TenderLineOut]
+
+
+class InvoicePageMetaData(BaseModel):
+    page: int
+    total: int
+    per_page: int
 
 
 class InvoiceListOut(BaseModel):
     success: Literal[True]
     data: list[InvoiceSummaryOut]
+    meta: InvoicePageMetaData
 
 
 @router.get("/invoices", response_model=InvoiceListOut)
 async def list_invoices(
     branch_id: uuid.UUID = Query(),
     number: str | None = Query(default=None, max_length=30),
+    date_from: dt.date | None = Query(default=None),
+    date_to: dt.date | None = Query(default=None),
+    seller_id: uuid.UUID | None = Query(default=None),
+    customer_id: uuid.UUID | None = Query(default=None),
+    payment_method: str | None = Query(
+        default=None,
+        pattern="^(cash|card|wallet|bank_transfer|credit|store_credit|mixed|exchange)$",
+    ),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
     limit: int = Query(default=20, ge=1, le=50),
     session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("sales.view")),
 ) -> dict[str, object]:
-    """Find a past sale so its receipt can be printed again.
+    """The branch's past sales: who sold what, to whom, and how it was paid.
 
-    Until now a receipt could only be printed from the screen that had just made the
-    sale: after «بيع جديد» the invoice row and POST /invoices/{id}/print both existed
-    and nothing in the UI could reach either. This is the lookup behind that path.
+    It began as the lookup behind «reprint a receipt» (a receipt could only be
+    printed from the screen that had just made the sale). It is now also the read
+    behind a sales page, because a second list of the same rows would drift from
+    this one: the same filters, the same order, the same money.
 
-    The branch's retail sales, newest first, narrowed by a fragment of the printed
-    invoice number. A fragment, not an exact match, because the paper is in a
-    customer's hand and the last four digits are usually all anyone has. A voided
-    sale is listed rather than hidden: the cashier asked for that invoice and
-    "it exists and it is void" is the answer, not silence.
+    WHAT IT ANSWERS, per row: the seller (invoices.created_by), the customer (null
+    on a walk-in, which is a fact about the sale and not a missing value), the day
+    the document belongs to, the total, the one-word payment summary, and the
+    tender lines themselves - so a split sale can be read as cash 25 + card 35
+    instead of the word "mixed".
+
+    FILTERS are all optional and all on the document's own facts: a fragment of the
+    printed number (the paper is in a customer's hand and the last four digits are
+    usually all anyone has), the business day range, the seller, the customer, and
+    the payment summary. A voided sale is listed rather than hidden: "it exists and
+    it is void" is the answer to a question about it, not silence.
+
+    PAGING is offset/limit with the matching count in `meta.total`, because a sales
+    screen that cannot say how many rows exist cannot say whether it is showing the
+    day or the first twenty of it.
     """
-    stmt = (
-        select(Invoice)
-        .where(
-            Invoice.branch_id == branch_id,
-            Invoice.invoice_type == "retail",
-            Invoice.is_deleted.is_(False),
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="The start of the range is after its end.",
         )
-        # created_at is not a total order: two sales rung in the same transaction
-        # share a timestamp to the microsecond, and a list that can swap two rows
-        # between renders moves the button under the cashier's finger. The invoice
-        # number is sequential per branch, so it breaks the tie the way a reader
-        # expects - the later number first.
-        .order_by(Invoice.created_at.desc(), Invoice.invoice_number.desc(), Invoice.id.desc())
-        .limit(limit)
-    )
+
+    filters = [
+        Invoice.branch_id == branch_id,
+        Invoice.invoice_type == "retail",
+        Invoice.is_deleted.is_(False),
+    ]
     if number and number.strip():
-        stmt = stmt.where(Invoice.invoice_number.ilike(f"%{number.strip()}%"))
-    rows = list((await session.execute(stmt)).scalars().all())
+        filters.append(Invoice.invoice_number.ilike(f"%{number.strip()}%"))
+    if date_from is not None:
+        filters.append(Invoice.business_day >= date_from)
+    if date_to is not None:
+        filters.append(Invoice.business_day <= date_to)
+    if seller_id is not None:
+        filters.append(Invoice.created_by == seller_id)
+    if customer_id is not None:
+        filters.append(Invoice.customer_id == customer_id)
+    if payment_method is not None:
+        filters.append(Invoice.payment_method == payment_method)
+
+    total = int(
+        (
+            await session.execute(select(func.count()).select_from(Invoice).where(*filters))
+        ).scalar_one()
+    )
+    rows = list(
+        (
+            await session.execute(
+                select(Invoice)
+                .where(*filters)
+                # created_at is not a total order: two sales rung in the same transaction
+                # share a timestamp to the microsecond, and a list that can swap two rows
+                # between renders moves the button under the cashier's finger - or repeats
+                # a row across two pages. The invoice number is sequential per branch, so
+                # it breaks the tie the way a reader expects: the later number first.
+                .order_by(
+                    Invoice.created_at.desc(), Invoice.invoice_number.desc(), Invoice.id.desc()
+                )
+                .offset(offset)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
 
     names: dict[uuid.UUID, str] = {}
     customer_ids = [r.customer_id for r in rows if r.customer_id is not None]
@@ -1510,21 +1603,56 @@ async def list_invoices(
             .join(DataSubject, DataSubject.id == Customer.subject_id)
             .where(Customer.id.in_(customer_ids))
         )
-        names = {cid: name for cid, name in found.all()}
+        names = dict(found.all())
+
+    # The seller and the tenders are fetched for the PAGE, not per row: a sales list of
+    # fifty rows must not be fifty-one queries.
+    seller_names: dict[uuid.UUID, str] = {}
+    seller_ids = [r.created_by for r in rows if r.created_by is not None]
+    if seller_ids:
+        found = await session.execute(
+            select(User.id, User.full_name).where(User.id.in_(seller_ids))
+        )
+        seller_names = dict(found.all())
+
+    tenders: dict[uuid.UUID, list[dict[str, str]]] = {}
+    if rows:
+        found = await session.execute(
+            select(Payment.invoice_id, Payment.method, Payment.amount).where(
+                Payment.invoice_id.in_([r.id for r in rows]),
+                Payment.is_deleted.is_(False),
+            )
+            # The ledger records no tender SEQUENCE (a payment row carries no line
+            # number), so the list is ordered by method and then id: stable between
+            # renders, and honest about being an ordering rather than the order the
+            # money was taken in.
+            .order_by(Payment.invoice_id, Payment.method, Payment.id)
+        )
+        for invoice_id, method, amount in found.all():
+            tenders.setdefault(invoice_id, []).append(
+                {"method": str(method), "amount": f"{Decimal(amount):.2f}"}
+            )
 
     return success_envelope(
         [
             {
                 "id": str(r.id),
                 "invoice_number": r.invoice_number,
+                "business_day": r.business_day.isoformat(),
                 "created_at": r.created_at.isoformat(),
                 "total": f"{r.total:.2f}",
                 "currency_code": r.currency_code,
                 "status": r.status,
+                "customer_id": str(r.customer_id) if r.customer_id else None,
                 "customer_name": names.get(r.customer_id) if r.customer_id else None,
+                "seller_id": str(r.created_by) if r.created_by else None,
+                "seller_name": seller_names.get(r.created_by) if r.created_by else None,
+                "payment_method": r.payment_method,
+                "payments": tenders.get(r.id, []),
             }
             for r in rows
-        ]
+        ],
+        meta={"page": offset // limit + 1, "total": total, "per_page": limit},
     )
 
 

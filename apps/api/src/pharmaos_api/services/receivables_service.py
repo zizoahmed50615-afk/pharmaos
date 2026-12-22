@@ -16,6 +16,7 @@ own their transaction so debt, payments and invoice persist or roll back togethe
 This is a customer sub-ledger, not a general ledger (CLAUDE.md Non-Goals).
 """
 
+import datetime as dt
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -30,6 +31,7 @@ from pharmaos_api.models import (
     Customer,
     CustomerBranch,
     CustomerLedgerEntry,
+    CustomerPaymentAllocation,
     Invoice,
     User,
 )
@@ -44,7 +46,9 @@ from pharmaos_api.timeutil import pharmacy_today
 
 _CENT = Decimal("0.01")
 _ZERO = Decimal("0.00")
-COLLECTION_METHODS = ("cash", "card")
+#: How a customer can pay off a debt. Every method that is money ARRIVING; store
+#: credit and credit are not here because neither is money the pharmacy receives.
+COLLECTION_METHODS = ("cash", "card", "wallet", "bank_transfer")
 MAX_PAGE_SIZE = 100
 
 
@@ -279,6 +283,71 @@ async def relief_for_return(
     return relief
 
 
+async def _record_collection_allocations(
+    session: AsyncSession,
+    *,
+    actor: User,
+    entry: CustomerLedgerEntry,
+    invoice_ids: list[uuid.UUID] | None,
+) -> None:
+    """Write which invoices this collection settles (NO commit).
+
+    Named invoices first, in the order given; then the oldest open document. Only
+    INVOICES are recorded - an opening balance carried over from a converted system
+    has no invoice to name - so any part that lands there is re-derived by the same
+    rule the report uses, and the report says which of the two happened.
+    """
+    entries = await _ledger_rows(session, entry.customer_id, exclude_entry_id=entry.id)
+    recorded = await _recorded_allocations(session, entry.customer_id)
+    documents, _unapplied, _ = _walk_ledger(entries, recorded)
+    remaining = _q2(-entry.amount)
+
+    def apply(doc: dict[str, Any], wanted: Decimal) -> None:
+        nonlocal remaining
+        take = min(wanted, doc["outstanding"], remaining)
+        if take <= 0:
+            return
+        session.add(
+            CustomerPaymentAllocation(
+                branch_id=entry.branch_id,
+                collection_entry_id=entry.id,
+                invoice_id=doc["invoice_id"],
+                amount=_q2(take),
+                created_by=actor.id,
+            )
+        )
+        doc["outstanding"] = _q2(doc["outstanding"] - take)
+        remaining = _q2(remaining - take)
+
+    if invoice_ids:
+        for invoice_id in invoice_ids:
+            if remaining <= 0:
+                break
+            doc = next(
+                (d for d in documents if d["invoice_id"] == invoice_id and d["outstanding"] > 0),
+                None,
+            )
+            if doc is not None:
+                apply(doc, remaining)
+    for doc in documents:
+        if remaining <= 0:
+            break
+        if doc["outstanding"] <= 0:
+            continue
+        if doc["invoice_id"] is None:
+            # An opening balance carried over from a converted system has no invoice
+            # to name, so it takes its share of the money in the same oldest-first
+            # order WITHOUT a row. Skipping it instead would send the whole payment
+            # to a newer invoice and leave the oldest debt looking unpaid forever -
+            # exactly the failure this table exists to end.
+            take = min(remaining, doc["outstanding"])
+            doc["outstanding"] = _q2(doc["outstanding"] - take)
+            remaining = _q2(remaining - take)
+            continue
+        apply(doc, doc["outstanding"])
+    await session.flush()
+
+
 async def collect(
     session: AsyncSession,
     *,
@@ -289,6 +358,7 @@ async def collect(
     method: str,
     note: str | None = None,
     idempotency_key: str | None = None,
+    invoice_ids: list[uuid.UUID] | None = None,
 ) -> dict[str, Any]:
     """Receive money against a customer's debt (commits). Over-collection is
     refused — there is no customer credit balance in this slice (store credit
@@ -357,6 +427,7 @@ async def collect(
         cash_session_id=entry.cash_session_id,
     )
     payment.ledger_entry_id = entry.id
+    await _record_collection_allocations(session, actor=actor, entry=entry, invoice_ids=invoice_ids)
     await audit_service.record(
         session,
         AuditAction.RECEIVABLE_COLLECTED,
@@ -368,6 +439,114 @@ async def collect(
     )
     await session.flush()
     return await collection_result(session, entry)
+
+
+async def reverse_collection(
+    session: AsyncSession,
+    *,
+    actor: User,
+    entry_id: uuid.UUID,
+    reason: str,
+) -> dict[str, Any]:
+    """Undo a collection with a movement of its own (commits).
+
+    The original row is never touched: `customer_ledger_entries` is append-only and
+    a financial record says what happened. The correction is a positive entry of
+    type `collection_reversal` pointing at the collection it undoes, plus a negative
+    payment row so the drawer and the terminal see the money going back out. The
+    unique index on `reverses_entry_id` makes a second reversal of the same
+    collection a database error rather than a double refund.
+
+    The debt comes back in full: a PARTIAL reversal is not this - it is a new
+    collection in the other direction, and pretending otherwise would make the
+    remaining debt a figure nobody recorded.
+    """
+    entry = (
+        await session.execute(
+            select(CustomerLedgerEntry).where(
+                CustomerLedgerEntry.id == entry_id,
+                CustomerLedgerEntry.is_deleted.is_(False),
+            )
+        )
+    ).scalar_one_or_none()
+    if entry is None:
+        raise ApiError(ErrorCode.NOT_FOUND, 404)
+    if entry.entry_type != "collection":
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="Only a collection can be reversed.",
+        )
+    already = (
+        await session.execute(
+            select(CustomerLedgerEntry.id).where(
+                CustomerLedgerEntry.reverses_entry_id == entry.id,
+                CustomerLedgerEntry.is_deleted.is_(False),
+            )
+        )
+    ).scalar_one_or_none()
+    if already is not None:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="This collection has already been reversed.",
+        )
+
+    await lock_customer(session, entry.customer_id)
+    open_session = await cashier_service.get_open_session(
+        session, branch_id=entry.branch_id, cashier_id=actor.id
+    )
+    reversal = CustomerLedgerEntry(
+        branch_id=entry.branch_id,
+        customer_id=entry.customer_id,
+        entry_type="collection_reversal",
+        amount=_q2(-entry.amount),
+        method=entry.method,
+        reverses_entry_id=entry.id,
+        cash_session_id=open_session.id if open_session is not None else None,
+        business_day=pharmacy_today(),
+        note=(reason.strip()[:200] if reason and reason.strip() else None),
+        created_by=actor.id,
+    )
+    session.add(reversal)
+    await session.flush()
+    # The money leaves the same way it came in: a wallet collection is reversed to
+    # the wallet, never out of a drawer that never held it.
+    payment = await payment_service.record(
+        session,
+        actor=actor,
+        branch_id=entry.branch_id,
+        amount=_q2(entry.amount),
+        method=entry.method or "cash",
+        cash_session_id=reversal.cash_session_id,
+        reference=f"reversal:{entry.id}",
+    )
+    payment.ledger_entry_id = reversal.id
+    await audit_service.record(
+        session,
+        AuditAction.RECEIVABLE_COLLECTED,
+        actor=actor,
+        branch_id=entry.branch_id,
+        entity_type="customer",
+        entity_id=entry.customer_id,
+        metadata={
+            "reversal_of": str(entry.id),
+            "amount": str(_q2(-entry.amount)),
+            "method": entry.method,
+            "reason": reason.strip()[:200] if reason and reason.strip() else None,
+            "balance_after": str(await balance(session, entry.customer_id)),
+        },
+    )
+    await session.flush()
+    return {
+        "entry_id": str(reversal.id),
+        "reverses": str(entry.id),
+        "customer_id": str(entry.customer_id),
+        "amount": str(_q2(-entry.amount)),
+        "method": entry.method,
+        "balance": str(await balance(session, entry.customer_id)),
+        "cash_session_id": str(reversal.cash_session_id) if reversal.cash_session_id else None,
+    }
 
 
 async def collection_result(session: AsyncSession, entry: CustomerLedgerEntry) -> dict[str, Any]:
@@ -478,20 +657,30 @@ async def statement(
 async def debtors(
     session: AsyncSession, *, branch_id: uuid.UUID, skip: int = 0, limit: int = 50
 ) -> dict[str, Any]:
-    """Customers of the branch who owe money, largest debt first."""
+    """Customers who owe money AT THIS BRANCH, largest debt first.
+
+    The balance is the customer's debt incurred in this branch, not their debt
+    everywhere: a shared customer's debt appears under the branch that sold the
+    goods, and their total is the sum across branches."""
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
     bal = func.coalesce(func.sum(CustomerLedgerEntry.amount), 0).label("balance")
+    # THE BRANCH COMES FROM THE LEDGER ENTRY, NOT FROM THE CUSTOMER (decided 22 Dec).
+    # A receivable is a fact about an invoice: the debt was incurred at the branch that
+    # sold the goods, so that is the branch that is owed it. Joining customer_branches
+    # instead asked "which branches may this person be served at" and answered it as
+    # "who owes me" - and in a chain, a customer who is a member of two branches showed
+    # their whole debt in both reports, so two branches each claimed the same money.
+    # Their total across the chain is the sum of these rows, which is the same number a
+    # single-branch pharmacy sees today.
     base = (
         select(Customer.id, DataSubject.full_name, DataSubject.phone, Customer.credit_limit, bal)
         .join(DataSubject, DataSubject.id == Customer.subject_id)
         .join(CustomerLedgerEntry, CustomerLedgerEntry.customer_id == Customer.id)
-        .join(
-            CustomerBranch,
-            (CustomerBranch.customer_id == Customer.id)
-            & (CustomerBranch.branch_id == branch_id)
-            & (CustomerBranch.is_deleted.is_(False)),
+        .where(
+            Customer.is_deleted.is_(False),
+            CustomerLedgerEntry.is_deleted.is_(False),
+            CustomerLedgerEntry.branch_id == branch_id,
         )
-        .where(Customer.is_deleted.is_(False), CustomerLedgerEntry.is_deleted.is_(False))
         .group_by(Customer.id, DataSubject.full_name, DataSubject.phone, Customer.credit_limit)
         .having(func.sum(CustomerLedgerEntry.amount) > 0)
     )
@@ -520,8 +709,296 @@ async def debtors(
     }
 
 
+async def _ledger_rows(
+    session: AsyncSession, customer_id: uuid.UUID, *, exclude_entry_id: uuid.UUID | None = None
+) -> list[CustomerLedgerEntry]:
+    """The customer's ledger in the order it happened - the one order every read uses."""
+    rows = (
+        (
+            await session.execute(
+                select(CustomerLedgerEntry)
+                .where(
+                    CustomerLedgerEntry.customer_id == customer_id,
+                    CustomerLedgerEntry.is_deleted.is_(False),
+                )
+                .order_by(
+                    CustomerLedgerEntry.business_day,
+                    CustomerLedgerEntry.created_at,
+                    CustomerLedgerEntry.id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if exclude_entry_id is None:
+        return list(rows)
+    return [row for row in rows if row.id != exclude_entry_id]
+
+
+async def _recorded_allocations(
+    session: AsyncSession, customer_id: uuid.UUID
+) -> dict[uuid.UUID, list[tuple[uuid.UUID, Decimal]]]:
+    """What each collection says it settled, for the collections that said anything.
+
+    A collection written before 20261222000400 has no rows here and is allocated by
+    the oldest-first rule at read time; the response says which of the two happened
+    so a reader never has to guess why two customers' figures are derived differently.
+    """
+    rows = (
+        await session.execute(
+            select(
+                CustomerPaymentAllocation.collection_entry_id,
+                CustomerPaymentAllocation.invoice_id,
+                CustomerPaymentAllocation.amount,
+            )
+            .join(
+                CustomerLedgerEntry,
+                CustomerLedgerEntry.id == CustomerPaymentAllocation.collection_entry_id,
+            )
+            .where(
+                CustomerLedgerEntry.customer_id == customer_id,
+                CustomerLedgerEntry.is_deleted.is_(False),
+                CustomerPaymentAllocation.is_deleted.is_(False),
+            )
+            .order_by(
+                CustomerPaymentAllocation.collection_entry_id,
+                CustomerPaymentAllocation.created_at,
+            )
+        )
+    ).all()
+    out: dict[uuid.UUID, list[tuple[uuid.UUID, Decimal]]] = {}
+    for entry_id, invoice_id, amount in rows:
+        out.setdefault(entry_id, []).append((invoice_id, Decimal(amount)))
+    return out
+
+
+def _walk_ledger(
+    entries: list[CustomerLedgerEntry],
+    recorded: dict[uuid.UUID, list[tuple[uuid.UUID, Decimal]]],
+) -> tuple[list[dict[str, Any]], Decimal, bool]:
+    """Apply the ledger to the documents it created, oldest document first.
+
+    Returns the documents, the credit that found nothing to settle, and whether any
+    collection had to be allocated by rule because it recorded no allocation.
+    """
+    documents: list[dict[str, Any]] = []
+    unapplied = _ZERO
+    allocated_by_rule = False
+
+    def pay_oldest(amount: Decimal) -> None:
+        nonlocal unapplied
+        remaining = amount
+        for doc in documents:
+            if remaining <= 0:
+                break
+            if doc["outstanding"] <= 0:
+                continue
+            take = min(remaining, doc["outstanding"])
+            doc["outstanding"] = _q2(doc["outstanding"] - take)
+            doc["collected"] = _q2(doc["collected"] + take)
+            remaining = _q2(remaining - take)
+        if remaining > 0:
+            unapplied = _q2(unapplied + remaining)
+
+    def open_document(invoice_id: uuid.UUID | None) -> dict[str, Any] | None:
+        for doc in documents:
+            if doc["invoice_id"] == invoice_id and doc["outstanding"] > 0:
+                return doc
+        return None
+
+    # A collection that has been reversed and the reversal that undid it cancel out,
+    # so both are skipped: the documents then read exactly as they did before the
+    # money was taken, which is what a full reversal means. (A PARTIAL reversal is
+    # not a reversal; it is a new collection in the other direction, and this table
+    # only allows the whole one - uq_ledger_one_reversal.)
+    reversed_collections = {
+        entry.reverses_entry_id
+        for entry in entries
+        if entry.entry_type == "collection_reversal" and entry.reverses_entry_id is not None
+    }
+    for entry in entries:
+        if entry.entry_type == "collection_reversal" or entry.id in reversed_collections:
+            continue
+        if entry.entry_type == "credit_sale":
+            documents.append(
+                {
+                    "kind": "invoice",
+                    "invoice_id": entry.invoice_id,
+                    "invoice_number": None,
+                    "business_day": entry.business_day,
+                    "charged": _q2(entry.amount),
+                    "relief": _ZERO,
+                    "collected": _ZERO,
+                    "outstanding": _q2(entry.amount),
+                    "seller_id": None,
+                    "seller_name": None,
+                }
+            )
+        elif entry.entry_type == "opening_balance":
+            if entry.amount > 0:
+                documents.append(
+                    {
+                        "kind": "opening_balance",
+                        "invoice_id": None,
+                        "invoice_number": None,
+                        "business_day": entry.business_day,
+                        "charged": _q2(entry.amount),
+                        "relief": _ZERO,
+                        "collected": _ZERO,
+                        "outstanding": _q2(entry.amount),
+                        "seller_id": None,
+                        "seller_name": None,
+                    }
+                )
+            else:
+                # A negative opening balance is the pharmacy holding the customer's
+                # money on the day the books opened: a credit, like a collection.
+                pay_oldest(_q2(-entry.amount))
+        elif entry.entry_type == "return_relief":
+            remaining = _q2(-entry.amount)
+            doc = open_document(entry.invoice_id)
+            if doc is not None:
+                take = min(remaining, doc["outstanding"])
+                doc["outstanding"] = _q2(doc["outstanding"] - take)
+                doc["relief"] = _q2(doc["relief"] + take)
+                remaining = _q2(remaining - take)
+            if remaining > 0:
+                # The debt it was cancelling is already settled, so the credit has
+                # nothing left to cancel on that invoice: it pays the rest of the
+                # account like any other credit.
+                pay_oldest(remaining)
+        elif entry.entry_type == "collection":
+            said = recorded.get(entry.id)
+            remaining = _q2(-entry.amount)
+            if said:
+                for invoice_id, applied in said:
+                    doc = open_document(invoice_id)
+                    if doc is None:
+                        continue
+                    take = min(applied, doc["outstanding"], remaining)
+                    if take <= 0:
+                        continue
+                    doc["outstanding"] = _q2(doc["outstanding"] - take)
+                    doc["collected"] = _q2(doc["collected"] + take)
+                    remaining = _q2(remaining - take)
+            if remaining > 0:
+                # Whatever the recorded rows could not place (an opening balance has
+                # no invoice to name, and a stale allocation can be short) is placed
+                # by the rule, and the response says so.
+                allocated_by_rule = True
+                pay_oldest(remaining)
+        else:  # pragma: no cover - a new entry type must be taught to this read
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                500,
+                message=f"Unknown ledger entry type {entry.entry_type!r}.",
+            )
+    return documents, unapplied, allocated_by_rule
+
+
+async def ageing(
+    session: AsyncSession, *, customer_id: uuid.UUID, as_of: dt.date | None = None
+) -> dict[str, Any]:
+    """Who owes what, since when, and who sold it to them - per document.
+
+    The balance is one number (``balance()``), and one number cannot answer "since
+    when": a customer who owes 300 could owe it on one invoice from March or on
+    three invoices from last week, and the pharmacy chases those differently.
+
+    Each document's remaining debt comes from the ledger applied in the order it
+    happened: a credit sale or a posted opening balance opens a document, a return
+    relief settles its OWN invoice first, and a collection settles the invoices it
+    says it settled (``customer_payment_allocations``, written when the money was
+    taken). A collection written before that table existed recorded nothing, so it
+    is applied oldest-document-first - the rule this read used before - and
+    ``allocation`` says which happened rather than leaving the reader to wonder.
+
+    THE INVARIANT, which is what makes this checkable rather than plausible: the
+    documents' outstanding amounts minus any unapplied credit equal the customer's
+    balance, to the piastre (a customer in credit has no documents and a positive
+    unapplied credit, and their balance is negative by exactly that).
+    """
+    customer = (
+        await session.execute(
+            select(Customer).where(Customer.id == customer_id, Customer.is_deleted.is_(False))
+        )
+    ).scalar_one_or_none()
+    if customer is None:
+        raise ApiError(ErrorCode.NOT_FOUND, 404)
+
+    entries = await _ledger_rows(session, customer_id)
+    recorded = await _recorded_allocations(session, customer_id)
+    documents, unapplied, allocated_by_rule = _walk_ledger(entries, recorded)
+
+    # The invoice number and the seller live on the invoice, not on the ledger row.
+    invoice_ids = [d["invoice_id"] for d in documents if d["invoice_id"] is not None]
+    if invoice_ids:
+        found = (
+            await session.execute(
+                select(
+                    Invoice.id,
+                    Invoice.invoice_number,
+                    Invoice.created_by,
+                    User.full_name,
+                    User.username,
+                )
+                .join(User, User.id == Invoice.created_by, isouter=True)
+                .where(Invoice.id.in_(invoice_ids))
+            )
+        ).all()
+        facts = {
+            row[0]: {
+                "invoice_number": row[1],
+                "seller_id": row[2],
+                "seller_name": row[3] or row[4],
+            }
+            for row in found
+        }
+        for doc in documents:
+            fact = facts.get(doc["invoice_id"])
+            if fact is not None:
+                doc["invoice_number"] = fact["invoice_number"]
+                doc["seller_id"] = fact["seller_id"]
+                doc["seller_name"] = fact["seller_name"]
+
+    day = as_of or pharmacy_today()
+    rows = [
+        {
+            "kind": doc["kind"],
+            "invoice_id": str(doc["invoice_id"]) if doc["invoice_id"] else None,
+            "invoice_number": doc["invoice_number"],
+            "business_day": doc["business_day"].isoformat(),
+            "age_days": max(0, (day - doc["business_day"]).days),
+            "charged": str(doc["charged"]),
+            "relief": str(doc["relief"]),
+            "collected": str(doc["collected"]),
+            "outstanding": str(doc["outstanding"]),
+            "seller_id": str(doc["seller_id"]) if doc["seller_id"] else None,
+            "seller_name": doc["seller_name"],
+        }
+        for doc in documents
+    ]
+    # Oldest debt first: the order the money would settle in, and the order a
+    # pharmacy chases in.
+    rows.sort(key=lambda r: (r["business_day"], r["invoice_number"] or ""))
+
+    outstanding_total = _q2(sum((d["outstanding"] for d in documents), _ZERO))
+    return {
+        "customer_id": str(customer.id),
+        "name": customer.subject.full_name,
+        "as_of": day.isoformat(),
+        "balance": str(await balance(session, customer_id)),
+        "outstanding_total": str(outstanding_total),
+        "unapplied_credit": str(unapplied),
+        "allocation": "recorded" if recorded and not allocated_by_rule else "oldest_document_first",
+        "documents": rows,
+    }
+
+
 __all__ = [
     "COLLECTION_METHODS",
+    "ageing",
     "balance",
     "book_credit_sale",
     "collect",
@@ -530,6 +1007,7 @@ __all__ = [
     "debtors",
     "lock_customer",
     "relief_for_return",
+    "reverse_collection",
     "set_credit_limit",
     "statement",
     "unapproved_opening",

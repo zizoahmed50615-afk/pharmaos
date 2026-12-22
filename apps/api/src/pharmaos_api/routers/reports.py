@@ -109,6 +109,10 @@ class SalesReportData(BaseModel):
     granularity: str
     basis: str
     summary: SalesSummaryData
+    #: Sales paid with more than one tender in the range. The buckets below are money,
+    #: and one split sale sits in two of them, so their counts do not add up to
+    #: summary.invoice_count. This is the number that explains the difference.
+    mixed_invoice_count: int
     by_payment_method: list[MethodBucketData]
     by_refund_method: list[MethodBucketData]
     trend: list[TrendPointData]

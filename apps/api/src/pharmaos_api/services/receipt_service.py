@@ -31,6 +31,7 @@ from pharmaos_api.models import (
     MedicationPackaging,
     Payment,
     Settings,
+    User,
 )
 from pharmaos_api.printing.capabilities import resolve_printer
 from pharmaos_api.printing.escpos import ReceiptData, ReceiptLine, build_receipt
@@ -132,6 +133,8 @@ _PAYMENT_DISPLAY = {
     "card": "بطاقة",
     "credit": "آجل",
     "store_credit": "رصيد متجر",
+    "wallet": "محفظة إلكترونية",
+    "bank_transfer": "تحويل بنكي",
     "mixed": "مختلط",
 }
 THERMAL_PAPER = "80mm"
@@ -196,6 +199,10 @@ class InvoiceReceipt:
     eta_uuid: str | None = None
     ereceipt_state: str | None = None
     tax_breakdown: list[tuple[Decimal, Decimal]] = field(default_factory=list)
+    #: invoices.created_by, resolved to the person's name: who served this customer.
+    #: Defaulted so a receipt built by hand (a preview, a test fixture) still
+    #: constructs; every real receipt comes from load_invoice_receipt and carries it.
+    seller_name: str | None = None
 
     @property
     def has_cash_payment(self) -> bool:
@@ -212,6 +219,24 @@ class InvoiceReceipt:
     @property
     def payment_method_display(self) -> str:
         return _PAYMENT_DISPLAY.get(self.payment_method, self.payment_method)
+
+
+async def _seller_name(session: AsyncSession, user_id: uuid.UUID | None) -> str | None:
+    """The name of the person who rang the sale up, or None when the row has none.
+
+    A receipt without a seller cannot be tied to a person by anyone who was not
+    standing there, which is exactly what a customer query or a drawer
+    reconciliation needs. The username is the fallback, because a row whose full
+    name was never filled in still names somebody rather than nobody.
+    """
+    if user_id is None:
+        return None
+    row = (
+        await session.execute(select(User.full_name, User.username).where(User.id == user_id))
+    ).one_or_none()
+    if row is None:
+        return None
+    return (row[0] or "").strip() or row[1]
 
 
 async def load_payment_lines(session: AsyncSession, invoice_id: uuid.UUID) -> list[PaymentLineOut]:
@@ -494,6 +519,7 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
         phone=settings.phone if settings else None,
         license_number=settings.license_number if settings else None,
         tax_registration_no=settings.tax_registration_no if settings else None,
+        seller_name=await _seller_name(session, invoice.created_by),
         thank_you_message=thank_you,
         return_policy=settings.return_policy if settings else None,
         paper_size=settings.paper_size if settings else THERMAL_PAPER,
@@ -595,6 +621,7 @@ def to_receipt_data(receipt: InvoiceReceipt) -> ReceiptData:
         phone=receipt.phone,
         license_number=receipt.license_number,
         tax_registration_no=receipt.tax_registration_no,
+        seller_name=receipt.seller_name,
         payment_method_display=receipt.payment_method_display,
         payment_lines=(
             [(line.display, line.amount) for line in receipt.payment_lines]

@@ -9,6 +9,7 @@ Branch isolation: `customer_id` path/body and `branch_id` are registered with th
 central branch_scope_guard; mutations also enforce CSRF.
 """
 
+import datetime as dt
 import uuid
 from decimal import Decimal
 from typing import Literal
@@ -35,8 +36,11 @@ _set_limit = Depends(require_permission("receivables.set_limit"))
 class CollectionIn(BaseModel):
     branch_id: uuid.UUID
     amount: Decimal = Field(gt=0, le=Decimal("10000000"))
-    method: str = Field(pattern="^(cash|card)$")
+    method: str = Field(pattern="^(cash|card|wallet|bank_transfer)$")
     note: str | None = Field(default=None, max_length=200)
+    #: The invoices this money settles, in order. Omitted = oldest open document
+    #: first. Whatever is not named (or not covered) still settles the oldest.
+    invoice_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)
     # F-05: collecting a debt twice is money the customer did not owe.
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=80)
 
@@ -168,6 +172,27 @@ class StoreCreditStatementOut(BaseModel):
     data: StoreCreditStatementData
 
 
+class ReversalIn(BaseModel):
+    #: Why the money is going back. Required: an unexplained reversal is the entry a
+    #: reviewer will ask about, and a blank one answers nothing.
+    reason: str = Field(min_length=3, max_length=200)
+
+
+class ReversalData(BaseModel):
+    entry_id: str
+    reverses: str
+    customer_id: str
+    amount: str
+    method: str | None
+    balance: str
+    cash_session_id: str | None
+
+
+class ReversalOut(BaseModel):
+    success: Literal[True]
+    data: ReversalData
+
+
 class CollectionOut(BaseModel):
     success: Literal[True]
     data: CollectionData
@@ -176,6 +201,54 @@ class CollectionOut(BaseModel):
 class CreditLimitOut(BaseModel):
     success: Literal[True]
     data: CreditLimitData
+
+
+class DebtDocumentData(BaseModel):
+    """One document the customer owes on: a credit sale, or a posted opening balance.
+
+    `charged` is what the document added to the debt, `relief` what a credit note
+    cancelled on it, `collected` how much of the money the customer has since paid
+    has been applied to it, and `outstanding` what is left. `seller_id` /
+    `seller_name` name the person who sold it, and are null on an opening balance,
+    which no one sold.
+    """
+
+    kind: str
+    invoice_id: str | None
+    invoice_number: str | None
+    business_day: str
+    age_days: int
+    charged: str
+    relief: str
+    collected: str
+    outstanding: str
+    seller_id: str | None
+    seller_name: str | None
+
+
+class DebtAgeingData(BaseModel):
+    """Who owes what, since when, and who sold it to them.
+
+    `balance` is the customer's ledger balance. `outstanding_total` minus
+    `unapplied_credit` equals it: the documents are the balance, split by document,
+    and `unapplied_credit` is money the pharmacy holds that no document can claim
+    (a customer who is in credit before they buy anything). `allocation` names the rule used to put a customer-level collection
+    against a document, so a reader never has to guess it.
+    """
+
+    customer_id: str
+    name: str | None
+    as_of: str
+    balance: str
+    outstanding_total: str
+    unapplied_credit: str
+    allocation: str
+    documents: list[DebtDocumentData]
+
+
+class DebtAgeingOut(BaseModel):
+    success: Literal[True]
+    data: DebtAgeingData
 
 
 @router.get("/customers/{customer_id}/ledger", response_model=CustomerLedgerOut)
@@ -189,6 +262,46 @@ async def customer_ledger(
     return success_envelope(
         await svc.statement(session, customer_id=customer_id, skip=skip, limit=limit)
     )
+
+
+@router.get("/customers/{customer_id}/debt", response_model=DebtAgeingOut)
+async def customer_debt(
+    customer_id: uuid.UUID,
+    as_of: dt.date | None = Query(default=None),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    _: None = _view,
+) -> dict[str, object]:
+    """The customer's debt split by the document that created it, oldest first.
+
+    The balance alone cannot say since when, and the ledger alone cannot say what
+    is still owed on which sale: collections are recorded against the customer,
+    not the invoice. This read allocates them (oldest document first) and states
+    the rule it used, so the answer is a read rather than a recomputation someone
+    has to redo by hand on the counter.
+    """
+    return success_envelope(await svc.ageing(session, customer_id=customer_id, as_of=as_of))
+
+
+@router.post("/receivables/collections/{collection_id}/reversal", response_model=ReversalOut)
+async def reverse_collection(
+    collection_id: uuid.UUID,
+    payload: ReversalIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    user: User = Depends(get_current_user),
+    _: None = _collect,
+) -> dict[str, object]:
+    """Undo a collection by writing its reversal, never by deleting it.
+
+    A collection is money that was taken; undoing it is money that went back, and
+    both have to stay on the record. The response says the reversal's own id and
+    the collection it undoes, so the two are findable from either end.
+    """
+    enforce_csrf(request)
+    result = await svc.reverse_collection(
+        session, actor=user, entry_id=collection_id, reason=payload.reason
+    )
+    return success_envelope(result)
 
 
 @router.get("/customers/{customer_id}/store-credit", response_model=StoreCreditStatementOut)
@@ -226,6 +339,7 @@ async def collect_payment(
         amount=payload.amount,
         method=payload.method,
         note=payload.note,
+        invoice_ids=payload.invoice_ids,
     )
     return success_envelope(result)
 

@@ -68,7 +68,7 @@ from pharmaos_api.timeutil import pharmacy_today
 
 _CENTS = Decimal("0.01")
 _QTY = Decimal("0.001")
-_REFUND_METHODS = {"cash", "card", "store_credit"}
+_REFUND_METHODS = {"cash", "card", "wallet", "bank_transfer", "store_credit"}
 # The owner's rule (app chat 2026-12-15 18:11): a return refunds the money, and the
 # quantity returns to stock only if the item came back in the same sound condition.
 #   sound      restocks sellable.
@@ -590,7 +590,7 @@ async def create_return(
     # and the residue always goes to the money tender - the customer gets the odd
     # piastre in cash rather than the pharmacy quietly keeping it.
     store_credit_share = Decimal("0.00")
-    if total > 0 and refund_method in {"cash", "card"}:
+    if total > 0 and refund_method in {"cash", "card", "wallet", "bank_transfer"}:
         tenders = (
             await session.execute(
                 select(Payment.method, func.sum(Payment.amount))

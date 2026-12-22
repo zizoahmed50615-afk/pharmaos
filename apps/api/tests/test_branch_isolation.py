@@ -293,10 +293,12 @@ async def test_reissuing_a_receipt_in_another_branch_is_404_and_untouched(
     invoice_b = (
         await db_session.execute(
             text(
-                "INSERT INTO invoices (branch_id, invoice_number, currency_code, subtotal, "
-                "tax_amount, total, status, business_day) VALUES (:b, :n, 'EGP', 0.00, 0, "
-                "10.00, 'completed', CURRENT_DATE) "
-                "RETURNING id"
+                "WITH inv AS (INSERT INTO invoices (branch_id, invoice_number, currency_code, "
+                "subtotal, tax_amount, total, status, business_day, created_by) "
+                "VALUES (:b, :n, 'EGP', 0.00, 0, 10.00, 'completed', CURRENT_DATE, "
+                "(SELECT id FROM users ORDER BY created_at LIMIT 1)) RETURNING id, branch_id, "
+                "total), tender AS (INSERT INTO payments (branch_id, invoice_id, amount, method) "
+                "SELECT branch_id, id, total, 'cash' FROM inv) SELECT id FROM inv"
             ).bindparams(b=world.branch_b, n=f"INV-ISO-{uuid.uuid4().hex[:8]}")
         )
     ).scalar_one()

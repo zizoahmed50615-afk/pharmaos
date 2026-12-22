@@ -241,6 +241,11 @@ class ReceiptData:
     phone: str | None = None
     license_number: str | None = None
     tax_registration_no: str | None = None
+    #: The person who rang the sale up. Printed in the header block, under the
+    #: invoice number and its timestamp, because that is where the paper says what
+    #: document this is and who is answerable for it. On its own line, so a long
+    #: name can never push the total or a money row off the line.
+    seller_name: str | None = None
     payment_method_display: str | None = None
     # WAVE 2: per-method tender lines, printed only for a split payment.
     payment_lines: list[tuple[str, Decimal]] = field(default_factory=list)
@@ -472,6 +477,11 @@ def render_receipt(
     out += renderer.set_align(ALIGN_RIGHT)
     line(f"فاتورة: {receipt.invoice_number}")
     line(receipt.created_at_display)
+    if receipt.seller_name:
+        # The same line on both copies: a receipt that names the seller only on the
+        # shop's copy cannot help the customer tie a purchase to a person, which is
+        # the whole reason the line exists.
+        line(f"البائع: {receipt.seller_name}")
     line("-" * _LINE_WIDTH)
 
     out += renderer.set_align(ALIGN_RIGHT)

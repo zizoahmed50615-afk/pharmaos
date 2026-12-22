@@ -63,6 +63,11 @@ ENTITY_PATH_PARAMS: dict[str, str] = {
     # could read the position of another branch's entry. audit_logs.branch_id is nullable, and
     # a NULL (device-level) entry stays reachable here exactly as a global alert does.
     "entry_id": "audit_logs",
+    # A collection reversal (20261222000500) addresses a customer_ledger_entries row.
+    # `collection_id`, not `entry_id`: the name `entry_id` already belongs to the audit
+    # chain, and reusing it would check the wrong table - the exact bug this map exists
+    # to prevent.
+    "collection_id": "customer_ledger_entries",
 }
 # `session_id` means a different table per router.
 SESSION_ID_TABLES: dict[str, str] = {

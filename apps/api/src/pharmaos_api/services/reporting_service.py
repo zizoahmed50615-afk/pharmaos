@@ -167,32 +167,52 @@ async def sales_report(
         "t": date_to,
     }
 
-    # 1) The invoice totals and the tax provenance, from the SAME statement snapshot.
-    # The rate flags never multiply the money rows. Incomplete is contagious: applying
-    # a current profile or promoting just the known sales would hide the gap.
-    totals_row = (
+    # 1) The invoice set's own totals and the tax provenance, from the SAME statement
+    # snapshot. The money is summed over `sold`, which holds ONE ROW PER INVOICE, and the
+    # item join lives in its own CTE so it can set the rate flags without reaching the
+    # money rows. This is not decoration: summing `invoices.total` over a join to
+    # `invoice_items` counts the invoice once per line it sold, so a 90.00 sale of three
+    # items reported 270.00 while the tender buckets and the daily trend - both read from
+    # invoices alone - said 90.00, and the report contradicted itself on one page.
+    # Incomplete is contagious: applying a current profile or promoting just the known
+    # sales would hide the gap.
+    head = (
         await session.execute(
             text("""
-                SELECT COUNT(*) AS n,
-                       COALESCE(SUM(i.total), 0)            AS total,
-                       COALESCE(SUM(i.subtotal), 0)         AS subtotal,
-                       COALESCE(SUM(i.discount_amount), 0)  AS discount,
-                       COALESCE(SUM(i.tax_amount), 0)       AS tax,
-                       BOOL_OR(i.tax_profile_resolved IS NOT TRUE OR ii.id IS NULL) AS incomplete,
-                       BOOL_OR(ii.tax_rate > 0)             AS has_positive_rate
-                FROM invoices i
-                LEFT JOIN invoice_items ii ON ii.invoice_id = i.id AND NOT ii.is_deleted
-                WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
-                  AND i.business_day >= :f AND i.business_day <= :t
+                WITH sold AS (
+                    SELECT id, payment_method, total, subtotal, discount_amount, tax_amount,
+                           tax_profile_resolved
+                    FROM invoices
+                    WHERE branch_id = :b AND NOT is_deleted AND status = 'completed'
+                      AND business_day >= :f AND business_day <= :t
+                ), rates AS (
+                    SELECT BOOL_OR(s.tax_profile_resolved IS NOT TRUE
+                                   OR ii.id IS NULL) AS incomplete,
+                           BOOL_OR(ii.tax_rate > 0) AS has_positive_rate
+                    FROM sold s
+                    LEFT JOIN invoice_items ii ON ii.invoice_id = s.id AND NOT ii.is_deleted
+                )
+                SELECT (SELECT COUNT(*) FROM sold)                          AS n,
+                       (SELECT COALESCE(SUM(total), 0) FROM sold)           AS total,
+                       (SELECT COALESCE(SUM(subtotal), 0) FROM sold)        AS subtotal,
+                       (SELECT COALESCE(SUM(discount_amount), 0) FROM sold) AS discount,
+                       (SELECT COALESCE(SUM(tax_amount), 0) FROM sold)      AS tax,
+                       (SELECT COUNT(*) FROM sold WHERE payment_method = 'mixed') AS mixed_n,
+                       r.incomplete, r.has_positive_rate
+                FROM rates r
                 """).bindparams(**p)
         )
     ).one()
 
-    invoice_count = int(totals_row[0])
-    gross = Decimal(str(totals_row[1]))
-    subtotal_total = Decimal(str(totals_row[2]))
-    discount_total = Decimal(str(totals_row[3]))
-    tax_total = Decimal(str(totals_row[4]))
+    gross = _q2(Decimal(str(head.total)))
+    subtotal_total = _q2(Decimal(str(head.subtotal)))
+    discount_total = _q2(Decimal(str(head.discount)))
+    tax_total = _q2(Decimal(str(head.tax)))
+    invoice_count = int(head.n)
+    # How many sales in the range were split across tenders. The buckets below are money,
+    # so one split sale sits in two of them and their counts do not add up to
+    # `invoice_count`; this is the number that explains the difference.
+    mixed_invoice_count = int(head.mixed_n)
 
     # 2) The tender split. A single-method invoice counts once under its own method; a
     # split invoice counts once per tender line, because that is what each drawer and
@@ -225,12 +245,12 @@ async def sales_report(
 
     if invoice_count == 0:
         tax_rate_status = "not_applicable"
-    elif totals_row[5] is not False:
+    elif head.incomplete is not False:
         tax_rate_status = "unread"
     else:
-        tax_rate_status = "configured" if totals_row[6] else "exempt"
+        tax_rate_status = "configured" if head.has_positive_rate else "exempt"
 
-    # 2) Refunds (returns credit-note ledger, by refund_method).
+    # 3) Refunds (returns credit-note ledger, by refund_method).
     #
     # A credit note is not all money out of the drawer. A return of a sale on account
     # cancels debt instead of paying it (the negative `credit` tender on the credit note),
@@ -274,7 +294,7 @@ async def sales_report(
         relief_total += relief
         refund_count += n
 
-    # 3) Time trend, bucketed by the requested granularity. `granularity` is
+    # 4) Time trend, bucketed by the requested granularity. `granularity` is
     # validated against a whitelist (_validate) and the bucket expression is a
     # constant fragment built from it — no request value is ever interpolated.
     trend_rows = (await session.execute(text(f"""
@@ -292,7 +312,7 @@ async def sales_report(
         for r in trend_rows
     ]
 
-    # 4) Top items by revenue over the range (join items -> invoices for the filter).
+    # 5) Top items by revenue over the range (join items -> invoices for the filter).
     top_items: list[dict[str, object]] = []
     if top_limit > 0:
         top_rows = (await session.execute(text(f"""
@@ -342,6 +362,9 @@ async def sales_report(
             "refund_count": refund_count,
             "avg_invoice": str(avg_invoice),
         },
+        # A split sale is money in two places: the buckets above are the money, and this
+        # is the count that says why their counts do not add up to `invoice_count`.
+        "mixed_invoice_count": mixed_invoice_count,
         "by_payment_method": by_payment,
         "by_refund_method": by_refund,
         "trend": trend,

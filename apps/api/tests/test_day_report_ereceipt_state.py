@@ -12,18 +12,29 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.services import cashier_service
-from tests.test_pos_api import branch, cashier  # noqa: F401
+from tests.test_pos_api import branch  # noqa: F401
 
 
-async def _sell(db_session: AsyncSession, branch_id, count: int = 1) -> None:  # type: ignore[no-untyped-def]
-    """Two invoices on the branch, written straight into the tables this report reads."""
+async def _sell(  # type: ignore[no-untyped-def]
+    db_session: AsyncSession, branch_id, seller_id, count: int = 1
+) -> None:
+    """Two invoices on the branch, written straight into the tables this report reads.
+
+    A sale now carries a seller (20261222000200 makes invoices.created_by NOT NULL):
+    these rows total 0.00, so they need no tender row, but they do need the person.
+    """
     for n in range(count):
         await db_session.execute(
             text(
                 "INSERT INTO invoices (branch_id, invoice_number, business_day, currency_code, "
-                "subtotal, total, status, payment_method) "
-                "VALUES (:b, :n, :d, 'EGP', 0, 0, 'completed', 'cash')"
-            ).bindparams(b=branch_id, n=f"ZR-{str(branch_id)[:8]}-{n}", d=dt.date.today())
+                "subtotal, total, status, payment_method, created_by) "
+                "VALUES (:b, :n, :d, 'EGP', 0, 0, 'completed', 'cash', :u)"
+            ).bindparams(
+                b=branch_id,
+                n=f"ZR-{str(branch_id)[:8]}-{n}",
+                d=dt.date.today(),
+                u=seller_id,
+            )
         )
     await db_session.commit()
 
@@ -31,7 +42,10 @@ async def _sell(db_session: AsyncSession, branch_id, count: int = 1) -> None:  #
 async def test_an_unregistered_branch_reports_the_state_and_counts_the_gap(
     db_session: AsyncSession, branch  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
-    await _sell(db_session, branch.id, count=2)
+    seller_id = (
+        await db_session.execute(text("SELECT id FROM users ORDER BY created_at LIMIT 1"))
+    ).scalar_one()
+    await _sell(db_session, branch.id, seller_id, count=2)
     report = await cashier_service.day_report(db_session, branch_id=branch.id, day=dt.date.today())
     assert report["ereceipt_state"] in ("not_enrolled", "not_enrolled_no_tax"), report[
         "ereceipt_state"
@@ -42,7 +56,10 @@ async def test_an_unregistered_branch_reports_the_state_and_counts_the_gap(
 async def test_a_registered_branch_with_validated_receipts_reports_active_and_zero(
     db_session: AsyncSession, branch  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
-    await _sell(db_session, branch.id, count=1)
+    seller_id = (
+        await db_session.execute(text("SELECT id FROM users ORDER BY created_at LIMIT 1"))
+    ).scalar_one()
+    await _sell(db_session, branch.id, seller_id, count=1)
     # Enroll the branch and have the authority accept every invoice it issued today.
     await db_session.execute(
         text(

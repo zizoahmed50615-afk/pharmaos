@@ -163,7 +163,12 @@ class ReturnIn(BaseModel):
     original_invoice_id: uuid.UUID
     lines: list[ReturnLineIn] = Field(min_length=1, max_length=200)
     reason: str | None = Field(default=None, max_length=500)
-    refund_method: str = Field(default="cash", pattern="^(cash|card|store_credit)$")
+    # Kept in step with return_service._REFUND_METHODS. The returns lane is making
+    # this route read the service's single list; until then the two must agree, and a
+    # wallet sale that cannot be refunded to the wallet is the failure they disagree on.
+    refund_method: str = Field(
+        default="cash", pattern="^(cash|card|wallet|bank_transfer|store_credit)$"
+    )
     # A manager's override for a refund in a tender the sale did not take. Required only when
     # the tender differs; the reason is what makes the override auditable rather than a flag.
     tender_override_reason: str | None = Field(default=None, min_length=10, max_length=300)

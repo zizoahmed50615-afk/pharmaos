@@ -101,6 +101,37 @@ class CustomerLedgerEntry(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     )
     method: Mapped[str | None] = mapped_column(String(20), nullable=True)
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: On a `collection_reversal`, the collection it undoes (20261222000500). NULL on
+    #: every ordinary row. A unique partial index allows one reversal per collection,
+    #: so the pair can never be applied twice.
+    reverses_entry_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customer_ledger_entries.id"), nullable=True
+    )
+
+
+class CustomerPaymentAllocation(MandatoryColumnsMixin, Base):
+    """Which invoices one collection settled, and how much on each (20261222000400).
+
+    A collection is recorded against the CUSTOMER; this table says which of their
+    documents the money went to, written at the moment the money is taken. The
+    ledger stays the truth about the balance - these rows only explain it, so a
+    per-invoice figure is a fact rather than a rule re-derived at read time.
+    Append-only, like every other money table: a wrong allocation is corrected by
+    reversing the collection, which reverses its allocations with it.
+    """
+
+    __tablename__ = "customer_payment_allocations"
+
+    branch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("branches.id"), nullable=False
+    )
+    collection_entry_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customer_ledger_entries.id"), nullable=False
+    )
+    invoice_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("invoices.id"), nullable=False
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
 
 
 class CustomerStoreCreditEntry(MandatoryColumnsMixin, Base):

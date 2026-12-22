@@ -315,6 +315,19 @@ NOT_STATED: dict[str, str] = {
     "store_credit_sales": "sales report by_payment_method['store_credit'] is the tender split",
     "exchange_sales": "sales report by_payment_method['exchange'] is the tender split",
     "vat_on_returns": "P&L is net of VAT but does not state VAT on returns",
+    # Wallet and bank transfer are new tenders (20261222000300). The till counts their money;
+    # no report states it: the sales report's `by_payment_method` and `by_refund_method` bucket
+    # cash and card only, and the debt report's `collections_by_method` likewise. Gross sales is
+    # not wrong - it comes from the invoices, whatever the tender - so this is a reporting gap
+    # on the tender split, not money missing from the total.
+    "wallet_in_session": "sales report by_payment_method has no wallet bucket; stated nowhere",
+    "wallet_outside_sessions": "sales report by_payment_method has no wallet bucket; stated nowhere",
+    "bank_transfer_in_session": "sales report by_payment_method has no bank-transfer bucket; stated nowhere",
+    "bank_transfer_outside_sessions": "sales report by_payment_method has no bank-transfer bucket; stated nowhere",
+    "collections_wallet": "debt_report.collections_by_method has no wallet bucket; stated nowhere",
+    "collections_bank_transfer": "debt_report.collections_by_method has no bank-transfer bucket; stated nowhere",
+    "refunds_wallet": "sales report by_refund_method has no wallet bucket; stated nowhere",
+    "refunds_bank_transfer": "sales report by_refund_method has no bank-transfer bucket; stated nowhere",
 }
 NOT_COMPARABLE: dict[str, str] = {
     # Not money, or a different unit of the same word.

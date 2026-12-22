@@ -36,7 +36,8 @@ export const cashierStates = {
       const expected = /1,610\\.00/.test(body);
       const open = /مفتوحة/.test(body);
       const tiles = Array.from(document.querySelectorAll('p')).filter((p) => vis(p) && /tabular-nums/.test(p.className)).length;
-      return { ok: drawer && expected && open && tiles >= 5, drawer, expected, open, tiles };
+      
+return { ok: drawer && expected && open && tiles >= 5, drawer, expected, open, tiles };
     })()`,
   },
 

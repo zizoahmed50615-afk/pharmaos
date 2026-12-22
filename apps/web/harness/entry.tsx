@@ -4098,7 +4098,10 @@ if (params.get('open') === 'scanfail') {
 // ?tabs=1 seeds the tab strip with the screen being captured, so the strip's own
 // behaviour - does an unfinished sale survive a switch, does a dirty tab refuse to
 // close - can be exercised in a browser instead of only in a DOM test.
-if (params.get('tabs') === '1' || params.get('query') === 'tabs=1' || params.get('query') === 'tabs=record') {
+if (
+  params.get('tabs') === '1' ||
+  ['tabs=1', 'tabs=record', 'tabs=three', 'tabs=pair'].includes(params.get('query') ?? '')
+) {
   // After the layout has mounted and opened its own tab for the route it thinks it
   // is on, add the sale tab beside it and mark it as holding work, which is the
   // state the tab bar's close-confirm exists for.

@@ -2670,6 +2670,18 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       }
     }
   }
+  // THE GATE'S OWN PLANT, AND IT CHANGES THE PAYLOAD RATHER THAN THE DOM. check:cash-movements asserts that
+  // the rendered sentence's four terms add up to its rendered total; a gate that has never seen the
+  // disagreement is a comment. One more payment than the parts can explain is exactly the disagreement, and
+  // it enters where the screen reads it, so the check is proved against the path the page uses. It is
+  // planted AFTER the fixture's own sum assertion, so the plant tests the rendered-string gate and not the
+  // fixture check that already existed.
+  if (params.get('plant') === 'cash-payments-off') {
+    const planted = (entry as { data?: { summary?: Record<string, number> } }).data?.summary;
+    if (planted && typeof planted.cash_payment_count === 'number') {
+      planted.cash_payment_count += 1;
+    }
+  }
   const status = typeof entry.__status === 'number' ? entry.__status : 200;
   let body = entry;
   if (status !== 200) {

@@ -210,6 +210,11 @@ export default function CashierPage() {
     typeof summary === 'object' &&
     typeof summary.expected_cash === 'string' &&
     typeof summary.cash_count === 'number' &&
+    // THE TERM THE SENTENCE PRINTS IS PART OF THE SHAPE THIS PANEL READS. A summary without it rendered
+    // the composition as «18 = ليس رقمًا دفعة بيع + ...»: Intl.NumberFormat's string for NaN, in the one
+    // term that carries the sentence's point. The API now sends the field; a payload that stops sending
+    // it takes the failed-read branch with a retry rather than printing a sentence with a hole in it.
+    typeof summary.cash_payment_count === 'number' &&
     typeof summary.card_count === 'number';
   const shiftFailed = currentQuery.isError || (!!session && !summaryReadable);
 
@@ -503,7 +508,12 @@ export default function CashierPage() {
                         label={t('cashier.cash_sales_net')}
                         money={summary.cash_total}
                         currency={currency}
-                        sub={t('cashier.movement_count', { count: summary.cash_count })}
+                        // THE BADGE UNDER AN AMOUNT COUNTS THE TRANSACTIONS THAT AMOUNT CAME FROM. It read
+                        // cash_count - the drawer's movement total - so the tile printed «18 حركة» under a
+                        // cash sales figure that came from 15 payments, and a reader took eighteen for the
+                        // number of cash sales. The movement total has its own owner now: the composition
+                        // sentence, which states it and explains every term of it.
+                        sub={t('cashier.movement_count', { count: summary.cash_payment_count })}
                       />
                       <Stat
                         label={t('cashier.cash_expenses')}
@@ -561,7 +571,7 @@ export default function CashierPage() {
                         is two movements of one invoice (seat 3, round 12). The parts come from the response
                         and the fixture asserts they add up to the total, so the sentence cannot drift from
                         the number it explains. */}
-                    <p className="text-xs text-ink-muted">
+                    <p data-cash-movements className="text-xs text-ink-muted">
                       {t('cashier.cash_movement_parts', {
                         total: formatCount(summary.cash_count),
                         payments: formatCount(summary.cash_payment_count),
@@ -581,23 +591,11 @@ export default function CashierPage() {
                   </div>
                 );
               })()}
-              {drawerOpen && canMove && (
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button variant="outline" onClick={() => setMoveDirection('in')}>
-                    {t('cashier.cash_in_action')}
-                  </Button>
-                  <Button variant="outline" onClick={() => setMoveDirection('out')}>
-                    {t('cashier.cash_out_action')}
-                  </Button>
-                </div>
-              )}
-              {drawerOpen && canClose && (
-                <div className="flex justify-end">
-                  <Button variant="danger" onClick={() => setCloseTarget({ session, summary })}>
-                    {t('cashier.close')}
-                  </Button>
-                </div>
-              )}
+              {/* THE FOOTER LINE COMES BEFORE THE CONTROLS WHEN THE DRAWER IS OPEN. The line states what
+                  the drawer holds and what the till kept; deposit, withdraw and close act on that drawer. Read
+                  after the buttons, the reader met three actions before the figures that justify them. A closed
+                  drawer has no controls to order against, so its card is unchanged - the line is still the last
+                  thing on it. */}
               {/* THE DETAIL IS ONE LINE UNTIL SOMEBODY ASKS FOR IT. The two context groups were drawn
                   between the tiles and the actions and took about 300px of a 768 viewport - which is
                   exactly the room the drawer's post-close state and the primary action needed, so the
@@ -688,6 +686,25 @@ export default function CashierPage() {
                   </div>
                 ) : null}
               </div>
+              {/* THE CONTROLS FOLLOW THE LINE THEY ACT ON. They exist only on an open drawer, which is why the
+                  closed card has no ordering to state: the line above is its last element either way. */}
+              {drawerOpen && canMove && (
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" onClick={() => setMoveDirection('in')}>
+                    {t('cashier.cash_in_action')}
+                  </Button>
+                  <Button variant="outline" onClick={() => setMoveDirection('out')}>
+                    {t('cashier.cash_out_action')}
+                  </Button>
+                </div>
+              )}
+              {drawerOpen && canClose && (
+                <div className="flex justify-end">
+                  <Button variant="danger" onClick={() => setCloseTarget({ session, summary })}>
+                    {t('cashier.close')}
+                  </Button>
+                </div>
+              )}
             </div>
           ) : (
             <form

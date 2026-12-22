@@ -442,10 +442,18 @@ async def session_summary(session: AsyncSession, cash_session: CashSession) -> d
                   AND tendered_amount IS NOT NULL
                 """).bindparams(s=cash_session.id))).one()
 
+    # THE COUNT IS THE MOVEMENT TOTAL, AND ITS PARTS ARE SENT BESIDE IT. cash_pay[2] counts sale payment
+    # rows; the drawer's movements are those plus the refund rows plus what was paid in and out, and the
+    # screen prints them as `total = payments + refunds + deposits + withdrawals`. While cash_count held
+    # only the payment rows and cash_payment_count was not sent at all, the sentence printed 18 on one
+    # side and «ليس رقمًا» on the other - the total and its first term were two different populations.
+    cash_payment_count = int(cash_pay[2]) if cash_pay else 0
+    cash_refund_count = int(cash_pay[3]) if cash_pay else 0
     return {
-        "cash_count": int(cash_pay[2]) if cash_pay else 0,
+        "cash_payment_count": cash_payment_count,
+        "cash_count": cash_payment_count + cash_refund_count + int(mv_row[0]) + int(mv_row[2]),
         "cash_total": str(_q2(cash_total)),
-        "cash_refund_count": int(cash_pay[3]) if cash_pay else 0,
+        "cash_refund_count": cash_refund_count,
         "cash_refunded": str(_q2(Decimal(cash_pay[4]))) if cash_pay else str(_ZERO),
         "card_count": int(card_pay[2]) if card_pay else 0,
         "card_total": str(_q2(Decimal(card_pay[1]))) if card_pay else str(_ZERO),

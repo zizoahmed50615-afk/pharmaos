@@ -105,6 +105,13 @@ class DrawerSummaryData(BaseModel):
     the drawer math can be explained to a manager without re-reading the ledger.
     """
 
+    # THE PARTS OF cash_count, SO THE TOTAL CAN BE CHECKED RATHER THAN TRUSTED. A cash movement is any
+    # cash in or out of the drawer - a sale payment, an instalment of a split payment, a refund, a
+    # deposit, a withdrawal - and the screen prints them as a sum. The line read this field and the API
+    # never sent it, so the first term rendered as Intl.NumberFormat's NaN string («ليس رقمًا») beside a
+    # total of 18: a sentence explaining a number with "not a number". A field the screen reads and the
+    # payload does not carry is a hole the type declaration hid.
+    cash_payment_count: int
     cash_count: int
     cash_total: str
     cash_refund_count: int

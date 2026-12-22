@@ -630,7 +630,12 @@ async def test_cash_refund_reduces_expected_cash(
     after = await cashier_service.session_summary(db_session, cash_session)
     assert after["cash_total"] == "60.00"  # 90 sold - 30 refunded (net, from payments)
     assert after["cash_refund_count"] == 1 and after["cash_refunded"] == "30.00"
-    assert after["cash_count"] == 1  # still one SALE payment; the refund is tracked separately
+    # ONE SALE PAYMENT AND ONE REFUND MOVEMENT: cash_count is the drawer's movement total, so the refund
+    # that cash_refund_count tracks separately is also one of the rows it counts. The two populations
+    # each keep their own field - the screen prints the payment count as the sales tile's badge and the
+    # movement total as the sentence's left-hand side.
+    assert after["cash_payment_count"] == 1
+    assert after["cash_count"] == 2
     assert after["expected_cash"] == "110.00"  # 50 float + 60 net cash
     # tendered/change stay invoice-sourced and unaffected by the refund.
     assert after["tendered_total"] == "100.00" and after["change_total"] == "10.00"

@@ -325,11 +325,14 @@ export default function CashierPage() {
             // standards programme names, reproduced in the state that matters most. The block now names
             // the subject, says what the failure means for the drawer, and says what to do about it.
             <div className="space-y-2 py-6">
-              <h2 className="text-sm font-semibold text-ink">{t('cashier.session_load_failed')}</h2>
+              {/* ONE STATEMENT OF THE FAILURE, IN THE REGISTER THE REST OF THE PRODUCT USES. This block
+                  said three things at once: a title «وردية الكاشير لم تصل», a red line «تعذر إتمام
+                  العملية» (the generic API sentence, about completing rather than loading), and a hint
+                  in Egyptian colloquial that repeated the retry instruction. One sentence says what
+                  failed to load, one says what to do, both in فصحى, and the card's own heading
+                  «الوردية الحالية» already names the subject. */}
               <p role="alert" className="text-sm font-medium text-danger">
-                {currentQuery.error
-                  ? formatApiErrorMessage(currentQuery.error)
-                  : t('common.unexpected_response')}
+                {t('cashier.session_load_failed')}
               </p>
               <p className="max-w-prose text-sm text-ink-muted">
                 {t('cashier.session_load_failed_hint')}

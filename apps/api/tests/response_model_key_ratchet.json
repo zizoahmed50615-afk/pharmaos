@@ -22,6 +22,21 @@
       "route": "POST /api/v1/returns",
       "reason": "a dict comprehension keyed at run time (`parts`), so the payload is a map rather than a fixed set of keys",
       "label": "permanent: `refund_parts` is a map keyed by refund method at run time and the model declares it as `dict[str, str]`, so there is no fixed key set to compare against and nobody should look at it again"
+    },
+    {
+      "route": "GET /api/v1/reports/analytics/debts",
+      "reason": "the ageing buckets are a map keyed at run time (0_30, 31_60, ...) built from `totals.items()`, so the payload is a map rather than a fixed set of keys; the buckets are stated per customer under `customers[].buckets` and how many there are is the ageing policy's business",
+      "label": "permanent: the bucket names are the ageing policy's, not a contract, so there is no fixed key set to compare against"
+    },
+    {
+      "route": "GET /api/v1/reports/analytics/executive",
+      "reason": "the executive card's figures are a map keyed by figure name (`params.items()`), so the payload is a map rather than a fixed key set; each figure carries its own `value` and `drill`",
+      "label": "permanent: the set of figures is the report's content, not its contract"
+    },
+    {
+      "route": "GET /api/v1/reports/analytics/returns",
+      "reason": "the returns card's figures are a map keyed by figure name (`params.items()`), same shape as the executive card",
+      "label": "permanent: the set of figures is the report's content, not its contract"
     }
   ],
   "drops": []

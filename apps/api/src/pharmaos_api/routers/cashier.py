@@ -192,6 +192,20 @@ class DayReportData(BaseModel):
     card_in_session: CountTotalData
     cash_outside_sessions: CountTotalData
     card_outside_sessions: CountTotalData
+    # EVERY TENDER THE PRODUCT ACCEPTS, FOR THE SAME REASON THE SALES REPORT STATES THEM.
+    # `day_report` computes these and this model was dropping them, so a pharmacy that takes
+    # wallet or bank-transfer money reconciled a drawer against a Z that did not mention either -
+    # and the till-to-report comparison the sales report now carries could not be satisfied from
+    # the Z at all. The Z is the card an owner reconciles against; a tender missing from it is a
+    # tender nobody counts. Pinned by the response-model key test, which reads the wire.
+    wallet_in_session: CountTotalData
+    wallet_outside_sessions: CountTotalData
+    bank_transfer_in_session: CountTotalData
+    bank_transfer_outside_sessions: CountTotalData
+    collections_wallet: CountTotalData
+    collections_bank_transfer: CountTotalData
+    refunds_wallet: CountTotalData
+    refunds_bank_transfer: CountTotalData
     invoice_count: int
     # The day's VAT. day_report computes it and this model was dropping it, so the
     # Z report carried no tax figure on the wire at all - the number a pharmacy

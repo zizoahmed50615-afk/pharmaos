@@ -409,3 +409,14 @@ proves a plan for a statement nobody executes. A stale claim, not a red test - i
 is why it went unnoticed. The repair is to EXPLAIN the report's own statement (or a copy asserted
 against the source, the way the head-total probe does) and to name the index the report's
 `business_day` filter actually uses.
+
+## A route with no declared response model: GET /api/v1/audit/access-events
+
+`apps/api/src/pharmaos_api/routers/audit.py` answers the access-events listing through
+`success_envelope({...})` typed `dict[str, object]`, so the response has no contract: a screen that
+needs a field nothing sends fails silently, and the response-model walk cannot check the route at
+all. `tests/test_response_models.py::test_every_operation_declares_a_response_model` is red on it and
+stays red until it is declared - it is not in `response_model_baseline.json`, because that file is for
+routes that genuinely cannot declare one yet, and this one can: the payload is a fixed list of access
+events with fixed columns. The repair is a `AccessEventOut` model on the route, the way `SaleOut`
+sits on the POS sale route.

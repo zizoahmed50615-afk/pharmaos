@@ -39,7 +39,7 @@
 // Usage: node harness/check-x-scroll.mjs [--widths 390,1440] [--pages pos,inventory,...] [--self-test]
 
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const argv = process.argv.slice(2);
 const value = (flag, fallback) => {
@@ -51,6 +51,16 @@ const WIDTHS = value('--widths', '390,1440')
   .map(Number)
   .filter((n) => Number.isFinite(n) && n > 0);
 const DIST = process.env.HARNESS_DIST || '/tmp/harness/dist';
+// THE PAGE THIS MEASURES IS BUILT BY ANOTHER STEP, AND IT WAS NOT THERE. In CI on 22 Dec the
+// bundle was rendered five steps after this gate ran, so it swept an empty path and printed no
+// population sentence at all - which reads as a gate that forgot to say what it measured rather
+// than a job that ran things in the wrong order. Exit 78 is what gate.mjs counts as COULD-NOT-RUN.
+if (!existsSync(`${DIST}/page.html`)) {
+  console.error(
+    `NOT MEASURED  x-scroll: no harness bundle at ${DIST}/page.html. Nothing was measured, so this is not a pass - run render.mjs first.`,
+  );
+  process.exit(78);
+}
 const CHROME = process.env.CHROME || '/usr/bin/google-chrome-stable';
 const PORT = Number(process.env.XSCROLL_PORT || 9443);
 

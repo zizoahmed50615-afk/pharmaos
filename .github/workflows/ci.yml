@@ -176,6 +176,29 @@ jobs:
       # the register and this job agree. Do not put any of the three back in the loop: an exit
       # code that means "not measured" is not a gate result, and this step's pass line is only
       # allowed to count gates that actually decided something.
+      # THE GATES THAT MEASURE THE RENDERED PAGE RAN BEFORE ANYTHING RENDERED IT. On 22 Dec the
+      # register step reported three gates that declare a population sentence and never print it -
+      # check:rawkeys (which throws at import), check:painted and check:x-scroll (which measure
+      # nothing) - and four more that could not run at all, every one of them naming
+      # /tmp/harness/dist/page.html as missing. The only step that writes that file is the icon
+      # side check, five steps later, so the bundle has never existed when these gates ran: the
+      # gates were wired, the page was not there, and "missing sentence" read as a gate problem
+      # rather than an ordering one.
+      # HARNESS_BUILD_ONLY=1 writes page.html and stops before any capture, so this costs a build
+      # and no browser. The gates that need a browser still abstain where they have none; what they
+      # no longer do is abstain because the page was never built.
+      - name: Render the harness bundle the rendered gates measure
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          export HARNESS_BUILD_ONLY=1
+          export HARNESS_ALLOW_BARE_FRAMES=1
+          export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          node harness/render.mjs
+          test -s /tmp/harness/dist/page.html
+          echo "bundle written before the gates that read it: $(wc -c < /tmp/harness/dist/page.html) bytes of page.html"
+
       - name: The static register gates (the fifty nothing ran)
         shell: bash
         working-directory: apps/web

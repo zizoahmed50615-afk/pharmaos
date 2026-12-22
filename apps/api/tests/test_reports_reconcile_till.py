@@ -315,19 +315,22 @@ NOT_STATED: dict[str, str] = {
     "store_credit_sales": "sales report by_payment_method['store_credit'] is the tender split",
     "exchange_sales": "sales report by_payment_method['exchange'] is the tender split",
     "vat_on_returns": "P&L is net of VAT but does not state VAT on returns",
-    # Wallet and bank transfer are new tenders (20261222000300). The till counts their money;
-    # no report states it: the sales report's `by_payment_method` and `by_refund_method` bucket
-    # cash and card only, and the debt report's `collections_by_method` likewise. Gross sales is
-    # not wrong - it comes from the invoices, whatever the tender - so this is a reporting gap
-    # on the tender split, not money missing from the total.
-    "wallet_in_session": "sales report by_payment_method has no wallet bucket; stated nowhere",
-    "wallet_outside_sessions": "sales report by_payment_method has no wallet bucket; stated nowhere",
-    "bank_transfer_in_session": "sales report by_payment_method has no bank-transfer bucket; stated nowhere",
-    "bank_transfer_outside_sessions": "sales report by_payment_method has no bank-transfer bucket; stated nowhere",
-    "collections_wallet": "debt_report.collections_by_method has no wallet bucket; stated nowhere",
-    "collections_bank_transfer": "debt_report.collections_by_method has no bank-transfer bucket; stated nowhere",
-    "refunds_wallet": "sales report by_refund_method has no wallet bucket; stated nowhere",
-    "refunds_bank_transfer": "sales report by_refund_method has no bank-transfer bucket; stated nowhere",
+    # Wallet and bank transfer are new tenders (20261222000300). CORRECTION: the first version of
+    # these entries said the reports bucket cash and card only. That was wrong - the sales and debt
+    # bucket queries GROUP BY the row's own method, so any tender the enum accepts is stated as soon
+    # as a sale uses it, and since this commit every tender is stated even with no sales (a zero
+    # bucket, `reporting_service.TENDER_METHODS`). What is owed is not a bucket but the comparison:
+    # the Z's wallet figure against the report's wallet bucket, asserted the way the cash one is in
+    # test_report_cash_agreement.py. Until that test exists these stay here rather than in COMPARED,
+    # because COMPARED means "a test above asserts it" and none does yet.
+    "wallet_in_session": "stated as by_payment_method['wallet'] since the enum breakdown; the till-to-report comparison is owed",
+    "wallet_outside_sessions": "stated as by_payment_method['wallet'] since the enum breakdown; the till-to-report comparison is owed",
+    "bank_transfer_in_session": "stated as by_payment_method['bank_transfer'] since the enum breakdown; the comparison is owed",
+    "bank_transfer_outside_sessions": "stated as by_payment_method['bank_transfer'] since the enum breakdown; the comparison is owed",
+    "collections_wallet": "stated as debt_report.collections_by_method['wallet']; the comparison is owed",
+    "collections_bank_transfer": "stated as debt_report.collections_by_method['bank_transfer']; the comparison is owed",
+    "refunds_wallet": "stated as by_refund_method['wallet'] (zero bucket); the comparison is owed",
+    "refunds_bank_transfer": "stated as by_refund_method['bank_transfer'] (zero bucket); the comparison is owed",
 }
 NOT_COMPARABLE: dict[str, str] = {
     # Not money, or a different unit of the same word.

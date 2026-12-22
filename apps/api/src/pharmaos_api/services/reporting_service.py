@@ -46,6 +46,25 @@ from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.services.csv_safe import csv_safe
 
 _ZERO = Decimal("0.00")
+
+#: Every way money can arrive, from the `payments.method` CHECK (20261222000300). A breakdown
+#: built only from the rows that happened cannot answer "was there no wallet takings, or no
+#: wallet support?" - a missing bucket and an empty one look the same. So the breakdown is
+#: stated for every tender the product accepts, and a tender with no sales is a stated zero.
+TENDER_METHODS: tuple[str, ...] = (
+    "cash",
+    "card",
+    "wallet",
+    "bank_transfer",
+    "store_credit",
+    "credit",
+    "exchange",
+)
+
+#: Every way a refund can leave, from the `returns.refund_method` CHECK. `credit` and
+#: `exchange` are not refund methods: a return on account cancels debt instead of paying it,
+#: and it is reported as `refunds_debt_relief`, not as a tender.
+REFUND_METHODS: tuple[str, ...] = ("cash", "card", "wallet", "bank_transfer", "store_credit")
 _GRANULARITIES = frozenset({"day", "week", "month", "year"})
 # Longest date range a report accepts (~3 years). A single pharmacy never needs more
 # in one call, and it bounds the trend rows and the work a request can trigger.
@@ -239,8 +258,14 @@ async def sales_report(
                 ORDER BY method
                 """).bindparams(**p))).all()
 
+    pm_seen = {str(r[0]): r for r in pm_rows}
     by_payment: list[dict[str, object]] = [
-        {"method": r[0], "count": int(r[1]), "total": str(_q2(r[2]))} for r in pm_rows
+        {
+            "method": method,
+            "count": int(pm_seen[method][1]) if method in pm_seen else 0,
+            "total": str(_q2(pm_seen[method][2])) if method in pm_seen else str(_ZERO),
+        }
+        for method in TENDER_METHODS
     ]
 
     if invoice_count == 0:
@@ -281,15 +306,20 @@ async def sales_report(
                 GROUP BY r.refund_method
                 ORDER BY r.refund_method
                 """).bindparams(**p))).all()
+    ref_seen = {str(r[0]): r for r in ref_rows}
     by_refund: list[dict[str, object]] = []
     refunds_total = _ZERO
     refund_count = 0
     relief_total = _ZERO
-    for r in ref_rows:
+    for method in REFUND_METHODS:
+        r = ref_seen.get(method)
+        if r is None:
+            by_refund.append({"method": method, "count": 0, "total": str(_ZERO)})
+            continue
         n = int(r[1])
         note_total = Decimal(str(r[2]))
         relief = Decimal(str(r[3]))
-        by_refund.append({"method": r[0], "count": n, "total": str(_q2(note_total - relief))})
+        by_refund.append({"method": method, "count": n, "total": str(_q2(note_total - relief))})
         refunds_total += note_total
         relief_total += relief
         refund_count += n

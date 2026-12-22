@@ -74,6 +74,12 @@ def _buckets(report: dict) -> dict[str, dict]:
     return {str(r["method"]): r for r in rows}
 
 
+def _buckets_with_money(report: dict) -> set[str]:
+    """The tenders that took money. The breakdown states a zero for every tender the product
+    accepts, so "which tenders did this day use" is the non-zero set, not the key set."""
+    return {m for m, b in _buckets(report).items() if Decimal(str(b["total"])) != Decimal("0.00")}
+
+
 def _bucket_total(report: dict) -> Decimal:
     rows = report["by_payment_method"]
     assert isinstance(rows, list)
@@ -160,7 +166,7 @@ async def test_single_tender_sales_still_come_from_the_invoice(
 
     report = await _report(db_session, branch)
     buckets = _buckets(report)
-    assert set(buckets) == {"cash", "card"}
+    assert _buckets_with_money(report) == {"cash", "card"}
     assert buckets["cash"]["total"] == "30.00" and buckets["cash"]["count"] == 1
     assert buckets["card"]["total"] == "30.00" and buckets["card"]["count"] == 1
     assert report["mixed_invoice_count"] == 0
@@ -244,7 +250,7 @@ async def test_the_head_total_equals_the_sum_of_the_buckets_on_a_mixed_day(
     assert report["mixed_invoice_count"] == 1
 
     buckets = _buckets(report)
-    assert set(buckets) == {"cash", "card"}, "a split sale is tenders, not a bucket called mixed"
+    assert _buckets_with_money(report) == {"cash", "card"}, "a split sale is tenders, not a bucket called mixed"
     assert buckets["cash"]["total"] == "72.00"
     assert buckets["card"]["total"] == "18.00"
     assert _bucket_total(report) == Decimal(summary["gross_sales"]), (
@@ -252,3 +258,41 @@ async def test_the_head_total_equals_the_sum_of_the_buckets_on_a_mixed_day(
         f"{_bucket_total(report)} vs {summary['gross_sales']}"
     )
     assert Decimal(summary["net_sales"]) == Decimal(summary["gross_sales"])
+
+
+async def test_every_tender_the_product_accepts_has_a_bucket(
+    db_session: AsyncSession, branch: Branch, actor: User
+) -> None:
+    """A breakdown of the tenders has to be a breakdown of ALL of them.
+
+    A bucket list built from the rows that happened cannot answer "did we take no wallet money,
+    or does the report not know about wallets?" - a missing bucket and an empty one look the
+    same on the screen. So the breakdown states every tender the product accepts, and a tender
+    with no sales is a stated zero. This is the gate: a new tender type landing in the enum
+    without a line in this report is red here, not a note someone has to notice.
+    """
+    barcode = await _make_med(db_session, branch.id)
+    await sales_service.create_sale(
+        db_session,
+        branch_id=branch.id,
+        lines=[SaleLine(quantity=Decimal(1), barcode=barcode)],
+        cashier=actor,
+        payment_method="wallet",
+    )
+    await db_session.commit()
+
+    report = await _report(db_session, branch)
+    assert set(_buckets(report)) == set(reporting_service.TENDER_METHODS)
+    assert _buckets(report)["wallet"]["total"] == "30.00"
+    # A tender that took nothing is present and zero, not absent.
+    assert _buckets(report)["bank_transfer"] == {
+        "method": "bank_transfer",
+        "count": 0,
+        "total": "0.00",
+    }
+    # The invariant holds for a wallet sale, which is the point: it held for cash and card
+    # only because those were the two tenders the old tests seeded.
+    assert _bucket_total(report) == Decimal(str(report["summary"]["gross_sales"]))
+    assert {str(r["method"]) for r in report["by_refund_method"]} == set(
+        reporting_service.REFUND_METHODS
+    )

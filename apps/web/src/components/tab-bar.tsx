@@ -477,7 +477,10 @@ export function TabStrip({
       // THE REFERENCE IS MEASURED, NOT ASSUMED. It was the constant 45, and on the pair frame that was
       // half a pixel short: the family name came out 0.5px under its ink and painted a mark over a word
       // that fitted. The hint's own box is the number.
-      const hintEl = label.querySelector('[data-tab-hint]') as HTMLElement | null;
+      // The hint is a SIBLING of the label inside the button, not a child of it - asking the label for
+      // it returned null on every pair, so the pair floor came out at the plain need and the family name
+      // was cut under a label the strip called full. Ask the chip.
+      const hintEl = tabRefs.current[tab.id]?.querySelector('[data-tab-hint]') as HTMLElement | null;
       const hintWidth = hintEl ? Math.ceil(hintEl.getBoundingClientRect().width) + 6 : 0;
       const need = family
         ? partTextInk(first) + ELLIPSIS_WIDTH + partTextInk(family) + SHAPING_SLACK + hintWidth

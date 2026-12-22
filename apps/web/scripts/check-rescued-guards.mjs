@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+/**
+ * THE GUARDS THAT CAME FROM THE OTHER REPOSITORY, AS ONE GATE.
+ *
+ * Twenty-eight source-text guards arrived in the rescue patch from the closed
+ * repository. Sixteen of them pass on this tree today. Twelve find real defects here, and a gate
+ * that is red on arrival is not a gate: it is blindness, because the next defect lands behind a
+ * number nobody can read.
+ *
+ * So each suite runs, its findings are counted against a baseline that may only fall, and the gate
+ * refuses only what is NEW. The baseline is not an allowance to add a finding - it is the list of
+ * findings that already existed on 22 Dec 2026, written down so they can be fixed one at a time
+ * instead of being invisible. `--update` rewrites it, and it may only be run to REMOVE rows.
+ *
+ * WHY A RUNNER AND NOT TWENTY-EIGHT GATE ROWS. The gate manifest requires every `check:*` script to
+ * be in the runner's GATES list or declared with a reason; twenty-eight new rows for checks that
+ * answer one question between them ("does the tree still break the rules this repository never
+ * measured?") would bury the ten that answer questions of their own. One row, one number, and each
+ * script is still runnable on its own:
+ *
+ *   node apps/web/scripts/check-a11y.mjs
+ *   node apps/web/scripts/check-rescued-guards.mjs --only a11y
+ *
+ * A GATE'S MESSAGE IS NOT ITS GUARD: the refusal is the exit code.
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, '../../..');
+const BASELINE = join(ROOT, 'tools/design-rules/rescued-guards.baseline.json');
+
+const argv = process.argv.slice(2);
+const update = argv.includes('--update');
+const onlyAt = argv.indexOf('--only');
+const only = onlyAt === -1 ? null : argv[onlyAt + 1];
+
+/**
+ * Each suite: the script, the directory it must run from, and the sentence a reader needs when it
+ * goes red. `web` scripts resolve their own repository root from their own location, so the cwd
+ * only decides where relative output paths are printed from.
+ */
+// THE SUITE LIST IS DATA, IN ONE PLACE, BECAUSE TWO READERS NEED IT. This wrapper runs the suites and
+// check-gate-manifest.mjs has to know they are run, or twenty-two of them read as "a check invoked by
+// nothing". Two copies of the list would drift the first time a suite is added; one declaration with two
+// consumers cannot.
+const SUITES = JSON.parse(
+  readFileSync(new URL('../../../tools/design-rules/rescued-guards.json', import.meta.url), 'utf8'),
+);
+
+/** `apps/web/src/x.tsx:12`, `scripts/x.mjs:3`, `apps/api/.../y.py:99` and their friends. */
+const FINDING = /((?:apps|packages|scripts|tools|supabase|installer)\/[\w./()[\]@+-]*\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json)):(\d+)/g;
+/** The same paths without a line number - `[Unpinned Version] apps/mobile/package.json ...`. */
+const BARE = /((?:apps|packages|scripts|tools|supabase|installer)\/[\w./()[\]@+-]*\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json))\b/g;
+/** Some suites print a count and no path ("... and 75 more"). */
+const COUNT = /\b(\d+)\s+(?:issue|finding|problem|key)s?\b/i;
+const MORE = /and (\d+) more/;
+/** A finding line: `- [Rule] ...`, `✖ ...`, `× ...`. */
+const FINDING_LINE = /^\s*[-•✖×]\s+(.+)$/;
+
+/**
+ * A finding's identity, in the most specific form the suite offers: the path and line when it gives
+ * them, the path alone when it does not, and the message text when it names no file at all. Two runs
+ * that report the same defect must produce the same key, or the baseline cannot tell new from old.
+ */
+function keysOf(text) {
+  const keys = new Set();
+  for (const match of text.matchAll(FINDING)) keys.add(`${match[1]}:${match[2]}`);
+  for (const line of text.split('\n')) {
+    const finding = line.match(FINDING_LINE);
+    if (!finding) continue;
+    const body = finding[1].trim();
+    if (FINDING.test(body)) continue; // already counted with its line number
+    const bare = [...body.matchAll(BARE)].map((match) => match[1]);
+    // A message line that names files but no line: one key per file, plus the rule, so a second
+    // defect of the same rule in the same file is one finding and not a silent duplicate.
+    const rule = body.match(/^\[([^\]]+)\]/);
+    if (bare.length > 0) {
+      for (const file of bare) keys.add(`msg:${rule ? rule[1] : '-'}:${file}`);
+      continue;
+    }
+    // No file at all: the normalized message IS the finding.
+    keys.add(`msg:${body.replace(/\s+/g, ' ').slice(0, 180)}`);
+  }
+  const more = text.match(MORE);
+  if (more) keys.add(`more:${more[1]}`);
+  return keys;
+}
+
+const results = [];
+for (const suite of SUITES) {
+  if (only && suite.id !== only) continue;
+  const cwd = suite.cwd === 'web' ? join(ROOT, 'apps/web') : ROOT;
+  const run = spawnSync('node', [join(ROOT, suite.script)], {
+    cwd,
+    encoding: 'utf8',
+    timeout: 180_000,
+    env: { ...process.env, CI: '1' },
+  });
+  const text = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+  const keys = keysOf(text);
+  const countMatch = text.match(COUNT);
+  const count = countMatch ? Number(countMatch[1]) : keys.size;
+  results.push({ suite, status: run.status, keys, count, text });
+
+}
+
+const baseline = existsSync(BASELINE)
+  ? JSON.parse(readFileSync(BASELINE, 'utf8'))
+  : { recorded_on: null, note: 'written by check-rescued-guards.mjs --update', suites: {} };
+
+let newFindings = 0;
+let knownFindings = 0;
+const lines = [];
+
+for (const { suite, status, keys, count } of results) {
+  const prior = baseline.suites[suite.id] ?? { keys: [], count: 0 };
+  const known = new Set(prior.keys);
+  const fresh = [...keys].filter((key) => !known.has(key));
+  // A suite that prints no path: the COUNT is the finding, so a count above the baseline is new.
+  const countFresh = keys.size === 0 && count > (prior.count ?? 0) ? count - (prior.count ?? 0) : 0;
+
+  if (update) {
+    baseline.suites[suite.id] = { keys: [...keys].sort(), count };
+    continue;
+  }
+
+  const freshTotal = fresh.length + countFresh;
+  knownFindings += known.size;
+  if (freshTotal > 0) {
+    newFindings += freshTotal;
+    lines.push(`  NEW   ${suite.id.padEnd(20)} ${freshTotal} finding(s) not in the baseline`);
+    for (const key of fresh.slice(0, 10)) lines.push(`          ${key}`);
+    if (fresh.length > 10) lines.push(`          ... and ${fresh.length - 10} more`);
+    if (countFresh > 0) lines.push(`          count ${count}, baseline ${prior.count ?? 0}`);
+  } else if (status !== 0) {
+    knownFindings += 0;
+    lines.push(`  KNOWN ${suite.id.padEnd(20)} ${known.size} finding(s), 0 new`);
+  } else {
+    lines.push(`  PASS  ${suite.id.padEnd(20)} clean`);
+  }
+}
+
+if (update) {
+  baseline.recorded_on = new Date().toISOString().slice(0, 10);
+  writeFileSync(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`);
+  const total = Object.values(baseline.suites).reduce((sum, entry) => sum + entry.keys.length, 0);
+  console.log(`rescued guards: baseline written to tools/design-rules/rescued-guards.baseline.json`);
+  console.log(`  ${Object.keys(baseline.suites).length} suite(s), ${total} finding(s) recorded`);
+  process.exit(0);
+}
+
+console.log(lines.join('\n'));
+console.log(
+  `\nrescued guards: ${results.length} suite(s) run, ${knownFindings} known finding(s) in the baseline, ${newFindings} new`,
+);
+if (newFindings > 0) {
+  console.error(
+    '\nA finding not in tools/design-rules/rescued-guards.baseline.json is a rule broken for the first time.',
+  );
+  console.error('Fix it. The baseline may only fall - do not run --update to accept a new finding.');
+  process.exit(1);
+}
+process.exit(0);

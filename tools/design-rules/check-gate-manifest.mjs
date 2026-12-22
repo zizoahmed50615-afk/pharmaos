@@ -380,6 +380,16 @@ const scriptFor = (file) => {
     null
   );
 };
+// A WRAPPER GATE INVOKES ITS MEMBERS, AND THE MANIFEST HAS TO READ THE SAME DECLARATION THE WRAPPER
+// RUNS. apps/web/scripts/check-rescued-guards.mjs runs 28 recovered guard scripts from one registered
+// gate; the manifest only knew about the GATES array, so all 28 read as "a check invoked by nothing" and
+// the gate arrived red. The list lives in tools/design-rules/rescued-guards.json - one declaration, two
+// consumers - so a suite added there is accounted for in both places without a second sentence to drift.
+const rescuedScripts = new Set(
+  JSON.parse(
+    readFileSync(join(HERE, 'rescued-guards.json'), 'utf8'),
+  ).map((suite) => suite.script),
+);
 const invoked = [];
 const manual = [];
 const byCi = [];
@@ -387,6 +397,7 @@ const unaccounted = [];
 for (const file of checkFiles) {
   const script = scriptFor(file);
   if (script && gated.includes(script)) invoked.push(file);
+  else if (rescuedScripts.has(file)) invoked.push(file);
   else if (declaredManual[file]) manual.push(file);
   else if (script && rootScripts[script] && ciRuns(script)) byCi.push({ file, script });
   else unaccounted.push({ file, script });

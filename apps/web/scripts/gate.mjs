@@ -95,6 +95,10 @@ const GATES = [
   // clipping parent cuts was invisible to a gate named overflow. Its --plant has both arms: a row the
   // scroller can reach must not be charged, a row it cannot must be, and the run says which it did.
   'check:overflow',
+  // TWENTY-EIGHT GUARDS THAT ARRIVED WITH THE RESCUE PATCH, AS ONE GATE. Sixteen pass on this
+  // tree today; twelve found real defects on their first run, and those are recorded in
+  // tools/design-rules/rescued-guards.baseline.json, which may only fall. Anything NEW refuses it.
+  'check:rescued',
   // Every harness module parses, and every one has bytes. A states.mjs that stopped parsing took
   // every frame with it while four gates stayed green, because none of them loads it.
   'check:harness-parses',

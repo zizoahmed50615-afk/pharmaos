@@ -620,8 +620,15 @@ export function TabStrip({
   // name whole rather than the width a guess thought was enough. It is clamped to the band and the
   // strip scrolls past the top of it; below the bottom of it a family name that still does not fit
   // takes its own ellipsis, which is the next best thing to keeping it.
+  // THE NEED WINS UP TO THE CHIP'S OWN MAXIMUM, and the 200 is where the strip starts scrolling rather
+  // than where the promise is abandoned. A cap at 200 made the promise unkeepable for a name whose need
+  // plus chrome is 209: the label came out 114 against a need of 123, the middle was squeezed to a zero
+  // box, and a four-token name read as a two-token one with no mark on it. The need is a measurement, so
+  // it sets the width; CHIP_MAX is the only ceiling, and past it a pathological name gets its ellipsis
+  // like any other cut. 200 stays as the point past which the strip scrolls instead of the chip growing
+  // to the per-tab share.
   const setFloor = Math.min(
-    CHIP_FLOOR_MAX,
+    CHIP_MAX,
     Math.max(CHIP_FLOOR_MIN, labelNeed > 0 ? Math.ceil(labelNeed) + CHIP_CHROME : 0),
   );
   const fullMin = Math.max(LABEL_MIN, setFloor);
@@ -962,6 +969,11 @@ export function TabStrip({
                                 style={{
                                   flex: '0 999 auto',
                                   unicodeBidi: 'isolate',
+                                  // THE MARK HAS A RESERVED WIDTH, so the part that must show it cannot
+                                  // be squeezed to a box too small to paint one. The floor measures this
+                                  // 8px as part of the need, so the reservation and the arithmetic are
+                                  // the same number: a cut row always has room for its mark.
+                                  minWidth: ELLIPSIS_WIDTH,
                                   textOverflow: isCutPart(tab.id, 'middle') ? 'ellipsis' : 'clip',
                                 }}
                               >

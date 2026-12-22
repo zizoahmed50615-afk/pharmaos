@@ -189,3 +189,78 @@ async def test_accept_restored_history_over_http_reseals_the_store_and_records_b
             )
         ).scalar_one()
     assert meta["stores"][0]["claimed_head_seq"] == 12 and meta["database_head_seq"] == 9
+
+
+class _StoreThatCannotBeRewritten:
+    """A store the acceptance can read past but cannot rewrite: a full disk.
+
+    The acceptance writes the record and the audit row first and reseals the stores
+    after. When the reseal fails the route answers 500 - and the act it recorded must
+    still be on the record, or the pharmacy is left with a store it cannot read and no
+    trace of who accepted it.
+    """
+
+    name = "fake"
+
+    def __init__(self) -> None:
+        self._data: bytes | None = None
+        self.attempts = 0
+
+    def read_raw(self) -> bytes | None:
+        return self._data
+
+    def write_raw(self, data: bytes) -> None:
+        self.attempts += 1
+        raise OSError(28, "No space left on device")
+
+
+async def test_the_acceptance_and_its_audit_outlive_a_store_that_cannot_be_rewritten(
+    client: httpx.AsyncClient, seeded_user: dict, licence_row: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The 500 that reports the failed reseal must not take the acceptance with it.
+
+    The function's own comment says the store is rewritten only "after the record is
+    durable". Inside a request it was not: `settle()` flushes a request session, so the
+    licence row and the audit entry were both still in the request's transaction when
+    the store raised, and the 500 rolled them back. A retry then found the store
+    untouched and the database with no record of the first attempt - and the operator
+    had a receipt that said "the acceptance is recorded" for an acceptance that was not.
+    """
+    store = _StoreThatCannotBeRewritten()
+
+    async def look(*_a: object, **_k: object):  # type: ignore[no-untyped-def]
+        return _verification(ok=True), [], [], [("fake", 12, "ef" * 32)]
+
+    monkeypatch.setattr(recovery, "_look", look)
+    monkeypatch.setattr(recovery, "default_providers", lambda: [store])
+    monkeypatch.setattr("pharmaos_api.security.keystore.get_clock_hmac_key", lambda: b"k" * 32)
+    csrf = await _login(client, seeded_user)
+    reason = f"restored backup, disk full {uuid.uuid4().hex[:8]}"
+    body = {"password": seeded_user["password"], "reason": reason, "confirm_store_head_seq": 12}
+
+    r = await client.post(RESTORED_URL, headers={"X-CSRF-Token": csrf}, json=body)
+    assert r.status_code == 500, r.text
+    assert store.attempts == 1, "the store was never attempted, so this proved nothing"
+
+    # Read on a connection of its own, after the request's session has closed: a refresh
+    # inside the request could not tell "committed" from "still in the transaction".
+    async with get_session_factory()() as s:
+        rows = (
+            (
+                await s.execute(
+                    text(
+                        "select metadata from audit_logs "
+                        "where action='license.restored_history_accepted' and metadata->>'reason' = :r"
+                    ),
+                    {"r": reason},
+                )
+            )
+            .scalars()
+            .all()
+        )
+        sync = (
+            await s.execute(text("select external_sync_state::text from license_state"))
+        ).scalar_one()
+    assert len(rows) == 1, "the acceptance's audit row did not survive the 500 it recorded"
+    assert rows[0]["stores"][0]["claimed_head_seq"] == 12
+    assert "fake" in sync, "the accepted store is not on the record, so a retry cannot reseal it"

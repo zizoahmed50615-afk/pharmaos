@@ -217,8 +217,13 @@ async def test_till_printer(
     try:
         sent = await printer_test_service.send(rendered, host=host, port=port, seconds=timeout)
     except OSError as exc:
-        await audit_service.record(
-            session,
+        # THE TEST HAPPENED AND IT FAILED, and that is true whether or not this request
+        # returns 503. Written in the request's session the row went down with the raise,
+        # so a LAN till whose printer did not answer left no audit entry at all - the
+        # trail of a printer that is not answering is exactly the trail that was missing.
+        # Its own transaction, committed before the refusal that reports it. See db.py,
+        # "WRITES THAT MUST SURVIVE A FAILURE".
+        await audit_service.record_independent(
             AuditAction.PRINTER_TEST_PRINTED,
             actor=user,
             entity_type="till_printer",
@@ -231,7 +236,6 @@ async def test_till_printer(
                 "error": str(exc)[:200],
             },
         )
-        await session.flush()
         raise ApiError(ErrorCode.PRINTER_UNREACHABLE, 503) from exc
 
     await audit_service.record(

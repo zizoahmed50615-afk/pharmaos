@@ -1500,15 +1500,33 @@ async def verify_and_consume_ack_in_sale(
     has_alerts = len(alerts) > 0
     if not raw_token:
         if has_alerts:
+            # A REFUSAL, so it is written where the 409 cannot take it back. The four
+            # re-auth events in this file already pass `survives_failure`; the two ACK
+            # refusals were left on the request's session, so the row that says "this sale
+            # was stopped for an unacknowledged interaction" was rolled back by the very
+            # 409 it describes and a review of a refused sale found nothing.
+            #
+            # AND THE INVOICE CANNOT BE ITS FK. This row now outlives the request, and the
+            # request is exactly what removes the invoice: the sale is refused, so that row
+            # is rolled back and `ddi_audit_log.invoice_id` would point at nothing - worse,
+            # writing it from another connection while this request holds the uncommitted
+            # invoice blocks on the foreign-key check and deadlocks the sale (measured: the
+            # till got E-SYS-002, not E-DDI-001). So the attempt is recorded as data, which
+            # is what it is: an invoice number that was never issued.
             await record_ddi_audit(
                 session,
                 event_type="DDI_ACK_REJECTED",
                 branch_id=branch_id,
                 actor_id=cashier_id,
-                invoice_id=invoice_id,
+                invoice_id=None,
                 fingerprint=computed_check_hash,
                 dataset_version=dataset_version,
-                payload={"reason": "missing_ack_token", "alerts_count": len(alerts)},
+                payload={
+                    "reason": "missing_ack_token",
+                    "alerts_count": len(alerts),
+                    "attempted_invoice_id": str(invoice_id),
+                },
+                survives_failure=True,
             )
             raise ApiError(ErrorCode.DDI_ACK_REQUIRED, 409)
         return
@@ -1534,15 +1552,22 @@ async def verify_and_consume_ack_in_sale(
     )
 
     if row is None:
+        # A REFUSAL: same two reasons as the missing-token branch above - the row has to
+        # outlive the 409 that reports it, and it cannot carry an FK to an invoice this
+        # request is about to roll back.
         await record_ddi_audit(
             session,
             event_type="DDI_ACK_REJECTED",
             branch_id=branch_id,
             actor_id=cashier_id,
-            invoice_id=invoice_id,
+            invoice_id=None,
             fingerprint=computed_check_hash,
             dataset_version=dataset_version,
-            payload={"reason": "token_invalid_expired_or_consumed"},
+            payload={
+                "reason": "token_invalid_expired_or_consumed",
+                "attempted_invoice_id": str(invoice_id),
+            },
+            survives_failure=True,
         )
         raise ApiError(ErrorCode.DDI_ACK_INVALID, 409)
 

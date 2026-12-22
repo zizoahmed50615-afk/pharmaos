@@ -733,3 +733,44 @@ async def test_a_price_that_moves_under_a_held_cart_is_on_the_panel_before_it_is
     details = stale.json()["error"]["details"]
     assert details[0]["expected_total"] == "60.00"
     assert details[0]["server_total"] == "70.00"
+
+
+async def test_resuming_a_cart_commits_the_row_that_says_who_took_it(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:
+    """The resume's audit row is committed by the request that returned 200.
+
+    A resumed cart is a claim on a customer's basket, and the trail is the only place
+    that says which till took it. Read back through a second connection, so the row
+    this asserts on is one PostgreSQL holds rather than one the request still carries.
+    """
+    from pharmaos_api.db import get_session_factory
+
+    env = await _env(client, db_session, branch)
+    parked = (await _park(client, env, branch, _cart(env))).json()["data"]
+
+    async with get_session_factory()() as fresh:
+        seal = int(
+            (
+                await fresh.execute(text("SELECT coalesce(max(chain_seq), 0) FROM audit_logs"))
+            ).scalar_one()
+        )
+
+    resumed = await _resume(client, env.csrf, branch.id, parked["id"])
+    assert resumed.status_code == 200, resumed.text
+
+    async with get_session_factory()() as fresh:
+        rows = (
+            (
+                await fresh.execute(
+                    text(
+                        "SELECT metadata FROM audit_logs"
+                        " WHERE action = 'parked_sale.resumed' AND chain_seq > :s ORDER BY chain_seq"
+                    ).bindparams(s=seal)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(rows) == 1, "the resume left no audit row behind"
+    assert rows[0]["invoice_id"] is None

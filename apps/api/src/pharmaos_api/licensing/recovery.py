@@ -646,10 +646,25 @@ async def accept_restored_history(
         },
     )
     if commit:
-        await settle(session)
-    # After the record is durable: if a write fails the acceptance stands on the record and
-    # a retry finds the stores still ahead and reseals them, rather than a resealed store
-    # with no record of why.
+        # THE ACCEPTANCE IS MADE DURABLE HERE, BEFORE A STORE IS TOUCHED, and inside a
+        # request that means a real commit. `settle()` flushes a request session, so the
+        # licence row and the audit entry below were still in the request's transaction
+        # when the reseal could fail - and the 500 that reports a failed reseal rolled back
+        # the very acceptance whose message says "the acceptance is recorded". A retry then
+        # found the store untouched and no record of the first attempt, while the operator
+        # held a receipt for an acceptance that did not exist.
+        #
+        # The store rewrite is a file outside PostgreSQL, so it can never commit with this
+        # row; the ORDER is what makes a retry safe: the record says the stores are ahead
+        # until they have actually been rewritten, and a second attempt reseals them.
+        from pharmaos_api.db import commit_request_now
+
+        await commit_request_now(
+            session,
+            why="the acceptance must be on the record before a licence store outside the "
+            "database is rewritten, or a failed rewrite leaves a resealed store and no "
+            "record of who accepted it",
+        )
     try:
         for name, _seq, _hash in ahead:
             write_store(by_name[name], ext_key, fresh)

@@ -721,3 +721,100 @@ async def test_the_coverage_list_order_is_total_and_stable(
         assert not {row["medication_id"] for row in first["items"]} & {
             row["medication_id"] for row in page_two["items"]
         }, "page two repeated a row from page one"
+
+
+# ---------------------------------------------------------------------------
+# 5) A decision's audit row outlives the request that made it.
+# ---------------------------------------------------------------------------
+
+
+async def _csrf(client, seeded_user: dict[str, str]) -> str:  # type: ignore[no-untyped-def]
+    r = await client.post(
+        "/api/v1/auth/login",
+        json={"username": seeded_user["username"], "password": seeded_user["password"]},
+    )
+    assert r.status_code == 200, r.text
+    return str(r.json()["data"]["csrf_token"])
+
+
+async def _audit_rows(action: str, quarantine_id: uuid.UUID) -> list[dict[str, object]]:
+    """The decision's audit rows, read on a connection of its own.
+
+    Not through the test's session: a row still inside a transaction reads back exactly
+    like a committed one there, and the difference is the whole question.
+    """
+    from pharmaos_api.db import get_session_factory
+
+    async with get_session_factory()() as fresh:
+        rows = (
+            (
+                await fresh.execute(
+                    text(
+                        "SELECT metadata FROM audit_logs"
+                        " WHERE action = :a AND entity_id = :i ORDER BY chain_seq"
+                    ).bindparams(a=action, i=quarantine_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    return list(rows)
+
+
+async def test_a_rejections_audit_row_is_committed_by_the_request_that_made_it(
+    client, db_session: AsyncSession, seeded_user: dict[str, str]
+) -> None:  # type: ignore[no-untyped-def]
+    """Rejecting is a decision the trail has to hold, not a row in flight.
+
+    The audit write sits in the request's transaction like every other successful
+    write - that is correct here, and this test is what says so out loud: it reads the
+    row back through a second connection, so "committed" is measured rather than
+    assumed. (The same file's raise-after-the-write shape is why the neighbouring
+    decision paths had to be checked one by one.)
+    """
+    actor = await _actor(db_session, seeded_user)
+    nonce = uuid.uuid4().hex[:6].upper()
+    _, (held_id,) = await _hold_rows(db_session, actor, [sample_row(nonce, manufacturer=None)])
+
+    csrf = await _csrf(client, seeded_user)
+    r = await client.post(
+        f"/api/v1/catalog/quarantine/{held_id}/decision",
+        headers={"X-CSRF-Token": csrf},
+        json={"decision": "reject", "note": "duplicate of a product we stock under another name"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["status"] == "discarded"
+
+    rows = await _audit_rows("catalog.quarantine_rejected", held_id)
+    assert len(rows) == 1, "the rejection's audit row did not outlive the request"
+    assert rows[0]["reason_code"] == "no_licence_holder"
+
+
+async def test_recognizing_a_row_as_an_existing_product_commits_its_audit_row(
+    client, db_session: AsyncSession, seeded_user: dict[str, str]
+) -> None:  # type: ignore[no-untyped-def]
+    """`same_product` releases the row and writes `catalog.quarantine_linked`.
+
+    The name it joins is created through the real pipeline first, so the decision is the
+    one a pharmacist makes with a product already on the shelf.
+    """
+    actor = await _actor(db_session, seeded_user)
+    nonce = uuid.uuid4().hex[:6].upper()
+    name = f"SAMPLELINK{nonce} 500 MG 20 TAB"
+    await _release_rows(db_session, actor, [sample_row(nonce, trade_name_en=name)])
+    _, (held_id,) = await _hold_rows(
+        db_session, actor, [sample_row(nonce, trade_name_en=name, manufacturer=None)]
+    )
+
+    csrf = await _csrf(client, seeded_user)
+    r = await client.post(
+        f"/api/v1/catalog/quarantine/{held_id}/decision",
+        headers={"X-CSRF-Token": csrf},
+        json={"decision": "same_product", "note": "already on the shelf"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["decision"] == "linked"
+
+    rows = await _audit_rows("catalog.quarantine_linked", held_id)
+    assert len(rows) == 1, "the link's audit row did not outlive the request"
+    assert rows[0]["existing_product"] == name

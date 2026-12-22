@@ -235,15 +235,18 @@ async def login(
     verify_device_signature(device["public_key"], signature, nonce.encode())
     user = await authenticate(session, username, password)
     if not await _has_mobile_access(session, user):
+        # A refusal, so it must outlive the 403 below it: written in the request's
+        # transaction the row was rolled back by the raise, and a phone that "does not
+        # work" left no record that it had ever been turned away.
         await audit(
             session,
             "login_fail",
+            survives_failure=True,
             result="denied",
             actor_user_id=user.id,
             device_id=device["id"],
             detail={"reason": "no_mobile_access"},
         )
-        await session.flush()
         raise ApiError(ErrorCode.MOB_NO_ACCESS, 403)
     # One active session per device (plan §5.1). A retried login after a lost
     # response must land, so the previous session — and any grace token hanging
@@ -484,14 +487,18 @@ async def _replay(
             row["session_id"],
             exc,
         )
+        # A server fault, and it must outlive the 401 below it. The distinction this row
+        # carries - the server, not the phone - is the whole reason the family is not
+        # revoked, so a row rolled back by the raise left the one event that says so with
+        # no trace at all.
         await audit(
             session,
             "grace_decrypt_fail",
+            survives_failure=True,
             result="error",
             device_id=device["id"],
             detail={"session": str(row["session_id"])},
         )
-        await session.flush()
         raise ApiError(ErrorCode.MOB_TOKEN_EXPIRED, 401) from None
 
     access, _ = _pair(user, dsid=successor_id, refresh_jti=None)

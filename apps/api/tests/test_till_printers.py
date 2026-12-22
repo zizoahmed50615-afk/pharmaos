@@ -608,3 +608,50 @@ async def test_testing_a_till_printer_needs_settings_edit_and_csrf(
     await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
     no_csrf = await client.post(f"/api/v1/till-printers/{TILL_TWO}/test")
     assert no_csrf.status_code == 403
+
+
+async def test_a_failed_test_on_a_tills_printer_leaves_the_row_that_says_it_failed(
+    client: httpx.AsyncClient, seeded_user: dict[str, str]
+) -> None:
+    """The 503 is not the record. The audit row is, and it has to survive the refusal.
+
+    This is the second-counter twin of the device's own test print. Both write
+    `printer.test_printed`; only the device's own route committed it before the raise,
+    so a LAN till's failed test left the audit trail with nothing at all while the
+    screen said the test had run.
+    """
+    csrf = await _admin_login(client, seeded_user)
+    await client.put(
+        f"/api/v1/till-printers/{TILL_TWO}",
+        headers={"X-CSRF-Token": csrf},
+        json={"printer_host": "127.0.0.1", "printer_port": 1},
+    )
+    async with get_session_factory()() as fresh:
+        seal = int(
+            (
+                await fresh.execute(text("SELECT coalesce(max(chain_seq), 0) FROM audit_logs"))
+            ).scalar_one()
+        )
+
+    r = await client.post(f"/api/v1/till-printers/{TILL_TWO}/test", headers={"X-CSRF-Token": csrf})
+    assert r.status_code == 503, r.text
+
+    # A connection of its own: the request's session has closed, so a row read here is
+    # a row that was committed rather than one that was merely flushed.
+    async with get_session_factory()() as fresh:
+        rows = (
+            (
+                await fresh.execute(
+                    text(
+                        "SELECT metadata FROM audit_logs"
+                        " WHERE action = 'printer.test_printed' AND chain_seq > :s ORDER BY chain_seq"
+                    ).bindparams(s=seal)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(rows) == 1, "the failed test on a till's printer left no audit row"
+    assert rows[0]["ok"] is False
+    assert rows[0]["client_address"] == TILL_TWO
+    assert rows[0]["port"] == 1

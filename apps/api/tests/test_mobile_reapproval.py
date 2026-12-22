@@ -251,3 +251,55 @@ async def test_restore_parks_every_device_and_the_full_path_recovers(
     )
     assert r.status_code == 200, r.text
     assert r.json()["data"]["state"] == "approved"
+
+
+async def _reapprove_denials() -> int:
+    """`device_reapprove` refusals as PostgreSQL holds them, on a connection of its own."""
+    from pharmaos_api.db import get_session_factory
+
+    async with get_session_factory()() as fresh:
+        return int(
+            (
+                await fresh.execute(
+                    text(
+                        "SELECT count(*) FROM mobile_audit_events"
+                        " WHERE event_type = 'device_reapprove' AND result = 'denied'"
+                        "   AND detail->>'step' = 'confirm'"
+                    )
+                )
+            ).scalar_one()
+        )
+
+
+async def test_a_wrong_reapproval_code_leaves_the_refusal_on_the_record(
+    client: httpx.AsyncClient, db_session: AsyncSession, seeded_user: dict, parked: dict
+) -> None:
+    """E-MOB-010 is refused, and the refusal has to outlive it.
+
+    The device stays parked, which the row above already proves. What was missing is the
+    record of the attempt: written in the request's session, the row was rolled back by
+    the 400 that reports it, so a device someone kept guessing codes for looked untouched.
+    """
+    csrf = await _csrf(client, seeded_user)
+    real = (
+        await client.post(f"/api/v1/devices/{parked['id']}/reapprove/start", headers=csrf)
+    ).json()["data"]["code"]
+    wrong = "000000" if real != "000000" else "111111"
+    nonce = await _nonce(client, str(parked["thumb"]))
+
+    before = await _reapprove_denials()
+    r = await client.post(
+        "/api/v1/mobile/device/reapprove",
+        json={
+            "device_id": str(parked["id"]),
+            "code": wrong,
+            "nonce": nonce,
+            "signature": _sign(parked["key"], nonce),  # type: ignore[arg-type]
+        },
+    )
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "E-MOB-010"
+
+    assert (
+        await _reapprove_denials() == before + 1
+    ), "the refused re-approval left no audit row behind its 400"

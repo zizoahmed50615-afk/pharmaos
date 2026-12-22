@@ -292,3 +292,47 @@ async def test_pending_list_carries_every_field_the_desktop_shows(
     assert mine["key_thumbprint"] == thumb
     assert mine["model"] == "Pixel test"
     assert len(mine["verification_code"]) == 6 and mine["verification_code"].isdigit()
+
+
+async def _pair_audit_count(event_type: str, *, reason: str | None = None) -> int:
+    """Rows of one mobile audit event, counted on a connection of its own.
+
+    The request's session cannot tell a committed row from one it is still holding, and
+    that is exactly the difference these rows have to have.
+    """
+    from sqlalchemy import text
+
+    from pharmaos_api.db import get_session_factory
+
+    sql = "SELECT count(*) FROM mobile_audit_events WHERE event_type = :e"
+    params: dict[str, str] = {"e": event_type}
+    if reason is not None:
+        sql += " AND detail->>'reason' = :reason"
+        params["reason"] = reason
+    async with get_session_factory()() as fresh:
+        return int((await fresh.execute(text(sql), params)).scalar_one())
+
+
+async def test_a_refused_pair_completion_leaves_the_refusal_on_the_record(
+    client: httpx.AsyncClient, seeded_user: dict
+) -> None:
+    """An unknown pair code is refused, and the refusal has to survive the 400.
+
+    The row is what a pharmacy reads when a phone "cannot be paired": it says a pairing
+    was attempted and turned away. Written in the request's session it was rolled back by
+    the very 400 that reports it, so the attempt left no trace at all.
+    """
+    bad = await client.post(
+        "/api/v1/mobile/pair/complete",
+        json={
+            "pair_code": "AAAAAAAAAAAAAAAAAAAAAAAA",
+            "public_key": base64.b64encode(_device_key()[1]).decode(),
+            "status_token": _status_token(),
+            "client_attempt_id": str(uuid.uuid4()),
+        },
+    )
+    assert bad.status_code == 400 and bad.json()["error"]["code"] == "E-MOB-008"
+
+    assert (
+        await _pair_audit_count("pair_complete", reason="invalid_code") >= 1
+    ), "the refused pair completion left no audit row behind its 400"

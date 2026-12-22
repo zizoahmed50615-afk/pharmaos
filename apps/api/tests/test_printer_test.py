@@ -266,3 +266,58 @@ def test_the_rendered_test_receipt_carries_arabic_as_pixels() -> None:
     assert any("دواء تجريبي" in line for line in texts)
     assert any("شكراً" in line for line in texts)
     assert printer_test_service.arabic_mode(rendered) == str(TextMode.RASTER)
+
+
+async def _audit_after(seal: int, action: str) -> list[dict[str, object]]:
+    """Rows of `action` appended after `seal`, read on a connection of its own.
+
+    The request's own session cannot tell "committed" from "still in the transaction",
+    which is the whole difference between a trail and a comment.
+    """
+    async with get_session_factory()() as fresh:
+        rows = (
+            (
+                await fresh.execute(
+                    text(
+                        "SELECT metadata FROM audit_logs"
+                        " WHERE action = :a AND chain_seq > :s ORDER BY chain_seq"
+                    ).bindparams(a=action, s=seal)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    return list(rows)
+
+
+async def _chain_seal() -> int:
+    async with get_session_factory()() as fresh:
+        return int(
+            (
+                await fresh.execute(text("SELECT coalesce(max(chain_seq), 0) FROM audit_logs"))
+            ).scalar_one()
+        )
+
+
+async def test_a_failed_test_print_leaves_the_row_that_says_it_failed(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    seeded_user: dict[str, str],
+) -> None:
+    """The 503 is not the record. The audit row is.
+
+    The screen reads "never tested" when the row is gone, so the owner retries the same
+    closed port and the trail of a printer that does not answer is exactly the trail
+    that is missing. This asserts the ROW, not the status code: a test that only checks
+    the 503 passes with the row missing, which is how this survived.
+    """
+    csrf = await _admin_login(client, seeded_user)
+    await _configure(client, csrf, 1)
+    seal = await _chain_seal()
+
+    r = await client.post("/api/v1/printer/test", headers={"X-CSRF-Token": csrf})
+    assert r.status_code == 503
+
+    rows = await _audit_after(seal, "printer.test_printed")
+    assert len(rows) == 1, "the failed test print left no audit row behind its 503"
+    assert rows[0]["ok"] is False and rows[0]["port"] == 1

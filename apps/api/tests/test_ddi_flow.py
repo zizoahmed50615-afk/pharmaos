@@ -705,3 +705,105 @@ async def test_an_unhandled_error_carries_an_id_that_is_in_the_log(
     # Nothing about the internals travels with it.
     assert "RuntimeError" not in response.text
     assert "forced failure" not in response.text
+
+
+async def _ddi_rejection_rows() -> int:
+    """`DDI_ACK_REJECTED` rows as PostgreSQL holds them, on a connection of its own."""
+    from pharmaos_api.db import get_session_factory
+
+    async with get_session_factory()() as fresh:
+        return int(
+            (
+                await fresh.execute(
+                    text("SELECT count(*) FROM ddi_audit_log WHERE event_type = 'DDI_ACK_REJECTED'")
+                )
+            ).scalar_one()
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_refused_ack_leaves_the_refusal_on_the_record(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both ACK refusals are written before the 409, so both have to outlive it.
+
+    `record_ddi_audit` has had `survives_failure` for exactly this since the four
+    re-auth events were made to use it; the two ACK refusals were left on the request's
+    session, so the row that says "this sale was stopped for an unacknowledged
+    interaction" was rolled back by the very 409 it describes. A pharmacist reviewing a
+    refused sale afterwards found nothing at all.
+
+    Counted through a second connection, before and after each refusal.
+    """
+    monkeypatch.setattr(get_settings(), "ddi_dataset_dir", DATASET_DIR)
+    monkeypatch.setattr(get_settings(), "ddi_test_mode", False)
+
+    user, password = await _seed_user(db_session, "pharmacist")
+    # Strict branch world (the suite default since 22 Dec): a user holds exactly the
+    # branches a test grants, so this pharmacist needs the branch the sale is on.
+    await db_session.execute(
+        text(
+            "INSERT INTO user_branches (user_id, branch_id) VALUES (:u, :b)"
+            " ON CONFLICT (user_id, branch_id) DO NOTHING"
+        ).bindparams(u=user.id, b=branch.id)
+    )
+    await db_session.commit()
+    csrf = await _login(client, user.username, password)
+    from tests.drawer_support import open_drawer
+
+    await open_drawer(db_session, user, branch.id)
+    headers = {"X-CSRF-Token": csrf}
+
+    med1, pkg1 = await _seed_med_with_ingredient(
+        db_session,
+        branch_id=branch.id,
+        name="Glucophage",
+        ingredient_id="ing_rxcui_6809",
+        ingredient_name="metformin",
+    )
+    med2, pkg2 = await _seed_med_with_ingredient(
+        db_session,
+        branch_id=branch.id,
+        name="Topamax",
+        ingredient_id="ing_rxcui_38404",
+        ingredient_name="topiramate",
+    )
+    basket = [
+        {"medication_id": str(med1.id), "packaging_id": str(pkg1.id), "quantity": "1"},
+        {"medication_id": str(med2.id), "packaging_id": str(pkg2.id), "quantity": "1"},
+    ]
+    sale_body = {
+        "branch_id": str(branch.id),
+        "lines": basket,
+        "payment_method": "cash",
+        "tendered": "100",
+    }
+
+    before = await _ddi_rejection_rows()
+    missing = await client.post(
+        "/api/v1/pos/sale",
+        headers={**headers, "Idempotency-Key": f"test-{uuid.uuid4().hex}"},
+        json=sale_body,
+    )
+    assert missing.status_code == 409, missing.text
+    assert missing.json()["error"]["code"] == "E-DDI-001"
+    assert (
+        await _ddi_rejection_rows() == before + 1
+    ), "the missing-token refusal was not recorded: its row rolled back with the 409"
+
+    # A token that does not exist, is expired or was already consumed: the second
+    # refusal, same audit event, a different reason.
+    before = await _ddi_rejection_rows()
+    bogus = await client.post(
+        "/api/v1/pos/sale",
+        headers={**headers, "Idempotency-Key": f"test-{uuid.uuid4().hex}"},
+        json={**sale_body, "ddi_ack_token": "not-a-real-token"},
+    )
+    assert bogus.status_code == 409, bogus.text
+    assert bogus.json()["error"]["code"] == "E-DDI-006"
+    assert (
+        await _ddi_rejection_rows() == before + 1
+    ), "the invalid-token refusal was not recorded: its row rolled back with the 409"

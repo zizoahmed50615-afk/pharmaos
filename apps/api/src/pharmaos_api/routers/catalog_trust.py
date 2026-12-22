@@ -39,7 +39,11 @@ _decide = Depends(require_permission("catalog.approve"))
 
 
 class DecisionIn(BaseModel):
-    decision: str = Field(max_length=10)
+    # 12, not 10: the longest decision this API accepts is `same_product` (12 characters),
+    # and the shipped review screen sends exactly that. At 10 the one button that says "it
+    # is the product I already have" was refused by the schema before the service that
+    # documents the value ever saw it, so the decision could not be made from the UI at all.
+    decision: str = Field(max_length=12)
     corrections: dict[str, Any] | None = None
     note: str | None = Field(default=None, max_length=500)
 

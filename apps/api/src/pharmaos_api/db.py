@@ -43,12 +43,23 @@ old per-write commits had hidden it:
    stolen token keeps working. It needs `commit_request_now` first, because the
    request already holds those rows; that early commit is named and explained at
    the call site.
-7. `routers/printer_setup` - a failed printer test and its audit are true whether
-   or not the request returns 503, so they are committed immediately before that
-   raise. Without it the screen says "never tested" and the owner retries the same
-   closed port.
+7. `routers/printer_setup` and `routers/till_printers` - a failed printer test
+   and its audit are true whether or not the request returns 503, so they are
+   committed immediately before that raise. Without it the screen says "never
+   tested" and the owner retries the same closed port; the LAN till's own test
+   print wrote its row in the request and lost it every time.
 8. The licence clock chain, which appends as the chain_writer role through its own
    factory so the serving process cannot rewrite the chain that audits it.
+9. `mobile_pairing.audit(..., survives_failure=True)` - the four mobile refusal rows
+   (a login without `mobile.access`, an unreadable grace token, a refused pair
+   completion, a refused re-approval). Each one is written immediately before the
+   4xx that reports it, so in the request's transaction the refusal erased its own
+   record. The flag is explicit because the same helper writes success rows, which
+   must stay in the request.
+10. `licensing.recovery.accept_restored_history` - the acceptance is committed
+    before the stores outside the database are rewritten, so a failed rewrite
+    leaves the record of who accepted and a retry that can reseal, instead of a
+    500 over a rolled-back acceptance.
 
 The rule for the next one: if the write has to be true even though the request
 failed, it cannot be in the request. Give it its own session, commit it, say why

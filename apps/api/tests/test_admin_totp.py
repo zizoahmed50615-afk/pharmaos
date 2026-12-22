@@ -483,3 +483,69 @@ async def test_two_logins_racing_the_same_recovery_code_consume_it_once(
     assert (await totp_service.status(db_session, owner_user))[
         "recovery_codes_remaining"
     ] == totp_service.RECOVERY_CODE_COUNT - 1
+
+
+async def test_a_recovery_code_login_commits_the_row_that_spent_the_code(
+    client, db_session: AsyncSession
+) -> None:
+    """The second factor's trail is the only record that a recovery code was spent.
+
+    A recovery code is the way back into the owner account when the phone is gone, so
+    "which one was used, and when" has to be on the record, not in the response. Read
+    through a connection of its own after the login returned, which is the difference
+    between a row PostgreSQL holds and one the request was still carrying.
+    """
+    import httpx
+
+    username = await _seed_owner(db_session)
+    first = await client.post(
+        "/api/v1/auth/login", json={"username": username, "password": _OWNER_PASSWORD}
+    )
+    csrf = first.json()["data"]["csrf_token"]
+    secret = (
+        await client.post("/api/v1/auth/totp/enrol", headers={"X-CSRF-Token": csrf})
+    ).json()["data"]["secret"]
+    confirmed = await client.post(
+        "/api/v1/auth/totp/confirm",
+        headers={"X-CSRF-Token": csrf},
+        json={"code": totp.code_at(secret)},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    recovery_code = str(confirmed.json()["data"]["recovery_codes"][0])
+
+    transport = client._transport  # same ASGI app, a clean cookie jar
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as second:
+        stopped = await second.post(
+            "/api/v1/auth/login", json={"username": username, "password": _OWNER_PASSWORD}
+        )
+        challenge = stopped.json()["data"]["challenge"]
+        done = await second.post(
+            "/api/v1/auth/totp/verify", json={"challenge": challenge, "code": recovery_code}
+        )
+        assert done.status_code == 200, done.text
+        assert done.json()["data"]["second_factor"] == "recovery"
+        user_id = done.json()["data"]["user"]["id"]
+
+    rows = await _recovery_code_rows(uuid.UUID(str(user_id)))
+    assert len(rows) == 1, "the recovery-code login left no audit row"
+    assert rows[0]["remaining_codes"] == totp_service.RECOVERY_CODE_COUNT - 1
+
+
+async def _recovery_code_rows(user_id: uuid.UUID) -> list[dict[str, object]]:
+    """The second factor's rows for one user, read on a connection of its own.
+
+    Read-only on purpose: a helper that opens its own session and writes through it
+    would own that transaction and have to commit it (see test_transaction_boundary).
+    """
+    from pharmaos_api.db import get_session_factory
+
+    async with get_session_factory()() as fresh:
+        found = (
+            await fresh.execute(
+                text(
+                    "SELECT metadata FROM audit_logs"
+                    " WHERE action = 'auth.recovery_code_used' AND entity_id = :u"
+                ).bindparams(u=user_id)
+            )
+        ).scalars().all()
+    return list(found)

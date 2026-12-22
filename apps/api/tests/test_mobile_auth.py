@@ -329,3 +329,93 @@ async def test_logout_works_after_mobile_access_is_removed(
         # the seeded grant is shared state: put it back so later tests see it
         await db_session.execute(text(restore).bindparams(u=seeded_user["username"]))
         await db_session.commit()
+
+
+async def _mobile_audit_count(
+    event_type: str, *, result: str | None = None, reason: str | None = None
+) -> int:
+    """Rows of one mobile audit event, counted on a connection of its own.
+
+    `mobile_audit_events` is a table of its own, outside the hash chain, so a count is
+    the honest shape: the request's session cannot tell a committed row from one it is
+    still holding, and that difference is the whole question here.
+    """
+    from pharmaos_api.db import get_session_factory
+
+    sql = "SELECT count(*) FROM mobile_audit_events WHERE event_type = :e"
+    params: dict[str, str] = {"e": event_type}
+    if result is not None:
+        sql += " AND result = :r"
+        params["r"] = result
+    if reason is not None:
+        sql += " AND detail->>'reason' = :reason"
+        params["reason"] = reason
+    async with get_session_factory()() as fresh:
+        return int((await fresh.execute(text(sql), params)).scalar_one())
+
+
+async def test_a_refused_login_leaves_the_refusal_on_the_record(
+    client: httpx.AsyncClient, db_session: AsyncSession, device: Device
+) -> None:
+    """An account without `mobile.access` is refused, and the refusal has to survive it.
+
+    The row says which device tried and why it was turned away. Written in the request's
+    session it was rolled back by the 403 that reports it, so a pharmacy looking into a
+    phone that "does not work" had no record that it had ever been refused.
+    """
+    role = (await db_session.execute(select(Role).where(Role.code == "cashier"))).scalar_one()
+    from pharmaos_api.security.passwords import hash_password
+
+    username, password = f"cash_{uuid.uuid4().hex[:8]}", "C4shier!aa"
+    user = User(
+        username=username,
+        full_name="كاشير اختبار",
+        password_hash=hash_password(password),
+        role_id=role.id,
+    )
+    db_session.add(user)
+    await db_session.commit()
+
+    before = await _mobile_audit_count("login_fail", reason="no_mobile_access")
+    r = await _login(client, device, username, password)
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "E-MOB-005"
+
+    assert (
+        await _mobile_audit_count("login_fail", reason="no_mobile_access") == before + 1
+    ), "the refused login left no audit row behind its 403"
+
+
+async def test_a_grace_token_that_cannot_be_read_is_recorded_as_a_server_fault(
+    client: httpx.AsyncClient, db_session: AsyncSession, device: Device, seeded_user: dict
+) -> None:
+    """A resend whose grace token cannot be decrypted is E-MOB-001, and it is on the record.
+
+    The distinction the row carries is the point: this is a server fault (a lost key), not
+    client reuse, so the family is deliberately NOT revoked. Written in the request's
+    session, the row was rolled back by the 401 - which left the one event that says "the
+    server, not the phone" with no trace anywhere.
+    """
+    logged_in = await _login(client, device, seeded_user["username"], seeded_user["password"])
+    assert logged_in.status_code == 200, logged_in.text
+    first_refresh = logged_in.json()["data"]["refresh_token"]
+    rotated = await _refresh(client, device, first_refresh)
+    assert rotated.status_code == 200, rotated.text
+
+    # The stored blob becomes unreadable: the row survives, its plaintext does not.
+    await db_session.execute(
+        text(
+            "UPDATE device_sessions SET grace_token_enc = 'garbage'::bytea"
+            " WHERE device_id = :d AND state = 'superseded'"
+        ).bindparams(d=device.id)
+    )
+    await db_session.commit()
+
+    before = await _mobile_audit_count("grace_decrypt_fail", result="error")
+    resend = await _refresh(client, device, first_refresh)
+    assert resend.status_code == 401
+    assert resend.json()["error"]["code"] == "E-MOB-001"
+
+    assert (
+        await _mobile_audit_count("grace_decrypt_fail", result="error") == before + 1
+    ), "the unreadable grace token left no audit row behind its 401"

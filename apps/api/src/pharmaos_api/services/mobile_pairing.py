@@ -22,6 +22,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.config import get_settings
+from pharmaos_api.db import unit_of_work
 from pharmaos_api.errors import ApiError, ErrorCode
 
 PAIR_CODE_TTL = dt.timedelta(minutes=5)
@@ -71,17 +72,16 @@ def verify_signature(spki_der: bytes, message: str, signature_b64: str) -> bool:
         return False
 
 
-async def audit(
+async def _insert_event(
     session: AsyncSession,
     event_type: str,
     *,
-    result: str = "ok",
-    actor_user_id: uuid.UUID | None = None,
-    device_id: uuid.UUID | None = None,
-    pairing_id: uuid.UUID | None = None,
-    detail: dict[str, Any] | None = None,
+    result: str,
+    actor_user_id: uuid.UUID | None,
+    device_id: uuid.UUID | None,
+    pairing_id: uuid.UUID | None,
+    detail: dict[str, Any] | None,
 ) -> None:
-    """Write an audit row. `detail` must never carry a token, nonce or signature."""
     await session.execute(
         text(
             "INSERT INTO mobile_audit_events (event_type, actor_user_id, device_id, "
@@ -94,6 +94,66 @@ async def audit(
             r=result,
             j=__import__("json").dumps(detail or {}),
         )
+    )
+
+
+async def audit(
+    session: AsyncSession,
+    event_type: str,
+    *,
+    survives_failure: bool = False,
+    result: str = "ok",
+    actor_user_id: uuid.UUID | None = None,
+    device_id: uuid.UUID | None = None,
+    pairing_id: uuid.UUID | None = None,
+    detail: dict[str, Any] | None = None,
+) -> None:
+    """Write an audit row. `detail` must never carry a token, nonce or signature.
+
+    DURABILITY IS THE CALLER'S DECISION, NOT THIS WRAPPER'S, and it is the caller's
+    because only the caller knows what happens next in the request.
+
+    The default keeps the row in the caller's transaction, which is right for a row that
+    records something the request is about to make true: a `login_ok` or a `pair_complete`
+    committed on its own would report a session or a device the request then failed to
+    create, and the trail would be evidence of an event that never happened.
+
+    `survives_failure=True` is the opposite case: the row records a REFUSAL, and the
+    request raises immediately after it. A row written in that transaction is rolled back
+    by the very refusal it records, so the attempt leaves no trace anywhere - which is
+    how a phone that was refused four different ways looked like a phone nobody had
+    touched. The row is written in its own transaction and committed before the raise,
+    the same shape as `audit_service.record_independent` and `ddi_service`'s
+    `survives_failure`.
+
+    It is an explicit flag rather than something inferred from `result`, because the two
+    are different questions. `pair_complete` is written `ok` and `denied` under one event
+    type, and a wrapper that decided durability for its callers is exactly how four call
+    sites came to be wrong together - silently, and only on the paths that raise.
+    """
+    if survives_failure:
+        # Its own boundary: `unit_of_work` opens a session and commits it once, so the
+        # row is durable before the refusal that follows. The request's session is left
+        # alone - it still holds its own transaction, which the raise will end.
+        async with unit_of_work() as own:
+            await _insert_event(
+                own,
+                event_type,
+                result=result,
+                actor_user_id=actor_user_id,
+                device_id=device_id,
+                pairing_id=pairing_id,
+                detail=detail,
+            )
+        return
+    await _insert_event(
+        session,
+        event_type,
+        result=result,
+        actor_user_id=actor_user_id,
+        device_id=device_id,
+        pairing_id=pairing_id,
+        detail=detail,
     )
 
 
@@ -229,8 +289,16 @@ async def complete_pairing(
         )
     ).scalar_one_or_none()
     if row is None:
-        await audit(session, "pair_complete", result="denied", detail={"reason": "invalid_code"})
-        await session.flush()
+        # A refusal, so it must outlive the 400 below it: in the request's transaction
+        # the row was rolled back by the raise, and a pairing attempt against a stale code
+        # left nothing anywhere. See `audit()` on why durability is stated here.
+        await audit(
+            session,
+            "pair_complete",
+            survives_failure=True,
+            result="denied",
+            detail={"reason": "invalid_code"},
+        )
         raise ApiError(ErrorCode.MOB_PAIRING_INVALID, 400)
 
     device_id = (
@@ -585,14 +653,16 @@ async def confirm_reapproval(
         or expires_at <= dt.datetime.now(dt.UTC)
         or sha256_hex(code) != stored
     ):
+        # A refusal, so it must outlive the 400 below it: a device someone kept guessing
+        # codes for looked untouched, because the row was rolled back with the refusal.
         await audit(
             session,
             "device_reapprove",
+            survives_failure=True,
             result="denied",
             device_id=device_id,
             detail={"step": "confirm", "reason": "code"},
         )
-        await session.flush()
         raise ApiError(ErrorCode.MOB_REAPPROVAL_CODE_INVALID, 400)
     await session.execute(
         text(

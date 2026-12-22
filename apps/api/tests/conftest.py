@@ -26,7 +26,8 @@ from urllib.parse import urlparse
 
 import pytest
 
-# The dev-only licensing module lives OUTSIDE src/pharmaos_api so that no wheel and no frozen build can
+# The dev-only licensing module lives OUTSIDE src/pharmaos_api so that no wheel and no frozen
+# build can
 # contain it. Tests reach it by path; the package does not contain it, which is the whole guarantee.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "devtools"))
 
@@ -232,20 +233,18 @@ async def _no_leaked_transaction() -> AsyncIterator[None]:
 async def _no_pending_task_left_behind(request: pytest.FixtureRequest) -> AsyncIterator[None]:
     """No test may leave a task pending when it finishes.
 
-    THE GUARD ABOVE WATCHES CONNECTIONS, AND THIS LEAK WAS NOT A CONNECTION. Chunk 76 at 3a954335 died with
-    "RuntimeError: Task <Task pending ... coro=<AsyncSession.close() ...>" raised while asyncpg was closing
-    a connection, and every test after it errored at setup with "a session was opened and not closed".
-    Nothing was checked out, so the pool guard had nothing to see: the leak was a close() that was
-    scheduled and never awaited, and it died when the loop closed.
+    THE GUARD ABOVE WATCHES CONNECTIONS, AND THIS LEAK WAS NOT A CONNECTION. Chunk 76 at 3a954335 died
+    with "RuntimeError: Task <Task pending ... coro=<AsyncSession.close() ...>" raised while asyncpg
+    closed a connection, and every test after it errored at setup with "a session was opened and not
+    closed". Nothing was checked out, so the pool guard had nothing to see: the leak was a close() that
+    was scheduled and never awaited, and it died when the loop closed.
 
-    That is the same defect as a gate whose population does not contain its subject. The population here is
-    TASKS CREATED BY THIS TEST AND STILL PENDING WHEN IT ENDS, and the message names the test, so the next
-    leak of this shape names its own owner in the run that creates it instead of costing a night of
-    reading the test that inherited it.
+    That is a guard whose population does not contain its subject. The population here is TASKS CREATED
+    BY THIS TEST AND STILL PENDING WHEN IT ENDS, and the message names the test, so the next leak of this
+    shape names its own owner in the run that creates it.
 
-    Why teardown and not loop close: a pytest-asyncio fixture tears down inside the test's own loop, so the
-    task can still be inspected and named. By the time the loop closes the traceback has already lost the
-    test that made it.
+    Teardown, not loop close: a pytest-asyncio fixture tears down inside the test's own loop, so the task
+    can still be inspected and named. By the time the loop closes the traceback has lost the test.
     """
     before = {t for t in asyncio.all_tasks() if not t.done()}
     yield
@@ -253,11 +252,19 @@ async def _no_pending_task_left_behind(request: pytest.FixtureRequest) -> AsyncI
     pending = [
         t for t in asyncio.all_tasks() if not t.done() and t is not current and t not in before
     ]
+    # THE LOOP ID IS PART OF THE MESSAGE BECAUSE THE GUARD ONLY SEES ITS OWN LOOP. A task scheduled on a
+    # loop this fixture is not running in - asyncio.run in a sync test creates and closes one - is invisible
+    # here, and its pending close() then dies with that loop and leaves the connection behind for the next
+    # test. Printing which loop each pending task belongs to is what turns "the guard did not fire" into
+    # "the guard looked at the wrong loop", the next time it happens.
+    here = id(asyncio.get_running_loop())
     assert not pending, (
-        f"{len(pending)} task(s) were still pending when {request.node.nodeid} finished, so the loop will "
-        "close under them and the next test will inherit the wreckage: "
+        f"{len(pending)} task(s) were still pending when {request.node.nodeid} finished (loop {here}), so "
+        "the loop will close under them and the next test will inherit the wreckage: "
         + "; ".join(
-            f"{t.get_name()} coro={getattr(t.get_coro(), '__qualname__', '?')}" for t in pending
+            f"{t.get_name()} coro={getattr(t.get_coro(), '__qualname__', '?')} "
+            f"loop={id(t.get_loop()) if hasattr(t, 'get_loop') else '?'}"
+            for t in pending
         )
     )
 

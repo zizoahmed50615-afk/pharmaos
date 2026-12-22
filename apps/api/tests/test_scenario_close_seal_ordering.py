@@ -103,7 +103,7 @@ async def _open_drawer(client: httpx.AsyncClient, db_session: AsyncSession, bran
 
 
 async def test_the_seal_covers_the_close_it_was_taken_for(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - the pytest fixture this module imports at the top
 ) -> None:
     """The position on the Z report is the close's own entry, not the one before it."""
     csrf, session_id = await _open_drawer(client, db_session, branch.id)
@@ -150,7 +150,7 @@ async def test_the_seal_covers_the_close_it_was_taken_for(
 
 
 async def test_deleting_the_sealed_close_entry_is_named_by_the_anchor_check(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, owner_session: AsyncSession
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, owner_session: AsyncSession  # noqa: F811 - the pytest fixture this module imports at the top
 ) -> None:
     """The tail cut the chain alone cannot see, on a REAL close rather than a probe row.
 
@@ -197,7 +197,7 @@ async def test_deleting_the_sealed_close_entry_is_named_by_the_anchor_check(
 
 
 async def test_a_close_that_fails_leaves_no_seal_and_no_entry(
-    db_session: AsyncSession, branch: Branch, monkeypatch: pytest.MonkeyPatch
+    db_session: AsyncSession, branch: Branch, monkeypatch: pytest.MonkeyPatch  # noqa: F811 - the pytest fixture this module imports at the top
 ) -> None:
     """The seal is inside the close's transaction, not a commit of its own.
 
@@ -258,7 +258,7 @@ async def test_a_close_that_fails_leaves_no_seal_and_no_entry(
 
 
 async def test_a_till_from_another_branch_cannot_open_a_drawer_here(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - the pytest fixture this module imports at the top
 ) -> None:
     """The refusal the tests above depend on, asserted on its own.
 

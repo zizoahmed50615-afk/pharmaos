@@ -37,12 +37,34 @@ export const cashierStates = {
     // هذه النقطة» are what says which scope a reader is in.
     duplicates: {
       text: [
-        { text: 'رصيد البداية', unit: 'page', reason: 'the drawer terms, stated by the shift card and again by the point card; the titles name the scope' },
+        // THE LABEL IS READ FROM THE DICTIONARY, NOT PINNED. A declaration that spells the copy out goes red
+        // the day the copy improves, and check-state-copy-literals counts it as a pin on rendered text - the
+        // debt that gate exists to retire. `window` does not exist when Node imports a state module, hence the
+        // globalThis guard the other cashier states already carry.
+        {
+          get pattern() {
+            return globalThis.window?.say?.('cashier.float') ?? 'cashier.float';
+          },
+          unit: 'page',
+          reason: 'the opening float, stated by the shift card and again by the point card; the titles name the scope',
+        },
         { text: '500.00 ج.م', unit: 'page', reason: 'the opening float, drawn once per card' },
-        { text: 'نقد مُودَع في الدرج', unit: 'page', reason: 'the deposit movement, drawn once per card' },
+        {
+          get pattern() {
+            return globalThis.window?.say?.('cashier.till_z_cash_in') ?? 'cashier.till_z_cash_in';
+          },
+          unit: 'page',
+          reason: 'the deposit movement, drawn once per card',
+        },
         { text: '100.00 ج.م', unit: 'page', reason: 'the deposited amount, drawn once per card' },
         { text: '1 حركة', unit: 'page', reason: 'a movement count of one, under two different movement labels' },
-        { text: 'نقد مسحوب من الدرج', unit: 'page', reason: 'the withdrawal movement, drawn once per card' },
+        {
+          get pattern() {
+            return globalThis.window?.say?.('cashier.till_z_cash_out') ?? 'cashier.till_z_cash_out';
+          },
+          unit: 'page',
+          reason: 'the withdrawal movement, drawn once per card',
+        },
         { text: '50.00 ج.م', unit: 'page', reason: 'the withdrawn amount, drawn once per card' },
       ],
     },
@@ -70,12 +92,34 @@ export const cashierStates = {
     // هذه النقطة» are what says which scope a reader is in.
     duplicates: {
       text: [
-        { text: 'رصيد البداية', unit: 'page', reason: 'the drawer terms, stated by the shift card and again by the point card; the titles name the scope' },
+        // THE LABEL IS READ FROM THE DICTIONARY, NOT PINNED. A declaration that spells the copy out goes red
+        // the day the copy improves, and check-state-copy-literals counts it as a pin on rendered text - the
+        // debt that gate exists to retire. `window` does not exist when Node imports a state module, hence the
+        // globalThis guard the other cashier states already carry.
+        {
+          get pattern() {
+            return globalThis.window?.say?.('cashier.float') ?? 'cashier.float';
+          },
+          unit: 'page',
+          reason: 'the opening float, stated by the shift card and again by the point card; the titles name the scope',
+        },
         { text: '500.00 ج.م', unit: 'page', reason: 'the opening float, drawn once per card' },
-        { text: 'نقد مُودَع في الدرج', unit: 'page', reason: 'the deposit movement, drawn once per card' },
+        {
+          get pattern() {
+            return globalThis.window?.say?.('cashier.till_z_cash_in') ?? 'cashier.till_z_cash_in';
+          },
+          unit: 'page',
+          reason: 'the deposit movement, drawn once per card',
+        },
         { text: '100.00 ج.م', unit: 'page', reason: 'the deposited amount, drawn once per card' },
         { text: '1 حركة', unit: 'page', reason: 'a movement count of one, under two different movement labels' },
-        { text: 'نقد مسحوب من الدرج', unit: 'page', reason: 'the withdrawal movement, drawn once per card' },
+        {
+          get pattern() {
+            return globalThis.window?.say?.('cashier.till_z_cash_out') ?? 'cashier.till_z_cash_out';
+          },
+          unit: 'page',
+          reason: 'the withdrawal movement, drawn once per card',
+        },
         { text: '50.00 ج.م', unit: 'page', reason: 'the withdrawn amount, drawn once per card' },
       ],
     },

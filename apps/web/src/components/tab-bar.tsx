@@ -206,6 +206,14 @@ export const TRUNCATED_MIN_CHIP = 118;
 /** One ellipsis in Cairo at 12px, measured on the frame: what a cut part paints on its own edge. */
 export const ELLIPSIS_WIDTH = 8;
 /**
+ * THE PIXELS THE ARITHMETIC DOES NOT SEE. Measured on the 768 four-tab frame: a floor computed to the
+ * exact sum (21.1 + 8 + 44) still painted the family name with an ellipsis of its own, because the
+ * painted word is a couple of pixels wider than its box arithmetic at an Arabic word boundary. Four
+ * pixels is what it took to make the family name whole on the frame; it is stated rather than folded in,
+ * so the next person knows the floor carries slack on purpose.
+ */
+export const SHAPING_SLACK = 4;
+/**
  * What a chip spends on everything that is not its label, MEASURED on the 768 four-tab frame rather than
  * added up from the classes: 12 of chip padding + 16 of route glyph + 6 of gap + 8 of gap + 44 of close
  * = 86. It was 78 when the close was 24 wide; the close is 44 at every width now, which is 20 more, and
@@ -430,7 +438,10 @@ export function TabStrip({
       // token's TEXT width is what it costs. A one-token name has no family name to keep, so its own
       // text is the whole need.
       const need = family
-        ? partTextInk(first) + ELLIPSIS_WIDTH + (last ? last.scrollWidth : partTextInk(family))
+        ? partTextInk(first) +
+          ELLIPSIS_WIDTH +
+          (last ? last.scrollWidth : partTextInk(family)) +
+          SHAPING_SLACK
         : partTextInk(first);
       if (need <= 0) continue;
       widest = Math.max(widest, need + (hintFor(tab) ? HINT_WIDTH : 0));

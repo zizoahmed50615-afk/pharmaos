@@ -302,6 +302,17 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // payload whose halves are written independently drifts apart the first time anyone edits one of
   // them. The rows are written once here and the totals are sums of them, so `sessions`,
   // `session_count` and every money total cannot disagree.
+  // A FIXTURE THAT PLANTS MONEY WHICH CANNOT BE TRUE MUST NOT PRODUCE A FRAME. On 2026-12-22 one screen
+  // showed three cards quoting two different expected figures for the same drawer on the same day: the
+  // till report carried its own typed day, the session summary carried another, and the branch card read
+  // the rows. A reader cannot tell that from a product defect, and a judge scoring the frame is scoring a
+  // screen that could not exist. So the fixtures record any disagreement they can see in themselves here,
+  // and the capture refuses to write a frame while the list is not empty (render.mjs reads it before the
+  // shutter). A contradiction is a fixture bug to fix, never a state to photograph.
+  const contradictions: string[] = ((window as unknown as { __fixtureContradictions?: string[] })
+    .__fixtureContradictions ??= []);
+  const sameMoney = (a: string, b: string) => Math.round(Number(a) * 100) === Math.round(Number(b) * 100);
+
   const DAY_SESSION_ROWS = [
     {
       session_id: 's1',
@@ -317,11 +328,30 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       // 180 + in 100 - out 50 = 1,610, counted 1,600, so the difference is a 10.00 shortage.
       cash_total: '1240.00',
       card_total: '3860.00',
-      expected_cash: '1610.00',
+      // THE TERMS THE DRAWER'S EXPECTED FIGURE IS MADE OF, on the row that owns them. They used to live
+      // only in the till report's own totals, typed, which is how one day ended up with three expected
+      // figures on one screen. The row carries them now and the expected figure is derived from them
+      // below, so a report's total and a row's total cannot be two different numbers.
+      opening_float: '500.00',
+      cash_in: '100.00',
+      cash_out: '50.00',
+      cash_expenses: '180.00',
       counted_cash: '1600.00',
     },
-  ].map((row) => ({
-    ...row,
+  ].map((row) => {
+    // expected = opening float + net cash - cash expenses + paid in - paid out. The same identity the
+    // shift card prints and the server computes (cashier_service.py:335), applied here so the fixture's
+    // row cannot carry a total its own terms do not reach.
+    const expected = (
+      Number(row.opening_float) +
+      Number(row.cash_total) -
+      Number(row.cash_expenses) +
+      Number(row.cash_in) -
+      Number(row.cash_out)
+    ).toFixed(2);
+    return {
+      ...row,
+      expected_cash: expected,
     // THE DIFFERENCE IS THE ROW'S OWN ARITHMETIC. `close_session` freezes
     // `counted - expected` on the row in the close's own transaction
     // (cashier_service.py:645, written at :670), so a fixture that TYPES the difference can
@@ -331,10 +361,15 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     // that figure. A cash difference is the last number on a screen that may be typed rather
     // than derived, so it is derived here, and `check:fixture-money` fails on any typed triple
     // that disagrees with its own terms.
-    discrepancy: drawerDiscrepancy(row.expected_cash, row.counted_cash),
-  }));
-  const sumMoney = (key: 'cash_total' | 'card_total'): string =>
-    DAY_SESSION_ROWS.reduce((total, row) => total + Number(row[key]), 0).toFixed(2);
+      discrepancy: drawerDiscrepancy(expected, row.counted_cash),
+    };
+  });
+  // The open session's expected cash, named once: the shift card prints it, and the counter's day checks
+  // itself against it. Two literals here is how the two figures drifted apart in the first place.
+  const SESSION_SUMMARY_EXPECTED = '1610.00';
+  const sumMoney = (
+    key: 'cash_total' | 'card_total' | 'opening_float' | 'cash_in' | 'cash_out' | 'cash_expenses' | 'expected_cash' | 'counted_cash',
+  ): string => DAY_SESSION_ROWS.reduce((total, row) => total + Number(row[key]), 0).toFixed(2);
 
   // A CLOSED DRAWER THAT KEEPS TAKING MONEY, AND ONE THAT DOES NOT. The session report's fixture
   // carries no post_close, so the Z screen's post-close line renders nothing - correct, and
@@ -1326,6 +1361,14 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   ) {
     (window as unknown as { __requests: unknown[] }).__requests ??= [];
     (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 200 });
+    // ONE DAY, ONE DRAWER, ONE EXPECTED FIGURE. The counter's day and the open session describe the same
+    // drawer on a single-shift day, so their expected figures must be the same number. This is the check
+    // that would have caught the fixture that showed 4,145.50 beside 1,610.00.
+    if (!sameMoney(sumMoney('expected_cash'), SESSION_SUMMARY_EXPECTED)) {
+      contradictions.push(
+        `till day expected ${sumMoney('expected_cash')} against session summary expected ${SESSION_SUMMARY_EXPECTED}`,
+      );
+    }
     return new Response(
       JSON.stringify({
         success: true,
@@ -1336,19 +1379,21 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           session_count: DAY_SESSION_ROWS.length,
           cash_total: sumMoney('cash_total'),
           card_total: sumMoney('card_total'),
-          cash_in_total: '100.00',
-          cash_out_total: '50.00',
-          opening_float_total: '500.00',
-          cash_expenses_total: '180.00',
+          // EVERY TOTAL IS A SUM OF THE ROWS ABOVE, never a second set of typed figures. This block
+          // used to carry its own day (cash in 1,100, cash out 150, expected 4,145.50) beside rows
+          // that said something else, and the screen printed both as if they were one day.
+          cash_in_total: sumMoney('cash_in'),
+          cash_out_total: sumMoney('cash_out'),
+          opening_float_total: sumMoney('opening_float'),
+          cash_expenses_total: sumMoney('cash_expenses'),
           // THE IDENTITY'S OWN RESULT, not a typed total: 500.00 + 2,845.50 - 150.00 + 1,100.00
           // - 150.00 = 4,145.50. It carried 3,610.50 beside terms that reach 4,145.50, and a
           // fixture that asserts a total its own components do not produce is a fixture a card
           // cannot be checked against. `drawerIdentity` prints the computed figure now, so the two
           // agree by construction; this value is what the server would send for these terms.
-          // 500.00 + 1,240.00 - 180.00 + 100.00 - 50.00 = 1,610.00, which is the session summary's
-          // own figure and the row's. Derived from the terms, never typed beside them.
-          expected_cash: '1610.00',
-          counted_cash: '1600.00',
+          // The row's own expected figure, summed. 500.00 + 1,240.00 - 180.00 + 100.00 - 50.00.
+          expected_cash: sumMoney('expected_cash'),
+          counted_cash: sumMoney('counted_cash'),
           unattributed_sessions: 0,
         },
       }),
@@ -2398,7 +2443,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
                 opening_float: '500.00',
                 opened_at: '2026-12-16T08:00:00+02:00',
                 closed_at: '2026-12-16T16:05:00+02:00',
-                expected_cash: '1610.00',
+                expected_cash: SESSION_SUMMARY_EXPECTED,
                 counted_cash: '1600.00',
                 discrepancy: '-10.00',
                 closing_notes: null,

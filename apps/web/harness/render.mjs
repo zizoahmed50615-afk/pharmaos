@@ -1057,6 +1057,27 @@ async function captureViaCdp(size, url, png, label) {
       : process.env.HARNESS_HANG
         ? process.env.HARNESS_HANG
         : '';
+  // A FIXTURE THAT PLANTS MONEY WHICH CANNOT BE TRUE MUST NOT PRODUCE A FRAME. The fixtures check themselves
+  // as they answer - the counter's day against the open session's expected figure, on a single-shift day -
+  // and record any disagreement on `window.__fixtureContradictions`. This reads that list before the shutter
+  // and refuses, because a frame is evidence: a PNG of a screen that could not exist gets scored by a judge
+  // who has no way to know the money was never possible, and the round is spent on a fixture bug.
+  const contradictory = await tSend('Runtime.evaluate', {
+    expression: `JSON.stringify(window.__fixtureContradictions || [])`,
+    returnByValue: true,
+  });
+  let contradictions = [];
+  try {
+    contradictions = JSON.parse(contradictory?.result?.value ?? '[]');
+  } catch {
+    contradictions = [];
+  }
+  if (Array.isArray(contradictions) && contradictions.length > 0) {
+    throw new Error(
+      `the fixtures disagree with themselves at ${label}, so no frame was written: ${contradictions.join('; ')}. A planted state whose money cannot be true is a fixture bug, not a screen to photograph - fix the fixture and re-capture`,
+    );
+  }
+
   if (INTERCEPT) {
     const asked = await tSend('Runtime.evaluate', {
       expression: `(() => { const req = window.__requests || []; return JSON.stringify({ hit: req.filter((x) => x && (x.failed || x.planted || x.hung)).length, asked: (window.__allPaths || []).slice(0, 40) }); })()`,

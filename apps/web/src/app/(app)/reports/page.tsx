@@ -361,12 +361,23 @@ function KpiCard({
   label,
   value,
   unit,
+  center = false,
   tone,
 }: {
   label: string;
   value: string;
   /** The currency, drawn as its own muted span after the label. */
   unit?: string;
+  /**
+   * Centre the label and the figure in the tile.
+   *
+   * A COUNT IS NOT A CURRENCY FIGURE and it should not be laid out like one. The six tiles share a
+   * width, and «234» in a 296px tile drawn flush to the inline end leaves 233px of empty card on one
+   * side, which reads as a tile that lost its content rather than one holding a small number. Centring
+   * it puts the whitespace on both sides, where it reads as a tile that is wider than it needs - which
+   * is the truth, and which the row's equal columns are worth.
+   */
+  center?: boolean;
   tone?: 'danger';
 }) {
   return (
@@ -384,7 +395,9 @@ function KpiCard({
             label in two stacked qualifiers - "صافي المبيعات (شامل الضريبة) (ج.م)" - which reads as one
             bracketed phrase trailing into another and costs a whole line of the slot at 1440. As a
             span it sits at the same size in the muted ink and the label keeps one qualifier. */}
-        <div className="min-h-10 text-xs text-ink-muted xl:min-h-12">
+        <div
+          className={`min-h-10 text-xs text-ink-muted xl:min-h-12${center ? ' text-center' : ''}`}
+        >
           {label}
           {/* NO SECOND PARENTHETICAL. Rendered as «(ج.م)» after a label that already ends in one,
               «إجمالي المبيعات (شامل الضريبة) (ج.م)» stacks two bracketed phrases and reads as a
@@ -405,7 +418,8 @@ function KpiCard({
             // row is two across (380-639, 115px of content) or six across (1280 and up, 132px at 1440).
             // Each arm is the twelve-character case measured, not guessed.
             'text-2xl font-semibold tabular-nums min-[380px]:text-lg sm:text-2xl xl:text-lg ' +
-            (tone === 'danger' ? 'text-danger' : 'text-ink')
+            (tone === 'danger' ? 'text-danger' : 'text-ink') +
+            (center ? ' text-center' : '')
           }
         >
           {value}
@@ -615,6 +629,7 @@ function SalesReportBody({
         <KpiCard
           label={t('reports.invoice_count')}
           value={String(summary.invoice_count)}
+          center
         />
         <KpiCard
           label={t('reports.avg_invoice')}

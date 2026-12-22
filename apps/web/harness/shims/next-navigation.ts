@@ -83,6 +83,13 @@ export function useSearchParams(): URLSearchParams {
 export function useParams() {
   if (typeof window === 'undefined') return {} as Record<string, string>;
   const params = new URLSearchParams(window.location.search);
-  const jobId = params.get('jobId');
-  return (jobId ? { jobId } : {}) as Record<string, string>;
+  // EVERY PARAM NAME A PAGE READS, not one of them. This answered `jobId` alone, so a record page that
+  // reads `id` - the customer profile - was mounted with an empty id, skipped its read and rendered its
+  // empty state: a capture of it would have shown a tab over a blank page and proved nothing.
+  const out: Record<string, string> = {};
+  for (const name of ['id', 'jobId']) {
+    const value = params.get(name);
+    if (value) out[name] = value;
+  }
+  return out;
 }

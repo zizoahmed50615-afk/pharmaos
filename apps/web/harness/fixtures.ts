@@ -12,6 +12,7 @@
  */
 import { cashierFixtures } from './fixtures/cashier';
 import { complianceFixtures } from './fixtures/compliance';
+import { customersFixtures } from './fixtures/customers';
 import { inventoryFixtures } from './fixtures/inventory';
 import { posFixtures } from './fixtures/pos';
 import { purchasesFixtures } from './fixtures/purchases';
@@ -23,6 +24,7 @@ import { sharedFixtures } from './fixtures/shared';
 export const fixtures: Record<string, unknown> = {
   ...cashierFixtures,
   ...complianceFixtures,
+  ...customersFixtures,
   ...inventoryFixtures,
   ...posFixtures,
   ...purchasesFixtures,

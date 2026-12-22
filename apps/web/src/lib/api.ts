@@ -1878,6 +1878,17 @@ export function updateCustomer(id: string, patch: Partial<NewCustomer> & { is_ac
   });
 }
 
+/**
+ * NOT REACHABLE FROM THE UI, ON PURPOSE, AND NOT AN OVERSIGHT.
+ *
+ * This is a SOFT delete: it keeps the person's name and phone and marks the record inactive. Erasure -
+ * the thing that removes the name - lives behind /privacy/* and is a different act with a different
+ * audit trail. Whether a pharmacist may delete a customer from the profile screen is therefore a
+ * records-retention question before it is a UI question, and it is on the legal-review list rather than
+ * decided in a page. The tab's own behaviour for a record that disappears is built and tested
+ * (`setTabName(href, null)` drops the name and leaves the kind); it is simply not reachable until that
+ * decision lands.
+ */
 export function deleteCustomer(id: string) {
   return apiFetch<{ deleted: boolean }>(`/api/v1/customers/${id}`, { method: 'DELETE' });
 }

@@ -96,7 +96,14 @@ async def test_backfill_restores_the_cost_in_force_at_sale_time(
     inv_b = await _sell(db_session, actor, branch, barcode, strips=1)  # cost 3.00
     await db_session.commit()
     await _reprice(db_session, actor, branch, "4.00")
-    inv_c = await _sell(db_session, actor, branch, barcode, strips=1)  # cost 4.00 (current)
+    # THE THIRD SALE IS BELOW COST BY CONSTRUCTION: the strip sells at 30.00 and the reprice puts
+    # its cost at 40.00. That is the point of the third snapshot - the cost in force at sale time
+    # changed again - so the sale says at its own call site that it is selling below cost, which is
+    # the convention this rule asks for. Without it the below-cost guard refuses the sale and this
+    # test measures that refusal instead of the backfill.
+    inv_c = await _sell(
+        db_session, actor, branch, barcode, strips=1, acknowledge_below_cost=True
+    )  # cost 4.00 (current)
     await db_session.commit()
 
     item_a = await _first_item(db_session, inv_a)

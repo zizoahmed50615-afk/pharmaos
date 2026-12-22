@@ -102,7 +102,13 @@ async def hold_row(relation: str, row_id: uuid.UUID) -> AsyncIterator[Held]:
 
 
 async def assert_blocked(
-    held: Held, task: asyncio.Task[Any], *, timeout: float = 10.0, what: str = "the request"
+    held: Held,
+    task: asyncio.Task[Any],
+    *,
+    # The deadline is this harness's own poll budget, not a caller's cancellation policy: it exists
+    # so a lock that never appears fails in ten seconds instead of hanging the suite.
+    timeout: float = 10.0,  # noqa: ASYNC109
+    what: str = "the request",
 ) -> list[int]:
     """The task is still running AND a backend is waiting because of this row lock."""
     deadline = asyncio.get_running_loop().time() + timeout
@@ -120,10 +126,16 @@ async def assert_blocked(
 
 
 async def assert_not_blocked(
-    call: Callable[[], Awaitable[Any]], *, timeout: float = 20.0, what: str = "the request"
+    call: Callable[[], Awaitable[Any]],
+    *,
+    # Same reason as assert_blocked: the negative control needs its own deadline.
+    timeout: float = 20.0,  # noqa: ASYNC109
+    what: str = "the request",
 ) -> Any:
     """The negative control: with nothing held, the same request must simply finish."""
     try:
         return await asyncio.wait_for(call(), timeout=timeout)
     except TimeoutError:  # pragma: no cover - a failure of the harness, not of the product
-        raise AssertionError(f"{what} did not finish with nothing held: the harness is wrong")
+        raise AssertionError(
+            f"{what} did not finish with nothing held: the harness is wrong"
+        ) from None

@@ -784,6 +784,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'palette.kind.invoices': 'الفواتير',
     'menu.no_match': 'لا يوجد عنصر بهذا الاسم',
     'nav.dashboard': 'الرئيسية',
+    // The launcher tab the + opens. It carries its own key rather than borrowing the dashboard's
+    // name: the strip reads `nav.home`, and a key with no entry reached the screen as «nav.home».
+    'nav.home': 'الرئيسية',
     'nav.devices': 'أجهزة الموبايل',
     'devices.title': 'أجهزة الموبايل',
     'devices.subtitle':
@@ -957,6 +960,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CAT-014': 'لا يوجد صنف بهذا الاسم في كتالوجك، فلا شيء لتعريف هذا الصف عليه.',
     'nav.purchases': 'المشتريات',
     'nav.customers': 'العملاء',
+    'tabs.kind.customer': 'عميل',
+    'tabs.kind.employee': 'موظف',
     'nav.returns': 'المرتجعات',
     'nav.prescriptions': 'الوصفات الطبية',
     'nav.finance': 'المصروفات',
@@ -1200,6 +1205,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shell.tab_limit_reached': 'تم الوصول إلى الحد الأقصى من التبويبات',
     'shell.tabs': 'التبويبات',
     'shell.close_tab': 'إغلاق التبويب',
+    'shell.tab_unnamed': 'شاشة',
     'shell.close_tab_confirm': 'تأكيد الإغلاق',
     'shell.close_tab_title': 'إغلاق تبويب فيه بيع لم يكتمل؟',
     'shell.close_tab_holds_sale':
@@ -5280,6 +5286,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'palette.kind.invoices': 'Invoices',
     'menu.no_match': 'No item by that name',
     'nav.dashboard': 'Dashboard',
+    'nav.home': 'Home',
     'nav.devices': 'Mobile devices',
     'devices.title': 'Mobile devices',
     'devices.subtitle':
@@ -5451,6 +5458,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'No product in your catalog has this name, so there is nothing to recognize this row as.',
     'nav.purchases': 'Purchases',
     'nav.customers': 'Customers',
+    'tabs.kind.customer': 'Customer',
+    'tabs.kind.employee': 'Employee',
     'nav.returns': 'Returns',
     'nav.prescriptions': 'Prescriptions',
     'nav.finance': 'Expenses',
@@ -5687,6 +5696,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shell.loading': 'Loading…',
     'shell.tabs': 'Tabs',
     'shell.close_tab': 'Close tab',
+    'shell.tab_unnamed': 'Screen',
     'shell.close_tab_confirm': 'Confirm close',
     'shell.close_tab_title': 'Close a tab with an unfinished sale?',
     'shell.close_tab_holds_sale':

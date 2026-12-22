@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth-store';
 import { t } from '@/lib/i18n';
 import { toneOf } from '@/lib/nav-groups';
 import { useTabs } from '@/lib/tabs-store';
+import { tabLabel } from '@/components/tab-bar';
 import { homeHrefForRole, menusForRole, type Menu } from '@/lib/topbar-menus';
 
 /**
@@ -198,6 +199,8 @@ export function TopMenus({
   // The drawer's «الشاشات المفتوحة» group reads the SAME store the strip reads: one
   // notion of which screens are open and which of them hold unsaved work, never a copy.
   const tabs = useTabs((state) => state.tabs);
+  // The phone's open-screens list names a tab the way the strip does: the record, not its id.
+  const tabNames = useTabs((state) => state.names);
 
   // BELOW md THE ROW IS THE SURFACE. The rail carries the unread badge on a wide screen and is
   // not drawn under 768px, so the drawer's «مركز الإشعارات» row is the only place a pharmacist
@@ -779,7 +782,7 @@ export function TopMenus({
                                 tone === '--tab-tone-none' ? 'var(--text-muted)' : `var(${tone})`,
                             }}
                           />
-                          <span className="min-w-0 flex-1 truncate">{t(tab.titleKey)}</span>
+                          <span className="min-w-0 flex-1 truncate">{tabLabel(tab, tabNames[tab.href] ?? null)}</span>
                           {tab.dirty && (
                             <span className="shrink-0 text-2xs text-[var(--warning-ink)]">
                               {t('shell.tab_dirty')}

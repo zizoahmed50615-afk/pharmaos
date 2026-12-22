@@ -42,6 +42,19 @@ interface TabsStore {
   tabs: TabState[];
   activeId: string | null;
   /**
+   * THE RECORD'S OWN NAME, per href, published by the page that holds the record (useTabTitle).
+   *
+   * Kept beside the tabs rather than on them, for two reasons. A page's effect runs before the
+   * strip's when a record opens (children mount first), so a name published at mount would be lost
+   * if the tab had to exist to receive it; keyed by href it waits for the tab. And a name is a fact
+   * about the RECORD, not about the tab: closing and reopening the same customer shows the same name
+   * without a second fetch, and two tabs cannot disagree about it.
+   *
+   * null (or absent) means the page is showing no record - still loading, erased, deleted - and the
+   * strip falls back to the KIND of record, never to the id in the href.
+   */
+  names: Record<string, string | null>;
+  /**
    * Open a screen. A screen has at most one tab: opening an open screen activates it.
    *
    * `allowMultiple` is the one exception, and exactly one caller uses it - the strip's + control,
@@ -64,6 +77,8 @@ interface TabsStore {
   closeTab: (id: string, options?: { force?: boolean }) => void;
   activateTab: (id: string) => void;
   setDirty: (id: string, dirty: boolean) => void;
+  /** Name the tab for `href` after the record it shows. null withdraws the name. Never opens a tab. */
+  setTabName: (href: string, name: string | null) => void;
   reset: () => void;
 }
 
@@ -75,6 +90,7 @@ let tabSeq = 0;
 export const useTabs = create<TabsStore>((set, get) => ({
   tabs: [],
   activeId: null,
+  names: {},
 
   openTab: ({ href, titleKey, allowMultiple = false }) => {
     // A second launcher tab gets its own id. Nothing else passes this flag, so one-tab-per-screen
@@ -156,5 +172,13 @@ export const useTabs = create<TabsStore>((set, get) => ({
     set({ tabs: get().tabs.map((tab) => (tab.id === id ? { ...tab, dirty } : tab)) });
   },
 
-  reset: () => set({ tabs: [], activeId: null }),
+  // A PAGE NAMES ITS TAB; IT CANNOT OPEN ONE. The href is the key the strip already resolves names
+  // by, and an href with no tab simply keeps the name until that record is opened - which is the
+  // behaviour a list row wants when it seeds the name of the record it is about to open.
+  setTabName: (href, name) => {
+    if (get().names[href] === name) return;
+    set({ names: { ...get().names, [href]: name } });
+  },
+
+  reset: () => set({ tabs: [], activeId: null, names: {} }),
 }));

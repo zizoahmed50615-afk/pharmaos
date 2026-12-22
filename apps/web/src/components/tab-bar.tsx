@@ -206,12 +206,14 @@ export const TRUNCATED_MIN_CHIP = 118;
 /** One ellipsis in Cairo at 12px, measured on the frame: what a cut part paints on its own edge. */
 export const ELLIPSIS_WIDTH = 8;
 /**
- * What a chip spends on everything that is not its label. 78 with the route glyph (12 padding + 16 glyph
- * + 6 gap + 8 gap + 24 close, measured at 1440 on a 264 chip). The glyph STAYS at the truncated step -
- * it is the only thing in the strip that says what KIND of tab this is - so 78 is the chrome the floor is
- * computed against, and the width the truncated step needs comes from the close instead.
+ * What a chip spends on everything that is not its label, MEASURED on the 768 four-tab frame rather than
+ * added up from the classes: 12 of chip padding + 16 of route glyph + 6 of gap + 8 of gap + 44 of close
+ * = 86. It was 78 when the close was 24 wide; the close is 44 at every width now, which is 20 more, and
+ * a floor computed against the old number is a floor that misses by exactly the family name it promised.
+ * The glyph STAYS at the truncated step - it is the only thing in the strip that says what KIND of tab
+ * this is - so the width the name needs comes from the close on the inactive chips instead.
  */
-export const CHIP_CHROME = 78;
+export const CHIP_CHROME = 86;
 /** What a collision's reference costs the row, measured on the pair frames: about 45px at text-2xs. */
 export const HINT_WIDTH = 45;
 export const CHIP_FLOOR = 72;
@@ -628,6 +630,8 @@ export function TabStrip({
           aria-label={t('shell.tabs')}
           ref={navRef}
           data-tab-scroll=""
+          data-tab-need={Math.round(labelNeed)}
+          data-tab-floor={setFloor}
           // flex-1 stays, and so does the hole in the middle: his words of 17 Dec are
           // «اترك التكبير والتحديث أقصي اليسار» - leave the text-zoom and refresh controls
           // at the far left - so the strip is still two clusters and only the vertical

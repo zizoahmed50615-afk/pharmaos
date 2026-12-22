@@ -44,7 +44,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      # A SHALLOW CLONE IS A GATE WITH NO SUBJECT, and the container gate was built from one. Four
+      # tests inside the image read this repository's history - the lint ratchet names a commit, the
+      # population guard compares writer with guard, the utf8 test walks the migrations - and with
+      # depth 1 they fail in the container while passing on the host. ci.yml already carries
+      # fetch-depth: 0 for the same reason and says so; this file did not.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       # The build itself is a capability check: the image's last layer runs
       # pharmaos_api.services.gate_environment, which executes initdb with the product's

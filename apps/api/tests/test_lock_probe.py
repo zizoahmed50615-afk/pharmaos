@@ -22,7 +22,7 @@ async def _locking_read(session: AsyncSession, row_id: uuid.UUID, *, relation: s
     assert relation.isidentifier()
     return (
         await session.execute(
-            text(f"SELECT id FROM {relation} WHERE id = :i FOR UPDATE").bindparams(i=row_id)
+            text(f"SELECT id FROM {relation} WHERE id = :i FOR UPDATE").bindparams(i=row_id)  # noqa: S608 - test-built probe SQL over fixed table names
         )
     ).scalar_one()
 

@@ -879,7 +879,7 @@ async def return_operations(
     offset = max(skip, 0)
     totals = (
         await session.execute(
-            text(f"SELECT COUNT(*), COALESCE(SUM(r.total), 0) FROM returns r WHERE {where}")
+            text(f"SELECT COUNT(*), COALESCE(SUM(r.total), 0) FROM returns r WHERE {where}")  # noqa: S608 - fragment is an internal allowlist; every value is bound
             .bindparams(**params)  # noqa: S608
         )
     ).one()
@@ -1125,7 +1125,7 @@ async def ledger_operations(
     totals = (
         await session.execute(
             text(
-                "SELECT COUNT(*), COALESCE(SUM(e.amount), 0), "
+                "SELECT COUNT(*), COALESCE(SUM(e.amount), 0), "  # noqa: S608 - fragment is an internal allowlist; every value is bound
                 "COALESCE(-SUM(e.amount) FILTER (WHERE e.entry_type = 'collection'), 0) "
                 f"FROM customer_ledger_entries e WHERE {where}"
             )

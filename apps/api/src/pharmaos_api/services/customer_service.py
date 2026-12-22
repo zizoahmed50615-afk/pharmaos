@@ -1218,7 +1218,7 @@ async def profile(
         (
             await session.execute(
                 text(
-                    f"SELECT i.id, i.invoice_number, i.created_at, i.total, i.currency_code, "
+                    f"SELECT i.id, i.invoice_number, i.created_at, i.total, i.currency_code, "  # noqa: S608 - scope fragment is an internal allowlist; every value is bound
                     f"       i.status, i.payment_method "
                     f"FROM invoices i "
                     f"WHERE i.customer_id = :cid AND i.is_deleted = FALSE{inv_scope} "
@@ -1266,7 +1266,7 @@ async def profile(
         (
             await session.execute(
                 text(
-                    f"SELECT p.id, p.reference, p.prescription_date, p.valid_until, p.status, "
+                    f"SELECT p.id, p.reference, p.prescription_date, p.valid_until, p.status, "  # noqa: S608 - scope fragment is an internal allowlist; every value is bound
                     f"       p.doctor_name, p.created_at "
                     f"FROM prescriptions p "
                     f"WHERE p.customer_id = :cid AND p.is_deleted = FALSE{rx_scope} "
@@ -1318,7 +1318,7 @@ async def profile(
                 # it grows with the table rather than with the customer. The UNION of two
                 # indexed reads is the same answer in the shape the indexes can serve.
                 text(
-                    f"SELECT * FROM ("
+                    f"SELECT * FROM ("  # noqa: S608 - scope fragment is an internal allowlist; every value is bound
                     f"  SELECT r.id, r.return_number, r.created_at, r.total, r.currency_code, "
                     f"         r.reason, r.refund_method, i.invoice_number "
                     f"  FROM returns r JOIN invoices i ON i.id = r.original_invoice_id "

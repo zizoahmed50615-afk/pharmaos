@@ -111,7 +111,7 @@ async def test_per_employee_read_is_index_backed(
     await db_session.execute(text(probe_definition))
     await db_session.execute(
         text(
-            f"INSERT INTO {probe} (id, {person_column}, {day_column}, is_deleted) "
+            f"INSERT INTO {probe} (id, {person_column}, {day_column}, is_deleted) "  # noqa: S608 - test-built EXPLAIN over a fixed statement
             "SELECT gen_random_uuid(), "
             "       CASE WHEN g % 200 = 0 "
             "            THEN '00000000-0000-0000-0000-000000000001'::uuid "

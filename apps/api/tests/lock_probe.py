@@ -92,7 +92,7 @@ async def hold_row(relation: str, row_id: uuid.UUID) -> AsyncIterator[Held]:
     try:
         pid = int((await session.execute(text("SELECT pg_backend_pid()"))).scalar_one())
         await session.execute(
-            text(f"SELECT id FROM {relation} WHERE id = :i FOR UPDATE").bindparams(i=row_id)
+            text(f"SELECT id FROM {relation} WHERE id = :i FOR UPDATE").bindparams(i=row_id)  # noqa: S608 - test-built probe SQL over fixed table names
         )
         yield Held(session, pid, relation)
     finally:

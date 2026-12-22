@@ -147,6 +147,14 @@ if (STATE_DEF) {
     // waits on the answer, and the default beat photographs the screen mid-lookup.
     'returns',
     'settle_ms',
+    // THE RECORD THE PAGE READS, THE ROUTER, AND THE SCREEN IT STARTS ON. The customer profile is
+    // mounted with `?id=` (the harness's useParams reads it) and the strip names the tab from the
+    // PATHNAME, which only exists in router mode - so a state that shows a named tab has to be able to
+    // say all three. Without them the page rendered with an empty id, skipped its read and published
+    // no name, which is exactly how the composition gate ended up with no subject.
+    'id',
+    'router',
+    'route',
   ]) {
     const value = STATE_DEF[key];
     if (value === undefined) continue;
@@ -606,6 +614,13 @@ if (process.env.HARNESS_BUILD_ONLY === '1') {
 }
 
 const shots = [];
+// THE COMPOSITION GATE'S POPULATION, COUNTED FOR THE WHOLE RUN. A gate that reports "0 mismatched" on a
+// run whose frames carried no record name has reported on nothing - the sixth time this tree produced an
+// instrument whose subject was absent. So the counts are carried to the end of the pass and the pass
+// FAILS when no frame carried one, rather than printing a zero that reads as a pass.
+let composeFrames = 0;
+let composeNamedFrames = 0;
+let composeNamedChips = 0;
 const PAGE = process.env.HARNESS_PAGE ?? 'home';
 const SCROLL = process.env.HARNESS_SCROLL ?? '';
 // HARNESS_WIDTHS lets one build serve a whole capture set - the bar's five
@@ -1423,22 +1438,29 @@ async function captureViaCdp(size, url, png, label) {
   {
     const composed = await tSend('Runtime.evaluate', {
       expression:
-        "(() => { const bad = []; document.querySelectorAll('[data-tab-chip]').forEach((chip) => {" +
+        "(() => { const bad = []; let named = 0;" +
+        " document.querySelectorAll('[data-tab-chip]').forEach((chip) => {" +
         " const name = chip.getAttribute('data-tab-name'); const label = chip.querySelector('[data-tab-label]');" +
         " if (!name || !label) return;" +
+        " named += 1;" +
         " const shown = (label.textContent || '').replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim();" +
         " const want = name.replace(/\\s+/g, ' ').trim();" +
-        " if (shown !== want) bad.push({ want, shown }); }); return JSON.stringify(bad); })()",
+        " if (shown !== want) bad.push({ want, shown }); }); return JSON.stringify({ bad, named }); })()",
       returnByValue: true,
     });
     const raw = composed?.result?.value;
-    const bad = typeof raw === 'string' ? JSON.parse(raw) : [];
+    const judged = typeof raw === 'string' ? JSON.parse(raw) : { bad: [], named: 0 };
+    const bad = judged.bad ?? [];
+    const named = judged.named ?? 0;
+    composeFrames += 1;
+    composeNamedChips += named;
+    if (named > 0) composeNamedFrames += 1;
     if (bad.length > 0) {
       throw new Error(
         `tab label does not compose the record's name: ${JSON.stringify(bad).slice(0, 400)}`,
       );
     }
-    stamp(`compose        ${label} ${bad.length} mismatched`);
+    stamp(`compose        ${label} ${bad.length} mismatched, ${named} chip(s) carrying a record name`);
   }
   // A wheel gesture has to be trusted to scroll, so it goes through CDP rather
   // than a dispatched event in the page. Two gestures: one with the cart list at
@@ -2464,6 +2486,25 @@ if (shots.length === 0) {
 // The behaviour it existed for is preserved without it: writeBundleProvenance takes commit/tree/dirty as
 // `source.commit || null` and the like, so a build without Git still writes a build.json that says it cannot
 // name its tree, rather than throwing and losing the bundle.
+// Reaching this line means no frame mismatched - a mismatch throws above - so the count is 0 and the
+// sentence that matters is how many frames it is 0 out of.
+stamp(
+  `compose        0 mismatched across ` +
+    `${composeFrames} frames, ${composeNamedFrames} of which carried a record name ` +
+    `(${composeNamedChips} named chip(s) judged)`,
+);
+// A GATE WHOSE SUBJECT IS ABSENT HAS NOT PASSED, IT HAS ABSTAINED. This check compared every tab's
+// joined label against the record's name for a round while no state in the tree rendered a page that
+// published one - the entry arm for the customer profile existed with a comment saying so, and nothing
+// invoked it - so `0 mismatched` was a statement about an empty population. Refusing here is what makes
+// the number above checkable by a stranger instead of by whoever wrote the gate.
+if (composeNamedFrames === 0) {
+  throw new Error(
+    `no frame in this run had a record name in a tab, so the composition gate has no subject: ` +
+      `${composeFrames} frame(s) judged, none named. Shoot a state whose page publishes a record name ` +
+      `(see CtabRecord in harness/states/customers.mjs) or this gate has proved nothing.`,
+  );
+}
 console.log(shots.join('\n'));
 
 // THE SWEEPS ARE NOT PART OF THE CAPTURE ANY MORE.

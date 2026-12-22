@@ -48,7 +48,7 @@ export const usersStates = {
     assert: `(() => {
       const selects = document.querySelectorAll('select').length;
       const add = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim().length > 0 && !b.disabled);
-      const failure = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'إعادة المحاولة');
+      const failure = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === window.say('variances.retry'));
       const rows = document.querySelectorAll('[data-user-row], li, article').length;
       return { ok: selects >= 3 && !!add && !failure, selects, add: !!add, failure, rows };
     })()`,
@@ -69,7 +69,7 @@ export const usersStates = {
     // same defect as a gate that checks zero tokens.
     assert: `(() => {
       const buttons = Array.from(document.querySelectorAll('button'));
-      const retry = buttons.find((b) => (b.textContent || '').replace(/\\s+/g, ' ').trim() === 'إعادة المحاولة');
+      const retry = buttons.find((b) => (b.textContent || '').replace(/\\s+/g, ' ').trim() === window.say('variances.retry'));
       const box = retry ? retry.getBoundingClientRect() : null;
       const retryIsReal = !!retry && !retry.disabled && retry.getAttribute('aria-disabled') !== 'true' && !!box && box.width > 0 && box.height > 0;
       // STRUCTURE, NOT COPY: a row carries a role select, so zero selects means no row was rendered.

@@ -391,7 +391,7 @@ export const auditStates = {
       // both halves, because the fix was a label and never a rewrite of metadata.reason. The match
       // is a prefix rather than the exact string so the next wording change does not fail the state
       // for copy, while the bare ambiguous word still does.
-      const totalLabel = labels.find((label) => label.startsWith('الإجمالي')) || null;
+      const totalLabel = labels.find((label) => label.startsWith(window.say('reports.total'))) || null;
       const bareCodes = values.filter((value) => ISO_WITH_SYMBOL.includes(value));
       const money = Array.from(dl.querySelectorAll('[data-audit-meta-value]')).map((el) => (el.textContent || '').trim());
       const moneyWithUnit = money.filter((value) => /ج\\.م/.test(value));
@@ -405,7 +405,7 @@ export const auditStates = {
       return {
         ok: raw.length === 0 && rawLabels.length === 0
           && labels.includes('الخصم') && labels.includes(window.say('audit.entity_type'))
-          && !!totalLabel && totalLabel !== 'الإجمالي'
+          && !!totalLabel && totalLabel !== window.say('reports.total')
           && blockText.includes('إجمالي 375')
           && blockText.includes('192.168.1.24') && blockText.includes('رقم الفاتورة')
           && money.length >= 2 && moneyWithUnit.length === money.length

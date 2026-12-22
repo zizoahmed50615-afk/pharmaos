@@ -1,4 +1,26 @@
 export const cashierStates = {
+  // THE FAILED BRANCH READ KEEPS THE PAGE'S NAME. One switch (`?query=branches-error`) makes the branch
+  // read fail on any screen, so this is a state rather than a fixture. The assertion is the whole point of
+  // the row: the page's own heading has to be in the viewport while the read has failed, because a reader
+  // who lost the read must not also lose the answer to "which screen is this".
+  ACCcBranchError: {
+    page: 'cashier',
+    plant: 'branches-error',
+    assert: `(() => {
+      const body = document.body.innerText;
+      const title = window.say('cashier.title');
+      const h1 = Array.from(document.querySelectorAll('h1')).find((n) => (n.textContent || '').includes(title)) || null;
+      const b = h1 ? h1.getBoundingClientRect() : null;
+      const titled = !!b && b.top >= 0 && b.bottom <= window.innerHeight && b.width > 0;
+      // THE FAILURE IS AN ALERT ELEMENT, not a word: the sentence comes from the dictionary and this row
+      // must not pin copy. An alert in the body plus no drawer figure on the page is the failed state.
+      const alert = !!document.querySelector('[role="alert"]');
+      const failed = alert && !/النقدية المتوقعة بالدرج/.test(body);
+      const retry = Array.from(document.querySelectorAll('button')).some((n) => (n.textContent || '').trim().length > 0);
+      return { ok: titled && failed && retry, titled, failed, retry, top: b ? Math.round(b.top) : null };
+    })()`,
+  },
+
   ACCc: {
     page: 'cashier',
     // NO DECLARATIONS LEFT, AND THAT IS THE RESULT. The cashier states used to declare 19 collisions

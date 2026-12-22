@@ -122,16 +122,32 @@ export function defaultComponentSpan(text) {
   return null;
 }
 
-/** The error element a return replaces the page with, or null when the return keeps its content. */
+/**
+ * The error element a return replaces the page with, or null when the return keeps its content.
+ *
+ * A NAMED ERROR COMPONENT IS NOT THE ONLY SHAPE, AND ON THIS TREE IT IS NOT EVEN THE COMMON ONE. The first
+ * version of this detector matched `<NoBranchState>` and its siblings and nothing else, and it reported a
+ * measured zero - while ten pages were returning the same defect as a bare `<div>` holding a `role="alert"`
+ * paragraph and a retry button, with no heading anywhere. The gate was green because it could not see the
+ * shape that existed, which is the failure mode a source-reading gate is most prone to: it describes the
+ * idiom its author had in mind.
+ *
+ * So the rule is the PROPERTY, not the component name: a whole-return that renders an alert (or a retry
+ * control) and no heading is an error branch that took the page's name away, whatever it is built from.
+ * A return that renders a spinner is a loading branch and is deliberately not matched.
+ */
 export function bareErrorReturn(jsx) {
   const stripped = withoutExpressions(jsx);
-  const m =
+  if (CHROME.test(stripped)) return null;
+  const named =
     /<(NoBranchState|QueryErrorState|QueryError|ErrorState|BranchErrorState|FailedState)\b/.exec(
       stripped,
     );
-  if (!m) return null;
-  if (CHROME.test(stripped)) return null;
-  return m[1];
+  if (named) return named[1];
+  const alert = /role="alert"/.test(stripped);
+  const retry = /\bretry\b|common\.retry|refetch\(/.test(jsx);
+  if (alert && retry) return 'a bare alert branch';
+  return null;
 }
 
 function selfTest() {

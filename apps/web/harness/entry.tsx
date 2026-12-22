@@ -209,6 +209,29 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // `branch-keep` types the term and stops (the "before"); `branch-switch` types it and then
   // changes the branch (the "after"). The search fixture answers b2 with different numbers, so the
   // pair proves a re-fetch rather than a re-render.
+  // THE BRANCH READ CAN BE MADE TO FAIL, FOR ANY PAGE, WITH ONE SWITCH. Ten pages answer a failed branch
+  // read with their own branch, and there was no way to photograph any of them: a state can plant a
+  // response, but every screen asks a different path and nothing turned "the branch read fails" into a
+  // capture. The `branches-error` plant does that once - a plant, not a variant, because the harness
+  // appends `plant` to every request the page makes and a query parameter would only reach the page's own
+  // URL, which is how the first attempt at this switch silently did nothing.
+  if (params.get('plant') === 'branches-error') {
+    if (path === '/api/v1/branches' || path === '/api/v1/inventory/branches') {
+      // THE PLANT RECORDS ITSELF, or the harness reads the interception as never having fired: it counts a
+      // request as a hit when the response carried `planted`, `failed` or `hung`, and a 500 returned without
+      // that record looks exactly like a state that was never exercised.
+      (window as unknown as { __requests: unknown[] }).__requests ??= [];
+      (window as unknown as { __requests: unknown[] }).__requests.push({
+        path,
+        status: 500,
+        planted: true,
+      });
+      return new Response(
+        JSON.stringify({ success: false, error: { code: 'E-BR-500', message: 'branch read failed' } }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+  }
   const BRANCH_AXIS = VARIANT === 'branch-keep' || VARIANT === 'branch-switch';
   if (BRANCH_AXIS) {
     const jsonBody = (body: unknown) =>

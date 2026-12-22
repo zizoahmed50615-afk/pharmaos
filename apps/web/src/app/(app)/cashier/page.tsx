@@ -132,14 +132,22 @@ export default function CashierPage() {
   }
   // Same distinction as finance: no branch yet is a state, an unanswered read is not.
   if (branchesQuery.isError) {
+    // THE SCREEN KEEPS ITS NAME WHEN THE READ FAILS. This branch returned a centred alert and a retry
+    // with no heading, so a failed branch read left the reader with a message and no sign of which
+    // screen refused them - the shell's tab was the only thing naming the page, and a reader who
+    // arrived from a search or a link does not read it. Same shape as the no-branch branch below and
+    // as the prescriptions page: the heading stays, the failure sits under it.
     return (
-      <div className="mx-auto max-w-md space-y-4 py-12 text-center">
-        <p role="alert" className="font-medium text-danger">
-          {formatApiErrorMessage(branchesQuery.error)}
-        </p>
-        <Button variant="outline" onClick={() => void branchesQuery.refetch()}>
-          {t('common.retry')}
-        </Button>
+      <div className="mx-auto max-w-content space-y-6">
+        <h1 className="text-2xl font-bold text-ink">{t('cashier.title')}</h1>
+        <div className="mx-auto max-w-md space-y-4 py-12 text-center">
+          <p role="alert" className="font-medium text-danger">
+            {formatApiErrorMessage(branchesQuery.error)}
+          </p>
+          <Button variant="outline" onClick={() => void branchesQuery.refetch()}>
+            {t('common.retry')}
+          </Button>
+        </div>
       </div>
     );
   }
@@ -710,6 +718,53 @@ export default function CashierPage() {
                       shownGross: z.total_sales,
                       shownNet: z.net_total_sales,
                     })}
+                  </p>
+                ) : null}
+
+                {/* THE DAY'S DRAWER, AS ONE LINE AND NOT A TABLE. A variance belongs to a drawer, and
+                    a branch has as many drawers as it has counters - so the branch's day variance is
+                    the sum of its sessions' counted against the sum of their expected, which is a
+                    branch-level fact this card may state. What it may not do is list the sessions:
+                    that detail lives on the counter's card, where the sessions are. The distinction
+                    is scope, not importance, and it is why this is one line and the till card's is a
+                    table. (Seats were asked whether a branch should carry the variance at all; if
+                    the answer is no, delete this block and the note goes with it - do not leave both
+                    readings in the file.) */}
+                {z.sessions.length > 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    {t('cashier.counted')}:{' '}
+                    <span className="tabular-nums">
+                      {formatMoney(
+                        z.sessions
+                          .reduce((total, row) => total + Number(row.counted_cash ?? 0), 0)
+                          .toFixed(2),
+                        currency,
+                      )}
+                    </span>
+                    {' · '}
+                    {t('cashier.expected')}:{' '}
+                    <span className="tabular-nums">
+                      {formatMoney(
+                        z.sessions
+                          .reduce((total, row) => total + Number(row.expected_cash ?? 0), 0)
+                          .toFixed(2),
+                        currency,
+                      )}
+                    </span>
+                    {' · '}
+                    {t('cashier.discrepancy')}:{' '}
+                    <span className="tabular-nums font-medium">
+                      {formatMoney(
+                        z.sessions
+                          .reduce(
+                            (total, row) =>
+                              total + Number(row.counted_cash ?? 0) - Number(row.expected_cash ?? 0),
+                            0,
+                          )
+                          .toFixed(2),
+                        currency,
+                      )}
+                    </span>
                   </p>
                 ) : null}
 

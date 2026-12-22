@@ -84,8 +84,13 @@ function keysOf(text) {
     // No file at all: the normalized message IS the finding.
     keys.add(`msg:${body.replace(/\s+/g, ' ').slice(0, 180)}`);
   }
-  const more = text.match(MORE);
-  if (more) keys.add(`more:${more[1]}`);
+  // THE TRUNCATION LINE IS NOT A FINDING. This used to be recorded as a key, `more:<n>`, which made the
+  // baseline move whenever the size of a suite's output shifted - a number with no defect behind it, and
+  // it fired as a "new finding" on 22 Dec with nothing broken (unused-i18n printed "and 82 more" where the
+  // baseline had recorded a different total). A display artefact must not be able to turn a gate red.
+  // WHAT THIS COSTS, named rather than hidden: findings past a suite's print limit are not individually
+  // keyed, so the baseline covers the printed ones and the count is the only trace of the rest. Fixing
+  // that means every suite printing its full list or a machine-readable one, and it is not this commit.
   return keys;
 }
 

@@ -780,6 +780,37 @@ async def test_the_reveal_is_rate_limited_and_the_refusal_is_recorded(
     assert [r["metadata"]["reason"] for r in rows] == ["rate_limited"]
 
 
+async def test_the_reveal_has_no_bulk_form_and_a_second_id_in_the_body_is_ignored(
+    admin, db_session: AsyncSession
+) -> None:
+    """ONE CUSTOMER, BY ID, and there is no list form to grow into.
+
+    Two claims in one test. A GET on the reveal path answers 405: it is a POST-only action, so it
+    cannot be reached by a link, a prefetch, an <img> or a browser retry. And a body carrying
+    another customer's id is IGNORED rather than served - the route takes its subject from the
+    path and never from the payload, which is the shape that keeps "reveal these forty people"
+    from being a request somebody can send by accident. Ignored is the DESIGNED behaviour here,
+    not an accident: the endpoint reads no body at all, and this test is what will fail if
+    somebody later teaches it to.
+    """
+    client, csrf = admin
+    mine = await _make_customer(client, csrf, phone=_p(38), national_id=_nid(10))
+    other = await _make_customer(client, csrf, phone=_p(39), national_id=_nid(11))
+
+    read = await client.get(f"/api/v1/customers/{mine['id']}/identifiers/reveal")
+    assert read.status_code == 405, read.text
+
+    reveal = await client.post(
+        f"/api/v1/customers/{mine['id']}/identifiers/reveal",
+        json={"customer_id": other["id"], "customer_ids": [other["id"]], "national_id": _nid(11)},
+        headers=_h(csrf),
+    )
+    assert reveal.status_code == 200, reveal.text
+    data = reveal.json()["data"]
+    assert data["national_id"] == _nid(10), "the path decides whose identifiers are revealed"
+    assert _nid(11) not in (data["national_id"] or "")
+
+
 async def test_creating_editing_and_deleting_a_customer_are_audited(
     admin, db_session: AsyncSession
 ) -> None:

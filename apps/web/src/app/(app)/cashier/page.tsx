@@ -775,7 +775,6 @@ export default function CashierPage() {
                       label={t('cashier.session_variances_what')}
                       money={sessionVariance.toFixed(2)}
                       currency={currency}
-                      span
                       sub={t('cashier.session_variances_count', {
                         differing: differingSessions,
                         total: closedSessions.length,

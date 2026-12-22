@@ -1570,8 +1570,18 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           // same day. Two tiles survived the derivation - this and the expenses - and a payload that is
           // derived in most places is more dangerous than one derived nowhere, because the derived part
           // makes the rest look checked.
-          drawer_cash_in: { count: 1, total: sumMoney('cash_in') },
-          drawer_cash_out: { count: 0, total: sumMoney('cash_out') },
+          // THE COUNT COMES FROM THE SAME ROWS AS THE AMOUNT. These carried a typed count of 0 beside a
+          // total of 50.00, so the branch card said fifty pounds left the drawer and nothing moved, on
+          // the same screen where the shift card said one movement. A count beside an amount is an
+          // assertion about that amount.
+          drawer_cash_in: {
+            count: Number(SESSION_SUMMARY.cash_in_count),
+            total: sumMoney('cash_in'),
+          },
+          drawer_cash_out: {
+            count: Number(SESSION_SUMMARY.cash_out_count),
+            total: sumMoney('cash_out'),
+          },
         },
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },

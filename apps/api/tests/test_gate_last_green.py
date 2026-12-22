@@ -66,6 +66,30 @@ def _git(*args: str) -> str | None:
 RECORD_REL = "apps/api/scripts/gate-api-last-green.txt"
 
 
+def _git_ok(args: list[str]) -> bool:
+    """Whether a git command that answers by exit status succeeds here."""
+    git = shutil.which("git")
+    if git is None:
+        return False
+    result = subprocess.run(  # noqa: S603 - resolved path, fixed arguments
+        [git, "-C", str(REPO), *args], capture_output=True, text=True, check=False, timeout=30
+    )
+    return result.returncode == 0
+
+
+def _is_ancestor(sha: str) -> bool:
+    """Whether `sha` is in THIS repository's history at all.
+
+    The record is a certificate about a commit, so the commit has to be one a reader can go
+    and look at. This test found the record naming 5bb989d6 - a sha from another tree that
+    was copied here with its notes - and reported it as "this commit has never had a full
+    green pass", which is a true sentence about the wrong thing: the certificate was about
+    a commit nobody in this repository can check. A record that names a stranger is worse
+    than no record, because it looks like proof.
+    """
+    return _git_ok(["merge-base", "--is-ancestor", sha, "HEAD"])
+
+
 def _record_commit_for(head: str, recorded: str) -> bool:
     """Is HEAD the commit that carries the certificate for `recorded`?
 
@@ -115,6 +139,14 @@ def test_the_gate_has_a_full_green_run_on_this_commit() -> None:
     assert SHA.match(recorded), (
         f"the record's first line is not a 40-character lowercase sha: {recorded[:80]!r}. "
         "The first line is the commit and nothing else; the notes below it are not part of it."
+    )
+
+    # THE SHA HAS TO BE ONE THIS REPOSITORY CAN SHOW, before any comparison means anything.
+    assert _is_ancestor(recorded), (
+        f"the record names {recorded[:12]}, which is not an ancestor of HEAD and not a commit in "
+        "this repository's history: the record was copied from another tree. A certificate for a "
+        "commit nobody here can check is not a certificate - delete the record and let a real run "
+        "write it, rather than carrying somebody else's."
     )
 
     # HEAD is full-length too, so a straight comparison is the whole test.

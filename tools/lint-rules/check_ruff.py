@@ -33,6 +33,7 @@ unverifiable gate is not a green gate, and it says so rather than guessing).
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import pathlib
 import subprocess
@@ -107,7 +108,7 @@ def main() -> int:
     if args.write_ratchet:
         payload = {
             "_meta": {
-                "taken_at": "2026-12-19",
+                "taken_at": dt.date.today().isoformat(),
                 "commit": commit(),
                 "command": f"{COMMAND} (cwd apps/api)",
                 "ruff": ruff_version(),

@@ -29,7 +29,7 @@ import {
   todayKey,
 } from '@/lib/format';
 import { useQuery } from '@tanstack/react-query';
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -564,6 +564,46 @@ function SalesReportBody({
   const { summary, trend, by_payment_method, by_refund_method, top_items, granularity } = data;
   const currency = useReportCurrency();
   const chartData = trend.map((p) => ({ bucket: p.bucket, total: Number(p.total) }));
+  // THE AXIS ANCHORS BOTH ENDS OF THE RANGE, AND THINS ONLY THE INTERIOR.
+  //
+  // Recharts thins the labels itself when they collide, and it drops them from whichever end it likes: at
+  // 1024 the first tick became 25/11 while the filter card above says the range begins 23/11, so the
+  // chart's range and the card's range were two different claims and the leftmost days of the line could
+  // not be dated from the picture (seat 3, round 12). `interval="preserveStartEnd"` reads like it does
+  // exactly this and does not - measured on the frame, which still started at 02/12 - so the ticks are
+  // computed here and the first and last bucket are always among them.
+  //
+  // The count is the plot's own: a date label is about 46px wide and the gutter is 12px, so a plot W px
+  // wide holds about W / 58 labels. The width is measured rather than guessed from the viewport, because
+  // the chart sits in a card that is 8 of 12 columns at lg and full width below it.
+  const plotRef = useRef<HTMLDivElement | null>(null);
+  const [plotWidth, setPlotWidth] = useState(0);
+  useEffect(() => {
+    const node = plotRef.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? 0;
+      setPlotWidth(width);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const xTicks = (() => {
+    const buckets = chartData.map((row) => String(row.bucket));
+    if (buckets.length <= 2) return buckets;
+    const room = plotWidth > 0 ? Math.max(2, Math.floor((plotWidth - 64) / 58)) : 15;
+    if (buckets.length <= room) return buckets;
+    const step = Math.ceil((buckets.length - 1) / (room - 1));
+    const chosen = buckets.filter((_, index) => index % step === 0);
+    // THE LAST BUCKET IS ALWAYS A TICK, and the one before it goes if the two would sit on each other.
+    const lastBucket = buckets[buckets.length - 1] ?? '';
+    if (chosen[chosen.length - 1] !== lastBucket) {
+      const previous = chosen[chosen.length - 1] ?? '';
+      if (buckets.length - 1 - buckets.lastIndexOf(previous) < step) chosen.pop();
+      chosen.push(lastBucket);
+    }
+    return chosen;
+  })();
   // THE TAX TILE IS THE SAME KIND OF TILE AS THE OTHER FIVE. It printed the unit INSIDE the figure
   // (formatMoney) while the other five print digits and carry the unit on the label, so the row had two
   // conventions and the tax figure was the widest string in it - which is why the one tile with a
@@ -665,7 +705,7 @@ function SalesReportBody({
                 }
               />
             ) : (
-              <div className="h-64 lg:h-72" dir="ltr">
+              <div ref={plotRef} className="h-64 lg:h-72" dir="ltr">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
@@ -674,6 +714,12 @@ function SalesReportBody({
                       dataKey="bucket"
                       fontSize={12}
                       stroke="var(--chart-axis)"
+                      ticks={xTicks}
+                      // AND EVERY TICK IN THAT LIST IS DRAWN. Recharts thins an explicit ticks array too
+                      // (its default interval is 'preserveEnd'), which is why the first attempt with a
+                      // curated list still came out as four labels starting at 03/12: the list was right
+                      // and the axis dropped its first two entries. interval={0} draws the list as given.
+                      interval={0}
                       tickFormatter={(bucket) => bucketTick(String(bucket), granularity)}
                     />
                     <YAxis

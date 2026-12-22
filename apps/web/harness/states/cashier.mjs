@@ -27,6 +27,25 @@ export const cashierStates = {
   ACCcOpen: {
     page: 'cashier',
     query: 'shift-open',
+    // THE POINT CARD AND THE SHIFT CARD SHOW THE SAME DRAWER TERMS, IN TWO SCOPES. The parent's order of
+    // 22 Dec was to drop «(اليوم، هذه النقطة)» from the point card's six labels - the suffix forced every
+    // one of them onto two lines in a 194px tile - and to let the card titles carry the scope. The cost is
+    // that a term and its figure appear twice on one page, which is what the pack's duplicate scan reports:
+    // the same drawer's opening float, its deposit and its withdrawal, each stated by the card that shows
+    // the session and again by the card that shows the counter's day. They agree now (that was the earlier
+    // defect, two cards disagreeing about one drawer), and the titles «آخر وردية» and «تقرير Z ليوم … —
+    // هذه النقطة» are what says which scope a reader is in.
+    duplicates: {
+      text: [
+        { text: 'رصيد البداية', unit: 'page', reason: 'the drawer terms, stated by the shift card and again by the point card; the titles name the scope' },
+        { text: '500.00 ج.م', unit: 'page', reason: 'the opening float, drawn once per card' },
+        { text: 'نقد مُودَع في الدرج', unit: 'page', reason: 'the deposit movement, drawn once per card' },
+        { text: '100.00 ج.م', unit: 'page', reason: 'the deposited amount, drawn once per card' },
+        { text: '1 حركة', unit: 'page', reason: 'a movement count of one, under two different movement labels' },
+        { text: 'نقد مسحوب من الدرج', unit: 'page', reason: 'the withdrawal movement, drawn once per card' },
+        { text: '50.00 ج.م', unit: 'page', reason: 'the withdrawn amount, drawn once per card' },
+      ],
+    },
     assert: `(() => {
       const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
       const body = document.body.innerText;
@@ -41,6 +60,25 @@ export const cashierStates = {
 
   ACCc: {
     page: 'cashier',
+    // THE POINT CARD AND THE SHIFT CARD SHOW THE SAME DRAWER TERMS, IN TWO SCOPES. The parent's order of
+    // 22 Dec was to drop «(اليوم، هذه النقطة)» from the point card's six labels - the suffix forced every
+    // one of them onto two lines in a 194px tile - and to let the card titles carry the scope. The cost is
+    // that a term and its figure appear twice on one page, which is what the pack's duplicate scan reports:
+    // the same drawer's opening float, its deposit and its withdrawal, each stated by the card that shows
+    // the session and again by the card that shows the counter's day. They agree now (that was the earlier
+    // defect, two cards disagreeing about one drawer), and the titles «آخر وردية» and «تقرير Z ليوم … —
+    // هذه النقطة» are what says which scope a reader is in.
+    duplicates: {
+      text: [
+        { text: 'رصيد البداية', unit: 'page', reason: 'the drawer terms, stated by the shift card and again by the point card; the titles name the scope' },
+        { text: '500.00 ج.م', unit: 'page', reason: 'the opening float, drawn once per card' },
+        { text: 'نقد مُودَع في الدرج', unit: 'page', reason: 'the deposit movement, drawn once per card' },
+        { text: '100.00 ج.م', unit: 'page', reason: 'the deposited amount, drawn once per card' },
+        { text: '1 حركة', unit: 'page', reason: 'a movement count of one, under two different movement labels' },
+        { text: 'نقد مسحوب من الدرج', unit: 'page', reason: 'the withdrawal movement, drawn once per card' },
+        { text: '50.00 ج.م', unit: 'page', reason: 'the withdrawn amount, drawn once per card' },
+      ],
+    },
     // NO DECLARATIONS LEFT, AND THAT IS THE RESULT. The cashier states used to declare 19 collisions
     // between the shift card and the day card; the day sheet now names its period and its till, and
     // the duplicate gate keys on the label as well as the text, so 17 were deleted and the states

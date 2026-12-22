@@ -1413,6 +1413,33 @@ async function captureViaCdp(size, url, png, label) {
       probed;
     stamp(`probe          ${label} ${typeof value === 'string' ? value : JSON.stringify(value)}`);
   }
+  // THE COMPOSITION GATE, ON EVERY FRAME THIS HARNESS SHOOTS.
+  //
+  // A tab's label is built from three spans so the middle can be cut without losing the family name, and
+  // that composition is where a name can come out wrong while every part fits its own box: the Latin
+  // name «Ahmed Mohamed» printed «MohamedAhmed» in an RTL row for three rounds, and no per-part fit check
+  // could see it. This compares the JOINED label against the record's own display name, exactly, on every
+  // capture - not on a hand-picked list of pages, because the Arabic fixtures hid it.
+  {
+    const composed = await tSend('Runtime.evaluate', {
+      expression:
+        "(() => { const bad = []; document.querySelectorAll('[data-tab-chip]').forEach((chip) => {" +
+        " const name = chip.getAttribute('data-tab-name'); const label = chip.querySelector('[data-tab-label]');" +
+        " if (!name || !label) return;" +
+        " const shown = (label.textContent || '').replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim();" +
+        " const want = name.replace(/\\s+/g, ' ').trim();" +
+        " if (shown !== want) bad.push({ want, shown }); }); return JSON.stringify(bad); })()",
+      returnByValue: true,
+    });
+    const raw = composed?.result?.value;
+    const bad = typeof raw === 'string' ? JSON.parse(raw) : [];
+    if (bad.length > 0) {
+      throw new Error(
+        `tab label does not compose the record's name: ${JSON.stringify(bad).slice(0, 400)}`,
+      );
+    }
+    stamp(`compose        ${label} ${bad.length} mismatched`);
+  }
   // A wheel gesture has to be trusted to scroll, so it goes through CDP rather
   // than a dispatched event in the page. Two gestures: one with the cart list at
   // its top, where the card should absorb it, and one with the card at its end,

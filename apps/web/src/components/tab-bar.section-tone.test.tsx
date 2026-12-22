@@ -79,7 +79,10 @@ describe('tab strip section colour', () => {
     // The label is on every chip, and the mark beside it is decorative in either form
     // - a glyph or the fallback dot - so neither carries meaning on its own.
     const pos = container.querySelector('[data-tab="/pos"]');
-    expect(pos?.textContent ?? '').toContain('نقطة البيع');
+    // The parts are joined with a NON-BREAKING space so the separator survives at the RTL boundary
+    // between two isolated spans; what the reader sees is the label with its space, so the assertion
+    // reads the same string the eye does.
+    expect((pos?.textContent ?? '').replace(/\u00a0/g, ' ')).toContain('نقطة البيع');
     const nowhere = container.querySelector('[data-tab="/nowhere"]');
     expect(nowhere?.querySelector('[data-tab-tone]')?.getAttribute('aria-hidden')).toBe('true');
   });
@@ -88,10 +91,15 @@ describe('tab strip section colour', () => {
 describe('tab strip language', () => {
   it('tabs.the-label-follows-the-language: switching to English renames the tab, in place', () => {
     render();
-    expect(container.querySelector('[data-tab="/pos"]')?.textContent ?? '').toContain('نقطة البيع');
+    expect(
+      (container.querySelector('[data-tab="/pos"]')?.textContent ?? '').replace(/\u00a0/g, ' '),
+    ).toContain('نقطة البيع');
     setI18nLocale('en');
     render();
-    const label = container.querySelector('[data-tab="/pos"]')?.textContent ?? '';
+    const label = (container.querySelector('[data-tab="/pos"]')?.textContent ?? '').replace(
+      /\u00a0/g,
+      ' ',
+    );
     expect(label).toContain('Point of Sale');
     expect(label).not.toContain('نقطة البيع');
     setI18nLocale('ar');
@@ -106,12 +114,18 @@ describe('tab strip language', () => {
     setI18nLocale('ar');
   });
 
-  it('tabs.a-route-nobody-named-shows-its-path-in-either-language: no invented label', () => {
+  it('tabs.a-route-nobody-named-shows-a-page-name-never-a-path-segment', () => {
+    // THIS REVERSES THE OLD RULE ON PURPOSE. A route no section claims used to print its own path -
+    // which is how the strip came to show a truncated uuid for an open customer. The fallback is a
+    // page name in both languages now, and the path segment must never appear on a chip.
     setI18nLocale('en');
     render();
-    expect(container.querySelector('[data-tab="/nowhere"]')?.textContent ?? '').toContain(
-      '/nowhere',
-    );
+    const chip = container.querySelector('[data-tab="/nowhere"]');
+    expect(chip?.textContent ?? '').toContain('Screen');
+    expect(chip?.textContent ?? '').not.toContain('nowhere');
+    setI18nLocale('ar');
+    render();
+    expect(container.querySelector('[data-tab="/nowhere"]')?.textContent ?? '').toContain('شاشة');
     setI18nLocale('ar');
   });
 });

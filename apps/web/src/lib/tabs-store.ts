@@ -55,6 +55,13 @@ interface TabsStore {
    */
   names: Record<string, string | null>;
   /**
+   * THE SHORT FACT THAT TELLS TWO SAME-NAMED RECORDS APART, per href - the last four digits of a
+   * phone, a username. Published with the name and used ONLY when another open tab resolves to the
+   * same name: two customers called «محمد أحمد» both open are the common case in a pharmacy, and a
+   * tab named by its record then loses the one thing a tab is for. A lone tab never carries it.
+   */
+  hints: Record<string, string | null>;
+  /**
    * Open a screen. A screen has at most one tab: opening an open screen activates it.
    *
    * `allowMultiple` is the one exception, and exactly one caller uses it - the strip's + control,
@@ -77,8 +84,11 @@ interface TabsStore {
   closeTab: (id: string, options?: { force?: boolean }) => void;
   activateTab: (id: string) => void;
   setDirty: (id: string, dirty: boolean) => void;
-  /** Name the tab for `href` after the record it shows. null withdraws the name. Never opens a tab. */
-  setTabName: (href: string, name: string | null) => void;
+  /**
+   * Name the tab for `href` after the record it shows, with an optional short hint used to tell two
+   * same-named records apart. null withdraws the name (and the hint with it). Never opens a tab.
+   */
+  setTabName: (href: string, name: string | null, hint?: string | null) => void;
   reset: () => void;
 }
 
@@ -91,6 +101,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
   tabs: [],
   activeId: null,
   names: {},
+  hints: {},
 
   openTab: ({ href, titleKey, allowMultiple = false }) => {
     // A second launcher tab gets its own id. Nothing else passes this flag, so one-tab-per-screen
@@ -175,10 +186,14 @@ export const useTabs = create<TabsStore>((set, get) => ({
   // A PAGE NAMES ITS TAB; IT CANNOT OPEN ONE. The href is the key the strip already resolves names
   // by, and an href with no tab simply keeps the name until that record is opened - which is the
   // behaviour a list row wants when it seeds the name of the record it is about to open.
-  setTabName: (href, name) => {
-    if (get().names[href] === name) return;
-    set({ names: { ...get().names, [href]: name } });
+  setTabName: (href, name, hint = null) => {
+    const nextHint = name ? (hint ?? null) : null;
+    if (get().names[href] === name && (get().hints[href] ?? null) === nextHint) return;
+    set({
+      names: { ...get().names, [href]: name },
+      hints: { ...get().hints, [href]: nextHint },
+    });
   },
 
-  reset: () => set({ tabs: [], activeId: null, names: {} }),
+  reset: () => set({ tabs: [], activeId: null, names: {}, hints: {} }),
 }));

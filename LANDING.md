@@ -319,3 +319,101 @@ delete control on the profile page is a records-retention decision, not a UI one
 review list - the function now says so in `api.ts` so the next reader does not read the gap as an
 oversight. The tab behaviour for a record that disappears is built and tested; it is simply not reachable
 yet.
+
+## Round 2: the two defects the council found in the tab
+
+Both come from the same change: the tab now holds a record's name, and a record's name can be long and
+need not be unique.
+
+**The cut is visible, and the full name is reachable without hover.** The label ellipsises; a press held
+on the chip for 450ms reveals the whole label in a bubble, and the bubble appears only when the label is
+actually cut (measured at the press). A tap under the hold still navigates. The tab button also carries
+the full name as its accessible name. This reverses his 17 Dec ruling that the label be cut hard - that
+ruling was right when a label could never overflow; a label that can overflow has to say so, and the
+`title` it relied on does not exist on a tablet. `tab-strip.overflow.test.tsx` now asserts the ellipsis
+and records the reversal and its reason.
+
+**Two open tabs with one name stay apart.** A page publishes a short hint with the name (last four digits
+of a phone, a username); the strip adds it only when another open tab resolves to the same words, so a
+lone tab is never cluttered. The hint is drawn OUTSIDE the truncating label as a `shrink-0` span: the
+first version put it inside, and at 768 the ellipsis ate the digits first, so the disambiguator vanished
+exactly where the strip is tightest and the two tabs became identical again. The composed form still
+reaches the title and the accessible name.
+
+Proven: `tab-bar.full-name.test.tsx` (4: held press reveals a cut name, a name that fits gets no bubble,
+a tap reveals nothing, the accessible name is whole) and 7 new cases in `tab-title-sources.test.ts` (the
+hint on a collision, none on a lone tab, no bare separator, the hint travelling with the name and going
+with it). 45 tests pass across the four suites; `tsc --noEmit` exit 0.
+
+### The population, shot on one build (`93649fadaa1226e9`, commit `93cd9aa2`)
+
+| state | widths | themes | what it proves |
+| ----- | ------ | ------ | -------------- |
+| three tabs, a name over the box | 1440, 768 | light, dark | a strip under pressure; ink 203.5 in a 186 box (1440) and in a 100 box (768); ellipsis |
+| two records, one name | 1440, 768 | light, dark | `· 4567` and `· 4445` on the two tabs, surviving a 63px label box at 768 |
+| a name at the ceiling | 1440, 768 | light | ink 177.5 in 186, no ellipsis painted |
+| the pre-read placeholder | 1440 | light | `عميل` before the record's name arrives |
+| a route nobody named | 1440 | light | `شاشة`, never the path (bare frame: the design route's duplicate renderings are refused by the pack guard; the same claim is a test) |
+
+Measured by ink against box, from a Range over the label's text node in the same render as the frame.
+`scrollWidth`/`clientWidth` is not used as a fit claim: set 1's use of it is withdrawn in BASELINE-2.
+
+**Still owed:** four or more tabs (the strip's shrink and scroll steps under a real limit), a collision
+where two names differ only by case or spacing, and the dark active chip's fill against the strip surface
+(1.02:1), which predates this change and is its own item.
+
+## Round 3: the three findings the second council left, and the baseline's own defects
+
+**The family name survives the cut.** End truncation on an Arabic name keeps the given names and drops the
+only token that tells two people apart, so the label is three parts now: first token and family name whole,
+middle cut («أحمد محمد عبد الرحمن عبد الله ا… الششتاوي»). The middle gives way first, then the family name
+- at 768 with four tabs it does, and that frame is in set 4.
+
+**The full name is one tap away.** Tapping the tab you are already on used to do nothing; it now opens the
+full label when it is cut, and closes it again. The held press stays as a second route, and neither is the
+long-press context menu.
+
+**The hint is keyed on the record, not on a shared number.** A household shares a phone, so a father and a
+son with the same name and number produced identical tabs; a record with no phone had no key at all. The
+hint is the record's own reference - the last four of its id - which is unique and is printed on the
+record's screen («المرجع #9d0e» in the profile header). Collisions are detected on the full published name
+after trimming, collapsing spaces and folding case, and the hint is drawn in brackets because a bare
+separator beside digits in RTL lands on the wrong side of them.
+
+Two of these were caught by the frames rather than by the tests: the hint inside the label vanished at 768,
+and the three-part label made the row's own overflow a dead signal, so both routes to the full name
+answered no until the cut was measured on the name part.
+
+**The baseline's own defects are corrected in BASELINE-4:** no row describes a frame that is not attached,
+every row states chip width and row box (the 186 that looked impossible is right for a 264px chip with no
+hint, 147 with one, 55 at 768 with four tabs), and the apparent 186-vs-100 contradiction is two different
+chips, said out loud.
+
+**Not shot, and named:** the held press as its own frame (it calls the same function the tap does), the
+strip's scroll step past four tabs, and a 768 partner for the dark collision.
+
+## Round 4: the composition gate, the label floor, the marked reference, and the reveal decision
+
+**The composition gate runs on every frame.** Each capture compares a tab's joined label against the
+record's own display name, exactly, and fails the run on a mismatch. It is the assertion that would have
+caught `MohamedAhmed` while every part fit its own box, and it runs inside the harness rather than on a
+hand-picked page list, because the Arabic fixtures hid that defect for three rounds.
+
+**The label has a floor and it is a number: 48px.** Chip floor 104 = chrome 56 + label 48. Past it the
+strip scrolls; below it the chip goes to its icon. The route glyph gives way at the truncated step so its
+22px go to the label, which is what keeps names at ten tabs and a readable stub at eleven instead of
+names vanishing at ten.
+
+**The reference wears its own marker and carries six digits:** `#9d0e1f` on the tab, «المرجع #9d0e1f» on
+the record. Four hex digits is 65,536 values, about one collision in a thousand with fifteen tabs open;
+six is 16.7 million.
+
+**The reveal gets no new control, and that is the decision rather than an omission.** A 133px chip spends
+its chrome on the dot, the close and padding; a control that invites the gesture does not fit and would
+not be seen. The tab's own signal is the ellipsis, and the full name lives in the page header the moment
+the tab is open. The tap on the active tab and the held press both still open the bubble.
+
+**Collision detection moved to what the tab shows.** Two records differing only in the elided middle -
+«أحمد محمد الششتاوي» and «أحمد علي الششتاوي» - render the same words on a narrow chip, so the key is the
+visible skeleton (first token + family name). Conservative on purpose: an unnecessary reference is
+harmless, an ambiguous tab is not.

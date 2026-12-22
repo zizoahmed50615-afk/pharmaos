@@ -4372,7 +4372,10 @@ if (params.get('open') === 'scanfail') {
 // ?tabs=1 seeds the tab strip with the screen being captured, so the strip's own
 // behaviour - does an unfinished sale survive a switch, does a dirty tab refuse to
 // close - can be exercised in a browser instead of only in a DOM test.
-if (params.get('tabs') === '1' || params.get('query') === 'tabs=1') {
+if (
+  params.get('tabs') === '1' ||
+  ['tabs=1', 'tabs=record', 'tabs=three', 'tabs=four', 'tabs=pair', 'tabs=case', 'tabs=middle'].includes(params.get('query') ?? '')
+) {
   // After the layout has mounted and opened its own tab for the route it thinks it
   // is on, add the sale tab beside it and mark it as holding work, which is the
   // state the tab bar's close-confirm exists for.
@@ -4382,7 +4385,57 @@ if (params.get('tabs') === '1' || params.get('query') === 'tabs=1') {
     useTabs.setState({
       tabs: useTabs.getState().tabs.map((tab) => (tab.id === id ? { ...tab, dirty: true } : tab)),
     } as never);
-    useTabs.getState().activateTab(id);
+    // `tabs=record` keeps the RECORD's tab active and leaves the sale tab beside it inactive: a frame
+    // for judging the strip with an inactive tab in it has to have the page and the active tab agree,
+    // or the frame shows a strip whose selected tab is not the screen behind it.
+    // THREE TABS, and a same-named pair: the populations a strip is judged on and the ones a
+    // single settled tab cannot show.
+    if (params.get('query') === 'tabs=four') {
+      const store = useTabs.getState();
+      store.openTab({ href: '/catalog', titleKey: 'nav.catalog' });
+      store.openTab({ href: '/reports', titleKey: 'nav.reports' });
+      const record = store.tabs.find((tab) => tab.href.startsWith('/customers/'));
+      if (record) store.activateTab(record.id);
+    }
+    if (params.get('query') === 'tabs=middle') {
+      // Two records whose names differ only in the part the tab elides: the collapse the hint must catch.
+      const store = useTabs.getState();
+      const second = '/customers/ff660011-2233-4b44-8444-556677889900';
+      store.setTabName(second, 'أحمد علي الششتاوي', '889900');
+      store.openTab({ href: second, titleKey: 'nav.customers' });
+      const first = store.tabs.find((tab) => tab.href === '/customers/ee55ff66-0011-4a22-9333-445566778899');
+      if (first) store.activateTab(first.id);
+    }
+    if (params.get('query') === 'tabs=case') {
+      // Two records whose names differ only by case: the collision a reader cannot tell apart, and the
+      // one a case-sensitive comparison would miss.
+      const store = useTabs.getState();
+      const second = '/customers/bb22cc33-dd44-4e55-8f66-001122334455';
+      store.setTabName(second, 'ahmed mohamed', '4455');
+      store.openTab({ href: second, titleKey: 'nav.customers' });
+      const first = store.tabs.find((tab) => tab.href === '/customers/aa11bb22-cc33-4d44-9e55-ff6677889900');
+      if (first) store.activateTab(first.id);
+    }
+    if (params.get('query') === 'tabs=three') {
+      const store = useTabs.getState();
+      store.openTab({ href: '/catalog', titleKey: 'nav.catalog' });
+      const record = store.tabs.find((tab) => tab.href.startsWith('/customers/'));
+      if (record) store.activateTab(record.id);
+    }
+    if (params.get('query') === 'tabs=pair') {
+      const store = useTabs.getState();
+      const second = '/customers/9c1e7a52-3b4d-4f60-8e21-5d6a7b8c9d0e';
+      store.setTabName(second, 'منى فتحي عبد الرحمن السيد', '4445');
+      store.openTab({ href: second, titleKey: 'nav.customers' });
+      const first = store.tabs.find((tab) => tab.href === '/customers/0b6a1f3e-8c2d-4976-4920-b2b069752673');
+      if (first) store.activateTab(first.id);
+    }
+    if (['tabs=record', 'tabs=three', 'tabs=four', 'tabs=pair', 'tabs=case', 'tabs=middle'].includes(params.get('query') ?? '')) {
+      const record = useTabs.getState().tabs.find((tab) => tab.href !== '/pos');
+      if (record) useTabs.getState().activateTab(record.id);
+    } else {
+      useTabs.getState().activateTab(id);
+    }
   }, 400);
 }
 
@@ -4400,6 +4453,9 @@ const ROUTES: Record<string, () => React.ReactElement> = {
   // was drawn over the home screen, which is a frame that would have "shown" a named tab over a page
   // that is not the record.
   '/customers/:id': PAGES['customers-detail']!,
+  // A ROUTE WITH NO REGISTRATION AND NO NAVIGATION ENTRY, which is the only state that shows the
+  // «شاشة» fallback: the tab has nothing to name it with and must not fall back to its path.
+  '/design/:theme': PAGES.design!,
 };
 
 /** A route with one segment replaced by a record id: `/customers/:id` matches `/customers/<anything>`. */

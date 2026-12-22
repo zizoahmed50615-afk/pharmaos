@@ -75,7 +75,17 @@ function ProfileView() {
   // reads the name, and it follows a rename because the name published is the one on screen. An erased
   // customer publishes null, so the tab goes back to the kind instead of naming someone who asked to
   // be forgotten.
-  useTabTitle(query.data && !query.data.is_anonymised ? query.data.customer.name : null);
+  // The last four digits travel with the name as its hint: two customers called «محمد أحمد» both open
+  // is the common case, and the strip uses the hint only when it sees that collision.
+  // THE REFERENCE, NOT THE PHONE. A household shares a phone number, so a father and a son with the same
+  // name and the same number produced two identical tabs - the exact pair the hint exists for. The
+  // record's own reference is unique, and it is on this screen so a reader can match the tab to the page.
+  // SIX DIGITS, NOT FOUR. Four hex digits is 65,536 values: with fifteen tabs open the chance that two
+  // collide is about one in a thousand - small, but a collision here is two identical tabs, the failure
+  // the hint exists to prevent. Six is 16.7 million, where it is not a risk worth a sentence. The same
+  // six are printed on the record and drawn on the tab.
+  const reference = id.replace(/-/g, '').slice(-6);
+  useTabTitle(query.data && !query.data.is_anonymised ? query.data.customer.name : null, reference);
 
   const back = (
     <Button variant="outline" onClick={() => router.push('/customers')}>
@@ -149,6 +159,9 @@ function ProfileView() {
             <Badge tone="primary">
               {t('customers.points')}: {profile.loyalty.balance}
             </Badge>
+            <span className="text-xs text-ink-muted">
+              {t('customers.profile.reference')}: <span dir="ltr">#{reference}</span>
+            </span>
             <span className="text-xs text-ink-muted">
               {t('customers.profile.created')}: {formatDate(c.created_at)}
             </span>

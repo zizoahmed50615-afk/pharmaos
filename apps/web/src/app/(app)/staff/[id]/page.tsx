@@ -64,7 +64,9 @@ export default function StaffPersonPage() {
   const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: listRoles });
   const data = summaryQuery.data;
   // The tab reads the employee's name once the read lands; «موظف» until then (tab-titles.ts).
-  useTabTitle(data?.profile.full_name ?? null);
+  // The username is the hint: two employees can share a full name, and it is the one short fact the
+  // people screen already shows beside the name.
+  useTabTitle(data?.profile.full_name ?? null, data?.profile.username ?? null);
 
   const roleChange = useMutation({
     mutationFn: () => changeUserRole(id, roleCode),
@@ -200,8 +202,6 @@ export default function StaffPersonPage() {
   if (summaryQuery.isError || !data) {
     return (
       <div className="mx-auto max-w-content space-y-3 py-16 text-center">
-        {/* THE MEMBER'S SCREEN KEEPS THE SECTION'S NAME when their record does not load. */}
-        <h1 className="text-2xl font-bold text-ink">{t('staff.title')}</h1>
         <p role="alert" className="text-sm font-medium text-danger">
           {formatLoadErrorMessage(summaryQuery.error, t('staff.title'), t('common.load_failed'))}
         </p>

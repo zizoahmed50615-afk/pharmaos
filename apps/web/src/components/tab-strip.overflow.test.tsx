@@ -17,6 +17,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   CHIP_FLOOR,
+  CHIP_FLOOR_MIN,
+  TRUNCATED_MIN_CHIP,
   CHIP_MAX,
   GAP,
   LABEL_MIN,
@@ -98,8 +100,13 @@ describe('TabStrip overflow behaviour', () => {
     const cases: Array<[perTab: number, mode: string]> = [
       [LABEL_MIN, 'full'],
       [LABEL_MIN - 1, 'truncated'],
-      [LABEL_TRUNCATE_MIN, 'truncated'],
-      [LABEL_TRUNCATE_MIN - 1, 'icon'],
+      // The truncated step runs down to the smallest chip that can still say a name - the first token,
+      // an ellipsis and one letter of the family name - and the glyph only below that. The glyph stays
+      // AT the truncated step, so the width the name needs comes from the close on inactive chips.
+      [TRUNCATED_MIN_CHIP, 'truncated'],
+      [TRUNCATED_MIN_CHIP - 1, 'icon'],
+      [CHIP_FLOOR_MIN, 'truncated'],
+      [LABEL_TRUNCATE_MIN, 'icon'],
     ];
     for (const [perTab, mode] of cases) {
       const tabs = [tab('/a'), tab('/b'), tab('/c')];
@@ -114,7 +121,14 @@ describe('TabStrip overflow behaviour', () => {
       expect(chips).toHaveLength(3);
       for (const chip of chips) {
         expect(chip.getAttribute('data-tab-label-mode')).toBe(mode);
-        expect(chip.style.width).toBe(`${perTab}px`);
+        // A chip never goes below the floor. Below it the strip scrolls rather than squeezing the
+        // name, so the width is the floor, not the per-tab share. The icon step keeps its own
+        // smaller floor (CHIP_FLOOR): a glyph and a close, with no name to keep whole.
+        // The icon step is a fixed small chip - dot, glyph, close - and it does not stretch to the
+        // per-tab share, because a 16px glyph in a 117px chip is 100px of dead strip.
+        expect(chip.style.width).toBe(
+          mode === 'icon' ? `${CHIP_FLOOR}px` : `${Math.max(perTab, CHIP_FLOOR_MIN)}px`,
+        );
       }
       const labels = [...container.querySelectorAll<HTMLElement>('[data-tab-label]')];
       expect(labels).toHaveLength(3);
@@ -123,15 +137,21 @@ describe('TabStrip overflow behaviour', () => {
         expect(label.className.includes('sr-only')).toBe(mode === 'icon');
         if (mode === 'icon') continue;
         // A name never wraps, and never re-centres itself as the close travels: it starts at
-        // the glyph and ends where its box ends. THE CUT IS HARD - 17 Dec 2026, his
-        // screenshots: a clipped name used to paint an ellipsis on its trailing edge, beside
-        // the close, which read as a control wanting a click. The assertions below are
-        // stricter than the `truncate` they replace: that utility WAS the ellipsis.
+        // the glyph and ends where its box ends. THE CUT IS VISIBLE, and that reverses his 17 Dec
+        // ruling on purpose: the ruling removed the ellipsis because a name that could never
+        // overflow was painting one beside the close. A tab can now hold a record's name, which CAN
+        // overflow, and a silent mid-glyph cut whose full text lives only in a hover title is
+        // unreadable on a tablet - so the ellipsis is back, and the full name is reachable by a press
+        // held on the chip (data-tab-full-name), not by hover alone.
+        // The label is a row of parts now - first token, cuttable middle, family name - because end
+        // truncation on an Arabic name keeps the given names and drops the only token that tells two
+        // people apart. The row clips; the PART that may be cut carries the ellipsis.
         expect(label.className).toContain('overflow-hidden');
         expect(label.className).toContain('whitespace-nowrap');
-        expect(label.className).toContain('text-clip');
-        expect(label.className).not.toContain('truncate');
-        expect(label.className).not.toContain('ellipsis');
+        expect(label.className).toContain('flex');
+        expect(label.className).not.toContain('text-clip');
+        const cuttable = label.querySelector('[data-tab-name-middle], [data-tab-name-last], [data-tab-name-first]');
+        expect(cuttable?.className).toContain('text-ellipsis');
         expect(label.className).toContain('text-start');
         expect(label.className).not.toContain('text-center');
       }
@@ -168,9 +188,10 @@ describe('TabStrip overflow behaviour', () => {
     width = 0;
     render([tab('/a'), tab('/b')]);
     expect(container.querySelector('[data-tab-dot-only]')).toBeNull();
-    // Full chips: the name is there to read, cut hard at the box edge, never an ellipsis.
-    expect(container.querySelector('[data-tab-label]')?.className).toContain('text-clip');
-    expect(container.querySelector('[data-tab-label]')?.className).not.toContain('truncate');
+    // Full chips: the name is there to read, and the part that can be cut says so with an ellipsis.
+    expect(
+      container.querySelector('[data-tab-label] [data-tab-name-middle], [data-tab-label] [data-tab-name-last], [data-tab-label] [data-tab-name-first]')?.className,
+    ).toContain('text-ellipsis');
   });
 
   it('keeps a whole name per chip while the strip can still give one', () => {
@@ -183,8 +204,9 @@ describe('TabStrip overflow behaviour', () => {
     expect(w).toBeGreaterThan(LABEL_MIN);
     expect(w).toBeLessThanOrEqual(CHIP_MAX);
     expect(container.querySelector('[data-tab-dot-only]')).toBeNull();
-    expect(container.querySelector('[data-tab-label]')?.className).toContain('text-clip');
-    expect(container.querySelector('[data-tab-label]')?.className).not.toContain('truncate');
+    expect(
+      container.querySelector('[data-tab-label] [data-tab-name-middle], [data-tab-label] [data-tab-name-last], [data-tab-label] [data-tab-name-first]')?.className,
+    ).toContain('text-ellipsis');
   });
 
   it('collapses to the dot at the minimum, and a dot shows its close control', () => {
@@ -234,9 +256,11 @@ describe('TabStrip overflow behaviour', () => {
       // Chrome's rule: fifteen tabs shrink to the floor, and at the floor the
       // label is hidden rather than truncated to a sliver.
       expect(chips.every((chip) => chip.getAttribute('data-tab-dot-only') === 'true')).toBe(true);
-      expect(chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR)).toBe(
-        true,
-      );
+      // The floor is chrome plus a readable label now, so fifteen tabs hold that width and the strip
+      // scrolls - the name goes to the icon step rather than to a two-glyph sliver.
+      expect(
+        chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR),
+      ).toBe(true);
       const labels = [...container.querySelectorAll<HTMLElement>('[data-tab-label]')];
       expect(labels).toHaveLength(15);
       expect(labels.every((label) => label.className.includes('sr-only'))).toBe(true);
@@ -370,9 +394,10 @@ describe('TabStrip overflow behaviour', () => {
     render([tab('/a'), tab('/b'), tab('/c'), tab('/d')]);
     const chips = [...container.querySelectorAll<HTMLElement>('[data-tab-chip]')];
     expect(chips.every((chip) => chip.getAttribute('data-tab-dot-only') === 'true')).toBe(true);
-    expect(chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR)).toBe(
-      true,
-    );
+    // The floor is chrome plus a readable label: a chip never shrinks below it, the strip scrolls.
+    expect(
+      chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR),
+    ).toBe(true);
     // THE CLOSE IS 44 AT EVERY WIDTH, and this assertion used to demand the opposite: it required
     // `md:min-w-6`, the override that shrank the control to 24 wide from md up - the width at
     // which the strip is actually drawn. A test that asserts the defect turns the fix into a

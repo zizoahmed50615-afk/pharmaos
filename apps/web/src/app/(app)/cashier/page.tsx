@@ -238,6 +238,43 @@ export default function CashierPage() {
   const sessionVariance = closedSessions.reduce((total, row) => total + rowVariance(row), 0) / 100;
   const differingSessions = closedSessions.filter((row) => rowVariance(row) !== 0).length;
 
+  // THE DETAIL ROW'S TILES, AS A LIST SO ITS COUNT IS KNOWN. It used to be five conditional
+  // expressions in the JSX, which meant nothing could measure how many tiles the row would hold and
+  // the row's last cell was left empty on every day that drew one, two or four of them.
+  const detailTiles = summary
+    ? [
+        summary.cash_refund_count > 0
+          ? {
+              label: t('cashier.cash_refunded'),
+              money: summary.cash_refunded,
+              sub: t('cashier.movement_count', { count: summary.cash_refund_count }),
+            }
+          : null,
+        summary.card_refund_count > 0
+          ? {
+              label: t('cashier.card_refunded'),
+              money: summary.card_refunded,
+              sub: t('cashier.movement_count', { count: summary.card_refund_count }),
+            }
+          : null,
+        Number(summary.store_credit_refunded) > 0
+          ? { label: t('cashier.store_credit_refunded'), money: summary.store_credit_refunded, sub: undefined }
+          : null,
+        Number(summary.cash_collections) > 0
+          ? { label: t('cashier.cash_collections'), money: summary.cash_collections, sub: undefined }
+          : null,
+        Number(summary.card_collections) > 0
+          ? { label: t('cashier.card_collections'), money: summary.card_collections, sub: undefined }
+          : null,
+      ].filter((tile): tile is { label: string; money: string; sub: string | undefined } => tile !== null)
+    : [];
+
+  // How many cells the last tile of a grid must take so the row it ends is not left short.
+  const fillCells = (count: number, columns: number) => {
+    const remainder = count % columns;
+    return remainder === 0 ? 1 : columns - remainder + 1;
+  };
+
   return (
     <div className="mx-auto max-w-content space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -483,44 +520,26 @@ export default function CashierPage() {
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                       {/* The detail group draws a tile only when there is something to detail. A
                           zero here is a row that did not happen, and five tiles reading 0.00 in a
-                          row is noise around the one that matters. */}
-                      {summary.cash_refund_count > 0 ? (
+                          row is noise around the one that matters. Because the count moves with the
+                          data, the last tile's span is computed from that count rather than typed. */}
+                      {detailTiles.map((tile, index) => (
                         <Stat
-                          label={t('cashier.cash_refunded')}
-                          money={summary.cash_refunded}
+                          key={tile.label}
+                          label={tile.label}
+                          money={tile.money}
                           currency={currency}
-                          sub={t('cashier.movement_count', { count: summary.cash_refund_count })}
+                          sub={tile.sub}
+                          fill={
+                            index === detailTiles.length - 1
+                              ? {
+                                  base: fillCells(detailTiles.length, 2),
+                                  sm: fillCells(detailTiles.length, 3),
+                                  lg: fillCells(detailTiles.length, 5),
+                                }
+                              : undefined
+                          }
                         />
-                      ) : null}
-                      {summary.card_refund_count > 0 ? (
-                        <Stat
-                          label={t('cashier.card_refunded')}
-                          money={summary.card_refunded}
-                          currency={currency}
-                          sub={t('cashier.movement_count', { count: summary.card_refund_count })}
-                        />
-                      ) : null}
-                      {Number(summary.store_credit_refunded) > 0 ? (
-                        <Stat
-                          label={t('cashier.store_credit_refunded')}
-                          money={summary.store_credit_refunded}
-                          currency={currency}
-                        />
-                      ) : null}
-                      {Number(summary.cash_collections) > 0 ? (
-                        <Stat
-                          label={t('cashier.cash_collections')}
-                          money={summary.cash_collections}
-                          currency={currency}
-                        />
-                      ) : null}
-                      {Number(summary.card_collections) > 0 ? (
-                        <Stat
-                          label={t('cashier.card_collections')}
-                          money={summary.card_collections}
-                          currency={currency}
-                        />
-                      ) : null}
+                      ))}
                     </div>
                     <p className="pt-2 text-xs text-ink-muted">{t('cashier.sales_context')}</p>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -539,6 +558,7 @@ export default function CashierPage() {
                         label={t('cashier.change_total')}
                         money={summary.change_total}
                         currency={currency}
+                        spanClass="col-span-2 sm:col-span-1 lg:col-span-2"
                       />
                     </div>
                   </div>
@@ -822,12 +842,29 @@ type StatProps = {
    * Spanning two closes the grid at twelve cells without inventing a twelfth number.
    */
   span?: boolean;
+  /**
+   * Spans that change with the breakpoint, for a grid whose remainder does.
+   *
+   * Three tiles in two, three and four columns: one cell is left at two columns, none at three, and
+   * three at four. One class set closes all three, because the remainder is a property of the count
+   * and the column count, not of the data.
+   */
+  spanClass?: string;
+  /**
+   * The cells the LAST tile takes, one number per breakpoint.
+   *
+   * A grid whose count changes with the data cannot carry a fixed span: the detail row draws a tile
+   * only when there is something to detail, so it holds one to five tiles depending on the day. The
+   * remainder is computed from the count and the column count and handed to `tile-fill`, which reads
+   * one of the three numbers per width. Pass this only to the last tile of the grid.
+   */
+  fill?: { base: number; sm: number; lg: number };
 } & (
   | { value: string; money?: never; currency?: never }
   | { money: string | number; currency: string; value?: never }
 );
 
-function Stat({ label, highlight = false, sub, span = false, ...rest }: StatProps) {
+function Stat({ label, highlight = false, sub, span = false, spanClass = '', fill, ...rest }: StatProps) {
   const shown =
     'money' in rest && rest.money !== undefined
       ? formatMoney(rest.money, rest.currency)
@@ -836,7 +873,16 @@ function Stat({ label, highlight = false, sub, span = false, ...rest }: StatProp
     <div
       className={`rounded-[var(--radius-md)] border p-3 ${
         highlight ? 'border-primary-500 bg-primary-50/60' : 'border-border'
-      }${span ? ' col-span-2' : ''}`}
+      }${span ? ' col-span-2' : ''} ${spanClass}${fill ? ' tile-fill' : ''}`}
+      style={
+        fill
+          ? ({
+              '--fill-base': fill.base,
+              '--fill-sm': fill.sm,
+              '--fill-lg': fill.lg,
+            } as React.CSSProperties)
+          : undefined
+      }
     >
       {/* THE LABEL AND THE SUB LINE ARE SLOTS, NOT CONTENT. Measured 2026-12-22 at 1024: these six
           tiles had no reserved label height, so a caption that wrapped to two lines pushed its

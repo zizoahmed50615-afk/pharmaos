@@ -1190,3 +1190,24 @@ th {
   align-items: center;
   min-height: var(--control-h-sm);
 }
+
+/* A TILE GRID LEAVES NO EMPTY CELL.
+ * A bordered empty cell beside bordered figures reads as a tile that failed to load - the same
+ * impression a centred count gave on the reports row. The last tile of a grid whose count does not
+ * divide by the column count takes the remainder. It cannot be a Tailwind class, because the
+ * remainder changes with the breakpoint (eight tiles leave one cell at three columns and two at
+ * five), so the number of cells to take is passed as a custom property and the media queries here
+ * pick the one that applies. */
+.tile-fill {
+  grid-column: span var(--fill-base, var(--fill, 1));
+}
+@media (min-width: 640px) {
+  .tile-fill {
+    grid-column: span var(--fill-sm, var(--fill, var(--fill-base, 1)));
+  }
+}
+@media (min-width: 1024px) {
+  .tile-fill {
+    grid-column: span var(--fill-lg, var(--fill, var(--fill-sm, var(--fill-base, 1))));
+  }
+}

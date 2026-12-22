@@ -542,7 +542,7 @@ function LicenseRequiredScreen({
       canClearTamper={canClearTamper}
       licenseMessage={localizedErrorMessage(
         messageCode,
-        'تعذر التحقق من ترخيص البرنامج — تواصل مع الدعم الفني',
+        t('shell.license_check_failed'),
       )}
       onRetry={() => {
         void statusQuery.refetch();

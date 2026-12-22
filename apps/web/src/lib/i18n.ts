@@ -1313,6 +1313,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'users.current_user': 'حسابك الحالي',
     'users.cannot_modify_self': 'لا يمكن تعطيل أو تغيير دور أو حذف حسابك الخاص',
     'users.role_none': 'بلا دور',
+    'shell.license_check_failed': 'تعذر التحقق من ترخيص البرنامج — تواصل مع الدعم الفني',
     'users.created_at': 'أُضيف في',
     'users.branches': 'الفروع',
     'users.branches_hint': 'على أكثر من فرع، من دون تحديد أي فرع لن يرى المستخدم بيانات أي فرع.',
@@ -5635,6 +5636,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'users.current_user': 'Your account',
     'users.cannot_modify_self': 'You cannot deactivate, change role, or delete your own account',
     'users.role_none': 'No role',
+    'shell.license_check_failed': 'The software licence could not be verified — contact support',
     'users.created_at': 'Added',
     'users.branches': 'Branches',
     'users.branches_hint':

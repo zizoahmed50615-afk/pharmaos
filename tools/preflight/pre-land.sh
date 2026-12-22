@@ -28,6 +28,41 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MODE="${1:-all}"
 failed=()
 
+# A RIG THAT BORROWS IS WORSE THAN A RIG THAT IS ABSENT, because the absent one stops.
+#
+# WHY THIS EXISTS. A worktree whose apps/web/node_modules was a symlink into another checkout made tsc
+# resolve @pharmaos/ui there, so a patch that HAD landed looked like a patch that had not (measured 22 Dec:
+# cardOnPhone present 8 times in the file, and tsc still reporting a DataTableProps without it). The same
+# fault then blocked a build and an employee chain. One fault, three symptoms, every one of them a confident
+# number about a tree nobody was looking at.
+#
+# So before any step runs: every node_modules this script will use must resolve inside THIS worktree, or the
+# script refuses with the path it found. Exit 78, the repository's "could not measure" code, because a
+# borrowed rig is an abstention and not a failure of the tree.
+guard_rig() {
+  local bad=0
+  local link real
+  for link in node_modules apps/web/node_modules apps/web/node_modules/@pharmaos/ui packages/ui/node_modules; do
+    [ -e "$ROOT/$link" ] || continue
+    real="$(readlink -f "$ROOT/$link" 2>/dev/null || true)"
+    case "$real" in
+      "$ROOT"/*) ;;
+      *)
+        echo "REFUSING TO MEASURE: $link resolves to $real, which is outside this worktree ($ROOT)." >&2
+        echo "  Every verdict below would describe that tree instead of this one, so none of them would be" >&2
+        echo "  about the code being landed. Install in the worktree and run again:" >&2
+        echo "    pnpm install --frozen-lockfile" >&2
+        bad=1
+        ;;
+    esac
+  done
+  return "$bad"
+}
+
+if ! guard_rig; then
+  exit 78
+fi
+
 # THE EXIT CODE IS THE COMMAND'S, NOT THE PAGER'S. A first version piped output through
 # `tail`, so `black --check` reported OK while saying "No module named black": the status
 # came from tail. Output is captured to a file, the status is read from the command, and

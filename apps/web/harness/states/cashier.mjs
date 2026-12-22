@@ -34,10 +34,14 @@ export const cashierStates = {
       const body = document.body.innerText;
       const drawer = /النقدية المتوقعة بالدرج/.test(body);
       const expected = /1,610\\.00/.test(body);
-      const open = /مفتوحة/.test(body);
+      // THE SESSION THIS SCREEN DESCRIBES IS CLOSED, and the assertion says so: the day report carries
+      // it closed at 4:05 م with counted cash, and the seal and the variance both belong to that close.
+      // It used to assert «مفتوحة», which is how a screen showing a closed drawer as open passed.
+      const closed = /مغلقة/.test(body);
+      const closedAt = /أُغلقت في/.test(body);
       const tiles = Array.from(document.querySelectorAll('p')).filter((p) => vis(p) && /tabular-nums/.test(p.className)).length;
       
-return { ok: drawer && expected && open && tiles >= 5, drawer, expected, open, tiles };
+return { ok: drawer && expected && closed && closedAt && tiles >= 5, drawer, expected, closed, closedAt, tiles };
     })()`,
   },
 

@@ -336,13 +336,18 @@ export const cashierFixtures: Record<string, unknown> = {
         branch_id: 'b1',
         cashier_id: 'u1',
         till_id: 'till-1',
-        status: 'open',
+        // THE SESSION THE REST OF THE SCREEN DESCRIBES IS CLOSED. This said `open` with a null close while
+        // the day report carried the same session closed at 4:05 م with 1,600.00 counted and a −10.00
+        // difference, and the Z card sealed it - so the shift header showed «مفتوحة» beside a seal for a
+        // drawer that had closed, and the variance was attributed to «الجلسات المقفلة» on a screen
+        // presenting the session as live. One session, one state: it is closed, and the header says so.
+        status: 'closed',
         opening_float: '500.00',
         opened_at: '2026-12-16 08:00',
-        closed_at: null,
+        closed_at: '2026-12-16 16:05',
         expected_cash: '1610.00',
-        counted_cash: null,
-        discrepancy: null,
+        counted_cash: '1600.00',
+        discrepancy: '-10.00',
         closing_notes: null,
       },
       summary: {

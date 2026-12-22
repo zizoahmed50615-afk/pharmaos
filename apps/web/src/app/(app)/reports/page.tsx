@@ -597,7 +597,11 @@ function SalesReportBody({
           three tiles: at three across they are the first row, and at 1440 the six-across row reads
           gross, net, refunds, then the figures that do not compose the net (tax, count, average).
           Refunds used to open the second row, which split the chain across a break. */}
-      <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-4">
+      {/* TWO ROWS OF THREE, ONE WIDTH. Six tiles in four columns left the last one spanning three cells -
+          an 862px tile for a 185px label beside a 282px count - and the row before it had already been
+          six across at 18px type. Three columns divides six exactly: every tile 378px, no span, no
+          hole, and the label keeps one line (326px of usable text against 185px of ink). */}
+      <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:grid-cols-3">
         <KpiCard
           label={t('reports.gross_sales')}
           unit={currencySymbol(currency)}
@@ -637,10 +641,6 @@ function SalesReportBody({
           label={t('reports.avg_invoice')}
           unit={currencySymbol(currency)}
           value={formatAmount(summary.avg_invoice)}
-          // Six tiles in four columns leave two cells; the last one takes them, so the row ends flush
-          // instead of showing a bordered hole. At one and three columns six divides, so the span is
-          // the xl one only.
-          fillClass="xl:col-span-3"
         />
       </div>
 

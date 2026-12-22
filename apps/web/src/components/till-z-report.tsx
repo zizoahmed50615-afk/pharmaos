@@ -329,7 +329,11 @@ export function TillZReport({
                 rawValue={report.card_total}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {/* ONE WIDTH. The second row was three across while the first was four, so the same card drew
+                297px tiles and 401px tiles and the row started at a different x. Both rows are four
+                columns now; the second holds three tiles and one empty cell, which is the only way to
+                keep one width with seven tiles - a span is what made the earlier version worse. */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat
                 label={t('cashier.till_z_day_cash_in')}
                 value={formatMoney(report.cash_in_total, currency)}

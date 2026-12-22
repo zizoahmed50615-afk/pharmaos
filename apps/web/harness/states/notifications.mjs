@@ -5,6 +5,24 @@
 // page (the pager, proved by the page turn reaching the server), the empty state, and a
 // failed read - the state whose only honest answer is that it failed.
 export const notificationsStates = {
+  NotifBranchError: {
+    page: 'notifications',
+    plant: 'branches-error',
+    // THE PAGE'S NAME SURVIVES A FAILED READ. `plant: 'branches-error'` makes the branch read fail on any
+    // screen (harness/entry.tsx), so this row exists to hold one property: the page's own heading is in the
+    // viewport while the read has failed. The copy is read from the dictionary, never pinned - a state that
+    // asserts the error sentence breaks the day the sentence improves.
+    assert: `(() => {
+      const title = window.say('notifications.title');
+      const h1 = Array.from(document.querySelectorAll('h1')).find((n) => (n.textContent || '').includes(title)) || null;
+      const b = h1 ? h1.getBoundingClientRect() : null;
+      const titled = !!b && b.top >= 0 && b.bottom <= window.innerHeight && b.width > 0;
+      const alert = !!document.querySelector('[role="alert"]');
+      const retry = Array.from(document.querySelectorAll('button')).length > 0;
+      return { ok: titled && alert && retry, titled, alert, retry, top: b ? Math.round(b.top) : null };
+    })()`,
+  },
+
   // ======================= /notifications =======================
   // The centre's states, declared for the reason the settings and POS states are: a frame is
   // evidence of the state the run ASSERTED, not of the state it asked for. Every assertion

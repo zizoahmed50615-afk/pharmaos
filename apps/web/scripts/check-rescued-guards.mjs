@@ -32,6 +32,14 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
 const BASELINE = join(ROOT, 'tools/design-rules/rescued-guards.baseline.json');
 
+// A GLOBAL REGEX KEEPS STATE BETWEEN .test() CALLS. `const r = /a/g; r.test('a'); r.test('a')` is
+// true then false, because test() advances lastIndex and the second call starts past the match. This file
+// was keying findings on message text instead of file:line for exactly that reason - a /g pattern tested
+// inside a loop returned false for every second finding, so those fell through to a fallback key that could
+// not tell two defects apart. If you add a regex here, test it with a NON-global copy (see FINDING_TEST) or
+// reset lastIndex after every use. The same mistake in a validator accepts half of what it should refuse,
+// and it looks correct forever because the one value a test happens to try passes.
+
 const argv = process.argv.slice(2);
 const update = argv.includes('--update');
 const onlyAt = argv.indexOf('--only');

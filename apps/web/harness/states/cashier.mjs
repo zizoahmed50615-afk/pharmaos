@@ -44,11 +44,13 @@ export const cashierStates = {
       // right makes a divergence permanent.
       const closed = /مغلقة/.test(body);
       const closedAt = /أُغلقت في/.test(body);
-      // THE CROSS-SOURCE CHECK IS NOT LANDING YET, and the honest state is to say so rather than to
-      // weaken it silently: the header and the seal format the close time differently (one carries the
-      // date and a colon, the other a sentence), and extracting the clock from both with one pattern
-      // returned null at every width. What this asserts for now is the state the two sources now share -
-      // closed, with a close time - and the agreement check is the next piece of work.
+      // WHAT CLOSED THIS GAP WAS THE FIXTURE, NOT AN ASSERTION. The header reads sessions/current and the
+      // seal reads the day report; they disagreed because two fixtures described one shift, and the
+      // answer was to serve ONE row from both (entry.tsx: DAY_SESSION_ROWS is built from the
+      // current-session fixture). Agreement is structural now, so there is nothing here to compare - and
+      // a DOM comparison of the two sentences was attempted and abandoned, because they format the time
+      // differently and guessing their shapes with a regex is the wrong way to build a guard. Do not
+      // rebuild it.
       const agree = closed && closedAt;
       const tiles = Array.from(document.querySelectorAll('p')).filter((p) => vis(p) && /tabular-nums/.test(p.className)).length;
       

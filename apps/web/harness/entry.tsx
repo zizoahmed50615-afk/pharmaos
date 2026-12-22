@@ -346,30 +346,47 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!sameMoney(a, b)) contradictions.push(`${what}: ${a} on one surface, ${b} on another`);
   };
 
+  // ONE SESSION ROW, SERVED BY BOTH ENDPOINTS.
+  //
+  // This row and the `sessions/current` fixture describe the same shift, and they used to describe it
+  // differently: current said `open` with a null close while this row said closed at 4:05 م with
+  // 1,600.00 counted - so the header showed «مفتوحة» beside a seal for a drawer that had closed, and a
+  // seat chased it for an hour. Agreement between two fixtures is not a property anyone can keep; one
+  // row read by both is. The session fields below come from the current-session fixture, and a fixture
+  // that changes the shift changes it once.
+  const CURRENT_SESSION_FIXTURE = (
+    fixtures['/api/v1/cashier/sessions/current'] as {
+      data: {
+        session: {
+          id: string;
+          status: string;
+          opening_float: string;
+          opened_at: string;
+          closed_at: string | null;
+          expected_cash: string;
+          counted_cash: string | null;
+          discrepancy: string | null;
+        };
+        summary: Record<string, string | number>;
+      };
+    }
+  ).data;
+  const SESSION_ROW = CURRENT_SESSION_FIXTURE.session;
+  const SESSION_SUMMARY = CURRENT_SESSION_FIXTURE.summary;
   const DAY_SESSION_ROWS = [
     {
-      session_id: 's1',
+      session_id: SESSION_ROW.id,
       cashier_id: 'u1',
-      status: 'closed',
-      opened_at: '2026-12-16T08:00:00+02:00',
-      closed_at: '2026-12-16T16:05:00+02:00',
-      // ONE DAY, ONE SET OF FIGURES. These rows were the counter fixture's own invention and did not
-      // agree with the session summary the shift card reads (expected 1,610.00, counted 1,600.00) or
-      // with the branch day report. A frame then showed three cards quoting two different expected
-      // figures for the same drawer on the same day, and a reader cannot tell a fixture bug from a
-      // product bug. The row now carries the session's own numbers: float 500 + cash 1,240 - expenses
-      // 180 + in 100 - out 50 = 1,610, counted 1,600, so the difference is a 10.00 shortage.
-      cash_total: '1240.00',
-      card_total: '3860.00',
-      // THE TERMS THE DRAWER'S EXPECTED FIGURE IS MADE OF, on the row that owns them. They used to live
-      // only in the till report's own totals, typed, which is how one day ended up with three expected
-      // figures on one screen. The row carries them now and the expected figure is derived from them
-      // below, so a report's total and a row's total cannot be two different numbers.
-      opening_float: '500.00',
-      cash_in: '100.00',
-      cash_out: '50.00',
-      cash_expenses: '180.00',
-      counted_cash: '1600.00',
+      status: SESSION_ROW.status,
+      opened_at: SESSION_ROW.opened_at,
+      closed_at: SESSION_ROW.closed_at,
+      cash_total: String(SESSION_SUMMARY.cash_total),
+      card_total: String(SESSION_SUMMARY.card_total),
+      opening_float: SESSION_ROW.opening_float,
+      cash_in: String(SESSION_SUMMARY.cash_in_total),
+      cash_out: String(SESSION_SUMMARY.cash_out_total),
+      cash_expenses: String(SESSION_SUMMARY.cash_expenses),
+      counted_cash: String(SESSION_ROW.counted_cash),
     },
   ].map((row) => {
     // expected = opening float + net cash - cash expenses + paid in - paid out. The same identity the

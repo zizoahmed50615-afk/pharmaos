@@ -52,6 +52,12 @@ const SUITES = JSON.parse(
 
 /** `apps/web/src/x.tsx:12`, `scripts/x.mjs:3`, `apps/api/.../y.py:99` and their friends. */
 const FINDING = /((?:apps|packages|scripts|tools|supabase|installer)\/[\w./()[\]@+-]*\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json)):(\d+)/g;
+// THE SAME PATTERN WITHOUT /g, FOR TESTING. `FINDING.test(...)` on a global regex advances
+// lastIndex, so the next call starts mid-string and returns false for a line that plainly carries a
+// path and a line number. That is how findings with a good file:line fell through to the `msg:`
+// fallback, and a `msg:` key cannot tell two defects of one rule in one file apart - so the baseline
+// read an old finding as new whenever a print window shifted. Measured 22 Dec 2026.
+const FINDING_TEST = new RegExp(FINDING.source);
 /** The same paths without a line number - `[Unpinned Version] apps/mobile/package.json ...`. */
 const BARE = /((?:apps|packages|scripts|tools|supabase|installer)\/[\w./()[\]@+-]*\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json))\b/g;
 /** Some suites print a count and no path ("... and 75 more"). */
@@ -72,7 +78,7 @@ function keysOf(text) {
     const finding = line.match(FINDING_LINE);
     if (!finding) continue;
     const body = finding[1].trim();
-    if (FINDING.test(body)) continue; // already counted with its line number
+    if (FINDING_TEST.test(body)) continue; // already counted with its line number
     const bare = [...body.matchAll(BARE)].map((match) => match[1]);
     // A message line that names files but no line: one key per file, plus the rule, so a second
     // defect of the same rule in the same file is one finding and not a silent duplicate.

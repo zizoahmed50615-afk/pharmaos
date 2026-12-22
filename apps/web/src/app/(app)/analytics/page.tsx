@@ -259,7 +259,7 @@ function LedgerDrill({
         isError={query.isError}
         onRetry={() => void query.refetch()}
       />
-      {query.data && <LedgerOperationsTable data={query.data} />}
+      {query.data && <LedgerOperationsTable data={query.data} drill={drill} />}
     </DrillShell>
   );
 }
@@ -277,6 +277,14 @@ function InvoiceOperationsTable({
         <span>
           {t('analytics.drill_totals')}: {formatAmount(data.totals.gross_sales)} ·{' '}
           {operationCount(data.totals.invoice_count)}
+        </span>
+        {/* The panel states the returns leg and the net, because a net figure opened here
+            must show net and not gross under a net label. */}
+        <span>
+          {t('analytics.refunds_total')}: {formatAmount(data.totals.refunds_total)}
+        </span>
+        <span>
+          {t('analytics.net_sales')}: {formatAmount(data.totals.net_sales)}
         </span>
       </div>
       {data.operations.length === 0 ? (
@@ -365,11 +373,20 @@ function ReturnOperationsTable({ data }: { data: AnalyticsReturnOperations }) {
   );
 }
 
-function LedgerOperationsTable({ data }: { data: AnalyticsLedgerOperations }) {
+function LedgerOperationsTable({
+  data,
+  drill,
+}: {
+  data: AnalyticsLedgerOperations;
+  drill: AnalyticsDrill;
+}) {
+  // A collections figure is money collected; the signed ledger sum would show it negative.
+  const total =
+    drill.params.entry_type === 'collection' ? data.totals.collected_total : data.totals.amount_total;
   return (
     <div className="space-y-2">
       <div className="text-xs text-ink-muted">
-        {t('analytics.drill_totals')}: {formatAmount(data.totals.amount_total)} ·{' '}
+        {t('analytics.drill_totals')}: {formatAmount(total)} ·{' '}
         {operationCount(data.totals.entry_count)}
       </div>
       {data.operations.length === 0 ? (
@@ -666,7 +683,8 @@ export default function AnalyticsPage() {
         ]}
       />
 
-      {canExport && (
+      {/* The debts tab has no export route; the button used to send the executive report. */}
+      {canExport && tab !== 'debts' && (
         <div className="flex flex-wrap gap-2 text-xs">
           <ExportLink
             href={analyticsExportUrl({

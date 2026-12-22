@@ -6212,6 +6212,8 @@ export interface AnalyticsInvoiceOperations {
     gross_sales: string;
     discount_total: string;
     cancelled_count: number;
+    refunds_total: string;
+    net_sales: string;
   };
   pagination: { skip: number; limit: number; total: number };
   operations: AnalyticsInvoiceOperation[];
@@ -6257,7 +6259,7 @@ export interface AnalyticsLedgerOperation {
 }
 
 export interface AnalyticsLedgerOperations {
-  totals: { entry_count: number; amount_total: string };
+  totals: { entry_count: number; amount_total: string; collected_total: string };
   pagination: { skip: number; limit: number; total: number };
   operations: AnalyticsLedgerOperation[];
 }

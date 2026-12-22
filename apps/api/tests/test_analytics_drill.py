@@ -11,6 +11,8 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
+from pharmaos_api.services.analytics_service import _q2
+
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -323,3 +325,183 @@ async def test_the_invoice_detail_shows_the_tenders_the_lines_and_the_returns(
     assert len(detail["lines"]) == 1
     assert len(detail["returns"]) == 1
     assert detail["returns"][0]["total"] == "30.00"
+
+
+async def test_every_executive_figure_opens_to_its_own_number(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """The general form of the three tests above: walk the figures, follow each drill, compare.
+
+    The three earlier tests each pin one figure. This one does not name a figure: it takes
+    whatever the executive states, resolves the drill the API emitted for it, and asserts the
+    drill's total is the figure. A figure whose descriptor points at the wrong set fails here
+    without anyone remembering to add a test for it - which is how `collections_total`
+    (opened the whole ledger), `net_sales` (opened gross) and `outstanding_debt` (opened a
+    window sum, and 422'd for a missing date) survived.
+    """
+    from tests.customer_support import new_customer
+
+    barcode = await _make_med(db_session, branch.id)
+    customer = await new_customer(
+        db_session, name=f"عميل {uuid.uuid4().hex[:6]}", credit_limit=Decimal("500.00")
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO customer_branches (customer_id, branch_id) VALUES (:c, :b) "
+            "ON CONFLICT DO NOTHING"
+        ).bindparams(c=customer.id, b=branch.id)
+    )
+    await db_session.commit()
+    await _sale(db_session, actor, branch, barcode, strips=2)  # 60.00 cash
+    await _sale(
+        db_session,
+        actor,
+        branch,
+        barcode,
+        strips=1,
+        payments=[PaymentLine(method="credit", amount=None)],
+        customer_id=customer.id,
+    )  # 30.00 on account
+    await db_session.execute(
+        text(
+            "INSERT INTO customer_ledger_entries "
+            "(branch_id, customer_id, entry_type, business_day, amount, method, created_by) "
+            "VALUES (:b, :c, 'collection', :d, -10.00, 'cash', :u)"
+        ).bindparams(b=branch.id, c=customer.id, d=pharmacy_today(), u=actor.id)
+    )
+    await db_session.commit()
+
+    today = pharmacy_today()
+    summary = await analytics_service.executive_summary(
+        db_session, branch_id=branch.id, date_from=today, date_to=today
+    )
+    figures = summary["figures"]
+    assert isinstance(figures, dict)
+
+    async def _open(drill: dict) -> dict:
+        params = drill["params"]
+        kind = drill["kind"]
+        if kind == "invoice":
+            return await analytics_service.invoice_operations(
+                db_session,
+                analytics_service.InvoiceFilters(
+                    branch_id=uuid.UUID(params["branch_id"]),
+                    date_from=today,
+                    date_to=today,
+                ),
+            )
+        if kind == "return":
+            return await analytics_service.return_operations(
+                db_session, branch_id=branch.id, date_from=today, date_to=today
+            )
+        return await analytics_service.ledger_operations(
+            db_session,
+            branch_id=branch.id,
+            date_from=today,
+            date_to=today,
+            entry_type=params.get("entry_type"),
+            balance=params.get("balance") == "true",
+        )
+
+    def _expected(key: str, totals: dict) -> object:
+        return {
+            "gross_sales": totals.get("gross_sales"),
+            "invoice_count": totals.get("invoice_count"),
+            "average_invoice": (
+                str(_q2(Decimal(totals["gross_sales"]) / totals["invoice_count"]))
+                if totals.get("invoice_count")
+                else "0.00"
+            ),
+            "discount_total": totals.get("discount_total"),
+            "net_sales": totals.get("net_sales"),
+            "refunds_total": totals.get("return_value"),
+            "refund_count": totals.get("return_count"),
+            "collections_total": totals.get("collected_total"),
+            "outstanding_debt": totals.get("amount_total"),
+            "debtor_count": totals.get("entry_count"),
+        }[key]
+
+    checked = 0
+    for key, figure in figures.items():
+        assert isinstance(figure, dict)
+        # A descriptor that omits a required parameter is a 422 on the screen, not a drill.
+        assert {"branch_id", "date_from", "date_to"} <= set(figure["drill"]["params"]), (
+            f"{key}: the drill cannot even be called - {figure['drill']['params']}"
+        )
+        opened = await _open(figure["drill"])
+        totals = opened["totals"]
+        if key == "collections_total":
+            assert {r["entry_type"] for r in opened["operations"]} == {"collection"}, (
+                "a collections figure opened a list that is not collections"
+            )
+        if key in ("outstanding_debt", "debtor_count"):
+            assert {r["entry_type"] for r in opened["operations"]} == {"balance"}, (
+                "a balance opened a list of movements"
+            )
+        expected = _expected(key, totals)
+        assert str(figure["value"]) == str(expected), (
+            f"{key}: the figure says {figure['value']}, its drill says {expected} "
+            f"({figure['drill']['endpoint']}?{figure['drill']['params']})"
+        )
+        checked += 1
+    assert checked == len(figures) >= 10, "the walk must cover every figure the executive states"
+
+
+async def test_the_balance_drill_over_http_returns_one_row_per_debtor(
+    client, db_session: AsyncSession, actor: User, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """The balance mode, exercised through the route rather than through the service.
+
+    A service test proves the SQL; it does not prove the route passes `balance` through, that the
+    response model carries the two totals, or that the query parameters a panel actually sends are
+    accepted. This is the same drill the executive's outstanding-debt figure opens, so a 422 or a
+    silently ignored flag here would break the figure's own proof.
+    """
+    from tests.test_alerts_m6 import _login, _seed_role_user
+
+    barcode = await _make_med(db_session, branch.id)
+    customer = await new_customer(
+        db_session, name=f"عميل {uuid.uuid4().hex[:6]}", credit_limit=Decimal("500.00")
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO customer_branches (customer_id, branch_id) VALUES (:c, :b) "
+            "ON CONFLICT DO NOTHING"
+        ).bindparams(c=customer.id, b=branch.id)
+    )
+    await db_session.commit()
+    await _sale(
+        db_session,
+        actor,
+        branch,
+        barcode,
+        strips=2,
+        payments=[PaymentLine(method="credit", amount=None)],
+        customer_id=customer.id,
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO customer_ledger_entries "
+            "(branch_id, customer_id, entry_type, business_day, amount, method, created_by) "
+            "VALUES (:b, :c, 'collection', :d, -20.00, 'cash', :u)"
+        ).bindparams(b=branch.id, c=customer.id, d=pharmacy_today(), u=actor.id)
+    )
+    await db_session.commit()
+
+    csrf = await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
+    today = pharmacy_today()
+    response = await client.get(
+        "/api/v1/reports/analytics/operations/ledger",
+        params={
+            "branch_id": str(branch.id),
+            "date_from": str(today),
+            "date_to": str(today),
+            "balance": "true",
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["totals"]["amount_total"] == "40.00"
+    assert data["totals"]["entry_count"] == 1
+    assert [row["customer_id"] for row in data["operations"]] == [str(customer.id)]

@@ -667,6 +667,9 @@ function SalesReportBody({
               <h2 className="mb-3 text-sm font-semibold text-ink">
                 {t('reports.by_refund_method')}
               </h2>
+              {/* The debt cancelled by a return of an account sale is a ROW of this table
+                  (`debt_relief`), not a caption under it: the rows sum to the refunds total
+                  above, so the page reconciles on its face. */}
               <MethodTable rows={by_refund_method} subject="refunds" />
             </CardContent>
           </Card>

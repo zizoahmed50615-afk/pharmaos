@@ -184,7 +184,12 @@ async def invoice_operations(
                 SELECT COUNT(*) AS n,
                        COALESCE(SUM(i.total), 0) AS total,
                        COALESCE(SUM(i.discount_amount), 0) AS discount,
-                       COUNT(*) FILTER (WHERE i.status = 'cancelled') AS cancelled
+                       COUNT(*) FILTER (WHERE i.status = 'cancelled') AS cancelled,
+                       COALESCE((
+                           SELECT SUM(r.total) FROM returns r
+                           WHERE r.branch_id = :b AND NOT r.is_deleted
+                             AND r.business_day >= :f AND r.business_day <= :t
+                       ), 0) AS refunds
                 FROM invoices i
                 WHERE {where}
                 """).bindparams(**params)  # noqa: S608 (where is built from constants)
@@ -229,6 +234,10 @@ async def invoice_operations(
             "gross_sales": str(_q2(totals_row[1])),
             "discount_total": str(_q2(totals_row[2])),
             "cancelled_count": int(totals_row[3]),
+            # A net figure opened here must be able to state net: the drill subtracts the
+            # same window's returns, so the panel is not showing gross under a net label.
+            "refunds_total": str(_q2(totals_row[4])),
+            "net_sales": str(_q2(Decimal(str(totals_row[1])) - Decimal(str(totals_row[4])))),
         },
         "pagination": {"skip": offset, "limit": capped, "total": int(totals_row[0])},
         "operations": [
@@ -542,11 +551,19 @@ async def executive_summary(
             ),
             "refund_count": _figure(int(refunds_row[0]), "return", {**drill_params}),
             "net_sales": _figure(str(_q2(net)), "invoice", drill_params),
-            "collections_total": _figure(str(_q2(collections_total)), "collection", {**drill_params}),
-            "outstanding_debt": _figure(
-                str(_q2(debt_row[0])), "ledger", {"branch_id": branch_id, "date_to": date_to}
+            "collections_total": _figure(
+                str(_q2(collections_total)),
+                "collection",
+                {**drill_params, "entry_type": "collection"},
             ),
-            "debtor_count": _figure(int(debt_row[1]), "ledger", {"branch_id": branch_id, "date_to": date_to}),
+            "outstanding_debt": _figure(
+                str(_q2(debt_row[0])),
+                "ledger",
+                {**drill_params, "balance": "true"},
+            ),
+            "debtor_count": _figure(
+                int(debt_row[1]), "ledger", {**drill_params, "balance": "true"}
+            ),
         },
         "tender_mix": await _tender_mix(session, filters),
         "collections_by_method": [
@@ -1073,10 +1090,22 @@ async def ledger_operations(
     entry_type: str | None = None,
     method: str | None = None,
     customer_id: uuid.UUID | None = None,
+    balance: bool = False,
     skip: int = 0,
     limit: int = DEFAULT_PAGE,
 ) -> dict[str, object]:
-    """The ledger entries behind a collections or debt figure."""
+    """The ledger entries behind a collections or debt figure.
+
+    `balance` switches the meaning from a flow to a stock: one row per customer with a
+    positive balance as of `date_to`, and `totals.amount_total` equal to the outstanding
+    figure. A balance opened as a window sum is a category error, not a rounding one: the
+    ledger's window contains credit sales and collections that cancel out, while the
+    balance is everything the customer still owes.
+    """
+    if balance:
+        return await _customer_balances(
+            session, branch_id=branch_id, as_of=date_to, skip=skip, limit=limit
+        )
     params: dict[str, object] = {"b": branch_id, "f": date_from, "t": date_to}
     where = (
         "e.branch_id = :b AND NOT e.is_deleted "
@@ -1095,7 +1124,11 @@ async def ledger_operations(
     offset = max(skip, 0)
     totals = (
         await session.execute(
-            text(f"SELECT COUNT(*), COALESCE(SUM(e.amount), 0) FROM customer_ledger_entries e WHERE {where}")
+            text(
+                "SELECT COUNT(*), COALESCE(SUM(e.amount), 0), "
+                "COALESCE(-SUM(e.amount) FILTER (WHERE e.entry_type = 'collection'), 0) "
+                f"FROM customer_ledger_entries e WHERE {where}"
+            )
             .bindparams(**params)  # noqa: S608
         )
     ).one()
@@ -1118,7 +1151,13 @@ async def ledger_operations(
         )
     ).all()
     return {
-        "totals": {"entry_count": int(totals[0]), "amount_total": str(_q2(totals[1]))},
+        "totals": {
+            "entry_count": int(totals[0]),
+            "amount_total": str(_q2(totals[1])),
+            # Collections are stated as money collected, which is the figure's own sign;
+            # the signed ledger sum would show a collections figure as a negative.
+            "collected_total": str(_q2(totals[2])),
+        },
         "pagination": {"skip": offset, "limit": capped, "total": int(totals[0])},
         "operations": [
             {
@@ -1135,6 +1174,76 @@ async def ledger_operations(
                 "employee_id": str(r[10]) if r[10] else None,
                 "employee_name": r[11],
                 "note": r[12],
+            }
+            for r in rows
+        ],
+    }
+
+
+async def _customer_balances(
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    as_of: dt.date,
+    skip: int = 0,
+    limit: int = DEFAULT_PAGE,
+) -> dict[str, object]:
+    """One row per customer who still owes money, as of a date. The composition of
+    `outstanding_debt`, and the count behind `debtor_count`."""
+    capped = min(max(limit, 1), MAX_PAGE)
+    offset = max(skip, 0)
+    rows = (
+        await session.execute(
+            text("""
+                SELECT e.customer_id, ds.full_name, ds.phone, SUM(e.amount) AS bal
+                FROM customer_ledger_entries e
+                JOIN customers c ON c.id = e.customer_id
+                JOIN data_subjects ds ON ds.id = c.subject_id
+                WHERE e.branch_id = :b AND NOT e.is_deleted
+                  AND e.business_day <= :as_of
+                GROUP BY e.customer_id, ds.full_name, ds.phone
+                HAVING SUM(e.amount) > 0
+                ORDER BY bal DESC, ds.full_name
+                OFFSET :off LIMIT :lim
+                """).bindparams(b=branch_id, as_of=as_of, off=offset, lim=capped)
+        )
+    ).all()
+    totals_row = (
+        await session.execute(
+            text("""
+                SELECT COUNT(*), COALESCE(SUM(bal), 0) FROM (
+                    SELECT e.customer_id, SUM(e.amount) AS bal
+                    FROM customer_ledger_entries e
+                    WHERE e.branch_id = :b AND NOT e.is_deleted
+                      AND e.business_day <= :as_of
+                    GROUP BY e.customer_id
+                    HAVING SUM(e.amount) > 0
+                ) d
+                """).bindparams(b=branch_id, as_of=as_of)
+        )
+    ).one()
+    return {
+        "totals": {
+            "entry_count": int(totals_row[0]),
+            "amount_total": str(_q2(totals_row[1])),
+            "collected_total": str(_q2(totals_row[1])),
+        },
+        "pagination": {"skip": offset, "limit": capped, "total": int(totals_row[0])},
+        "operations": [
+            {
+                "id": str(r[0]),
+                "business_day": as_of.isoformat(),
+                "entry_type": "balance",
+                "amount": str(_q2(r[3])),
+                "method": None,
+                "customer_id": str(r[0]),
+                "customer_name": r[1],
+                "invoice_id": None,
+                "invoice_number": None,
+                "return_id": None,
+                "employee_id": None,
+                "employee_name": None,
+                "note": r[2],
             }
             for r in rows
         ],

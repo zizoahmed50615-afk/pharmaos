@@ -522,16 +522,17 @@ async def test_a_return_of_a_credit_sale_is_debt_relief_on_both_sides(
     assert by_refund.get("cash", "0.00") == _bucket_total(z, "refunds_cash")
     assert _bucket_total(z, "refunds_cash") == "0.00"
     assert by_refund.get("cash", "0.00") == "0.00"
-    # The identity the split rests on: the money out plus the debt cancelled is the full
-    # credit given, so net sales (which uses the full credit) and the drawer both balance.
+    # The identity the split rests on, in the shape the TABLE states it: the debt cancelled
+    # is its own row (`debt_relief`), so the table's rows sum to the full credit given. Net
+    # sales (which uses the full credit) and the drawer therefore both balance, and an owner
+    # reading the table adds it up to the KPI above it instead of holding an exception.
     summary = sales["summary"]
     assert isinstance(summary, dict)
     assert Decimal(str(summary["refunds_debt_relief"])) == Decimal("30.00")
     assert Decimal(str(summary["refunds_total"])) == Decimal("30.00")
+    assert by_refund["debt_relief"] == "30.00", "the cancelled debt is a row, not a caption"
     money_out = sum(Decimal(str(v)) for v in by_refund.values())
-    assert money_out + Decimal(str(summary["refunds_debt_relief"])) == Decimal(
-        str(summary["refunds_total"])
-    )
+    assert money_out == Decimal(str(summary["refunds_total"]))
 
 
 async def test_the_collections_figures_equal_the_tills(

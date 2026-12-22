@@ -292,7 +292,8 @@ async def sales_report(
                 SELECT r.refund_method,
                        COUNT(*) AS n,
                        COALESCE(SUM(r.total), 0) AS total,
-                       COALESCE(SUM(COALESCE(rel.amt, 0)), 0) AS relief
+                       COALESCE(SUM(COALESCE(rel.amt, 0)), 0) AS relief,
+                       COUNT(*) FILTER (WHERE COALESCE(rel.amt, 0) > 0) AS relief_n
                 FROM returns r
                 LEFT JOIN (
                     SELECT return_id, -SUM(amount) AS amt
@@ -311,6 +312,7 @@ async def sales_report(
     refunds_total = _ZERO
     refund_count = 0
     relief_total = _ZERO
+    relief_count = 0
     for method in REFUND_METHODS:
         r = ref_seen.get(method)
         if r is None:
@@ -322,7 +324,16 @@ async def sales_report(
         by_refund.append({"method": method, "count": n, "total": str(_q2(note_total - relief))})
         refunds_total += note_total
         relief_total += relief
+        relief_count += int(r[4])
         refund_count += n
+    # THE TABLE MUST ADD UP TO THE FIGURE ABOVE IT. A return of a sale on account cancels
+    # debt instead of paying it, so it sits in no method's money-out column; left out, the
+    # table showed a slice (2,027.00 above a 20.27 row). It is its own row, named for what
+    # it is, so the rows sum to `refunds_total`.
+    if relief_total != _ZERO:
+        by_refund.append(
+            {"method": "debt_relief", "count": relief_count, "total": str(_q2(relief_total))}
+        )
 
     # 4) Time trend, bucketed by the requested granularity. `granularity` is
     # validated against a whitelist (_validate) and the bucket expression is a

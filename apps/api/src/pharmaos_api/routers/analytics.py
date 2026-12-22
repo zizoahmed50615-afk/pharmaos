@@ -255,6 +255,8 @@ class InvoiceOperationsTotalsData(BaseModel):
     gross_sales: str
     discount_total: str
     cancelled_count: int
+    refunds_total: str
+    net_sales: str
 
 
 class InvoiceOperationsData(BaseModel):
@@ -323,6 +325,7 @@ class LedgerOperationData(BaseModel):
 class LedgerOperationsTotalsData(BaseModel):
     entry_count: int
     amount_total: str
+    collected_total: str
 
 
 class LedgerOperationsData(BaseModel):
@@ -533,6 +536,7 @@ async def ledger_operations(
     ),
     method: str | None = Query(default=None, max_length=20),
     customer_id: uuid.UUID | None = Query(default=None),
+    balance: bool = Query(default=False),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=svc.DEFAULT_PAGE, ge=1, le=svc.MAX_PAGE),
     session: AsyncSession = Depends(get_session, scope="function"),
@@ -546,6 +550,7 @@ async def ledger_operations(
         entry_type=entry_type,
         method=method,
         customer_id=customer_id,
+        balance=balance,
         skip=skip,
         limit=limit,
     )

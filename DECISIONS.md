@@ -507,3 +507,26 @@ have.
 report a smaller number as if it were the whole one.** A skip is not a pass, and an unarmed timeout
 is not a timeout. The failure mode both guards were built to prevent - a green that measured less
 than it claimed - is exactly what an unguarded, unstated limitation produces.
+
+## A figure's label is the quantity under it, and a drill reproduces its figure (2026-12-22)
+
+Three screens stated a number under a word that described a different quantity: a head total
+that counted an invoice once per line it sold, «عدد الفواتير» on the Z-report that counts tender
+lines for a split sale while the reports count invoices, and «إجمالي المرتجعات» above a table
+that lists only the money paid out, not the refunds that cancelled debt.
+
+**Decision: a label states exactly the quantity its value is.** «عدد الفواتير» counts invoices
+everywhere; if tender lines are wanted, that is a second figure with its own label. The same
+rule binds a drill: it must return the operations the figure counted and a total equal to the
+figure, or it must say what it is instead. A drill that opens a different set is worse than a
+dead one because it looks like proof. `tests/test_analytics_drill.py` walks every figure the
+executive states and asserts its drill reproduces it, so a new figure with a wrong descriptor
+fails on the day it appears.
+
+**Decision: debt ageing is allocated oldest-document-first.** The ledger records a collection
+against the customer, not against the invoice it settles (`customer_ledger_entries.invoice_id`
+is NULL on a collection on account). Allocation-based ageing is therefore not implementable
+without recording an allocation per collection, which the product does not do. Oldest-first is
+the standard reading of a customer ledger and the only one the recorded data supports; the
+report states the convention in its own response (`debt_report.allocation`) instead of
+presenting the split as a recorded fact.

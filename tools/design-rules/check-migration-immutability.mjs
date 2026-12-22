@@ -91,11 +91,86 @@ const TRANSACTION_CONTROL =
   /^\s*(BEGIN(\s+(WORK|TRANSACTION))?|COMMIT(\s+(WORK|TRANSACTION))?|ROLLBACK(\s+(WORK|TRANSACTION))?|START\s+TRANSACTION|END)\s*;?\s*$/i;
 
 function statementsOnly(text) {
-  return text
-    .split('\n')
-    .filter((line) => !TRANSACTION_CONTROL.test(line))
-    .join('\n')
-    .trim();
+  // WHAT A DATABASE NEVER EXECUTES IS NOT AN EDIT. This function used to remove BEGIN/COMMIT and nothing
+  // else, while the header above promised that "a change in comments, blank lines or statement order" was
+  // not an edit either. 2470ccf renamed a file and updated the one `--` comment that named it, and this
+  // gate called that an edit against a zero record: the sentence and the code had drifted apart, which is
+  // the defect this gate exists to catch. Comments are stripped here, and so are blank lines and
+  // per-line indentation, so a reformat is not an edit.
+  //
+  // A DOLLAR-QUOTED BODY IS A STATEMENT, not a comment: `--` inside a function body is arithmetic, and
+  // stripping it would hide a real change inside a function. So the scanner tracks dollar quotes and
+  // single-quoted literals, and only a `--` or `/*` outside both is a comment.
+  const lines = [];
+  let inBlock = false;
+  let dollar = null;
+  for (const line of text.split('\n')) {
+    let kept = '';
+    let i = 0;
+    while (i < line.length) {
+      if (inBlock) {
+        const end = line.indexOf('*/', i);
+        if (end === -1) {
+          i = line.length;
+          break;
+        }
+        inBlock = false;
+        i = end + 2;
+        continue;
+      }
+      if (dollar) {
+        const end = line.indexOf(dollar, i);
+        if (end === -1) {
+          kept += line.slice(i);
+          i = line.length;
+          break;
+        }
+        kept += line.slice(i, end + dollar.length);
+        i = end + dollar.length;
+        dollar = null;
+        continue;
+      }
+      const c = line[i];
+      if (c === "'") {
+        let j = i + 1;
+        while (j < line.length) {
+          if (line[j] === "'") {
+            if (line[j + 1] === "'") {
+              j += 2;
+              continue;
+            }
+            break;
+          }
+          j++;
+        }
+        kept += line.slice(i, j + 1);
+        i = j + 1;
+        continue;
+      }
+      if (c === '/' && line[i + 1] === '*') {
+        inBlock = true;
+        i += 2;
+        continue;
+      }
+      if (c === '-' && line[i + 1] === '-') break;
+      if (c === '$') {
+        const tag = /^\$[A-Za-z_0-9]*\$/.exec(line.slice(i));
+        if (tag) {
+          dollar = tag[0];
+          kept += tag[0];
+          i += tag[0].length;
+          continue;
+        }
+      }
+      kept += c;
+      i++;
+    }
+    lines.push(kept);
+  }
+  return lines
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !TRANSACTION_CONTROL.test(line))
+    .join('\n');
 }
 
 function blobAt(rev, file, cwd) {
@@ -142,6 +217,17 @@ function plant() {
       'BEGIN;\nSELECT 1;\nCOMMIT;\n',
     );
     writeFileSync(join(dir, DIR, '20260101000200_plant_txn_added.sql'), 'SELECT 1;\n');
+    // And a fourth for the case 2470ccf actually hit: a comment-only edit. It changes no statement, so it
+    // may not be reported. A `--` inside a dollar-quoted body IS part of a statement, and that file is
+    // here too: the scanner must keep it, so a change to it must still be reported.
+    writeFileSync(
+      join(dir, DIR, '20260101000300_plant_comment.sql'),
+      '-- created for the plant\nSELECT 1;\n',
+    );
+    writeFileSync(
+      join(dir, DIR, '20260101000400_plant_dollar_body.sql'),
+      "CREATE FUNCTION plant() RETURNS int AS $$\nSELECT 1 - -1; -- inside the body\n$$ LANGUAGE sql;\n",
+    );
     writeFileSync(join(dir, 'untouched.sql'), 'SELECT 1;\n');
     git(['add', '-A'], dir);
     git(['commit', '-qm', 'create'], dir);
@@ -151,19 +237,33 @@ function plant() {
       join(dir, DIR, '20260101000200_plant_txn_added.sql'),
       'BEGIN;\nSELECT 1;\nCOMMIT;\n',
     );
+    writeFileSync(
+      join(dir, DIR, '20260101000300_plant_comment.sql'),
+      '-- renamed in a comment, statements untouched\nSELECT 1;\n',
+    );
+    writeFileSync(
+      join(dir, DIR, '20260101000400_plant_dollar_body.sql'),
+      "CREATE FUNCTION plant() RETURNS int AS $$\nSELECT 2 - -1; -- inside the body\n$$ LANGUAGE sql;\n",
+    );
     git(['add', '-A'], dir);
     git(['commit', '-qm', 'edit in place'], dir);
     const found = modifications(dir);
     const planted = Object.entries(found).filter(([, commits]) => commits.length > 0);
-    const statementEdit = planted.length === 1 && planted[0][0].endsWith('20260101000000_plant.sql');
+    const statementEdit =
+      planted.length === 2 &&
+      planted.some(([f]) => f.endsWith('20260101000000_plant.sql')) &&
+      planted.some(([f]) => f.endsWith('20260101000400_plant_dollar_body.sql'));
     const txnRemoved = (found[`${DIR}/20260101000100_plant_txn_removed.sql`] ?? []).length === 0;
     const txnAdded = (found[`${DIR}/20260101000200_plant_txn_added.sql`] ?? []).length === 0;
-    const ok = statementEdit && txnRemoved && txnAdded;
+    const commentOnly = (found[`${DIR}/20260101000300_plant_comment.sql`] ?? []).length === 0;
+    const ok = statementEdit && txnRemoved && txnAdded && commentOnly;
     console.log(
       `${ok ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  a statement edit is reported ` +
         `(${statementEdit ? 'yes' : 'NO'}), a BEGIN;/COMMIT; removal is not ` +
         `(${txnRemoved ? 'yes' : 'NO - the normaliser is not running'}), and a BEGIN;/COMMIT; addition is not ` +
-        `(${txnAdded ? 'yes' : 'NO - the normaliser is not running'})`,
+        `(${txnAdded ? 'yes' : 'NO - the normaliser is not running'}), a comment-only edit is not ` +
+        `(${commentOnly ? 'yes' : 'NO - comments are being compared'}), and a change inside a ` +
+        `dollar-quoted body still is (it is in the two above)`,
     );
     if (!ok) console.log(`  reported: ${planted.map(([f]) => f).join(', ') || 'nothing'}`);
     return ok ? 0 : 1;

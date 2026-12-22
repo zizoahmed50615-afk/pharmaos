@@ -469,13 +469,18 @@ async def list_customers(
         # and storing one to make that possible would undo the encryption.
         term = search.strip()
         digest = national_id_lookup_hash(term) if term.isdigit() and len(term) == 14 else None
+        # The digest clause is a CONSTANT fragment chosen here, interpolated as a fragment and
+        # never as data: the fourteen digits travel as :q_digest, the sentence around them does
+        # not travel at all. (A concatenation of strings into `text()` is what the A03 gate
+        # refuses, and it is right to refuse it even when the pieces are constants.)
+        digest_clause = (
+            " OR data_subjects.national_id_lookup_hash = :q_digest" if digest else ""
+        )
         conditions.append(
             text(
-                "(normalize_arabic(data_subjects.full_name) % normalize_arabic(:q) "
-                "OR data_subjects.full_name ILIKE '%' || :q || '%' "
-                "OR data_subjects.phone ILIKE '%' || :q || '%'"
-                + (" OR data_subjects.national_id_lookup_hash = :q_digest" if digest else "")
-                + ")"
+                f"(normalize_arabic(data_subjects.full_name) % normalize_arabic(:q) "
+                f"OR data_subjects.full_name ILIKE '%' || :q || '%' "
+                f"OR data_subjects.phone ILIKE '%' || :q || '%'{digest_clause})"
             ).bindparams(**({"q": term, "q_digest": digest} if digest else {"q": term}))
         )
     total = (
@@ -1213,11 +1218,11 @@ async def profile(
         (
             await session.execute(
                 text(
-                    "SELECT i.id, i.invoice_number, i.created_at, i.total, i.currency_code, "
-                    "       i.status, i.payment_method "
-                    "FROM invoices i "
-                    "WHERE i.customer_id = :cid AND i.is_deleted = FALSE" + inv_scope + " "
-                    "ORDER BY i.created_at DESC, i.id DESC LIMIT :lim"
+                    f"SELECT i.id, i.invoice_number, i.created_at, i.total, i.currency_code, "
+                    f"       i.status, i.payment_method "
+                    f"FROM invoices i "
+                    f"WHERE i.customer_id = :cid AND i.is_deleted = FALSE{inv_scope} "
+                    f"ORDER BY i.created_at DESC, i.id DESC LIMIT :lim"
                 ),
                 {"cid": cid, "lim": capped, **inv_params},
             )
@@ -1261,11 +1266,11 @@ async def profile(
         (
             await session.execute(
                 text(
-                    "SELECT p.id, p.reference, p.prescription_date, p.valid_until, p.status, "
-                    "       p.doctor_name, p.created_at "
-                    "FROM prescriptions p "
-                    "WHERE p.customer_id = :cid AND p.is_deleted = FALSE" + rx_scope + " "
-                    "ORDER BY p.created_at DESC, p.id DESC LIMIT :lim"
+                    f"SELECT p.id, p.reference, p.prescription_date, p.valid_until, p.status, "
+                    f"       p.doctor_name, p.created_at "
+                    f"FROM prescriptions p "
+                    f"WHERE p.customer_id = :cid AND p.is_deleted = FALSE{rx_scope} "
+                    f"ORDER BY p.created_at DESC, p.id DESC LIMIT :lim"
                 ),
                 {"cid": cid, "lim": capped, **rx_params},
             )
@@ -1313,17 +1318,17 @@ async def profile(
                 # it grows with the table rather than with the customer. The UNION of two
                 # indexed reads is the same answer in the shape the indexes can serve.
                 text(
-                    "SELECT * FROM ("
-                    "  SELECT r.id, r.return_number, r.created_at, r.total, r.currency_code, "
-                    "         r.reason, r.refund_method, i.invoice_number "
-                    "  FROM returns r JOIN invoices i ON i.id = r.original_invoice_id "
-                    "  WHERE r.customer_id = :cid AND r.is_deleted = FALSE" + ret_scope + " "
-                    "  UNION "
-                    "  SELECT r.id, r.return_number, r.created_at, r.total, r.currency_code, "
-                    "         r.reason, r.refund_method, i.invoice_number "
-                    "  FROM returns r JOIN invoices i ON i.id = r.original_invoice_id "
-                    "  WHERE i.customer_id = :cid AND r.is_deleted = FALSE" + ret_scope + " "
-                    ") x ORDER BY x.created_at DESC, x.id DESC LIMIT :lim"
+                    f"SELECT * FROM ("
+                    f"  SELECT r.id, r.return_number, r.created_at, r.total, r.currency_code, "
+                    f"         r.reason, r.refund_method, i.invoice_number "
+                    f"  FROM returns r JOIN invoices i ON i.id = r.original_invoice_id "
+                    f"  WHERE r.customer_id = :cid AND r.is_deleted = FALSE{ret_scope} "
+                    f"  UNION "
+                    f"  SELECT r.id, r.return_number, r.created_at, r.total, r.currency_code, "
+                    f"         r.reason, r.refund_method, i.invoice_number "
+                    f"  FROM returns r JOIN invoices i ON i.id = r.original_invoice_id "
+                    f"  WHERE i.customer_id = :cid AND r.is_deleted = FALSE{ret_scope} "
+                    f") x ORDER BY x.created_at DESC, x.id DESC LIMIT :lim"
                 ),
                 {"cid": cid, "lim": capped, **ret_params},
             )

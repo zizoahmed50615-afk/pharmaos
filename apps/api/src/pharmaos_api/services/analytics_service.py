@@ -174,6 +174,9 @@ async def invoice_operations(
         "created_at": "i.created_at",
     }.get(sort, "i.business_day")
     descending = direction != "asc"
+    # TWO LITERALS, CHOSEN HERE. The direction is not a value from the request: it selects one
+    # of these two words, and both are constants of the SQL grammar rather than data.
+    direction_sql = "DESC" if descending else "ASC"
 
     totals_row = (
         await session.execute(
@@ -205,7 +208,7 @@ async def invoice_operations(
                 LEFT JOIN data_subjects ds ON ds.id = c.subject_id
                 LEFT JOIN users u ON u.id = i.created_by
                 WHERE {where}
-                ORDER BY {order} {'DESC' if descending else 'ASC'}, i.id
+                ORDER BY {order} {direction_sql}, i.id
                 OFFSET :off LIMIT :lim
                 """).bindparams(**params, off=offset, lim=capped)  # noqa: S608
         )

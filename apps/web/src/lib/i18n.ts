@@ -3349,6 +3349,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_seal': 'ختم التدقيق',
     'cashier.till_z_seal_last': 'ختم آخر إغلاق، وقت إغلاق الدرج {at}',
     'cashier.till_z_day_counted': 'المعدود نقداً (اليوم، هذه النقطة)',
+    // THE COUNT AND THE DIFFERENCE ARE WORDS UNTIL A DRAWER IS COUNTED: «0.00» states a fact nobody established, and «الفرق 0.00» tells a cashier an open drawer balances.
+    'cashier.not_counted_yet': 'لم يُعد بعد',
+    'cashier.no_difference_before_count': 'لا فرق قبل العد',
     'cashier.till_z_day_difference': 'الفرق: المعدود − المتوقعة (اليوم)',
     'cashier.session_variances': 'فروق الجلسات المقفلة',
     'cashier.session_variances_what': 'فرق المعدود عن المتوقعة في الجلسات المقفلة',
@@ -7808,6 +7811,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_seal': 'Audit seal',
     'cashier.till_z_seal_last': 'Seal of the last close, the drawer closed at {at}',
     'cashier.till_z_day_counted': 'Counted cash (day, this till)',
+    'cashier.not_counted_yet': 'not counted yet',
+    'cashier.no_difference_before_count': 'no difference before a count',
     'cashier.till_z_day_difference': 'Difference: counted − expected (day)',
     'cashier.session_variances': 'Closed sessions with a difference',
     'cashier.session_variances_what': 'Counted less expected, across closed sessions',

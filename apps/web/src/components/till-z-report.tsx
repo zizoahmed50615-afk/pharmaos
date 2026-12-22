@@ -143,6 +143,11 @@ export function TillZReport({
   // A disagreement that exists and is made to not exist is the worst shape this screen can take, so
   // the stored figure is what both print, and the disagreement is a line of its own below.
   const zExpected = report?.expected_cash ?? null;
+  // THE COUNT EXISTS ONLY WHERE A DRAWER WAS COUNTED. Per session, not from the day's summed field:
+  // the sum of no counts is 0.00, and 0.00 reads as a count of nothing rather than as no count.
+  const hasCount = (report?.sessions ?? []).some(
+    (session) => session.closed_at !== null && session.counted_cash !== null,
+  );
   // WHAT THE DRAWER HELD WHEN IT WAS COUNTED. `expected_cash` is the live total (the terms are
   // recomputed from the ledger), and `post_close_cash` is what moved after the count, so the frozen
   // figure is the difference. The old line printed `expected_cash` under a label that says "before
@@ -232,23 +237,34 @@ export function TillZReport({
           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-y border-border py-2">
             {[
               { label: t('cashier.till_z_day_expected'), value: zExpected ?? '0', shout: true },
-              { label: t('cashier.till_z_day_counted'), value: report.counted_cash, shout: false },
-              {
-                label: t('cashier.till_z_day_difference'),
-                value: (Number(report.counted_cash) - Number(report.expected_cash)).toFixed(2),
-                shout: false,
-              },
+              // A COUNT THAT HAS NOT HAPPENED IS NOT A COUNT OF ZERO, AND A DIFFERENCE FROM IT IS A LIE.
+              // On an open drawer this row printed «المعدود نقداً 0.00» and «الفرق 0.00» - the first
+              // stating as a fact something nobody has done, the second telling a cashier the drawer
+              // balances while the shift is still open. Worse, the two did not agree with their own
+              // operands: 0.00 against 1,610.00 is not a difference of 0.00 (measured 2026-12-22 in
+              // ACCcOpen). The count exists only when a drawer has been counted, so both figures are
+              // words until then and the expected figure stays, because it is live and it is true.
+              hasCount
+                ? { label: t('cashier.till_z_day_counted'), value: report.counted_cash, shout: false }
+                : { label: t('cashier.till_z_day_counted'), word: t('cashier.not_counted_yet'), shout: false },
+              hasCount
+                ? {
+                    label: t('cashier.till_z_day_difference'),
+                    value: (Number(report.counted_cash) - Number(report.expected_cash)).toFixed(2),
+                    shout: false,
+                  }
+                : { label: t('cashier.till_z_day_difference'), word: t('cashier.no_difference_before_count'), shout: false },
             ].map((term) => (
               <span key={term.label} className="flex items-baseline gap-2">
                 <span className="text-xs text-ink-muted">{term.label}</span>
                 <span
                   data-shout={term.shout ? '' : undefined}
-                  data-value={term.value}
-                  className={`tabular-nums text-sm ${
-                    term.shout ? 'font-bold text-primary-700' : 'font-medium text-ink'
-                  }`}
+                  data-value={term.word ?? term.value}
+                  className={`${
+                    term.word ? '' : 'tabular-nums '
+                  }text-sm ${term.shout ? 'font-bold text-primary-700' : 'font-medium text-ink'}`}
                 >
-                  {formatMoney(term.value, currency)}
+                  {term.word ?? formatMoney(term.value, currency)}
                 </span>
               </span>
             ))}

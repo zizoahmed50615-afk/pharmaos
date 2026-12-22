@@ -21,7 +21,10 @@ def pytest_runtest_logreport(report):
     # The call phase carries a test's verdict. A setup or teardown failure belongs to the test too,
     # and a skip is a result: a test that skipped has been measured, and re-running it would not
     # change that.
-    record = report.when == "call" or report.outcome in ("failed", "error")
+    # A SKIP IS A RESULT. A test that skipped in its setup phase was never recorded, so a chunk whose
+    # last eleven tests skip could not complete: the runner kept re-running it, saw the same eleven
+    # missing, and wrote nothing - measured 22 Dec on chunk 0, 229 of 240 for four steps running.
+    record = report.when == "call" or report.outcome in ("failed", "error", "skipped")
     if not record:
         return
     with open(path, "a", encoding="utf-8") as fh:

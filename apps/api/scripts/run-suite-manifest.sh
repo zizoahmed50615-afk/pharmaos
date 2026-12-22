@@ -271,7 +271,10 @@ for r in records:
     if not n:
         continue
     # A test's verdict is its call phase; a setup or teardown failure is a failure of that test.
-    if r.get("when") == "call" or r.get("outcome") in ("failed", "error"):
+    # The same rule as the plugin: a call-phase verdict, or a setup/teardown that failed, errored or
+    # skipped. Without the skip here the plugin recorded eleven skips and this reader ignored them, so
+    # the chunk reported 229 of 240 forever.
+    if r.get("when") == "call" or r.get("outcome") in ("failed", "error", "skipped"):
         if n not in outcome or r.get("outcome") in ("failed", "error"):
             outcome[n] = r.get("outcome")
 # THE POPULATION COMES FROM PYTEST, not from a `--collect-only -q` scrape: on this pytest that

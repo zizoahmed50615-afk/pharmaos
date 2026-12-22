@@ -227,21 +227,22 @@ jobs:
     # The second clause is the real gate: a build that ran and failed must not reach
     # here, and a build that was skipped only counts when rehearsal_only asked for it.
     if: ${{ always() && (inputs.rehearsal_only || needs.package.result == 'success') }}
-    # THE FALLBACK WAS A LABEL THIS REPO CANNOT SERVE. `windows-latest` is a GitHub-hosted runner, this
-    # repository is private with no hosted runner registered, and a job that asks for one dies in about two
-    # seconds with zero steps - which is why nothing in this file has ever executed a step. The label below
-    # is the one the machine that actually runs this product carries (DESKTOP-8LAOL7M, registered to
-    # pharmaos-platform as `self-hosted, Windows, X64`). WITH NO RUNNER REGISTERED HERE THE JOB NOW WAITS
-    # VISIBLY INSTEAD OF FAILING SILENTLY: a queued job is the intended state until a runner exists, not a
-    # hang. Set PHARMAOS_RUNNER_LABELS to override without editing this file.
-    # THE REHEARSAL RUNS ON THE DEVICE, NOT ON A HOSTED RUNNER, AND THAT IS A LICENCE FACT RATHER
-    # THAN A PREFERENCE. It activates a pre-issued DEV licence bound to the machine's HWID and asserts
-    # that the HWID does not change (launch-rehearsal.ps1: "the licence is bound to a different device").
-    # A hosted runner is a new device every run, so that licence can never activate there - the run of
-    # 22 Dec proved it by failing at startup for a missing secret rather than at the activation, but the
-    # HWID binding is the wall behind it. The package job above builds fine on windows-latest; this one
-    # waits for the machine that actually runs the product. PHARMAOS_REHEARSAL_LABELS overrides it.
-    runs-on: ${{ fromJSON(vars.PHARMAOS_REHEARSAL_LABELS || '["self-hosted","Windows","X64"]') }}
+    # THE JOB RUNS ON A HOSTED RUNNER BY DEFAULT, BECAUSE THE LABEL IT DEFAULTED TO IS REGISTERED TO
+    # ANOTHER REPOSITORY. `self-hosted, Windows, X64` belongs to pharmaos-platform, so on this repository
+    # the job queued for ever and the UI read it as progress - the fourth time this week that silence has
+    # cost a cycle. windows-latest is what the package job above already uses, and it is the only runner
+    # this repository has.
+    #
+    # WHAT THAT DOES AND DOES NOT PROVE. Everything up to licence activation is a real measurement on a
+    # hosted runner: the artifact installs, the services come up, the screens answer. Activation is not,
+    # and it never will be here: it activates a pre-issued DEV licence bound to the device's HWID
+    # (launch-rehearsal.ps1: "the licence is bound to a different device"), and a hosted runner is a new
+    # device every run. So verdict 2 is the pre-activation half, and activation is named as NOT RUNNABLE
+    # HERE in the log rather than being reported as a pass or as a red.
+    #
+    # PHARMAOS_REHEARSAL_LABELS still overrides it: set it to the device's labels and the whole rehearsal,
+    # activation included, runs on the machine that actually holds the licence.
+    runs-on: ${{ fromJSON(vars.PHARMAOS_REHEARSAL_LABELS || '["windows-latest"]') }}
     timeout-minutes: 60
     steps:
       # A checkout here is for the TEST SCRIPT only. The product under test is the

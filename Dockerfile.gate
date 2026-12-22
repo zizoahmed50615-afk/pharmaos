@@ -47,11 +47,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # policy-rc.d refuses the package's attempt to start a service during the build; the
 # cluster the gate needs is created by gate-api.sh itself, on its own port, and dropped
 # after the run. The package's default cluster is dropped here so nothing can bind 5432.
+# GIT IS PART OF THE GATE'S POPULATION, NOT A BUILD TOOL. Four tests and the gate's own bootstrap
+# read this repository's history - the lint ratchet names a commit, the population guard compares the
+# writer with the guard, the utf8 migration test walks the migrations - and without git on PATH they
+# fail with "scripts/gate-api.sh: line 690: git: command not found". Run 50977780252 reported that as
+# four failing tests in chunks 83, 86, 126 and 155; it was one missing binary.
 RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
  && chmod +x /usr/sbin/policy-rc.d \
  && apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl gnupg locales tzdata \
+      ca-certificates curl gnupg locales tzdata git \
  && install -d /usr/share/postgresql-common/pgdg \
  && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
       -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \

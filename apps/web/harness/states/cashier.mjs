@@ -21,6 +21,24 @@ export const cashierStates = {
     })()`,
   },
 
+  // THE OPEN DRAWER, WHICH EVERY OTHER FRAME LACKED. Deposit, withdraw and close are gated on the
+  // session being open, and every state in this file served a closed one, so the controls a cashier uses
+  // at the counter were in no capture at all. This is the same session open, with the same figures.
+  ACCcOpen: {
+    page: 'cashier',
+    query: 'shift-open',
+    assert: `(() => {
+      const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+      const body = document.body.innerText;
+      const open = /مفتوحة/.test(body);
+      const controls = Array.from(document.querySelectorAll('button')).filter(vis).map((b) => b.textContent || '');
+      const deposit = controls.some((c) => c.includes(window.say('cashier.cash_in_action')));
+      const withdraw = controls.some((c) => c.includes(window.say('cashier.cash_out_action')));
+      const close = controls.some((c) => c.includes(window.say('cashier.close')));
+      return { ok: open && deposit && withdraw && close, open, deposit, withdraw, close };
+    })()`,
+  },
+
   ACCc: {
     page: 'cashier',
     // NO DECLARATIONS LEFT, AND THAT IS THE RESULT. The cashier states used to declare 19 collisions

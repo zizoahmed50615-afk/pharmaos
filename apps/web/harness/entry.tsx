@@ -2556,10 +2556,34 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // deposit, withdrawal and close on permissions, so a closed drawer would have offered all three.
   // The numbers are the branch's own: 500 + 1,240 - 180 + 100 - 50 = 1,610, so the card's identity
   // check has nothing to complain about.
+  // AN OPEN DRAWER, FOR THE CONTROLS THE CLOSED FRAME CANNOT SHOW. Deposit, withdraw and close are gated
+  // on the drawer being open, so a set of frames where every session is closed has no capture of them -
+  // a seat could not score context against action. This answers the same session as open, with the same
+  // figures, so the controls appear over the drawer they act on.
+  const SESSION_OPEN = path === '/api/v1/cashier/sessions/current' && params.get('query') === 'shift-open';
   const SESSION_CLOSED =
     path === '/api/v1/cashier/sessions/current' && params.get('query') === 'shift-closed';
   const entry = (
-    DRAWER_CLOSED
+    SESSION_OPEN
+      ? (() => {
+          const current = fixtures['/api/v1/cashier/sessions/current'] as {
+            data: { session: Record<string, unknown>; summary: Record<string, unknown> };
+          };
+          return {
+            success: true,
+            data: {
+              session: {
+                ...current.data.session,
+                status: 'open',
+                closed_at: null,
+                counted_cash: null,
+                discrepancy: null,
+              },
+              summary: current.data.summary,
+            },
+          };
+        })()
+      : DRAWER_CLOSED
       ? { success: true, data: { session: null, summary: null } }
       : SESSION_CLOSED
         ? {

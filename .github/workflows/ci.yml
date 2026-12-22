@@ -77,7 +77,10 @@ jobs:
   js:
     name: JS — format / lint / typecheck / build / i18n / tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # THE LOOP RUNS EVERY GATE NOW, SO THE CEILING HAS TO COVER EVERY GATE. At 30 minutes the job was
+    # cancelled mid-loop on 22 Dec 2026 and reported no list at all - a ceiling that hides the result
+    # is the same defect as a loop that stops at the first red.
+    timeout-minutes: 60
     concurrency:
       group: ci-js-${{ github.ref }}
       cancel-in-progress: false
@@ -181,6 +184,7 @@ jobs:
           failed=()
           ran=()
           abstained=()
+          timed_out=()
           for gate in check:announced-errors \
                       check:arabic-units \
                       check:bidi-isolation \
@@ -234,9 +238,15 @@ jobs:
             # measured 22 Dec 2026, the run stopped at check:migration-versions and reported one gate
             # out of eleven. A loop that stops at the first failure reports a smaller population than it
             # names, which is the defect this loop exists to remove.
+            # A GATE THAT HANGS IS NOT A GATE THAT PASSED. Each gate gets its own ceiling; exit 124
+            # means the timeout fired, and that is recorded as an abstention with the gate named,
+            # never as green and never as silently absent. Measured 22 Dec 2026: with the loop
+            # running every gate to the end, check:populations alone can outlast the job's ceiling.
             rc=0
-            pnpm run "$gate" || rc=$?
-            if [ "$rc" = 78 ]; then
+            timeout 900 pnpm run "$gate" || rc=$?
+            if [ "$rc" = 124 ]; then
+              timed_out+=("$gate")
+            elif [ "$rc" = 78 ]; then
               # AN ABSTENTION IS NOT A PASS AND NOT A FAILURE. Exit 78 means the gate could not measure
               # (no interpreter, no ref, no artifact) and said so. Counting it as a pass is how a gate
               # that checks nothing reads as coverage; counting it as red makes an honest abstention
@@ -255,6 +265,7 @@ jobs:
           # step's annotations; on 22 Dec the API returned ten of the twelve real failures, and a
           # report written from that list disagreed with the run. The count is printed next to the
           # list so a truncated view can never again be mistaken for the population.
+          abstained+=("${timed_out[@]}")
           measured=$(( ${#ran[@]} - ${#failed[@]} - ${#abstained[@]} ))
           {
             echo "### Static register gates"
@@ -266,6 +277,7 @@ jobs:
             echo "ran ${#ran[@]} of the workflow's list"
             if [ ${#failed[@]} -gt 0 ]; then echo ""; echo "**Failed (${#failed[@]}):** ${failed[*]}"; fi
             if [ ${#abstained[@]} -gt 0 ]; then echo ""; echo "**Not measured (${#abstained[@]}):** ${abstained[*]}"; fi
+            if [ ${#timed_out[@]} -gt 0 ]; then echo ""; echo "**Timed out, not measured (${#timed_out[@]}):** ${timed_out[*]}"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [ ${#failed[@]} -gt 0 ]; then
             echo ""

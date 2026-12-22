@@ -103,7 +103,14 @@ await send('Emulation.setDeviceMetricsOverride', {
 const READ = `(() => {
   const say = window.say;
   const node = document.querySelector('[data-cash-movements]');
-  const sentence = node ? (node.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+  // ONE NORMALISER, DEFINED ONCE. It was written twice, and the second copy had a single backslash inside
+  // the template that builds this page source - so the page received /s+/g, which collapses runs of the letter
+  // s, not runs of whitespace. In the Arabic frames there is no Latin s in a tile, so the badge lookup passed
+  // by locale rather than by correctness; in English it turned «15 movements» into «15 movement » and the
+  // badge would have been reported missing. Both call sites use this function now, and the self-test below
+  // feeds it a string with an s in it.
+  const norm = (value) => (value || '').replace(/\\s+/g, ' ');
+  const sentence = node ? norm(node.textContent).trim() : '';
   const nums = (sentence.match(/[0-9][0-9,]*/g) || []).map((n) => Number(n.replace(/,/g, '')));
   const [total, ...terms] = nums;
   const badgeTemplate = say('cashier.movement_count');
@@ -119,7 +126,7 @@ const READ = `(() => {
       .filter((el) => (el.textContent || '').includes(label) && (el.textContent || '').includes(unit))
       .sort((a, b) => (a.textContent || '').length - (b.textContent || '').length);
     if (holders.length === 0) return { label, found: false, count: null };
-    const text = (holders[0].textContent || '').replace(/\s+/g, ' ');
+    const text = norm(holders[0].textContent);
     const at = text.indexOf(unit);
     if (at === -1) return { label, found: false, count: null };
     let j = at;
@@ -130,6 +137,10 @@ const READ = `(() => {
     return { label, found: digits.length > 0, count: digits.length > 0 ? Number(digits) : null };
   };
   return JSON.stringify({
+    // THE CASE THAT WOULD HAVE CAUGHT IT. The normaliser must not eat letters: a badge unit in English is
+    // «movements», and a normaliser that collapses runs of s turns it into «movement » and the lookup fails.
+    // This asserts the function, not a copy of its expression.
+    normaliser: norm('15 movements'),
     shown: !!node,
 
     sentence,
@@ -168,6 +179,9 @@ const report = (state, r) => {
     return;
   }
   lines.push(`${state}: «${r.sentence.slice(0, 78)}…» total ${r.total} = ${r.terms.join(' + ')} (sum ${r.summed})`);
+  if (r.normaliser !== '15 movements') {
+    fails.push(`${state}: the text normaliser ate a letter - «15 movements» came back as «${r.normaliser}»`);
+  }
   if (r.notANumber) fails.push(`${state}: the sentence prints a NaN string instead of a count`);
   if (r.terms.length !== 4) fails.push(`${state}: ${r.terms.length} term(s) in the sentence, expected 4`);
   if (r.total !== r.summed) fails.push(`${state}: terms sum to ${r.summed}, the sentence prints ${r.total}`);

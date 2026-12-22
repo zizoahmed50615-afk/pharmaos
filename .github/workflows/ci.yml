@@ -229,8 +229,13 @@ jobs:
                       check:use-before-define; do
             echo "== $gate"
             ran+=("$gate")
-            pnpm run "$gate"
-            rc=$?
+            # `|| rc=$?` and not a bare call followed by `rc=$?`: GitHub's bash shell runs with -e, so a
+            # failing gate killed the whole step at the first red and the rest of the list never ran -
+            # measured 22 Dec 2026, the run stopped at check:migration-versions and reported one gate
+            # out of eleven. A loop that stops at the first failure reports a smaller population than it
+            # names, which is the defect this loop exists to remove.
+            rc=0
+            pnpm run "$gate" || rc=$?
             if [ "$rc" = 78 ]; then
               # AN ABSTENTION IS NOT A PASS AND NOT A FAILURE. Exit 78 means the gate could not measure
               # (no interpreter, no ref, no artifact) and said so. Counting it as a pass is how a gate

@@ -42,11 +42,6 @@ jobs:
   gate-in-image:
     name: Build the gate image, prove it can, then run the gate inside it
     runs-on: ubuntu-latest
-    # ONE PUSH, ONE RUN. An open pull request from integration to main (PR #1) makes GitHub fire BOTH
-    # the push event and a pull_request synchronize for the same commit, so every sha produced two
-    # runs of this workflow and every observation was ambiguous about which run was the one. The push
-    # event already covers integration; the pull_request event is for branches that are not it.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     timeout-minutes: 90
     steps:
       # A SHALLOW CLONE IS A GATE WITH NO SUBJECT, and the container gate was built from one. Four

@@ -57,11 +57,6 @@ jobs:
     # Hosted Linux. The label this job used to declare named a machine registered to a
     # repository that is closed, so no run of this workflow has ever executed a step.
     runs-on: ubuntu-latest
-    # ONE PUSH, ONE RUN. An open pull request from integration to main (PR #1) makes GitHub fire BOTH
-    # the push event and a pull_request synchronize for the same commit, so every sha produced two
-    # runs of this workflow and every observation was ambiguous about which run was the one. The push
-    # event already covers integration; the pull_request event is for branches that are not it.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     timeout-minutes: 15
     defaults:
       run:

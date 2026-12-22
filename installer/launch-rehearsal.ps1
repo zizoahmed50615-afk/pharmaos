@@ -1013,10 +1013,22 @@ try {
     $deviceHealth = $deviceHealthRun.Stdout | ConvertFrom-Json
     Assert ($deviceHealth.cluster_present) "device-health sees the cluster"
     Assert ($deviceHealth.license_store_present) "the licence store exists and is readable"
-    $missingSecrets = @($deviceHealth.keystore.PSObject.Properties |
+    # TWO CATEGORIES, EACH ASSERTED WHERE IT BECOMES TRUE.
+    # This used to demand every secret here, at provisioning time, and on a fresh device it failed
+    # on LICENSE_CLOCK_HMAC_KEY - the first defect this rehearsal has caught that no unit test could,
+    # because the suite runs against a dev store that already holds that key. The clock key is not a
+    # provisioning secret: keystore.get_or_create_clock_hmac_key() mints it inside the licence boot's
+    # virgin branch (licensing/state.py), so it exists only after the first licensing read. Asserting
+    # it here would demand a key the product deliberately creates later; asserting it nowhere would
+    # leave that minting unmeasured on a real device. So: device-init's secrets here, the clock key
+    # after the API's first boot - and each message says which category failed, because the next
+    # person to see this red needs to know instantly whether device-init broke or the licensing path.
+    $provisionedSecrets = @($deviceHealth.keystore.PSObject.Properties |
+        Where-Object { $_.Name -ne 'LICENSE_CLOCK_HMAC_KEY' })
+    $missingProvisioned = @($provisionedSecrets |
         Where-Object { -not $_.Value } | ForEach-Object { $_.Name })
-    Assert ($missingSecrets.Count -eq 0) `
-        "every device secret is present in the keystore; missing: $($missingSecrets -join ', ')"
+    Assert ($missingProvisioned.Count -eq 0) `
+        "PROVISIONING secret missing from the keystore (device-init's job, not the licensing path): $($missingProvisioned -join ', ')"
     # The schema exists, so the server can start. The orchestrator does this for
     # a pharmacy (pg_ctl start, API child, health wait); here the rehearsal does
     # it, and the wait is part of it: step 2 is the first call that needs the
@@ -1024,6 +1036,29 @@ try {
     Start-DeviceApi
     Wait-ForApi -Path "/api/v1/health" -TimeoutSeconds 90
     Write-Host "  OK   the API answers $ApiUrl"
+
+    # The API's first boot is the first licensing read, so the licence-clock key must exist now.
+    # If this fails it is the licensing path, not device-init - which is exactly the distinction the
+    # assertion above could not make.
+    $afterBootRun = Invoke-NativeCapped -Executable $ApiExe -Arguments 'device-health' `
+        -Operation 'device-health' -TimeoutSeconds 60
+    Assert ($afterBootRun.ExitCode -eq 0) "the keystore still answers after the first boot"
+    $afterBoot = $afterBootRun.Stdout | ConvertFrom-Json
+    Assert ($afterBoot.keystore.LICENSE_CLOCK_HMAC_KEY) `
+        "LICENSING secret missing after the first boot (the licence boot's job, not device-init's): LICENSE_CLOCK_HMAC_KEY - get_or_create_clock_hmac_key() mints it in the virgin branch, so a red here means the licensing path did not run or refused"
+    Write-Host "  OK   the licence-clock key exists after the first boot (minted by the licensing path)"
+    # The durable file is the last link of the key chain, and the product names it: data_dir /
+    # licence-clock.key. Its presence is reported rather than asserted - the data dir on an installed
+    # device is the installer's to choose, and a wrong guess here would fail this rehearsal for a
+    # reason that is not the product's. If the file is absent while the keystore holds the key, the
+    # chain still works on this device and the warning says so.
+    $clockKeyFile = Join-Path $env:ProgramData 'PharmaOS\licence-clock.key'
+    if (Test-Path $clockKeyFile) {
+        $acl = Get-Acl $clockKeyFile
+        Write-Host "  OK   durable licence-clock key present: $clockKeyFile (owner $($acl.Owner))"
+    } else {
+        Write-Host "  WARN durable licence-clock key not at $clockKeyFile; the keystore holds the key, so the chain works, but the file is the fallback a keyring-less boot reads"
+    }
 
     # --------------------------------------------------------------- 2. the licence
     Pass-Step

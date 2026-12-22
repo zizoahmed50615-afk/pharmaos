@@ -3436,8 +3436,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.change_total': 'الباقي المُعاد للعملاء',
     'cashier.expected': 'النقدية المتوقعة بالدرج',
     'cashier.cash_sales_net': 'مبيعات نقدية (صافي بعد المرتجعات)',
-    'cashier.drawer_rule':
-      'النقدية المتوقعة = رصيد البداية + صافي المبيعات النقدية − المصروفات النقدية + المُودَع − المسحوب',
     'cashier.inside_sales': 'داخل المبيعات النقدية أعلاه، للتفصيل فقط، ولا تُضاف إليها',
     'cashier.sales_context': 'المبيعات كاملة للسياق، ولا تدخل في رصيد الدرج',
     'cashier.drawer_mismatch':
@@ -7873,8 +7871,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.change_total': 'Change handed back',
     'cashier.expected': 'Expected cash in drawer',
     'cashier.cash_sales_net': 'Cash sales (net of refunds)',
-    'cashier.drawer_rule':
-      'Expected cash = opening float + net cash sales - cash expenses + paid in - paid out',
     'cashier.inside_sales': 'Inside the net cash sales above - detail only, do not add',
     'cashier.sales_context': 'All sales - context only, not part of the drawer',
     'cashier.drawer_mismatch':

@@ -439,7 +439,9 @@ export default function CashierPage() {
                       {[
                         { text: t('cashier.expected'), op: false },
                         { text: '=', op: true },
-                        { text: t('cashier.opening_float'), op: false },
+                        // THE TILE'S OWN WORD, not the longer dictionary label: the rule and the figure
+                        // describe one quantity, so they name it once.
+                        { text: t('cashier.float'), op: false },
                         { text: '+', op: true },
                         { text: t('cashier.cash_sales_net'), op: false },
                         { text: '−', op: true },

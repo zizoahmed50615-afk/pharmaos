@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from sqlalchemy import text, select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
@@ -330,7 +330,8 @@ async def test_expense_api_permissions_and_csrf(
 
 
 async def test_expense_category_api_permissions_and_csrf(
-    client: httpx.AsyncClient, db_session: AsyncSession,
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
     branch: Branch,
 ) -> None:
     body = {"name_ar": "صيانة", "name_en": "Maintenance"}

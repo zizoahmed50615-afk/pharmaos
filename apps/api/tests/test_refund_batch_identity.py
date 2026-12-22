@@ -78,7 +78,7 @@ async def _seed_role_user(
 
 @pytest.fixture(autouse=True)
 def _memberships_are_explicit(strict_branches: None) -> None:
-    """This file runs under the REAL branch rule for every test: each test states its memberships."""
+    """Runs under the REAL branch rule for every test: each test states its memberships."""
 
 
 async def _login(client: httpx.AsyncClient, user: dict[str, str]) -> str:

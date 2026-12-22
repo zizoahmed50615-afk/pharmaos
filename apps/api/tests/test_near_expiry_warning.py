@@ -184,7 +184,9 @@ async def test_the_sale_still_goes_through(db_session: AsyncSession, branch: Bra
     assert sale.id is not None
 
 
-async def _cashier_login(client, db_session: AsyncSession, branch_id: uuid.UUID | None = None) -> None:
+async def _cashier_login(
+    client, db_session: AsyncSession, branch_id: uuid.UUID | None = None
+) -> None:
     from pharmaos_api.models import Role
     from pharmaos_api.security.passwords import hash_password
 

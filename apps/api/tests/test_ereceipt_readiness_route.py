@@ -26,7 +26,7 @@ import uuid
 
 import httpx
 import pytest
-from sqlalchemy import text, delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
@@ -40,6 +40,7 @@ from pharmaos_api.services import config_service
 # including the path insert that makes a sibling module importable.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_ereceipt_m10 import eta_device  # noqa: E402,F401  (pytest fixture)
+
 
 @pytest.fixture(autouse=True)
 def _memberships_are_explicit(strict_branches: None) -> None:

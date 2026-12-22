@@ -400,7 +400,9 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
     return r.json()["data"]["csrf_token"]
 
 
-async def test_crud_permission_tiers(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch) -> None:
+async def test_crud_permission_tiers(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:
     # cashier holds customers.create -> can register a walk-in customer.
     cashier_csrf = await _login(client, await _seed_user(db_session, "cashier", branch.id))
     created = await client.post(
@@ -446,7 +448,9 @@ async def test_crud_permission_tiers(client: httpx.AsyncClient, db_session: Asyn
     assert sa_delete.status_code == 200 and sa_delete.json()["data"]["deleted"] is True
 
 
-async def test_loyalty_endpoints(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch) -> None:
+async def test_loyalty_endpoints(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:
     sa_csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     cid = (
         await client.post(

@@ -43,6 +43,7 @@ from pharmaos_api.services.compliance import ereceipt_service, eta_adapter
 from pharmaos_api.services.sales_service import SaleLine
 from tests.receipt_png import decode_receipt_png, receipt_png
 
+
 @pytest.fixture(autouse=True)
 def _memberships_are_explicit(strict_branches: None) -> None:
     """This file runs under the REAL branch rule for every test.

@@ -164,9 +164,9 @@ async def test_which_refusal_comes_first_permission_or_branch(
     await _login(client, no_permission)
     r = await client.get("/api/v1/alerts/summary", params=params)
     assert r.status_code == 403, r.text
-    assert r.json()["error"]["code"] == ErrorCode.PERMISSION_DENIED, (
-        "a user who HAS the branch but not the permission must be told about the permission"
-    )
+    assert (
+        r.json()["error"]["code"] == ErrorCode.PERMISSION_DENIED
+    ), "a user who HAS the branch but not the permission must be told about the permission"
 
     await _login(client, world.member_none)  # has the permission, has no branch
     r = await client.get("/api/v1/alerts/summary", params=params)

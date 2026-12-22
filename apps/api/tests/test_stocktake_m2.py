@@ -490,7 +490,9 @@ async def test_controlled_line_cashier_rejected_pharmacist_ok_and_register_row(
     admin_client = client
     admin_csrf = await _login(admin_client, await _seed_user(db_session, "super_admin", branch.id))
     async with await _new_client() as cashier_client:
-        cashier_csrf = await _login(cashier_client, await _seed_user(db_session, "cashier", branch.id))
+        cashier_csrf = await _login(
+            cashier_client, await _seed_user(db_session, "cashier", branch.id)
+        )
         async with await _new_client() as pharmacist_client:
             pharmacist_csrf = await _login(
                 pharmacist_client, await _seed_user(db_session, "pharmacist", branch.id)
@@ -540,7 +542,9 @@ async def test_cashier_counts_normal_line_but_cannot_approve_or_cancel(
     admin_client = client
     admin_csrf = await _login(admin_client, await _seed_user(db_session, "super_admin", branch.id))
     async with await _new_client() as cashier_client:
-        cashier_csrf = await _login(cashier_client, await _seed_user(db_session, "cashier", branch.id))
+        cashier_csrf = await _login(
+            cashier_client, await _seed_user(db_session, "cashier", branch.id)
+        )
         med = await _make_med(db_session, name="CashierOk")
         await _receive_batch(db_session, branch, med, "10")
         bid = str(branch.id)

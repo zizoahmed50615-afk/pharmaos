@@ -251,7 +251,9 @@ async def test_the_whole_counter_day_in_one_pass(
     assert refused.json()["error"]["code"] == "E-AUTH-002"
 
     # The pharmacist refunds the strip.
-    pharmacist_csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
+    pharmacist_csrf = await _login(
+        client, await _seed_role_user(db_session, "pharmacist", branch.id)
+    )
     credit = await client.post(
         "/api/v1/returns",
         headers={
@@ -289,7 +291,9 @@ async def test_the_whole_counter_day_in_one_pass(
     #    cashier.close_session is granted to super_admin and branch_manager only
     #    (packages/shared/src/permissions.ts), so the count that ends the day is
     #    somebody else's. Physical count: 200 float + 60 taken - 30 paid out.
-    manager_csrf = await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
+    manager_csrf = await _login(
+        client, await _seed_role_user(db_session, "branch_manager", branch.id)
+    )
     headers = {"X-CSRF-Token": manager_csrf}
     closed = await client.post(
         f"/api/v1/cashier/sessions/{session_id}/close",
@@ -382,7 +386,9 @@ async def test_a_refund_after_the_drawer_closed_is_attributed_to_that_drawer(
     assert sale.status_code == 200, sale.text
     invoice_id = sale.json()["data"]["invoice_id"]
 
-    manager_csrf = await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
+    manager_csrf = await _login(
+        client, await _seed_role_user(db_session, "branch_manager", branch.id)
+    )
     closed = await client.post(
         f"/api/v1/cashier/sessions/{session_id}/close",
         headers={"X-CSRF-Token": manager_csrf},
@@ -394,7 +400,9 @@ async def test_a_refund_after_the_drawer_closed_is_attributed_to_that_drawer(
     line = (await client.get(f"/api/v1/invoices/{invoice_id}/returnable")).json()["data"]["lines"][
         0
     ]
-    pharmacist_csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
+    pharmacist_csrf = await _login(
+        client, await _seed_role_user(db_session, "pharmacist", branch.id)
+    )
     credit = await client.post(
         "/api/v1/returns",
         headers={"X-CSRF-Token": pharmacist_csrf, "Idempotency-Key": f"cs-ret-{uuid.uuid4().hex}"},
@@ -434,7 +442,9 @@ async def test_a_refund_after_the_drawer_closed_is_attributed_to_that_drawer(
     assert all(str(row[1]) == session_id for row in attribution), attribution
 
     # Reading the Z snapshot needs cashier.view_cash; the manager who closed it has it.
-    manager_csrf = await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
+    manager_csrf = await _login(
+        client, await _seed_role_user(db_session, "branch_manager", branch.id)
+    )
     frozen = await client.get(
         f"/api/v1/cashier/sessions/{session_id}/report",
         headers={"X-CSRF-Token": manager_csrf},

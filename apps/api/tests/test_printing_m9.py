@@ -450,7 +450,9 @@ async def test_receipt_endpoint_readable_by_viewer(
     barcode = await _make_med_with_stock(db_session, branch.id, batches=[(100, 365)])
     invoice = await _sale(db_session, branch.id, barcode, cashier)
 
-    await _login(client, await _seed_role_user(db_session, "viewer", branch.id))  # sales.view: all roles
+    await _login(
+        client, await _seed_role_user(db_session, "viewer", branch.id)
+    )  # sales.view: all roles
     r = await client.get(f"/api/v1/pos/invoices/{invoice.id}/receipt")
     assert r.status_code == 200, r.text
     data = r.json()["data"]

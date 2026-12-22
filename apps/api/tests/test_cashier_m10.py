@@ -976,7 +976,9 @@ async def test_close_permission_matrix_and_flow(
     assert denied.json()["error"]["code"] == "E-AUTH-002"
 
     # The branch manager closes it (and CSRF stays mandatory).
-    manager_csrf = await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
+    manager_csrf = await _login(
+        client, await _seed_role_user(db_session, "branch_manager", branch.id)
+    )
     no_csrf = await client.post(
         f"/api/v1/cashier/sessions/{session_id}/close", json={"counted_cash": "75.00"}
     )

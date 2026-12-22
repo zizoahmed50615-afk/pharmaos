@@ -423,6 +423,21 @@ def _is_test_file(rel: str) -> bool:
     return bool(_TEST_PATH.search(rel))
 
 
+#: A MIGRATION IS HISTORY, NOT A SECOND SOURCE OF TRUTH.
+#:
+#: An applied migration must never change, so it cannot read a constant that might later be renamed,
+#: and a permission name spelled inside one is a fact about the moment it ran rather than a copy of
+#: the rule. Excluding them from shape A is therefore not an exemption: it is replaced by a check of
+#: the direction that can actually drift - `test_every_permission_named_in_a_migration_still_exists`
+#: below fails when a migration names a permission the catalogue no longer has, which is a real
+#: finding, while a migration naming a permission that exists is history working correctly.
+MIGRATION_HISTORY_DIR = "supabase/migrations"
+
+
+def _is_migration_history(rel: str) -> bool:
+    return rel.startswith(MIGRATION_HISTORY_DIR + "/")
+
+
 def _code_files() -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for path in REPO.rglob("*"):
@@ -430,6 +445,8 @@ def _code_files() -> list[tuple[str, str]]:
             continue
         rel = path.relative_to(REPO)
         if any(part in SKIP_DIRS for part in rel.parts):
+            continue
+        if _is_migration_history(rel.as_posix()):
             continue
         if _is_test_file(rel.as_posix()):
             continue
@@ -664,4 +681,61 @@ def test_redact_fields_blanks_money_columns_only() -> None:
     assert (
         financial_redaction.redact_fields(row, fields=("purchase_price",), can_see_financial=True)
         == row
+    )
+
+
+def _catalogue() -> set[str]:
+    """Every permission code the RBAC matrix defines, from its code-defined source."""
+    text = (REPO / "packages/shared/src/permissions.ts").read_text(encoding="utf-8")
+    return set(re.findall(r"'([a-z_]+\.[a-z_.]+)'\s*:\s*\[", text))
+
+
+#: References a migration makes to a permission that no longer exists, each with the reason it is
+#: history rather than a defect. A migration cannot be edited, so the only honest options are to
+#: list it here with a reason or to add a permission nothing uses - and adding a permission to
+#: satisfy a dead UPDATE is how a catalogue fills with names that mean nothing.
+KNOWN_VESTIGIAL_MIGRATION_PERMISSIONS: dict[str, str] = {
+    "settings.license": (
+        "20261222100000 marks it high-risk in an UPDATE that matches no row: the catalogue has "
+        "settings.view/edit/users/roles/backup and no settings.license, and no code asks for one. "
+        "The reference is vestigial, the statement is harmless, and the migration is history."
+    ),
+}
+
+
+def test_every_permission_named_in_a_migration_still_exists() -> None:
+    """The direction that CAN drift, now that migrations are out of shape A's scope.
+
+    A migration is history: it names the permission as it was called the day it ran, and it must
+    never be rewritten. What can still be wrong is that the name it uses has since been renamed or
+    removed from the catalogue - a migration that grants a permission nothing defines, or a backfill
+    that filters on a code the running product no longer answers. That is a real finding, and it is
+    the check that replaces the one the exclusion above stopped making.
+    """
+    catalogue = _catalogue()
+    assert catalogue, "the permission catalogue read empty - the check would pass on nothing"
+    namespaces = {code.split(".")[0] for code in catalogue}
+    stale: list[str] = []
+    for path in sorted((REPO / MIGRATION_HISTORY_DIR).glob("*.sql")):
+        rel = path.relative_to(REPO).as_posix()
+        # SQL PROSE IS NOT A REFERENCE: `-- e.g. 'inventory.view' — UI translates` names a
+        # permission in a comment, which cannot execute. Comments are stripped before the scan, the
+        # same rule shape A applies to code.
+        text = re.sub(r"--[^\n]*", "", path.read_text(encoding="utf-8"))
+        for match in re.finditer(r"'([a-z_]+\.[a-z_.]+)'", text):
+            candidate = match.group(1)
+            if candidate.split(".")[0] not in namespaces:
+                continue
+            # A permission REFERENCE, not merely a dotted name that happens to share a namespace:
+            # `settings.license` is a setting key and `settings.changed` an audit action, and both
+            # live in namespaces permissions also use. The context window is what separates them.
+            window = text[max(0, match.start() - 200) : match.end() + 200].lower()
+            if "permission" not in window:
+                continue
+            if candidate not in catalogue and candidate not in KNOWN_VESTIGIAL_MIGRATION_PERMISSIONS:
+                stale.append(f"{rel}: {candidate}")
+    assert not stale, (
+        "a migration names a permission the catalogue does not define (renamed or removed since the "
+        "migration ran - the migration cannot change, so the catalogue entry is what needs "
+        "explaining): " + ", ".join(sorted(set(stale))[:10])
     )

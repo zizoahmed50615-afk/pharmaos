@@ -28,9 +28,31 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const DICT = `${ROOT}apps/web/src/lib/i18n.ts`;
 const RATCHET = `${ROOT}tools/design-rules/copy-register.ratchet.json`;
 
+/**
+ * LEXICAL DATA, NOT A RULE ABOUT THE CODEBASE - so a list is the right shape here, and each entry says
+ * why it is on it. A marker added to silence a false positive is the way a gate starts shrinking to
+ * fit; a marker added with its reason can be argued with. Every one below is a word that has no place
+ * in فصحى prose, not a word that merely looks informal in English.
+ */
 const COLLOQUIAL = [
-  'مش', 'هت', 'عشان', 'كده', 'اللي', 'اللى', 'بتاع', 'تاني', 'ايه', 'فين',
-  'لسه', 'بقى', 'خلاص', 'دلوقتي', 'حاجة', 'مفيش', 'عايز', 'عاوز',
+  'مش', // negation; فصحى says «لا» or «غير»
+  'هت', // the future prefix in dialect; فصحى says «سـ» or «سوف»
+  'عشان', // "because/for"; فصحى says «لأن» or «من أجل»
+  'كده', // "like this"; فصحى says «هكذا»
+  'اللي', // relative pronoun; فصحى says «الذي» / «التي»
+  'اللى', // the same word spelled with the other common doubling
+  'بتاع', // possessive; فصحى says «خاص بـ» or a construct
+  'تاني', // "again/second"; فصحى says «مرة أخرى» or «الثاني»
+  'ايه', // interrogative; فصحى says «ما»
+  'فين', // "where"; فصحى says «أين»
+  'لسه', // "still/yet"; فصحى says «لم يزل»
+  'بقى', // "became/remains" as a filler; فصحى uses the verb it stands for
+  'خلاص', // "done already"; فصحى says «انتهى»
+  'دلوقتي', // "now"; فصحى says «الآن»
+  'حاجة', // "thing"; فصحى says «شيء»
+  'مفيش', // "there is none"; فصحى says «لا يوجد»
+  'عايز', // "want"; فصحى says «أريد»
+  'عاوز', // the same word, other spelling
 ];
 const FORMAL = ['تعذر', 'يجب', 'يمكن', 'يرجى', 'إذا', 'فإن', 'الذي', 'التي', 'لا توجد', 'أعد المحاولة'];
 const RETRY_IMPERATIVES = ['أعد المحاولة', 'جرّب تاني', 'جرب تاني', 'حاول مرة أخرى'];

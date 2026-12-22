@@ -148,6 +148,13 @@ export function TillZReport({
   const hasCount = (report?.sessions ?? []).some(
     (session) => session.closed_at !== null && session.counted_cash !== null,
   );
+  // THE CARD KNOWS WHETHER THE DRAWER IT DESCRIBES IS OPEN, AND EVERY SURFACE READS THAT ONE FACT. The
+  // open frame printed a seal, a counted figure and a difference for a drawer that had not closed: the
+  // seal, the count, the difference and the print action are all consequences of a close, so they are
+  // derived from the same state instead of each deciding for itself (seats 2 and 3, round 12).
+  const drawerOpen = (report?.sessions ?? []).some(
+    (session) => session.closed_at === null && session.status === 'open',
+  );
   // WHAT THE DRAWER HELD WHEN IT WAS COUNTED. `expected_cash` is the live total (the terms are
   // recomputed from the ledger), and `post_close_cash` is what moved after the count, so the frozen
   // figure is the difference. The old line printed `expected_cash` under a label that says "before
@@ -251,6 +258,15 @@ export function TillZReport({
                 ? {
                     label: t('cashier.till_z_day_difference'),
                     value: (Number(report.counted_cash) - Number(report.expected_cash)).toFixed(2),
+                    // THE SAME NUMBER WEARS THE SAME COLOUR ON ONE SCREEN. -10.00 was danger-toned on the
+                    // shift tile and on the branch tile and plain ink here, so the colour stopped meaning
+                    // "this is the figure that is wrong" (seat 3, round 12).
+                    tone:
+                      Math.round(
+                        (Number(report.counted_cash) - Number(report.expected_cash)) * 100,
+                      ) !== 0
+                        ? 'danger'
+                        : undefined,
                     shout: false,
                   }
                 : { label: t('cashier.till_z_day_difference'), word: t('cashier.no_difference_before_count'), shout: false },
@@ -262,7 +278,13 @@ export function TillZReport({
                   data-value={term.word ?? term.value}
                   className={`${
                     term.word ? '' : 'tabular-nums '
-                  }text-sm ${term.shout ? 'font-bold text-primary-700' : 'font-medium text-ink'}`}
+                  }text-sm ${
+                    term.shout
+                      ? 'font-bold text-primary-700'
+                      : term.tone === 'danger'
+                        ? 'font-medium text-danger'
+                        : 'font-medium text-ink'
+                  }`}
                 >
                   {term.word ?? formatMoney(term.value, currency)}
                 </span>
@@ -286,11 +308,18 @@ export function TillZReport({
               ))}
             </Select>
           </div>
+          {/* A Z REPORT IS A CLOSED DRAWER'S DOCUMENT. The button stayed live over an open drawer, so the
+              screen offered to print a report of a session that has not ended. Disabled, with the reason
+              in the accessible name rather than a tooltip nobody on a counter opens. */}
           <Button
             variant="outline"
             type="button"
             onClick={() => setTimeout(() => printPageBox('.till-z-print'), 80)}
-            disabled={!report}
+            disabled={!report || drawerOpen}
+            aria-label={
+              drawerOpen ? `${t('cashier.till_z_print')} — ${t('cashier.till_z_print_open')}` : undefined
+            }
+            title={drawerOpen ? t('cashier.till_z_print_open') : undefined}
           >
             {t('cashier.till_z_print')}
           </Button>
@@ -302,8 +331,12 @@ export function TillZReport({
             again. The three states are now three branches - failed (says so, and offers the same
             request again), still asking (spinner), and answered-with-nothing (the empty day, which
             is a different sentence from a failure). */}
+        {/* A STATE'S MESSAGE AND ITS ACTION ALIGN TO THE CARD'S CONTENT EDGE. These three blocks were
+            centred while the card's title sat on the right edge, so the failure and the loading sentence
+            started 600px from the heading they answer (seat 2, round 12). Centring stays for a
+            page-level failure, where there is no card to align to. */}
         {reportQuery.isError ? (
-          <div className="space-y-3 py-4 text-center">
+          <div className="space-y-3 py-4">
             <p role="alert" className="text-sm font-medium text-danger">
               {formatApiErrorMessage(reportQuery.error)}
             </p>
@@ -312,7 +345,7 @@ export function TillZReport({
             </Button>
           </div>
         ) : reportQuery.isPending ? (
-          <div className="flex flex-col items-center gap-2 py-6 text-center">
+          <div className="flex flex-col items-start gap-2 py-6">
             <Spinner />
             <p className="text-sm text-ink">{t('cashier.till_z_pending')}</p>
             {waited ? (
@@ -327,7 +360,7 @@ export function TillZReport({
             ) : null}
           </div>
         ) : !report ? (
-          <div className="space-y-1 py-4 text-center">
+          <div className="space-y-1 py-4">
             <p className="text-sm font-medium text-ink">{t('cashier.empty_day')}</p>
             <p className="text-xs text-ink-muted">{t('cashier.empty_day_hint')}</p>
           </div>
@@ -447,7 +480,7 @@ export function TillZReport({
                 })}
               </p>
             )}
-            {seal ? (
+            {seal && !drawerOpen ? (
               <p className="text-xs text-ink-muted">
                 {/* ONE SESSION'S HASH UNDER A DAY HEADING. The seal is written when a drawer closes,
                     so on a day with several closes it seals the last one - not the day. Saying which

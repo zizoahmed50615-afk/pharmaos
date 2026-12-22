@@ -371,7 +371,21 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       };
     }
   ).data;
-  const SESSION_ROW = CURRENT_SESSION_FIXTURE.session;
+  // ONE DRAWER, ONE STATE, EVERY SURFACE. `?query=shift-open` opened the session on the shift card and
+  // left the day report serving the CLOSED row: the point card then printed a seal at 4:05 م, a counted
+  // 1,600.00 and a -10.00 difference on a drawer that opened at 8:00 ص the same day, and the branch card
+  // counted a shift that was still running as closed (seats 2 and 3, round 12). The row every report
+  // derives from is the same row the shift card reads, so the switch moves it once.
+  const OPEN_DRAWER = params.get('query') === 'shift-open';
+  const SESSION_ROW = OPEN_DRAWER
+    ? {
+        ...CURRENT_SESSION_FIXTURE.session,
+        status: 'open',
+        closed_at: null,
+        counted_cash: null,
+        discrepancy: null,
+      }
+    : CURRENT_SESSION_FIXTURE.session;
   const SESSION_SUMMARY = CURRENT_SESSION_FIXTURE.summary;
   const DAY_SESSION_ROWS = [
     {

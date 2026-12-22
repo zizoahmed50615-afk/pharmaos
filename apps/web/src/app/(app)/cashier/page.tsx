@@ -528,19 +528,30 @@ export default function CashierPage() {
                           difference lived only on the Z card's summary line lower down, so the person
                           counting read expected and had to hunt for found. Seat 2 named it and it is
                           the surviving half of its round-7 finding. */}
+                      {/* NO COUNT, NO FIGURE. A drawer that has not been counted has no counted figure and
+                          no difference: 0.00 states as a fact something nobody has done, and «الفرق 0.00»
+                          tells a cashier an open drawer balances. Both tiles stay in the grid - the shape
+                          that closed the empty-slot findings of rounds 7 and 8 - and the figure slot carries
+                          the register instead of a number (seat 3's condition: absence of glyphs, not a
+                          dimmed zero). */}
                       <Stat
                         label={t('cashier.counted')}
-                        money={session.counted_cash ?? '0.00'}
-                        currency={currency}
+                        {...(session.counted_cash === null
+                          ? { value: t('cashier.not_counted_yet') }
+                          : { money: session.counted_cash, currency })}
                         sub=" "
                       />
                       <Stat
                         label={t('cashier.discrepancy')}
-                        money={session.discrepancy ?? '0.00'}
-                        currency={currency}
+                        {...(session.counted_cash === null || session.discrepancy === null
+                          ? { value: t('cashier.no_difference_before_count') }
+                          : { money: session.discrepancy, currency })}
                         sub=" "
                         tone={
-                          Math.round(Number(session.discrepancy ?? 0) * 100) !== 0 ? 'danger' : undefined
+                          session.discrepancy !== null &&
+                          Math.round(Number(session.discrepancy) * 100) !== 0
+                            ? 'danger'
+                            : undefined
                         }
                       />
                     </div>
@@ -590,7 +601,10 @@ export default function CashierPage() {
                       and behave like nothing. The marker is a chevron at the row's end instead, and
                       the row carries a hover state across its full width. */}
                   <span className="flex items-center gap-1 font-medium text-ink">
-                    {contextOpen ? '▾' : '▸'}
+                    {/* THE MARKER POINTS THE WAY THE CONTENT OPENS. In a right-to-left row the detail
+                        opens to the LEFT, so a right-pointing chevron pointed at the content already
+                        shown and away from the panel it opens (seat 3, filed since round 5). */}
+                    {contextOpen ? '▾' : '◂'}
                     {t('cashier.details_toggle')}
                   </span>
                   {/* THE LINE CARRIES WHAT THE DRAWER IS RECONCILED AGAINST, not what was easiest
@@ -732,7 +746,7 @@ export default function CashierPage() {
               </p>
             ) : null}
             {zFailed ? (
-              <div className="space-y-3 py-6 text-center">
+              <div className="space-y-3 py-6">
                 <p role="alert" className="text-sm font-medium text-danger">
                   {zQuery.error
                     ? formatApiErrorMessage(zQuery.error)
@@ -797,18 +811,25 @@ export default function CashierPage() {
                       says how many closed sessions differ, out of how many closed sessions there
                       were. The label names what was counted rather than the arithmetic operation, so
                       a reader never has to guess the scope of the number under it. */}
-                  {closedSessions.length > 0 ? (
-                    <Stat
-                      label={t('cashier.session_variances_what')}
-                      money={sessionVariance.toFixed(2)}
-                      currency={currency}
-                      tone={Math.round(sessionVariance * 100) !== 0 ? 'danger' : undefined}
-                      sub={t('cashier.session_variances_count', {
-                        differing: differingSessions,
-                        total: closedSessions.length,
-                      })}
-                    />
-                  ) : null}
+                  {/* THE VARIANCE NEEDS A CLOSED DRAWER TO BE A VARIANCE OF. With none, the tile used to
+                      disappear and leave a hole in the row - the empty-slot defect rounds 7 and 8 closed.
+                      It keeps its cell and says there is nothing to average yet, with the denominator it
+                      would have had (0 of 0), so the grid and the arithmetic are both intact. */}
+                  <Stat
+                    label={t('cashier.session_variances_what')}
+                    {...(closedSessions.length > 0
+                      ? {
+                          money: sessionVariance.toFixed(2),
+                          currency,
+                          tone:
+                            Math.round(sessionVariance * 100) !== 0 ? ('danger' as const) : undefined,
+                        }
+                      : { value: t('cashier.no_difference_before_count') })}
+                    sub={t('cashier.session_variances_count', {
+                      differing: differingSessions,
+                      total: closedSessions.length,
+                    })}
+                  />
                   {Number(z.credit_sales.total) > 0 && (
                     <Stat
                       label={t('cashier.credit_sales')}

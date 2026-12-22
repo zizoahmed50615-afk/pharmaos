@@ -3341,6 +3341,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_title_day': 'تقرير Z ليوم {day} — هذه النقطة',
     'cashier.till_z_pick': 'نقطة البيع',
     'cashier.till_z_print': 'طباعة التقرير',
+    // A Z REPORT IS A CLOSED DRAWER'S DOCUMENT: the print action says why it is unavailable while the
+    // drawer is open, rather than a disabled button with no reason.
+    'cashier.till_z_print_open': 'التقرير يُطبع بعد إغلاق الدرج',
     'cashier.till_z_sessions': 'الورديات',
     'cashier.till_z_pending': 'جارٍ تحميل تقرير هذه النقطة من الخادم.',
     'cashier.till_z_pending_slow': 'الطلب لم يُجب بعد. أعد المحاولة، أو اطبع التقرير بعد أن يصل.',
@@ -7802,6 +7805,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_title_day': 'Z report for {day} — this counter',
     'cashier.till_z_pick': 'Counter',
     'cashier.till_z_print': 'Print report',
+    'cashier.till_z_print_open': 'the report prints after the drawer closes',
     'cashier.till_z_sessions': 'Sessions',
     'cashier.till_z_pending': 'Loading this counter’s report from the server.',
     'cashier.till_z_pending_slow':

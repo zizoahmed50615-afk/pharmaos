@@ -81,6 +81,18 @@ export const readWords = (dictionary) => {
   return words;
 };
 
+/**
+ * THE CATCH-ALL IS NOT A NAMESPACE HEADING. roles/page.tsx maps a permission's namespace to a
+ * heading with a switch whose `default:` branch returns perm.group.other - it groups whatever a
+ * namespace arrives that the switch does not name yet. The rule below asks whether a heading names
+ * a namespace that has codes, and "other" never names one, so it is excluded by name rather than by
+ * an allowlist entry, and the self-test proves that a real orphan heading still fails.
+ *
+ * Measured 22 Dec 2026: this was the gate's only finding, and it was the gate's own fallback being
+ * counted as a claim.
+ */
+const CATCH_ALL_HEADING = 'group.other';
+
 /** Every finding, in both directions. Pure, so --self-test can drive it with synthetic input. */
 export const diff = (codes, words) => {
   const findings = [];
@@ -105,6 +117,7 @@ export const diff = (codes, words) => {
   }
   const namespaces = new Set([...codeSet].map((code) => code.split('.')[0]));
   for (const heading of headings.sort()) {
+    if (heading === CATCH_ALL_HEADING) continue;
     const namespace = heading.slice('group.'.length);
     if (!namespaces.has(namespace)) {
       findings.push(
@@ -154,6 +167,25 @@ const SELF_TEST = () => {
         ['group.a', 2],
       ]),
       0,
+    ],
+    [
+      'the catch-all heading groups a namespace nobody has named yet, so it is not a finding',
+      ['a.b'],
+      new Map([
+        ['a.b', 2],
+        ['group.other', 2],
+      ]),
+      0,
+    ],
+    [
+      'excluding the catch-all does not excuse a real orphan heading',
+      ['a.b'],
+      new Map([
+        ['a.b', 2],
+        ['group.other', 2],
+        ['group.zzz', 2],
+      ]),
+      1,
     ],
   ];
   let failed = 0;

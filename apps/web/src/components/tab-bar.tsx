@@ -925,7 +925,7 @@ export function TabStrip({
                                 // is being cut, and the family name's own mark appears only once the
                                 // middle is gone and the family name is the thing that no longer fits.
                                 className="min-w-0 overflow-hidden text-ellipsis"
-                                style={{ flex: '1 999 auto', unicodeBidi: 'isolate' }}
+                                style={{ flex: '0 999 auto', unicodeBidi: 'isolate' }}
                               >
                                 {'\u00a0'}
                                 {parts.middle}
@@ -939,7 +939,10 @@ export function TabStrip({
                                 // its own ellipsis. Without that box the row clipped it instead and
                                 // «الششت» read as a whole surname with no mark saying otherwise.
                                 className="min-w-0 shrink overflow-hidden text-ellipsis"
-                                style={{ flexShrink: 1, unicodeBidi: 'isolate' }}
+                                // GROW, DO NOT SHRINK FIRST: the spare width goes to the family name, so
+                                // its box is never exactly its content. Measured at 768, a box equal to
+                                // the shaped word's width painted an ellipsis over a word that fitted.
+                                style={{ flex: '1 1 auto', unicodeBidi: 'isolate' }}
                               >
                                 {'\u00a0'}
                                 {parts.last}

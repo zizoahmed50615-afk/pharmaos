@@ -4098,7 +4098,7 @@ if (params.get('open') === 'scanfail') {
 // ?tabs=1 seeds the tab strip with the screen being captured, so the strip's own
 // behaviour - does an unfinished sale survive a switch, does a dirty tab refuse to
 // close - can be exercised in a browser instead of only in a DOM test.
-if (params.get('tabs') === '1' || params.get('query') === 'tabs=1') {
+if (params.get('tabs') === '1' || params.get('query') === 'tabs=1' || params.get('query') === 'tabs=record') {
   // After the layout has mounted and opened its own tab for the route it thinks it
   // is on, add the sale tab beside it and mark it as holding work, which is the
   // state the tab bar's close-confirm exists for.
@@ -4108,7 +4108,15 @@ if (params.get('tabs') === '1' || params.get('query') === 'tabs=1') {
     useTabs.setState({
       tabs: useTabs.getState().tabs.map((tab) => (tab.id === id ? { ...tab, dirty: true } : tab)),
     } as never);
-    useTabs.getState().activateTab(id);
+    // `tabs=record` keeps the RECORD's tab active and leaves the sale tab beside it inactive: a frame
+    // for judging the strip with an inactive tab in it has to have the page and the active tab agree,
+    // or the frame shows a strip whose selected tab is not the screen behind it.
+    if (params.get('query') === 'tabs=record') {
+      const record = useTabs.getState().tabs.find((tab) => tab.href !== '/pos');
+      if (record) useTabs.getState().activateTab(record.id);
+    } else {
+      useTabs.getState().activateTab(id);
+    }
   }, 400);
 }
 

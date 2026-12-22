@@ -157,66 +157,113 @@ function main() {
   // 245 is a gate nobody can use. The number recorded is today's population; it may only fall, and a run
   // that measures fewer fails as STALE so the record is lowered in the same commit. A new pin is a red.
   const ratchetPath = join(HERE, 'state-copy-literals.ratchet.json');
-  let allowed = 0;
-  let allowedFragments = 0;
+  // A MAP, NOT A COUNT. The record used to be two numbers, `count` and `fragments`, and the gate
+  // subtracted one from the other and printed the difference as "N new pin(s)". On 22 Dec that
+  // produced a number nobody could reconcile: 130 fragments measured against 99 recorded was
+  // reported as 31 new pins, while the pins themselves - compared by file, owner and literal
+  // between the recording commit and the tree - were 32 added and 6 gone. A total cannot tell a new
+  // pin from an old one, and it moves for reasons that are not pins: one pin that appears three
+  // times, removed, and two new pins added, is a total that falls by one while two pins arrived.
+  //
+  // So the record is the pins, each with how many times it appears, and the sum of the map is the
+  // total by construction: the printed numbers cannot disagree with the list again. A pin whose
+  // count rose is a red; a pin whose count fell is STALE, and the record is lowered in the same
+  // commit.
+  const keyOf = (f) => `${f.file}|${f.owner ?? f.key}|${f.literal}`;
+  const tally = (list) => {
+    const m = new Map();
+    for (const f of list) {
+      const k = keyOf(f);
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    return m;
+  };
+  const total = (m) => [...m.values()].reduce((a, b) => a + b, 0);
+  let recordedWhole;
+  let recordedFrag;
   try {
     const record = JSON.parse(readFileSync(ratchetPath, 'utf8'));
-    allowed = record.count ?? 0;
-    allowedFragments = record.fragments ?? 0;
+    if (!record.whole || typeof record.whole !== 'object' || !record.fragments || typeof record.fragments !== 'object') {
+      console.error(
+        `COULD NOT RUN  ${ratchetPath} carries counts, not pins. A total cannot name a new pin; record the map.`,
+      );
+      return 2;
+    }
+    recordedWhole = new Map(Object.entries(record.whole));
+    recordedFrag = new Map(Object.entries(record.fragments));
   } catch {
     console.error(`COULD NOT RUN  ${ratchetPath} is missing, so there is no recorded population`);
     return 2;
   }
-  // A GATE THAT REPORTS ITS OWN COVERAGE IS A GATE WHOSE SILENCE CAN BE TRUSTED. The ratchet covers whole
-  // dictionary sentences; a FRAGMENT of one goes red on the next copy change exactly like the whole sentence,
-  // and this line used to say nothing about them - so a lane that pinned «أعد المحاولة» got PASS and believed
-  // it. The fragments are counted and printed beside the whole ones, and the neither count is the remainder:
-  // those are the literals that are neither product words nor fragments of them, which is where a real
-  // assertion lives.
+
+  const measuredWhole = tally(result.findings);
+  const measuredFrag = tally(result.fragments);
+  const compare = (measured, recorded) => {
+    const added = [];
+    const removed = [];
+    for (const [k, n] of measured) {
+      const r = recorded.get(k) ?? 0;
+      if (n > r) added.push({ key: k, measured: n, recorded: r });
+    }
+    for (const [k, r] of recorded) {
+      const n = measured.get(k) ?? 0;
+      if (n < r) removed.push({ key: k, measured: n, recorded: r });
+    }
+    return { added, removed };
+  };
+  const whole = compare(measuredWhole, recordedWhole);
+  const frag = compare(measuredFrag, recordedFrag);
+
+  // A GATE THAT REPORTS ITS OWN COVERAGE IS A GATE WHOSE SILENCE CAN BE TRUSTED, and the fragment
+  // population is reported beside the whole one for the reason it always was: a lane that pinned
+  // «أعد المحاولة» got PASS and believed it.
   console.log(
     `state copy: ${result.files} state file(s), ${result.literals} literal(s) of 8+ characters: ` +
-      `${result.findings.length} whole sentences the product owns (${allowed} recorded), ` +
-      `${result.fragments.length} fragment(s) of one, ${result.neither} neither`,
+      `${total(measuredWhole)} whole sentence(s) the product owns (${total(recordedWhole)} recorded), ` +
+      `${total(measuredFrag)} fragment(s) of one (${total(recordedFrag)} recorded), ${result.neither} neither`,
   );
-  for (const f of result.fragments.slice(0, 8)) {
-    console.error(`· ${f.file} pins the fragment "${f.literal.slice(0, 50)}" of ${f.owner}`);
-  }
-  if (result.fragments.length > 8)
-    console.error(`  ... and ${result.fragments.length - 8} more fragment(s)`);
-  if (result.findings.length > allowed) {
+  const show = (list, what, limit) => {
+    for (const e of list.slice(0, limit)) {
+      const [file, owner, literal] = e.key.split('|');
+      console.error(
+        `  ${what} ${file} ${owner ? `pins "${literal.slice(0, 50)}" of ${owner}` : ''}`.trim() +
+          (e.recorded ? ` (${e.measured} now, ${e.recorded} recorded)` : ''),
+      );
+    }
+    if (list.length > limit) console.error(`  ... and ${list.length - limit} more`);
+  };
+  if (whole.added.length) {
     console.error(
-      `FAIL  ${result.findings.length - allowed} new pin(s) of a sentence the product owns. A state that pins`,
+      `FAIL  ${whole.added.length} new pin(s) of a sentence the product owns. A state that pins a`,
     );
     console.error(
-      '      a dictionary sentence goes red when the sentence improves. Assert the structure and',
+      '      dictionary sentence goes red when the sentence improves. Assert the structure and read',
+    );
+    console.error('      the wording from the dictionary at run time.');
+    show(whole.added, 'new', 12);
+    return 1;
+  }
+  if (frag.added.length) {
+    console.error(
+      `FAIL  ${frag.added.length} new pin(s) of a FRAGMENT of a dictionary sentence. A fragment goes`,
+    );
+    console.error(
+      '      red on the next copy change exactly like the whole sentence: assert the structure and',
     );
     console.error('      read the wording from the dictionary at run time.');
+    show(frag.added, 'new', 12);
     return 1;
   }
-  if (result.findings.length < allowed) {
+  if (whole.removed.length || frag.removed.length) {
+    if (whole.removed.length) show(whole.removed, 'gone', 12);
+    if (frag.removed.length) show(frag.removed, 'gone', 12);
     console.error(
-      `STALE  ${result.findings.length} measured, ${allowed} recorded - lower the record in this commit`,
-    );
-    return 3;
-  }
-  // FRAGMENTS ARE RECORDED THE SAME WAY, for the same reason: 99 of them already exist and a gate that
-  // starts 99 red is a gate somebody deletes. A NEW fragment pin is a red, and a run that measures fewer is
-  // STALE so the record is lowered in the same commit.
-  if (result.fragments.length > allowedFragments) {
-    console.error(
-      `FAIL  ${result.fragments.length - allowedFragments} new pin(s) of a FRAGMENT of a dictionary sentence. ` +
-        'A fragment goes red on the next copy change exactly like the whole sentence: assert the structure and read the wording from the dictionary at run time.',
-    );
-    return 1;
-  }
-  if (result.fragments.length < allowedFragments) {
-    console.error(
-      `STALE  ${result.fragments.length} fragment(s) measured, ${allowedFragments} recorded - lower the record in this commit`,
+      `STALE  ${whole.removed.length + frag.removed.length} recorded pin(s) are gone - lower the record in this commit`,
     );
     return 3;
   }
   console.log(
-    `PASS  no new state pins a sentence the product owns (${allowed} recorded, none added; ${allowedFragments} fragment(s) recorded, none added)`,
+    `PASS  no new state pins a sentence the product owns (${total(recordedWhole)} whole, ${total(recordedFrag)} fragment(s) recorded, none added)`,
   );
   return 0;
 }

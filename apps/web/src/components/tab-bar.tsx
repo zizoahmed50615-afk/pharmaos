@@ -437,11 +437,11 @@ export function TabStrip({
       // The family name's own CONTENT width - its leading nbsp included - is what has to fit; the first
       // token's TEXT width is what it costs. A one-token name has no family name to keep, so its own
       // text is the whole need.
+      // TEXT, NOT BOX, ON BOTH ENDS: a part that grows reports its box in scrollWidth, so measuring the
+      // family name that way made the floor chase the layout - it read 142 at 768 for a name that needs
+      // 73, and the chip clamped to the top of the band for no reason.
       const need = family
-        ? partTextInk(first) +
-          ELLIPSIS_WIDTH +
-          (last ? last.scrollWidth : partTextInk(family)) +
-          SHAPING_SLACK
+        ? partTextInk(first) + ELLIPSIS_WIDTH + partTextInk(family) + SHAPING_SLACK
         : partTextInk(first);
       if (need <= 0) continue;
       widest = Math.max(widest, need + (hintFor(tab) ? HINT_WIDTH : 0));

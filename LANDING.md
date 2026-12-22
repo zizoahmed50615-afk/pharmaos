@@ -171,6 +171,18 @@ stashing the patch and re-running both):
   `analytics.gross_sales`.
 - `check:manifest` - `tools/design-rules/check-enum-in-dom.mjs` is invoked by nothing.
 
+## In two sentences, for the record
+
+What this patch guarantees that the tree did not: a stored identifier, a unitless amount or a raw key in the
+audit details block now fails a frame that opens the block (A8details sweeps the whole colSpan cell and the
+sheet with it open), and the sheet sweep in A1pop reaches every text node in the table rather than the rows'
+cells - each proved by planting the defect and watching the check go red naming it.
+
+What it still cannot see: the block on the closed frame (A1pop is the everyday frame, so the expansion is not
+in its document), attributes rather than text nodes (a key in `title` or `aria-label` is not read), and the
+disclosure itself in `check-raw-keys.mjs`, which renders default states only and still leaves 20 of the 37
+registry pages off its list.
+
 ## Re-running the proof
 
 ```

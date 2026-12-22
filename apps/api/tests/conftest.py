@@ -233,17 +233,22 @@ async def _no_leaked_transaction() -> AsyncIterator[None]:
 async def _no_pending_task_left_behind(request: pytest.FixtureRequest) -> AsyncIterator[None]:
     """No test may leave a task pending when it finishes.
 
-    THE GUARD ABOVE WATCHES CONNECTIONS, AND THIS LEAK WAS NOT A CONNECTION. Chunk 76 at 3a954335 died
+    THE GUARD ABOVE WATCHES CONNECTIONS, AND THIS LEAK WAS NOT A CONNECTION. Chunk 76 at
+    3a954335 died
     with "RuntimeError: Task <Task pending ... coro=<AsyncSession.close() ...>" raised while asyncpg
     closed a connection, and every test after it errored at setup with "a session was opened and not
-    closed". Nothing was checked out, so the pool guard had nothing to see: the leak was a close() that
+    closed". Nothing was checked out, so the pool guard had nothing to see: the leak was a
+    close() that
     was scheduled and never awaited, and it died when the loop closed.
 
-    That is a guard whose population does not contain its subject. The population here is TASKS CREATED
-    BY THIS TEST AND STILL PENDING WHEN IT ENDS, and the message names the test, so the next leak of this
+    That is a guard whose population does not contain its subject. The population here is
+    TASKS CREATED
+    BY THIS TEST AND STILL PENDING WHEN IT ENDS, and the message names the test, so the next
+    leak of this
     shape names its own owner in the run that creates it.
 
-    Teardown, not loop close: a pytest-asyncio fixture tears down inside the test's own loop, so the task
+    Teardown, not loop close: a pytest-asyncio fixture tears down inside the test's own loop,
+    so the task
     can still be inspected and named. By the time the loop closes the traceback has lost the test.
     """
     before = {t for t in asyncio.all_tasks() if not t.done()}
@@ -252,10 +257,14 @@ async def _no_pending_task_left_behind(request: pytest.FixtureRequest) -> AsyncI
     pending = [
         t for t in asyncio.all_tasks() if not t.done() and t is not current and t not in before
     ]
-    # THE LOOP ID IS PART OF THE MESSAGE BECAUSE THE GUARD ONLY SEES ITS OWN LOOP. A task scheduled on a
-    # loop this fixture is not running in - asyncio.run in a sync test creates and closes one - is invisible
-    # here, and its pending close() then dies with that loop and leaves the connection behind for the next
-    # test. Printing which loop each pending task belongs to is what turns "the guard did not fire" into
+    # THE LOOP ID IS PART OF THE MESSAGE BECAUSE THE GUARD ONLY SEES ITS OWN LOOP. A task
+    # scheduled on a
+    # loop this fixture is not running in - asyncio.run in a sync test creates and closes one -
+    # is invisible
+    # here, and its pending close() then dies with that loop and leaves the connection behind
+    # for the next
+    # test. Printing which loop each pending task belongs to is what turns "the guard did not
+    # fire" into
     # "the guard looked at the wrong loop", the next time it happens.
     here = id(asyncio.get_running_loop())
     assert not pending, (

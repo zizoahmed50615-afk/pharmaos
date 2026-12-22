@@ -1,9 +1,9 @@
 """doctor answers the two questions the frozen build has to answer about itself.
 
-The rehearsal runs the built exe and fails if the zone falls back or the zone data is not the bundled one;
-a pharmacist on the phone runs the same command and pastes it. So the report is asserted here as a shape
-and as an answer, and the fallback arm is proved by forcing it - a doctor that can only report success is
-the kind of check this repository keeps finding.
+The rehearsal runs the built exe and fails if the zone falls back or the zone data is not the
+bundled one; a pharmacist on the phone runs the same command and pastes it. So the report is
+asserted here as a shape and as an answer, and the fallback arm is proved by forcing it - a doctor
+that can only report success is the kind of check this repository keeps finding.
 """
 
 from __future__ import annotations

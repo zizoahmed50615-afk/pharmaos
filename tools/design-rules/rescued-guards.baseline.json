@@ -337,6 +337,7 @@
         "apps/web/src/app/(app)/inventory/page.tsx:3051",
         "apps/web/src/app/(app)/inventory/page.tsx:3052",
         "apps/web/src/app/(app)/layout.tsx:251",
+        "apps/web/src/app/(app)/layout.tsx:262",
         "apps/web/src/app/(app)/page.tsx:643",
         "apps/web/src/app/(app)/pos/page.tsx:2032",
         "apps/web/src/app/(app)/pos/page.tsx:2033",
@@ -608,6 +609,14 @@
         "msg:Unpinned Version:apps/mobile/package.json"
       ],
       "count": 13
+    }
+  },
+  "accepted": {
+    "apps/web/src/app/(app)/layout.tsx:262": {
+      "rule": "Arbitrary Spacing - p-[var(--page-margin)]",
+      "why": "The shell takes its page margin from the design token --page-margin, which is what that variable exists for. The rule refuses a literal value typed where the spacing scale has a step; it cannot yet tell a token from a literal, so this is accepted by name rather than by narrowing the rule.",
+      "accepted_on": "2026-12-22",
+      "remove_when": "the suites emit machine-readable findings and the wrapper keys them on (file, line, rule), so a narrowing can be landed and the baseline can be seen to fall for a reason"
     }
   }
 }

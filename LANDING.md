@@ -195,3 +195,87 @@ node harness/check-raw-keys.mjs --widths 1440 --plant --plant-page audit   # exi
 
 To plant again, put one of the five edits in `src/app/(app)/audit/page.tsx`, run the state above,
 and expect the verdict printed in the table.
+
+---
+
+# Tab titles: a tab is named after the record it shows (branch `shell-tab-title-source`)
+
+Base: `feat/enterprise-transformation` at **b7d017c3**. Branch: `shell-tab-title-source`, commits
+`8052032` (mechanism) and `7a1e9fa` (the two pages that use it). Nothing pushed to
+`feat/enterprise-transformation`, `integration` or `main`.
+
+## The defect
+
+The customer profile's tab read `1-4976-4920-b2b0-69752673c3a8` - the record's id, ellipsised by the
+chip. At the base commit the strip no longer prints the raw path (a section fallback landed in
+`0f8250c` an hour earlier), so what a pharmacist sees today is «العملاء» for every customer: not
+plumbing, but still not the person, and two customer tabs are indistinguishable. Both are the same
+hole: the strip had no source for a record's name.
+
+## What the title source is
+
+Three tiers, resolved in one function, `tabLabel()` in `apps/web/src/components/tab-bar.tsx`:
+
+1. **The record's own name**, published by the page that holds the record. `useTabTitle(name)`
+   (`apps/web/src/lib/use-tab-title.ts`) writes it to `useTabs.setTabName(href, name)`, keyed by
+   **href** rather than on the tab, so a name published before the strip mounts is not lost (a child's
+   effect runs first), and so closing and reopening the same record shows its name without a second
+   fetch. The strip subscribes to that map, so a name that arrives - or changes - updates the tab
+   **in place**, with no re-navigation.
+2. **The kind of record the route shows**, from the registration below. This is what the tab reads
+   between its creation and the page's first answer: «عميل», «موظف» - a word, not an id.
+3. **The page name**, from the tab's own `titleKey` or the navigation entry for its route
+   (`tabTitleKey`). The fallback for every screen that shows no record.
+
+A route with no registration and no navigation entry reads «شاشة». A path segment is not an input to
+any tier, which is the point: the shell does not show a pharmacist a uuid.
+
+## Where it is registered
+
+`apps/web/src/lib/tab-titles.ts` - `TAB_TITLE_SOURCES`, one line per route that shows one record:
+
+| pattern                         | kind key             | reads before data | reads after data       |
+| ------------------------------- | -------------------- | ----------------- | ---------------------- |
+| `/customers/:id`                | `tabs.kind.customer` | «عميل»            | the customer's name    |
+| `/staff/:id`                    | `tabs.kind.employee` | «موظف»            | the employee's name    |
+
+Matching is **segment by segment**, not by prefix: `/customers/:id` does not claim `/customers` (the
+list, named by its navigation entry) or `/customers/<id>/edit` (a screen of its own). Adding the next
+record route is one line here plus one `useTabTitle` call in the page; nothing in the strip changes.
+
+**Routes that fall back to the page name:** everything else in `NAV_ITEMS` - `/pos`, `/catalog`,
+`/inventory`, `/reports`, `/settings/*`, and so on. **Routes that read «شاشة»:** a route with neither
+a registration nor a navigation entry (today only the dev-only `/design/[theme]`).
+
+## What a tab shows while the page is still fetching
+
+The **kind** of record, from the table above. The customers list additionally **seeds** the name at
+the click (`setTabName` on the row's href before `router.push`), so a customer opened from the list is
+born named and never shows «عميل» at all. Opened by URL, or after a reload, it shows «عميل» until the
+profile read lands.
+
+**Renamed:** the page publishes what it is showing, so the next read re-publishes and the tab follows.
+**Erased / deleted / not found:** the page publishes `null` and the tab goes back to the kind - it
+stops naming a person who is no longer there. An erased customer (`is_anonymised`) publishes nothing
+for the same reason.
+
+**Long names:** the resolver hands the name over whole; the chip ellipsises it. Truncation is the
+shell's, because the width a name has changes with the tab count.
+
+## Proof, and what is missing
+
+- `apps/web/src/lib/tab-title-sources.test.ts` (14 tests) covers the registry, the three tiers, the
+  id-never-reaches-the-label rule, the in-place update, the withdrawn name and the publish-before-mount
+  case. With the existing `tab-titles`, `tabs-store`, `tab-bar` and `tabs-launcher` suites: **50 tests
+  pass**; `tsc --noEmit` exit 0.
+- A raw key this work surfaced and fixed: the launcher tab the + opens carries `nav.home`, which the
+  dictionary never had, so that tab rendered «nav.home» on screen. `nav.home` now exists in both
+  dictionaries.
+- **The 1440 captures are NOT here, and no frame is claimed.** The render harness can mount the
+  customers list but not the profile: `harness/entry.tsx` has no page entry for
+  `customers/[id]`, `harness/shims/next-navigation.ts` `useParams()` returns only `jobId`, and
+  `harness/fixtures/` has no customers family, so `GET /api/v1/customers/<id>/profile` answers an
+  empty envelope and the page renders its empty state. Producing the before/after pairs needs those
+  three additions first (about an hour), and a frame shot without them would show a tab over a blank
+  page - the "broken screen sent as evidence" his charter forbids. **Said plainly: this round has no
+  visual proof yet.**

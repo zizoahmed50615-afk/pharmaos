@@ -2037,6 +2037,8 @@ async function captureViaCdp(size, url, png, label) {
           { text: '1 حركة', unit: 'page', reason: 'a movement count of one, under two different movement labels' },
           { text: 'نقد مسحوب من الدرج', unit: 'page', reason: 'the withdrawal movement, drawn once per card' },
           { text: '50.00 ج.م', unit: 'page', reason: 'the withdrawn amount, drawn once per card' },
+          { text: 'النقدية المتوقعة بالدرج', unit: 'page', reason: 'the drawer’s expected figure, on the shift card’s tile and again on the point card’s strip; the strip states its scope once instead of on every figure' },
+          { text: '1,610.00 ج.م', unit: 'page', reason: 'the expected figure itself, drawn once per card' },
         ],
       },
       catalog: {

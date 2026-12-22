@@ -228,6 +228,13 @@
      each side and read as a panel that had escaped the frame. */
   --page-margin: 24px;
   --radius-md: 10px;
+  /* ONE TILE HEIGHT FOR THE CASHIER'S THREE CARDS. Declared once, because three cards drawing three
+     heights on one page was a rhythm defect nobody could name and every attempt to match them pairwise
+     left a fourth case: the shift card 121, the point card 96 (its figure was smaller and it had no count
+     line), the branch card 118 in one row and 121 in the other (a tile with a count against a tile
+     without). The tiles carry min-height from this value, so content decides where a line sits, not how
+     tall the card is. */
+  --tile-height: 121px;
   /* The height of a control that lives in the tab strip. It is a token because three controls
      share it - the chip, the +, and the strip's refresh and text size - and the gallery measured
      that a 29px box is what puts the +'s ink on the chip's centre line. Per-control px would be
@@ -1189,4 +1196,25 @@ th {
   display: flex;
   align-items: center;
   min-height: var(--control-h-sm);
+}
+
+/* A TILE GRID LEAVES NO EMPTY CELL.
+ * A bordered empty cell beside bordered figures reads as a tile that failed to load - the same
+ * impression a centred count gave on the reports row. The last tile of a grid whose count does not
+ * divide by the column count takes the remainder. It cannot be a Tailwind class, because the
+ * remainder changes with the breakpoint (eight tiles leave one cell at three columns and two at
+ * five), so the number of cells to take is passed as a custom property and the media queries here
+ * pick the one that applies. */
+.tile-fill {
+  grid-column: span var(--fill-base, var(--fill, 1));
+}
+@media (min-width: 640px) {
+  .tile-fill {
+    grid-column: span var(--fill-sm, var(--fill, var(--fill-base, 1)));
+  }
+}
+@media (min-width: 1024px) {
+  .tile-fill {
+    grid-column: span var(--fill-lg, var(--fill, var(--fill-sm, var(--fill-base, 1))));
+  }
 }

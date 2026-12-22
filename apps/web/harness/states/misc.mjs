@@ -1,4 +1,22 @@
 export const miscStates = {
+  RepBranchError: {
+    page: 'reports',
+    plant: 'branches-error',
+    // THE PAGE'S NAME SURVIVES A FAILED READ. `plant: 'branches-error'` makes the branch read fail on any
+    // screen (harness/entry.tsx), so this row exists to hold one property: the page's own heading is in the
+    // viewport while the read has failed. The copy is read from the dictionary, never pinned - a state that
+    // asserts the error sentence breaks the day the sentence improves.
+    assert: `(() => {
+      const title = window.say('reports.title');
+      const h1 = Array.from(document.querySelectorAll('h1')).find((n) => (n.textContent || '').includes(title)) || null;
+      const b = h1 ? h1.getBoundingClientRect() : null;
+      const titled = !!b && b.top >= 0 && b.bottom <= window.innerHeight && b.width > 0;
+      const alert = !!document.querySelector('[role="alert"]');
+      const retry = Array.from(document.querySelectorAll('button')).length > 0;
+      return { ok: titled && alert && retry, titled, alert, retry, top: b ? Math.round(b.top) : null };
+    })()`,
+  },
+
   // THE CODES THIS SCREEN USED TO PRINT RAW, and the English sentence it printed on an Arabic page.
   // `?query=health-codes` answers production's own shapes: a `database_ahead_of_code` reason, a dotted
   // audit action, three failed external operations with none pending, and the two service details

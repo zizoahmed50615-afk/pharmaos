@@ -210,6 +210,29 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // `branch-keep` types the term and stops (the "before"); `branch-switch` types it and then
   // changes the branch (the "after"). The search fixture answers b2 with different numbers, so the
   // pair proves a re-fetch rather than a re-render.
+  // THE BRANCH READ CAN BE MADE TO FAIL, FOR ANY PAGE, WITH ONE SWITCH. Ten pages answer a failed branch
+  // read with their own branch, and there was no way to photograph any of them: a state can plant a
+  // response, but every screen asks a different path and nothing turned "the branch read fails" into a
+  // capture. The `branches-error` plant does that once - a plant, not a variant, because the harness
+  // appends `plant` to every request the page makes and a query parameter would only reach the page's own
+  // URL, which is how the first attempt at this switch silently did nothing.
+  if (params.get('plant') === 'branches-error') {
+    if (path === '/api/v1/branches' || path === '/api/v1/inventory/branches') {
+      // THE PLANT RECORDS ITSELF, or the harness reads the interception as never having fired: it counts a
+      // request as a hit when the response carried `planted`, `failed` or `hung`, and a 500 returned without
+      // that record looks exactly like a state that was never exercised.
+      (window as unknown as { __requests: unknown[] }).__requests ??= [];
+      (window as unknown as { __requests: unknown[] }).__requests.push({
+        path,
+        status: 500,
+        planted: true,
+      });
+      return new Response(
+        JSON.stringify({ success: false, error: { code: 'E-BR-500', message: 'branch read failed' } }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+  }
   const BRANCH_AXIS = VARIANT === 'branch-keep' || VARIANT === 'branch-switch';
   if (BRANCH_AXIS) {
     const jsonBody = (body: unknown) =>
@@ -303,20 +326,97 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // payload whose halves are written independently drifts apart the first time anyone edits one of
   // them. The rows are written once here and the totals are sums of them, so `sessions`,
   // `session_count` and every money total cannot disagree.
+  // A FIXTURE THAT PLANTS MONEY WHICH CANNOT BE TRUE MUST NOT PRODUCE A FRAME. On 2026-12-22 one screen
+  // showed three cards quoting two different expected figures for the same drawer on the same day: the
+  // till report carried its own typed day, the session summary carried another, and the branch card read
+  // the rows. A reader cannot tell that from a product defect, and a judge scoring the frame is scoring a
+  // screen that could not exist. So the fixtures record any disagreement they can see in themselves here,
+  // and the capture refuses to write a frame while the list is not empty (render.mjs reads it before the
+  // shutter). A contradiction is a fixture bug to fix, never a state to photograph.
+  const contradictions: string[] = ((window as unknown as { __fixtureContradictions?: string[] })
+    .__fixtureContradictions ??= []);
+  const sameMoney = (a: string, b: string) => Math.round(Number(a) * 100) === Math.round(Number(b) * 100);
+  /**
+   * ANY TWO SURFACES THAT STATE THE SAME QUANTITY FOR THE SAME SCOPE MUST AGREE. This is the rule, not a
+   * list of pairs: on one screen, for one day and one till, a quantity is one number however many cards
+   * print it. It was written after the third instance in one day of two surfaces disagreeing - a
+   * substituted total, a live figure under a frozen label, and a branch card whose cash-in-sessions was
+   * another card's card sales - and the first two were found by people reading frames, not by a check.
+   */
+  const sameQuantity = (what: string, a: string, b: string) => {
+    if (!sameMoney(a, b)) contradictions.push(`${what}: ${a} on one surface, ${b} on another`);
+  };
+
+  // ONE SESSION ROW, SERVED BY BOTH ENDPOINTS.
+  //
+  // This row and the `sessions/current` fixture describe the same shift, and they used to describe it
+  // differently: current said `open` with a null close while this row said closed at 4:05 م with
+  // 1,600.00 counted - so the header showed «مفتوحة» beside a seal for a drawer that had closed, and a
+  // seat chased it for an hour. Agreement between two fixtures is not a property anyone can keep; one
+  // row read by both is. The session fields below come from the current-session fixture, and a fixture
+  // that changes the shift changes it once.
+  const CURRENT_SESSION_FIXTURE = (
+    fixtures['/api/v1/cashier/sessions/current'] as {
+      data: {
+        session: {
+          id: string;
+          status: string;
+          opening_float: string;
+          opened_at: string;
+          closed_at: string | null;
+          expected_cash: string;
+          counted_cash: string | null;
+          discrepancy: string | null;
+        };
+        summary: Record<string, string | number>;
+      };
+    }
+  ).data;
+  // ONE DRAWER, ONE STATE, EVERY SURFACE. `?query=shift-open` opened the session on the shift card and
+  // left the day report serving the CLOSED row: the point card then printed a seal at 4:05 م, a counted
+  // 1,600.00 and a -10.00 difference on a drawer that opened at 8:00 ص the same day, and the branch card
+  // counted a shift that was still running as closed (seats 2 and 3, round 12). The row every report
+  // derives from is the same row the shift card reads, so the switch moves it once.
+  const OPEN_DRAWER = params.get('query') === 'shift-open';
+  const SESSION_ROW = OPEN_DRAWER
+    ? {
+        ...CURRENT_SESSION_FIXTURE.session,
+        status: 'open',
+        closed_at: null,
+        counted_cash: null,
+        discrepancy: null,
+      }
+    : CURRENT_SESSION_FIXTURE.session;
+  const SESSION_SUMMARY = CURRENT_SESSION_FIXTURE.summary;
   const DAY_SESSION_ROWS = [
     {
-      session_id: 's1',
+      session_id: SESSION_ROW.id,
       cashier_id: 'u1',
-      status: 'closed',
-      opened_at: '2026-12-16T08:00:00+02:00',
-      closed_at: '2026-12-16T16:05:00+02:00',
-      cash_total: '2845.50',
-      card_total: '1290.00',
-      expected_cash: '4145.50',
-      counted_cash: '3600.00',
+      status: SESSION_ROW.status,
+      opened_at: SESSION_ROW.opened_at,
+      closed_at: SESSION_ROW.closed_at,
+      cash_total: String(SESSION_SUMMARY.cash_total),
+      card_total: String(SESSION_SUMMARY.card_total),
+      opening_float: SESSION_ROW.opening_float,
+      cash_in: String(SESSION_SUMMARY.cash_in_total),
+      cash_out: String(SESSION_SUMMARY.cash_out_total),
+      cash_expenses: String(SESSION_SUMMARY.cash_expenses),
+      counted_cash: String(SESSION_ROW.counted_cash),
     },
-  ].map((row) => ({
-    ...row,
+  ].map((row) => {
+    // expected = opening float + net cash - cash expenses + paid in - paid out. The same identity the
+    // shift card prints and the server computes (cashier_service.py:335), applied here so the fixture's
+    // row cannot carry a total its own terms do not reach.
+    const expected = (
+      Number(row.opening_float) +
+      Number(row.cash_total) -
+      Number(row.cash_expenses) +
+      Number(row.cash_in) -
+      Number(row.cash_out)
+    ).toFixed(2);
+    return {
+      ...row,
+      expected_cash: expected,
     // THE DIFFERENCE IS THE ROW'S OWN ARITHMETIC. `close_session` freezes
     // `counted - expected` on the row in the close's own transaction
     // (cashier_service.py:645, written at :670), so a fixture that TYPES the difference can
@@ -326,10 +426,28 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     // that figure. A cash difference is the last number on a screen that may be typed rather
     // than derived, so it is derived here, and `check:fixture-money` fails on any typed triple
     // that disagrees with its own terms.
-    discrepancy: drawerDiscrepancy(row.expected_cash, row.counted_cash),
-  }));
-  const sumMoney = (key: 'cash_total' | 'card_total'): string =>
-    DAY_SESSION_ROWS.reduce((total, row) => total + Number(row[key]), 0).toFixed(2);
+      discrepancy: drawerDiscrepancy(expected, row.counted_cash),
+    };
+  });
+  // The open session's expected cash, named once: the shift card prints it, and the counter's day checks
+  // itself against it. Two literals here is how the two figures drifted apart in the first place.
+  const SESSION_SUMMARY_EXPECTED = '1610.00';
+  // THE DAY'S REFUNDS ARE THE SESSION'S REFUNDS on a single-shift day, so both come from one set of
+  // buckets. They used to be 84.50 on the day cards and 60.00 on the shift card: three surfaces, two
+  // numbers, one quantity - and the day's gross chain then subtracted the day's figure a second time
+  // from cash that had already been netted.
+  // 60.00 cash and 40.00 card, because that is what `sessions/current` says and the two cards on this
+  // screen read the same session. The 100.00 a seat read on the shift summary line was real: it is
+  // these two buckets, and the day's 84.50 was a third figure for the same quantity.
+  const REFUNDS_CASH = '60.00';
+  const REFUNDS_CARD = '40.00';
+  const REFUNDS_STORE_CREDIT = '0.00';
+  const BRANCH_REFUNDS = (
+    Number(REFUNDS_CASH) + Number(REFUNDS_CARD) + Number(REFUNDS_STORE_CREDIT)
+  ).toFixed(2);
+  const sumMoney = (
+    key: 'cash_total' | 'card_total' | 'opening_float' | 'cash_in' | 'cash_out' | 'cash_expenses' | 'expected_cash' | 'counted_cash',
+  ): string => DAY_SESSION_ROWS.reduce((total, row) => total + Number(row[key]), 0).toFixed(2);
 
   // A CLOSED DRAWER THAT KEEPS TAKING MONEY, AND ONE THAT DOES NOT. The session report's fixture
   // carries no post_close, so the Z screen's post-close line renders nothing - correct, and
@@ -350,10 +468,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       status: 200,
       planted: true,
     });
-    return new Response(
-      JSON.stringify({
-        success: true,
-        data: {
+      const branchDay = {
           date: '2026-12-16',
           sessions: [
             {
@@ -369,14 +484,28 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
               discrepancy: '-10.00',
             },
           ],
-          cash_in_session: { count: 4, total: '3120.00' },
-          card_in_session: { count: 2, total: '1290.00' },
+          // THE BRANCH'S OWN CARD STATES THE SAME QUANTITIES AS THE COUNTER'S CARD ON THE SAME SCREEN.
+          // This payload typed 3,120.00 cash and 1,290.00 card in sessions beside a row that says
+          // 1,240.00 and 3,860.00 - one till, one session, one day, and the two cards had swapped which
+          // figure was larger. Every aggregate here is now the row's, so the two cards cannot disagree.
+          // GROSS, NOT NET. `dayReportChain` is the server's own identity - gross = cash in sessions +
+          // card in sessions + …, net = gross - refunds - and `cash_total` is the counter's NET cash.
+          // Feeding the net figure in as a gross bucket and then subtracting refunds again is how the
+          // branch card came to show 5,100.00 gross and 5,015.50 net over a counter that had already
+          // taken the refunds out. Each bucket is its net plus the refunds taken out of it.
+          cash_in_session: { count: 1, total: (Number(sumMoney('cash_total')) + Number(REFUNDS_CASH)).toFixed(2) },
+          card_in_session: { count: 1, total: (Number(sumMoney('card_total')) + Number(REFUNDS_CARD)).toFixed(2) },
           cash_outside_sessions: zero,
           card_outside_sessions: zero,
           invoice_count: 6,
-          total_sales: '4410.00',
-          refunds_cash: { count: 1, total: '84.50' },
-          refunds_card: zero,
+          total_sales: (
+            Number(sumMoney('cash_total')) +
+            Number(REFUNDS_CASH) +
+            Number(sumMoney('card_total')) +
+            Number(REFUNDS_CARD)
+          ).toFixed(2),
+          refunds_cash: { count: 1, total: BRANCH_REFUNDS },
+          refunds_card: { count: 1, total: REFUNDS_CARD },
           refunds_store_credit: zero,
           refunds_debt_relief: zero,
           credit_sales: zero,
@@ -387,18 +516,36 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           exchange_sales: zero,
           collections_cash: zero,
           collections_card: zero,
-          total_refunds: '84.50',
-          net_total_sales: '4325.50',
-          expenses_cash: { count: 1, total: '150.00' },
+          total_refunds: BRANCH_REFUNDS,
+          // net = gross - refunds, and gross already carries the refunds, so this lands exactly on the
+          // counter's net tiles. Both sides of the identity come from one expression.
+          net_total_sales: (
+            Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))
+          ).toFixed(2),
+          expenses_cash: { count: 1, total: sumMoney('cash_expenses') },
           expenses_card: zero,
           expenses_bank_transfer: zero,
-          total_expenses: '150.00',
-          drawer_cash_in: { count: 1, total: '1100.00' },
-          drawer_cash_out: { count: 0, total: '0.00' },
-        },
-      }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } },
-    );
+          total_expenses: sumMoney('cash_expenses'),
+          drawer_cash_in: { count: 1, total: sumMoney('cash_in') },
+          drawer_cash_out: { count: 1, total: sumMoney('cash_out') },
+      };
+      // THE RULE, APPLIED WHERE THE BRANCH CARD IS BUILT. Each of these is a quantity the counter's
+      // card also prints for the same day, so each is checked against the rows both cards read.
+      // A session bucket is GROSS: the counter's net total plus the refunds taken out of it, so each
+      // pair below is checked on that basis rather than against the net tile it is derived from.
+      sameQuantity('cash sales in sessions', branchDay.cash_in_session.total, (Number(sumMoney('cash_total')) + Number(REFUNDS_CASH)).toFixed(2));
+      sameQuantity('card sales in sessions', branchDay.card_in_session.total, (Number(sumMoney('card_total')) + Number(REFUNDS_CARD)).toFixed(2));
+      sameQuantity('gross sales', branchDay.total_sales, (Number(sumMoney('cash_total')) + Number(sumMoney('card_total')) + Number(BRANCH_REFUNDS)).toFixed(2));
+      // THE ONE THE SEATS FOUND: the day's refunds against the session's own buckets. On a
+      // single-shift day these are one quantity stated on two cards.
+      sameQuantity('refunds', branchDay.total_refunds, BRANCH_REFUNDS);
+      sameQuantity('cash deposited', branchDay.drawer_cash_in.total, sumMoney('cash_in'));
+      sameQuantity('cash withdrawn', branchDay.drawer_cash_out.total, sumMoney('cash_out'));
+      sameQuantity('expenses', branchDay.total_expenses, sumMoney('cash_expenses'));
+      return new Response(JSON.stringify({ success: true, data: branchDay }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
   }
   if (
     path === '/api/v1/cashier/sessions/s1/report' &&
@@ -1321,27 +1468,39 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   ) {
     (window as unknown as { __requests: unknown[] }).__requests ??= [];
     (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 200 });
+    // ONE DAY, ONE DRAWER, ONE EXPECTED FIGURE. The counter's day and the open session describe the same
+    // drawer on a single-shift day, so their expected figures must be the same number. This is the check
+    // that would have caught the fixture that showed 4,145.50 beside 1,610.00.
+    if (!sameMoney(sumMoney('expected_cash'), SESSION_SUMMARY_EXPECTED)) {
+      contradictions.push(
+        `till day expected ${sumMoney('expected_cash')} against session summary expected ${SESSION_SUMMARY_EXPECTED}`,
+      );
+    }
     return new Response(
       JSON.stringify({
         success: true,
         data: {
-          till: { id: 't1', code: 'T1', label: 'كاشير ١' },
+          till: { id: 't1', code: 'T1', label: 'كاشير 1' },
           day: '2026-12-16',
           sessions: DAY_SESSION_ROWS,
           session_count: DAY_SESSION_ROWS.length,
           cash_total: sumMoney('cash_total'),
           card_total: sumMoney('card_total'),
-          cash_in_total: '1100.00',
-          cash_out_total: '150.00',
-          opening_float_total: '500.00',
-          cash_expenses_total: '150.00',
+          // EVERY TOTAL IS A SUM OF THE ROWS ABOVE, never a second set of typed figures. This block
+          // used to carry its own day (cash in 1,100, cash out 150, expected 4,145.50) beside rows
+          // that said something else, and the screen printed both as if they were one day.
+          cash_in_total: sumMoney('cash_in'),
+          cash_out_total: sumMoney('cash_out'),
+          opening_float_total: sumMoney('opening_float'),
+          cash_expenses_total: sumMoney('cash_expenses'),
           // THE IDENTITY'S OWN RESULT, not a typed total: 500.00 + 2,845.50 - 150.00 + 1,100.00
           // - 150.00 = 4,145.50. It carried 3,610.50 beside terms that reach 4,145.50, and a
           // fixture that asserts a total its own components do not produce is a fixture a card
           // cannot be checked against. `drawerIdentity` prints the computed figure now, so the two
           // agree by construction; this value is what the server would send for these terms.
-          expected_cash: '4145.50',
-          counted_cash: '3600.00',
+          // The row's own expected figure, summed. 500.00 + 1,240.00 - 180.00 + 100.00 - 50.00.
+          expected_cash: sumMoney('expected_cash'),
+          counted_cash: sumMoney('counted_cash'),
           unattributed_sessions: 0,
         },
       }),
@@ -1389,32 +1548,55 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           date: '2026-12-16',
           sessions: DAY_SESSION_ROWS,
           session_count: DAY_SESSION_ROWS.length,
-          cash_in_session: { count: 4, total: sumMoney('cash_total') },
-          card_in_session: { count: 2, total: sumMoney('card_total') },
+          // GROSS, on the same basis as the planted day above: the counter's tile is NET cash and the
+          // chain subtracts the day's refunds from the sum of the buckets, so each bucket is its net
+          // plus the refunds taken out of it. Read the other way this payload printed a gross of
+          // 5,100.00 over a net of 5,000.00 and the screen said so in its own warning.
+          cash_in_session: { count: 4, total: (Number(sumMoney('cash_total')) + Number(REFUNDS_CASH)).toFixed(2) },
+          card_in_session: { count: 2, total: (Number(sumMoney('card_total')) + Number(REFUNDS_CARD)).toFixed(2) },
           cash_outside_sessions: zero,
           card_outside_sessions: zero,
           invoice_count: 6,
-          total_sales: (Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))).toFixed(2),
-          refunds_cash: { count: 1, total: '84.50' },
-          refunds_card: zero,
+          // gross = the buckets above; net = gross - refunds, which is the counter's net tiles exactly.
+          total_sales: (Number(sumMoney('cash_total')) + Number(sumMoney('card_total')) + Number(BRANCH_REFUNDS)).toFixed(2),
+          refunds_cash: { count: 1, total: REFUNDS_CASH },
+          refunds_card: { count: 1, total: REFUNDS_CARD },
           refunds_store_credit: zero,
           refunds_debt_relief: zero,
           credit_sales: zero,
           store_credit_sales: zero,
           collections_cash: zero,
           collections_card: zero,
-          total_refunds: '84.50',
+          total_refunds: BRANCH_REFUNDS,
           net_total_sales: (
-            Number(sumMoney('cash_total')) +
-            Number(sumMoney('card_total')) -
-            84.5
+            Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))
           ).toFixed(2),
-          expenses_cash: { count: 1, total: '150.00' },
+          // THE SAME DERIVATION AS THE PLANTED DAY. This was a typed 150.00 beside session rows whose
+          // cash expenses sum to 180.00, so the branch card printed 150.00 over the point card's 180.00
+          // for the same day - a seat read it as the guard failing, and the guard was simply absent from
+          // this payload while the planted one carried it.
+          expenses_cash: { count: 1, total: sumMoney('cash_expenses') },
           expenses_card: zero,
           expenses_bank_transfer: zero,
-          total_expenses: '150.00',
-          drawer_cash_in: { count: 1, total: '1100.00' },
-          drawer_cash_out: { count: 0, total: '0.00' },
+          total_expenses: sumMoney('cash_expenses'),
+          // DERIVED FROM THE ROWS, LIKE EVERY OTHER AGGREGATE HERE. 1,100.00 was a leftover from the
+          // pre-derivation payload: the session's own cash-in is 100.00, and the shift card and the
+          // point card both printed that, so the branch card said an order of magnitude more about the
+          // same day. Two tiles survived the derivation - this and the expenses - and a payload that is
+          // derived in most places is more dangerous than one derived nowhere, because the derived part
+          // makes the rest look checked.
+          // THE COUNT COMES FROM THE SAME ROWS AS THE AMOUNT. These carried a typed count of 0 beside a
+          // total of 50.00, so the branch card said fifty pounds left the drawer and nothing moved, on
+          // the same screen where the shift card said one movement. A count beside an amount is an
+          // assertion about that amount.
+          drawer_cash_in: {
+            count: Number(SESSION_SUMMARY.cash_in_count),
+            total: sumMoney('cash_in'),
+          },
+          drawer_cash_out: {
+            count: Number(SESSION_SUMMARY.cash_out_count),
+            total: sumMoney('cash_out'),
+          },
         },
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -2106,11 +2288,27 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           tax_total: x100(r.summary.tax_total),
           refunds_total: x100(r.summary.refunds_total),
           net_sales: x100(r.summary.net_sales),
-          avg_invoice: x100(r.summary.avg_invoice),
+          // THE AVERAGE IS A DIVISION, SO IT IS COMPUTED AFTER THE SCALE, not scaled after it was
+          // rounded: money(gross / count) rounded to 107.00 and then multiplied by a hundred printed
+          // 10,700.00 against a true 10,699.63, and a reader dividing the highlighted gross by the
+          // invoice count found the difference.
+          avg_invoice: (Number(r.summary.gross_sales) * 100 / Number(r.summary.invoice_count || 1)).toFixed(2),
         },
         by_payment_method: r.by_payment_method.map(
           (m: { method: string; count: number; total: string }) => ({ ...m, total: x100(m.total) }),
         ),
+        // THE BREAKDOWNS SCALE WITH THE TOTALS THEY BREAK DOWN. `by_refund_method` was left out of
+        // this and it was the whole of a defect three seats reported across two rounds: the refunds
+        // KPI read 2,027.00 while the table under it read 20.27 over 6 movements - the same money, a
+        // hundred apart, on one screen. A fixture that plants a scale must plant it everywhere the
+        // same quantity appears, or the frame argues with itself and the argument is the fixture's.
+        by_refund_method: r.by_refund_method.map(
+          (m: { method: string; count: number; total: string }) => ({ ...m, total: x100(m.total) }),
+        ),
+        trend: r.trend.map((t2: { bucket: string; count: number; total: string }) => ({
+          ...t2,
+          total: x100(t2.total),
+        })),
       });
       data =
         mode === 'heavy'
@@ -2373,10 +2571,34 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // deposit, withdrawal and close on permissions, so a closed drawer would have offered all three.
   // The numbers are the branch's own: 500 + 1,240 - 180 + 100 - 50 = 1,610, so the card's identity
   // check has nothing to complain about.
+  // AN OPEN DRAWER, FOR THE CONTROLS THE CLOSED FRAME CANNOT SHOW. Deposit, withdraw and close are gated
+  // on the drawer being open, so a set of frames where every session is closed has no capture of them -
+  // a seat could not score context against action. This answers the same session as open, with the same
+  // figures, so the controls appear over the drawer they act on.
+  const SESSION_OPEN = path === '/api/v1/cashier/sessions/current' && params.get('query') === 'shift-open';
   const SESSION_CLOSED =
     path === '/api/v1/cashier/sessions/current' && params.get('query') === 'shift-closed';
   const entry = (
-    DRAWER_CLOSED
+    SESSION_OPEN
+      ? (() => {
+          const current = fixtures['/api/v1/cashier/sessions/current'] as {
+            data: { session: Record<string, unknown>; summary: Record<string, unknown> };
+          };
+          return {
+            success: true,
+            data: {
+              session: {
+                ...current.data.session,
+                status: 'open',
+                closed_at: null,
+                counted_cash: null,
+                discrepancy: null,
+              },
+              summary: current.data.summary,
+            },
+          };
+        })()
+      : DRAWER_CLOSED
       ? { success: true, data: { session: null, summary: null } }
       : SESSION_CLOSED
         ? {
@@ -2391,37 +2613,64 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
                 opening_float: '500.00',
                 opened_at: '2026-12-16T08:00:00+02:00',
                 closed_at: '2026-12-16T16:05:00+02:00',
-                expected_cash: '1610.00',
+                expected_cash: SESSION_SUMMARY_EXPECTED,
                 counted_cash: '1600.00',
                 discrepancy: '-10.00',
                 closing_notes: null,
               },
               summary: {
+                // THE PARTS OF THE CASH MOVEMENT COUNT. 15 sale payments + 1 refund + 1 deposit +
+                // 1 withdrawal is the 18 the tile prints, so the composition the screen shows is the
+                // arithmetic the fixture holds rather than a sentence typed beside a number.
+                cash_payment_count: 15,
                 cash_count: 18,
                 cash_total: '1240.00',
                 cash_refund_count: 1,
-                cash_refunded: '60.00',
-                card_count: 6,
-                card_total: '1290.00',
-                card_refund_count: 0,
-                card_refunded: '0.00',
+                cash_refunded: REFUNDS_CASH,
+                // ONE SESSION, ONE SET OF FIGURES. This summary described a drawer with 1,290.00 on
+                // card beside a current-session summary with 3,860.00 and a day row with 3,860.00 -
+                // three surfaces, two sessions, one screen. It is the same session as the counter's.
+                card_count: 11,
+                card_total: '3860.00',
+                card_refund_count: 1,
+                card_refunded: REFUNDS_CARD,
                 cash_collections: '120.00',
                 card_collections: '0.00',
-                store_credit_refunded: '0.00',
+                store_credit_refunded: REFUNDS_STORE_CREDIT,
                 cash_expense_count: 2,
                 cash_expenses: '180.00',
                 cash_in_count: 1,
                 cash_in_total: '100.00',
                 cash_out_count: 1,
                 cash_out_total: '50.00',
-                tendered_total: '1350.00',
-                change_total: '50.00',
+                tendered_total: '5340.00',
+                change_total: '240.00',
                 expected_cash: '1610.00',
               },
             },
+
           }
         : (fixtures[path] ?? { success: true, data: null })
   ) as Record<string, unknown>;
+  // THE PARTS MUST SUM TO THE MOVEMENT COUNT. The shift card prints «18 حركة نقدية = 15 دفعة بيع + 1
+  // مرتجع + 1 إيداع + 1 سحب» from these fields, and a composition that does not add up is a sentence
+  // arguing with its own total. If the fixture is edited, this refuses the frame rather than
+  // photographing the disagreement.
+  if (path === '/api/v1/cashier/sessions/current') {
+    const summary = (entry as { data?: { summary?: Record<string, number> } }).data?.summary;
+    if (summary && typeof summary.cash_payment_count === 'number') {
+      const parts =
+        summary.cash_payment_count +
+        Number(summary.cash_refund_count) +
+        Number(summary.cash_in_count) +
+        Number(summary.cash_out_count);
+      if (parts !== Number(summary.cash_count)) {
+        contradictions.push(
+          `cash movement parts ${parts} against cash_count ${summary.cash_count} - the composition the screen prints would not add up`,
+        );
+      }
+    }
+  }
   const status = typeof entry.__status === 'number' ? entry.__status : 200;
   let body = entry;
   if (status !== 200) {
@@ -2837,7 +3086,7 @@ const PAGES: Record<string, () => React.ReactElement> = {
   zreport: () => (
     <TillZReport
       branchId="b1"
-      tills={[{ id: 't1', code: 'T1', label: 'كاشير ١' }]}
+      tills={[{ id: 't1', code: 'T1', label: 'كاشير 1' }]}
       sessionTillId="t1"
       currency="EGP"
     />

@@ -141,7 +141,11 @@ export default function InventoryPage() {
     // list's empty state and told the pharmacy it had no branch - over a database that did not
     // answer - and offered to create one. Only a successful empty read may say that.
     return (
-      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
+      <BranchReadFailed
+        error={branchesQuery.error}
+        onRetry={() => void branchesQuery.refetch()}
+        title={t('inventory.title')}
+      />
     );
   }
   if (branches.length === 0) {
@@ -2998,6 +3002,10 @@ function BatchReportTab({
   if (reportQuery.isError) {
     return (
       <div className="flex flex-col items-center gap-3 py-8">
+        {/* THE TAB'S FAILED READ KEEPS THE PAGE'S NAME. A tab renders inside whatever the shell
+            gives it, and the shell guarantees nothing about headings, so this return carries its
+            own rather than assuming the strip above it has one. */}
+        <h1 className="text-2xl font-bold text-ink">{t('inventory.title')}</h1>
         <p className="text-sm text-danger" role="alert">
           {formatApiErrorMessage(reportQuery.error)}
         </p>

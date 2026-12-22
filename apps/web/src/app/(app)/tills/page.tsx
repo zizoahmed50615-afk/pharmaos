@@ -428,6 +428,8 @@ function TillsScreen() {
   if (statusQuery.isError || !status) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-12 text-center">
+        {/* THE PAGE KEEPS ITS NAME WHEN THE STATUS READ FAILS. */}
+        <h1 className="text-2xl font-bold text-ink">{t('tills.title')}</h1>
         <p role="alert" className="font-medium text-danger">
           {statusQuery.error
             ? formatApiErrorMessage(statusQuery.error)

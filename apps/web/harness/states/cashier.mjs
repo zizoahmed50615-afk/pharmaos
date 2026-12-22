@@ -1,4 +1,44 @@
 export const cashierStates = {
+  // THE FAILED BRANCH READ KEEPS THE PAGE'S NAME. One switch (`?query=branches-error`) makes the branch
+  // read fail on any screen, so this is a state rather than a fixture. The assertion is the whole point of
+  // the row: the page's own heading has to be in the viewport while the read has failed, because a reader
+  // who lost the read must not also lose the answer to "which screen is this".
+  ACCcBranchError: {
+    page: 'cashier',
+    plant: 'branches-error',
+    assert: `(() => {
+      const body = document.body.innerText;
+      const title = window.say('cashier.title');
+      const h1 = Array.from(document.querySelectorAll('h1')).find((n) => (n.textContent || '').includes(title)) || null;
+      const b = h1 ? h1.getBoundingClientRect() : null;
+      const titled = !!b && b.top >= 0 && b.bottom <= window.innerHeight && b.width > 0;
+      // THE FAILURE IS AN ALERT ELEMENT, not a word: the sentence comes from the dictionary and this row
+      // must not pin copy. An alert in the body plus no drawer figure on the page is the failed state.
+      const alert = !!document.querySelector('[role="alert"]');
+      const failed = alert && !/النقدية المتوقعة بالدرج/.test(body);
+      const retry = Array.from(document.querySelectorAll('button')).some((n) => (n.textContent || '').trim().length > 0);
+      return { ok: titled && failed && retry, titled, failed, retry, top: b ? Math.round(b.top) : null };
+    })()`,
+  },
+
+  // THE OPEN DRAWER, WHICH EVERY OTHER FRAME LACKED. Deposit, withdraw and close are gated on the
+  // session being open, and every state in this file served a closed one, so the controls a cashier uses
+  // at the counter were in no capture at all. This is the same session open, with the same figures.
+  ACCcOpen: {
+    page: 'cashier',
+    query: 'shift-open',
+    assert: `(() => {
+      const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+      const body = document.body.innerText;
+      const open = /مفتوحة/.test(body);
+      const controls = Array.from(document.querySelectorAll('button')).filter(vis).map((b) => b.textContent || '');
+      const deposit = controls.some((c) => c.includes(window.say('cashier.cash_in_action')));
+      const withdraw = controls.some((c) => c.includes(window.say('cashier.cash_out_action')));
+      const close = controls.some((c) => c.includes(window.say('cashier.close')));
+      return { ok: open && deposit && withdraw && close, open, deposit, withdraw, close };
+    })()`,
+  },
+
   ACCc: {
     page: 'cashier',
     // NO DECLARATIONS LEFT, AND THAT IS THE RESULT. The cashier states used to declare 19 collisions
@@ -12,9 +52,27 @@ export const cashierStates = {
       const body = document.body.innerText;
       const drawer = /النقدية المتوقعة بالدرج/.test(body);
       const expected = /1,610\\.00/.test(body);
-      const open = /مفتوحة/.test(body);
+      // THE SESSION THIS SCREEN DESCRIBES IS CLOSED, and the assertion says so: the day report carries
+      // it closed at 4:05 م with counted cash, and the seal and the variance both belong to that close.
+      // It used to assert «مفتوحة», which is how a screen showing a closed drawer as open passed.
+      // THE ASSERTION HOLDS THE TWO SOURCES TO EACH OTHER, not to a remembered state. The header reads
+      // sessions/current and the seal reads the day report; the badge and the close time have to agree
+      // with the drawer the Z card sealed, or the screen is showing two truths about one shift. Asserting
+      // «مفتوحة» is what let the contradiction survive every round - a guard that declares one source
+      // right makes a divergence permanent.
+      const closed = /مغلقة/.test(body);
+      const closedAt = /أُغلقت في/.test(body);
+      // WHAT CLOSED THIS GAP WAS THE FIXTURE, NOT AN ASSERTION. The header reads sessions/current and the
+      // seal reads the day report; they disagreed because two fixtures described one shift, and the
+      // answer was to serve ONE row from both (entry.tsx: DAY_SESSION_ROWS is built from the
+      // current-session fixture). Agreement is structural now, so there is nothing here to compare - and
+      // a DOM comparison of the two sentences was attempted and abandoned, because they format the time
+      // differently and guessing their shapes with a regex is the wrong way to build a guard. Do not
+      // rebuild it.
+      const agree = closed && closedAt;
       const tiles = Array.from(document.querySelectorAll('p')).filter((p) => vis(p) && /tabular-nums/.test(p.className)).length;
-      return { ok: drawer && expected && open && tiles >= 5, drawer, expected, open, tiles };
+      
+return { ok: drawer && expected && closed && closedAt && agree && tiles >= 5, drawer, expected, closed, closedAt, agree, tiles };
     })()`,
   },
 
@@ -22,15 +80,31 @@ export const cashierStates = {
   // maintenance gate's 503 with a Retry-After, so the till's in-flight state has a frame: a cashier
   // watching a patient wait needs the product to say it is still trying, and a screen that says
   // nothing is indistinguishable from one that has stopped.
+  // THE CASHIER'S OWN IN-FLIGHT MOMENT, WHICH IS THE OPEN-SESSION POST AND NOT A SALE.
+  // This state hung `/api/v1/pos/sale` - an endpoint the cashier page never calls - so the 503 never
+  // fired, nothing was pending, and the assertion failed with the busy sentence absent and no control
+  // disabled. Measured 22 Dec 2026 on the frame: `{says:false, disabled:0}`. A state whose selector
+  // addresses another screen's request is a state that photographs the resting page and calls it busy.
+  // The page's own pending control is the open-session submit: `openMut.isPending` disables the button
+  // and swaps its label to «جارٍ الفتح…», so the frame is taken with that request hanging and the
+  // button pressed.
   ACCcBusy: {
     page: 'cashier',
-    busy: '/api/v1/pos/sale',
+    // NO OPEN SHIFT, so the page renders the form whose button is the pending control.
+    drawer: 'closed',
+    hang: '/api/v1/cashier/sessions/open',
+    clicks: 'css=[data-open-session]',
     assert: `(() => {
       const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
-      const body = document.body.innerText;
-      const says = /جارٍ|إعادة المحاولة/.test(body);
-      const disabled = Array.from(document.querySelectorAll('button')).filter((b) => vis(b) && b.disabled).length;
-      return { ok: says || disabled > 0, says, disabled };
+      const buttons = Array.from(document.querySelectorAll('button')).filter(vis);
+      const busy = buttons.filter((b) => b.disabled && (b.textContent || '').includes(window.say('cashier.opening')));
+      const idle = buttons.filter((b) => (b.textContent || '').trim() === window.say('cashier.open'));
+      return {
+        ok: busy.length > 0 && idle.length === 0,
+        busy: busy.length,
+        idle: idle.length,
+        disabled: buttons.filter((b) => b.disabled).length,
+      };
     })()`,
   },
 

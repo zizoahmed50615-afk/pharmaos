@@ -186,6 +186,10 @@ function ExpensesTab({ onGoToCategories }: { onGoToCategories: () => void }) {
   if (branchesQuery.isError) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-12 text-center">
+        {/* THE PAGE KEEPS ITS NAME WHEN THE READ FAILS. A reader who lost the branch list must not
+            also lose the answer to "which screen is this" - the shell guarantees nothing about
+            headings, so the return carries its own. */}
+        <h1 className="text-2xl font-bold text-ink">{t('finance.title')}</h1>
         <p role="alert" className="font-medium text-danger">
           {formatApiErrorMessage(branchesQuery.error)}
         </p>

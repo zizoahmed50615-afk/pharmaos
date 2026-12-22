@@ -922,6 +922,29 @@ async function captureViaCdp(size, url, png, label) {
   await new Promise((r) => setTimeout(r, SETTLE_MS));
   stamp(`page loaded    ${label}`);
 
+  // A CHART PHOTOGRAPHED MID-ANIMATION IS A PICTURE OF THE PRODUCT MOVING, NOT OF WHAT IT DRAWS.
+  // Recharts animates a line by drawing its path a little further on every frame, and the settle above
+  // fires while that is still running: measured on the reports trend at 1440, the delivered frame's line
+  // stopped 19px short of the last tick and the ink never reached the day it named - while a capture with
+  // the animation off drew to 1214 against a tick at 1215. Three readers measured the shortfall on four
+  // frames and all three were right about the pixels and wrong about the cause, because the artefact was
+  // in the capture. So the shutter waits for every chart path to stop changing before it opens, which
+  // needs nothing from the product and covers every chart anyone adds later.
+  const CHART_REST = `(() => {
+    const paths = [...document.querySelectorAll('.recharts-curve, .recharts-line-curve, .recharts-area-curve')];
+    if (paths.length === 0) return null;
+    return paths.map((p) => (p.getAttribute('d') || '') + '|' + (p.getAttribute('width') || '')).join('~');
+  })()`;
+  let previousChart = null;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const now = await tSend('Runtime.evaluate', { expression: CHART_REST, returnByValue: true });
+    const signature = now?.result?.value ?? null;
+    if (signature === null) break; // no chart on this page
+    if (signature === previousChart) break; // two reads apart: the paths are at rest
+    previousChart = signature;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+
   // A state behind a click. Until now the harness could only reach states a URL parameter could
   // seed, so every modal, every tab and every row action was unreachable by any capture - and a
   // screen no capture reaches is a screen whose gates report zero for want of pixels, not for
@@ -1057,6 +1080,27 @@ async function captureViaCdp(size, url, png, label) {
       : process.env.HARNESS_HANG
         ? process.env.HARNESS_HANG
         : '';
+  // A FIXTURE THAT PLANTS MONEY WHICH CANNOT BE TRUE MUST NOT PRODUCE A FRAME. The fixtures check themselves
+  // as they answer - the counter's day against the open session's expected figure, on a single-shift day -
+  // and record any disagreement on `window.__fixtureContradictions`. This reads that list before the shutter
+  // and refuses, because a frame is evidence: a PNG of a screen that could not exist gets scored by a judge
+  // who has no way to know the money was never possible, and the round is spent on a fixture bug.
+  const contradictory = await tSend('Runtime.evaluate', {
+    expression: `JSON.stringify(window.__fixtureContradictions || [])`,
+    returnByValue: true,
+  });
+  let contradictions = [];
+  try {
+    contradictions = JSON.parse(contradictory?.result?.value ?? '[]');
+  } catch {
+    contradictions = [];
+  }
+  if (Array.isArray(contradictions) && contradictions.length > 0) {
+    throw new Error(
+      `the fixtures disagree with themselves at ${label}, so no frame was written: ${contradictions.join('; ')}. A planted state whose money cannot be true is a fixture bug, not a screen to photograph - fix the fixture and re-capture`,
+    );
+  }
+
   if (INTERCEPT) {
     const asked = await tSend('Runtime.evaluate', {
       expression: `(() => { const req = window.__requests || []; return JSON.stringify({ hit: req.filter((x) => x && (x.failed || x.planted || x.hung)).length, asked: (window.__allPaths || []).slice(0, 40) }); })()`,
@@ -2001,6 +2045,31 @@ async function captureViaCdp(size, url, png, label) {
     // are identical, so that pair is the point rather than a slip. Declaring it here rather than
     // in ten states keeps the reason in one place; a state can still declare its own.
     const PAGE_DUPLICATES = {
+      // THE CASHIER SCREEN STATES ONE DRAWER'S FACTS TWICE, AND THAT IS THE DESIGN. The point card's six
+      // labels lost their «(اليوم، هذه النقطة)» suffix on 22 Dec - the suffix forced every one onto two
+      // lines in a 194px tile - and the card titles carry the scope instead: «آخر وردية» against «تقرير Z
+      // ليوم … — هذه النقطة». The cost is that the opening float, the deposit and the withdrawal read the
+      // same on both cards, which is one fact shown in two places rather than two statements of one fact.
+      // Declared here rather than in each state because it is a property of the screen, not of a state.
+      cashier: {
+        text: [
+          { text: 'رصيد البداية', unit: 'page', reason: 'the opening float, stated by the shift card and again by the point card; the titles name the scope' },
+          { text: '500.00 ج.م', unit: 'page', reason: 'the opening float, drawn once per card' },
+          { text: 'نقد مُودَع في الدرج', unit: 'page', reason: 'the deposit movement, drawn once per card' },
+          { text: '100.00 ج.م', unit: 'page', reason: 'the deposited amount, drawn once per card' },
+          { text: '1 حركة', unit: 'page', reason: 'a movement count of one, under two different movement labels' },
+          { text: 'نقد مسحوب من الدرج', unit: 'page', reason: 'the withdrawal movement, drawn once per card' },
+          { text: '50.00 ج.م', unit: 'page', reason: 'the withdrawn amount, drawn once per card' },
+          // THE SAME FIGURE, TWO SCOPES - NOT ONE FACT PRINTED TWICE. The shift card's tile is the live
+          // drawer for the open session; the point card's strip is this counter's DAY report. They coincide
+          // today only because the session opened at 8:00 ص and has not closed. A shift that crosses
+          // midnight makes them diverge, and when it does they must: the shift's expected cash is its own,
+          // the day's is the day's, and both are right for their own scope. The next reader's question is
+          // "which one wins when they differ", and the answer is neither.
+          { text: 'النقدية المتوقعة بالدرج', unit: 'page', reason: 'the live drawer’s expected figure on the shift card and the day report’s on the point card’s strip - two scopes that coincide until a shift crosses midnight' },
+          { text: '1,610.00 ج.م', unit: 'page', reason: 'the expected figure itself, drawn once per scope' },
+        ],
+      },
       catalog: {
         text: [
           {

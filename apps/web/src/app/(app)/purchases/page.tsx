@@ -207,11 +207,20 @@ function OrdersTab() {
     // list's empty state and told the pharmacy it had no branch - over a database that did not
     // answer - and offered to create one. Only a successful empty read may say that.
     return (
-      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
+      <BranchReadFailed
+        error={branchesQuery.error}
+        onRetry={() => void branchesQuery.refetch()}
+        title={t('purchases.page_title')}
+      />
     );
   }
   if (branches.length === 0) {
-    return <NoBranchState className="my-8" />;
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-bold text-ink">{t('purchases.page_title')}</h1>
+        <NoBranchState className="my-8" />
+      </div>
+    );
   }
 
   return (

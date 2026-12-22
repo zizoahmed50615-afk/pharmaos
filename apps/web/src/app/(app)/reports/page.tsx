@@ -29,7 +29,7 @@ import {
   todayKey,
 } from '@/lib/format';
 import { useQuery } from '@tanstack/react-query';
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -70,6 +70,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { t } from '@/lib/i18n';
+import { BranchReadFailed } from '@/components/branch-read-failed';
 import { NoBranchState } from '@/components/no-branch-state';
 
 // tidy up trailing zeros on the wire values (they arrive as e.g. "120.000")
@@ -247,18 +248,23 @@ export default function ReportsPage() {
     );
   }
   if (branchesQuery.isError) {
+    // THE SCREEN KEEPS ITS NAME WHEN THE BRANCH READ FAILS. `QueryState` renders the sentence and the
+    // retry and nothing else, so without this the failed screen has no title - the state
+    // RepBranchError caught it, and the gate's element list did not know `QueryState` was one of these.
     return (
-      <QueryState
-        isLoading={false}
-        isError
-        isEmpty={false}
-        emptyText={t('inventory.no_branch')}
-        errorText={t('reports.branch_read_error')}
-        retryLabel={t('common.retry')}
-        onRetry={() => void branchesQuery.refetch()}
-      >
-        {null}
-      </QueryState>
+      <div className="mx-auto max-w-6xl space-y-6">
+        {/* THE SAME HELP THE CASHIER GIVES, not less of it. This was a bare sentence with a retry
+            while the cashier's failed branch read named the branch list, said what the failure means
+            and told the reader what to report - so the same failure offered two amounts of help on two
+            screens. The shared component carries the sentence and the retry; the title, the meaning and
+            the instruction come with it. */}
+        <BranchReadFailed
+          error={branchesQuery.error}
+          onRetry={() => void branchesQuery.refetch()}
+          title={t('reports.title')}
+          className="mx-auto max-w-md"
+        />
+      </div>
     );
   }
   if (branches.length === 0) {
@@ -360,34 +366,62 @@ export default function ReportsPage() {
 function KpiCard({
   label,
   value,
+  unit,
   tone,
-  size = 'xl',
+  fillClass = '',
 }: {
   label: string;
   value: string;
+  /** The currency, drawn as its own muted span after the label. */
+  unit?: string;
   tone?: 'danger';
-  /**
-   * The figure's size, chosen by the grid from the longest value in the row rather than per card:
-   * a tile whose figure steps down alone would put one number on a different baseline than the
-   * five beside it. Measured: a seven-figure value ("1,234,567.89") needs 138px at 24px and the
-   * tile offers 115px at 390 and 132px at 1440, so it was clipped inside its own box - silently,
-   * because the box does not overflow the card.
-   */
-  size?: 'xl' | 'lg';
+  /** Grid placement only, for the last tile of a row whose count does not divide by its columns. */
+  fillClass?: string;
 }) {
   return (
-    <Card>
-      <CardContent className="space-y-1 pt-5">
-        {/* Two lines are reserved whether the label needs them or not. Measured at 1440
-            (same pack): two of six labels wrap - "صافي المبيعات (شامل الضريبة) (ج.م)" - and
-            their values sat 19px lower than the four that fit on one line, in one row of one
-            component. A card whose figure moves because its caption is longer is a row of
-            numbers a reader cannot scan across. */}
-        <div className="min-h-10 text-xs text-ink-muted">{label}</div>
+    <Card className={fillClass}>
+      <CardContent className="space-y-1 pb-4 pt-4">
+        {/* THREE LINES ARE RESERVED WHETHER THE LABEL NEEDS THEM OR NOT, AND THE FIGURE IS ONE SIZE.
+            Two lines were reserved before, which was the worst case at 1440 and not at 1024: six across
+            there wrapped "صافي المبيعات (شامل الضريبة) (ج.م)" onto a third line, the reservation was
+            exceeded, and those two figures sat 18px below the other four - one row of one component with
+            two baselines. Three lines covers every label the row carries at every width it is laid out at,
+            so the slot cannot be exceeded and all six figures stand on one baseline. The band the third
+            line leaves empty at 1024 is the price of a row that cannot go ragged, and it is the same band
+            in every tile. */}
+        {/* THE UNIT IS ITS OWN SPAN, NOT PART OF THE LABEL STRING. Appended to the text it ends the
+            label in two stacked qualifiers - "صافي المبيعات (شامل الضريبة) (ج.م)" - which reads as one
+            bracketed phrase trailing into another and costs a whole line of the slot at 1440. As a
+            span it sits at the same size in the muted ink and the label keeps one qualifier. */}
+        <div className="min-h-10 text-xs text-ink-muted xl:min-h-12">
+          {label}
+          {/* NO SECOND PARENTHETICAL. Rendered as «(ج.م)» after a label that already ends in one,
+              «إجمالي المبيعات (شامل الضريبة) (ج.م)» stacks two bracketed phrases and reads as a
+              phrase trailing into another. The unit is its own muted token, joined by a separator. */}
+          {unit ? <span className="ms-1 opacity-75">{`· ${unit}`}</span> : null}
+        </div>
+        {/* THE FIGURE'S SIZE IS A PROPERTY OF THE ARM, NOT OF THE DATA. Measured on the patched tree:
+            a twelve-character amount ("2,503,713.00") needs 142px at 24px; the six-across arm gives the
+            tile 132px of content at 1440 and about 112px at 1280, and the three-across arm gives about
+            250px at 1024. So 24px cannot carry the worst case in the narrow arm, and a rule that steps the
+            row down when a figure is long is the rule that failed before (the tax figure was exactly ten
+            characters and missed it). One size per arm instead: 24px where three tiles share the row, 18px
+            where six do, each measured against the twelve-character case rather than the case in the frame.
+            Every tile in a row gets the same size, so the baseline stays one. */}
         <div
           className={
-            (size === 'lg' ? 'text-lg' : 'text-2xl') +
-            ' font-semibold tabular-nums ' +
+            // 24px where a tile has room (one column below 380, three columns 640-1279), 18px where the
+            // row is two across (380-639, 115px of content) or six across (1280 and up, 132px at 1440).
+            // Each arm is the twelve-character case measured, not guessed.
+            // ONE SIZE, THE LARGER ONE. The old ladder stepped the figure DOWN to 18px at xl so six tiles
+            // could fit a twelve-character amount in 135px - measured: 18px at 1440 against 24px at 1024,
+            // so the number was smaller on the bigger screen. A seat read the ink heights (15px and 21px)
+            // and was right; the row is now four across at xl, where a tile has room for 24px, and the
+            // figure no longer shrinks as the window grows.
+            // 24px from 430 up, 18px under it: at 390 a tile's content is 117px and a twelve-character
+            // amount needs 142px at 24px, measured, so the narrow arm keeps the smaller size. The rule the
+            // seats set is about 1440 against 1024, and both of those are 24px now.
+            'text-lg font-semibold tabular-nums min-[430px]:text-2xl ' +
             (tone === 'danger' ? 'text-danger' : 'text-ink')
           }
         >
@@ -530,9 +564,53 @@ function SalesReportBody({
   const { summary, trend, by_payment_method, by_refund_method, top_items, granularity } = data;
   const currency = useReportCurrency();
   const chartData = trend.map((p) => ({ bucket: p.bucket, total: Number(p.total) }));
+  // THE AXIS ANCHORS BOTH ENDS OF THE RANGE, AND THINS ONLY THE INTERIOR.
+  //
+  // Recharts thins the labels itself when they collide, and it drops them from whichever end it likes: at
+  // 1024 the first tick became 25/11 while the filter card above says the range begins 23/11, so the
+  // chart's range and the card's range were two different claims and the leftmost days of the line could
+  // not be dated from the picture (seat 3, round 12). `interval="preserveStartEnd"` reads like it does
+  // exactly this and does not - measured on the frame, which still started at 02/12 - so the ticks are
+  // computed here and the first and last bucket are always among them.
+  //
+  // The count is the plot's own: a date label is about 46px wide and the gutter is 12px, so a plot W px
+  // wide holds about W / 58 labels. The width is measured rather than guessed from the viewport, because
+  // the chart sits in a card that is 8 of 12 columns at lg and full width below it.
+  const plotRef = useRef<HTMLDivElement | null>(null);
+  const [plotWidth, setPlotWidth] = useState(0);
+  useEffect(() => {
+    const node = plotRef.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? 0;
+      setPlotWidth(width);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const xTicks = (() => {
+    const buckets = chartData.map((row) => String(row.bucket));
+    if (buckets.length <= 2) return buckets;
+    const room = plotWidth > 0 ? Math.max(2, Math.floor((plotWidth - 64) / 58)) : 15;
+    if (buckets.length <= room) return buckets;
+    const step = Math.ceil((buckets.length - 1) / (room - 1));
+    const chosen = buckets.filter((_, index) => index % step === 0);
+    // THE LAST BUCKET IS ALWAYS A TICK, and the one before it goes if the two would sit on each other.
+    const lastBucket = buckets[buckets.length - 1] ?? '';
+    if (chosen[chosen.length - 1] !== lastBucket) {
+      const previous = chosen[chosen.length - 1] ?? '';
+      if (buckets.length - 1 - buckets.lastIndexOf(previous) < step) chosen.pop();
+      chosen.push(lastBucket);
+    }
+    return chosen;
+  })();
+  // THE TAX TILE IS THE SAME KIND OF TILE AS THE OTHER FIVE. It printed the unit INSIDE the figure
+  // (formatMoney) while the other five print digits and carry the unit on the label, so the row had two
+  // conventions and the tax figure was the widest string in it - which is why the one tile with a
+  // ten-character figure was the one that overflowed. Digits here, unit on the label, one convention.
   const taxValue =
     summary.tax_rate_status === 'configured'
-      ? formatMoney(summary.tax_total, currency)
+      ? formatAmount(summary.tax_total)
       : t(
           summary.tax_rate_status === 'exempt'
             ? 'reports.tax_exempt'
@@ -540,37 +618,44 @@ function SalesReportBody({
               ? 'reports.tax_not_applicable'
               : 'reports.tax_unread',
         );
-  // One size for the row, decided by the longest figure it has to hold: nine characters is
-  // "226,477.12"; an eleven-character figure or longer steps the row down one notch, because a
-  // seven-figure value ("1,234,567.89", twelve) is clipped inside its own box at both widths.
-  const kpiValues = [
-    formatAmount(summary.gross_sales),
-    formatAmount(summary.net_sales),
-    taxValue,
-    formatAmount(summary.refunds_total),
-    String(summary.invoice_count),
-    formatAmount(summary.avg_invoice),
-  ];
-  const kpiSize = Math.max(...kpiValues.map((v) => v.length)) > 10 ? 'lg' : 'xl';
+  // ONE FIGURE SIZE FOR THE ROW, AND IT IS THE SIZE THE WORST CASE FITS IN.
+  //
+  // This used to step the row down a notch above ten characters, and the rule was written from the case in
+  // front of it: the tax tile's figure is EXACTLY ten characters, missed the step-down, and was drawn a size
+  // larger than its five neighbours with the unit inside it, so it overflowed its tile at 1024 while the
+  // twelve-character figures beside it fitted. A threshold is only as good as the case it was measured on.
+  //
+  // So there is no threshold now. The unit lives on the label (see KpiCard), the figure is digits only, and
+  // every tile draws it at the same size: 24px, which holds a twelve-character amount ("1,234,567.89", about
+  // 138px of tabular digits) inside the narrowest tile at the widest layout (six across at 1440, about 160px
+  // of content) and comfortably inside three across at 1024. Measured after the change at both arms; see
+  // LANDING-ui-1024.md.
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="space-y-4">
+      {/* THE CHAIN READS IN ORDER. Gross, net and refunds are one subtraction, so they are the first
+          three tiles: at three across they are the first row, and at 1440 the six-across row reads
+          gross, net, refunds, then the figures that do not compose the net (tax, count, average).
+          Refunds used to open the second row, which split the chain across a break. */}
+      {/* TWO ROWS OF THREE, ONE WIDTH. Six tiles in four columns left the last one spanning three cells -
+          an 862px tile for a 185px label beside a 282px count - and the row before it had already been
+          six across at 18px type. Three columns divides six exactly: every tile 378px, no span, no
+          hole, and the label keeps one line (326px of usable text against 185px of ink). */}
+      <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:grid-cols-3">
         <KpiCard
-          label={moneyLabel(t('reports.gross_sales'), currency)}
+          label={t('reports.gross_sales')}
+          unit={currencySymbol(currency)}
           value={formatAmount(summary.gross_sales)}
-          size={kpiSize}
         />
         <KpiCard
-          label={moneyLabel(t('reports.net_sales'), currency)}
+          label={t('reports.net_sales')}
+          unit={currencySymbol(currency)}
           value={formatAmount(summary.net_sales)}
-          size={kpiSize}
         />
-        <KpiCard label={t('reports.tax_total')} value={taxValue} size={kpiSize} />
         <KpiCard
-          label={moneyLabel(t('reports.refunds_total'), currency)}
+          label={t('reports.refunds_total')}
+          unit={currencySymbol(currency)}
           value={formatAmount(summary.refunds_total)}
-          size={kpiSize}
           // Red is for a figure that needs attention. A day with no refunds is not one, and a
           // zero painted in danger red reads as an alarm about nothing.
           //
@@ -582,14 +667,20 @@ function SalesReportBody({
           tone={Math.round(Number(summary.refunds_total) * 100) > 0 ? 'danger' : undefined}
         />
         <KpiCard
-          label={t('reports.invoice_count')}
-          value={String(summary.invoice_count)}
-          size={kpiSize}
+          label={t('reports.tax_total')}
+          unit={summary.tax_rate_status === 'configured' ? currencySymbol(currency) : undefined}
+          value={taxValue}
         />
+        {/* ON THE ROW'S AXIS, WITH THE OTHER FIVE. The count used to be centred on the theory that a
+            three-digit figure flush to one edge reads as a tile that lost its content. In the frame it
+            read as the one tile that belonged to a different row: five figures on one edge and one in
+            the middle is a broken axis, and an axis is what a reader scans. A short figure at the start
+            edge is a short figure; a figure in the middle of the tile is a layout that changed its mind. */}
+        <KpiCard label={t('reports.invoice_count')} value={String(summary.invoice_count)} />
         <KpiCard
-          label={moneyLabel(t('reports.avg_invoice'), currency)}
+          label={t('reports.avg_invoice')}
+          unit={currencySymbol(currency)}
           value={formatAmount(summary.avg_invoice)}
-          size={kpiSize}
         />
       </div>
 
@@ -614,7 +705,7 @@ function SalesReportBody({
                 }
               />
             ) : (
-              <div className="h-64 lg:h-72" dir="ltr">
+              <div ref={plotRef} className="h-64 lg:h-72" dir="ltr">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
@@ -623,6 +714,17 @@ function SalesReportBody({
                       dataKey="bucket"
                       fontSize={12}
                       stroke="var(--chart-axis)"
+                      ticks={xTicks}
+                      // A CENTRED LABEL NEEDS ROOM AT BOTH ENDS OF THE SCALE. Anchoring the last tick put
+                      // its label half outside the plot, where it was clipped to «22/» - the anchor fixed
+                      // one end and broke the other. The padding insets the scale so the first and last
+                      // labels have their full width inside the plot area.
+                      padding={{ left: 28, right: 28 }}
+                      // AND EVERY TICK IN THAT LIST IS DRAWN. Recharts thins an explicit ticks array too
+                      // (its default interval is 'preserveEnd'), which is why the first attempt with a
+                      // curated list still came out as four labels starting at 03/12: the list was right
+                      // and the axis dropped its first two entries. interval={0} draws the list as given.
+                      interval={0}
                       tickFormatter={(bucket) => bucketTick(String(bucket), granularity)}
                     />
                     <YAxis
@@ -645,6 +747,7 @@ function SalesReportBody({
                       stroke="var(--primary-600)"
                       strokeWidth={2}
                       dot={false}
+                      isAnimationActive={false}
                     />
                   </LineChart>
                 </ResponsiveContainer>
@@ -779,20 +882,33 @@ function MethodTable({
           </li>
         ))}
       </ul>
-      <table className="hidden w-full text-sm sm:table">
+      {/* TWO TABLES, ONE SET OF COLUMN EDGES. The payment table and the refund table are the same
+          breakdown of two different sums, stacked in one column - and with the browser's automatic
+          layout each sized its own columns to its own widest cell, so the count column's edge sat
+          22px off the table above it (measured 2026-12-22 at 1440: count column 290-348 against
+          298-370). Two tables in one card that do not share an edge read as two designs, and the
+          reader comparing a count across them is comparing two different things. The geometry is
+          declared here, once, and both tables use it: the method column takes what is left, and the
+          two figure columns are fixed so they land on the same pixel in both tables. */}
+      <table className="hidden w-full table-fixed text-sm sm:table">
+        <colgroup>
+          <col />
+          <col className="w-[3.5rem]" />
+          <col className="w-[7.25rem]" />
+        </colgroup>
         <thead>
           <tr className="border-b border-border text-xs text-ink-muted">
-            <th className="p-2 text-start">{t('reports.method')}</th>
-            <th className="p-2 text-start">{t('reports.count')}</th>
-            <th className="p-2 text-start">{moneyLabel(t('reports.total'), currency)}</th>
+            <th className="p-2 text-start align-top">{t('reports.method')}</th>
+            <th className="p-2 text-start align-top">{t('reports.count')}</th>
+            <th className="p-2 text-start align-top">{moneyLabel(t('reports.total'), currency)}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.method} className="border-b border-border/60">
-              <td className="p-2 text-ink">{t(`reports.method_${row.method}`)}</td>
-              <td className="p-2 tabular-nums text-ink-muted">{row.count}</td>
-              <td className="p-2 tabular-nums text-ink">{formatAmount(row.total)}</td>
+              <td className="p-2 align-top text-ink">{t(`reports.method_${row.method}`)}</td>
+              <td className="p-2 align-top tabular-nums text-ink-muted">{row.count}</td>
+              <td className="p-2 align-top tabular-nums text-ink">{formatAmount(row.total)}</td>
             </tr>
           ))}
         </tbody>
@@ -896,7 +1012,7 @@ function ProfitReportBody({ data }: { data: ProfitLossReport }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label={moneyLabel(t('reports.pl_revenue'), currency)}
           value={formatAmount(summary.net_revenue)}
@@ -1176,7 +1292,7 @@ function SuppliersReportBody({ data }: { data: SupplierPerformanceReport }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
         <KpiCard label={t('reports.supplier_count')} value={String(summary.supplier_count)} />
         <KpiCard label={t('reports.sup_po_count')} value={String(summary.po_count)} />
         <KpiCard

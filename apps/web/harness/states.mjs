@@ -1,4 +1,5 @@
 import { aboutStates } from './states/about.mjs';
+import { alertsStates } from './states/alerts.mjs';
 import { auditStates } from './states/audit.mjs';
 import { catalogSheetStates } from './states/catalog.mjs';
 import { cashierStates } from './states/cashier.mjs';
@@ -12,6 +13,7 @@ import { notificationsStates } from './states/notifications.mjs';
 import { parkedStates } from './states/parked.mjs';
 import { posStates } from './states/pos.mjs';
 import { prescriptionStates } from './states/prescriptions.mjs';
+import { receivablesStates } from './states/receivables.mjs';
 import { returnsStates } from './states/returns.mjs';
 import { rolesStates } from './states/roles.mjs';
 import { settingsStates } from './states/settings.mjs';
@@ -23,6 +25,7 @@ import { usersStates } from './states/users.mjs';
 
 export const STATES = {
   ...aboutStates,
+  ...alertsStates,
   ...auditStates,
   ...catalogSheetStates,
   ...cashierStates,
@@ -36,6 +39,7 @@ export const STATES = {
   ...parkedStates,
   ...posStates,
   ...prescriptionStates,
+  ...receivablesStates,
   ...returnsStates,
   ...rolesStates,
   ...settingsStates,

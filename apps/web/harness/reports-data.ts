@@ -200,8 +200,21 @@ export function salesReport({ dateFrom, dateTo, granularity = 'day' }: SalesRequ
         total: money(creditTotal),
       },
     ],
+    // REFUNDS LEAVE BY THE TENDER THEY ARRIVED ON, and this table said cash was the only one. The
+    // cashier's own session has 60.00 cash and 40.00 card refunds on 16 December, a day inside every
+    // range this screen offers, so a table with no card row contradicted the card three lines above it.
+    // The split is deterministic and sums exactly to the total: the remainder goes to the last row so
+    // the parts cannot drift from the whole.
     by_refund_method: refundCount
-      ? [{ method: 'cash', count: refundCount, total: money(refunds) }]
+      ? (() => {
+          const cashShare = round2(refunds * 0.6);
+          const cardShare = round2(refunds - cashShare);
+          const cashCount = Math.max(1, Math.round(refundCount * 0.6));
+          return [
+            { method: 'cash', count: cashCount, total: money(cashShare) },
+            { method: 'card', count: refundCount - cashCount, total: money(cardShare) },
+          ].filter((row) => row.count > 0);
+        })()
       : [],
     trend: [...buckets.entries()]
       .sort(([a], [b]) => a.localeCompare(b))

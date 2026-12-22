@@ -145,7 +145,11 @@ export default function PurchaseReturnsPage() {
     // with no branch: the branch field empty and the list below it empty, both true of a
     // pharmacy whose branch read did not answer. Only a successful empty read may say that.
     return (
-      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
+      <BranchReadFailed
+        error={branchesQuery.error}
+        onRetry={() => void branchesQuery.refetch()}
+        title={t('purchase_returns.title')}
+      />
     );
   }
   return (

@@ -143,7 +143,11 @@ export default function NotificationsPage() {
     // list's empty state and told the pharmacy it had no branch - over a database that did not
     // answer - and offered to create one. Only a successful empty read may say that.
     return (
-      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
+      <BranchReadFailed
+        error={branchesQuery.error}
+        onRetry={() => void branchesQuery.refetch()}
+        title={t('notifications.title')}
+      />
     );
   }
   if (branches.length === 0) {

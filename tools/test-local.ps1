@@ -237,34 +237,67 @@ asyncio.run(main())
     # Asserted from the catalogue, not trusted from the flags: a plain C collation
     # here fails two Arabic search tests for reasons that have nothing to do with
     # the product.
-    $CollateFile = Join-Path $Scratch 'collate.py'
-    Set-Content -LiteralPath $CollateFile -Encoding UTF8 -Value @"
+    # THE GUARD IS A PROBE NOW, NOT A FIELD. It used to read datcollate|provider|datlocale and
+    # refuse anything without the string "UTF-8" in it - which passed a builtin C.UTF-8 cluster
+    # whose ctype was C (show_trgm of Arabic came back empty) and refused an ICU ar-EG cluster on
+    # a runner whose OS locale filled datcollate with 1252. A field is a proxy; the database is
+    # the thing. So this asks the database to do the three jobs the field was standing in for,
+    # and fails on the answers rather than on the spelling.
+    #
+    # One. ORDERING. A pair where ICU and a C byte sort disagree: ICU orders 'a' before 'B', a
+    #   byte sort puts 'B' (0x42) first. Expected result written in, so it cannot pass by accident.
+    # Two. CLASSIFICATION. A case-insensitive match that must succeed - a ctype that has stopped
+    #   classifying fails here instead of being assumed.
+    # Three. TRIGRAMS. show_trgm of an Arabic word must be non-empty and an Arabic pattern must
+    #   find its row. This is the assertion that would have caught the C.UTF-8 cluster.
+    $ProbeFile = Join-Path $Scratch 'collate-probe.py'
+    Set-Content -LiteralPath $ProbeFile -Encoding UTF8 -Value @"
 import asyncio
 import asyncpg
 
 
 async def main() -> None:
-    conn = await asyncpg.connect('postgresql://postgres@127.0.0.1:$Port/postgres')
+    conn = await asyncpg.connect('postgresql://postgres@127.0.0.1:$Port/pharmaos_qa_test')
     row = await conn.fetchrow(
         "SELECT datcollate, datlocprovider, datlocale FROM pg_database "
         "WHERE datname = 'pharmaos_qa_test'"
     )
+    print('COLLATION ' + ('|'.join(str(row[k]) for k in ('datcollate', 'datlocprovider', 'datlocale')) if row else 'MISSING'))
+
+    ordering = await conn.fetchval("SELECT 'a' < 'B'")
+    print('ORDERING ' + ('pass' if ordering else 'fail') + " ('a' < 'B' expected true under ICU, false under a byte sort)")
+
+    classification = await conn.fetchval("SELECT 'PharmaOS' ILIKE '%pharmaos%'")
+    print('CLASSIFICATION ' + ('pass' if classification else 'fail') + " (case-insensitive match expected true)")
+
+    arabic_ilike = await conn.fetchval("SELECT 'صيدلية النور' ILIKE '%صيدلية%'")
+    print('ARABIC-MATCH ' + ('pass' if arabic_ilike else 'fail') + ' (Arabic pattern must find its row)')
+
+    try:
+        await conn.execute('CREATE EXTENSION IF NOT EXISTS pg_trgm')
+        trigrams = await conn.fetchval("SELECT show_trgm('صيدلية')")
+        count = len(trigrams) if trigrams is not None else 0
+        print('TRIGRAMS ' + ('pass' if count else 'fail') + f' (show_trgm of an Arabic word returned {count} trigram(s))')
+    except Exception as error:  # a missing extension is a failure of the probe, not a pass
+        print('TRIGRAMS fail (pg_trgm could not be used: ' + str(error).splitlines()[0] + ')')
+
     await conn.close()
-    print('|'.join(str(row[k]) for k in ('datcollate', 'datlocprovider', 'datlocale')) if row else 'MISSING')
 
 
 asyncio.run(main())
 "@
-    $collate = ((& $VenvPython $CollateFile) -join '').Trim()
-    # With the builtin provider the UTF-8 locale lives in datlocale and datcollate is
-    # plain C - which is the correct, working configuration, and the first version of
-    # this check refused it (suite run 49405841099: "collation is 'C|b', not a UTF-8
-    # one"). A libc cluster keeps it in datcollate instead. Either is fine as long as
-    # one of them is UTF-8.
-    if ($collate -notmatch 'UTF-8') {
-        Die "the QA database's collation is '$collate' (datcollate|provider|datlocale), not a UTF-8 one. Arabic search would fail here for environmental reasons and look like a product defect."
+    $probe = @(& $VenvPython $ProbeFile)
+    $probeText = ($probe -join "`n").Trim()
+    foreach ($line in $probe) { Note ("  probe: " + $line) }
+    $collate = ($probe | Where-Object { $_ -like 'COLLATION *' } | Select-Object -First 1) -replace '^COLLATION ', ''
+    $failed = @($probe | Where-Object { $_ -match '^(ORDERING|CLASSIFICATION|ARABIC-MATCH|TRIGRAMS) fail' })
+    if (-not $collate -or $collate -eq 'MISSING') {
+        Die "the QA database is missing: the probe could not read its collation. Nothing about this environment can be trusted."
     }
-    Note "collation: $collate"
+    if ($failed.Count -gt 0) {
+        Die ("the QA database does not behave the way the suite needs, measured rather than inferred:`n" + ($failed -join "`n") + "`ncluster: $collate")
+    }
+    Note "collation: $collate (probe: ordering, classification, Arabic match and trigrams all passed)"
 
     $env:TEST_DATABASE_URL = "postgresql://postgres@127.0.0.1:$Port/pharmaos_qa_test"
     $env:DATABASE_URL = $env:TEST_DATABASE_URL

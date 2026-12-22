@@ -323,6 +323,27 @@ async def main() -> None:
     folded = await conn.fetchval("SELECT pharmaos_search_key('أحمد') = pharmaos_search_key('احمد')")
     ascii_only = key is not None and all(ord(ch) < 128 for ch in key)
     print('SEARCH-KEY ' + ('pass' if (key and ascii_only and folded) else 'fail') + f' (key={key!r} ascii={ascii_only} folds-variants={folded})')
+
+    # THE OTHER DIRECTION, which the positive case cannot see. A fold fails in two ways: it can
+    # stop folding (two spellings of one name key apart, and a misspelling finds nothing) or it
+    # can fold too much (two names that are different medicines key together, and a search
+    # returns the wrong drug while looking correct). The pair below is two real, distinct
+    # medicines whose Arabic names differ by a real letter - prednisolone/prednisone and
+    # loratadine/lorazepam - and they must not collide. Measured on this tree before shipping
+    # this line: QCQKQ2QIQZQ2QLQ1QXQ1QZ vs QCQKQ2QIQZQ2QLQ1QZ, and QXQ1QKQBQDQBQIQ2QZ vs
+    # QXQ1QKQBQLQ2QCQBQY, so neither pair collides. The alphabet assertion is the same check
+    # over the whole population rather than a sample: each of the 28 Arabic letters must key to
+    # its own token, so no letter can ever be folded into another one.
+    apart = await conn.fetchval(
+        "SELECT pharmaos_search_key('بريدنيزولون') <> pharmaos_search_key('بريدنيزون')"
+        " AND pharmaos_search_key('لوراتادين') <> pharmaos_search_key('لورازيبام')"
+    )
+    alphabet = await conn.fetchval(
+        "SELECT count(DISTINCT pharmaos_search_key(l)) FROM unnest(string_to_array("
+        "'ا ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي', ' ')) l"
+    )
+    print('SEARCH-KEY-DISTINCT ' + ('pass' if (apart and alphabet == 28) else 'fail')
+          + f' (different-medicines-stay-apart={apart} alphabet-keys={alphabet}/28)')
     await conn.close()
 
 
@@ -330,7 +351,7 @@ asyncio.run(main())
 "@
     $searchProbe = @(& $VenvPython $SearchProbe)
     foreach ($line in $searchProbe) { Note ("  probe: " + $line) }
-    if (@($searchProbe | Where-Object { $_ -match '^SEARCH-KEY fail' }).Count -gt 0) {
+    if (@($searchProbe | Where-Object { $_ -match '^SEARCH-KEY(-DISTINCT)? fail' }).Count -gt 0) {
         Die ("the Arabic search path does not fold as the product requires:`n" + ($searchProbe -join "`n"))
     }
 

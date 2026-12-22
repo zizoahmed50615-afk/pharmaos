@@ -95,6 +95,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     ready: true,
   },
   { href: '/users', labelKey: 'nav.users', permission: 'settings.users', ready: true },
+  // The employee directory reads the same accounts from the people side; same permission.
+  { href: '/staff', labelKey: 'nav.staff', permission: 'settings.users', ready: true },
   // F-13b: shaping the matrix sits beside handing out accounts — same permission.
   { href: '/roles', labelKey: 'nav.roles', permission: 'settings.users', ready: true },
   { href: '/my-settings', labelKey: 'nav.my_settings', permission: null, ready: true },

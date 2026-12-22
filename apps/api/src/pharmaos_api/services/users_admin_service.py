@@ -20,7 +20,7 @@ defensive correctness, not a product feature.
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.audit import AuditAction
@@ -84,26 +84,98 @@ async def _role_by_code(session: AsyncSession, role_code: str) -> Role:
         )
     ).scalar_one_or_none()
     if role is None:
-        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown role.")
+        # THE REFUSAL NAMES WHAT WOULD HAVE WORKED. It used to say "Unknown role." and stop, so a
+        # manager who typed `manager` (the word the product uses in its own Arabic copy for
+        # «مدير الفرع») learned nothing and tried another guess. The codes are a short, closed set
+        # that the caller is already authorised to read on /roles, so naming them costs no secrecy
+        # and saves a support call. Sorted, so two identical refusals read identically.
+        available = (
+            (
+                await session.execute(
+                    select(Role.code).where(Role.is_deleted.is_(False)).order_by(Role.code)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                f"Unknown role: {role_code!r}. "
+                f"The roles on this device are: {', '.join(available)}."
+            ),
+        )
     return role
 
 
+#: The columns a manager may sort by, by the name the screen sends. A closed map rather than a
+#: string handed to `getattr`: an unknown key must be a refusal, not an attribute error at runtime
+#: and certainly not a silent fall back to insertion order.
+USER_SORTS = {
+    "username": User.username,
+    "full_name": User.full_name,
+    "role": Role.code,
+    "created_at": User.created_at,
+    "last_login_at": User.last_login_at,
+}
+
+
 async def list_users(
-    session: AsyncSession, *, skip: int = 0, limit: int = 50
+    session: AsyncSession,
+    *,
+    skip: int = 0,
+    limit: int = 50,
+    q: str | None = None,
+    role_code: str | None = None,
+    active: bool | None = None,
+    sort: str = "created_at",
+    direction: str = "desc",
 ) -> tuple[list[User], int]:
-    """Paginated (<=100) list of non-deleted users + total count."""
+    """One page of non-deleted accounts, narrowed and ordered the way the screen asks.
+
+    THE PAGE IS THE ANSWER, NOT A SLICE OF ONE. `total` is the count of accounts matching the
+    SAME filters as the rows, because a screen that says "3 of 47" while showing a filtered three
+    is telling the manager there are 44 more like this when there are not. Filtering and counting
+    therefore share one condition list.
+
+    SEARCH IS A SUBSTRING ON BOTH FIELDS, and it is deliberately not case-sensitive: a manager
+    types «سارة» or «sara» and expects the same person. Arabic has no case, so ILIKE costs nothing
+    there and saves the Latin usernames.
+
+    ORDERING IS STABLE. Every sort ends with `User.id`, so two accounts created in the same second
+    cannot swap places between pages - the classic cause of a person appearing on page 1 and 2 and
+    never on page 3.
+
+    NULLS LAST on `last_login_at`: an account that has never been used belongs at the bottom of a
+    "recently active" list, not at the top where a DESC sort would otherwise put it.
+    """
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
+    conditions = [User.is_deleted.is_(False)]
+    needle = (q or "").strip()
+    if needle:
+        pattern = f"%{needle}%"
+        conditions.append(or_(User.username.ilike(pattern), User.full_name.ilike(pattern)))
+    if role_code:
+        conditions.append(Role.code == role_code)
+    if active is not None:
+        conditions.append(User.is_active.is_(active))
+
+    # The role join is outer: an account with no role at all must still be listed and searchable -
+    # it is exactly the account somebody needs to find, because it can do nothing until fixed.
+    scoped = select(User).outerjoin(Role, Role.id == User.role_id).where(*conditions)
     total = (
-        await session.execute(select(func.count(User.id)).where(User.is_deleted.is_(False)))
+        await session.execute(
+            select(func.count()).select_from(User).outerjoin(Role, Role.id == User.role_id).where(*conditions)
+        )
     ).scalar_one()
+
+    column = USER_SORTS.get(sort, User.created_at)
+    order = column.desc().nulls_last() if direction == "desc" else column.asc().nulls_last()
     rows = (
         (
             await session.execute(
-                select(User)
-                .where(User.is_deleted.is_(False))
-                .order_by(User.created_at, User.id)
-                .offset(max(skip, 0))
-                .limit(capped)
+                scoped.order_by(order, User.id).offset(max(skip, 0)).limit(capped)
             )
         )
         .scalars()

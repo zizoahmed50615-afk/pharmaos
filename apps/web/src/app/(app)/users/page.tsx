@@ -6,15 +6,19 @@ import {
   Button,
   Card,
   CardContent,
+  DataTable,
   EmptyState,
   Input,
   Label,
   Modal,
+  Popover,
+  SearchField,
   Select,
   Spinner,
+  type DataTableColumn,
 } from '@pharmaos/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import {
   createUser,
@@ -22,8 +26,8 @@ import {
   getUserBranches,
   listBranches,
   listRoles,
-  listUsers,
   resetUserPassword,
+  searchUsers,
   setUserActive,
   setUserBranches,
   updateUserProfile,
@@ -38,6 +42,13 @@ import { toast } from '@/lib/toast-store';
 
 // System role codes, used only as a fallback if the roles list cannot be fetched.
 const ROLE_CODES = Object.values(SystemRole);
+
+//: How many accounts one page holds. Twenty-five rather than fifty: a manager scrolling a list of
+//: people is looking for one of them, and a page that needs scrolling to reach its own end hides
+//: the pagination controls under the fold.
+const PAGE_SIZE = 25;
+
+type SortKey = 'full_name' | 'role' | 'created_at' | 'last_login_at';
 
 const EMPTY_FORM: CreateUserInput = {
   username: '',
@@ -75,12 +86,29 @@ export default function UsersPage() {
   }, [editBranchesQuery.data]);
   const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null);
 
-  // Every role, custom ones included: a role the pharmacy created must be assignable,
-  // or creating it was pointless.
+  // ---- the list's own state: what to show, in what order, which page -------------------------
+  // THE LIST IS A QUERY, NOT A LOCAL FILTER. Every control below reaches the API: a screen that
+  // filters the 50 rows it happens to hold answers "no such person" for the 51st account, and the
+  // manager believes the account was deleted.
+  const [q, setQ] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>('');
+  const [sort, setSort] = useState<SortKey>('created_at');
+  const [direction, setDirection] = useState<'asc' | 'desc'>('desc');
+  const [page, setPage] = useState(0);
+
+  // Any change to the filters returns to the first page: page 4 of a narrower list is usually
+  // empty, and an empty page 4 reads as "no results" when there are results on page 1.
+  useEffect(() => {
+    setPage(0);
+  }, [q, roleFilter, statusFilter, sort, direction]);
+
+  // Every role, custom ones included: a role the pharmacy created must be assignable, or creating
+  // it was pointless.
   const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: listRoles });
   const roleOptions = rolesQuery.data ?? [];
-  // Until the list arrives - and if it never does - the six built-in roles are still
-  // offered, so the form is never an empty dropdown.
+  // Until the list arrives - and if it never does - the six built-in roles are still offered, so
+  // the form is never an empty dropdown.
   const roleChoices =
     roleOptions.length > 0
       ? roleOptions
@@ -102,7 +130,27 @@ export default function UsersPage() {
             .replace('{names}', namedGrants.join('، '))
     : null;
 
-  const usersQuery = useQuery({ queryKey: ['users'], queryFn: listUsers });
+  const usersQuery = useQuery({
+    queryKey: ['users', { q, roleFilter, statusFilter, sort, direction, page }],
+    queryFn: () =>
+      searchUsers({
+        skip: page * PAGE_SIZE,
+        limit: PAGE_SIZE,
+        q: q.trim() || undefined,
+        role: roleFilter || undefined,
+        active: statusFilter === '' ? undefined : statusFilter === 'active',
+        sort,
+        direction,
+      }),
+    // The previous page stays on screen while the next one loads: replacing a table with a spinner
+    // on every keystroke makes the search feel broken at exactly the moment it is working.
+    placeholderData: (previous) => previous,
+  });
+  const rows = usersQuery.data?.data ?? [];
+  const total = usersQuery.data?.meta?.total ?? 0;
+  const firstOnPage = total === 0 ? 0 : page * PAGE_SIZE + 1;
+  const lastOnPage = Math.min(total, page * PAGE_SIZE + rows.length);
+  const hasFilters = Boolean(q.trim() || roleFilter || statusFilter);
   const invalidate = () => qc.invalidateQueries({ queryKey: ['users'] });
 
   const editMut = useMutation({
@@ -166,9 +214,201 @@ export default function UsersPage() {
     onError: (e) => toast.error(formatApiErrorMessage(e)),
   });
 
+  const roleName = (code: string | null) => {
+    if (!code) return t('users.role_none');
+    return roleOptions.find((role) => role.code === code)?.name_ar ?? code;
+  };
+
+  /**
+   * THE COLUMNS, NOT A PARAGRAPH PER PERSON.
+   *
+   * The list used to be a stack of rows: name, status, created_at, role and four actions wrapped
+   * onto three lines, so comparing two people meant reading two paragraphs and the action you
+   * wanted sat under the wrong person's name at 390px. A table makes the same facts line up, and
+   * the facts a manager compares - role, status, last sign-in - get their own columns.
+   */
+  /**
+   * ONE VISIBLE ACTION, THE REST BEHIND A MENU.
+   *
+   * Four buttons per row made every row read as a toolbar, and at the forty-seven accounts a real
+   * pharmacy has, that is a wall of controls one mis-tap apart - «تعطيل» and «حذف» the same size,
+   * side by side, is how a manager disables the wrong person. «تعديل» stays visible because it is
+   * the everyday action and the safe one; the other three live in an overflow menu, where a
+   * destructive choice is a decision rather than a target.
+   *
+   * `card` is the phone arrangement. On a card the row has one control, the menu: «تعديل» moves
+   * inside it as the first item, because a card is a person to act on, not a row to scan across,
+   * and two controls under every card is a toolbar per person at the width where a thumb is least
+   * precise. The menu is the same menu, in the same order, in both arrangements.
+   */
+  const openEdit = (u: ManagedUser) => {
+    setEditTarget(u);
+    setEditFullName(u.full_name);
+    setEditPhone(u.phone ?? '');
+    setEditBranches(null);
+  };
+
+  const rowActions = (u: ManagedUser, isSelf: boolean, card: boolean) => (
+    <div className={card ? 'flex items-center justify-end' : 'flex items-center justify-end gap-2'}>
+      {card ? null : (
+        <Button
+          size="sm"
+          variant="outline"
+          // 44px is the design system's control floor and these were 36px at 1440.
+          className="min-h-11 min-w-11"
+          onClick={() => openEdit(u)}
+        >
+          {t('users.edit')}
+        </Button>
+      )}
+      <Popover
+        label={t('common.more')}
+        role="menu"
+        align="end"
+        trigger={
+          <Button size="sm" variant="outline" className="min-h-11 min-w-11" aria-label={t('common.more')}>
+            ⋯
+          </Button>
+        }
+      >
+        <div className="flex min-w-48 flex-col items-stretch">
+          {card ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => openEdit(u)}
+              className="min-h-11 whitespace-nowrap rounded-[var(--radius-sm)] px-3 text-start text-sm text-ink hover:bg-surface-2"
+            >
+              {t('users.edit')}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => setResetTarget(u)}
+            className="min-h-11 whitespace-nowrap rounded-[var(--radius-sm)] px-3 text-start text-sm text-ink hover:bg-surface-2"
+          >
+            {t('users.reset_password')}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={isSelf}
+            aria-describedby={isSelf ? `self-note-menu-${u.id}` : undefined}
+            onClick={() => activeMut.mutate({ id: u.id, active: !u.is_active })}
+            className="min-h-11 whitespace-nowrap rounded-[var(--radius-sm)] px-3 text-start text-sm text-ink hover:bg-surface-2 disabled:text-ink-muted"
+          >
+            {u.is_active ? t('users.deactivate') : t('users.activate')}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={isSelf}
+            aria-describedby={isSelf ? `self-note-menu-${u.id}` : undefined}
+            onClick={() => setDeleteTarget(u)}
+            className="min-h-11 whitespace-nowrap rounded-[var(--radius-sm)] px-3 text-start text-sm text-danger hover:bg-danger-soft hover:text-danger-ink disabled:text-ink-muted"
+          >
+            {t('users.delete')}
+          </button>
+          {/* A control that is disabled without a visible reason reads as broken. The reason is in
+              the menu, in words, where the disabled items are. */}
+          {isSelf ? (
+            <p id={`self-note-menu-${u.id}`} className="px-3 pb-2 text-xs text-ink-muted">
+              {t('users.cannot_modify_self')}
+            </p>
+          ) : null}
+        </div>
+      </Popover>
+    </div>
+  );
+
+  const columns = useMemo<DataTableColumn<ManagedUser>[]>(() => {
+    return [
+      {
+        key: 'full_name',
+        header: t('users.col_user'),
+        sortable: true,
+        sortLabel: t('users.sort_by').replace('{column}', t('users.full_name')),
+        cell: (u) => {
+          const isSelf = u.id === currentUser?.id || u.username === currentUser?.username;
+          return (
+            <div className="flex flex-col gap-1">
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-ink">{u.full_name}</span>
+                {isSelf ? <Badge tone="primary">{t('users.current_user')}</Badge> : null}
+              </span>
+              <span className="font-mono text-xs text-ink-muted" dir="ltr">
+                @{u.username}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
+        key: 'role',
+        header: t('users.role'),
+        sortable: true,
+        sortLabel: t('users.sort_by').replace('{column}', t('users.role')),
+        cell: (u) => (
+          <span className="text-sm text-ink" data-user-role={u.id}>
+            {roleName(u.role)}
+          </span>
+        ),
+      },
+      {
+        key: 'status',
+        header: t('users.status'),
+        cell: (u) => (
+          <Badge tone={u.is_active ? 'success' : 'neutral'}>
+            {u.is_active ? t('users.active') : t('users.inactive')}
+          </Badge>
+        ),
+      },
+      {
+        key: 'last_login_at',
+        header: t('users.last_login'),
+        sortable: true,
+        sortLabel: t('users.sort_by').replace('{column}', t('users.last_login')),
+        cell: (u) =>
+          u.last_login_at ? (
+            <span className="text-sm text-ink-muted">{formatDateTime(u.last_login_at)}</span>
+          ) : (
+            // IN WORDS, NOT AN EMPTY CELL AND NOT A DASH. An empty cell reads as unknown and a dash
+            // reads as missing data; this is neither - it is a fact about the account, and it is
+            // the fact that tells a manager the account was created and never used.
+            <span className="text-sm text-ink-muted">{t('users.never_signed_in')}</span>
+          ),
+      },
+      {
+        key: 'created_at',
+        header: t('users.created_at'),
+        sortable: true,
+        hideOnPhone: true,
+        sortLabel: t('users.sort_by').replace('{column}', t('users.created_at')),
+        cell: (u) => <span className="text-sm text-ink-muted">{formatDateTime(u.created_at)}</span>,
+      },
+      {
+        key: 'actions',
+        header: t('users.col_actions'),
+        headerNowrap: true,
+        hideOnPhone: true,
+        cell: (u) =>
+          rowActions(u, u.id === currentUser?.id || u.username === currentUser?.username, false),
+      },
+      {
+        // The card's own control: one menu, «تعديل» inside it. Never in the table.
+        key: 'card_actions',
+        header: t('users.col_actions'),
+        cardOnly: true,
+        cell: (u) =>
+          rowActions(u, u.id === currentUser?.id || u.username === currentUser?.username, true),
+      },
+    ];
+  }, [currentUser?.id, currentUser?.username, roleOptions]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <div className="mx-auto max-w-content space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-ink">{t('users.title')}</h1>
         <Button onClick={() => setShowForm((v) => !v)}>
           {showForm ? t('users.cancel') : t('users.add')}
@@ -213,10 +453,6 @@ export default function UsersPage() {
                   aria-describedby="new-password-rule"
                   required
                 />
-                {/* The rule the server enforces, in the same words the reset dialog uses. The old
-                    hint said "8 characters, one capital, one digit, one symbol": eight is refused
-                    by the API (12 is the floor), the complexity is not asked for, and the one rule
-                    that does reject a password - a common one - was not mentioned at all. */}
                 <p id="new-password-rule" className="text-xs text-ink-muted">
                   {t('users.password_rule')}
                 </p>
@@ -239,11 +475,8 @@ export default function UsersPage() {
                     </option>
                   ))}
                 </Select>
-                {/* WHAT THE CHOSEN ROLE ACTUALLY GRANTS. A manager picking «كاشير» for a new cashier
-                    otherwise has to remember what a cashier can do, and the answer is already in the
-                    roles list this form fetched to build the dropdown. Read from the real list only:
-                    if it never arrived there is no line at all rather than a claim about a role that
-                    was never loaded. */}
+                {/* WHAT THE CHOSEN ROLE ACTUALLY GRANTS, read from the real list only: if it never
+                    arrived there is no line at all rather than a claim about a role never loaded. */}
                 {chosenRoleSummary ? (
                   <p className="mt-1 text-xs text-ink-muted" data-role-summary>
                     {chosenRoleSummary}
@@ -262,22 +495,50 @@ export default function UsersPage() {
         </Card>
       )}
 
+      {/* THE CONTROLS. Each one reaches the server; none of them filters the rows already on
+          screen. A search that only filters the page it holds answers "no such person" for every
+          account past the first page. */}
       <Card>
-        <CardContent className="pt-6">
+        <CardContent className="space-y-4 pt-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+            <SearchField
+              mode="submit"
+              value={q}
+              onChange={setQ}
+              placeholder={t('users.search')}
+              label={t('users.search')}
+            />
+            <Select
+              aria-label={t('users.filter_role')}
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+            >
+              <option value="">{t('users.filter_role_all')}</option>
+              {roleChoices.map((role) => (
+                <option key={role.code} value={role.code}>
+                  {role.name_ar}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label={t('users.filter_status')}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as '' | 'active' | 'inactive')}
+            >
+              <option value="">{t('users.filter_status_all')}</option>
+              <option value="active">{t('users.active')}</option>
+              <option value="inactive">{t('users.inactive')}</option>
+            </Select>
+          </div>
+
           {usersQuery.isLoading ? (
             <div className="flex justify-center py-8">
               <Spinner />
             </div>
           ) : usersQuery.isError ? (
-            // A failed request is not an empty table: the reader has to know the
-            // list did not arrive, and has to be able to ask again.
+            // A failed request is not an empty table: the reader has to know the list did not
+            // arrive, and has to be able to ask again.
             <div className="space-y-3 py-8 text-center">
-              {/* THE FAILURE NAMES ITS SUBJECT. This sentence said «تعذر إتمام العملية» - a sentence
-                  with no object, on the page whose whole job is the users list - so an admin who lost
-                  the list could not tell which read had failed. `formatLoadErrorMessage` composes
-                  «تعذر تحميل قائمة المستخدمين» from the subject the dictionary carries, and keeps the
-                  server's own words when it sent any. The live region on this element was already
-                  here (the announced-errors gate); the subject is what was missing. */}
               <p role="alert" className="text-sm font-medium text-danger">
                 {formatLoadErrorMessage(
                   usersQuery.error,
@@ -289,124 +550,93 @@ export default function UsersPage() {
                 {t('common.retry')}
               </Button>
             </div>
-          ) : (usersQuery.data ?? []).length === 0 ? (
-            <EmptyState
-              title={t('users.empty')}
-              description={t('users.empty_desc')}
-              action={<Button onClick={() => setShowForm(true)}>{t('users.add')}</Button>}
-            />
+          ) : rows.length === 0 ? (
+            hasFilters ? (
+              // THREE STATES, NOT TWO. "Nobody matches this search" and "there are no accounts"
+              // are different facts, and the second one is false when the first is true.
+              <EmptyState
+                title={t('users.no_match')}
+                description={t('users.no_match_desc')}
+                action={
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setQ('');
+                      setRoleFilter('');
+                      setStatusFilter('');
+                    }}
+                  >
+                    {t('users.clear_filters')}
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                title={t('users.empty')}
+                description={t('users.empty_desc')}
+                action={<Button onClick={() => setShowForm(true)}>{t('users.add')}</Button>}
+              />
+            )
           ) : (
-            // ONE COMPOSITION, NOT TWO. A table at 1440 and a card list at 390 is two renderers of
-            // one screen, and this codebase has already paid for that shape: the point-of-sale cart
-            // line drawn twice produced six defects, every one of them a fact that existed in one
-            // composition and not the other. Below sm this table's action column - edit, deactivate,
-            // reset, delete - was off the right edge with nothing on screen to say so.
-            <div className="divide-y divide-border">
-              {(usersQuery.data ?? []).map((u) => {
-                const isSelf = u.id === currentUser?.id || u.username === currentUser?.username;
-                // The row has to name the role the account actually holds. A select whose value
-                // matches none of its options draws the first option instead, so an account with no
-                // role - which the API allows, `role` is nullable - read as the first name in the
-                // list on the screen that hands out privileges.
-                const knownRole = roleChoices.some((role) => role.code === u.role);
-                return (
-                  <div key={u.id} className="space-y-2 py-4">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="font-medium text-ink">{u.username}</span>
-                      {isSelf && (
-                        <Badge tone="primary" className="text-xs">
-                          {t('users.current_user')}
-                        </Badge>
-                      )}
-                      <Badge tone={u.is_active ? 'success' : 'neutral'}>
-                        {u.is_active ? t('users.active') : t('users.inactive')}
-                      </Badge>
-                      <span className="text-sm text-ink-muted">{u.full_name}</span>
-                    </div>
-                    <p className="text-xs text-ink-muted">
-                      {t('users.created_at')}: {formatDateTime(u.created_at)}
-                    </p>
-                    <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-                      <div className="flex flex-col gap-1">
-                        <span className="text-xs text-ink-muted">{t('users.role')}</span>
-                        {/* READ, NOT CHANGED. A role is changed on /roles, on the person, where the
-                            consequence - their effective permissions - is on the same screen. A select
-                            here put the control where the manager could not see what it does. */}
-                        <span className="text-sm text-ink" data-user-role={u.id}>
-                          {knownRole
-                            ? (roleChoices.find((role) => role.code === u.role)?.name_ar ?? u.role)
-                            : (u.role ?? t('users.role_none'))}
-                        </span>
-                      </div>
-                      {/* NO ORPHANED DESTRUCTIVE CONTROL. Four actions in a wrapping flex at 390 made three
-                        on one line and «حذف» alone on the next, so the red control sat by itself under the
-                        group - the same defect as a control a thousand pixels from its row. Two by two
-                        below 640, one line above it. */}
-                      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="w-full sm:w-auto"
-                          onClick={() => {
-                            setEditTarget(u);
-                            setEditFullName(u.full_name);
-                            setEditPhone(u.phone ?? '');
-                            setEditBranches(null);
-                          }}
-                        >
-                          {t('users.edit')}
-                        </Button>
-                        {/* A control that disappears reads as "this person has no such action", and a
-                            control that is disabled without a visible reason reads as broken. The
-                            reason is on the row, in words, and it is what aria-describedby points at. */}
-                        {/* ONE SHAPE FOR EVERY ROW ACTION. «تفعيل» was a solid primary on a
-                            disabled user's row - the same fill as «إضافة مستخدم» and the loudest
-                            control in the list - so the biggest blue thing on the page was a state
-                            change on one person. A row action is secondary whatever direction its
-                            state moves; weight follows the consequence of pressing, not the
-                            direction of the change. */}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="w-full sm:w-auto"
-                          disabled={isSelf}
-                          aria-describedby={isSelf ? `self-note-${u.id}` : undefined}
-                          onClick={() => activeMut.mutate({ id: u.id, active: !u.is_active })}
-                        >
-                          {u.is_active ? t('users.deactivate') : t('users.activate')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="w-full sm:w-auto"
-                          onClick={() => setResetTarget(u)}
-                        >
-                          {t('users.reset_password')}
-                        </Button>
-                        {/* DESTRUCTIVE IS A COLOUR ON THE SAME SHAPE, not a different shape.
-                            As a ghost it was plain red text when live and gained a filled box when
-                            disabled, so the dead control was the one that looked like a button. */}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="w-full text-danger hover:bg-danger-soft hover:text-danger-ink sm:w-auto"
-                          disabled={isSelf}
-                          aria-describedby={isSelf ? `self-note-${u.id}` : undefined}
-                          onClick={() => setDeleteTarget(u)}
-                        >
-                          {t('users.delete')}
-                        </Button>
-                      </div>
-                    </div>
-                    {isSelf && (
-                      <p id={`self-note-${u.id}`} className="text-xs text-ink-muted">
-                        {t('users.cannot_modify_self')}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <>
+              <DataTable
+                columns={columns}
+                rows={rows}
+                rowKey={(u) => u.id}
+                caption={t('users.title')}
+                // BELOW sm THE ROW IS A CARD, not a squeezed table: a table cell at 390px left the
+                // four row buttons 26px wide. The same columns, the same controls, one renderer.
+                cardOnPhone={{
+                  titleKey: 'full_name',
+                  chipKeys: ['role', 'status'],
+                  metaKeys: ['last_login_at'],
+                  actionsKey: 'card_actions',
+                }}
+                sort={{
+                  column: sort,
+                  direction,
+                  onSort: (column) => {
+                    const next = column as SortKey;
+                    if (next === sort) setDirection((d) => (d === 'asc' ? 'desc' : 'asc'));
+                    else {
+                      setSort(next);
+                      setDirection('asc');
+                    }
+                  },
+                }}
+              />
+
+              {/* THE COUNT IS THE PAGE'S, NOT THE TABLE'S. Without it a manager cannot tell a
+                  complete list from the first 25 of 300. */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                <p className="text-sm text-ink-muted" data-users-count>
+                  {t('users.showing')
+                    .replace('{from}', String(firstOnPage))
+                    .replace('{to}', String(lastOnPage))
+                    .replace('{total}', String(total))}
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={page === 0}
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  >
+                    {t('users.prev')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={lastOnPage >= total}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    {t('users.next')}
+                  </Button>
+                </div>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

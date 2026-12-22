@@ -161,4 +161,172 @@ describe('DataTable', () => {
     expect(caption?.textContent).toBe('الأصناف');
     expect(caption?.className).toContain('sr-only');
   });
+
+  describe('cardOnPhone', () => {
+    const withCards = (
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.id}
+        cardOnPhone={{ titleKey: 'name' }}
+      />
+    );
+
+    it('table.card-on-phone-renders-cards-not-a-squeezed-table', () => {
+      const original = window.matchMedia;
+      window.matchMedia = ((query: string) => ({
+        matches: query.includes('639'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })) as unknown as typeof window.matchMedia;
+      try {
+        const { container } = render(withCards);
+        expect(container.querySelector('[data-card-on-phone]')).not.toBeNull();
+        expect(container.querySelector('table')).toBeNull();
+        // Every fact the table would show is still on the card, as a label and a value.
+        expect(container.textContent).toContain(rows[0].name);
+        expect(container.textContent).toContain('السعر');
+      } finally {
+        window.matchMedia = original;
+      }
+    });
+
+    it('table.card-on-phone-leaves-the-table-alone-above-the-breakpoint', () => {
+      const original = window.matchMedia;
+      window.matchMedia = ((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })) as unknown as typeof window.matchMedia;
+      try {
+        const { container } = render(withCards);
+        expect(container.querySelector('table')).not.toBeNull();
+        expect(container.querySelector('[data-card-on-phone]')).toBeNull();
+      } finally {
+        window.matchMedia = original;
+      }
+    });
+
+    it('table.a-hidden-on-phone-column-is-not-on-the-card-either', () => {
+      const original = window.matchMedia;
+      window.matchMedia = ((query: string) => ({
+        matches: query.includes('639'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })) as unknown as typeof window.matchMedia;
+      try {
+        const { container } = render(withCards);
+        // `stock` is hideOnPhone, so neither arrangement shows it - the card is not a place where
+        // a column the table hides quietly reappears.
+        expect(container.textContent).not.toContain('المتوفر');
+      } finally {
+        window.matchMedia = original;
+      }
+    });
+
+    const phone = () => {
+      const original = window.matchMedia;
+      window.matchMedia = ((query: string) => ({
+        matches: query.includes('639'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })) as unknown as typeof window.matchMedia;
+      return () => {
+        window.matchMedia = original;
+      };
+    };
+
+    it('table.card-chips-and-meta-are-placed-without-their-labels', () => {
+      const restore = phone();
+      try {
+        const { container } = render(
+          <DataTable
+            columns={[
+              { key: 'name', header: 'الاسم', cell: (row) => row.name },
+              { key: 'role', header: 'الدور', cell: () => 'كاشير' },
+              { key: 'status', header: 'الحالة', cell: () => 'نشط' },
+              { key: 'seen', header: 'آخر دخول', cell: () => 'اليوم 1:54 م' },
+            ]}
+            rows={rows}
+            rowKey={(row) => row.id}
+            cardOnPhone={{
+              titleKey: 'name',
+              chipKeys: ['role', 'status'],
+              metaKeys: ['seen'],
+            }}
+          />,
+        );
+        // The values are on the card, their headings are not: a card states the person's role and
+        // status as chips, not as two more label/value pairs to read across.
+        expect(container.textContent).toContain('كاشير');
+        expect(container.textContent).toContain('نشط');
+        expect(container.textContent).toContain('اليوم 1:54 م');
+        expect(container.textContent).not.toContain('الدور');
+        expect(container.textContent).not.toContain('الحالة');
+        expect(container.querySelector('dl')).toBeNull();
+      } finally {
+        restore();
+      }
+    });
+
+    it('table.a-card-only-column-is-never-in-the-table', () => {
+      const restore = phone();
+      const cardColumns: DataTableColumn<Row>[] = [
+        ...columns,
+        { key: 'card_actions', header: 'الإجراءات', cardOnly: true, cell: () => 'قائمة' },
+      ];
+      try {
+        const { container } = render(
+          <DataTable
+            columns={cardColumns}
+            rows={rows}
+            rowKey={(row) => row.id}
+            cardOnPhone={{ titleKey: 'name', actionsKey: 'card_actions' }}
+          />,
+        );
+        expect(container.textContent).toContain('قائمة');
+      } finally {
+        restore();
+      }
+      // And above the breakpoint it is not a column: the table would otherwise grow a heading for
+      // a control it does not have.
+      const { container } = render(
+        <DataTable
+          columns={cardColumns}
+          rows={rows}
+          rowKey={(row) => row.id}
+          cardOnPhone={{ titleKey: 'name', actionsKey: 'card_actions' }}
+        />,
+      );
+      expect(container.textContent).not.toContain('قائمة');
+      expect(container.innerHTML.match(/<th /g)?.length).toBe(3);
+    });
+
+    it('table.a-column-the-card-does-not-place-is-still-shown-with-its-label', () => {
+      const restore = phone();
+      try {
+        const { container } = render(
+          <DataTable
+            columns={[
+              { key: 'name', header: 'الاسم', cell: (row) => row.name },
+              { key: 'price', header: 'السعر', cell: (row) => row.price },
+            ]}
+            rows={rows}
+            rowKey={(row) => row.id}
+            cardOnPhone={{ titleKey: 'name' }}
+          />,
+        );
+        // A card arrangement that quietly drops a fact is the same defect as a squeezed table:
+        // the reader cannot tell what they were not shown.
+        expect(container.textContent).toContain('السعر');
+        expect(container.textContent).toContain(rows[0].price);
+      } finally {
+        restore();
+      }
+    });
+  });
 });

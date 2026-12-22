@@ -11,7 +11,122 @@
 // then ignored, because the pay path only looked at the check's alerts. A compliance surface
 // that fails open is not a compliance surface.
 
-export type PayMethod = 'cash' | 'card' | 'mixed' | 'credit' | 'store_credit';
+export type PayMethod =
+  | 'cash'
+  | 'card'
+  | 'wallet'
+  | 'bank_transfer'
+  | 'mixed'
+  | 'credit'
+  | 'store_credit';
+
+/**
+ * ONE TENDER LINE, as the split editor holds it.
+ *
+ * The list is the sale's payment: cash, card, the customer's account, store credit - in the order
+ * the cashier entered them. A line with no amount is "the rest", and only the LAST line may be
+ * one, because a rest in the middle is a number nobody has decided yet.
+ *
+ * The methods here are the closed set the API accepts (sales_service.SALE_PAYMENT_METHODS). A
+ * method added to the API is a word in this union and a word in the picker; nothing else in this
+ * file changes.
+ */
+export type TenderLineMethod =
+  | 'cash'
+  | 'card'
+  | 'wallet'
+  | 'bank_transfer'
+  | 'credit'
+  | 'store_credit';
+export type TenderLine = { method: TenderLineMethod; amount: string };
+
+export type TenderSummary = {
+  /** The sum of the amounts the cashier typed. */
+  linesTotal: number;
+  /** Of that, how much is cash in the drawer - the figure change is measured against. */
+  cashTotal: number;
+  /**
+   * WHAT THE SCREEN PRINTS AS «المتبقي». It is the server's arithmetic, not a second opinion:
+   * `clientTotal - linesTotal`, from the same numbers the payload carries. When the server
+   * disagrees, the server is right and the screen is wrong - which is why the payload never
+   * contains a figure this function computed. The API decides the balance from its own total.
+   */
+  remainder: number;
+  /** At least one line is an unpriced "rest". */
+  restLine: boolean;
+  overTendered: boolean;
+  invalid: boolean;
+  /** Exactly what goes on the wire, in order: priced lines carry their amount, the rest line does not. */
+  payments: Array<{ method: TenderLineMethod; amount?: string }>;
+};
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * A TENDER THAT IS NO LONGER AVAILABLE BECOMES ONE THAT IS, VISIBLY.
+ *
+ * «آجل» is a tender only when a customer is attached: the API refuses credit without one because
+ * there is nobody to owe it. The picker offers it only in that case - so when the customer is
+ * cleared mid-sale, a credit line has no option to show and the select falls back to its first
+ * option, printing «نقدي» over a line that is still credit underneath. The cashier reads one
+ * method and the sale sends another. A capture of a four-line split produced exactly that.
+ *
+ * The rule here is not "hide the problem": the line is moved to cash, which is the method a
+ * cashier can actually take, and `coerced` lets the screen say that it happened.
+ */
+export function coerceTenderLines(
+  lines: TenderLine[],
+  hasCustomer: boolean,
+): { lines: TenderLine[]; coerced: boolean } {
+  if (hasCustomer) return { lines, coerced: false };
+  let coerced = false;
+  const next = lines.map((line) => {
+    if (line.method !== 'credit') return line;
+    coerced = true;
+    return { ...line, method: 'cash' as const };
+  });
+  return { lines: next, coerced };
+}
+
+export function tenderSummary(i: { clientTotal: number; lines: TenderLine[] }): TenderSummary {
+  const lines = i.lines.filter((line) => line.amount !== '' || true);
+  let linesTotal = 0;
+  let cashTotal = 0;
+  let invalid = false;
+  let restLine = false;
+  const payments: TenderSummary['payments'] = [];
+  lines.forEach((line, index) => {
+    const priced = line.amount.trim() !== '';
+    if (!priced) {
+      // "The rest" is a decision about the LAST line. Anywhere else it is a gap the cashier has
+      // not filled, and a sale that goes through on a guess about which gap they meant is worse
+      // than a button that stays disabled.
+      if (index !== lines.length - 1) invalid = true;
+      restLine = true;
+      payments.push({ method: line.method });
+      return;
+    }
+    const amount = Number(line.amount);
+    if (!Number.isFinite(amount) || amount < 0) {
+      invalid = true;
+      return;
+    }
+    linesTotal = round2(linesTotal + amount);
+    if (line.method === 'cash') cashTotal = round2(cashTotal + amount);
+    payments.push({ method: line.method, amount: String(amount) });
+  });
+  const overTendered = linesTotal > round2(i.clientTotal + 0.005);
+  if (overTendered) invalid = true;
+  return {
+    linesTotal,
+    cashTotal,
+    remainder: round2(i.clientTotal - linesTotal),
+    restLine,
+    overTendered,
+    invalid,
+    payments,
+  };
+}
 
 export type TenderInput = {
   method: PayMethod;
@@ -20,6 +135,11 @@ export type TenderInput = {
   clientTotal: number;
   /** mixed: the cash portion the cashier split off. */
   splitCash: string;
+  /**
+   * mixed, when the editor holds N lines: the same guard applied to the whole list. Present means
+   * `splitCash` is ignored for the cash-due figure, so there is one source for it, not two.
+   */
+  tenderLines?: TenderLine[];
   /** store_credit: what is left after the credit, and how it is paid. */
   scRemainder: number;
   scRest: 'cash' | 'card' | 'credit';
@@ -38,10 +158,12 @@ export type TenderState = {
 
 export function tenderState(i: TenderInput): TenderState {
   const tenderedNum = Number(i.tendered);
-  const splitCashNum = Number(i.splitCash);
-  const splitInvalid =
-    i.method === 'mixed' &&
-    (!Number.isFinite(splitCashNum) || splitCashNum <= 0 || splitCashNum >= i.clientTotal);
+  const summary = i.tenderLines ? tenderSummary({ clientTotal: i.clientTotal, lines: i.tenderLines }) : null;
+  const splitCashNum = summary ? summary.cashTotal : Number(i.splitCash);
+  const splitInvalid = summary
+    ? i.method === 'mixed' && summary.invalid
+    : i.method === 'mixed' &&
+      (!Number.isFinite(splitCashNum) || splitCashNum <= 0 || splitCashNum >= i.clientTotal);
   const scCashRest = i.method === 'store_credit' && i.scRemainder > 0 && i.scRest === 'cash';
   const cashDue = i.method === 'mixed' ? splitCashNum : scCashRest ? i.scRemainder : i.clientTotal;
   const cashShort =
@@ -57,7 +179,11 @@ export function tenderState(i: TenderInput): TenderState {
     i.method === 'cash'
       ? i.tendered === ''
       : i.method === 'mixed'
-        ? i.splitCash === '' || i.tendered === ''
+        ? summary
+          ? // Cash in the drawer has to be counted when there is cash in the tender; a card-only
+            // split does not ask for a figure it cannot use.
+            (summary.cashTotal > 0 && i.tendered === '') || i.tenderLines!.length === 0
+          : i.splitCash === '' || i.tendered === ''
         : scCashRest
           ? i.tendered === ''
           : false;

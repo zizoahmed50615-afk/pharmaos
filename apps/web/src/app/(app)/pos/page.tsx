@@ -36,7 +36,14 @@ import { PosDraftBanner, type DraftBannerState } from '@/components/pos-draft-ba
 import { PosDrawerGate } from '@/components/pos-drawer-gate';
 import { PosUndoBar } from '@/components/pos-undo-bar';
 import { ServerBusyLine, ServerBusyNotice } from '@/components/server-busy-notice';
-import { cartPayBlocker, ddiOutcome, tenderState } from './pay-gate';
+import {
+  cartPayBlocker,
+  coerceTenderLines,
+  ddiOutcome,
+  tenderState,
+  tenderSummary,
+  type TenderLine,
+} from './pay-gate';
 import { modalOwnsScreen as modalOwnsScreenFor } from './modal-keys';
 import { checkSerial } from './serial-accept';
 import { DdiOverrideDialog } from '@/components/ddi-override-dialog';
@@ -179,7 +186,7 @@ interface DoneInfo {
   total: string;
   currency: string;
   change: string | null;
-  paymentMethod: 'cash' | 'card' | 'mixed' | 'credit' | 'store_credit';
+  paymentMethod: 'cash' | 'card' | 'wallet' | 'bank_transfer' | 'mixed' | 'credit' | 'store_credit';
   pointsEarned: number | null;
   pointsRedeemed: number;
   discountAmount: string;
@@ -6420,9 +6427,36 @@ export function PaymentModal({
       void qc.invalidateQueries({ queryKey: ['cashier-current', branchId] });
     },
   });
-  const [method, setMethod] = useState<'cash' | 'card' | 'mixed' | 'credit' | 'store_credit'>(
-    'cash',
-  );
+  const [method, setMethod] = useState<
+    'cash' | 'card' | 'wallet' | 'bank_transfer' | 'mixed' | 'credit' | 'store_credit'
+  >('cash');
+  // THE SPLIT IS A LIST, NOT A CASH PORTION PLUS A REST. A real sale at this counter is
+  // 1,000 as 300 cash, 400 card, 100 on the customer's wallet app and 200 on their account, and
+  // the old editor could not express it: it held one cash figure and one "rest" method, so a
+  // third tender had nowhere to go. Every line here is a method and an amount, in the order the
+  // cashier entered them; a line with no amount means "the rest" and only the last one may be
+  // that. `payments[]` on the wire is built from this list and nothing else - the legacy
+  // `payment_method` field is not sent at all, because the route refuses a request carrying both.
+  const [tenders, setTenders] = useState<TenderLine[]>([
+    { method: 'cash', amount: '' },
+    { method: 'card', amount: '' },
+  ]);
+  // A CREDIT LINE WITHOUT A CUSTOMER IS A LIE THE SELECT TELLS. The picker offers «آجل» only when
+  // someone is attached, so clearing the customer left the line credit while the select printed
+  // «نقدي» over it. The line moves to cash the moment the customer goes, and the screen says so
+  // rather than quietly changing how the customer is paying.
+  const [creditCoerced, setCreditCoerced] = useState(false);
+  useEffect(() => {
+    if (customerId) {
+      setCreditCoerced(false);
+      return;
+    }
+    setTenders((prev) => {
+      const next = coerceTenderLines(prev, false);
+      if (next.coerced) setCreditCoerced(true);
+      return next.coerced ? next.lines : prev;
+    });
+  }, [customerId]);
   const [tendered, setTendered] = useState('');
   // ROUND 1, targets (high): the dialog opened with an empty «المبلغ المستلم» and a pale,
   // disabled «إتمام البيع», and nothing on screen said which of the two was the problem - the
@@ -6433,9 +6467,16 @@ export function PaymentModal({
   // cash and only while the field is empty: a field the cashier deliberately cleared must stay
   // cleared, or the dialog fights the person using it.
   const methodRef = useRef<string | null>(null);
+  // Whether the figure in «المستلم» is one this screen put there. A default the cashier has not
+  // touched is not evidence that the customer handed over that much, and it must not survive a
+  // change of method: opening in cash pre-fills the sale total, and switching to a split left that
+  // 30.00 standing over a tender with 9.00 of cash in it, printing 21.00 of change before anyone
+  // had counted anything.
+  const tenderedAutoRef = useRef(false);
   useEffect(() => {
     if (method === 'cash' && methodRef.current !== 'cash' && tendered === '') {
       setTendered(toInputAmount(clientTotal));
+      tenderedAutoRef.current = true;
     }
     methodRef.current = method;
   }, [method, clientTotal, tendered]);
@@ -6454,12 +6495,6 @@ export function PaymentModal({
     }, 0);
     return () => clearTimeout(id);
   }, []);
-  // WAVE 2 split tender: cash portion typed here; the card line is "the rest",
-  // computed by the server from ITS total (never by this client).
-  const [splitCash, setSplitCash] = useState('');
-  // WAVE 2 / D-03: what the rest of a split goes on — card, or (with a customer
-  // attached) the customer's account. The server enforces customer + credit limit.
-  const [splitRest, setSplitRest] = useState<'card' | 'credit'>('card');
   // WAVE 2 / D-04: spend the customer's store credit first (up to the total); any
   // remainder goes on this method. The server is the authority on the balance.
   const [scRest, setScRest] = useState<'cash' | 'card' | 'credit'>('cash');
@@ -6476,7 +6511,6 @@ export function PaymentModal({
   // fresh) manager approval -> ask for it, then re-send the sale with the token.
   const [approvalOpen, setApprovalOpen] = useState(false);
 
-  const splitCashNum = Number(splitCash);
 
   const saleMut = useMutation({
     mutationFn: (approvalToken?: string) => {
@@ -6497,23 +6531,20 @@ export function PaymentModal({
               }
             : {}),
         })),
-        ...(method === 'mixed'
-          ? {
-              payments: [
-                { method: 'cash' as const, amount: String(splitCashNum) },
-                { method: splitRest },
-              ],
-            }
-          : method === 'credit'
-            ? { payments: [{ method: 'credit' as const }] }
+        // ONE SHAPE FOR EVERY SALE: `payments[]`, never the legacy single field beside it. The
+        // route answers 422 to a request carrying both, and it refuses `credit` and `store_credit`
+        // in the legacy field because each needs a customer and a balance check a bare string
+        // cannot express. A single tender in this array comes back as its own code; more than one
+        // comes back as `mixed`.
+        payments:
+          method === 'mixed'
+            ? splitSummary.payments
             : method === 'store_credit'
-              ? {
-                  payments: [
-                    { method: 'store_credit' as const, amount: String(scUse) },
-                    ...(scRemainder > 0 ? [{ method: scRest }] : []),
-                  ],
-                }
-              : { payment_method: method }),
+              ? [
+                  { method: 'store_credit' as const, amount: String(scUse) },
+                  ...(scRemainder > 0 ? [{ method: scRest }] : []),
+                ]
+              : [{ method }],
         // M10 — persist the customer cash math on the invoice (cash portion only).
         ...((method === 'cash' ||
           method === 'mixed' ||
@@ -6617,10 +6648,27 @@ export function PaymentModal({
     method,
     tendered,
     clientTotal,
-    splitCash,
+    splitCash: '',
+    tenderLines: method === 'mixed' ? tenders : undefined,
     scRemainder,
     scRest,
   });
+  // What the editor prints and what it will send, from one function: the remainder on screen is
+  // `clientTotal - lines`, and the payload is the same list. The screen never sends a figure it
+  // computed for the balance - the API owns that - so a disagreement shows up as a refusal at the
+  // counter rather than as a sale that reconciles on screen and not in the books.
+  const splitSummary = tenderSummary({ clientTotal, lines: tenders });
+  // A PRE-FILLED «المستلم» IS AN ASSERTION THAT THE CUSTOMER HANDED OVER THAT MUCH. It used to be
+  // filled with the sale total the moment the dialog opened, so a split with 9.00 of cash already
+  // claimed 30.00 received and printed 21.00 of change before anyone touched it. It now carries
+  // the cash on the lines, which is the only figure the screen can honestly claim.
+  useEffect(() => {
+    if (method !== 'mixed') return;
+    if (tendered !== '' && !tenderedAutoRef.current) return;
+    if (splitSummary.cashTotal <= 0) return;
+    setTendered(toInputAmount(splitSummary.cashTotal));
+    tenderedAutoRef.current = true;
+  }, [method, tendered, splitSummary.cashTotal]);
   const { cashDue, cashShort, splitInvalid, splitTenderedShort, blocked, amountMissing } = tender;
   const tenderedNum = Number(tendered);
   const change =
@@ -6698,10 +6746,18 @@ export function PaymentModal({
               <Button
                 type="button"
                 className="h-11"
-                variant={method === 'mixed' ? 'primary' : 'outline'}
-                onClick={() => setMethod('mixed')}
+                variant={method === 'wallet' ? 'primary' : 'outline'}
+                onClick={() => setMethod('wallet')}
               >
-                {t('pos.split')}
+                {t('pos.wallet')}
+              </Button>
+              <Button
+                type="button"
+                className="h-11"
+                variant={method === 'bank_transfer' ? 'primary' : 'outline'}
+                onClick={() => setMethod('bank_transfer')}
+              >
+                {t('pos.bank_transfer')}
               </Button>
               {customerId && scBalance > 0 && (
                 <Button
@@ -6724,54 +6780,120 @@ export function PaymentModal({
                 </Button>
               )}
             </div>
+            {/* MIXED IS A MODE, NOT A METHOD. It sat in the same row as the four tenders, wearing
+                the same chip, and the API's own rule is that "mixed" is never a method on a sale -
+                it is what a sale with more than one tender comes back as. A cashier reading one
+                row of five identical chips takes it for a fifth way to pay. The methods are the
+                row; the mode is its own control, said out loud. */}
+            <div className="mt-2 flex items-center gap-2">
+              <span className="text-xs text-ink-muted">{t('pos.or_split')}</span>
+              <Button
+                type="button"
+                className="h-11"
+                variant={method === 'mixed' ? 'primary' : 'outline'}
+                onClick={() => setMethod('mixed')}
+              >
+                {t('pos.split')}
+              </Button>
+            </div>
           </div>
 
           {method === 'mixed' && (
             <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label>{t('pos.split_cash_amount')}</Label>
-                <Input
-                  aria-label={t('pos.split_cash_amount')}
-                  inputMode="decimal"
-                  value={splitCash}
-                  onChange={(e) => setSplitCash(e.target.value)}
-                  autoFocus
-                  className="h-12 text-center text-lg tabular-nums"
-                />
-                {splitCash !== '' && splitInvalid && (
-                  <p className="text-sm text-danger">{t('pos.split_invalid')}</p>
-                )}
-                {customerId && (
-                  <div className="flex items-center gap-2 text-sm text-ink-muted">
-                    <span>{t('pos.split_rest_on')}</span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={splitRest === 'card' ? 'primary' : 'outline'}
-                      onClick={() => setSplitRest('card')}
-                    >
-                      {t('pos.card')}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={splitRest === 'credit' ? 'primary' : 'outline'}
-                      onClick={() => setSplitRest('credit')}
-                    >
-                      {t('pos.credit')}
-                    </Button>
-                  </div>
-                )}
-                {!splitInvalid && splitCash !== '' && (
-                  <p className="text-sm text-ink-muted">
-                    {splitRest === 'credit' ? t('pos.split_credit_rest') : t('pos.split_card_rest')}
-                    :{' '}
-                    <span className="tabular-nums font-semibold">
-                      {formatMoney(clientTotal - splitCashNum, currency)}
-                    </span>
-                  </p>
-                )}
+              <div className="flex items-center justify-between">
+                <Label>{t('pos.tender_lines')}</Label>
+                {/* TWO IDENTICAL FIGURES WITH A SLASH BETWEEN THEM ARE NOT A STATEMENT. They are
+                    what has been put on the lines and what the sale is for; each says its own name,
+                    because a cashier reading «30.00 / 30.00» has to work out which is which. */}
+                <span className="flex flex-wrap items-center gap-x-3 text-xs text-ink-muted tabular-nums">
+                  <span>
+                    {t('pos.tender_recorded')}: {formatMoney(splitSummary.linesTotal, currency)}
+                  </span>
+                  <span>
+                    {t('pos.tender_total')}: {formatMoney(clientTotal, currency)}
+                  </span>
+                </span>
               </div>
+              {tenders.map((line, index) => (
+                <div key={index} className="flex items-end gap-2">
+                  <div className="flex-1 space-y-1.5">
+                    <select
+                      aria-label={t('pos.method')}
+                      value={line.method}
+                      onChange={(e) =>
+                        setTenders((prev) =>
+                          prev.map((one, at) =>
+                            at === index ? { ...one, method: e.target.value as TenderLine['method'] } : one,
+                          ),
+                        )
+                      }
+                      className="h-11 w-full rounded-[var(--radius-md)] border border-border bg-surface px-2 text-sm text-ink"
+                    >
+                      <option value="cash">{t('pos.cash')}</option>
+                      <option value="card">{t('pos.card')}</option>
+                      <option value="wallet">{t('pos.wallet')}</option>
+                      <option value="bank_transfer">{t('pos.bank_transfer')}</option>
+                      {customerId ? <option value="credit">{t('pos.credit')}</option> : null}
+                    </select>
+                  </div>
+                  <div className="w-28 space-y-1.5">
+                    <Input
+                      aria-label={`${t('pos.tender_amount')} ${index + 1}`}
+                      inputMode="decimal"
+                      value={line.amount}
+                      placeholder={t('pos.tender_rest')}
+                      onChange={(e) =>
+                        setTenders((prev) =>
+                          prev.map((one, at) => (at === index ? { ...one, amount: e.target.value } : one)),
+                        )
+                      }
+                      className="h-11 text-center tabular-nums"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-11 min-w-11"
+                    aria-label={t('pos.remove_tender')}
+                    disabled={tenders.length <= 2}
+                    onClick={() => setTenders((prev) => prev.filter((_, at) => at !== index))}
+                  >
+                    −
+                  </Button>
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-11"
+                  onClick={() =>
+                    setTenders((prev) => [
+                      ...prev.map((one) => (one.amount === '' ? { ...one, amount: '0' } : one)),
+                      { method: 'wallet', amount: '' },
+                    ])
+                  }
+                >
+                  {t('pos.add_tender')}
+                </Button>
+                <p className="text-sm text-ink-muted">
+                  {t('pos.tender_remainder')}:{' '}
+                  <span className="tabular-nums font-semibold text-ink">
+                    {formatMoney(splitSummary.remainder, currency)}
+                  </span>
+                </p>
+              </div>
+              {creditCoerced && (
+                <p className="text-sm text-ink-muted">{t('pos.tender_credit_needs_customer')}</p>
+              )}
+              {splitSummary.overTendered && (
+                <p className="text-sm text-danger">{t('pos.tender_over')}</p>
+              )}
+              {splitSummary.invalid && !splitSummary.overTendered && (
+                <p className="text-sm text-danger">{t('pos.tender_rest_not_last')}</p>
+              )}
               <div className="space-y-1.5">
                 <Label>
                   {t('pos.split_tendered')} ({currencySymbol(currency)})
@@ -6780,12 +6902,10 @@ export function PaymentModal({
                   aria-label={t('pos.split_tendered')}
                   inputMode="decimal"
                   value={tendered}
-                  onChange={(e) => setTendered(e.target.value)}
-                  // THE ONE FIGURE THE CASHIER TYPES CARRIED NO UNIT. Every other money figure on
-                  // this screen has its currency mark; the received amount is the only one entered by
-                  // hand, and «150» beside a total of «1,230.00 ج.م» invites the wrong magnitude. The
-                  // mark goes on the label - the Input primitive has no adornment slot, and inventing
-                  // one for a single field is worse than naming the unit beside it.
+                  onChange={(e) => {
+                    tenderedAutoRef.current = false;
+                    setTendered(e.target.value);
+                  }}
                   className="h-11 text-center tabular-nums precise:h-10"
                 />
                 {change !== null && (

@@ -122,8 +122,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: '/compliance', icon: 'compliance' },
     ],
   },
-  // No route: the product has no HR module. Drawn, and inert.
-  { key: 'hr', labelKey: 'nav.group.hr', items: [], soon: true },
+  // شؤون العاملين was drawn inert until the product had an HR screen behind it; the employee
+  // directory is that screen, so the section now navigates instead of saying «قريبًا».
+  { key: 'hr', labelKey: 'nav.group.hr', items: [{ href: '/staff', icon: 'users' }] },
   {
     key: 'app',
     labelKey: 'nav.group.app',

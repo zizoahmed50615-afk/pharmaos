@@ -19,6 +19,12 @@ export interface DataTableColumn<T> {
   width?: string;
   /** Hidden below the `sm` breakpoint, where the stacked card carries the fact. */
   hideOnPhone?: boolean;
+  /**
+   * A column that exists only in the phone card - the card's own arrangement of a control whose
+   * table form is different. Never rendered in the table, so the two arrangements cannot disagree
+   * about a fact and the table cannot grow a column nobody asked for.
+   */
+  cardOnly?: boolean;
   /** Numbers read on the inline-end edge; text reads on the inline-start one. */
   align?: 'start' | 'end';
   /**
@@ -105,6 +111,31 @@ export interface DataTableProps<T> {
   stickyHeader?: boolean;
   /** The order the rows are in, and the heading control that changes it. */
   sort?: DataTableSort;
+  /**
+   * BELOW `sm`, RENDER EACH ROW AS A CARD INSTEAD OF A TABLE ROW.
+   *
+   * A table at 390px does not shrink, it squeezes: five columns of an employee list left four
+   * buttons 26px wide, «لم يسجّل الدخول بعد» wrapping to two lines beside a status chip, and a
+   * header band over columns nobody could read across. The fix is not smaller type, it is a
+   * different arrangement of the same facts - so the primitive renders the same `columns`
+   * definitions as a card: `titleKey`'s cell as the heading, `actionsKey`'s cell at the end, and
+   * every other column as a label/value line.
+   *
+   * ONE RENDERER, TWO ARRANGEMENTS. The page does not branch, the columns do not change, and a
+   * fact cannot exist in one arrangement and not the other - which is the failure this codebase has
+   * already paid for once, when the POS cart line was drawn twice.
+   */
+  cardOnPhone?: {
+    titleKey: string;
+    /** Columns shown as a wrap row under the title, unlabelled - the chips line. */
+    chipKeys?: string[];
+    /**
+     * Columns shown as muted lines under the chips - a timestamp, a secondary fact. Each keeps its
+     * heading as a prefix, because a bare «اليوم 1:54 م» on a card does not say what happened then.
+     */
+    metaKeys?: string[];
+    actionsKey?: string;
+  };
 }
 
 /**
@@ -131,7 +162,26 @@ export function DataTable<T>({
   rowLabel,
   stickyHeader = true,
   sort,
+  cardOnPhone,
 }: DataTableProps<T>) {
+  // The arrangement is chosen in JS, not by rendering both and hiding one: two copies of the same
+  // controls in the DOM means a keyboard user tabs through the invisible set and a screen reader
+  // reads every row twice.
+  const isPhone = React.useSyncExternalStore(
+    (onChange) => {
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
+      const query = window.matchMedia('(max-width: 639px)');
+      query.addEventListener('change', onChange);
+      return () => query.removeEventListener('change', onChange);
+    },
+    () =>
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(max-width: 639px)').matches
+        : false,
+    // Server render: the table. A card arrangement chosen on the server and a table on the client
+    // is a hydration mismatch, and the table is the arrangement that works at every width.
+    () => false,
+  );
   // A scrolled body leaves a row cut flush under the pinned header, and three judges read that
   // cut edge as damage rather than as "there is more above". The fix is the affordance, not the
   // geometry - you cannot stop a partially scrolled row existing, and snapping would be worse on
@@ -154,6 +204,60 @@ export function DataTable<T>({
     container.addEventListener('scroll', onScroll, { passive: true });
     return () => container.removeEventListener('scroll', onScroll);
   }, []);
+  if (cardOnPhone && isPhone) {
+    const byKey = (key: string) => columns.find((column) => column.key === key);
+    const title = byKey(cardOnPhone.titleKey);
+    const actions = cardOnPhone.actionsKey ? byKey(cardOnPhone.actionsKey) : undefined;
+    const chips = (cardOnPhone.chipKeys ?? []).map(byKey).filter(Boolean);
+    const meta = (cardOnPhone.metaKeys ?? []).map(byKey).filter(Boolean);
+    // Every fact a card does not place explicitly still appears, labelled. A card arrangement that
+    // silently drops a column is the same defect as a squeezed table: the reader cannot tell what
+    // they were not shown.
+    const named = new Set(
+      [cardOnPhone.titleKey, cardOnPhone.actionsKey, ...(cardOnPhone.chipKeys ?? []), ...(cardOnPhone.metaKeys ?? [])].filter(
+        Boolean,
+      ),
+    );
+    const facts = columns.filter(
+      (column) => !named.has(column.key) && !column.hideOnPhone && !column.cardOnly,
+    );
+    return (
+      <ul className="divide-y divide-border" data-card-on-phone>
+        {rows.map((row, index) => (
+          <li key={rowKey(row, index)} className="flex flex-col gap-2 py-3">
+            <div className="flex items-start justify-between gap-3">
+              {title ? <div className="min-w-0 flex-1 text-base">{title.cell(row, index)}</div> : null}
+              {actions ? <div className="shrink-0">{actions.cell(row, index)}</div> : null}
+            </div>
+            {chips.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {chips.map((column) => (
+                  <React.Fragment key={column!.key}>{column!.cell(row, index)}</React.Fragment>
+                ))}
+              </div>
+            ) : null}
+            {meta.map((column) => (
+              <div key={column!.key} className="text-xs text-ink-muted">
+                <span>{column!.header}: </span>
+                {column!.cell(row, index)}
+              </div>
+            ))}
+            {facts.length > 0 ? (
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
+                {facts.map((column) => (
+                  <React.Fragment key={column.key}>
+                    <dt className="text-xs text-ink-muted">{column.header}</dt>
+                    <dd className="text-sm text-ink">{column.cell(row, index)}</dd>
+                  </React.Fragment>
+                ))}
+              </dl>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
   return (
     // `border-separate` is what makes the sticky header paint: with Tailwind's preflight
     // (`border-collapse: collapse`) Chrome draws a collapsed table's cells through each other,
@@ -177,7 +281,7 @@ export function DataTable<T>({
       {caption ? <caption className="sr-only">{caption}</caption> : null}
       <thead>
         <tr>
-          {columns.map((column) => (
+          {columns.filter((column) => !column.cardOnly).map((column) => (
             <th
               key={column.key}
               scope="col"
@@ -337,7 +441,7 @@ export function DataTable<T>({
                   ),
                 })}
           >
-            {columns.map((column) => (
+            {columns.filter((column) => !column.cardOnly).map((column) => (
               <td
                 key={column.key}
                 className={cn(

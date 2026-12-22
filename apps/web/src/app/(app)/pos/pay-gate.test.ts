@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cartPayBlocker, ddiOutcome, tenderState } from './pay-gate';
+import {
+  cartPayBlocker,
+  coerceTenderLines,
+  ddiOutcome,
+  tenderState,
+  tenderSummary,
+  type TenderLine,
+} from './pay-gate';
 
 const base = {
   clientTotal: 100,
@@ -136,5 +143,96 @@ describe('ddiOutcome', () => {
     expect(ddiOutcome({ ackToken: null, checkFailed: false, alerts: 2 })).toBe('review');
     expect(ddiOutcome({ ackToken: 't', checkFailed: false, alerts: 2 })).toBe('checked');
     expect(ddiOutcome({ ackToken: null, checkFailed: false, alerts: 0 })).toBe('checked');
+  });
+});
+
+describe('tenderSummary: the split is a list, and the screen is not the ledger', () => {
+  // The sale the spec names: 1,000 as 300 cash, 400 card, 100 on the customer's wallet app and
+  // 200 on their account. The API's own test asserts four payment rows and payment_method
+  // "mixed"; this one asserts the screen can produce that request at all.
+  const lines: TenderLine[] = [
+    { method: 'cash', amount: '300' },
+    { method: 'card', amount: '400' },
+    { method: 'wallet', amount: '100' },
+    { method: 'credit', amount: '200' },
+  ];
+
+  it('pay-gate.a-four-line-sale-goes-on-the-wire-in-order-and-reconciles', () => {
+    const s = tenderSummary({ clientTotal: 1000, lines });
+    expect(s.payments).toEqual([
+      { method: 'cash', amount: '300' },
+      { method: 'card', amount: '400' },
+      { method: 'wallet', amount: '100' },
+      { method: 'credit', amount: '200' },
+    ]);
+    expect(s.linesTotal).toBe(1000);
+    expect(s.remainder).toBe(0);
+    expect(s.invalid).toBe(false);
+    // Cash in the drawer is the cash line only: a wallet payment is money received but it is not
+    // in this drawer, so it cannot be part of the figure change is measured against.
+    expect(s.cashTotal).toBe(300);
+  });
+
+  it('pay-gate.the-remainder-is-a-display-of-the-same-numbers-that-are-sent', () => {
+    // The screen prints `clientTotal - lines` and sends the lines. It never sends a balance it
+    // computed: if the two ever disagree the API refuses, and the refusal is the truth.
+    const s = tenderSummary({ clientTotal: 1000, lines: lines.slice(0, 3) });
+    expect(s.remainder).toBe(200);
+    expect(s.payments.map((p) => p.amount ?? 'rest')).toEqual(['300', '400', '100']);
+    expect(s.invalid).toBe(false);
+  });
+
+  it('pay-gate.an-over-tender-is-refused-not-clamped', () => {
+    const s = tenderSummary({
+      clientTotal: 1000,
+      lines: [...lines.slice(0, 3), { method: 'credit', amount: '250' }],
+    });
+    expect(s.overTendered).toBe(true);
+    expect(s.invalid).toBe(true);
+    // The figure is left exactly as typed, so the cashier sees what they entered against a total
+    // they can read, rather than a number the screen quietly corrected.
+    expect(s.linesTotal).toBe(1050);
+  });
+
+  it('pay-gate.a-rest-line-is-allowed-only-last', () => {
+    const last = tenderSummary({
+      clientTotal: 1000,
+      lines: [{ method: 'cash', amount: '300' }, { method: 'card', amount: '' }],
+    });
+    expect(last.restLine).toBe(true);
+    expect(last.invalid).toBe(false);
+    expect(last.payments).toEqual([{ method: 'cash', amount: '300' }, { method: 'card' }]);
+
+    const middle = tenderSummary({
+      clientTotal: 1000,
+      lines: [{ method: 'cash', amount: '300' }, { method: 'card', amount: '' }, { method: 'wallet', amount: '100' }],
+    });
+    expect(middle.invalid).toBe(true);
+  });
+
+  it('pay-gate.a-negative-amount-is-invalid', () => {
+    const s = tenderSummary({ clientTotal: 1000, lines: [{ method: 'cash', amount: '-5' }] });
+    expect(s.invalid).toBe(true);
+  });
+});
+
+describe('coerceTenderLines: a tender that stopped being available becomes one that is', () => {
+  it('pay-gate.a-credit-line-becomes-cash-when-the-customer-goes-and-says-so', () => {
+    const lines: TenderLine[] = [
+      { method: 'cash', amount: '300' },
+      { method: 'credit', amount: '200' },
+    ];
+    const out = coerceTenderLines(lines, false);
+    // Both halves: the line is cash (what the API will accept, and what the select can show), and
+    // the caller is told it happened so the screen can say it instead of re-rendering silently.
+    expect(out.lines[1]!).toEqual({ method: 'cash', amount: '200' });
+    expect(out.coerced).toBe(true);
+  });
+
+  it('pay-gate.nothing-moves-while-a-customer-is-attached', () => {
+    const lines: TenderLine[] = [{ method: 'credit', amount: '200' }];
+    const out = coerceTenderLines(lines, true);
+    expect(out.lines[0]!.method).toBe('credit');
+    expect(out.coerced).toBe(false);
   });
 });

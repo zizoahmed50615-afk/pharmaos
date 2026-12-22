@@ -292,4 +292,12 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
     expr: 'ENVIRONMENT_KEY[data.app.environment]!',
     namespace: 'health',
   },
+  // The employee page's payment column. The API answers `cash` / `card` / `credit` and the screen
+  // prints the dictionary's word for it; the map is total over the three the API can send, and an
+  // unknown value falls back to the token rather than to a blank.
+  {
+    file: 'app/(app)/staff/[id]/page.tsx',
+    expr: 'PAYMENT_METHODS[row.payment_method] as string',
+    namespace: 'pos',
+  },
 ];

@@ -392,6 +392,11 @@ export interface ManagedUser {
   is_active: boolean;
   created_at: string;
   /**
+   * WHEN THIS PERSON LAST STARTED A SESSION. `null` is not "unknown" - it is "never signed in",
+   * and the list says so in words rather than leaving a cell empty.
+   */
+  last_login_at?: string | null;
+  /**
    * WHAT THE PERSON MAY DO BESIDES THEIR ROLE. The API declares it on UserOut with
    * `default: []`, and the web type did not carry it - so the harness fixture could not either,
    * and `fixture-contract.test.ts` failed on a field the server has always sent. It is a list of
@@ -432,6 +437,122 @@ export function revokeUserPermission(id: string, code: string) {
 
 export function listUsers() {
   return apiFetch<ManagedUser[]>('/api/v1/users?limit=100');
+}
+
+/** One page of accounts, with the total that page is drawn from. */
+export interface UserListQuery {
+  skip?: number;
+  limit?: number;
+  /** Substring of username or full name. */
+  q?: string;
+  /** Role code, exactly. */
+  role?: string;
+  /** The account switch. Omitted means both. */
+  active?: boolean;
+  sort?: 'username' | 'full_name' | 'role' | 'created_at' | 'last_login_at';
+  direction?: 'asc' | 'desc';
+}
+
+/**
+ * THE LIST THE SCREEN ACTUALLY ASKS FOR. `listUsers` above is the old shape - the first hundred,
+ * no filters, no total - and it stays for the callers that only need a roster (the roles screen's
+ * person picker). This one carries the page and the count together, because a screen that says
+ * "1-25 of 47" needs both from the same request: two calls can disagree, and then the number under
+ * the table describes a list that is no longer on it.
+ */
+export function searchUsers(params: UserListQuery = {}) {
+  const search = new URLSearchParams();
+  if (params.skip !== undefined) search.set('skip', String(params.skip));
+  if (params.limit !== undefined) search.set('limit', String(params.limit));
+  if (params.q) search.set('q', params.q);
+  if (params.role) search.set('role', params.role);
+  if (params.active !== undefined) search.set('active', String(params.active));
+  if (params.sort) search.set('sort', params.sort);
+  if (params.direction) search.set('direction', params.direction);
+  const qs = search.toString();
+  return apiFetchWithMeta<ManagedUser[]>(`/api/v1/users${qs ? `?${qs}` : ''}`);
+}
+
+/** One person's whole page: profile, sales, drawers, returns, permissions, management. */
+export interface StaffSummary {
+  profile: {
+    id: string;
+    username: string;
+    full_name: string;
+    phone: string | null;
+    role: string | null;
+    role_name: string | null;
+    is_active: boolean;
+    created_at: string;
+    last_login_at: string | null;
+    branches: { id: string; name: string }[];
+  };
+  window: { date_from: string; date_to: string };
+  sales: {
+    count: number;
+    total: string;
+    average_invoice: string | null;
+    recent: {
+      id: string;
+      invoice_number: string;
+      business_day: string;
+      total: string;
+      payment_method: string;
+      status: string;
+    }[];
+  };
+  drawers: {
+    count: number;
+    open_now: boolean;
+    total_difference: string | null;
+    sessions: {
+      id: string;
+      business_day: string;
+      opened_at: string;
+      closed_at: string | null;
+      opening_float: string;
+      expected_cash: string | null;
+      counted_cash: string | null;
+      difference: string | null;
+      status: string;
+    }[];
+  };
+  returns: {
+    count: number;
+    total: string;
+    recent: {
+      id: string;
+      return_number: string;
+      business_day: string;
+      total: string;
+      reason: string | null;
+    }[];
+  };
+  /**
+   * The complete permission catalogue with the effective answer for each code, including DENY rows.
+   * `null` means the IAM backbone is not in this build - which is not the same as "holds nothing".
+   */
+  permissions: {
+    code: string;
+    granted: boolean;
+    source: 'role' | 'user_allow' | 'user_deny' | 'none' | 'unknown';
+    role_granted: boolean;
+    effect: string | null;
+    expires_at: string | null;
+    risk_level: string;
+    requires_step_up: boolean;
+    scope: string;
+  }[] | null;
+  management: { can_manage: boolean | null };
+  iam: boolean;
+}
+
+export function getStaffSummary(userId: string, params: { from?: string; to?: string } = {}) {
+  const search = new URLSearchParams();
+  if (params.from) search.set('date_from', params.from);
+  if (params.to) search.set('date_to', params.to);
+  const qs = search.toString();
+  return apiFetch<StaffSummary>(`/api/v1/staff/${userId}${qs ? `?${qs}` : ''}`);
 }
 
 /** The branches a person may work in (F-001). An empty list means none, not every one. */
@@ -1600,7 +1721,10 @@ export interface PosSaleResult {
   points_redeemed: number;
   payment_method: string;
   /** WAVE 2: the money-ledger tender lines (one per method; two for a split). */
-  payments?: Array<{ method: 'cash' | 'card' | 'credit' | 'store_credit'; amount: string }>;
+  payments?: Array<{
+    method: 'cash' | 'card' | 'wallet' | 'bank_transfer' | 'credit' | 'store_credit';
+    amount: string;
+  }>;
   tendered_amount: string | null;
   change_amount: string | null;
   cash_session_id: string | null;
@@ -1615,7 +1739,10 @@ export function createPosSale(input: {
   /** Single-method sale. Send either this or `payments`, never both. */
   payment_method?: 'cash' | 'card';
   /** WAVE 2 split tender: omit `amount` on at most one line = the rest of the total. */
-  payments?: Array<{ method: 'cash' | 'card' | 'credit' | 'store_credit'; amount?: string }>;
+  payments?: Array<{
+    method: 'cash' | 'card' | 'wallet' | 'bank_transfer' | 'credit' | 'store_credit';
+    amount?: string;
+  }>;
   tendered?: string;
   customer_id?: string;
   redeem_points?: number;
@@ -2603,7 +2730,10 @@ export function createExchange(input: {
   original_invoice_id: string;
   return_lines: Array<{ invoice_item_id: string; quantity: string }>;
   new_lines: NewExchangeLine[];
-  payments: Array<{ method: 'cash' | 'card' | 'store_credit' | 'credit'; amount: string | null }>;
+  payments: Array<{
+    method: 'cash' | 'card' | 'wallet' | 'bank_transfer' | 'store_credit' | 'credit';
+    amount: string | null;
+  }>;
   refund_method: RefundMethod;
   reason?: string | null;
 }) {

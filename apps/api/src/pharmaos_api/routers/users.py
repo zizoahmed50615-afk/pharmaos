@@ -82,6 +82,8 @@ def _serialize(user: User, permissions: list[dict[str, str]] | None = None) -> d
         "phone": safe_get_user_phone(user),
         "is_active": user.is_active,
         "created_at": user.created_at.isoformat(),
+        # NULL MEANS NEVER, and it is rendered as words by the screen rather than as an empty cell.
+        "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,
         "permissions": list(permissions or []),
     }
 
@@ -101,6 +103,8 @@ class UserData(BaseModel):
     phone: str | None
     is_active: bool
     created_at: str
+    #: When this person last started a session; null = never signed in (not "unknown").
+    last_login_at: str | None = None
     #: The effective permission codes WITH their source: `{code, source}` where source is
     #: `role` or `grant`. A flat set can say what a person can do and not where it came from, and
     #: the screen has to mark an extra that duplicates a role grant - otherwise an extra that does
@@ -161,10 +165,53 @@ class UserDeletedOut(BaseModel):
 async def list_users(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
+    q: str | None = Query(default=None, max_length=80, description="Substring of username or full name."),
+    role: str | None = Query(default=None, max_length=50, description="Role code, exactly."),
+    active: bool | None = Query(default=None, description="Account switch: on, off, or both."),
+    sort: str = Query(default="created_at", max_length=30),
+    direction: str = Query(default="desc", max_length=4),
     session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _guard,
 ) -> dict[str, object]:
-    users, total = await svc.list_users(session, skip=skip, limit=limit)
+    """One page of accounts, narrowed and ordered the way the screen asks.
+
+    THE PARAMETERS ARE TYPED, so an unknown sort key or direction is refused by the framework with
+    the list of what it accepts, rather than silently falling back to creation order - a list that
+    ignores the order it was asked for looks like a broken sort, and nobody reports it because they
+    assume they mis-clicked.
+
+    `meta.total` counts the accounts matching the same filters, so "3 of 47" means 3 of the 47 that
+    match, not 3 of every account on the device.
+    """
+    # NAMED, NOT JUST REFUSED. A `Literal` on the parameter makes the framework answer
+    # E-VAL-001 "Validation failed." with only the field's location, so the person who asked for an
+    # order they cannot have is told nothing about the orders that exist. The same rule as the role
+    # refusal: a refusal names what would have worked.
+    if sort not in svc.USER_SORTS:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                f"Unknown sort: {sort!r}. Sort by one of: "
+                f"{', '.join(sorted(svc.USER_SORTS))}."
+            ),
+        )
+    if direction not in ("asc", "desc"):
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=f"Unknown direction: {direction!r}. Use 'asc' or 'desc'.",
+        )
+    users, total = await svc.list_users(
+        session,
+        skip=skip,
+        limit=limit,
+        q=q,
+        role_code=role,
+        active=active,
+        sort=sort,
+        direction=direction,
+    )
     effective = await ups.effective_for_users(session, users)
     return success_envelope(
         [_serialize(u, effective.get(u.id, [])) for u in users],

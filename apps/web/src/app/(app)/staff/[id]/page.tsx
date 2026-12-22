@@ -1,0 +1,487 @@
+'use client';
+
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  DataTable,
+  EmptyState,
+  Input,
+  Label,
+  Modal,
+  PageHeader,
+  Spinner,
+  Stat,
+  StatRow,
+  type DataTableColumn,
+} from '@pharmaos/ui';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useMemo, useState } from 'react';
+
+import { changeUserRole, getStaffSummary, listRoles, type StaffSummary } from '@/lib/api';
+import { formatDateTime, formatMoney } from '@/lib/format';
+import { formatApiErrorMessage, formatLoadErrorMessage, t } from '@/lib/i18n';
+import { toast } from '@/lib/toast-store';
+
+/**
+ * كل شيء عن هذا الموظف — one page about one person.
+ *
+ * WHY ONE PAGE. A manager asking about a cashier is asking one question with several parts: what
+ * did they sell, which drawers did they hold and did the money agree, what did they refund, and
+ * what are they allowed to do. Split across five screens, the answer needs five navigations and the
+ * manager stops asking.
+ *
+ * EVERY FIGURE ON THIS PAGE COMES FROM A DOCUMENT the pharmacy already records - the seller of an
+ * invoice, the cashier of a drawer, the person who processed a credit note. Nothing here is
+ * derived from a second ledger that could disagree with the first.
+ */
+//: The API's payment enum, in the dictionary's words. One map, used by every row on this page.
+const PAYMENT_METHODS: Record<string, string> = {
+  cash: 'pos.cash',
+  card: 'pos.card',
+  credit: 'pos.credit',
+};
+
+export default function StaffPersonPage() {
+  // `useParams`, like every other client page in this app: a client component receives `params` as
+  // a plain object, so `use(params)` on it throws and the page falls to the boundary.
+  const params = useParams<{ id: string }>();
+  const id = params.id;
+  const qc = useQueryClient();
+  const [roleOpen, setRoleOpen] = useState(false);
+  const [roleCode, setRoleCode] = useState('');
+  const [reason, setReason] = useState('');
+
+  const summaryQuery = useQuery({
+    queryKey: ['staff', id],
+    queryFn: () => getStaffSummary(id),
+  });
+  const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: listRoles });
+  const data = summaryQuery.data;
+
+  const roleChange = useMutation({
+    mutationFn: () => changeUserRole(id, roleCode),
+    onSuccess: () => {
+      setRoleOpen(false);
+      setReason('');
+      void qc.invalidateQueries({ queryKey: ['staff', id] });
+      toast.success(t('staff.role_change_done'));
+    },
+    onError: (e) => toast.error(formatApiErrorMessage(e)),
+  });
+
+  const salesColumns = useMemo<DataTableColumn<StaffSummary['sales']['recent'][number]>[]>(
+    () => [
+      {
+        key: 'day',
+        header: t('staff.col_day'),
+        cell: (row) => <span className="text-sm">{row.business_day}</span>,
+      },
+      {
+        key: 'number',
+        header: t('returns.invoice_number'),
+        headerDir: 'ltr',
+        cell: (row) => (
+          <span className="font-mono text-xs text-ink-muted" dir="ltr">
+            {row.invoice_number}
+          </span>
+        ),
+      },
+      {
+        key: 'total',
+        header: t('staff.col_total'),
+        align: 'end',
+        cell: (row) => (
+          <span className="numeric text-sm font-medium text-ink">{formatMoney(row.total, 'EGP')}</span>
+        ),
+      },
+      {
+        key: 'payment',
+        header: t('finance.payment_method'),
+        hideOnPhone: true,
+        cell: (row) => (
+          // THROUGH THE DICTIONARY, not the enum. The API answers `cash`, and printing that in an
+          // Arabic row is the same fault as a raw `completed` badge: an internal token reaching a
+          // person. Unknown values fall back to the token itself rather than to a blank, so a
+          // method added to the API before the dictionary still says something true.
+          <span className="text-sm text-ink-muted">
+            {PAYMENT_METHODS[row.payment_method] !== undefined
+              ? t(PAYMENT_METHODS[row.payment_method] as string)
+              : row.payment_method}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const drawerColumns = useMemo<DataTableColumn<StaffSummary['drawers']['sessions'][number]>[]>(
+    () => [
+      {
+        key: 'day',
+        header: t('staff.col_day'),
+        cell: (row) => <span className="text-sm">{row.business_day}</span>,
+      },
+      {
+        key: 'opening',
+        header: t('cashier.opening_float'),
+        align: 'end',
+        cell: (row) => <span className="numeric text-sm">{formatMoney(row.opening_float, 'EGP')}</span>,
+      },
+      {
+        key: 'counted',
+        header: t('cashier.counted'),
+        align: 'end',
+        cell: (row) => (
+          <span className="numeric text-sm">
+            {row.counted_cash === null ? '—' : formatMoney(row.counted_cash, 'EGP')}
+          </span>
+        ),
+      },
+      {
+        key: 'difference',
+        header: t('staff.drawer_difference'),
+        align: 'end',
+        cell: (row) => (
+          <span
+            className={
+              row.difference === null
+                ? 'numeric text-sm text-ink-muted'
+                : Number(row.difference) === 0
+                  ? 'numeric text-sm text-ink'
+                  : 'numeric text-sm font-medium text-danger'
+            }
+          >
+            {row.difference === null ? t('staff.drawer_open') : formatMoney(row.difference, 'EGP')}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
+  // EVERY HOOK RUNS BEFORE ANY RETURN. The diff used to be computed below the loading and
+  // error returns, so the first render ran fewer hooks than the render that had data and
+  // React refused the page (error #310). A hook after an early return is a hook that runs
+  // a different number of times depending on the request's state.
+  // THE ROLE LOOKUPS ARE HOOK-FREE, but they are read by the diff memo below, so they are declared
+  // with the other values the render needs rather than after the early returns.
+  const currentRole = rolesQuery.data?.find((role) => role.code === data?.profile.role);
+  const targetRole = rolesQuery.data?.find((role) => role.code === roleCode);
+
+  // THE DIFF A MANAGER SEES BEFORE PRESSING. From the same effective-permission read the page
+  // shows: what the person would gain, and - the half a "role changed" toast never says - what
+  // they would lose. Computed only when the IAM read is available, because a diff invented from
+  // two role definitions is a diff that can disagree with the server.
+  const diff = useMemo(() => {
+    if (!data?.iam || !data.permissions || !targetRole || !currentRole) return null;
+    const current = new Set(data.permissions.filter((p) => p.granted).map((p) => p.code));
+    const next = new Set(targetRole.permissions);
+    return {
+      gains: [...next].filter((code) => !current.has(code)).sort(),
+      loses: [...current].filter((code) => !next.has(code)).sort(),
+    };
+  }, [data?.iam, data?.permissions, currentRole, targetRole]);
+
+  if (summaryQuery.isLoading) {
+    return (
+      <div className="flex justify-center py-16">
+        <Spinner />
+      </div>
+    );
+  }
+  if (summaryQuery.isError || !data) {
+    return (
+      <div className="mx-auto max-w-content space-y-3 py-16 text-center">
+        <p role="alert" className="text-sm font-medium text-danger">
+          {formatLoadErrorMessage(summaryQuery.error, t('staff.title'), t('common.load_failed'))}
+        </p>
+        <Button variant="outline" className="min-h-11" onClick={() => void summaryQuery.refetch()}>
+          {t('common.retry')}
+        </Button>
+      </div>
+    );
+  }
+
+  // Safe after the guard above: the page has data or it has already returned.
+  const { profile, sales, drawers, returns } = data;
+
+  return (
+    <div className="mx-auto max-w-content space-y-6">
+      <PageHeader
+        title={profile.full_name}
+        description={
+          <span className="font-mono text-sm text-ink-muted" dir="ltr">
+            @{profile.username}
+          </span>
+        }
+        meta={
+          <span className="flex flex-wrap items-center gap-2">
+            <Badge tone={profile.is_active ? 'success' : 'neutral'}>
+              {profile.is_active ? t('users.active') : t('users.inactive')}
+            </Badge>
+            {profile.role_name ? <Badge tone="primary">{profile.role_name}</Badge> : null}
+          </span>
+        }
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Link href="/staff" className="inline-flex min-h-11 items-center text-sm text-primary-700 underline">
+              {t('staff.title')}
+            </Link>
+            {data.management.can_manage ? (
+              <Button
+                variant="outline"
+                className="min-h-11"
+                onClick={() => {
+                  setRoleCode(profile.role ?? '');
+                  setRoleOpen(true);
+                }}
+              >
+                {t('staff.role_change')}
+              </Button>
+            ) : null}
+          </div>
+        }
+      />
+
+      {/* THE FACTS A MANAGER ASKS FIRST, in one line. */}
+      <Card>
+        <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3">
+          <div>
+            <p className="text-xs text-ink-muted">{t('staff.last_login')}</p>
+            <p className="text-sm text-ink">
+              {profile.last_login_at
+                ? formatDateTime(profile.last_login_at)
+                : t('users.never_signed_in')}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-ink-muted">{t('staff.created_at')}</p>
+            <p className="text-sm text-ink">{formatDateTime(profile.created_at)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-ink-muted">{t('staff.branches')}</p>
+            <p className="text-sm text-ink">
+              {profile.branches.length === 0
+                ? t('staff.no_branches')
+                : profile.branches.map((b) => b.name).join('، ')}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <StatRow>
+        {/* `value`, not `money`: the money mode needs `setMoneyFormatter` registered at the app root,
+            and nothing in this app registers it - the only caller would have thrown on render. */}
+        <Stat label={t('staff.sales_total')} value={formatMoney(sales.total, 'EGP')} />
+        <Stat label={t('staff.sales_count')} value={String(sales.count)} />
+        <Stat
+          label={t('staff.average_invoice')}
+          value={sales.average_invoice === null ? '—' : formatMoney(sales.average_invoice, 'EGP')}
+        />
+        <Stat
+          label={t('staff.drawer_difference')}
+          value={
+            drawers.total_difference === null
+              ? '—'
+              : formatMoney(drawers.total_difference, 'EGP')
+          }
+          state={
+            drawers.total_difference !== null && Number(drawers.total_difference) !== 0
+              ? 'negative'
+              : 'neutral'
+          }
+        />
+      </StatRow>
+
+      <p className="text-xs text-ink-muted">
+        {t('staff.window')
+          .replace('{from}', data.window.date_from)
+          .replace('{to}', data.window.date_to)}
+      </p>
+
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <h2 className="text-base font-semibold text-ink">{t('staff.sales_title')}</h2>
+          {sales.recent.length === 0 ? (
+            <EmptyState title={t('staff.no_sales')} description={t('staff.no_sales_desc')} />
+          ) : (
+            <DataTable
+              columns={salesColumns}
+              rows={sales.recent}
+              rowKey={(row) => row.id}
+              caption={t('staff.sales_title')}
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <h2 className="text-base font-semibold text-ink">{t('staff.drawers_title')}</h2>
+          {drawers.sessions.length === 0 ? (
+            <EmptyState title={t('staff.no_drawers')} />
+          ) : (
+            <DataTable
+              columns={drawerColumns}
+              rows={drawers.sessions}
+              rowKey={(row) => row.id}
+              caption={t('staff.drawers_title')}
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <h2 className="text-base font-semibold text-ink">{t('staff.returns_title')}</h2>
+          {returns.recent.length === 0 ? (
+            <EmptyState title={t('staff.no_returns')} />
+          ) : (
+            <ul className="divide-y divide-border">
+              {returns.recent.map((row) => (
+                <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span className="text-sm text-ink">{row.return_number}</span>
+                  <span className="text-xs text-ink-muted">{row.business_day}</span>
+                  <span className="numeric text-sm font-medium text-ink">
+                    {formatMoney(row.total, 'EGP')}
+                  </span>
+                  {row.reason ? <span className="text-xs text-ink-muted">{row.reason}</span> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-ink">{t('staff.permissions_title')}</h2>
+            {/* WHERE THE LINK BELONGS. In the header it sat beside «شؤون العاملين» and read as a
+                breadcrumb of two different screens; here it is what it is - the place that
+                explains and shapes roles. */}
+            <Link href="/roles" className="inline-flex min-h-11 items-center text-sm text-primary-700 underline">
+              {t('roles.title')}
+            </Link>
+          </div>
+          {!data.iam || data.permissions === null ? (
+            // NOT AN EMPTY LIST. "Holds nothing" and "cannot answer yet" are different statements,
+            // and this says which one it is.
+            <p className="text-sm text-ink-muted">{t('staff.permissions_unavailable')}</p>
+          ) : (
+            <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+              {data.permissions.map((permission) => (
+                <li
+                  key={permission.code}
+                  className="flex items-center justify-between gap-2 border-b border-border py-1.5"
+                  data-permission={permission.code}
+                  data-granted={permission.granted ? 'true' : 'false'}
+                >
+                  <span className="text-sm text-ink">{t(`perm.${permission.code}`)}</span>
+                  <span className="flex items-center gap-2">
+                    {permission.source === 'user_deny' ? (
+                      <Badge tone="neutral">{t('staff.permissions_denied')}</Badge>
+                    ) : permission.granted ? (
+                      <Badge tone="success">{t('staff.permissions_granted')}</Badge>
+                    ) : null}
+                    <span className="font-mono text-2xs text-ink-muted" dir="ltr">
+                      {permission.code}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Modal open={roleOpen} onClose={() => setRoleOpen(false)} title={t('staff.role_change')}>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            roleChange.mutate();
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="role-code">{t('staff.role')}</Label>
+            <select
+              id="role-code"
+              className="min-h-11 w-full rounded-[var(--radius-md)] border border-border bg-surface px-3 text-sm"
+              value={roleCode}
+              onChange={(e) => setRoleCode(e.target.value)}
+            >
+              {(rolesQuery.data ?? []).map((role) => (
+                <option key={role.code} value={role.code}>
+                  {role.name_ar}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {diff ? (
+            <div className="space-y-2 rounded-[var(--radius-md)] bg-surface-2 p-3">
+              <p className="text-sm font-medium text-ink">{t('staff.role_change_diff')}</p>
+              {diff.gains.length === 0 && diff.loses.length === 0 ? (
+                <p className="text-xs text-ink-muted">{t('staff.role_change_none')}</p>
+              ) : (
+                <>
+                  {diff.loses.length > 0 ? (
+                    <p className="text-xs text-danger">
+                      {t('staff.role_change_loses')}: {diff.loses.length}
+                    </p>
+                  ) : null}
+                  {diff.gains.length > 0 ? (
+                    <p className="text-xs text-success-ink">
+                      {t('staff.role_change_gains')}: {diff.gains.length}
+                    </p>
+                  ) : null}
+                  <ul className="max-h-40 space-y-0.5 overflow-y-auto">
+                    {[...diff.loses.map((c) => ({ c, lose: true })), ...diff.gains.map((c) => ({ c, lose: false }))].map(
+                      (item) => (
+                        <li
+                          key={item.c}
+                          className={item.lose ? 'text-xs text-danger' : 'text-xs text-success-ink'}
+                        >
+                          {item.lose ? '−' : '+'} {t(`perm.${item.c}`)}
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                </>
+              )}
+            </div>
+          ) : null}
+
+          <div className="space-y-1.5">
+            <Label htmlFor="role-reason">{t('staff.role_change_reason')}</Label>
+            <Input
+              id="role-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setRoleOpen(false)}>
+              {t('users.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              className="min-h-11"
+              disabled={roleChange.isPending || !roleCode || !reason.trim()}
+            >
+              {t('staff.role_change_confirm')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

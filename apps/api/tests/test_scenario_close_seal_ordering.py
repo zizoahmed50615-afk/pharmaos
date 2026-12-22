@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch
 from tests.test_alerts_m6 import _login, _seed_role_user
 from tests.test_cashier_m10 import branch  # noqa: F401
+from tests.test_pos_draft_api import _till
 
 OPEN_URL = "/api/v1/cashier/sessions/open"
 
@@ -83,6 +84,14 @@ async def _anchor_count(db: AsyncSession, session_id: str) -> int:
 
 
 async def _open_drawer(client: httpx.AsyncClient, db_session: AsyncSession, branch_id) -> tuple:
+    # THE COUNTER THIS REQUEST COMES FROM HAS TO BELONG TO THE BRANCH IT NAMES.
+    #
+    # The till is resolved from the request's own address, never from the body, so a drawer is
+    # opened on whatever counter is registered at this address. In a suite that shares one
+    # database, that row may have been left pointing at another test's branch - and then the open
+    # is refused with "Unknown till for this branch", which is the PRODUCT being right: a till
+    # belongs to one branch. The test owns its counter here rather than inheriting one.
+    await _till(db_session, await db_session.get(Branch, branch_id))
     csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch_id))
     opened = await client.post(
         OPEN_URL,
@@ -246,3 +255,32 @@ async def test_a_close_that_fails_leaves_no_seal_and_no_entry(
 
     assert await _close_row(db_session, session_id) is not None
     assert await _anchor_count(db_session, session_id) == 1
+
+
+async def test_a_till_from_another_branch_cannot_open_a_drawer_here(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:
+    """The refusal the tests above depend on, asserted on its own.
+
+    The drawer is opened on the counter registered at this request's address, and a till belongs
+    to exactly one branch. So when that counter belongs to another branch, the open is refused
+    with E-VAL-001 rather than merged into a drawer for a branch the till is not in. Without this
+    test the tests above could pass for the wrong reason: a suite that happened to leave the
+    address pointing at their own branch would never exercise the mismatch.
+    """
+    other = Branch(
+        name=f"فرع آخر {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP"
+    )
+    db_session.add(other)
+    await db_session.commit()
+    await _till(db_session, other)
+
+    csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
+    refused = await client.post(
+        OPEN_URL,
+        headers={"X-CSRF-Token": csrf},
+        json={"branch_id": str(branch.id), "opening_float": "0.00"},
+    )
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["error"]["code"] == "E-VAL-001"
+    assert "Unknown till for this branch" in refused.json()["error"]["message"]

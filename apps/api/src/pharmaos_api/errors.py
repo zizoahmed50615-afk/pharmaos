@@ -106,6 +106,10 @@ class ErrorCode:
     ERECEIPT_REAUTH_THROTTLED = "E-ETA-005"
     ERECEIPT_PERMISSION_DENIED = "E-ETA-006"
     TT_REPORT_FAILED = "E-TT-001"
+    # Branch transfers (20261222140000). Its own family rather than another E-POS: a transfer is not
+    # a till operation, it is a document two branches sign, and the code is what the screen switches
+    # on. E-TRF-001 is the only member.
+    TRANSFER_INVALID_STATE = "E-TRF-001"
     PACK_SERIAL_DUPLICATE = "E-TT-002"
     PACK_SERIAL_MISMATCH = "E-TT-003"
     SYNC_CONFLICT = "E-SYN-001"
@@ -407,6 +411,10 @@ _FALLBACK_MESSAGES: dict[str, str] = {
         "role that permission."
     ),
     ErrorCode.TT_REPORT_FAILED: "Track & trace report failed.",
+    ErrorCode.TRANSFER_INVALID_STATE: (
+        "This transfer is not in the state that action needs. A draft is sent, a sent transfer "
+        "is received, and only a draft can be cancelled."
+    ),
     ErrorCode.PACK_SERIAL_DUPLICATE: "Duplicate pack serial (GTIN + serial).",
     ErrorCode.PACK_SERIAL_MISMATCH: "Scanned serial is not from a batch dispensed in this sale.",
     ErrorCode.SYNC_CONFLICT: "Synchronization conflict.",

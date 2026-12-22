@@ -605,6 +605,27 @@ class SlowMoverData(BaseModel):
     qty_sold: str
 
 
+class InTransitSideData(BaseModel):
+    """One direction's goods on the road: how many documents, how many units.
+
+    Its own figure rather than a movement bucket. A unit in transit has left the sending branch and
+    has not arrived at the receiving one, so it is on neither shelf - and a report that folded it
+    into either would be wrong by exactly the amount in a car (20261222140000).
+    """
+
+    documents: int
+    units: str
+
+
+class InTransitData(BaseModel):
+    """Both directions, named rather than `in`/`out` so neither is a reserved word on the wire."""
+
+    # What this branch has sent that has not arrived.
+    outgoing: InTransitSideData
+    # What is on its way to this branch.
+    incoming: InTransitSideData
+
+
 class MovementReportData(BaseModel):
     date_from: str
     date_to: str
@@ -612,6 +633,8 @@ class MovementReportData(BaseModel):
     by_type: MovementByTypeData
     fast_movers: list[FastMoverData]
     slow_movers: list[SlowMoverData]
+    # Goods between branches: on nobody's shelf, so their own figure.
+    in_transit: InTransitData
 
 
 class MovementReportOut(BaseModel):

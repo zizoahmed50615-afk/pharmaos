@@ -56,6 +56,9 @@ PURCHASE_ORDER = "purchase_order"
 # same rule as the money documents. It is also what a cashier types to attach a prescription-only
 # box to the prescription it was written against (services/prescription_service.resolve_for_till).
 PRESCRIPTION = "prescription"
+# A branch transfer is a document two branches sign: the sending one hands goods over, the
+# receiving one takes them, and the number is what both quote when the counts disagree.
+TRANSFER = "transfer"
 
 # kind -> (prefix, table, number column). A closed map, not an f-string built
 # from a caller's value: the SQL below interpolates the table and column names.
@@ -64,6 +67,7 @@ _SOURCES: dict[str, tuple[str, str, str]] = {
     RETURN: ("RET", "returns", "return_number"),
     PURCHASE_ORDER: ("PO", "purchase_orders", "po_number"),
     PRESCRIPTION: ("RX", "prescriptions", "reference"),
+    TRANSFER: ("TRF", "branch_transfers", "transfer_number"),
 }
 
 # The highest sequence number the table already holds for that branch and day.

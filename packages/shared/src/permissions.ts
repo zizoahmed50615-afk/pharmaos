@@ -60,6 +60,9 @@ export const PERMISSIONS: Record<string, readonly SystemRoleCode[]> = {
   'inventory.edit': ['super_admin', 'branch_manager', 'pharmacist'],
   'inventory.delete': ['super_admin', 'branch_manager'],
   'inventory.adjust': ['super_admin', 'branch_manager', 'pharmacist'],
+  // نقل بين الفروع: حركة مخزون من فرع إلى آخر بمستند. نفس من يعدّل المخزون — لا يُمنح
+  // للكاشير لأن المستند يخرج بضاعة من رف لا يراه (20261222140000).
+  'inventory.transfer': ['super_admin', 'branch_manager', 'pharmacist'],
   // Approving the figures a pharmacy brings with it at cutover is not an
   // adjustment: the person who typed the claim should not be the only gate it
   // passes, and a pharmacist holding the till has no business signing the owner's

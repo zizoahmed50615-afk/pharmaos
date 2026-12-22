@@ -70,6 +70,8 @@ from pharmaos_api.models.operations import (
     StocktakeLine,
     StocktakeSession,
     StocktakeSettings,
+    BranchTransfer,
+    BranchTransferLine,
 )
 from pharmaos_api.models.prescription import ControlledSubstanceLog, Prescription, PrescriptionItem
 from pharmaos_api.models.privacy import (
@@ -195,4 +197,6 @@ __all__ = [
     "UserPreferences",
     "UserRecoveryCode",
     "UserTotp",
+    "BranchTransfer",
+    "BranchTransferLine",
 ]

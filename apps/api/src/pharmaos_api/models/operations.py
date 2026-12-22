@@ -354,6 +354,70 @@ class PackSerial(MandatoryColumnsMixin, Base):
     )
 
 
+class BranchTransfer(MandatoryColumnsMixin, Base):
+    """Stock moved between two branches of the same pharmacy (20261222140000).
+
+    The state is the design: `draft` (nothing moved), `sent` (out of the sending branch, in
+    transit), `received` (arrived at the receiving branch), `cancelled` (draft only). The
+    in-transit figure is derived from `sent`, never stored.
+    """
+
+    __tablename__ = "branch_transfers"
+
+    branch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("branches.id"), nullable=False
+    )
+    to_branch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("branches.id"), nullable=False
+    )
+    transfer_number: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, server_default=text("'draft'"))
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    business_day: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    sent_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    received_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    received_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    cancelled_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    cancelled_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+
+
+class BranchTransferLine(MandatoryColumnsMixin, Base):
+    """One batch of one medicine moving between branches (20261222140000).
+
+    `receiving_batch_id` is NULL until the transfer is received - while the goods are in transit
+    there is no batch at the destination to point at. `unit_cost` is frozen at send, so the
+    receiving branch's new batch is valued at what the stock cost rather than at zero.
+    """
+
+    __tablename__ = "branch_transfer_lines"
+
+    transfer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("branch_transfers.id"), nullable=False
+    )
+    medication_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medications.id"), nullable=False
+    )
+    source_batch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medication_batches.id"), nullable=False
+    )
+    receiving_batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medication_batches.id"), nullable=True
+    )
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+
+
 class Return(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     """Credit note (P2-M7) — references the original invoice; the invoice itself
     is never modified (CLAUDE.md rule 14). Amounts are magnitudes (the credit)."""

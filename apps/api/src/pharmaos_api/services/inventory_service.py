@@ -191,6 +191,10 @@ async def receive_batch(
     serials: list[str] | None = None,
     shelf_location: str | None = None,
     allow_expired: bool = False,
+    # Which kind of arrival this is. `purchase_in` for a delivery; `transfer_in` for stock that
+    # came from another branch of the same pharmacy (20261222140000), so the movement report can
+    # tell a transfer from a purchase instead of counting both as stock that appeared.
+    movement_type: str = "purchase_in",
 ) -> MedicationBatch:
     """Core receiving primitive: batch row + purchase_in movement + cache delta
     in the CALLER's transaction (NO commit — the caller commits).
@@ -259,7 +263,7 @@ async def receive_batch(
         StockMovement(
             branch_id=branch_id,
             batch_id=batch.id,
-            movement_type="purchase_in",
+            movement_type=movement_type,
             quantity_delta=quantity,
             reference_type=reference_type,
             reference_id=reference_id,
@@ -3287,6 +3291,15 @@ async def movement_report(
         for r in slow_rows
     ]
 
+    # 4) IN TRANSIT — its own figure, not a movement type and not folded into either branch's
+    # stock. Goods in a car are on nobody's shelf: the sending branch's `transfer_out` already
+    # happened, the receiving branch's `transfer_in` has not, and a report that showed only the
+    # two movement buckets would leave the units unaccounted for in between. Derived from the
+    # documents (status = 'sent'), because a stored copy of this is a copy that can disagree.
+    from pharmaos_api.services import transfer_service
+
+    transit = await transfer_service.in_transit(session, branch_id=branch_id)
+
     return {
         "date_from": date_from.isoformat(),
         "date_to": date_to.isoformat(),
@@ -3294,6 +3307,7 @@ async def movement_report(
         "by_type": by_type,
         "fast_movers": fast_movers,
         "slow_movers": slow_movers,
+        "in_transit": transit,
     }
 
 

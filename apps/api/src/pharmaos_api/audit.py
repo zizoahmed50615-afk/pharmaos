@@ -72,6 +72,12 @@ class AuditAction:
     CATALOG_BATCH_RELEASED = "catalog.batch_released"
     CATALOG_BATCH_ROLLED_BACK = "catalog.batch_rolled_back"
     CATALOG_WORKBOOK_IMPORTED = "catalog.workbook_imported"
+    # Branch transfers (20261222140000): the four things that can happen to the document, each
+    # recorded with the branch whose shelf changed.
+    BRANCH_TRANSFER_DRAFTED = "branch_transfer.drafted"
+    BRANCH_TRANSFER_SENT = "branch_transfer.sent"
+    BRANCH_TRANSFER_RECEIVED = "branch_transfer.received"
+    BRANCH_TRANSFER_CANCELLED = "branch_transfer.cancelled"
     CATALOG_DEMO_STOCK_PURGED = "catalog.demo_stock_purged"
     # WAVE 3 / slice 3 — quarantine review: the decision and who made it.
     CATALOG_QUARANTINE_ACCEPTED = "catalog.quarantine_accepted"

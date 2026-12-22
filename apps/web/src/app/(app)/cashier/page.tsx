@@ -463,7 +463,9 @@ export default function CashierPage() {
                         </span>
                       ))}
                     </p>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                    {/* EIGHT TILES, FOUR ACROSS: the six terms of the rule, then counted and the
+                        difference. Four columns divides eight, so the row ends flush at every width. */}
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-4">
                       {/* THE ANSWER COMES FIRST. In RTL the first tile is the rightmost one, and
                           this row used to end with «النقدية المتوقعة» - so the figure the whole
                           card exists to produce was the sixth thing read, marked only by a tint and
@@ -514,6 +516,23 @@ export default function CashierPage() {
                         money={summary.cash_out_total}
                         currency={currency}
                         sub={t('cashier.movement_count', { count: summary.cash_out_count })}
+                      />
+                      {/* THE COMPARISON BELONGS ON THE CARD THE CASHIER CLOSES WITH. This card stated
+                          what should be in the drawer and stopped there; the counted cash and the
+                          difference lived only on the Z card's summary line lower down, so the person
+                          counting read expected and had to hunt for found. Seat 2 named it and it is
+                          the surviving half of its round-7 finding. */}
+                      <Stat
+                        label={t('cashier.counted')}
+                        money={session.counted_cash ?? '0.00'}
+                        currency={currency}
+                        sub=" "
+                      />
+                      <Stat
+                        label={t('cashier.discrepancy')}
+                        money={session.discrepancy ?? '0.00'}
+                        currency={currency}
+                        sub=" "
                       />
                     </div>
                     {!drawer.agrees ? (
@@ -753,7 +772,7 @@ export default function CashierPage() {
                       a reader never has to guess the scope of the number under it. */}
                   {closedSessions.length > 0 ? (
                     <Stat
-                      label={t('cashier.session_variances')}
+                      label={t('cashier.session_variances_what')}
                       money={sessionVariance.toFixed(2)}
                       currency={currency}
                       span
@@ -812,13 +831,27 @@ export default function CashierPage() {
                       currency={currency}
                     />
                   )}
-                  {z.drawer_cash_in.count > 0 && (
+                  {/* BOTH SIDES OF A TWO-SIDED MOVEMENT, OR NEITHER. The branch card carried the deposit
+                      and not the withdrawal, so 50.00 left the drawer on the shift card and vanished here,
+                      and the variance had no operands a reader could follow. Seat 2 rated it low; a card
+                      that shows one side of a movement is the same defect as a formula with the wrong
+                      sign, so both are drawn whenever either happened. */}
+                  {z.drawer_cash_in.count > 0 || z.drawer_cash_out.count > 0 ? (
                     <Stat
                       label={t('cashier.cash_in')}
                       money={z.drawer_cash_in.total}
                       currency={currency}
+                      sub={t('cashier.movement_count', { count: z.drawer_cash_in.count })}
                     />
-                  )}
+                  ) : null}
+                  {z.drawer_cash_in.count > 0 || z.drawer_cash_out.count > 0 ? (
+                    <Stat
+                      label={t('cashier.cash_out')}
+                      money={z.drawer_cash_out.total}
+                      currency={currency}
+                      sub={t('cashier.movement_count', { count: z.drawer_cash_out.count })}
+                    />
+                  ) : null}
                   {z.drawer_cash_out.count > 0 && (
                     <Stat
                       label={t('cashier.cash_out')}

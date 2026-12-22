@@ -227,6 +227,17 @@ export default function CashierPage() {
     refunds: z?.total_refunds ?? '0.00',
   });
 
+  // THE DAY'S SHORTFALL, DERIVED FROM THE SESSION ROWS THE CARD ALREADY HOLDS. A variance belongs to a
+  // drawer: on a branch it is only meaningful as "how many closed sessions differ, and by how much",
+  // never as a bare figure that reads like one drawer's. The count is of CLOSED sessions, because an
+  // open drawer has no counted cash to be short of, and the difference is counted minus expected on
+  // each row rather than a subtraction of two branch totals - which would hide which drawer is short.
+  const closedSessions = (z?.sessions ?? []).filter((row) => row.status === 'closed');
+  const rowVariance = (row: (typeof closedSessions)[number]) =>
+    Math.round((Number(row.counted_cash ?? 0) - Number(row.expected_cash ?? 0)) * 100);
+  const sessionVariance = closedSessions.reduce((total, row) => total + rowVariance(row), 0) / 100;
+  const differingSessions = closedSessions.filter((row) => rowVariance(row) !== 0).length;
+
   return (
     <div className="mx-auto max-w-content space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -637,6 +648,23 @@ export default function CashierPage() {
                     money={z.card_outside_sessions.total}
                     currency={currency}
                   />
+                  {/* THE DAY'S SHORTFALL, WITH ITS DENOMINATOR, IN THE CELL THE GRID ALREADY LEFT
+                      EMPTY. A bare variance on a branch card is a sum across drawers that means
+                      nothing unless every drawer was counted, so the figure never stands alone: it
+                      says how many closed sessions differ, out of how many closed sessions there
+                      were. The label names what was counted rather than the arithmetic operation, so
+                      a reader never has to guess the scope of the number under it. */}
+                  {closedSessions.length > 0 ? (
+                    <Stat
+                      label={t('cashier.session_variances')}
+                      money={sessionVariance.toFixed(2)}
+                      currency={currency}
+                      sub={t('cashier.session_variances_count', {
+                        differing: differingSessions,
+                        total: closedSessions.length,
+                      })}
+                    />
+                  ) : null}
                   {Number(z.credit_sales.total) > 0 && (
                     <Stat
                       label={t('cashier.credit_sales')}
@@ -718,53 +746,6 @@ export default function CashierPage() {
                       shownGross: z.total_sales,
                       shownNet: z.net_total_sales,
                     })}
-                  </p>
-                ) : null}
-
-                {/* THE DAY'S DRAWER, AS ONE LINE AND NOT A TABLE. A variance belongs to a drawer, and
-                    a branch has as many drawers as it has counters - so the branch's day variance is
-                    the sum of its sessions' counted against the sum of their expected, which is a
-                    branch-level fact this card may state. What it may not do is list the sessions:
-                    that detail lives on the counter's card, where the sessions are. The distinction
-                    is scope, not importance, and it is why this is one line and the till card's is a
-                    table. (Seats were asked whether a branch should carry the variance at all; if
-                    the answer is no, delete this block and the note goes with it - do not leave both
-                    readings in the file.) */}
-                {z.sessions.length > 0 ? (
-                  <p className="text-xs text-ink-muted">
-                    {t('cashier.counted')}:{' '}
-                    <span className="tabular-nums">
-                      {formatMoney(
-                        z.sessions
-                          .reduce((total, row) => total + Number(row.counted_cash ?? 0), 0)
-                          .toFixed(2),
-                        currency,
-                      )}
-                    </span>
-                    {' · '}
-                    {t('cashier.expected')}:{' '}
-                    <span className="tabular-nums">
-                      {formatMoney(
-                        z.sessions
-                          .reduce((total, row) => total + Number(row.expected_cash ?? 0), 0)
-                          .toFixed(2),
-                        currency,
-                      )}
-                    </span>
-                    {' · '}
-                    {t('cashier.discrepancy')}:{' '}
-                    <span className="tabular-nums font-medium">
-                      {formatMoney(
-                        z.sessions
-                          .reduce(
-                            (total, row) =>
-                              total + Number(row.counted_cash ?? 0) - Number(row.expected_cash ?? 0),
-                            0,
-                          )
-                          .toFixed(2),
-                        currency,
-                      )}
-                    </span>
                   </p>
                 ) : null}
 

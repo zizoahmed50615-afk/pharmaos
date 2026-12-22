@@ -197,10 +197,11 @@ export const CHIP_FLOOR_MAX = 200;
 /**
  * WHERE THE NAME STOPS BEING A NAME, and the only boundary between the truncated step and the glyph.
  *
- * 118 is chrome 78 plus 40 of label: the first token (21) + an ellipsis (8) + one letter of the family
- * name (11). Under that the chip has nothing to say, so it shows its glyph instead of a sliver - and the
- * boundary is derived from the same parts as the floor rather than picked, so the two cannot drift.
- * Ten tabs in a 1264 strip sit at 118 and keep their names; fourteen at 84 do not.
+ * 118 is chrome 86 plus 32 of label: the first token (21.1) + an ellipsis (8) and three pixels of slack,
+ * which is the smallest label that still reads as the start of a name. Under that the chip has nothing to
+ * say, so it shows its glyph instead of a sliver. Ten tabs in a 1264 strip sit at 118 and keep their
+ * names; fourteen at 84 do not. It is stated rather than derived from the floor, because the floor moves
+ * with the open set and this boundary must not: it is about what a chip can say at all.
  */
 export const TRUNCATED_MIN_CHIP = 118;
 /** One ellipsis in Cairo at 12px, measured on the frame: what a cut part paints on its own edge. */

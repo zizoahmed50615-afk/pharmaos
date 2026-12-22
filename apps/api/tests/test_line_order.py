@@ -33,6 +33,17 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so "this cashier may
+    sell here" and "every user may touch every branch" are indistinguishable, and an
+    explicit membership would collide with the shim's own row. Each test states the
+    memberships it needs; the isolation assertions then mean what they say.
+    """
+
+
 async def _ring_one(db_session: AsyncSession, branch_id: uuid.UUID) -> tuple[str, str]:
     """A stocked medication and the name the receipt will print for it."""
     ids = await make_pos_med(db_session)
@@ -65,7 +76,7 @@ async def test_a_three_line_sale_prints_in_cart_order(
     ordered by id would pass the first and fail the second whenever the random UUIDs
     happen to disagree with the cart.
     """
-    username = await _seed_role_user(db_session, "cashier")
+    username = await _seed_role_user(db_session, "cashier", branch.id)
     cashier = (await db_session.execute(select(User).where(User.username == username))).scalar_one()
     await open_drawer(db_session, cashier, branch.id)
     await _login(client, username)

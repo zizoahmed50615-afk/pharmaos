@@ -34,6 +34,17 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so "this cashier may
+    sell here" and "every user may touch every branch" are indistinguishable, and an
+    explicit membership would collide with the shim's own row. Each test states the
+    memberships it needs; the isolation assertions then mean what they say.
+    """
+
+
 async def _draft(db_session: AsyncSession, branch: Branch) -> uuid.UUID:
     """A one-line return draft, created by the service so the document exists to read."""
     supplier_id = (
@@ -89,7 +100,7 @@ async def test_a_pharmacist_reads_the_return_without_its_cost(
     "not shown to you" from "no value".
     """
     return_id = await _draft(db_session, branch)
-    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     response = await client.get(
         f"/api/v1/purchases/returns/{return_id}", headers={"X-CSRF-Token": csrf}
     )
@@ -109,7 +120,7 @@ async def test_a_branch_manager_reads_the_same_return_with_its_cost(
     Without this the first test would pass on a route that never sends the field at all.
     """
     return_id = await _draft(db_session, branch)
-    csrf = await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    csrf = await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     response = await client.get(
         f"/api/v1/purchases/returns/{return_id}", headers={"X-CSRF-Token": csrf}
     )
@@ -129,7 +140,7 @@ async def test_the_cost_cannot_be_recovered_from_what_is_left(
     unit cost, so the total goes too, and this test does the division a reader could.
     """
     return_id = await _draft(db_session, branch)
-    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     response = await client.get(
         f"/api/v1/purchases/returns/{return_id}", headers={"X-CSRF-Token": csrf}
     )
@@ -150,7 +161,7 @@ async def test_the_list_blanks_the_total_for_the_same_caller(
 ) -> None:  # type: ignore[no-untyped-def]
     """The list is a second door to the same number, and it is locked with the same key."""
     await _draft(db_session, branch)
-    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     response = await client.get(
         f"/api/v1/purchases/returns?branch_id={branch.id}", headers={"X-CSRF-Token": csrf}
     )
@@ -158,7 +169,7 @@ async def test_the_list_blanks_the_total_for_the_same_caller(
     rows = response.json()["data"]["returns"]
     assert rows and all(row["total_amount"] is None for row in rows)
 
-    manager = await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    manager = await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     control = await client.get(
         f"/api/v1/purchases/returns?branch_id={branch.id}", headers={"X-CSRF-Token": manager}
     )

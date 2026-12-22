@@ -43,6 +43,16 @@ from pharmaos_api.services.compliance import ereceipt_service, eta_adapter
 from pharmaos_api.services.sales_service import SaleLine
 from tests.receipt_png import decode_receipt_png, receipt_png
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
+
+
 _ETA_QR_RE = re.compile(
     r"http://invoicing\.eta\.gov\.eg/receipts/search/"
     r"(?P<uuid>[0-9a-fA-F]{64})/share/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z"
@@ -685,7 +695,10 @@ async def test_a_legacy_enrolled_row_with_a_broken_field_still_sells_and_says_wh
 # ------------------------------ API layer ------------------------------
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
     db_session.add(
@@ -696,6 +709,16 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -727,7 +750,7 @@ async def test_a_receipt_marked_invalid_is_reissued_from_the_api_and_the_old_row
     await db_session.commit()
     old_uuid, old_id = old.eta_uuid, old.id
 
-    csrf = await _login(client, await _seed_user(db_session, "branch_manager"))
+    csrf = await _login(client, await _seed_user(db_session, "branch_manager", branch.id))
     ok = await client.post(
         f"/api/v1/compliance/ereceipts/{old_id}/reissue",
         headers={"X-CSRF-Token": csrf},
@@ -803,7 +826,7 @@ async def test_a_receipt_marked_invalid_is_reissued_from_the_api_and_the_old_row
     assert conflict.json()["error"]["code"] == "E-ETA-003"
 
     # And the permission is the compliance one, not "any logged-in user".
-    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier"))
+    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier", branch.id))
     denied = await client.post(
         f"/api/v1/compliance/ereceipts/{old_id}/reissue",
         headers={"X-CSRF-Token": cashier_csrf},
@@ -820,11 +843,11 @@ async def test_ereceipt_api_permissions_and_csrf(
     await _sell(db_session, actor, branch, bc)
 
     # cashier lacks compliance.ereceipt.
-    await _login(client, await _seed_user(db_session, "cashier"))
+    await _login(client, await _seed_user(db_session, "cashier", branch.id))
     denied = await client.get("/api/v1/compliance/ereceipts", params={"branch_id": str(branch.id)})
     assert denied.status_code == 403
 
-    bm_csrf = await _login(client, await _seed_user(db_session, "branch_manager"))
+    bm_csrf = await _login(client, await _seed_user(db_session, "branch_manager", branch.id))
     listed = await client.get("/api/v1/compliance/ereceipts", params={"branch_id": str(branch.id)})
     assert listed.status_code == 200 and len(listed.json()["data"]) >= 1
 

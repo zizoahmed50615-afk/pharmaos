@@ -193,21 +193,44 @@ async def test_sale_line_requires_identifiers(
 # ------------------------------ HTTP layer ------------------------------
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`.
+
+    The membership is what makes a branch-scoped test about permission rather than about
+    a user nobody has assigned yet: without it every branch route answers E-AUTH-006 and
+    the status code would be right for the wrong reason.
+    """
+    from pharmaos_api.models import UserBranch
     from pharmaos_api.security.passwords import hash_password
 
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    if branch_id is not None:
+        db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
+
+
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test, not only the converted ones.
+
+    The compatibility shim grants every new user every branch. With that in force a test
+    cannot tell "this cashier may sell in this branch" from "every user may touch every
+    branch", and an explicit membership row would collide with the one the shim inserted.
+    Declaring the whole file strict is the honest form: each test states the memberships it
+    needs, and the isolation assertions mean what they say.
+    """
 
 
 async def _login(client: httpx.AsyncClient, username: str) -> str:
@@ -221,7 +244,7 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 async def test_scan_endpoint_returns_all_sellable_levels(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
 
     r = await client.get("/api/v1/pos/scan", params={"barcode": ids["barcode"]})
@@ -245,7 +268,7 @@ async def test_pos_name_search_finds_catalog_item_without_stock(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     """POS search starts from the catalog, so zero-stock items remain selectable."""
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
     # Deterministic: every _make_pos_med shares one Arabic name, and the QA database
     # accumulates them across runs while /pos/search is capped (LIMIT 50, ordered by
@@ -297,9 +320,9 @@ async def test_pos_name_search_finds_catalog_item_without_stock(
 
 
 async def test_scan_endpoint_resolves_gs1_datamatrix(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     gtin = f"0624{uuid.uuid4().int % 10**10:010d}"
     ids = await make_pos_med(db_session, gtin=gtin)
 
@@ -323,7 +346,7 @@ async def test_pos_sale_api_unit_switch_and_cache_invariant(
 ) -> None:
     """Cashier sells through the API with a unit switch; the derived cache stays
     consistent because stock entered through receive_stock (canonical path)."""
-    seller_name = await _seed_role_user(db_session, "cashier")
+    seller_name = await _seed_role_user(db_session, "cashier", branch.id)
     # A sale belongs to that person's drawer, and this seller is a cashier role,
     # not the file's `cashier` fixture, so the autouse drawer does not cover them.
     seller = (
@@ -380,7 +403,7 @@ async def test_pos_sale_api_unit_switch_and_cache_invariant(
 async def test_pos_sale_forbidden_for_viewer(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    csrf = await _login(client, await _seed_role_user(db_session, "viewer"))
+    csrf = await _login(client, await _seed_role_user(db_session, "viewer", branch.id))
     ids = await make_pos_med(db_session)
     r = await client.post(
         "/api/v1/pos/sale",
@@ -398,7 +421,7 @@ async def test_pos_sale_forbidden_for_viewer(
 async def test_pos_scan_and_stock_report_sellable_quantity(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     in_stock = await make_pos_med(db_session)
     empty = await make_pos_med(db_session)
     await _stock_tablets(db_session, branch.id, in_stock["med_id"], 45)
@@ -450,7 +473,7 @@ async def test_a_four_decimal_sale_quantity_is_a_422_not_a_500(
     cashier reads as "the till is broken". It must be a validation refusal naming the
     field, and it must leave no invoice behind.
     """
-    seller_name = await _seed_role_user(db_session, "cashier")
+    seller_name = await _seed_role_user(db_session, "cashier", branch.id)
     # A sale belongs to that person's drawer, and this seller is a cashier role,
     # not the file's `cashier` fixture, so the autouse drawer does not cover them.
     seller = (

@@ -392,6 +392,13 @@ CREATE TRIGGER trg_qa_customers_grant AFTER INSERT ON customers
 """
 
 
+_QA_SHIM_DROP_SQL = """
+DROP TRIGGER IF EXISTS trg_qa_users_grant ON users;
+DROP TRIGGER IF EXISTS trg_qa_branches_grant ON branches;
+DROP TRIGGER IF EXISTS trg_qa_customers_grant ON customers;
+"""
+
+
 def _run_sql(sql: str) -> None:
     """Run harness DDL — as the OWNER, even when the suite connects as app_user.
 
@@ -417,14 +424,87 @@ def _run_sql(sql: str) -> None:
     asyncio.run(_go())
 
 
+_SHIM_TRIGGERS = (
+    "trg_qa_users_grant",
+    "trg_qa_branches_grant",
+    "trg_qa_customers_grant",
+)
+
+# PHARMAOS_QA_STRICT_BRANCHES=1 runs the whole session under the real rule: the
+# compatibility triggers are DROPPED, not merely not-created.
+#
+# Why it is a drop and not a skip: the triggers are schema objects, so they outlive
+# the pytest process that created them. A switch that only skipped creating them
+# would leave the previous run's triggers in place and report "strict" while every
+# user still had every branch - a measurement that depends on the previous run
+# having been polite is not a measurement.
+_STRICT_BRANCH_MODE = os.environ.get("PHARMAOS_QA_STRICT_BRANCHES", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+
+
+def _shim_triggers_present() -> set[str]:
+    import asyncio
+
+    import asyncpg
+
+    async def _go() -> set[str]:
+        conn = await asyncpg.connect(_TEST_DB)
+        try:
+            rows = await conn.fetch(
+                "SELECT tgname FROM pg_trigger WHERE NOT tgisinternal AND tgname = ANY($1::text[])",
+                list(_SHIM_TRIGGERS),
+            )
+        finally:
+            await conn.close()
+        return {r["tgname"] for r in rows}
+
+    return asyncio.run(_go())
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _qa_branch_membership_shim() -> None:
+    if _STRICT_BRANCH_MODE:
+        _run_sql(_QA_SHIM_DROP_SQL)
+        return
     _run_sql(_QA_SHIM_SQL)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _assert_branch_shim_state(_qa_branch_membership_shim: None) -> None:
+    """The session states which world it is in, and this proves it before any test runs.
+
+    Both directions matter. In the default mode the triggers MUST be there, or a test
+    that relies on them silently measures the real rule. In strict mode they must be
+    ABSENT, or a converted file passes for the old reason. Either way the answer comes
+    from pg_trigger, not from the environment variable that was supposed to arrange it.
+    """
+    present = _shim_triggers_present()
+    if _STRICT_BRANCH_MODE:
+        assert not present, (
+            "PHARMAOS_QA_STRICT_BRANCHES is set but the compatibility triggers are still "
+            f"installed: {sorted(present)}. Every user would still hold every branch."
+        )
+    else:
+        assert present == set(_SHIM_TRIGGERS), (
+            "the QA branch-membership shim is not installed "
+            f"(present: {sorted(present)}). Branch-scoped tests would be measuring the "
+            "real rule while believing they run under the compatibility shim."
+        )
 
 
 @pytest.fixture
 def strict_branches() -> Iterator[None]:
-    """Disable the compatibility shim: memberships are exactly what a test inserts."""
+    """Disable the compatibility shim: memberships are exactly what a test inserts.
+
+    Under PHARMAOS_QA_STRICT_BRANCHES the triggers are already gone for the whole
+    session, so there is nothing to toggle."""
+    if _STRICT_BRANCH_MODE:
+        yield
+        return
     _run_sql(
         "ALTER TABLE users DISABLE TRIGGER trg_qa_users_grant;"
         "ALTER TABLE branches DISABLE TRIGGER trg_qa_branches_grant;"
@@ -433,7 +513,13 @@ def strict_branches() -> Iterator[None]:
     try:
         yield
     finally:
+        # A bounded wait, because the unbounded one was a silent hang. ENABLE TRIGGER needs a lock
+        # that a transaction the test left open still holds, and the wait happens in fixture
+        # teardown, where the per-test alarm cannot see it: the suite stalls for as long as the lock
+        # lives (measured with pg_locks on 22 Dec, not guessed). With lock_timeout the toggle fails
+        # loudly and names the backend, which is a leak to fix in the test rather than a mystery.
         _run_sql(
+            "SET lock_timeout = '10s';"
             "ALTER TABLE users ENABLE TRIGGER trg_qa_users_grant;"
             "ALTER TABLE branches ENABLE TRIGGER trg_qa_branches_grant;"
             "ALTER TABLE customers ENABLE TRIGGER trg_qa_customers_grant;"

@@ -50,6 +50,22 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+async def _memberships_are_explicit(strict_branches: None, db_session: AsyncSession) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
+    yield
+    # End any transaction this test left open BEFORE strict_branches re-enables the triggers.
+    # "ALTER TABLE customers ENABLE TRIGGER" needs a lock that a lingering transaction holds, and
+    # the wait happens in fixture teardown where the per-test alarm cannot see it: the run stalls
+    # for as long as the lock lives. Measured with pg_locks, not guessed.
+    await db_session.rollback()
+
+
 async def _make_sellable_med(db_session: AsyncSession) -> tuple[str, str]:
     """Strip-barcode med (10 tablets/strip @ 30.00). Returns (med_id, barcode)."""
     unit_id = (
@@ -348,7 +364,10 @@ async def test_manual_adjust_cannot_go_negative(db_session: AsyncSession, actor:
 # ------------------------------ API layer + permissions ------------------------------
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
     db_session.add(
@@ -359,6 +378,16 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -371,9 +400,9 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
     return r.json()["data"]["csrf_token"]
 
 
-async def test_crud_permission_tiers(client: httpx.AsyncClient, db_session: AsyncSession) -> None:
+async def test_crud_permission_tiers(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch) -> None:
     # cashier holds customers.create -> can register a walk-in customer.
-    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier"))
+    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier", branch.id))
     created = await client.post(
         "/api/v1/customers",
         headers={"X-CSRF-Token": cashier_csrf},
@@ -384,7 +413,7 @@ async def test_crud_permission_tiers(client: httpx.AsyncClient, db_session: Asyn
     assert created.json()["data"]["national_id"] == "30001011200000"  # decrypted on the write echo
 
     # data_entry lacks customers.create.
-    de_csrf = await _login(client, await _seed_user(db_session, "data_entry"))
+    de_csrf = await _login(client, await _seed_user(db_session, "data_entry", branch.id))
     forbidden = await client.post(
         "/api/v1/customers", headers={"X-CSRF-Token": de_csrf}, json={"name": "x"}
     )
@@ -401,7 +430,7 @@ async def test_crud_permission_tiers(client: httpx.AsyncClient, db_session: Asyn
     assert cashier_edit.status_code == 403
 
     # pharmacist can edit.
-    ph_csrf = await _login(client, await _seed_user(db_session, "pharmacist"))
+    ph_csrf = await _login(client, await _seed_user(db_session, "pharmacist", branch.id))
     ok_edit = await client.patch(
         f"/api/v1/customers/{cid}",
         headers={"X-CSRF-Token": ph_csrf},
@@ -412,13 +441,13 @@ async def test_crud_permission_tiers(client: httpx.AsyncClient, db_session: Asyn
     # delete is super_admin only: pharmacist forbidden, super_admin ok.
     ph_delete = await client.delete(f"/api/v1/customers/{cid}", headers={"X-CSRF-Token": ph_csrf})
     assert ph_delete.status_code == 403
-    sa_csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+    sa_csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     sa_delete = await client.delete(f"/api/v1/customers/{cid}", headers={"X-CSRF-Token": sa_csrf})
     assert sa_delete.status_code == 200 and sa_delete.json()["data"]["deleted"] is True
 
 
-async def test_loyalty_endpoints(client: httpx.AsyncClient, db_session: AsyncSession) -> None:
-    sa_csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+async def test_loyalty_endpoints(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch) -> None:
+    sa_csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     cid = (
         await client.post(
             "/api/v1/customers", headers={"X-CSRF-Token": sa_csrf}, json={"name": "نقاط API"}

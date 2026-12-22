@@ -15,7 +15,7 @@ import uuid
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch, Medication, Role, User
@@ -24,7 +24,10 @@ from pharmaos_api.security.passwords import hash_password
 FUTURE = (dt.date.today() + dt.timedelta(days=365)).isoformat()
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
     db_session.add(
@@ -35,6 +38,16 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -48,8 +61,8 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):
-    csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch):
+    csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     return client, csrf
 
 
@@ -59,6 +72,16 @@ async def branch(db_session: AsyncSession) -> Branch:
     db_session.add(b)
     await db_session.commit()
     return b
+
+
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
 
 
 async def _make_med(db_session: AsyncSession, tag: str) -> str:
@@ -270,7 +293,7 @@ async def test_stock_level_report_sort_and_csv_shelf(admin, branch, db_session: 
     await _slot(client, csrf, bid, m1, "B7")
     await _slot(client, csrf, bid, m2, "A2")
 
-    await _login(client, await _seed_user(db_session, "branch_manager"))
+    await _login(client, await _seed_user(db_session, "branch_manager", branch.id))
     rep = await client.get(
         "/api/v1/reports/inventory/stock-level", params={"branch_id": bid, "sort": "location"}
     )

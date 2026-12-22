@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import text, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
@@ -35,6 +35,16 @@ async def branch(db_session: AsyncSession) -> Branch:
     db_session.add(b)
     await db_session.commit()
     return b
+
+
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
 
 
 async def _make_category(db_session, actor, *, active: bool = True):  # type: ignore[no-untyped-def]
@@ -236,7 +246,10 @@ async def test_list_expenses_filters_by_category_and_date_range(
 # ------------------------------- API layer -------------------------------
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
     db_session.add(
@@ -247,6 +260,16 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -274,7 +297,7 @@ async def test_expense_api_permissions_and_csrf(
     }
 
     # pharmacist holds prescriptions.* but NOT finance.expenses.
-    ph_csrf = await _login(client, await _seed_user(db_session, "pharmacist"))
+    ph_csrf = await _login(client, await _seed_user(db_session, "pharmacist", branch.id))
     forbidden = await client.post(
         "/api/v1/finance/expenses", headers={"X-CSRF-Token": ph_csrf}, json=body
     )
@@ -285,7 +308,7 @@ async def test_expense_api_permissions_and_csrf(
     assert view_forbidden.status_code == 403
 
     # branch_manager holds finance.expenses; CSRF is mandatory on mutations.
-    bm_csrf = await _login(client, await _seed_user(db_session, "branch_manager"))
+    bm_csrf = await _login(client, await _seed_user(db_session, "branch_manager", branch.id))
     no_csrf = await client.post("/api/v1/finance/expenses", json=body)
     assert no_csrf.status_code == 403 and no_csrf.json()["error"]["code"] == "E-AUTH-004"
 
@@ -307,15 +330,16 @@ async def test_expense_api_permissions_and_csrf(
 
 
 async def test_expense_category_api_permissions_and_csrf(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db_session: AsyncSession,
+    branch: Branch,
 ) -> None:
     body = {"name_ar": "صيانة", "name_en": "Maintenance"}
 
-    await _login(client, await _seed_user(db_session, "cashier"))
+    await _login(client, await _seed_user(db_session, "cashier", branch.id))
     denied = await client.get("/api/v1/finance/expense-categories")
     assert denied.status_code == 403
 
-    su_csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+    su_csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     created = await client.post(
         "/api/v1/finance/expense-categories", headers={"X-CSRF-Token": su_csrf}, json=body
     )

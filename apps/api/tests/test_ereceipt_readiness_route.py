@@ -26,7 +26,7 @@ import uuid
 
 import httpx
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import text, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
@@ -40,6 +40,16 @@ from pharmaos_api.services import config_service
 # including the path insert that makes a sibling module importable.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_ereceipt_m10 import eta_device  # noqa: E402,F401  (pytest fixture)
+
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
+
 
 READINESS = "/api/v1/pos/ereceipt-readiness"
 
@@ -148,7 +158,9 @@ def _device_credentials_put_back():
             keystore.set_secret(name, value)
 
 
-async def _role_user(db_session: AsyncSession, role_code: str) -> dict[str, str]:
+async def _role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> dict[str, str]:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_ready_{uuid.uuid4().hex[:8]}"
     password = "T3st@user!"
@@ -160,6 +172,16 @@ async def _role_user(db_session: AsyncSession, role_code: str) -> dict[str, str]
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return {"username": username, "password": password}
 
@@ -457,12 +479,12 @@ async def test_a_cashier_can_read_it_and_a_viewer_cannot(
     """
     branch = await _enrolled_with_empty_seller_block(db_session)
 
-    await _login(client, await _role_user(db_session, "cashier"))
+    await _login(client, await _role_user(db_session, "cashier", branch.id))
     cashier = await client.get(READINESS, params={"branch_id": str(branch.id)})
     assert cashier.status_code == 200, cashier.text
     assert cashier.json()["data"]["ready"] is False
 
-    await _login(client, await _role_user(db_session, "viewer"))
+    await _login(client, await _role_user(db_session, "viewer", branch.id))
     viewer = await client.get(READINESS, params={"branch_id": str(branch.id)})
     assert viewer.status_code == 403, viewer.text
     assert viewer.json()["error"]["code"] == ErrorCode.PERMISSION_DENIED

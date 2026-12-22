@@ -27,6 +27,17 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so "this cashier may
+    work in this branch" and "every user may touch every branch" are indistinguishable.
+    Each test states the memberships it needs; the isolation assertions then mean what
+    they say.
+    """
+
+
 def _batch(
     branch_id: uuid.UUID,
     med_id: str,
@@ -67,7 +78,7 @@ async def test_a_line_whose_only_batch_is_expired_names_that_batch_and_its_date(
     batch that causes it and the date on the pack, so the cashier can say it instead
     of telling a pharmacist with stock on the shelf that they have none.
     """
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
     expiry = dt.date.today() - dt.timedelta(days=40)
     db_session.add(
@@ -102,7 +113,7 @@ async def test_a_sellable_line_carries_no_reason(
     The old map carried an empty `unusable` list on every sellable line, which a client
     had to look at and dismiss. Here the field exists only on the state that has a cause.
     """
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
     db_session.add(_batch(branch.id, ids["med_id"], quantity="12"))
     # An expired batch beside a sellable one does not make the line unusable: there
@@ -128,7 +139,7 @@ async def test_a_medication_with_no_batches_gets_no_reason(
 
     Only the second has a batch to name; the screen already words the first one.
     """
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
 
     data = await _stock(client, branch.id, ids["med_id"])
@@ -144,7 +155,7 @@ async def test_a_batch_held_for_inspection_is_named_as_held(
     The till will not sell them (20261217001000) and the pharmacist can release
     them, so the reason is one they can act on, not a silence.
     """
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
     db_session.add(
         _batch(branch.id, ids["med_id"], quantity="6", held="6", batch_number="RET-4410")
@@ -161,7 +172,7 @@ async def test_a_batch_held_for_inspection_is_named_as_held(
 async def test_a_quarantined_batch_is_named_as_quarantined(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
     db_session.add(
         _batch(branch.id, ids["med_id"], quantity="9", status="quarantined", batch_number="Q-77")
@@ -184,7 +195,7 @@ async def test_one_batch_per_line_and_the_earliest_expiry_leads(
     the same batch on the next poll because nothing in the answer depends on the
     order the rows happen to come back in.
     """
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
     db_session.add(_batch(branch.id, ids["med_id"], quantity="3", days=-10, batch_number="OLD-1"))
     db_session.add(_batch(branch.id, ids["med_id"], quantity="40", days=-200, batch_number="OLD-2"))

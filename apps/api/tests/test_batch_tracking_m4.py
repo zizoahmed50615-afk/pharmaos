@@ -53,6 +53,16 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
+
+
 async def _make_med(db_session: AsyncSession) -> str:
     """A plain medication (no packaging) — enough for receiving + reporting."""
     med = Medication(trade_name=f"M4Med {uuid.uuid4().hex[:6]}", trade_name_ar="دواء الدفعات")
@@ -306,7 +316,10 @@ async def test_sale_blocked_from_expired_batch_after_sweep(
 # ------------------------------ API layer (endpoints + permissions) ------------------------------
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
     db_session.add(
@@ -317,6 +330,16 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -336,7 +359,7 @@ async def test_expiry_alerts_and_batch_report_endpoints(
     await _receive(db_session, actor, branch, med_id, days=20, qty="10", price="5.00")
 
     # inventory.view is granted to every role — a cashier can read the reports.
-    await _login(client, await _seed_user(db_session, "cashier"))
+    await _login(client, await _seed_user(db_session, "cashier", branch.id))
 
     alerts = await client.get(
         "/api/v1/inventory/expiry-alerts", params={"branch_id": str(branch.id)}
@@ -353,7 +376,7 @@ async def test_expiry_alerts_and_batch_report_endpoints(
     # value blanked — the manager below still sees the number.
     assert rep.json()["data"]["sellable_value"] is None
 
-    await _login(client, await _seed_user(db_session, "branch_manager"))
+    await _login(client, await _seed_user(db_session, "branch_manager", branch.id))
     rep = await client.get("/api/v1/inventory/batch-report", params={"branch_id": str(branch.id)})
     assert rep.status_code == 200, rep.text
     assert rep.json()["data"]["sellable_value"] == "50.00"
@@ -367,7 +390,7 @@ async def test_expiry_sweep_endpoint_permission_csrf_and_effect(
     await _force_past_expiry(db_session, batch.id)
 
     # cashier holds inventory.view but NOT inventory.adjust → the guard fires.
-    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier"))
+    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier", branch.id))
     forbidden = await client.post(
         "/api/v1/inventory/expiry-sweep", headers={"X-CSRF-Token": cashier_csrf}
     )
@@ -375,7 +398,7 @@ async def test_expiry_sweep_endpoint_permission_csrf_and_effect(
     assert forbidden.json()["error"]["code"] == "E-AUTH-002"
 
     # branch_manager holds inventory.adjust; CSRF is still mandatory on the mutation.
-    mgr_csrf = await _login(client, await _seed_user(db_session, "branch_manager"))
+    mgr_csrf = await _login(client, await _seed_user(db_session, "branch_manager", branch.id))
     no_csrf = await client.post("/api/v1/inventory/expiry-sweep")
     assert no_csrf.status_code == 403
     assert no_csrf.json()["error"]["code"] == "E-AUTH-004"

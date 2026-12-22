@@ -31,6 +31,17 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so "this cashier may
+    work in this branch" and "every user may touch every branch" are indistinguishable.
+    Each test states the memberships it needs; the isolation assertions then mean what
+    they say.
+    """
+
+
 def _batch(
     branch_id: uuid.UUID,
     med_id: str,
@@ -66,7 +77,7 @@ async def test_a_counted_zero_is_a_count_not_an_absence(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     """A lot was received and the last of it went out: the shelf was counted and is empty."""
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
     db_session.add(
         _batch(branch.id, ids["med_id"], quantity="0", status="depleted", batch_number="GONE-1")
@@ -84,7 +95,7 @@ async def test_a_drug_the_branch_never_stocked_has_no_quantity_at_all(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     """Nothing is known, so nothing is claimed: the record carries no number to render."""
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
 
     record = (await _stock(client, branch.id, [ids["med_id"]]))[ids["med_id"]]
@@ -97,7 +108,7 @@ async def test_stock_that_cannot_be_sold_is_unsellable_with_its_batch(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     """The third fact: there is stock, none of it sellable, and the batch says why."""
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
     expiry = dt.date.today() - dt.timedelta(days=40)
     db_session.add(
@@ -125,7 +136,7 @@ async def test_a_physical_count_carries_the_date_it_was_taken(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     """A stocktake date is a different fact from "derived from receipts and sales"."""
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
     batch = _batch(branch.id, ids["med_id"], quantity="5")
     db_session.add(batch)
@@ -160,7 +171,7 @@ async def test_a_physical_count_carries_the_date_it_was_taken(
 async def test_a_sellable_line_with_an_expired_batch_beside_it_is_still_counted(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
     db_session.add(_batch(branch.id, ids["med_id"], quantity="12"))
     db_session.add(_batch(branch.id, ids["med_id"], quantity="50", days=-1))
@@ -175,7 +186,7 @@ async def test_a_sellable_line_with_an_expired_batch_beside_it_is_still_counted(
 async def test_every_requested_line_carries_a_state(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     counted = await make_pos_med(db_session)
     never = await make_pos_med(db_session)
     db_session.add(_batch(branch.id, counted["med_id"], quantity="7"))

@@ -56,6 +56,18 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so "this role may read
+    this branch" and "every user may read every branch" are indistinguishable, and a 403
+    would only prove that a user with no branch is refused. Each test states the
+    memberships it needs, so the permission verdicts and the isolation assertions mean
+    what they say.
+    """
+
+
 async def _make_med(db_session: AsyncSession, branch_id: uuid.UUID, tablets: int = 500) -> str:
     """Strip-barcode med at 30.00/strip (10 tablets); stocked with one batch."""
     unit_id = (
@@ -872,7 +884,10 @@ async def test_day_report_refunds_and_net_total(
 # ------------------------------ HTTP layer ------------------------------
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     from pharmaos_api.security.passwords import hash_password
 
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
@@ -885,6 +900,16 @@ async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -900,7 +925,7 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 async def test_cashier_opens_and_reads_current_session(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     opened = await client.post(
         "/api/v1/cashier/sessions/open",
         headers={"X-CSRF-Token": csrf},
@@ -930,7 +955,7 @@ async def test_cashier_opens_and_reads_current_session(
 async def test_close_permission_matrix_and_flow(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    cashier_csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    cashier_csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     opened = await client.post(
         "/api/v1/cashier/sessions/open",
         headers={"X-CSRF-Token": cashier_csrf},
@@ -941,7 +966,7 @@ async def test_close_permission_matrix_and_flow(
     # A cashier cannot close a drawer that is not theirs (cashier.close_session). Their OWN drawer
     # is a different case: the owner may close it, because a one-person night shift has nobody else
     # to count it - that half of the matrix lives in test_drawer_one_till_and_close_retry.py.
-    other_csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    other_csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     denied = await client.post(
         f"/api/v1/cashier/sessions/{session_id}/close",
         headers={"X-CSRF-Token": other_csrf},
@@ -951,7 +976,7 @@ async def test_close_permission_matrix_and_flow(
     assert denied.json()["error"]["code"] == "E-AUTH-002"
 
     # The branch manager closes it (and CSRF stays mandatory).
-    manager_csrf = await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    manager_csrf = await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     no_csrf = await client.post(
         f"/api/v1/cashier/sessions/{session_id}/close", json={"counted_cash": "75.00"}
     )
@@ -972,11 +997,11 @@ async def test_view_cash_gates_lists_and_z_report(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     # cashier lacks cashier.view_cash.
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     denied = await client.get("/api/v1/cashier/z-report", params={"branch_id": str(branch.id)})
     assert denied.status_code == 403
 
-    await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     report = await client.get("/api/v1/cashier/z-report", params={"branch_id": str(branch.id)})
     assert report.status_code == 200, report.text
     body = report.json()["data"]

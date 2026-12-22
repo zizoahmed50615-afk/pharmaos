@@ -35,7 +35,10 @@ FUTURE = (dt.date.today() + dt.timedelta(days=365)).isoformat()
 ST = "/api/v1/stocktake"
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
     db_session.add(
@@ -46,6 +49,16 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -59,8 +72,8 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):
-    csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch):
+    csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     return client, csrf
 
 
@@ -94,8 +107,18 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
-async def _actor(db_session: AsyncSession) -> User:
-    username = await _seed_user(db_session, "super_admin")
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
+
+
+async def _actor(db_session: AsyncSession, branch: Branch) -> User:
+    username = await _seed_user(db_session, "super_admin", branch.id)
     return (await db_session.execute(select(User).where(User.username == username))).scalar_one()
 
 
@@ -111,7 +134,7 @@ async def _receive_batch(
     """Receive through the real primitive (cache-consistent) and set the shelf."""
     from pharmaos_api.services import inventory_service
 
-    actor = await _actor(db_session)
+    actor = await _actor(db_session, branch)
     batch = await inventory_service.receive_batch(
         db_session,
         actor=actor,
@@ -319,7 +342,7 @@ async def _sell(db_session: AsyncSession, branch, med, batch, delta: str) -> Non
     live-vs-snapshot staleness check has something real to catch."""
     from pharmaos_api.services.inventory_service import recompute_cached_quantity
 
-    actor = await _actor(db_session)
+    actor = await _actor(db_session, branch)
     batch.quantity = batch.quantity + Decimal(delta)
     batch.updated_by = actor.id
     await recompute_cached_quantity(db_session, branch.id, med.id)
@@ -465,12 +488,12 @@ async def test_controlled_line_cashier_rejected_pharmacist_ok_and_register_row(
     """Cashier cannot count a controlled line (pharmacist+ only); a pharmacist
     count + manager approval writes controlled_substance_log(source='stocktake')."""
     admin_client = client
-    admin_csrf = await _login(admin_client, await _seed_user(db_session, "super_admin"))
+    admin_csrf = await _login(admin_client, await _seed_user(db_session, "super_admin", branch.id))
     async with await _new_client() as cashier_client:
-        cashier_csrf = await _login(cashier_client, await _seed_user(db_session, "cashier"))
+        cashier_csrf = await _login(cashier_client, await _seed_user(db_session, "cashier", branch.id))
         async with await _new_client() as pharmacist_client:
             pharmacist_csrf = await _login(
-                pharmacist_client, await _seed_user(db_session, "pharmacist")
+                pharmacist_client, await _seed_user(db_session, "pharmacist", branch.id)
             )
 
             med = await _make_med(db_session, controlled=True, name="Controlled")
@@ -515,9 +538,9 @@ async def test_cashier_counts_normal_line_but_cannot_approve_or_cancel(
     client: httpx.AsyncClient, branch, db_session: AsyncSession
 ):
     admin_client = client
-    admin_csrf = await _login(admin_client, await _seed_user(db_session, "super_admin"))
+    admin_csrf = await _login(admin_client, await _seed_user(db_session, "super_admin", branch.id))
     async with await _new_client() as cashier_client:
-        cashier_csrf = await _login(cashier_client, await _seed_user(db_session, "cashier"))
+        cashier_csrf = await _login(cashier_client, await _seed_user(db_session, "cashier", branch.id))
         med = await _make_med(db_session, name="CashierOk")
         await _receive_batch(db_session, branch, med, "10")
         bid = str(branch.id)
@@ -662,7 +685,7 @@ async def test_approval_vs_opposite_order_locks_no_hang(
         async def run_approve() -> dict[str, object]:
             return await stocktake_service.approve(
                 db_session,
-                actor=await _actor(db_session),
+                actor=await _actor(db_session, branch),
                 branch_id=branch.id,
                 session_id=uuid.UUID(sess["id"]),
                 reason="اعتماد مع تنافس أقفال",
@@ -780,7 +803,7 @@ async def test_approval_double_deadlock_surfaces_estk004(admin, branch, db_sessi
 async def test_stocktake_overdue_grace_then_fires(admin, branch, db_session: AsyncSession):
     from pharmaos_api.services import alerts_service, stocktake_service
 
-    actor = await _actor(db_session)
+    actor = await _actor(db_session, branch)
     med = await _make_med(db_session, name="Overdue")
     await _receive_batch(db_session, branch, med, "10")
 

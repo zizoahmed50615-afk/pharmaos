@@ -38,7 +38,7 @@ async def branch(db_session) -> Branch:
 @pytest.fixture
 async def sale_ready(client: httpx.AsyncClient, db_session, branch):
     """A pharmacist, a stocked medicine, and a CSRF token."""
-    user, password = await _seed_user(db_session, "pharmacist")
+    user, password = await _seed_user(db_session, "pharmacist", branch.id)
     csrf = await _login(client, user.username, password)
     # A sale belongs to an open drawer (17 Dec): the seller opens it before selling.
     await open_drawer(db_session, user, branch.id)

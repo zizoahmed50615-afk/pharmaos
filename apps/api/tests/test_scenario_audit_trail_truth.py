@@ -85,7 +85,7 @@ async def test_a_failed_sale_leaves_no_entry_claiming_it_happened(
     """
     from pharmaos_api.services import receipt_service
 
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     await open_drawer_for_username(db_session, seller, branch.id)
     ids = await _make_pos_med(db_session)
     await _stock_tablets(db_session, branch.id, ids["med_id"], 100)

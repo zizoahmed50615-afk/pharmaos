@@ -12,7 +12,10 @@
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $shared = Join-Path $here '..\till-gateway\AclWriteTest.ps1'
-. (Join-Path $shared)
+# `Join-Path $shared` with one argument is not a path: Join-Path needs a ChildPath, and PowerShell failed
+# the step at line 15 with "Cannot process command because of one or more missing mandatory parameters".
+# Dot-source the resolved path itself.
+. $shared
 
 $failures = 0
 foreach ($vector in Get-AclWriteTestVectors) {

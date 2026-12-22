@@ -20,6 +20,7 @@
     "check:colour": "node ../../tools/design-rules/check-hardcoded-colour.mjs --ratchet tools/design-rules/hardcoded-colour.ratchet.json",
     "check:dialog-reach": "node harness/check-dialog-reach.mjs",
     "check:harness-parses": "node scripts/check-harness-parses.mjs",
+    "check:states-import": "node scripts/check-states-import.mjs",
     "check:states-queue": "node scripts/check-states-queue.mjs",
     "check:state-pages": "node ../../tools/design-rules/check-state-pages.mjs",
     "check:state-copy-literals": "node ../../tools/design-rules/check-state-copy-literals.mjs",

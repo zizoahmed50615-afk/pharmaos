@@ -98,6 +98,10 @@ const GATES = [
   // Every harness module parses, and every one has bytes. A states.mjs that stopped parsing took
   // every frame with it while four gates stayed green, because none of them loads it.
   'check:harness-parses',
+  // A STATE MODULE THAT CANNOT BE IMPORTED IS NOT A STATE. Twice on 22 Dec a window.say(...) in
+  // module data made the harness render die, and nothing imported these modules before the gates
+  // that read them, so the cause was five steps and one job away from the symptom.
+  'check:states-import',
   // THE SPLIT HOLDS ONLY WHILE THE QUEUE FILE STAYS A QUEUE. states.mjs was split into one file per page so
   // two lanes adding states to the same page could not conflict on one 1,300-line object. A lane based
   // before the split still carries its states inside states.mjs, and a merge resolved by taking "both

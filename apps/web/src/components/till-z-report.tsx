@@ -28,7 +28,7 @@ import { useEffect, useState } from 'react';
 
 import { getSessionZ, getTillZReport, type SessionAuditSeal } from '@/lib/api';
 import { counted, SHIFTS } from '@/lib/arabic-count';
-import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { formatCount, formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { drawerIdentity } from '@/lib/cashier-drawer';
 import { postCloseLine } from '@/lib/post-close';
@@ -111,6 +111,20 @@ export function TillZReport({
 
   const { reportQuery, sealQuery, postClose } = useTillPostClose(branchId, tillId, currency);
   const report = reportQuery.data;
+  // A SPINNER WITH NO WORDS AND NO WAY OUT IS A HANG, NOT A LOADING STATE. The point card answered a
+  // slow request with a bare spinner while the shift card beside it said what had failed and offered a
+  // retry, so the one card that could still be waited on was the one that looked stuck. The sentence is
+  // there from the first frame; the retry appears once the wait is long enough to be a problem, so a
+  // normal load does not flash a button at a cashier.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!reportQuery.isPending) {
+      setWaited(false);
+      return;
+    }
+    const timer = setTimeout(() => setWaited(true), 8000);
+    return () => clearTimeout(timer);
+  }, [reportQuery.isPending]);
   const newestClosed = report?.sessions?.filter((s) => s.closed_at).at(-1) ?? null;
   const seal: SessionAuditSeal | null = sealQuery.data?.audit_seal ?? null;
   // Post-close movement on the newest closed drawer. Rendered only when the API sends it: an
@@ -179,7 +193,7 @@ export function TillZReport({
               its presence is what forced the grid into four-plus-three. */}
           {report ? (
             <span className="ms-2 text-xs font-normal text-ink-muted">
-              {t('cashier.till_z_sessions')}: {report.session_count}
+              {t('cashier.till_z_sessions')}: {formatCount(report.session_count)}
             </span>
           ) : null}
         </CardTitle>
@@ -282,8 +296,19 @@ export function TillZReport({
             </Button>
           </div>
         ) : reportQuery.isPending ? (
-          <div className="flex justify-center py-6">
+          <div className="flex flex-col items-center gap-2 py-6 text-center">
             <Spinner />
+            <p className="text-sm text-ink">{t('cashier.till_z_pending')}</p>
+            {waited ? (
+              <>
+                <p className="max-w-prose text-xs text-ink-muted">
+                  {t('cashier.till_z_pending_slow')}
+                </p>
+                <Button variant="outline" size="sm" onClick={() => void reportQuery.refetch()}>
+                  {t('common.retry')}
+                </Button>
+              </>
+            ) : null}
           </div>
         ) : !report ? (
           <div className="space-y-1 py-4 text-center">

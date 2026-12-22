@@ -718,6 +718,19 @@ export default function CashierPage() {
                 ? t('cashier.day_title_day', { day: formatDate(z.date) })
                 : t('cashier.day_title')}
             </h2>
+            {/* A CARD THAT LOADED IS NOT A PAGE THAT LOADED. When the shift call fails, this card
+                still answers in full and says nothing about the drawer card above it being missing -
+                so the frame reads as a complete page whose top card happens to be empty, and the
+                figures here are read as if they belonged to a shift (seat 1, round 12). The card
+                states what is missing and where the page is therefore incomplete. */}
+            {shiftFailed && z && !zFailed ? (
+              <p
+                role="status"
+                className="mb-4 rounded-[var(--radius-md)] border border-warning-border bg-warning-soft p-3 text-sm text-warning-ink"
+              >
+                {t('cashier.page_partly_stale')}
+              </p>
+            ) : null}
             {zFailed ? (
               <div className="space-y-3 py-6 text-center">
                 <p role="alert" className="text-sm font-medium text-danger">
@@ -763,13 +776,18 @@ export default function CashierPage() {
                     money={z.card_in_session.total}
                     currency={currency}
                   />
+                  {/* EVERY TENDER TILE SAYS WHICH SUM IT IS. The two in-session tiles name their
+                      basis and these two did not, so one card printed 1,300.00 under «مبيعات نقدية»
+                      beside another card's 1,240.00 under the same words - gross and net of refunds,
+                      two figures with one name (seat 3, round 12). The stored tender totals are gross
+                      (refunds are their own fields on the report), so the label says so here too. */}
                   <Stat
-                    label={`${t('cashier.cash_sales')} — ${t('cashier.outside')}`}
+                    label={`${t('cashier.cash_sales_gross')} — ${t('cashier.outside')}`}
                     money={z.cash_outside_sessions.total}
                     currency={currency}
                   />
                   <Stat
-                    label={`${t('cashier.card_sales')} — ${t('cashier.outside')}`}
+                    label={`${t('cashier.card_sales_gross')} — ${t('cashier.outside')}`}
                     money={z.card_outside_sessions.total}
                     currency={currency}
                   />

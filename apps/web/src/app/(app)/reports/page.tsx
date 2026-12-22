@@ -830,7 +830,20 @@ function MethodTable({
           </li>
         ))}
       </ul>
-      <table className="hidden w-full text-sm sm:table">
+      {/* TWO TABLES, ONE SET OF COLUMN EDGES. The payment table and the refund table are the same
+          breakdown of two different sums, stacked in one column - and with the browser's automatic
+          layout each sized its own columns to its own widest cell, so the count column's edge sat
+          22px off the table above it (measured 2026-12-22 at 1440: count column 290-348 against
+          298-370). Two tables in one card that do not share an edge read as two designs, and the
+          reader comparing a count across them is comparing two different things. The geometry is
+          declared here, once, and both tables use it: the method column takes what is left, and the
+          two figure columns are fixed so they land on the same pixel in both tables. */}
+      <table className="hidden w-full table-fixed text-sm sm:table">
+        <colgroup>
+          <col />
+          <col className="w-[3.75rem]" />
+          <col className="w-[7.5rem]" />
+        </colgroup>
         <thead>
           <tr className="border-b border-border text-xs text-ink-muted">
             <th className="p-2 text-start">{t('reports.method')}</th>

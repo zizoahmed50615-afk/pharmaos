@@ -3336,10 +3336,14 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.title': 'ورديات الكاشير',
     'cashier.till_z_title': 'تقرير Z — هذه النقطة',
     'cashier.till_z_title_unknown_day': 'تقرير Z — اليوم غير معروف لأن الوردية لم تُحمّل',
+    'cashier.page_partly_stale':
+      'أرقام هذه البطاقة وصلت كاملة، لكن وردية الكاشير أعلاه لم تُحمّل، فالصفحة ناقصة: لا تُقارَن هذه الأرقام بوردية. أعد تحميل الوردية من زر المحاولة في أعلى الصفحة.',
     'cashier.till_z_title_day': 'تقرير Z ليوم {day} — هذه النقطة',
     'cashier.till_z_pick': 'نقطة البيع',
     'cashier.till_z_print': 'طباعة التقرير',
     'cashier.till_z_sessions': 'الورديات',
+    'cashier.till_z_pending': 'جارٍ تحميل تقرير هذه النقطة من الخادم.',
+    'cashier.till_z_pending_slow': 'الطلب لم يُجب بعد. أعد المحاولة، أو اطبع التقرير بعد أن يصل.',
     'cashier.till_z_cash_in': 'نقد مُودَع في الدرج',
     'cashier.till_z_cash_out': 'نقد مسحوب من الدرج',
     'cashier.till_z_seal': 'ختم التدقيق',
@@ -3436,7 +3440,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.total_expenses': 'إجمالي المصروفات',
     'cashier.net_sales': 'صافي المبيعات',
     'cashier.tendered_total': 'إجمالي ما سلّمه العملاء',
-    'cashier.change_total': 'الباقي المُعاد للعملاء',
+    // A CHANGE IS NOT A REFUND, AND ONE OF THEM WAS READ AS THE OTHER. Beside «المرتجعات 100.00» this
+    // printed 240.00 under «الباقي المُعاد للعملاء» - money "returned to customers" - so a reader had
+    // two refunds on one line, only one of which was a refund (seat 1, round 12). The label now names
+    // where the money comes from: the remainder of what the customer tendered.
+    'cashier.change_total': 'الباقي المُعاد من المدفوع',
     'cashier.expected': 'النقدية المتوقعة بالدرج',
     'cashier.cash_sales_net': 'مبيعات نقدية (صافي بعد المرتجعات)',
     'cashier.cash_sales_gross': 'مبيعات نقدية (قبل المرتجعات)',
@@ -7786,10 +7794,15 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.title': 'Cash sessions',
     'cashier.till_z_title': 'Z report — this counter',
     'cashier.till_z_title_unknown_day': 'Z report — the day is unknown because the shift did not load',
+    'cashier.page_partly_stale':
+      'This card loaded in full, but the cashier shift above it did not, so the page is incomplete: these figures cannot be read against a shift. Reload the shift with the retry button at the top of the page.',
     'cashier.till_z_title_day': 'Z report for {day} — this counter',
     'cashier.till_z_pick': 'Counter',
     'cashier.till_z_print': 'Print report',
     'cashier.till_z_sessions': 'Sessions',
+    'cashier.till_z_pending': 'Loading this counter’s report from the server.',
+    'cashier.till_z_pending_slow':
+      'The request has not answered yet. Retry, or print the report once it arrives.',
     'cashier.till_z_cash_in': 'Cash deposited into the drawer',
     'cashier.till_z_cash_out': 'Cash taken out of the drawer',
     'cashier.till_z_seal': 'Audit seal',
@@ -7877,7 +7890,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.total_expenses': 'Total expenses',
     'cashier.net_sales': 'Net sales',
     'cashier.tendered_total': 'Total handed over by customers',
-    'cashier.change_total': 'Change handed back',
+    'cashier.change_total': 'Change from what was tendered',
     'cashier.expected': 'Expected cash in drawer',
     'cashier.cash_sales_net': 'Cash sales (net of refunds)',
     'cashier.cash_sales_gross': 'Cash sales (before refunds)',

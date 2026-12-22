@@ -1465,7 +1465,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       JSON.stringify({
         success: true,
         data: {
-          till: { id: 't1', code: 'T1', label: 'كاشير ١' },
+          till: { id: 't1', code: 'T1', label: 'كاشير 1' },
           day: '2026-12-16',
           sessions: DAY_SESSION_ROWS,
           session_count: DAY_SESSION_ROWS.length,
@@ -3047,7 +3047,7 @@ const PAGES: Record<string, () => React.ReactElement> = {
   zreport: () => (
     <TillZReport
       branchId="b1"
-      tills={[{ id: 't1', code: 'T1', label: 'كاشير ١' }]}
+      tills={[{ id: 't1', code: 'T1', label: 'كاشير 1' }]}
       sessionTillId="t1"
       currency="EGP"
     />

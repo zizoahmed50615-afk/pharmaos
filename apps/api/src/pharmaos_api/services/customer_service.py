@@ -117,7 +117,9 @@ def summary(c: Customer) -> dict[str, object]:
     }
 
 
-def detail(c: Customer, *, reveal_pii: bool = False) -> dict[str, object]:
+def detail(
+    c: Customer, *, reveal_pii: bool = False, may_reveal: bool | None = None
+) -> dict[str, object]:
     """Single-customer read. The two identifiers are decrypted ONLY when asked.
 
     THE RECORD IS DEVICE-WIDE; THE IDENTIFIERS ARE NOT. A patient walks into whichever branch
@@ -127,13 +129,19 @@ def detail(c: Customer, *, reveal_pii: bool = False) -> dict[str, object]:
     hold them. When the caller does not hold `customers.identifiers.view` the values are not
     decrypted at all, and the response says so with `identifiers_withheld` rather than leaving
     a blank that reads as missing data.
+
+    `identifiers_withheld` says THIS CALLER CANNOT REVEAL - a fact about the person asking, not
+    about this response. It used to mean "not decrypted for this read", which was the same thing
+    while a read could reveal. Now that a reveal is its own call, the flag has to be true for a
+    cashier on every route that returns a customer, or it states the opposite of the truth to the
+    people the permission exists to protect.
     """
     subject = c.subject
     out: dict[str, object] = {
         **summary(c),
         "national_id": None,
         "insurance_number": None,
-        "identifiers_withheld": not reveal_pii,
+        "identifiers_withheld": not (reveal_pii if may_reveal is None else may_reveal),
         "notes": subject.notes,
         "created_at": c.created_at.isoformat(),
         # The version this read saw, so the form can say which copy it edited (see
@@ -157,6 +165,7 @@ async def record_identifier_reveal(
     customer: Customer,
     ip_address: str | None,
     surface: str,
+    fields: list[str] | None = None,
 ) -> None:
     """Who looked at this person's identifiers, when, and from where.
 
@@ -172,7 +181,31 @@ async def record_identifier_reveal(
         entity_type="customer",
         entity_id=customer.id,
         ip_address=ip_address,
-        metadata={"surface": surface},
+        metadata={"surface": surface, "fields": fields or []},
+    )
+
+
+async def record_identifier_reveal_refusal(
+    *,
+    actor: User,
+    customer: Customer,
+    ip_address: str | None,
+    reason: str,
+) -> None:
+    """A reveal that was asked for and refused, with why. The reason is a code, not prose.
+
+    record_independent, not record: the caller raises immediately after this, so the request's
+    transaction rolls back and a row written inside it would be a refusal nobody can find. This is
+    the same primitive every permission denial uses (deps.py:198), for the same reason.
+    """
+    await audit_service.record_independent(
+        AuditAction.CUSTOMER_IDENTIFIERS_REVEAL_REFUSED,
+        actor=actor,
+        branch_id=None,
+        entity_type="customer",
+        entity_id=customer.id,
+        ip_address=ip_address,
+        metadata={"surface": "customer_identifiers_reveal", "reason": reason},
     )
 
 
@@ -1124,6 +1157,7 @@ async def profile(
     allowed_branch_ids: Collection[uuid.UUID] | None = None,
     limit: int = PROFILE_SECTION_LIMIT,
     reveal_pii: bool = False,
+    may_reveal: bool | None = None,
 ) -> dict[str, object]:
     """Everything one screen needs to say what happened to this person.
 
@@ -1138,7 +1172,7 @@ async def profile(
     than invented.
     """
     subject = customer.subject
-    base = detail(customer, reveal_pii=reveal_pii)
+    base = detail(customer, reveal_pii=reveal_pii, may_reveal=may_reveal)
     account = {
         "credit_limit": str(customer.credit_limit) if customer.credit_limit is not None else None,
         "balance": "0.00",

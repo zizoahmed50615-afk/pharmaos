@@ -818,3 +818,38 @@ async def test_recognizing_a_row_as_an_existing_product_commits_its_audit_row(
     rows = await _audit_rows("catalog.quarantine_linked", held_id)
     assert len(rows) == 1, "the link's audit row did not outlive the request"
     assert rows[0]["existing_product"] == name
+
+
+_SCREEN = (
+    Path(__file__).resolve().parents[3]
+    / "apps"
+    / "web"
+    / "src"
+    / "app"
+    / "(app)"
+    / "catalog"
+    / "trust"
+    / "page.tsx"
+)
+
+
+def test_every_decision_the_screen_sends_is_accepted_by_the_request_model() -> None:
+    """The screen's own strings, posted against the schema that has to accept them.
+
+    The bug this pins: `DecisionIn.decision` was capped at 10 characters while the value
+    the screen sends for "it is the product I already have" is `same_product`, 12. The
+    schema refused it before the service that documents the value ever ran, so one of the
+    screen's two answers had never worked. Every existing test posted the service's own
+    constant through the service, which is why nothing noticed.
+
+    Read out of the page rather than restated here: a copy of the screen's literals would
+    drift exactly the way the schema did.
+    """
+    from pharmaos_api.routers.catalog_trust import DecisionIn
+
+    source = _SCREEN.read_text(encoding="utf-8")
+    sent = set(re.findall(r"decision:\s*'([a-z_]+)'", source))
+    assert sent == {"correct", "same_product", "reject"}, sent
+    for decision in sorted(sent):
+        # Raises if the schema refuses a value the screen can send.
+        DecisionIn(decision=decision)

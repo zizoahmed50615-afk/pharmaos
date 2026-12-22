@@ -152,6 +152,10 @@ class ErrorCode:
     # Somebody else saved this customer while the form was open. A conflict, not a validation
     # failure: the request was well formed and the answer is "reload and re-apply".
     CUSTOMER_STALE = "E-CUS-003"
+    # Somebody asked to see the identifiers of a person whose data was erased. 409, not 404: the
+    # account exists and the refusal is the point - returning the numbers would undo a deletion
+    # request, and the erasure is supposed to be irreversible.
+    CUSTOMER_ERASED = "E-CUS-004"
     PRESCRIPTION_REQUIRED = "E-RX-001"
     PRESCRIPTION_EXCEEDED = "E-RX-002"
     PRESCRIPTION_INVALID = "E-RX-003"

@@ -43,6 +43,7 @@ import {
   type CustomerProfile,
   getCustomerProfile,
   removeClinicalFlag,
+  revealCustomerIdentifiers,
   setCreditLimit,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
@@ -154,6 +155,7 @@ function ProfileView() {
         actions={back}
       />
 
+      <IdentitySection customerId={id} profile={profile} />
       <ClinicalSection customerId={id} profile={profile} />
       <AccountSection profile={profile} />
       <PurchasesSection profile={profile} />
@@ -162,6 +164,95 @@ function ProfileView() {
       <LedgerSection profile={profile} />
       <LoyaltySection profile={profile} />
     </div>
+  );
+}
+
+// ------------------------------- identity -------------------------------
+
+function IdentitySection({ customerId, profile }: { customerId: string; profile: CustomerProfile }) {
+  // THE REVEALED NUMBERS LIVE HERE AND NOWHERE ELSE: component state, gone when the section goes.
+  // Never in the query cache - a cached reveal would come back on the next visit without a reveal
+  // call and therefore without a row in the trail, which is the defect this section exists to avoid.
+  const [revealed, setRevealed] = useState<{
+    national_id: string | null;
+    insurance_number: string | null;
+  } | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const reveal = useMutation({
+    mutationFn: () => revealCustomerIdentifiers(customerId),
+    onSuccess: (data) => {
+      setRevealed(data);
+      setRefused(null);
+    },
+    onError: (e) => {
+      setRevealed(null);
+      setRefused(formatApiErrorMessage(e));
+    },
+  });
+
+  // A LOCKED ROW IS NOT A FAILED ROW. `identifiers_withheld` says this user cannot reveal, so the
+  // screen says what is withheld and offers nothing that could only fail. The refusal state below is
+  // the other case: a reveal this user was allowed to attempt and the API said no to.
+  const withheld = profile.customer.identifiers_withheld;
+  const rows = [
+    {
+      key: 'national_id',
+      label: t('customers.identity.national_id'),
+      value: revealed?.national_id ?? null,
+    },
+    {
+      key: 'insurance_number',
+      label: t('customers.identity.insurance'),
+      value: revealed?.insurance_number ?? null,
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('customers.identity.title')}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <dl className="grid gap-3 sm:grid-cols-2">
+          {rows.map((row) => (
+            <div key={row.key}>
+              <dt className="text-xs text-ink-muted">{row.label}</dt>
+              <dd className="mt-1 font-mono text-sm" dir="ltr">
+                {revealed ? (row.value ?? t('customers.identity.none')) : '••••••••••••'}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {withheld ? (
+          <p className="text-sm text-ink-muted">{t('customers.identity.locked')}</p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            {revealed ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setRevealed(null)}>
+                {t('customers.identity.hide')}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                disabled={reveal.isPending}
+                onClick={() => reveal.mutate()}
+              >
+                {reveal.isPending
+                  ? t('customers.identity.revealing')
+                  : t('customers.identity.reveal')}
+              </Button>
+            )}
+            <span className="text-xs text-ink-muted">{t('customers.identity.audited')}</span>
+          </div>
+        )}
+        {refused ? (
+          <p className="text-sm text-danger-ink">
+            {t('customers.identity.denied')} {refused}
+          </p>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 

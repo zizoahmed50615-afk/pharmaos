@@ -397,9 +397,13 @@ async def _link_invoice(
     )
     if _affected(linked) != 1:
         return False
+    # ITS OWN CODE, NOT A SECOND `parked_sale.resumed`. One "resume and link" is two acts -
+    # the cart was claimed, then the claim was tied to the invoice it became - and writing
+    # both under one code left two rows for one action, told apart only by a `linked` flag,
+    # so an operator reading the trail saw a cart resumed twice.
     await audit_service.record(
         session,
-        AuditAction.PARKED_SALE_RESUMED,
+        AuditAction.PARKED_SALE_LINKED,
         actor=actor,
         branch_id=branch_id,
         entity_type="parked_sale",
@@ -407,7 +411,6 @@ async def _link_invoice(
         metadata={
             "line_count": row.line_count,
             "invoice_id": str(invoice_id),
-            "linked": True,
         },
     )
     return True

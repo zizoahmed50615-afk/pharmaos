@@ -658,26 +658,126 @@ async def test_a_cashier_serves_the_customer_without_holding_their_identifiers(
     assert customer_block["identifiers_withheld"] is True
 
     as_admin = await admin_client.get(f"/api/v1/customers/{created['id']}/profile")
-    assert as_admin.json()["data"]["customer"]["national_id"] == _nid(6)
-    assert as_admin.json()["data"]["customer"]["identifiers_withheld"] is False
+    admin_block = as_admin.json()["data"]["customer"]
+    # A PERMITTED READ STILL CARRIES NOTHING. The flag flips to False because this caller CAN
+    # reveal; the numbers arrive only from the reveal call below, which is the one that is audited.
+    assert "national_id" not in admin_block
+    assert admin_block["identifiers_withheld"] is False
+    reveal = await admin_client.post(
+        f"/api/v1/customers/{created['id']}/identifiers/reveal", headers=_h(admin_csrf)
+    )
+    assert reveal.status_code == 200, reveal.text
+    assert reveal.json()["data"]["national_id"] == _nid(6)
+    assert reveal.json()["data"]["insurance_number"] == "INS-1"
 
 
-async def test_every_identifier_reveal_is_audited(admin, db_session: AsyncSession) -> None:
-    """A reveal that leaves no trace is indistinguishable from one that never happened."""
+async def test_a_page_view_is_not_a_reveal_and_the_reveal_is_audited(
+    admin, db_session: AsyncSession
+) -> None:
+    """Two claims, because either one alone leaves the trail lying.
+
+    Opening the profile and the detail writes NO reveal row: a pharmacist looking up a phone
+    number has not asked to see a national number, and a trail written on every page view cannot
+    answer who asked. The reveal call writes exactly one row, and it names the fields, so "who saw
+    this person's national ID, and when" is answerable from the row itself.
+    """
     client, csrf = admin
     created = await _make_customer(client, csrf, phone=_p(32), national_id=_nid(7))
-    await client.get(f"/api/v1/customers/{created['id']}/profile")
-    rows = (
-        await db_session.execute(
-            text(
-                "SELECT action, entity_id, metadata FROM audit_logs "
-                "WHERE action = 'customer.identifiers_revealed' AND entity_id = :cid"
-            ),
-            {"cid": uuid.UUID(created["id"])},
+
+    async def _reveal_rows() -> list:
+        return (
+            (
+                await db_session.execute(
+                    text(
+                        "SELECT action, metadata FROM audit_logs "
+                        "WHERE action = 'customer.identifiers_revealed' AND entity_id = :cid"
+                    ),
+                    {"cid": uuid.UUID(created["id"])},
+                )
+            )
+            .mappings()
+            .all()
         )
-    ).mappings().all()
-    assert len(rows) >= 1
-    assert rows[0]["metadata"]["surface"] in {"customer_profile", "customer_detail"}
+
+    await client.get(f"/api/v1/customers/{created['id']}/profile")
+    await client.get(f"/api/v1/customers/{created['id']}")
+    assert await _reveal_rows() == [], "a read wrote a reveal row; the trail no longer means anything"
+
+    revealed = await client.post(
+        f"/api/v1/customers/{created['id']}/identifiers/reveal", headers=_h(csrf)
+    )
+    assert revealed.status_code == 200, revealed.text
+    rows = await _reveal_rows()
+    assert len(rows) == 1
+    assert rows[0]["metadata"]["surface"] == "customer_identifiers_reveal"
+    assert sorted(rows[0]["metadata"]["fields"]) == ["insurance_number", "national_id"]
+
+
+async def test_a_reveal_of_an_erased_person_is_refused(admin, db_session: AsyncSession) -> None:
+    """The case where answering would undo the deletion request the customer asked for."""
+    client, csrf = admin
+    created = await _make_customer(client, csrf, phone=_p(36), national_id=_nid(8))
+    erased = await client.post(
+        f"/api/v1/subjects/{created['subject_id']}/erasure",
+        json={"channel": "in_person", "reference": "طلب موقّع"},
+        headers=_h(csrf),
+    )
+    assert erased.status_code == 200, erased.text
+
+    response = await client.post(
+        f"/api/v1/customers/{created['id']}/identifiers/reveal", headers=_h(csrf)
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["error"]["code"] == "E-CUS-004"
+    assert "national_id" not in response.text
+
+    rows = (
+        (
+            await db_session.execute(
+                text(
+                    "SELECT metadata FROM audit_logs "
+                    "WHERE action = 'customer.identifiers_reveal_refused' AND entity_id = :cid"
+                ),
+                {"cid": uuid.UUID(created["id"])},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    assert [r["metadata"]["reason"] for r in rows] == ["erased"]
+
+
+async def test_the_reveal_is_rate_limited_and_the_refusal_is_recorded(
+    admin, db_session: AsyncSession
+) -> None:
+    """Twenty reveals in a minute from one actor is a finding, not traffic. The refusal is on the
+    record too: a limiter that refuses in silence is indistinguishable from a client bug."""
+    from pharmaos_api.routers.customers import REVEAL_LIMIT_PER_MINUTE
+
+    client, csrf = admin
+    created = await _make_customer(client, csrf, phone=_p(37), national_id=_nid(9))
+    statuses = []
+    for _ in range(REVEAL_LIMIT_PER_MINUTE + 1):
+        answer = await client.post(
+            f"/api/v1/customers/{created['id']}/identifiers/reveal", headers=_h(csrf)
+        )
+        statuses.append(answer.status_code)
+    assert statuses[:REVEAL_LIMIT_PER_MINUTE] == [200] * REVEAL_LIMIT_PER_MINUTE
+    assert statuses[-1] == 429
+    rows = (
+        (
+            await db_session.execute(
+                text(
+                    "SELECT metadata FROM audit_logs "
+                    "WHERE action = 'customer.identifiers_reveal_refused' AND entity_id = :cid"
+                ),
+                {"cid": uuid.UUID(created["id"])},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    assert [r["metadata"]["reason"] for r in rows] == ["rate_limited"]
 
 
 async def test_creating_editing_and_deleting_a_customer_are_audited(

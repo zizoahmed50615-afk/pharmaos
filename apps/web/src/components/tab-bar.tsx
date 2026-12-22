@@ -42,7 +42,17 @@ export function tabTitleKey(href: string): string {
   // A tab may point at a view inside a screen (/reports?tab=sales); its name is
   // the screen's name, so the query is ignored here too.
   const route = href.split('?')[0] ?? href;
-  return NAV_ITEMS.find((item) => item.href === route)?.labelKey ?? '';
+  const exact = NAV_ITEMS.find((item) => item.href === route);
+  if (exact) return exact.labelKey;
+  // A DETAIL ROUTE BELONGS TO ITS SECTION. /customers/<id> is the Customers screen with one record
+  // open, and it used to print the raw path on the strip - truncated mid-uuid at 1440, which is the
+  // product showing its own plumbing to a pharmacist. The signal this function exists to give ("a
+  // route with no navigation entry shows its path") still holds for a SECTION with no entry; only a
+  // route nested under an existing section inherits that section's name.
+  const section = NAV_ITEMS.filter(
+    (item) => item.href !== '/' && route.startsWith(`${item.href}/`),
+  ).sort((a, b) => b.href.length - a.href.length)[0];
+  return section?.labelKey ?? '';
 }
 
 // Fullscreen state lives in lib/use-fullscreen.ts: the strip (item 3) and the

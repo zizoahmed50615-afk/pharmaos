@@ -1800,8 +1800,11 @@ export interface CustomerSummary {
 }
 
 export interface CustomerDetail extends CustomerSummary {
+  /** Null on every read now: the values come from revealCustomerIdentifiers and nowhere else. */
   national_id: string | null;
   insurance_number: string | null;
+  /** True when THIS CALLER cannot reveal - a fact about the user, not about the response. */
+  identifiers_withheld: boolean;
   notes: string | null;
   created_at: string;
 }
@@ -1990,6 +1993,20 @@ export interface CustomerProfile {
   }>;
   store_credit: Array<{ entry_type: string; amount: string; created_at: string }>;
   last_interaction_at: string | null;
+}
+
+/** THE ONLY CALL THAT RETURNS A NATIONAL ID OR AN INSURANCE NUMBER.
+ *
+ * The profile read carries neither, on purpose: a page opened to look up a phone number is not a
+ * request to see a person's national number, and the API writes a reveal row for this call only.
+ * The value lives in the caller's state and nowhere else - never in the query cache, where it would
+ * outlive the screen that asked for it and reappear without a reveal.
+ */
+export function revealCustomerIdentifiers(id: string) {
+  return apiFetch<{ national_id: string | null; insurance_number: string | null }>(
+    `/api/v1/customers/${id}/identifiers/reveal`,
+    { method: 'POST' },
+  );
 }
 
 export function getCustomerProfile(id: string) {

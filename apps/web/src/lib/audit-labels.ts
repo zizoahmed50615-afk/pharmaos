@@ -27,6 +27,7 @@ export const ACTION_LABEL_KEYS: Record<string, string> = {
   'exchange.created': 'audit.action.exchange.created',
   'parked_sale.parked': 'audit.action.parked_sale.parked',
   'parked_sale.resumed': 'audit.action.parked_sale.resumed',
+  'parked_sale.linked': 'audit.action.parked_sale.linked',
   'parked_sale.cancelled': 'audit.action.parked_sale.cancelled',
   'parked_sale.requeued': 'audit.action.parked_sale.requeued',
   'pos_draft.discarded': 'audit.action.pos_draft.discarded',

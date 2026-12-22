@@ -8,7 +8,8 @@ Permission tiers (CLAUDE.md matrix):
            manual loyalty adjustments
   delete = customers.delete (super_admin)
 Mutations enforce CSRF; lists are paginated (<=100). PII (national_id,
-insurance_number) is decrypted only on the single-customer detail read.
+insurance_number) is never decrypted by a read: it comes back only from
+POST /customers/{id}/identifiers/reveal, which audits the reveal.
 """
 
 import uuid
@@ -17,6 +18,8 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
+import time
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api import branch_access
@@ -24,7 +27,7 @@ from pharmaos_api.branch_access import request_scope
 from pharmaos_api.db import get_session
 from pharmaos_api.deps import get_current_user, require_permission, user_has_permission
 from pharmaos_api.egypt_ids import national_id_problem, normalise_phone, phone_problem
-from pharmaos_api.errors import success_envelope
+from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.models import Branch, User
 from pharmaos_api.security.csrf import enforce_csrf
 from pharmaos_api.services import customer_service as svc
@@ -36,6 +39,7 @@ _create = Depends(require_permission("customers.create"))
 _edit = Depends(require_permission("customers.edit"))
 _delete = Depends(require_permission("customers.delete"))
 _admin = Depends(require_permission("settings.users"))
+_identifiers = Depends(require_permission("customers.identifiers.view"))
 
 
 class CustomerIn(BaseModel):
@@ -410,6 +414,29 @@ class DeletedFlagOut(BaseModel):
 
 IDENTIFIERS_PERMISSION = "customers.identifiers.view"
 
+#: A reveal is the one call in this module that puts a person's national number on a screen, so it
+#: is the one call worth limiting. Twenty in a minute from one actor is a queue, not a person.
+REVEAL_LIMIT_PER_MINUTE = 20
+_reveal_hits: dict[str, list[float]] = {}
+
+
+def _note_reveal_attempt(actor_id: str) -> bool:
+    """Record an attempt. False when this actor has spent the minute's allowance.
+
+    IN-PROCESS AND PER API INSTANCE, on purpose: one pharmacy runs one API instance, so this
+    counter is the product's real concurrency and a shared store would be infrastructure nobody
+    needs yet. Whoever runs a second instance has to move this to a shared store - that is the
+    sentence to find before the incident, not after it.
+    """
+    now = time.monotonic()
+    hits = [stamp for stamp in _reveal_hits.get(actor_id, []) if now - stamp < 60]
+    if len(hits) >= REVEAL_LIMIT_PER_MINUTE:
+        _reveal_hits[actor_id] = hits
+        return False
+    hits.append(now)
+    _reveal_hits[actor_id] = hits
+    return True
+
 
 async def _may_reveal_identifiers(session: AsyncSession, actor: User) -> bool:
     """Whether this caller may decrypt the national ID and the insurance number.
@@ -482,7 +509,9 @@ async def create_customer(
         branch_ids=branch_ids,
         acknowledge_duplicate=body.acknowledge_duplicate,
     )
-    return success_envelope(svc.detail(customer))
+    return success_envelope(
+        svc.detail(customer, may_reveal=await _may_reveal_identifiers(session, actor))
+    )
 
 
 @router.get("/customers/duplicates", response_model=CustomerDuplicatesOut)
@@ -517,19 +546,98 @@ async def get_customer(
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
-    """Single-customer read. The identifiers need `customers.identifiers.view`, and a reveal is
-    audited with the actor, the customer, the time and the address it came from."""
+    """Single-customer read. NO IDENTIFIERS AND NO REVEAL ROW.
+
+    This read used to decrypt both identifiers and write a reveal row whenever the caller held
+    `customers.identifiers.view`. Opening a customer to look up a phone number is not a request to
+    see a national number, and a trail written on every page view answers "who was on this page",
+    not "who asked to see this person's number". The values come from POST
+    /customers/{id}/identifiers/reveal, which is the only thing that writes the row."""
     customer = await svc.get_customer(session, customer_id)
-    reveal = await _may_reveal_identifiers(session, actor)
-    if reveal and not customer.subject.is_anonymised:
-        await svc.record_identifier_reveal(
-            session,
+    return success_envelope(
+        svc.detail(
+            customer, reveal_pii=False, may_reveal=await _may_reveal_identifiers(session, actor)
+        )
+    )
+
+
+class RevealedIdentifiers(BaseModel):
+    national_id: str | None
+    insurance_number: str | None
+
+
+class CustomerIdentifiersOut(BaseModel):
+    success: Literal[True]
+    data: RevealedIdentifiers
+
+
+@router.post(
+    "/customers/{customer_id}/identifiers/reveal", response_model=CustomerIdentifiersOut
+)
+async def reveal_customer_identifiers(
+    customer_id: uuid.UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _identifiers,
+) -> dict[str, object]:
+    """The only place a national ID or an insurance number leaves this API.
+
+    ONE CUSTOMER, BY ID. There is no list form and no body: a reveal that takes a list is a reveal
+    that gets called in a loop by the first client that wants to export.
+
+    A REVEAL IS A DELIBERATE ACT, so this is the only route that writes
+    CUSTOMER_IDENTIFIERS_REVEALED, and the row names the fields. A page view no longer writes it,
+    because "someone opened the customer" is not the question anyone asks of a national number.
+
+    AN ERASED PERSON IS REFUSED, not answered with nulls. Returning the number would undo a
+    deletion request, and a null would read as "this person has no national ID".
+    """
+    enforce_csrf(request)
+    customer = await svc.get_customer(session, customer_id)
+    ip_address = request.client.host if request.client else None
+    if customer.subject.is_anonymised:
+        # Its own transaction: the 409 below rolls the request's back, and a refusal that only
+        # ever existed inside a rolled-back transaction is a refusal nobody can find.
+        await svc.record_identifier_reveal_refusal(
             actor=actor,
             customer=customer,
-            ip_address=request.client.host if request.client else None,
-            surface="customer_detail",
+            ip_address=ip_address,
+            reason="erased",
         )
-    return success_envelope(svc.detail(customer, reveal_pii=reveal))
+        raise ApiError(
+            ErrorCode.CUSTOMER_ERASED,
+            409,
+            message="This person's data was erased; their identifiers no longer exist.",
+        )
+    if not _note_reveal_attempt(str(actor.id)):
+        await svc.record_identifier_reveal_refusal(
+            actor=actor,
+            customer=customer,
+            ip_address=ip_address,
+            reason="rate_limited",
+        )
+        raise ApiError(
+            ErrorCode.RATE_LIMITED,
+            429,
+            message="Too many reveals in a minute.",
+            headers={"Retry-After": "60"},
+        )
+    revealed = svc.detail(customer, reveal_pii=True)
+    await svc.record_identifier_reveal(
+        session,
+        actor=actor,
+        customer=customer,
+        ip_address=ip_address,
+        surface="customer_identifiers_reveal",
+        fields=["national_id", "insurance_number"],
+    )
+    return success_envelope(
+        {
+            "national_id": revealed["national_id"],
+            "insurance_number": revealed["insurance_number"],
+        }
+    )
 
 
 @router.get("/customers/{customer_id}/branches", response_model=CustomerBranchesOut)
@@ -574,7 +682,9 @@ async def update_customer(
     customer = await svc.update_customer(
         session, actor=actor, customer=customer, updates=body.model_dump(exclude_unset=True)
     )
-    return success_envelope(svc.detail(customer))
+    return success_envelope(
+        svc.detail(customer, may_reveal=await _may_reveal_identifiers(session, actor))
+    )
 
 
 @router.delete("/customers/{customer_id}", response_model=CustomerDeletedOut)
@@ -622,7 +732,9 @@ async def adjust_loyalty(
     customer = await svc.adjust_points(
         session, actor=actor, customer=customer, points_delta=body.points_delta, reason=body.reason
     )
-    return success_envelope(svc.detail(customer))
+    return success_envelope(
+        svc.detail(customer, may_reveal=await _may_reveal_identifiers(session, actor))
+    )
 
 
 @router.get("/customers/{customer_id}/history", response_model=CustomerHistoryOut)
@@ -653,20 +765,18 @@ async def customer_profile(
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _view,
 ) -> dict[str, object]:
-    """Everything about one customer, in one read. See the service for the erasure rule."""
+    """Everything about one customer, in one read. See the service for the erasure rule.
+
+    Like the detail read: no identifiers in the body and no reveal row in the trail. A profile is
+    opened to serve somebody, not to inspect their national number."""
     customer = await svc.get_customer(session, customer_id)
-    reveal = await _may_reveal_identifiers(session, actor)
-    if reveal and not customer.subject.is_anonymised:
-        await svc.record_identifier_reveal(
-            session,
-            actor=actor,
-            customer=customer,
-            ip_address=request.client.host if request.client else None,
-            surface="customer_profile",
-        )
     return success_envelope(
         await svc.profile(
-            session, customer, allowed_branch_ids=scope, reveal_pii=reveal
+            session,
+            customer,
+            allowed_branch_ids=scope,
+            reveal_pii=False,
+            may_reveal=await _may_reveal_identifiers(session, actor),
         )
     )
 

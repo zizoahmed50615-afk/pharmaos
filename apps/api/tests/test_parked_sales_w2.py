@@ -765,7 +765,8 @@ async def test_resuming_a_cart_commits_the_row_that_says_who_took_it(
                 await fresh.execute(
                     text(
                         "SELECT metadata FROM audit_logs"
-                        " WHERE action = 'parked_sale.resumed' AND chain_seq > :s ORDER BY chain_seq"
+                        " WHERE action = 'parked_sale.resumed' AND chain_seq > :s"
+                        " ORDER BY chain_seq"
                     ).bindparams(s=seal)
                 )
             )
@@ -774,3 +775,37 @@ async def test_resuming_a_cart_commits_the_row_that_says_who_took_it(
         )
     assert len(rows) == 1, "the resume left no audit row behind"
     assert rows[0]["invoice_id"] is None
+
+
+async def test_a_resume_that_links_its_invoice_writes_one_resume_and_one_link(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:
+    """Two things happened, so two codes - not one code written twice.
+
+    The link used to be a second `parked_sale.resumed` told apart by a `linked: true`
+    flag, so the trail for one "resume and link" read as a cart claimed twice. An
+    operator reading it cannot tell a double tap from this, and the count of resumes is
+    the number a supervisor checks.
+    """
+    env = await _env(client, db_session, branch)
+    parked = (await _park(client, env, branch, _cart(env))).json()["data"]
+
+    # The POS re-submits the same cart through the ordinary sale endpoint, then links it.
+    sale = (await _post(client, env, _sale(branch, env, [{"method": "cash"}]))).json()["data"]
+    resumed = await _resume(client, env.csrf, branch.id, parked["id"], sale["invoice_id"])
+    assert resumed.status_code == 200, resumed.text
+
+    rows = (
+        await db_session.execute(
+            text(
+                "SELECT action, metadata FROM audit_logs"
+                " WHERE entity_id = :p AND action LIKE 'parked_sale.%' ORDER BY chain_seq"
+            ),
+            {"p": uuid.UUID(parked["id"])},
+        )
+    ).all()
+    actions = [row[0] for row in rows]
+    assert actions.count("parked_sale.resumed") == 1, actions
+    assert actions.count("parked_sale.linked") == 1, actions
+    linked = next(row[1] for row in rows if row[0] == "parked_sale.linked")
+    assert linked["invoice_id"] == sale["invoice_id"]

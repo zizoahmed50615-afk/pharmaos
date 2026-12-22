@@ -40,6 +40,9 @@ class AuditAction:
     # and the key that matched; the creation row says the account exists, this one says somebody
     # was told it probably already did.
     CUSTOMER_DUPLICATE_OVERRIDDEN = "customer.duplicate_overridden"
+    # The reveal that did NOT happen. A limiter that refuses in silence looks like a client bug;
+    # twenty reveals in a minute from one actor is a finding, so the refusal is on the record too.
+    CUSTOMER_IDENTIFIERS_REVEAL_REFUSED = "customer.identifiers_reveal_refused"
     CUSTOMER_UPDATED = "customer.updated"
     CUSTOMER_DELETED = "customer.deleted"
     # The national ID and the insurance number were decrypted for a person. The row names who,
@@ -130,6 +133,11 @@ class AuditAction:
     # WAVE 2 / B18 — parked / held sale
     PARKED_SALE_CREATED = "parked_sale.parked"
     PARKED_SALE_RESUMED = "parked_sale.resumed"
+    # The cart became the invoice it was held for: a second, distinct act on the same row.
+    # It used to be written as a second `parked_sale.resumed`, so one "resume and link"
+    # left two rows that differed only by a `linked: true` flag, and the trail read as if
+    # the cart had been taken twice. Two things happened, so two codes.
+    PARKED_SALE_LINKED = "parked_sale.linked"
     PARKED_SALE_CANCELLED = "parked_sale.cancelled"
     PARKED_SALE_REQUEUED = "parked_sale.requeued"
     # POS draft invoice (the cart a till was building). Only the three ways a draft

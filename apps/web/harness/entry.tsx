@@ -83,6 +83,7 @@ import AlertsPage from '@/app/(app)/alerts/page';
 import AboutPage from '@/app/(app)/about/page';
 import NotificationsPage from '@/app/(app)/notifications/page';
 import CustomersPage from '@/app/(app)/customers/page';
+import CustomerProfilePage from '@/app/(app)/customers/[id]/page';
 import PurchasesPage from '@/app/(app)/purchases/page';
 import ShortagesPage from '@/app/(app)/shortages/page';
 import StocktakePage from '@/app/(app)/stocktake/page';
@@ -2855,6 +2856,10 @@ const PAGES: Record<string, () => React.ReactElement> = {
   // <input> elements in the product. A page with no harness page is a page no gate measures, and a page no
   // gate measures keeps its raw controls - that is why these three are here.
   customers: () => <CustomersPage />,
+  // ONE PERSON, on the route that owns a tab. The strip has to name this tab before the profile read
+  // lands, and that name is the whole subject of the tab-title round: without this arm there was no
+  // frame of it at all. `?id=` is read by the navigation shim; `?route=/customers/<id>` seeds the strip.
+  'customers-detail': () => <CustomerProfilePage />,
   purchases: () => <PurchasesPage />,
   setup: () => <SetupPage />,
   // The printed receipt, with the numbers a pharmacy actually prints: a national
@@ -4116,11 +4121,28 @@ const ROUTES: Record<string, () => React.ReactElement> = {
   '/pos': PAGES.pos!,
   '/catalog': PAGES.catalog!,
   '/settings': PAGES.settings!,
+  // ONE PERSON'S RECORD, at the address that owns a tab. A static table cannot hold a route with an id
+  // in it, and the customer profile is the screen the tab-title round is about: without it the strip
+  // was drawn over the home screen, which is a frame that would have "shown" a named tab over a page
+  // that is not the record.
+  '/customers/:id': PAGES['customers-detail']!,
 };
+
+/** A route with one segment replaced by a record id: `/customers/:id` matches `/customers/<anything>`. */
+function routeFor(pathname: string): (() => React.ReactElement) | null {
+  const segments = pathname.split('/').filter(Boolean);
+  for (const [pattern, page] of Object.entries(ROUTES)) {
+    const parts = pattern.split('/').filter(Boolean);
+    if (parts.length !== segments.length) continue;
+    const matches = parts.every((part, i) => part.startsWith(':') || part === segments[i]);
+    if (matches) return page;
+  }
+  return null;
+}
 
 function RoutedPage() {
   const pathname = usePathname();
-  const Route = ROUTES[pathname] ?? ROUTES['/']!;
+  const Route = routeFor(pathname) ?? ROUTES['/']!;
   return <Route />;
 }
 

@@ -105,10 +105,16 @@ export const cashierStates = {
     // geometry travels in the pack beside the verdict.
     assert: `(() => {
       const body = document.body.innerText;
-      const moved = /بعد إغلاق هذا الدرج/.test(body);
+      // READ FROM THE DICTIONARY, NOT TYPED INTO THE STATE. The sentence carries {count}/{amount}/{at}
+      // placeholders, and it OPENS with one - so the head before the first placeholder is empty and matching it
+      // would assert nothing. The longest literal run between placeholders is the part of the sentence the
+      // screen always shows, and a copy change moves the state with it instead of breaking it.
+      const longestRun = (key) => (window.say(key).split(/\{[^}]*\}/).map((s) => s.trim()).filter(Boolean).sort((a, b) => b.length - a.length)[0] || '');
+      const movedSentence = longestRun('cashier.post_close_alert');
+      const moved = body.includes(movedSentence);
       const amount = /150\\.00/.test(body);
       const dated = /23:04|11:04/.test(body);
-      const el = Array.from(document.querySelectorAll('p, div, span')).filter((n) => /بعد إغلاق هذا الدرج/.test(n.textContent || '') && !Array.from(n.children).some((c) => /بعد إغلاق هذا الدرج/.test(c.textContent || '')))[0] || null;
+      const el = Array.from(document.querySelectorAll('p, div, span')).filter((n) => (n.textContent || '').includes(movedSentence) && !Array.from(n.children).some((child) => (child.textContent || '').includes(movedSentence)))[0] || null;
       // THE PANEL SCROLLS, THE WINDOW DOES NOT. Measured 2026-12-21: the document is exactly the
       // viewport height at every arm and the main element is the scroller (client 659 against
       // scroll 1723 at 768), so a marker at 934 is not clipped - it is below the fold of a region
@@ -142,9 +148,10 @@ export const cashierStates = {
     // no sentence is photographed by saying nothing about it, and this one says something.
     assert: `(() => {
       const body = document.body.innerText;
-      const still = /لا حركة بعد الإغلاق، حتى/.test(body);
+      const stillSentence = (window.say('cashier.post_close_none').split(/\{[^}]*\}/).map((s) => s.trim()).filter(Boolean).sort((a, b) => b.length - a.length)[0] || '');
+      const still = body.includes(stillSentence);
       const dated = /23:04|11:04/.test(body);
-      const el = Array.from(document.querySelectorAll('p, div, span')).filter((n) => /لا حركة بعد الإغلاق، حتى/.test(n.textContent || '') && !Array.from(n.children).some((c) => /لا حركة بعد الإغلاق، حتى/.test(c.textContent || '')))[0] || null;
+      const el = Array.from(document.querySelectorAll('p, div, span')).filter((n) => (n.textContent || '').includes(stillSentence) && !Array.from(n.children).some((child) => (child.textContent || '').includes(stillSentence)))[0] || null;
       const b = el ? el.getBoundingClientRect() : null;
       const inView = !!b && b.top < window.innerHeight && b.bottom > 0;
       return { ok: still && dated && inView, still, dated, inView, top: b ? Math.round(b.top) : null, vp: window.innerHeight };

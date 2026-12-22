@@ -537,8 +537,13 @@ export const miscStates = {
       // The six tiles are read by their labels, not by a class name: the label is what a reader
       // sees, and a class-based count measured the harness's own DOM rather than the screen.
       const text = document.body.innerText;
-      const tiles = ['إجمالي المبيعات (شامل الضريبة) (ج.م)', 'صافي المبيعات (شامل الضريبة) (ج.م)',
-        'إجمالي الضريبة (ج.م)', 'إجمالي المرتجعات (ج.م)', 'عدد الفواتير', 'متوسط الفاتورة (ج.م)']
+      // THE SIX TILES BY THEIR DICTIONARY SENTENCES, NOT BY THE STRINGS ON SCREEN. Each label is
+      // moneyLabel(t(key), currency) - the sentence plus the unit the tile appends - so a literal here
+      // pinned the sentence AND the unit, and went red on the next copy change. The rendered text still
+      // contains the sentence, so the filter reads the same tiles and follows the dictionary.
+      const tiles = ['reports.gross_sales', 'reports.net_sales', 'reports.tax_total',
+        'reports.refunds_total', 'reports.invoice_count', 'reports.avg_invoice']
+        .map((key) => window.say(key))
         .filter((label) => text.includes(label));
       const surfaces = document.querySelectorAll('.recharts-surface').length;
       const tickValues = document.querySelectorAll('.recharts-cartesian-axis-tick-value').length;
@@ -559,7 +564,8 @@ export const miscStates = {
       // Short dates: two numbers around a slash, and no four-digit year anywhere in a tick.
       const short = ticks.length > 0 && ticks.every((t) => t.includes('/') && !/\\d{4}/.test(t));
       const text = document.body.innerText;
-      const tiles = ['إجمالي المبيعات (شامل الضريبة) (ج.م)', 'متوسط الفاتورة (ج.م)']
+      const tiles = ['reports.gross_sales', 'reports.avg_invoice']
+        .map((key) => window.say(key))
         .filter((label) => text.includes(label)).length;
       return { ok: ticks.length >= 5 && short && tiles === 2,
         ticks: ticks.length, short, tiles, sample: ticks.slice(0, 3) };
@@ -613,7 +619,7 @@ export const miscStates = {
       const cards = [...document.querySelectorAll('div')].filter((d) => {
         const v = d.querySelector(':scope > div.text-2xl, :scope > div.text-lg');
         const l = d.querySelector(':scope > div');
-        return v && l && (l.textContent || '').includes('إجمالي المبيعات');
+        return v && l && (l.textContent || '').includes(window.say('reports.gross_sales'));
       });
       const card = cards[0];
       if (!card) return { ok: false, reason: 'no tile' };

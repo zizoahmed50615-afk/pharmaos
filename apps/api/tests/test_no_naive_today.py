@@ -65,11 +65,9 @@ def test_no_test_computes_its_own_today_beyond_the_recorded_backlog() -> None:
     for path in sorted(tests_dir.rglob("*.py")):
         if "__pycache__" in path.parts:
             continue
-        hits = sum(
-            1
-            for line in path.read_text(encoding="utf-8").splitlines()
-            if _NAIVE.search(line)
-        )
+        # Counted the same way the src rule counts: code only, so a sentence about `date.today()`
+        # in a comment is not an offender. A ratchet that counts prose measures the wrong thing.
+        hits = len(_NAIVE.findall(_code_without_strings_or_comments(path)))
         if hits:
             counts[path.relative_to(_ROOT).as_posix()] = hits
     rose = {f: (n, recorded.get(f, 0)) for f, n in counts.items() if n > recorded.get(f, 0)}
@@ -84,4 +82,44 @@ def test_no_test_computes_its_own_today_beyond_the_recorded_backlog() -> None:
         "the backlog fell and the ratchet was not written back in this commit: "
         + ", ".join(f"{f} {n} < {was}" for f, (n, was) in sorted(fell.items()))
         + f". Write the new counts into {_RATCHET.name}."
+    )
+
+
+# ---------------------------------------------------------------------------------------------
+# THE RULE OVER THE WHOLE PRODUCT, not over a list of instances. The gate above covers seven IAM
+# files; the one below covers every module under src/pharmaos_api. It exists because the seven were
+# a population chosen for one lane, and five more modules - the retention cutoffs, the expiry check,
+# the price effective date, the staff window and a pipeline default - were computing the pharmacy's
+# day from the host the whole time, outside it. A rule with a named list of exceptions closes the
+# class; a list of instances closes five instances and leaves a hole where the sixth module goes.
+#
+# COMMENTS AND STRINGS ARE STRIPPED BEFORE THE SEARCH, so the sentence in timeutil.py that forbids
+# `date.today()` is not an offender. What is left is code.
+def _code_without_strings_or_comments(path: Path) -> str:
+    import tokenize
+
+    out: list[str] = []
+    with path.open("rb") as handle:
+        for token in tokenize.tokenize(handle.readline):
+            if token.type in (tokenize.COMMENT, tokenize.STRING):
+                out.append(" ")
+            else:
+                out.append(token.string)
+    return "".join(out)
+
+
+def test_no_product_module_computes_a_date_from_the_host_clock() -> None:
+    src = _ROOT / "src" / "pharmaos_api"
+    offenders = [
+        path.relative_to(_ROOT).as_posix()
+        for path in sorted(src.rglob("*.py"))
+        if "__pycache__" not in path.parts
+        and _NAIVE.search(_code_without_strings_or_comments(path))
+    ]
+    assert not offenders, (
+        "a product module computes a calendar date from the host clock, so the business "
+        "day depends on the server's zone: "
+        + ", ".join(offenders)
+        + ". Use pharmacy_today() (timeutil). If a use is legitimate - a cache key, a log "
+        "stamp - say so here with its reason rather than adding it to a list nobody reads."
     )

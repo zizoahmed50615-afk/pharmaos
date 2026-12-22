@@ -955,3 +955,31 @@ def pytest_runtest_setup(item):  # noqa: ANN001, ARG001
 
 
 _install_checkout_recorder()
+
+# ---------------------------------------------------------------- the host-clock gate
+# THE HOST'S DAY, PUT A WHOLE DAY BEHIND THE PHARMACY'S. On the CI runner the host is UTC and the
+# pharmacy is Africa/Cairo, so between 22:00 and 24:00 UTC a test that computes a date with
+# `dt.date.today()` is a day out while the product's `pharmacy_today()` is not. That window is why
+# two runs of one commit reported different failures (2026-12-23): run 1 crossed 22:00 UTC mid-run.
+#
+# Waiting for the clock to reach that window makes the property untestable for 22 hours a day, so
+# PHARMAOS_FAKE_HOST_DAY_BEHIND=1 moves the host's `date.today()` a whole day behind the pharmacy's
+# - a whole day rather than a few hours, because a few hours only reproduces the window when the run
+# happens to fall inside it. The suite then runs twice in CI, once with this set and once without,
+# and a difference between the two failure lists is a test reading the host clock.
+#
+# It patches `datetime.date` itself, not one module's binding: every `import datetime as dt` in the
+# tree then sees the fake, which is the point - the dependency is on the C type, not on a name.
+if os.environ.get("PHARMAOS_FAKE_HOST_DAY_BEHIND", "").strip() in {"1", "true", "yes"}:
+    import datetime as _dt
+
+    from pharmaos_api.timeutil import pharmacy_today as _pharmacy_today
+
+    class _HostDayBehind(_dt.date):
+        @classmethod
+        def today(cls) -> "_dt.date":
+            return _pharmacy_today() - _dt.timedelta(days=1)
+
+    _dt.date = _HostDayBehind  # type: ignore[misc]
+    print("\n[qa] host clock faked a day behind the pharmacy (PHARMAOS_FAKE_HOST_DAY_BEHIND=1)")
+

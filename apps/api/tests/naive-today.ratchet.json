@@ -2,8 +2,8 @@
   "_meta": {
     "taken_at": "2026-12-23",
     "command": "python - <<'PY' (grep for date.today() / now(UTC).date() over apps/api/tests)",
-    "why": "A calendar date in a test must be the pharmacy's day, not the host's. Until every file below is converted to pharmacy_today(), this is the backlog: a file above its number, or a file that is not listed at all, fails the gate. It may only fall.",
-    "total": 139
+    "why": "A calendar date in a test must be the pharmacy's day, not the host's. Until every file below is converted to pharmacy_today(), this is the backlog: a file above its number, or a file that is not listed at all, fails the gate. It may only fall. Counted over code only - comments and strings are stripped - so a sentence about date.today() is not an offender.",
+    "total": 136
   },
   "files": {
     "tests/scenario_support.py": 1,
@@ -24,7 +24,7 @@
     "tests/test_ereceipt_m10.py": 1,
     "tests/test_eta_seller_block_heals.py": 1,
     "tests/test_expenses_m9.py": 7,
-    "tests/test_expiry_sweep_run_record.py": 3,
+    "tests/test_expiry_sweep_run_record.py": 2,
     "tests/test_financial_cost_gate.py": 3,
     "tests/test_financial_delete_guards.py": 1,
     "tests/test_financial_immutability.py": 1,
@@ -35,7 +35,6 @@
     "tests/test_inventory_fixes_m1.py": 4,
     "tests/test_line_order.py": 1,
     "tests/test_near_expiry_warning.py": 4,
-    "tests/test_no_naive_today.py": 2,
     "tests/test_opening_balances.py": 1,
     "tests/test_operation_idempotency.py": 3,
     "tests/test_oversell_lines_route_redaction.py": 1,

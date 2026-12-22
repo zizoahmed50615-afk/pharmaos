@@ -1145,6 +1145,18 @@ function CreditNoteView({ detail }: { detail: ReturnDetail }) {
                     <span className="text-danger">
                       {t('returns.disposition_damaged_not_sellable')}
                     </span>
+                  ) : item.stock_disposition === 'held_for_inspection' ? (
+                    <span className="text-warning-ink">
+                      {t('returns.disposition_held_for_inspection')}
+                    </span>
+                  ) : item.stock_disposition === 'not_restocked_unbatched' ? (
+                    /* A line that came from no batch: the sale line had less stock behind
+                       it than it sold, so the return credited the variance and no shelf
+                       moved. It is not "not recorded" - the pharmacist answered, and the
+                       answer is on the line beside this. */
+                    <span className="text-ink-muted">
+                      {t('returns.disposition_not_restocked_unbatched')}
+                    </span>
                   ) : (
                     <span className="text-ink-faint">{t('returns.disposition_unrecorded')}</span>
                   )}
@@ -1269,7 +1281,11 @@ function PrintableCreditNote({ detail }: { detail: ReturnDetail }) {
                     ? t('returns.disposition_restocked')
                     : item.stock_disposition === 'damaged_not_sellable'
                       ? t('returns.disposition_damaged_not_sellable')
-                      : t('returns.disposition_unrecorded')}
+                      : item.stock_disposition === 'held_for_inspection'
+                        ? t('returns.disposition_held_for_inspection')
+                        : item.stock_disposition === 'not_restocked_unbatched'
+                          ? t('returns.disposition_not_restocked_unbatched')
+                          : t('returns.disposition_unrecorded')}
                   {item.stock_disposition === 'restocked'
                     ? item.lot
                       ? ` · ${t('returns.lot')} ${item.lot}`

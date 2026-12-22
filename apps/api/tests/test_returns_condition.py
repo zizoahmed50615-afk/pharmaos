@@ -20,6 +20,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
@@ -392,9 +393,12 @@ async def test_one_line_can_come_back_sound_and_damaged(
 async def test_unrecorded_return_is_held_and_releasable(
     db_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
-    """A caller that cannot say which way an item came back (the exchange panel
-    today) records 'unrecorded'. That holds the units for inspection: they are not
-    sellable, and they are not written off either."""
+    """A caller that cannot say which way an item came back records 'unrecorded'.
+
+    The exchange panel used to be that caller, and its route filled the value in on
+    the pharmacist's behalf; since 2026-12-22 it asks, so 'unrecorded' is what a
+    caller states when it genuinely cannot - and it still holds the units for
+    inspection rather than guessing."""
     med_id, barcode = await _make_med(db_session)
     batch = await _receive(db_session, actor, branch, med_id, qty="2")
     invoice = await _sell(db_session, actor, branch, barcode, "2")
@@ -870,3 +874,129 @@ async def test_a_write_off_exactly_at_the_damaged_count_succeeds(
     assert batch.damaged_quantity == Decimal("0"), (
         "writing off exactly what was damaged did not clear the damaged count"
     )
+
+
+# --------------------------------------------------------------------------- #
+# 8. THE DATABASE SAYS THE RULE IN A SENTENCE (20261222160000).
+# --------------------------------------------------------------------------- #
+
+
+async def test_a_disposition_with_no_condition_is_refused_in_words(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """The service's rule, held where a service cannot be bypassed.
+
+    A restock with no condition behind it is the one state that lets damaged stock
+    become sellable: the condition is the only thing that decides it, so a row that
+    records what happened to the units and not what the pharmacist said is a restock
+    nobody can defend. The refusal names the rule and the line rather than reporting a
+    constraint name, which is what a person at the counter needs to find the pack.
+    """
+    med_id, barcode = await _make_med(db_session)
+    await _receive(db_session, actor, branch, med_id, qty="5")
+    invoice = await _sell(db_session, actor, branch, barcode, "2")
+    credit = await return_service.create_return(
+        db_session,
+        actor=actor,
+        original_invoice_id=invoice.id,
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=(await _first_item(db_session, invoice.id)).id,
+                quantity=Decimal("1"),
+                condition="sound",
+            )
+        ],
+        refund_method="cash",
+    )
+    line = await _return_line(db_session, credit.id)
+    assert (line.condition, line.stock_disposition) == ("sound", "restocked")
+
+    # The return is COMMITTED before the refused statement, or the rollback that ends the
+    # refusal takes the return with it and there is nothing left to inspect - which is the
+    # second reason the old last step could not work.
+    line_id = line.id
+    await db_session.commit()
+
+    # The restock stays, the statement behind it is erased: refused, in words.
+    with pytest.raises(DBAPIError) as exc:
+        await db_session.execute(
+            text("UPDATE return_items SET condition = NULL WHERE id = :i"), {"i": line.id}
+        )
+        await db_session.commit()
+    message = str(exc.value).lower()
+    assert "no condition" in message, message
+    assert "pharmacist" in message, message
+    await db_session.rollback()
+
+    # The sentence is the DATABASE's, not one the service invented: it names the line and the
+    # disposition, which only the trigger produces. A refactor that replaces the trigger with a
+    # hand-written message fails here rather than passing on a sentence that reads correctly and
+    # no longer comes from the rule.
+    assert str(line_id) in str(exc.value), "the refusal does not name the line"
+    assert "restocked" in str(exc.value), "the refusal does not name the disposition"
+    assert "what the pharmacist said" in str(exc.value)
+
+    # And nothing was written by the refused statement. A refresh is not the way to ask: the
+    # instance belongs to a transaction the refusal ended, and refreshing it is what turned this
+    # precise sentence into "Could not refresh instance" (2026-12-22). Read the row again.
+    db_session.expunge_all()
+    again = (
+        await db_session.execute(select(ReturnItem).where(ReturnItem.id == line_id))
+    ).scalar_one()
+    assert (again.condition, again.stock_disposition) == ("sound", "restocked")
+
+
+async def test_the_databases_sentence_reaches_the_caller_through_the_api(
+    client, db_session: AsyncSession, actor: User, branch: Branch, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    """The rule's sentence has to survive the whole path, not merely be produced.
+
+    A rule enforced in the database is a rule whose message never reaches the person it is for
+    unless something carries it. This is the carrier's test: the service writes a disposition
+    without a condition (a code path that does not exist today and is exactly what the trigger
+    guards against), the trigger refuses it, and the caller reads the trigger's own words in the
+    response body - status, error code, and the sentence naming the line and the disposition.
+
+    Without the translation the same fault surfaces as `InvalidRequestError: Could not refresh
+    instance`, which is worse than no message: it names an ORM object to a pharmacist.
+    """
+    from tests.test_alerts_m6 import _login, _seed_role_user
+
+    med_id, barcode = await _make_med(db_session)
+    await _receive(db_session, actor, branch, med_id, qty="5")
+    invoice = await _sell(db_session, actor, branch, barcode, "2")
+    item = await _first_item(db_session, invoice.id)
+
+    # The class itself stays usable for queries; only the construction is made to omit the
+    # condition, which is the fault the trigger exists to catch.
+    real_init = ReturnItem.__init__
+
+    def _without_a_condition(self: object, **kwargs: object) -> None:
+        kwargs["condition"] = None
+        real_init(self, **kwargs)  # type: ignore[misc]
+
+    monkeypatch.setattr(ReturnItem, "__init__", _without_a_condition)
+
+    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
+    refused = await client.post(
+        "/api/v1/returns",
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": f"cond-{uuid.uuid4().hex}"},
+        json={
+            "original_invoice_id": str(invoice.id),
+            "lines": [
+                {
+                    "invoice_item_id": str(item.id),
+                    "quantity": "1",
+                    "condition": "sound",
+                }
+            ],
+            "reason": "اختبار الجملة",
+            "refund_method": "cash",
+        },
+    )
+    assert refused.status_code == 422, refused.text
+    body = refused.json()["error"]
+    assert body["code"] == "E-VAL-001"
+    assert "records a stock disposition" in body["message"], body["message"]
+    assert "restocked" in body["message"], body["message"]
+    assert "what the pharmacist said" in body["message"], body["message"]

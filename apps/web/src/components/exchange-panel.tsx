@@ -36,6 +36,13 @@ const REFUND_METHODS: RefundMethod[] = ['cash', 'card', 'store_credit'];
 const PAY_METHODS: Array<'cash' | 'card'> = ['cash', 'card'];
 const BARCODE_SHAPE = /^\d{6,}$/;
 
+/** The condition a trade-in comes back in. The owner's rule (app chat 2026-12-15
+ *  18:11): sound returns to sellable stock, damaged never does. The exchange is the
+ *  one flow where the pharmacy definitely knows the pack came back, so it is the one
+ *  flow that must ask - until 2026-12-22 it did not, and every exchange line was
+ *  written 'unrecorded' and held for inspection while nobody was asked. */
+type ReturnCondition = 'sound' | 'damaged';
+
 /** One replacement line the cashier added (priced locally for display only). */
 interface ExchangeLine {
   key: string;
@@ -75,6 +82,11 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
   /** True when the original sale carried a `credit` tender (E-EXC-001). */
   const [creditSale, setCreditSale] = useState(false);
   const [returnQty, setReturnQty] = useState<Record<string, string>>({});
+  // Sound is preselected for the same reason the returns screen preselects it: it is
+  // the common case, and a default that held every trade-in would be switched off
+  // wholesale. It is never silent - the state is on the line, and the effect on stock
+  // sits beside it, exactly as it does on a return.
+  const [conditions, setConditions] = useState<Record<string, ReturnCondition>>({});
   const [lines, setLines] = useState<ExchangeLine[]>([]);
   const [term, setTerm] = useState('');
   const [results, setResults] = useState<Array<{ id: string; name: string }> | null>(null);
@@ -95,6 +107,7 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
     setInvoice(null);
     setCreditSale(false);
     setReturnQty({});
+    setConditions({});
     setLines([]);
     setTerm('');
     setResults(null);
@@ -108,6 +121,7 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
       invoiceIdRef.current = data.invoice_id;
       setInvoice(data);
       setReturnQty({});
+      setConditions({});
       setLines([]);
       setCreditSale(false);
       if (data.status !== 'completed') toast.info(t('returns.not_completed'));
@@ -295,6 +309,7 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
         return_lines: returnLines.map((row) => ({
           invoice_item_id: row.line.invoice_item_id,
           quantity: String(row.qty),
+          condition: conditions[row.line.invoice_item_id] ?? 'sound',
         })),
         new_lines: lines.map((line) => ({
           quantity: line.qty,
@@ -426,6 +441,7 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
                           <th className="p-2 text-start">{t('returns.sold')}</th>
                           <th className="p-2 text-start">{t('returns.returnable')}</th>
                           <th className="p-2 text-start">{t('exchange.return_qty')}</th>
+                          <th className="p-2 text-start">{t('returns.condition')}</th>
                           <th className="p-2 text-start">{t('pos.unit_price')}</th>
                         </tr>
                       </thead>
@@ -478,6 +494,68 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
                                   }
                                   placeholder="0"
                                 />
+                              </td>
+                              {/* WHAT STATE THE PACK CAME BACK IN. The exchange is the one
+                                  flow where the pharmacy definitely knows, and the API has no
+                                  default for it: without this column the line was written
+                                  'unrecorded' and held for inspection, so a sound trade-in
+                                  never went back on the shelf and a damaged one was never
+                                  written down as damaged. The two buttons and the sentence
+                                  under them are the returns screen's, because it is the same
+                                  question about the same pack. */}
+                              <td className="p-2 max-sm:block max-sm:p-0 max-sm:pt-2">
+                                <span className="mb-1 block text-xs text-ink-muted sm:hidden">
+                                  {t('returns.condition')}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  {(['sound', 'damaged'] as const).map((c) => {
+                                    const active =
+                                      (conditions[line.invoice_item_id] ?? 'sound') === c;
+                                    return (
+                                      <Button
+                                        key={c}
+                                        type="button"
+                                        size="sm"
+                                        variant={
+                                          active
+                                            ? c === 'damaged'
+                                              ? 'danger'
+                                              : 'primary'
+                                            : 'outline'
+                                        }
+                                        aria-pressed={active}
+                                        data-exchange-condition={`${line.invoice_item_id}:${c}`}
+                                        disabled={max <= 0}
+                                        onClick={() =>
+                                          setConditions((s) => ({
+                                            ...s,
+                                            [line.invoice_item_id]: c,
+                                          }))
+                                        }
+                                      >
+                                        {t(
+                                          c === 'sound'
+                                            ? 'returns.condition_sound'
+                                            : 'returns.condition_damaged',
+                                        )}
+                                      </Button>
+                                    );
+                                  })}
+                                </div>
+                                <span
+                                  data-exchange-effect=""
+                                  className={
+                                    (conditions[line.invoice_item_id] ?? 'sound') === 'damaged'
+                                      ? 'mt-1 block text-xs text-danger'
+                                      : 'mt-1 block text-xs text-ink-muted'
+                                  }
+                                >
+                                  {t(
+                                    (conditions[line.invoice_item_id] ?? 'sound') === 'damaged'
+                                      ? 'returns.condition_damaged_effect'
+                                      : 'returns.condition_sound_effect',
+                                  )}
+                                </span>
                               </td>
                               <td className="p-2 tabular-nums text-ink-muted max-sm:flex max-sm:justify-between max-sm:p-0">
                                 <span className="text-xs text-ink-muted sm:hidden">

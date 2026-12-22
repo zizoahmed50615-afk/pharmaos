@@ -31,6 +31,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import cast as t_cast
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.audit import AuditAction
@@ -313,6 +314,26 @@ async def get_returnable(session: AsyncSession, invoice_id: uuid.UUID) -> dict[s
         "lines": lines,
     }
 
+
+#: The trigger's own words (20261222160000). A disposition with no condition is a statement
+#: about stock nobody made, and the database refuses it with a sentence naming the line and the
+#: disposition - which is what a person needs to find the pack. The service cannot produce that
+#: state (every line carries a condition), so this translation is for the code path that
+#: eventually can: without it the sentence arrives as an ORM error and the person at the counter
+#: reads "Could not refresh instance", which is worse than no message at all.
+_DISPOSITION_WITHOUT_CONDITION = "records a stock disposition"
+
+
+def _refusal_sentence(exc: IntegrityError) -> str | None:
+    """The database's sentence for a disposition written with no condition, or None."""
+    text_ = str(exc.orig)
+    if _DISPOSITION_WITHOUT_CONDITION not in text_:
+        return None
+    # asyncpg puts the server's MESSAGE on its own line; keep the sentence, drop the driver's.
+    for line in text_.splitlines():
+        if _DISPOSITION_WITHOUT_CONDITION in line:
+            return line.strip()
+    return text_.strip()
 
 async def create_return(
     session: AsyncSession,
@@ -743,6 +764,19 @@ async def create_return(
                     unit_cost=item.unit_cost,
                     tax_rate=c.tax_rate,
                     tax_amount=c.tax,
+                    # WHAT THE PHARMACIST SAID, ON THE LINE WHERE THEY SAID IT. This row used
+                    # to be built without either column, so a caller who answered "damaged"
+                    # got a row that said nobody had answered: the return report grouped the
+                    # line under "(not recorded)" and the answer was gone (2026-12-22). The
+                    # condition is the pharmacist's statement and is recorded whatever
+                    # happened to the stock.
+                    condition=c.condition,
+                    # The disposition is the stock fact, and here it is that no shelf moved:
+                    # there was no batch to credit, so the variance was decremented instead.
+                    # "restocked" would claim units went back onto a shelf that never held
+                    # them - the same defect as the negative this feature exists to avoid,
+                    # in the record rather than in the count.
+                    stock_disposition="not_restocked_unbatched",
                     created_by=actor.id,
                 )
             )
@@ -841,6 +875,18 @@ async def create_return(
                 created_by=actor.id,
             )
         )
+
+    # THE RULE ENFORCED BY THE DATABASE, SAID IN THE DATABASE'S WORDS. The flush is the moment a
+    # refused row becomes an error; translating it here means the sentence the trigger wrote
+    # reaches the caller instead of an ORM message about a refresh. Nothing is refreshed after a
+    # failed flush - the transaction is over, and the caller's rollback is the router's.
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        sentence = _refusal_sentence(exc)
+        if sentence is None:
+            raise
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message=sentence) from exc
 
     # Reverse loyalty points earned on the original sale (clamped, never negative)
     # — atomic with the credit note. No-op for a walk-in sale (no customer).

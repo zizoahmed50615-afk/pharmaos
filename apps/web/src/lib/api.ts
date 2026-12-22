@@ -2634,7 +2634,12 @@ export interface ReturnItemOut {
   /** sound | damaged; null on a return recorded before the column existed. */
   condition: 'sound' | 'damaged' | null;
   /** restocked | damaged_not_sellable; null alongside condition. */
-  stock_disposition: 'restocked' | 'damaged_not_sellable' | null;
+  stock_disposition:
+    | 'restocked'
+    | 'damaged_not_sellable'
+    | 'held_for_inspection'
+    | 'not_restocked_unbatched'
+    | null;
   /** The lot the pack went back into. Null means NO BATCH EXISTED (a returned slice from
    *  an oversold line), not that nobody looked - the service says so in its own comment. */
   batch_id?: string | null;
@@ -2745,7 +2750,17 @@ export interface ExchangeResult {
 export function createExchange(input: {
   branch_id: string;
   original_invoice_id: string;
-  return_lines: Array<{ invoice_item_id: string; quantity: string }>;
+  /**
+   * `condition` is what the pharmacist said about the trade-in when it came back,
+   * and the API has no default for it: the exchange panel asks (sound / damaged,
+   * the same pair the returns screen offers), so a line without one is a screen
+   * that stopped asking rather than a caller that could not tell.
+   */
+  return_lines: Array<{
+    invoice_item_id: string;
+    quantity: string;
+    condition: 'sound' | 'damaged';
+  }>;
   new_lines: NewExchangeLine[];
   payments: Array<{
     method: 'cash' | 'card' | 'wallet' | 'bank_transfer' | 'store_credit' | 'credit';

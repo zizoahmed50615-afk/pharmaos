@@ -18,7 +18,16 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import AuditLog, Branch, Exchange, Invoice, Payment, Return
+from pharmaos_api.models import (
+    AuditLog,
+    Branch,
+    Exchange,
+    Invoice,
+    MedicationBatch,
+    Payment,
+    Return,
+    ReturnItem,
+)
 from pharmaos_api.services import cashier_service, inventory_service
 from pharmaos_api.timeutil import pharmacy_today
 from tests.test_pos_api import _login, _make_pos_med, _seed_role_user
@@ -52,11 +61,23 @@ def _exchange_body(
     new_qty: str = "2",
     payments: list[dict[str, str]] | None = None,
     refund_method: str = "cash",
+    condition: str = "unrecorded",
 ) -> dict[str, object]:
+    # The body carries a condition because the route now REQUIRES one (2026-12-22): the
+    # panel asks the pharmacist and sends the answer. These tests are about money and
+    # atomicity, not about the pack's state, so they state "unrecorded" - the value that
+    # holds the units for inspection - and the two tests at the bottom of this file are
+    # the ones that pin what the answer does.
     return {
         "branch_id": str(branch.id),
         "original_invoice_id": original_invoice_id,
-        "return_lines": [{"invoice_item_id": str(invoice_item_id), "quantity": return_qty}],
+        "return_lines": [
+            {
+                "invoice_item_id": str(invoice_item_id),
+                "quantity": return_qty,
+                "condition": condition,
+            }
+        ],
         "new_lines": [
             {
                 "medication_id": env.ids["med_id"],
@@ -456,3 +477,103 @@ async def test_the_same_exchange_key_replays_and_a_changed_body_conflicts(
     changed = await _exchange(client, env, {**body, "reason": "سبب مختلف"}, key=key)
     assert changed.status_code == 409, changed.text
     assert changed.json()["error"]["code"] == "E-SYN-001"
+
+
+# --------------------------------------------------------------------------- #
+# 7. THE TRADE-IN'S CONDITION IS ASKED FOR AND RECORDED (2026-12-22).
+#
+# The exchange is the one flow where the pharmacy definitely knows the pack came
+# back and can say what state it is in - and it was the one flow that threw the
+# answer away: the route defaulted every line to "unrecorded", so the units were
+# held for inspection and a damaged trade-in was never recorded as damaged. These
+# three tests read the STORED rows, not the response status.
+# --------------------------------------------------------------------------- #
+
+
+async def test_an_exchange_line_must_say_what_condition_it_came_back_in(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:
+    """No condition, no exchange: the field has no server-side default any more."""
+    env = await _env(client, db_session, branch)
+    sale = (await _post(client, env, _sale(branch, env, [{"method": "cash"}]))).json()["data"]
+    item_id = await _item_id(db_session, sale["invoice_id"])
+    body = _exchange_body(branch, env, sale["invoice_id"], item_id)
+    (body["return_lines"][0]).pop("condition")  # type: ignore[index,union-attr]
+
+    returns_before = (await db_session.execute(select(func.count(Return.id)))).scalar_one()
+    exchanges_before = (await db_session.execute(select(func.count(Exchange.id)))).scalar_one()
+
+    r = await _exchange(client, env, body)
+    assert r.status_code == 422, r.text
+
+    # A refused exchange books neither half.
+    assert (await db_session.execute(select(func.count(Return.id)))).scalar_one() == returns_before
+    assert (
+        await db_session.execute(select(func.count(Exchange.id)))
+    ).scalar_one() == exchanges_before
+
+
+async def test_the_exchange_stores_the_condition_the_pharmacist_gave(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:
+    """A damaged trade-in is stored as damaged, held, and never sellable again.
+
+    The assertion is the return_items row: a test that only read the 200 would pass
+    with the condition missing, because the response never carried it.
+    """
+    env = await _env(client, db_session, branch)
+    sale = (await _post(client, env, _sale(branch, env, [{"method": "cash"}]))).json()["data"]
+    item_id = await _item_id(db_session, sale["invoice_id"])
+    before = await _sellable(db_session, branch, env)
+
+    r = await _exchange(
+        client,
+        env,
+        _exchange_body(branch, env, sale["invoice_id"], item_id, condition="damaged"),
+    )
+    assert r.status_code == 200, r.text
+    data = r.json()["data"]
+
+    line = (
+        await db_session.execute(
+            select(ReturnItem).where(ReturnItem.return_id == uuid.UUID(data["return_id"]))
+        )
+    ).scalar_one()
+    assert line.condition == "damaged", "the answer the pharmacist gave, on the line"
+    assert line.stock_disposition == "damaged_not_sellable"
+
+    # And the shelf agrees with the record: the units are inside the lot's count and
+    # inside its hold, so the two strips that came back cannot be sold again while the
+    # two that went out on the replacement cannot be sold either.
+    batch = await db_session.get(MedicationBatch, line.batch_id)
+    assert batch is not None
+    assert batch.damaged_quantity >= Decimal("20")
+    assert await _sellable(db_session, branch, env) == before - Decimal("20")
+
+
+async def test_a_retry_that_changes_a_lines_condition_is_a_new_request(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:
+    """The condition is part of the idempotency fingerprint.
+
+    Without it a correction - "actually it was damaged" - hashed identically to the
+    first attempt and replayed that exchange, so the stored credit note kept saying
+    sound while the screen had already told the pharmacist otherwise.
+    """
+    env = await _env(client, db_session, branch)
+    sale = (await _post(client, env, _sale(branch, env, [{"method": "cash"}]))).json()["data"]
+    item_id = await _item_id(db_session, sale["invoice_id"])
+    key = f"exc-{uuid.uuid4().hex[:12]}"
+
+    first = await _exchange(
+        client, env, _exchange_body(branch, env, sale["invoice_id"], item_id, condition="sound"),
+        key=key,
+    )
+    assert first.status_code == 200, first.text
+
+    corrected = await _exchange(
+        client, env, _exchange_body(branch, env, sale["invoice_id"], item_id, condition="damaged"),
+        key=key,
+    )
+    assert corrected.status_code == 409, corrected.text
+    assert corrected.json()["error"]["code"] == "E-SYN-001"

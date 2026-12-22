@@ -61,12 +61,16 @@ class ExchangeOut(BaseModel):
 class ExchangeReturnLineIn(BaseModel):
     invoice_item_id: uuid.UUID
     quantity: Decimal = Field(gt=0, le=Decimal("100000"), decimal_places=3)
-    # The exchange panel does not ask about the trade-in's condition yet, so this
-    # defaults to "unrecorded": the units are held for inspection, never restocked
-    # as if they were sound and never written off as damaged. Stated rather than
-    # hidden; the exchange screen asking sound/damaged is the follow-up
+    # THE TRADE-IN'S CONDITION IS ASKED FOR, NOT ASSUMED. The panel sends the two the
+    # pharmacist tapped (sound / damaged, the same pair the returns screen offers), and
+    # there is NO server-side default: a default is how every exchange line came to be
+    # written "unrecorded" and held for inspection while the person taking the pack back
+    # was never asked - the exchange is the one flow where the pharmacy definitely knows
+    # the item came back and can say what state it is in (2026-12-22). "unrecorded" stays
+    # reachable for a caller that genuinely cannot say (it holds the units rather than
+    # guessing) but nothing fills it in on the caller's behalf
     # (return_items.condition, 20261218000100).
-    condition: Literal["sound", "damaged", "unrecorded"] = "unrecorded"
+    condition: Literal["sound", "damaged", "unrecorded"]
 
 
 class ExchangeSaleLineIn(BaseModel):

@@ -134,8 +134,16 @@ async def create_exchange(
             {
                 "branch_id": str(branch_id),
                 "original_invoice_id": str(original_invoice_id),
+                # THE CONDITION IS PART OF THE REQUEST, so it is part of its fingerprint.
+                # Without it, a retry that changed a line's condition hashed identically to
+                # the first attempt and replayed that exchange instead of being the new
+                # request it is: the pharmacist corrected "sound" to "damaged", the screen
+                # posted again, and the stored credit note still said sound (2026-12-22).
                 "return_lines": sorted(
-                    [[str(line.invoice_item_id), str(line.quantity)] for line in return_lines]
+                    [
+                        [str(line.invoice_item_id), str(line.quantity), line.condition]
+                        for line in return_lines
+                    ]
                 ),
                 "new_lines": [
                     [

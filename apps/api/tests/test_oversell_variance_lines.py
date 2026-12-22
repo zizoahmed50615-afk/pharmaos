@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, InvoiceItem, Medication, User
+from pharmaos_api.models import Branch, InvoiceItem, Medication, ReturnItem, User
 from pharmaos_api.services import inventory_service, return_service, sales_service
 from pharmaos_api.services.return_service import ReturnLine
 from pharmaos_api.services.sales_service import SaleLine
@@ -207,3 +207,35 @@ async def test_pagination_reports_the_filtered_total_not_the_page(
     assert {i["variance_id"] for i in page["items"]}.isdisjoint(
         {i["variance_id"] for i in second["items"]}
     )
+
+
+async def test_an_unbatched_return_records_the_condition_and_moved_no_shelf(
+    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object
+) -> None:
+    """The line the pharmacist answered, on the row where they answered it.
+
+    A return of the unbatched part of an oversold sale credits the variance and moves
+    no stock row, so its `stock_disposition` is "not_restocked_unbatched" - there was
+    no shelf to put anything back on. What it must NOT be is "nobody said": this row
+    used to be built without either column, so the return report grouped a line the
+    pharmacist had answered under "(not recorded)" (2026-12-22).
+    """
+    barcode, _uid = await _make_medication(db_session, branch, batches=[("B1", 1, 300)])
+    invoice, unbatched = await _oversell(db_session, branch, cashier, barcode=barcode, boxes=4)
+
+    await return_service.create_return(
+        db_session,
+        actor=cashier,
+        original_invoice_id=invoice.id,  # type: ignore[union-attr]
+        lines=[ReturnLine(invoice_item_id=unbatched.id, quantity=Decimal(1), condition="damaged")],
+        reason="customer_return",
+    )
+
+    line = (
+        await db_session.execute(
+            select(ReturnItem).where(ReturnItem.invoice_item_id == unbatched.id)
+        )
+    ).scalar_one()
+    assert line.batch_id is None, "an unbatched return must not invent a batch"
+    assert line.condition == "damaged", "the answer the caller gave, on the stored row"
+    assert line.stock_disposition == "not_restocked_unbatched"

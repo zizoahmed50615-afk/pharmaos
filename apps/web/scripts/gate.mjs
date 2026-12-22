@@ -137,6 +137,7 @@ const GATES = [
   // silently in the spread and answers a screen from a file nobody expected. It also prints how many routes
   // are `satisfies`-typed, because the file's own header claims the rest is remaining work.
   'check:fixtures-queue',
+  'check:fixtures-shadowed',
   // A FRAME THAT CLAIMS A COARSE POINTER MUST CARRY THE EVIDENCE. A scorer pixel-diffed a "coarse" frame and a
   // mouse frame and found ZERO changed pixels: the flag works (Chrome launch property + an in-tab refusal when
   // coarse !== true), and the run simply never carried it. That is one level up from `ddi` and `plant` - not a

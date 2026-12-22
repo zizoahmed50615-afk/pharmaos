@@ -122,7 +122,11 @@ for (const suite of SUITES) {
   const keys = keysOf(text);
   const countMatch = text.match(COUNT);
   const count = countMatch ? Number(countMatch[1]) : keys.size;
-  results.push({ suite, status: run.status, keys, count, text });
+  // SEEN AGAINST NAMED. `count` is what the suite says it found; `keys.size` is how many of those the
+  // wrapper could actually name. When the suite truncates its own output the two disagree, and the
+  // baseline then covers a smaller population than its name suggests. Reporting both is the condition
+  // for trusting the number: 480 findings that mean 480 PRINTED findings is a different claim.
+  results.push({ suite, status: run.status, keys, count, text, named: keys.size });
 
 }
 
@@ -132,6 +136,9 @@ const baseline = existsSync(BASELINE)
 
 let newFindings = 0;
 let knownFindings = 0;
+let seenTotal = 0;
+let namedTotal = 0;
+const narrowSuites = [];
 const lines = [];
 
 for (const { suite, status, keys, count } of results) {
@@ -146,6 +153,9 @@ for (const { suite, status, keys, count } of results) {
     continue;
   }
 
+  seenTotal += count;
+  namedTotal += keys.size;
+  if (count > keys.size) narrowSuites.push(`${suite.id} (${keys.size} of ${count})`);
   const freshTotal = fresh.length + countFresh;
   knownFindings += known.size;
   if (freshTotal > 0) {
@@ -175,6 +185,20 @@ console.log(lines.join('\n'));
 console.log(
   `\nrescued guards: ${results.length} suite(s) run, ${knownFindings} known finding(s) in the baseline, ${newFindings} new`,
 );
+// THE POPULATION, SAID OUT LOUD. The baseline names 480 findings; a suite that truncates its own output
+// leaves findings the wrapper never sees, so the honest claim is "480 named of N seen". Agreement between
+// the two numbers is the condition for treating the baseline as the whole population - and where they
+// disagree, the suites that disagree are named rather than left as a difference.
+const agrees = seenTotal === namedTotal;
+console.log(
+  `population: ${namedTotal} named of ${seenTotal} seen - ${
+    agrees ? 'the baseline is the whole population' : 'NARROWER THAN ITS NAME'
+  }`,
+);
+if (!agrees) {
+  console.log(`  truncated by: ${narrowSuites.join(', ')}`);
+  console.log('  The baseline covers what was printed. Fix: the suites emit their full list or a machine-readable one.');
+}
 if (newFindings > 0) {
   console.error(
     '\nA finding not in tools/design-rules/rescued-guards.baseline.json is a rule broken for the first time.',

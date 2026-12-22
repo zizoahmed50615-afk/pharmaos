@@ -646,7 +646,11 @@ function Stat({
       <div
         data-shout={highlight ? '' : undefined}
         data-value={rawValue === undefined ? undefined : String(rawValue)}
-        className={`tabular-nums text-sm ${highlight ? 'font-bold text-primary-700' : 'text-ink'}`}
+        // THE FIGURE IS THE SAME SIZE AS THE FIGURES ON THE OTHER TWO CARDS. At text-sm the point card's
+        // value band measured 15px where the shift and branch tiles measured 19px, so the identical string
+        // «500.00 ج.م» came out 64x15 on one card and 83x19 on the others and the three cards read as three
+        // typographic systems (seat 3, round 12). Same band, same weight, same height.
+        className={`tabular-nums text-lg font-semibold ${highlight ? 'font-bold text-primary-700' : 'text-ink'}`}
       >
         {value}
       </div>

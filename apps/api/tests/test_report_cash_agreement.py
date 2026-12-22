@@ -190,3 +190,48 @@ async def _expense_category(db_session: AsyncSession) -> uuid.UUID:
         )
     ).scalar_one()
     return row
+
+
+async def test_the_till_and_the_report_agree_on_the_new_tenders(
+    db_session: AsyncSession, branch: Branch, seller: User
+) -> None:
+    """Wallet and bank transfer: the two tenders that arrived with 20261222000300.
+
+    The cash and card comparison above is what makes the sales report's tender split trustworthy.
+    Wallet and bank transfer are new, and their till figures were classified in
+    tests/test_reports_reconcile_till.py as stated-but-not-compared; this is the comparison, so
+    those rows can say what they mean. A sale paid by wallet and one paid by bank transfer, one
+    drawer for the day: each till figure equals the report's bucket, and the buckets still add up
+    to gross.
+    """
+    today = pharmacy_today()
+    barcode = await _make_med(db_session, branch.id)
+    for method in ("wallet", "bank_transfer"):
+        await sales_service.create_sale(
+            db_session,
+            branch_id=branch.id,
+            lines=[SaleLine(quantity=Decimal(1), barcode=barcode)],
+            cashier=seller,
+            payment_method=method,
+        )
+    await db_session.commit()
+
+    sales = await reporting_service.sales_report(
+        db_session, branch_id=branch.id, date_from=today, date_to=today
+    )
+    z = await cashier_service.day_report(db_session, branch_id=branch.id, day=today)
+    buckets = _buckets(sales)
+
+    for method in ("wallet", "bank_transfer"):
+        drawer = Decimal(str(z[f"{method}_in_session"]["total"])) + Decimal(
+            str(z[f"{method}_outside_sessions"]["total"])
+        )
+        assert buckets[method] == drawer, (
+            f"the sales report and the Z-report disagree about the day's {method}: "
+            f"{buckets[method]} vs {drawer}"
+        )
+        assert drawer == Decimal("30.00"), f"the {method} sale did not reach the drawer"
+
+    assert sum(buckets.values(), Decimal("0.00")) == Decimal(
+        str(sales["summary"]["gross_sales"])
+    ), "the tender buckets no longer add up to gross sales"

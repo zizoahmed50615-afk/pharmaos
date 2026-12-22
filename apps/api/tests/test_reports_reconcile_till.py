@@ -302,6 +302,12 @@ COMPARED: dict[str, str] = {
     "total_refunds": "sales_report.summary.refunds_total",
     "collections_cash": "debt_report.collections_by_method['cash'] (analytics)",
     "collections_card": "debt_report.collections_by_method['card'] (analytics)",
+    # Asserted in tests/test_report_cash_agreement.py::test_the_till_and_the_report_agree_on_the_new_tenders
+    # (in-session plus outside-sessions against the report's bucket), the same shape as cash and card.
+    "wallet_in_session": "sales_report.by_payment_method['wallet'] (whole day)",
+    "wallet_outside_sessions": "sales_report.by_payment_method['wallet'] (whole day)",
+    "bank_transfer_in_session": "sales_report.by_payment_method['bank_transfer'] (whole day)",
+    "bank_transfer_outside_sessions": "sales_report.by_payment_method['bank_transfer'] (whole day)",
 }
 NOT_STATED: dict[str, str] = {
     "drawer_cash_in": "no report; a drawer movements report is named in the audit as planned work",
@@ -323,10 +329,6 @@ NOT_STATED: dict[str, str] = {
     # the Z's wallet figure against the report's wallet bucket, asserted the way the cash one is in
     # test_report_cash_agreement.py. Until that test exists these stay here rather than in COMPARED,
     # because COMPARED means "a test above asserts it" and none does yet.
-    "wallet_in_session": "stated as by_payment_method['wallet'] since the enum breakdown; the till-to-report comparison is owed",
-    "wallet_outside_sessions": "stated as by_payment_method['wallet'] since the enum breakdown; the till-to-report comparison is owed",
-    "bank_transfer_in_session": "stated as by_payment_method['bank_transfer'] since the enum breakdown; the comparison is owed",
-    "bank_transfer_outside_sessions": "stated as by_payment_method['bank_transfer'] since the enum breakdown; the comparison is owed",
     "collections_wallet": "stated as debt_report.collections_by_method['wallet']; the comparison is owed",
     "collections_bank_transfer": "stated as debt_report.collections_by_method['bank_transfer']; the comparison is owed",
     "refunds_wallet": "stated as by_refund_method['wallet'] (zero bucket); the comparison is owed",

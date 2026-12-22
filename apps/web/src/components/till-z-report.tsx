@@ -276,8 +276,9 @@ export function TillZReport({
           <div className="space-y-4">
             {/* FOUR COLUMNS, NOT THREE. Seven tiles in three columns leaves a last row holding one
                 tile and two cards' worth of empty space, which reads as a tile that failed to load.
-                Four columns gives 4 + 3: the remainder is three tiles, and the row looks deliberate
-                at every width this card is laid out at. */}
+                Four columns gives 4 + 3, and the last tile takes the remaining cell so the grid has
+                no gap at any width: two columns leave one cell, four leave one, and the same span
+                closes both. */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label={t('cashier.till_z_day_sessions')} value={String(report.session_count)} />
               {/* THE DAY'S OWN LABELS, AND THE BASIS WHERE THERE IS ONE. A label has to name its
@@ -316,6 +317,7 @@ export function TillZReport({
                 rawValue={report.cash_in_total}
               />
               <Stat
+                span
                 label={t('cashier.till_z_day_cash_out')}
                 value={formatMoney(report.cash_out_total, currency)}
                 rawValue={report.cash_out_total}
@@ -500,6 +502,7 @@ function Stat({
   value,
   rawValue,
   highlight = false,
+  span = false,
 }: {
   label: string;
   value: string;
@@ -508,9 +511,22 @@ function Stat({
   // a defect. The capture gate can only tell those apart if the value travels beside its text.
   rawValue?: number | string;
   highlight?: boolean;
+  /**
+   * Fill the rest of the grid's last row.
+   *
+   * SEVEN TILES IN FOUR COLUMNS LEAVE ONE CELL EMPTY, and a bordered empty cell beside six bordered
+   * figures reads as a tile that failed to load - the same impression a centred count gave on the
+   * reports row. The count is seven at every width this grid is laid out at (two columns at the
+   * narrowest, four above), so the remainder is one cell and the last tile takes two. It is stated
+   * here rather than inferred so the next person adding an eighth tile sees the assumption fail
+   * loudly: an eighth tile makes the count even and this span would open a new row.
+   */
+  span?: boolean;
 }) {
   return (
-    <div className="rounded-[var(--radius-md)] border border-border px-3 py-2">
+    <div
+      className={`rounded-[var(--radius-md)] border border-border px-3 py-2${span ? ' col-span-2' : ''}`}
+    >
       <div className="min-h-10 text-xs text-ink-muted">{label}</div>
       {/* 700 IS THE ONE LINE A SCREEN EXISTS TO MAKE YOU READ, and on the cashier screen that
           line is the expected cash: the drawer is counted against it. It was written as a bold

@@ -213,52 +213,59 @@ jobs:
           ran=()
           abstained=()
           timed_out=()
-          for gate in check:announced-errors \
-                      check:arabic-units \
-                      check:bidi-isolation \
-                      check:build \
-                      check:calc-spacing \
-                      check:cause-arms \
-                      check:conflict-markers \
-                      check:controls \
-                      check:date-inputs \
-                      check:dateformat \
-                      check:dynamic-keys \
-                      check:error-chrome \
-                      check:escapes \
-                      check:fixtures-queue \
-                      check:focus \
-                      check:frames-provenance \
-                      check:gate-subjects \
-                      check:harness-parses \
-                      check:hidden-facts \
-                      check:hidden-overlay \
-                      check:jsx-comment-text \
-                      check:manifest \
-                      check:migration-immutability \
-                      check:migration-versions \
-                      check:option-labels \
-                      check:perm-coverage \
-                      check:permission-strings \
-                      check:permissions-source \
-                      check:populations \
-                      check:primitives \
-                      check:printed-equals-compared \
-                      check:register \
-                      check:rehearsal-key \
-                      check:route-coverage \
-                      check:state-copy-literals \
-                      check:state-pages \
-                      check:state-params \
-                      check:statecolour \
-                      check:statehierarchy \
-                      check:states-queue \
-                      check:stateshape \
-                      check:theme-tokens \
-                      check:three-states \
-                      check:title-facts \
-                      check:token-params \
-                      check:use-before-define; do
+          # THE LIST IS NAMED BEFORE ANY MEMBER RUNS.
+          # A killed run used to leave the summary saying "ran 58 of the workflow's list": a difference,
+          # not a population. Declaring the members as a value means the summary can name the ones a kill
+          # never reached, because the list outlives the kill and a count does not.
+          declared=(
+            check:announced-errors
+            check:arabic-units
+            check:bidi-isolation
+            check:build
+            check:calc-spacing
+            check:cause-arms
+            check:conflict-markers
+            check:controls
+            check:date-inputs
+            check:dateformat
+            check:dynamic-keys
+            check:error-chrome
+            check:escapes
+            check:fixtures-queue
+            check:focus
+            check:frames-provenance
+            check:gate-subjects
+            check:harness-parses
+            check:hidden-facts
+            check:hidden-overlay
+            check:jsx-comment-text
+            check:manifest
+            check:migration-immutability
+            check:migration-versions
+            check:option-labels
+            check:perm-coverage
+            check:permission-strings
+            check:permissions-source
+            check:populations
+            check:primitives
+            check:printed-equals-compared
+            check:register
+            check:rehearsal-key
+            check:route-coverage
+            check:state-copy-literals
+            check:state-pages
+            check:state-params
+            check:statecolour
+            check:statehierarchy
+            check:states-queue
+            check:stateshape
+            check:theme-tokens
+            check:three-states
+            check:title-facts
+            check:token-params
+            check:use-before-define
+          )
+          for gate in "${declared[@]}"; do
             echo "== $gate"
             ran+=("$gate")
             # `|| rc=$?` and not a bare call followed by `rc=$?`: GitHub's bash shell runs with -e, so a
@@ -303,6 +310,21 @@ jobs:
             echo "| $measured | ${#failed[@]} | ${#abstained[@]} |"
             echo ""
             echo "ran ${#ran[@]} of the workflow's list"
+            # NAMES, NOT A COUNT. This is what makes a killed run readable: a gate the step never
+            # reached is listed here rather than left as the remainder of an arithmetic sum.
+            not_reached=()
+            for g in "${declared[@]}"; do
+              case " ${ran[*]} " in
+                *" $g "*) ;;
+                *) not_reached+=("$g") ;;
+              esac
+            done
+            if [ ${#not_reached[@]} -gt 0 ]; then
+              echo ""
+              echo "**NOT REACHED (${#not_reached[@]}) - no verdict was produced on these:** ${not_reached[*]}"
+              echo ""
+              echo "NOT REACHED: ${not_reached[*]}"
+            fi
             if [ ${#failed[@]} -gt 0 ]; then echo ""; echo "**Failed (${#failed[@]}):** ${failed[*]}"; fi
             if [ ${#abstained[@]} -gt 0 ]; then echo ""; echo "**Not measured (${#abstained[@]}):** ${abstained[*]}"; fi
             if [ ${#timed_out[@]} -gt 0 ]; then echo ""; echo "**Timed out, not measured (${#timed_out[@]}):** ${timed_out[*]}"; fi

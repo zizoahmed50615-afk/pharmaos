@@ -135,11 +135,21 @@ const READ = `(() => {
   // refunded figures added up: a term we chose not to trace, still checked against its source.
   const payload = window.__cashSummary || null;
   const refundMoney = (() => {
+    // THE FIGURE, READ FROM THE ELEMENT THAT HOLDS IT. document.body.innerText did not contain the label on
+    // this page (the gate reported null on a line that prints 100.00), so the money is taken from the smallest
+    // element whose text carries both the refund label and a digit - the same shape as the badge lookup, which
+    // is already proved to find its tile.
     const label = say('cashier.refunds_total');
-    const text = (document.body.innerText || '').replace(/\s+/g, ' ');
+    const holders = [...document.querySelectorAll('span, p, div')]
+      .filter((el) => {
+        const text = el.textContent || '';
+        return text.includes(label) && /[0-9]/.test(text);
+      })
+      .sort((a, b) => (a.textContent || '').length - (b.textContent || '').length);
+    if (holders.length === 0) return null;
+    const text = (holders[0].textContent || '').replace(/\s+/g, ' ');
     const at = text.indexOf(label);
-    if (at === -1) return null;
-    const m = text.slice(at, at + 60).match(/([0-9][0-9,]*(?:\.[0-9]+)?)/);
+    const m = text.slice(at + label.length, at + label.length + 40).match(/([0-9][0-9,]*(?:\.[0-9]+)?)/);
     return m ? Number(m[1].replace(/,/g, '')) : null;
   })();
   return JSON.stringify({

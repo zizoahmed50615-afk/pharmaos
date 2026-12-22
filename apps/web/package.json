@@ -33,7 +33,7 @@
     "check:tokens": "node scripts/check-class-tokens.mjs",
     "check:tables": "node scripts/check-table-shape.mjs",
     "check:table-columns": "node harness/check-table-columns.mjs --widths 1440,1024",
-    "check:frame-height": "node harness/check-frame-height.mjs --page reports --width 1024 --height 1460",
+    "check:frame-height": "node harness/check-frame-height.mjs --page reports --width 1024",
     "check:numerals": "node harness/check-numerals.mjs --widths 1440,390",
     "check:fields": "node scripts/check-field-association.mjs",
     "check:labels": "node scripts/check-tile-labels.mjs",

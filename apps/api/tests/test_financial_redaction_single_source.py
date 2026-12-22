@@ -46,8 +46,10 @@ services/financial_redaction.py so the module and its guard cannot drift.
 from __future__ import annotations
 
 import ast
+import io
 import pathlib
 import re
+import tokenize
 
 import pytest
 
@@ -89,22 +91,66 @@ def _string_literals(text: str) -> list[str]:
     return [m.group(2) for m in re.finditer(r"""(['"])((?:\\.|(?!\1)[^\\])*)\1""", text)]
 
 
-def _literal_offenders(files: list[tuple[str, str]]) -> list[str]:
-    """A: the permission code as one literal, outside its definition sites.
+def _without_prose(rel: str, text: str) -> str:
+    """The file with its comments and docstrings removed, for shape A only.
 
-    A code that is part of a translation key (`'perm.reports.financial'`) is a
-    LABEL: it exists so a person can read the permission, and no branch can be
-    taken on it. A code in a comparison, a filter or a condition is a RULE, and
-    a rule belongs in the one module. The label occurrences are removed before
-    the check rather than the file being exempted, so the rule stays general:
-    a dictionary that starts deciding something with the code still fails.
+    THIS FILE'S OWN CONTRACT SAYS PROSE IS NOT CAUGHT - "documentation and comments may
+    name the rule (they cannot execute)" - and the check used to scan raw text, so a
+    comment in routers/reports.py that explained a redaction ("a caller without
+    reports.financial sees no margin") was reported as a second copy of the rule. A rule
+    stated in a comment is documentation; a rule in a comparison, a filter or a condition
+    is a copy. Only the second is a defect, and only the second is left after this.
+
+    Python is tokenized, so a '#' inside a string literal is not mistaken for a comment,
+    and docstrings are dropped by their line range. TypeScript has // and /* */ removed.
+    """
+    if not rel.endswith(".py"):
+        text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+        return re.sub(r"//[^\n]*", "", text)
+    try:
+        tree = ast.parse(text)
+        doc_ranges: list[tuple[int, int]] = []
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                body = getattr(node, "body", [])
+                if (
+                    body
+                    and isinstance(body[0], ast.Expr)
+                    and isinstance(body[0].value, ast.Constant)
+                    and isinstance(body[0].value.value, str)
+                ):
+                    doc_ranges.append((body[0].lineno, body[0].end_lineno or body[0].lineno))
+        pieces: list[str] = []
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type in (tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE):
+                continue
+            if token.type == tokenize.STRING and any(
+                start <= token.start[0] <= end for start, end in doc_ranges
+            ):
+                continue
+            pieces.append(token.string)
+        return "\n".join(pieces)
+    except (SyntaxError, tokenize.TokenError):  # pragma: no cover - a file we cannot parse
+        return text
+
+
+def _literal_offenders(files: list[tuple[str, str]]) -> list[str]:
+    """A: the permission code as one literal in executable code, outside its definition sites.
+
+    A code that is part of a translation key (`'perm.{code}'`) is a LABEL: it
+    exists so a person can read the permission, and no branch can be taken on it. A code in
+    a comparison, a filter or a condition is a RULE, and a rule belongs in the one module.
+    The label occurrences are removed before the check rather than the file being exempted,
+    so the rule stays general: a dictionary that starts deciding something with the code
+    still fails.
     """
     code = financial_redaction.FINANCIAL_PERMISSION
     label = f"perm.{code}"
     return [
         rel
         for rel, text in files
-        if rel not in PERMISSION_DEFINITION_SITES and code in text.replace(label, "")
+        if rel not in PERMISSION_DEFINITION_SITES
+        and code in _without_prose(rel, text).replace(label, "")
     ]
 
 
@@ -414,6 +460,26 @@ const shown = Object.entries(row).filter(([k]) => !missing.has(codeOf(k)));
 """
     assert _ts_filtering_functions(literal) == ["<key filter over mapping keys>"]
     assert _ts_filtering_functions(payload) == []
+
+
+def test_a_comment_naming_the_rule_is_not_a_second_copy() -> None:
+    """Prose may name the rule; only executable code can be a second copy of it.
+
+    This is the probe for the exemption the module's own docstring promises, so the day
+    someone widens the check back to raw text, this fails instead of a comment in
+    routers/reports.py failing for saying what the redaction does.
+    """
+    code = financial_redaction.FINANCIAL_PERMISSION
+    prose = (
+        f'"""A caller without {code} sees no margin."""\n'
+        f"# {code} gates the cost columns\n"
+        "x = 1\n"
+    )
+    assert _literal_offenders([("apps/api/src/example.py", prose)]) == []
+    executable = f'if holds("{code}"):\n    pass\n'
+    assert _literal_offenders([("apps/api/src/example.py", executable)]) == [
+        "apps/api/src/example.py"
+    ]
 
 
 def test_permission_code_is_declared_in_one_place() -> None:

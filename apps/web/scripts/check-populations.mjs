@@ -153,10 +153,21 @@ for (const gate of gated) {
     sentence: matched ? matched[0].trim() : null,
     seconds,
     tail: (output.trim().split('\n').filter(Boolean).pop() ?? '').slice(0, 90),
+    body: output.slice(0, 4000),
   });
 }
 
+// THREE WAYS A GATE FAILS TO SAY WHAT IT MEASURED, AND THEY ARE NOT ONE THING. On 22 Dec three rows
+// were "MISSING" and each was a different bug: check:rawkeys threw at import, so its output was a stack
+// and Node's version banner; check:painted and check:x-scroll ran clean over a page that had never been
+// built. Collapsing them into one word sends the reader to the wrong file, so the exit code decides the
+// column: a crash signature with a non-zero status is CRASHED, any other non-zero status is
+// EXITED-NONZERO, and a zero status with no sentence is SAID-NOTHING. All three fail; none is exempt.
+const crashSignature = /(^|\n)\s+at .*node:internal|MODULE_NOT_FOUND|Node\.js v\d+\.\d+\.\d+/m;
 const missing = rows.filter((r) => !r.matched && r.kind === 'ran');
+const crashed = missing.filter((r) => crashSignature.test(r.tail + '\n' + (r.body ?? '')));
+const nonzero = missing.filter((r) => !crashed.includes(r) && r.status !== 0);
+const saidNothing = missing.filter((r) => !crashed.includes(r) && r.status === 0);
 const exempt = rows.filter((r) => !r.matched && r.kind !== 'ran');
 const emitted = rows.filter((r) => r.matched);
 for (const row of rows) {
@@ -166,13 +177,22 @@ for (const row of rows) {
   );
 }
 console.log(
-  `populations: ${emitted.length} of ${rows.length} gate(s) emitted their declared sentence, ${missing.length} missing, ` +
-    `${exempt.length} exempt (not applicable or could not run)`,
+  `populations: ${emitted.length} of ${rows.length} gate(s) emitted their declared sentence; not emitted: ` +
+    `${crashed.length} crashed, ${nonzero.length} exited non-zero without a sentence, ` +
+    `${saidNothing.length} printed nothing and exited zero, ${exempt.length} exempt (not applicable or could not run)`,
 );
 if (missing.length) {
+  const name = (list, why) =>
+    list.map((r) => `${r.gate} (${why}, exit ${r.status})`).join(', ');
+  const parts = [
+    crashed.length ? `CRASHED: ${name(crashed, 'a stack or a Node banner')}` : '',
+    nonzero.length ? `EXITED NON-ZERO WITHOUT A SENTENCE: ${name(nonzero, 'a status and no count')}` : '',
+    saidNothing.length ? `PRINTED NOTHING AND EXITED ZERO: ${name(saidNothing, 'a clean exit over no population')}` : '',
+  ].filter(Boolean);
   console.log(
-    `\nFAIL: ${missing.map((r) => r.gate).join(', ')} declare a population sentence in gate.mjs and never print it. ` +
-      'A regex the gate cannot satisfy is a row that fails the first time anyone runs it, and until then it reads as proven.',
+    `\nFAIL: ${parts.join('; ')}. Each declares a population sentence in gate.mjs and never printed it, and ` +
+      'the three are different failures: a crash is a broken gate, a non-zero exit is a gate that decided ' +
+      'nothing, and a clean exit with no sentence is a gate that measured an empty set and called it a day.',
   );
   process.exit(1);
 }

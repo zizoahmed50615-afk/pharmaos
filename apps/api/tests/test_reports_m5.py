@@ -78,6 +78,22 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+async def _memberships_are_explicit(strict_branches: None, db_session: AsyncSession) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so "this role may read
+    this branch" and "every user may read every branch" are indistinguishable, and a 403
+    would only prove that a user with no branch is refused. Each test states the
+    memberships it needs, so the permission verdicts and the isolation assertions mean
+    what they say.
+    """
+    yield
+    # End any transaction this test left open before strict_branches re-enables the triggers;
+    # otherwise the ALTER waits on that transaction's lock (see conftest).
+    await db_session.rollback()
+
+
 async def _make_med(
     db_session: AsyncSession, branch_id: uuid.UUID, *, purchase_price: str = "2.00"
 ) -> tuple[str, uuid.UUID, uuid.UUID]:
@@ -583,7 +599,10 @@ async def test_customer_analytics_refund_only_customer(
 # ------------------------------ HTTP layer ------------------------------
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     from pharmaos_api.security.passwords import hash_password
 
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
@@ -596,6 +615,16 @@ async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -614,16 +643,16 @@ async def test_supplier_report_permission_matrix_and_shape(
     today = pharmacy_today().isoformat()
     params = {"branch_id": str(branch.id), "date_from": today, "date_to": today}
 
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     denied = await client.get("/api/v1/reports/suppliers/performance", params=params)
     assert denied.status_code == 403
 
     # pharmacist: reports.inventory but NOT reports.financial -> 403.
-    await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     denied_ph = await client.get("/api/v1/reports/suppliers/performance", params=params)
     assert denied_ph.status_code == 403
 
-    await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     ok = await client.get("/api/v1/reports/suppliers/performance", params=params)
     assert ok.status_code == 200, ok.text
     data = ok.json()["data"]
@@ -651,16 +680,16 @@ async def test_customer_report_permission_matrix_and_shape(
     today = pharmacy_today().isoformat()
     params = {"branch_id": str(branch.id), "date_from": today, "date_to": today}
 
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     denied = await client.get("/api/v1/reports/customers/analytics", params=params)
     assert denied.status_code == 403
 
     # pharmacist: reports.inventory but NOT reports.sales -> 403.
-    await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     denied_ph = await client.get("/api/v1/reports/customers/analytics", params=params)
     assert denied_ph.status_code == 403
 
-    await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     ok = await client.get("/api/v1/reports/customers/analytics", params=params)
     assert ok.status_code == 200, ok.text
     data = ok.json()["data"]
@@ -698,7 +727,7 @@ async def test_supplier_and_customer_csv_export_permissions(
     today = pharmacy_today().isoformat()
     params = {"branch_id": str(branch.id), "date_from": today, "date_to": today}
 
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     assert (
         await client.get("/api/v1/reports/suppliers/performance/export", params=params)
     ).status_code == 403
@@ -706,7 +735,7 @@ async def test_supplier_and_customer_csv_export_permissions(
         await client.get("/api/v1/reports/customers/analytics/export", params=params)
     ).status_code == 403
 
-    await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     sup_csv = await client.get("/api/v1/reports/suppliers/performance/export", params=params)
     assert sup_csv.status_code == 200, sup_csv.text
     assert sup_csv.headers["content-type"].startswith("text/csv")

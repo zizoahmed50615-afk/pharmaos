@@ -40,6 +40,7 @@ from pharmaos_api.db import settle
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import StockMovement, User
 from pharmaos_api.services import audit_service, inventory_service
+from pharmaos_api.timeutil import pharmacy_today
 
 _MONEY = Decimal("0.01")
 _COST = Decimal("0.0001")
@@ -355,8 +356,9 @@ async def post(
     await session.execute(
         text(
             "INSERT INTO supplier_ledger_entries"
-            " (branch_id, supplier_id, entry_type, amount, purchase_return_id, note, created_by)"
-            " VALUES (:b, :s, 'purchase_return', :a, CAST(:r AS uuid), :n, :u)"
+            " (branch_id, supplier_id, entry_type, amount, purchase_return_id, note,"
+            "  business_day, created_by)"
+            " VALUES (:b, :s, 'purchase_return', :a, CAST(:r AS uuid), :n, :bd, :u)"
         ).bindparams(
             b=header["branch_id"],
             s=header["supplier_id"],
@@ -364,6 +366,7 @@ async def post(
             r=str(return_id),
             n=f"purchase return {return_id}"[:200],
             u=actor.id,
+            bd=pharmacy_today(),
         )
     )
     await session.execute(

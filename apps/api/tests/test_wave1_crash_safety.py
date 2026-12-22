@@ -12,6 +12,7 @@ real SIGKILL, not a simulated exception.
 """
 
 import asyncio
+import datetime as dt
 import os
 import signal
 import subprocess
@@ -190,14 +191,14 @@ async def test_postgres_dying_mid_sale_is_atomic_and_recovers(
     proceed = asyncio.Event()
     original = sales_service._next_invoice_number
 
-    async def spy(session: AsyncSession, branch_id: uuid.UUID) -> str:
+    async def spy(session: AsyncSession, branch_id: uuid.UUID, business_day: dt.date) -> str:
         # Inside the open sale transaction: record WHICH backend it is, hold the
         # sale still, and let the test kill that backend underneath it.
         pid = (await session.execute(text("SELECT pg_backend_pid()"))).scalar_one()
         backend_pid["pid"] = int(pid)
         reached.set()
         await proceed.wait()
-        return await original(session, branch_id)
+        return await original(session, branch_id, business_day)
 
     monkeypatch.setattr(sales_service, "_next_invoice_number", spy)
 

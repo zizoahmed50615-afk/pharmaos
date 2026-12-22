@@ -596,7 +596,10 @@ async function frame({ w, h, name }, theme, scrollEnd) {
     // cookie. All three would have been caught by these three fields disagreeing.
     commit: process.env.REAL_COMMIT ?? null,
     port: process.env.REAL_PORT ?? null,
-    serverPid: process.env.REAL_SERVER_PID ?? null,
+    // THE SERVER THIS PROCESS STARTED IS THE SERVER THAT ANSWERED. Leaving this null unless a
+    // caller happened to pass REAL_SERVER_PID made every frame from a wrapper that did not pass
+    // it a record that could not name its own server - provenance that looks like provenance.
+    serverPid: process.env.REAL_SERVER_PID ?? String(server.pid ?? null),
     // The pointer the numbers were measured under: `coarse` means the frame is what a finger
     // gets, `fine` what a mouse gets. A count without this is not comparable to another count.
     pointer: coarse ? 'coarse' : 'fine',

@@ -120,6 +120,9 @@ class ShortageRowData(BaseModel):
     # WHO TOOK THE CALL, AND WHEN. A shortage nobody can attribute is one two staff cannot
     # reconcile: the row is a record of a request a person made to a person.
     created_at: str | None = None
+    #: WHO TOOK THE CALL. The handler has always produced it; the model dropped it, so the row
+    #: said who created it only by name, and a name is not a user id.
+    created_by: str | None = None
     created_by_name: str | None = None
     last_asked_at: str | None
     ordered_at: str | None
@@ -224,7 +227,7 @@ async def list_shortages(
     search: str | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
@@ -249,7 +252,7 @@ async def list_shortages(
 async def create_shortage(
     body: CreateShortageIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _create,
 ) -> dict[str, object]:
@@ -279,7 +282,7 @@ async def patch_shortage(
     body: PatchShortageIn,
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -315,7 +318,7 @@ async def create_item(
     shortage_id: uuid.UUID,
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _catalog_add,
 ) -> dict[str, object]:
@@ -338,7 +341,7 @@ async def ask_again(
     shortage_id: uuid.UUID,
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -352,7 +355,7 @@ async def ask_again(
 async def bulk(
     body: BulkIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -369,7 +372,7 @@ async def bulk(
 async def create_po(
     body: CreatePoIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _po,
 ) -> dict[str, object]:
@@ -390,7 +393,7 @@ async def create_po(
 async def sync_auto(
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -404,7 +407,7 @@ async def sync_auto(
 async def substitutes(
     shortage_id: uuid.UUID,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Same active ingredient, in stock — with the pharmacist warning; never
@@ -418,7 +421,7 @@ async def substitutes(
 async def export_csv(
     branch_id: uuid.UUID = Query(),
     kind: str | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> Response:

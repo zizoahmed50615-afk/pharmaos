@@ -28,7 +28,10 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # `integration` is the working branch: everything lands there, one merge brings it to
+    # main. It is listed here because a branch nobody runs is a branch where work goes to be
+    # forgotten - the first push to it produced no run at all until this line existed.
+    branches: [main, integration]
   # A PULL REQUEST, BECAUSE THESE JOBS NOW RUN ON EPHEMERAL HOSTED RUNNERS.
   #
   # The trigger was removed when both jobs ran on the maintainer's own Windows machine:
@@ -48,9 +51,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+# NO WORKFLOW-LEVEL CONCURRENCY. It used to sit here as `group: ci-${{ github.ref }}`
+# with `cancel-in-progress: true`, which meant every push cancelled the run already in
+# flight for that ref. Measured on 21 Dec: the JS job on 270592b1 reached step 11 of 13
+# and was cancelled 4 seconds after the next push created its run, and the two steps it
+# never ran were `pnpm test` and the icon-side check. Each job now carries its own group,
+# so the cheap jobs still get cancelled by a new push and the test job does not.
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -64,17 +70,44 @@ jobs:
   # that number and not on anyone's laptop.
   # ---------------------------------------------------------------------------
 
+  # The frontend suite has never completed in CI because every push cancelled the run
+  # before the tests started, and a test job that can be cancelled by the next commit is
+  # a test job that reports nothing. This job's group is its own and nothing cancels it;
+  # a second push waits its turn instead of killing the first.
   js:
     name: JS — format / lint / typecheck / build / i18n / tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # ONE PUSH, ONE RUN. An open pull request from integration to main (PR #1) makes GitHub fire BOTH
+    # the push event and a pull_request synchronize for the same commit, so every sha produced two
+    # runs of this workflow and every observation was ambiguous about which run was the one. The push
+    # event already covers integration; the pull_request event is for branches that are not it.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
+    # THE LOOP RUNS EVERY GATE NOW, SO THE CEILING HAS TO COVER EVERY GATE. At 30 minutes the job was
+    # cancelled mid-loop on 22 Dec 2026 and reported no list at all - a ceiling that hides the result
+    # is the same defect as a loop that stops at the first red.
+    timeout-minutes: 60
+    concurrency:
+      group: ci-js-${{ github.ref }}
+      cancel-in-progress: false
     env:
       # The desktop build is tsc-only; the Electron binary is never executed here.
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
+      # A GATE THAT READS GIT HISTORY CANNOT ANSWER IN A SHALLOW CHECKOUT, AND IT FAILS OPEN.
+      # actions/checkout is shallow by default (depth 1). check:migration-immutability compares every
+      # migration with the commit that created it, so in a shallow clone it found no history, saw no
+      # edits, and PASSED - on the one gate whose job is to catch an edit that never runs. Measured
+      # 22 Dec 2026: it passed here while failing on the same commit in a full clone, and the edit it
+      # missed was that day's licence fix. fetch-depth: 0 gives every history-reading gate its subject.
       - uses: actions/checkout@v5
-      # The toolchain the repository names, installed from the repository's own files:
+        with:
+          fetch-depth: 0
+      # The release ref BY NAME, because a default branch that changes must not silently change what
+      # check:rehearsal-key reads. It reads origin/main to compare the production trust set; a shallow
+      # checkout has no such ref and the gate fails asking for something the runner never fetched.
+      - name: The release ref the trust-set gate reads, fetched by name
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
       # .nvmrc asks for Node 22 and package.json pins pnpm@10.34.3. The hand-rolled
       # tool-cache resolution that stood here existed because this link could not fetch
       # the setup actions' archives (2.0 and 2.2 MB against a 100-second timeout at
@@ -122,17 +155,255 @@ jobs:
             echo "== $gate"
             pnpm run "$gate"
           done
-      - run: pnpm test
+      # FIFTY STATIC GATES RAN NOWHERE. The register says these exist; the JS job ran twelve
+      # design gates and the i18n/label/icon checks, and these fifty - which need no browser,
+      # no database and no font - were run by nobody unless a lane remembered. A guarantee
+      # nothing checks is a document, so they run here and the job fails when one does.
+      # NO WARN-ONLY MODE: a gate that cannot fail is the thing this step exists to fix.
+      # Excluded on purpose, and named rather than silently skipped: the 33 gates that
+      # render frames need a browser and are not in this job; check:api-tests,
+      # check:web-tests, check:body-attr, check:licence-activation and check:upgrade-path
+      # need python or a database; check:all, check:icons:update and check:text:plant are
+      # not gates (an aggregate and two write modes).
+      #
+      # THREE GATES WERE IN THIS LIST AND COULD NOT PASS HERE. They are out of the loop, with
+      # their real status written down rather than a green tick over an abstention:
+      #   check:api-contract   exit 2  needs the Python API importable to read its declared
+      #                                shapes; the runner has no API environment in this job.
+      #                                Runs in the API job, where the import is what the gate
+      #                                is about.
+      #   check:api-types      exit 78  needs mypy; absent on the runner, so it prints NOT RUN
+      #                                and exits 78 by design - an honest abstention, and an
+      #                                abstention counted as a pass is the defect.
+      #   check:coarse-frames  exit 69  needs a rendered pack directory, which the runner does
+      #                                not have. The 33 frame gates cover it where packs exist.
+      # Each carries a "ci" row in tools/design-rules/plant-audit.json saying exactly this, so
+      # the register and this job agree. Do not put any of the three back in the loop: an exit
+      # code that means "not measured" is not a gate result, and this step's pass line is only
+      # allowed to count gates that actually decided something.
+      # THE GATES THAT MEASURE THE RENDERED PAGE RAN BEFORE ANYTHING RENDERED IT. On 22 Dec the
+      # register step reported three gates that declare a population sentence and never print it -
+      # check:rawkeys (which throws at import), check:painted and check:x-scroll (which measure
+      # nothing) - and four more that could not run at all, every one of them naming
+      # /tmp/harness/dist/page.html as missing. The only step that writes that file is the icon
+      # side check, five steps later, so the bundle has never existed when these gates ran: the
+      # gates were wired, the page was not there, and "missing sentence" read as a gate problem
+      # rather than an ordering one.
+      # HARNESS_BUILD_ONLY=1 writes page.html and stops before any capture, so this costs a build
+      # and no browser. The gates that need a browser still abstain where they have none; what they
+      # no longer do is abstain because the page was never built.
+      - name: Render the harness bundle the rendered gates measure
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          export HARNESS_BUILD_ONLY=1
+          export HARNESS_ALLOW_BARE_FRAMES=1
+          export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          node harness/render.mjs
+          test -s /tmp/harness/dist/page.html
+          echo "bundle written before the gates that read it: $(wc -c < /tmp/harness/dist/page.html) bytes of page.html"
+
+      - name: The static register gates (the fifty nothing ran)
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          failed=()
+          ran=()
+          abstained=()
+          timed_out=()
+          for gate in check:announced-errors \
+                      check:arabic-units \
+                      check:bidi-isolation \
+                      check:build \
+                      check:calc-spacing \
+                      check:cause-arms \
+                      check:conflict-markers \
+                      check:controls \
+                      check:date-inputs \
+                      check:dateformat \
+                      check:dynamic-keys \
+                      check:error-chrome \
+                      check:escapes \
+                      check:fixtures-queue \
+                      check:focus \
+                      check:frames-provenance \
+                      check:gate-subjects \
+                      check:harness-parses \
+                      check:hidden-facts \
+                      check:hidden-overlay \
+                      check:jsx-comment-text \
+                      check:manifest \
+                      check:migration-immutability \
+                      check:migration-versions \
+                      check:option-labels \
+                      check:perm-coverage \
+                      check:permission-strings \
+                      check:permissions-source \
+                      check:populations \
+                      check:primitives \
+                      check:printed-equals-compared \
+                      check:register \
+                      check:rehearsal-key \
+                      check:route-coverage \
+                      check:state-copy-literals \
+                      check:state-pages \
+                      check:state-params \
+                      check:statecolour \
+                      check:statehierarchy \
+                      check:states-queue \
+                      check:stateshape \
+                      check:theme-tokens \
+                      check:three-states \
+                      check:title-facts \
+                      check:token-params \
+                      check:use-before-define; do
+            echo "== $gate"
+            ran+=("$gate")
+            # `|| rc=$?` and not a bare call followed by `rc=$?`: GitHub's bash shell runs with -e, so a
+            # failing gate killed the whole step at the first red and the rest of the list never ran -
+            # measured 22 Dec 2026, the run stopped at check:migration-versions and reported one gate
+            # out of eleven. A loop that stops at the first failure reports a smaller population than it
+            # names, which is the defect this loop exists to remove.
+            # A GATE THAT HANGS IS NOT A GATE THAT PASSED. Each gate gets its own ceiling; exit 124
+            # means the timeout fired, and that is recorded as an abstention with the gate named,
+            # never as green and never as silently absent. Measured 22 Dec 2026: with the loop
+            # running every gate to the end, check:populations alone can outlast the job's ceiling.
+            rc=0
+            timeout 900 pnpm run "$gate" || rc=$?
+            if [ "$rc" = 124 ]; then
+              timed_out+=("$gate")
+            elif [ "$rc" = 78 ]; then
+              # AN ABSTENTION IS NOT A PASS AND NOT A FAILURE. Exit 78 means the gate could not measure
+              # (no interpreter, no ref, no artifact) and said so. Counting it as a pass is how a gate
+              # that checks nothing reads as coverage; counting it as red makes an honest abstention
+              # indistinguishable from a defect. It is recorded, named, and reported.
+              abstained+=("$gate")
+            elif [ "$rc" != 0 ]; then
+              failed+=("$gate")
+              # One annotation per failing gate, because the job log needs a token to
+              # read and a list nobody can read is the same as no list. Measured 21 Dec:
+              # the first run of this step failed and its output was invisible from
+              # outside the runner.
+              echo "::error title=$gate::$gate failed - its own output is in the job log under '$gate'"
+            fi
+          done
+          # THE SUMMARY CARRIES THE WHOLE LIST, BECAUSE THE ANNOTATIONS DO NOT. GitHub truncates a
+          # step's annotations; on 22 Dec the API returned ten of the twelve real failures, and a
+          # report written from that list disagreed with the run. The count is printed next to the
+          # list so a truncated view can never again be mistaken for the population.
+          abstained+=("${timed_out[@]}")
+          measured=$(( ${#ran[@]} - ${#failed[@]} - ${#abstained[@]} ))
+          {
+            echo "### Static register gates"
+            echo ""
+            echo "| measured | failed | not measured |"
+            echo "| --- | --- | --- |"
+            echo "| $measured | ${#failed[@]} | ${#abstained[@]} |"
+            echo ""
+            echo "ran ${#ran[@]} of the workflow's list"
+            if [ ${#failed[@]} -gt 0 ]; then echo ""; echo "**Failed (${#failed[@]}):** ${failed[*]}"; fi
+            if [ ${#abstained[@]} -gt 0 ]; then echo ""; echo "**Not measured (${#abstained[@]}):** ${abstained[*]}"; fi
+            if [ ${#timed_out[@]} -gt 0 ]; then echo ""; echo "**Timed out, not measured (${#timed_out[@]}):** ${timed_out[*]}"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo ""
+            echo "FAILED GATES (${#failed[@]}): ${failed[*]}"
+            exit 1
+          fi
+          # AN ABSTENTION COUNT IS A PROMISE, NOT A FOOTNOTE. The three gates this job cannot decide
+          # (check:api-contract, check:api-types, check:coarse-frames) are excluded from the list by
+          # name, so in this loop the declared number of gates that may abstain is ZERO. A run where
+          # anything abstains is not a green run: it is a green run about fewer gates than it names,
+          # and the summary above says which. Measured 22 Dec 2026: the job was green about twenty
+          # gates and silent about two.
+          DECLARED_ABSTENTIONS=0
+          if [ ${#abstained[@]} -ne "$DECLARED_ABSTENTIONS" ]; then
+            echo "::error title=abstentions::${#abstained[@]} gate(s) did not measure: ${abstained[*]}"
+            echo "NOT A GREEN RUN: ${#abstained[@]} gate(s) abstained, and this loop declares $DECLARED_ABSTENTIONS"
+            echo "abstention(s). Move the gate to a job that can answer it, or declare it here by name."
+            exit 1
+          fi
+          # A GATE MAY NOT WRITE INTO THE CHECKOUT. A file left behind is cached state that survives
+          # between runs and between gates - a mechanism for order-dependence in a job whose whole
+          # point is that each gate decides on its own. Measured 22 Dec: check:register left
+          # apps/web/.register-progress.<sha>.json in the tree. The tree must be clean at the end.
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error title=tree-dirty::a gate wrote into the checkout: $dirty"
+            echo "FAIL  a gate wrote into the checkout, so the next gate is measuring a different tree:"
+            echo "$dirty"
+            exit 1
+          fi
+          echo "tree clean after ${#ran[@]} gates (${#abstained[@]} abstained)"
+          # THE PASS LINE COUNTS WHAT RAN. The first version of this step said "all 50" as a
+          # constant while three of the fifty abstained, so the number was a claim about the
+          # list rather than about this run.
+          echo "all ${#ran[@]} static register gates passed (3 declared NOT RUN in this job: check:api-contract, check:api-types, check:coarse-frames - see the register)"
+
+      # THE SUITE RUNS IN MORE THAN ONE TIMEZONE, because a suite with one timezone measures a
+      # machine. On 21 Dec the frontend suite passed on every laptop in Cairo and failed in CI:
+      # the licence's valid-until was read back with the LOCAL date getters, so a process in UTC
+      # printed 30/03/2027 for a licence issued for the 31st - an expiry shown a day early to a
+      # pharmacy whose clock is behind the issuer's. One zone could not see it.
+      #
+      # Three arms, chosen for the directions that break rather than for coverage theatre:
+      #   UTC                 the runner's own clock, and two hours behind the issuer
+      #   Africa/Cairo        the pharmacy's clock, where the defect was invisible
+      #   Pacific/Kiritimati  UTC+14, east of the issuer, so the day boundary is crossed the other way
+      - name: Run pnpm test (UTC, the pharmacy's clock, and one ahead of it)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for zone in UTC Africa/Cairo Pacific/Kiritimati; do
+            echo "== pnpm test under TZ=$zone"
+            TZ="$zone" pnpm test
+          done
       # The icon-side check reads rendered rects, so it needs the harness page and a
       # browser. It is here rather than in check:all because check:all must stay
       # browser-free, and it is in CI rather than left to memory because the defect it
       # catches - an icon on the wrong side of its label in Arabic - is invisible to
       # every other gate and was his first complaint of the night.
+      # THE PRODUCT'S FONT HAS TO EXIST ON THE MACHINE THAT MEASURES IT. check:labels
+      # refuses a verdict (exit 2) when none of the families globals.css declares is
+      # installed in the browser, and globals.css declares 'Segoe UI', Tahoma,
+      # 'Noto Naskh Arabic'. A bare ubuntu-latest has none of the three, so the label
+      # gate abstained on every run rather than measure widths in a face the product
+      # does not name - found on 21 Dec, run 50756211612, step 13, exit 2. Installing
+      # the declared family is the fix. The gate's environment record is NOT touched:
+      # a record re-made on a runner that lacks the font would bake the wrong typeface
+      # into every future width check.
+      - name: The Arabic font the app declares (so label widths are measured in it)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-core
+          echo "== the families fc-match resolves for the ones globals.css declares"
+          fc-match 'Noto Naskh Arabic'
+          fc-list | grep -ci 'naskh arabic' || true
       - name: Icon side check (leading icons render on the inline start)
         working-directory: apps/web
         run: |
           set -euo pipefail
           export HARNESS_BUILD_ONLY=1
+          # THIS STEP WANTS A PICTURE, NOT EVIDENCE, AND NOW SAYS SO. render.mjs refuses to run
+          # without HARNESS_PACK or this flag: a frame with no measurement beside it is not
+          # evidence, and that guard is right. But this step reads RENDERED RECTS - the icon's
+          # position against its label - and never quotes a measurement, so it is exactly the
+          # "probe that wants a picture and knows it is not evidence" the refusal names. Without
+          # the flag the render exits 78 (EX_CONFIG), `set -e` ends the step there, and the icon
+          # check has not run in CI since the guard landed - which is how a step becomes a red
+          # nobody reads. Found on 21 Dec: run 50723207624, step 13, exit 78.
+          export HARNESS_ALLOW_BARE_FRAMES=1
+          # AND IT WRITES SOMEWHERE THAT EXISTS ON A RUNNER. render.mjs defaults its run
+          # directory to /downloads/runs/<commit>-<time>, which is the convention on the
+          # development box and not a directory a GitHub runner has: the mkdir fails, the
+          # render exits non-zero, and the step that was just un-blocked (exit 78 before,
+          # see above) goes red for a path instead of for an icon. HARNESS_RUN_DIR is the
+          # hook the render already documents for naming a run directory on purpose.
+          export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
           node harness/render.mjs
           # The tile-label gate reads the same rendered bundle and REFUSES a verdict
           # without one. Exit 2 from this step and from check:icons below means "no
@@ -155,10 +426,33 @@ jobs:
           fi
           node harness/check-icons.mjs home 1440 900
 
+      # THE DOCUMENT THE CUSTOMER TAKES HOME, ON EVERY PUSH. check:receipt-print renders the sale
+      # receipt, the Z report and the credit note under print-media emulation and asserts one unit
+      # per money row (the symbol «ج.م» the API composes), two decimals on every money figure, and a
+      # thousands separator past a thousand. `.receipt-print` is display:none outside @media print,
+      # so no screen gate can see these sheets, and until now this gate ran on no machine at all.
+      # It is here rather than in check:all because it needs a bundle and a browser, and check:all
+      # stays browser-free so it runs anywhere: the harness
+      # build refuses a bare frame (exit 78) without HARNESS_ALLOW_BARE_FRAMES=1, and this step asks
+      # for no frame, only the bundle the gate measures.
+      - name: Receipt print gate (one unit and two decimals on every printed sheet)
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          HARNESS_BUILD_ONLY=1 HARNESS_ALLOW_BARE_FRAMES=1 node harness/render.mjs
+          pnpm run check:receipt-print
+
   lint:
     name: Python lint ratchet (ruff 0.15.21)
     runs-on: ubuntu-latest
+    # ONE PUSH, ONE RUN: an open integration->main pull request makes GitHub fire the push event AND a
+    # pull_request synchronize for the same commit, which produced two runs per sha and made every
+    # observation ambiguous about which run counted. The push event covers integration already.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     timeout-minutes: 10
+    concurrency:
+      group: ci-lint-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -192,7 +486,14 @@ jobs:
   artifacts:
     name: Wheel · SBOM · OSV
     runs-on: ubuntu-latest
+    # ONE PUSH, ONE RUN: an open integration->main pull request makes GitHub fire the push event AND a
+    # pull_request synchronize for the same commit, which produced two runs per sha and made every
+    # observation ambiguous about which run counted. The push event covers integration already.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     timeout-minutes: 20
+    concurrency:
+      group: ci-artifacts-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -231,7 +532,14 @@ jobs:
   migrations:
     name: Migrations up/down/re-up · seed freshness · double apply
     runs-on: ubuntu-latest
+    # ONE PUSH, ONE RUN: an open integration->main pull request makes GitHub fire the push event AND a
+    # pull_request synchronize for the same commit, which produced two runs per sha and made every
+    # observation ambiguous about which run counted. The push event covers integration already.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     timeout-minutes: 20
+    concurrency:
+      group: ci-migrations-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -256,6 +564,21 @@ jobs:
       # cluster this script creates on a free port and deletes, using the binaries above.
       # The script already branches on $IsWindows for the .exe suffix and falls back to
       # PATH's bash on POSIX; the PATH separator is the one place it assumed Windows.
+      # A GATE IN THE JOB THAT CAN ANSWER IT. check:models-match-migrations reads the SQLAlchemy models
+      # and needs an interpreter with sqlalchemy; in the JS job it could only fail with "no interpreter
+      # with sqlalchemy (tried python3.12, python3, python)" - a red that says nothing about the product.
+      # Measured 22 Dec 2026. This job has Python and Postgres, which is the population that gate needs.
+      - name: Python deps the model/migration comparison imports
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet -e apps/api
+      - name: Models match migrations (the JS job cannot run this - it needs Python)
+        working-directory: apps/web
+        # node, not pnpm: this job never installs pnpm, and a gate that fails on "pnpm: command not
+        # found" is a red about the runner (measured 22 Dec 2026, first attempt at this step).
+        run: node ../../tools/design-rules/check-models-match-migrations.mjs
+
       - name: Migration gates (up/down/re-up, seed freshness, double apply)
         # THE REASON IS ANNOTATED, LIKE THE LINT COUNT. The first run of this job failed
         # with "Process completed with exit code 1" and nothing else, so the one question

@@ -85,7 +85,9 @@ class SetupFinishedOut(BaseModel):
 
 
 @router.get("/readiness", response_model=ReadinessOut, dependencies=[_view])
-async def readiness(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def readiness(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     """Every check, its verdict, and the one next action to offer."""
     return success_envelope(await first_run_readiness.build(session))
 
@@ -94,7 +96,7 @@ async def readiness(session: AsyncSession = Depends(get_session)) -> dict[str, A
 async def finish(
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _finish,
 ) -> dict[str, Any]:
     """Mark first-run complete — only when nothing blocking is still open."""

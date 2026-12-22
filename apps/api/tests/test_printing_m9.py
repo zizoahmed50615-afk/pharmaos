@@ -163,6 +163,18 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so "this role may read
+    this branch" and "every user may read every branch" are indistinguishable, and a 403
+    would only prove that a user with no branch is refused. Each test states the
+    memberships it needs, so the permission verdicts and the isolation assertions mean
+    what they say.
+    """
+
+
 async def _make_med_with_stock(
     db_session: AsyncSession,
     branch_id: uuid.UUID,
@@ -392,7 +404,10 @@ async def test_receipt_unknown_invoice_404(db_session: AsyncSession) -> None:
 # ------------------------------ HTTP layer ------------------------------
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     from pharmaos_api.security.passwords import hash_password
 
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
@@ -405,6 +420,16 @@ async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -425,7 +450,9 @@ async def test_receipt_endpoint_readable_by_viewer(
     barcode = await _make_med_with_stock(db_session, branch.id, batches=[(100, 365)])
     invoice = await _sale(db_session, branch.id, barcode, cashier)
 
-    await _login(client, await _seed_role_user(db_session, "viewer"))  # sales.view: all roles
+    await _login(
+        client, await _seed_role_user(db_session, "viewer", branch.id)
+    )  # sales.view: all roles
     r = await client.get(f"/api/v1/pos/invoices/{invoice.id}/receipt")
     assert r.status_code == 200, r.text
     data = r.json()["data"]
@@ -453,7 +480,7 @@ async def test_invoice_list_finds_a_past_sale_for_reprinting(
     first = await _sale(db_session, branch.id, barcode, cashier)
     second = await _sale(db_session, branch.id, barcode, cashier)
 
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
 
     listed = await client.get(
         "/api/v1/pos/invoices", params={"branch_id": str(branch.id), "limit": 5}
@@ -492,7 +519,7 @@ async def test_print_requires_configured_printer_and_thermal_paper(
 ) -> None:
     barcode = await _make_med_with_stock(db_session, branch.id, batches=[(100, 365)])
     invoice = await _sale(db_session, branch.id, barcode, cashier)
-    csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
 
     # No PRINTER_HOST in the test env and no override -> E-PRN-001.
     r = await client.post(
@@ -521,7 +548,7 @@ async def test_print_endpoint_sends_escpos_for_a_receipt_with_no_tax_reference(
     await db_session.commit()
     barcode = await _make_med_with_stock(db_session, branch.id, batches=[(100, 365)])
     invoice = await _sale(db_session, branch.id, barcode, cashier)
-    csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
 
     received = bytearray()
     got_payload = asyncio.Event()
@@ -583,7 +610,7 @@ async def test_print_unreachable_printer_returns_503(
 ) -> None:
     barcode = await _make_med_with_stock(db_session, branch.id, batches=[(100, 365)])
     invoice = await _sale(db_session, branch.id, barcode, cashier)
-    csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
 
     # A closed port on localhost -> immediate connection refusal -> E-PRN-002.
     probe = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
@@ -606,12 +633,12 @@ async def test_print_permissions_and_csrf(
     barcode = await _make_med_with_stock(db_session, branch.id, batches=[(100, 365)])
     invoice = await _sale(db_session, branch.id, barcode, cashier)
 
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     no_csrf = await client.post(f"/api/v1/pos/invoices/{invoice.id}/print", json={})
     assert no_csrf.status_code == 403  # logged in, but the CSRF header is missing
     assert no_csrf.json()["error"]["code"] == "E-AUTH-004"
 
-    viewer_csrf = await _login(client, await _seed_role_user(db_session, "viewer"))
+    viewer_csrf = await _login(client, await _seed_role_user(db_session, "viewer", branch.id))
     r = await client.post(
         f"/api/v1/pos/invoices/{invoice.id}/print",
         headers={"X-CSRF-Token": viewer_csrf},
@@ -660,7 +687,7 @@ async def test_print_reports_a_glyph_the_receipt_could_not_draw(
         db_session, branch.id, batches=[(100, 365)], trade_name_ar="دواء \U0001f600 غريب"
     )
     invoice = await _sale(db_session, branch.id, barcode, cashier)
-    csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
 
     data = await _print_to_a_fake_printer(client, invoice.id, csrf)
     assert data["printed"] is True
@@ -675,7 +702,7 @@ async def test_print_reports_no_missing_glyph_for_a_normal_arabic_name(
     await db_session.commit()
     barcode = await _make_med_with_stock(db_session, branch.id, batches=[(100, 365)])
     invoice = await _sale(db_session, branch.id, barcode, cashier)
-    csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
 
     data = await _print_to_a_fake_printer(client, invoice.id, csrf)
     assert data["printed"] is True

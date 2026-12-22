@@ -374,3 +374,27 @@ Rule applied to the whole workbook, with the importer's own function, no databas
 accepted 27,548 | quarantined 5,826 (5,095 no_licence_holder + 731 has_source_error). The import
 that ran: accepted 27,556 | quarantined 5,818, all no_licence_holder. Both partitions sum to
 33,374.
+
+## Backfilling a financial table means stepping around its own guard
+
+`invoices`, `returns` and `customer_ledger_entries` are append-only: a trigger refuses UPDATE with
+"correct invoices by a reversing entry, not by UPDATE", which is the rule the ledger depends on. A
+migration that adds a column to one of them and has to fill it for existing rows therefore cannot
+run as written - the first `UPDATE` is refused.
+
+The precedent is `20261221000600_document_business_day.sql`: it disables the table's USER triggers
+for the duration of the backfill and re-enables them inside the same transaction, so a failure
+leaves them enabled and nothing half-filled. Any future backfill of a financial table must do the
+same and say so in the migration, rather than finding a quieter way around the guard - and it must
+leave the trigger enabled at the end, because a migration that quietly disables an invariant is
+worse than the backfill it was written for.
+
+Two things anyone probing this shape will get wrong, both found by hurting ourselves:
+
+- The window is the transaction. `ALTER TABLE ... DISABLE TRIGGER USER` takes ACCESS EXCLUSIVE and
+  holds it until commit, so no second connection can write a ledger row while the backfill runs -
+  measured, not assumed: a second connection's INSERT blocked and died on lock timeout.
+- A manual `DISABLE TRIGGER` that COMMITs is a persistent change. A two-line probe left the
+  ledger's append-only guard off in a scratch database until someone noticed. The migration is
+  safe only because it re-enables inside the same transaction; a probe that does not is not a
+  probe, it is a schema change.

@@ -163,11 +163,56 @@ if (-not (Test-Path $NodeExe)) {
 $NodeExeSha = (Get-FileHash $NodeExe -Algorithm SHA256).Hash.ToLower()
 $NodeVersionOut = (& $NodeExe --version) -join ""
 
+# ------------------------------------------------------------------ Caddy
+# THE INSTALLER INSTALLS THE TILL GATEWAY, SO IT HAS TO SHIP ITS BINARY. A pharmacy that
+# has to run an elevated script out of a README before its second till works is a support
+# call on day one, so the gateway's artifacts are part of the install now - and a
+# third-party binary inside the installer gets the same treatment as PostgreSQL and Node:
+# pinned, hashed, recorded in the manifest. Pinned to v2.10.2, the version the reload
+# helper was actually exercised against (installer/till-gateway/README.md, "What was
+# exercised"), never "latest".
+#
+# Caddy publishes SHA-512 in caddy_<ver>_checksums.txt, not SHA-256, so the publisher's
+# list is checked with SHA-512 and the SHA-256 below is DERIVED from a file that matched
+# it. Measured 21 Dec 2026: caddy_2.10.2_windows_amd64.zip is 16,167,725 bytes, its
+# SHA-512 is 88347875...aeb8 - the value in the published checksums file - and its
+# SHA-256 is 9fd1ef9b...3722.
+$CaddyVersion = "2.10.2"
+$CaddyZipUrl = "https://github.com/caddyserver/caddy/releases/download/v$CaddyVersion/caddy_$($CaddyVersion)_windows_amd64.zip"
+$CaddyChecksumsUrl = "https://github.com/caddyserver/caddy/releases/download/v$CaddyVersion/caddy_$($CaddyVersion)_checksums.txt"
+$CaddyZipSha256 = "9fd1ef9be5d9b05852b66ccc25f96f23d8651bcab20779861a745bdffa273722"
+$CaddyZipSha512 = "88347875f0cd4b5e26bb39cd1f359613f932d54158d560e03244004d1ba6e61aae0cd625ba7c913bd46df096ef973fef2249396b0bb81143414378cb4447aeb8"
+$CaddyZip = Get-CachedFile $CaddyZipUrl "caddy_$($CaddyVersion)_windows_amd64.zip" $CaddyZipSha256
+$caddyZipSha = Get-FileSha256 $CaddyZip
+if ($caddyZipSha -ne $CaddyZipSha256) { throw "caddy zip SHA256 mismatch: $caddyZipSha != $CaddyZipSha256" }
+$caddyZipSha512 = (Get-FileHash $CaddyZip -Algorithm SHA512).Hash.ToLower()
+if ($caddyZipSha512 -ne $CaddyZipSha512) { throw "caddy zip SHA-512 is $caddyZipSha512, not the value published in caddy_$($CaddyVersion)_checksums.txt" }
+Write-Host "caddy zip verified: SHA256 against the pinned value, SHA-512 against the publisher's checksums file"
+
+$CaddyHome = Join-Path $Vendor "caddy"
+$CaddyExe = Join-Path $CaddyHome "caddy.exe"
+if (-not (Test-Path $CaddyExe)) {
+    Write-Host "extracting caddy.exe..."
+    $TmpCaddy = Join-Path $Vendor "_caddy-extract"
+    if (Test-Path $TmpCaddy) { Remove-Item -Recurse -Force $TmpCaddy }
+    New-Item -ItemType Directory -Force -Path $TmpCaddy | Out-Null
+    Expand-ZipArchive -ZipPath $CaddyZip -Destination $TmpCaddy
+    if (-not (Test-Path (Join-Path $TmpCaddy "caddy.exe"))) {
+        throw "the Caddy archive produced no caddy.exe in $TmpCaddy"
+    }
+    New-Item -ItemType Directory -Force -Path $CaddyHome | Out-Null
+    Copy-Item (Join-Path $TmpCaddy "caddy.exe") $CaddyExe
+    Remove-Item -Recurse -Force $TmpCaddy
+}
+$CaddyExeSha = (Get-FileHash $CaddyExe -Algorithm SHA256).Hash.ToLower()
+$CaddyVersionOut = (& $CaddyExe version) -join ""
+
 # ------------------------------------------------------------- Manifest
 $Manifest = [ordered]@{
     generated_at    = (Get-Date).ToUniversalTime().ToString("o")
     postgresql      = [ordered]@{ version = $PgVersion; source = $PgZipUrl; source_sha256 = $pgZipSha; postgres_exe_sha256 = $PgPostgresSha; version_output = $PgVersionOut }
     node            = [ordered]@{ version = "v$NodeVersion"; source = $NodeZipUrl; source_sha256 = $nodeZipSha; node_exe_sha256 = $NodeExeSha; version_output = $NodeVersionOut }
+    caddy           = [ordered]@{ version = "v$CaddyVersion"; source = $CaddyZipUrl; source_sha256 = $caddyZipSha; source_sha512 = $caddyZipSha512; caddy_exe_sha256 = $CaddyExeSha; version_output = $CaddyVersionOut }
 }
 $ManifestPath = Join-Path $PSScriptRoot "runtime-manifest.json"
 $Manifest | ConvertTo-Json -Depth 5 | Set-Content -Path $ManifestPath -Encoding UTF8

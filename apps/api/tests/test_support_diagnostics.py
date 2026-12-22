@@ -53,7 +53,13 @@ TOP_KEYS = {
 
 @pytest.fixture
 async def on_disk_install() -> AsyncIterator[str]:
-    base = os.environ["TEST_DATABASE_URL"].rsplit("/", 1)[0]
+    # OWNER CONNECTION, deliberately (2026-12-21): the fixture creates and drops a
+    # database for the diagnostics to report on - CREATE DATABASE is the owner's
+    # work and app_user may not do it. PHARMAOS_QA_OWNER_URL is that connection;
+    # when it is unset the suite already runs as the owner.
+    base = (
+        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or os.environ["TEST_DATABASE_URL"]
+    ).rsplit("/", 1)[0]
     name = f"pharmaos_qa_support_{uuid.uuid4().hex}"
     admin = await asyncpg.connect(base + "/postgres")
     await admin.execute(f'CREATE DATABASE "{name}"')
@@ -241,9 +247,11 @@ async def test_log_rotation_and_latest_job_and_receipt_limits(
             """
             WITH invoices_in AS (
                 INSERT INTO public.invoices (branch_id, invoice_number, currency_code, subtotal,
-                                             total, created_at)
+                                             total, created_at, business_day)
                 SELECT $1, $2 || n, 'EGP', 0, 0,
-                    '2026-12-16T00:00:00Z'::timestamptz + n * interval '1 minute'
+                    '2026-12-16T00:00:00Z'::timestamptz + n * interval '1 minute',
+                    -- a document records the day it belongs to; a hand-built row sets it too
+                    ('2026-12-16T00:00:00Z'::timestamptz + n * interval '1 minute')::date
                 FROM generate_series(1, 60) n RETURNING id, created_at
             )
             INSERT INTO public.ereceipt_queue

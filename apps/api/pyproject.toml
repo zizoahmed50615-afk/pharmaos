@@ -56,6 +56,11 @@ dev = [
     # zxing-cpp imports numpy, and numpy was pinned nowhere: with zxing present and
     # numpy absent the QR receipt tests fail on an import no lockfile promised.
     "numpy==2.5.5",
+    # The numbering adversaries need a clock the test can move (a year boundary and
+    # a clock stepped back onto a day that already issued). Pinned here because it
+    # was only installed in the worktree that wrote the tests: undeclared, the
+    # module fails to import on CI and two real reproductions become two red lines.
+    "time-machine==3.6.0",
 ]
 
 [build-system]
@@ -117,6 +122,9 @@ ignore = ["B008"]
 "resolve_ingredients.py" = ["S310"]
 
 [tool.black]
+# BLACK IS THE STANDARD. `ruff format` is not run anywhere and disagrees with black on 153 files
+# (measured 22 Dec 2026), so a tree formatted with it would be clean by a standard nobody checks.
+# The gate is `python -m black --check src tests` in queue-check.yml, pinned to black 26.5.1.
 target-version = ["py312"]
 line-length = 100
 

@@ -63,14 +63,44 @@ _REMOTE_DOMAIN_MARKERS = tuple(marker for marker in _REMOTE_MARKERS if "://" not
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
-def _files() -> list[Path]:
+#: A test file is not shipped. Vitest files live beside the source they test, and a test that
+#: passes an origin as fixture data (`redirectToLogin('http://till.local:3100/login/submit')`)
+#: names a host without ever fetching it. Next bundles what the routes import; a `.test.ts`
+#: beside a module is not in that graph. Scanning them turned this guard red on two lines of
+#: fixture data in `login-submit.test.ts` while the module under test reaches only 127.0.0.1.
+#: Excluded by shape, and only by shape - a source file carrying the same string still trips.
+_TEST_FILE_SUFFIXES = (".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx")
+_TEST_DIRS = frozenset({"__tests__", "tests"})
+
+#: The population, as a number this guard can be held to. A guard is only worth its
+#: verdict on the files it actually opened: tonight's recurring defect was a check whose
+#: population had silently stopped containing the thing it claimed to cover (a manifest
+#: writer blind to subdirectories, a label check measuring a token's presence, a run
+#: filter reading a stale index). The exclusion above is itself a population change, so
+#: the count is printed and floored here: a tree, a suffix or a file that disappears makes
+#: this red until someone lowers the number in the diff and says why.
+POPULATION_FLOOR = 204
+
+
+def _is_test_file(relative: Path) -> bool:
+    if relative.name.endswith(_TEST_FILE_SUFFIXES):
+        return True
+    return any(part in _TEST_DIRS for part in relative.parts[:-1])
+
+
+def _files(roots: tuple[Path, ...] = _SCANNED_TREES) -> list[Path]:
+    """Every shipped source file under `roots`. `roots` is a parameter so the population
+    itself can be tested on a tree built for it, not only on the repository."""
     found: list[Path] = []
-    for tree in _SCANNED_TREES:
+    for tree in roots:
         if not tree.is_dir():
             continue
-        found.extend(
-            path for path in tree.rglob("*") if path.is_file() and path.suffix in _SUFFIXES
-        )
+        for path in tree.rglob("*"):
+            if not path.is_file() or path.suffix not in _SUFFIXES:
+                continue
+            if _is_test_file(path.relative_to(tree)):
+                continue
+            found.append(path)
     return found
 
 
@@ -94,9 +124,11 @@ def _remote_hosts_in(line: str) -> list[str]:
     return remote
 
 
-def test_shipped_ui_sources_reference_no_remote_host() -> None:
+def _offenders(paths: list[Path]) -> list[str]:
+    """The guard's whole verdict, over an explicit population, so the population and the
+    scan can be tested separately instead of only together on the real tree."""
     offenders: list[str] = []
-    for path in _files():
+    for path in paths:
         try:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):  # pragma: no cover - binary-ish asset
@@ -107,7 +139,32 @@ def test_shipped_ui_sources_reference_no_remote_host() -> None:
             if line.strip() in _ALLOWED_REMOTE_LINES:
                 continue
             if _remote_hosts_in(line):
-                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{number}: {line.strip()[:120]}")
+                try:
+                    shown = path.relative_to(_REPO_ROOT)
+                except ValueError:
+                    shown = path
+                offenders.append(f"{shown}:{number}: {line.strip()[:120]}")
+    return offenders
+
+
+def test_the_population_has_not_shrunk(capsys: pytest.CaptureFixture[str]) -> None:
+    """What was scanned, and how much of it. A silent exclusion is how a guard goes green
+    by covering nothing."""
+    files = _files()
+    with capsys.disabled():
+        print(
+            f"\noffline guard: scanned {len(files)} shipped source files under "
+            f"{len(_SCANNED_TREES)} trees (floor {POPULATION_FLOOR})"
+        )
+    assert len(files) >= POPULATION_FLOOR, (
+        f"the guard now scans {len(files)} files, below its floor of {POPULATION_FLOOR}: a "
+        "tree, a suffix or a file left the population. If that was deliberate, lower the "
+        "floor in the same commit and say what left and why."
+    )
+
+
+def test_shipped_ui_sources_reference_no_remote_host() -> None:
+    offenders = _offenders(_files())
     assert (
         not offenders
     ), "the shipped UI must not reference a remote host (offline-first, Wave 1 §1):\n" + "\n".join(
@@ -163,3 +220,25 @@ def test_a_loopback_origin_is_local_not_remote(origin: str) -> None:
 def test_a_remote_origin_is_still_remote(line: str) -> None:
     """Loopback is the only exception: everything else is flagged, LAN included."""
     assert _remote_hosts_in(line)
+
+
+def test_a_source_file_with_a_remote_host_is_reported(tmp_path: Path) -> None:
+    """The walker and the scan together, on a tree small enough to know the answer."""
+    src = tmp_path / "src" / "lib"
+    src.mkdir(parents=True)
+    (src / "bundle.ts").write_text("const api = 'https://api.pharmaos.example/v1';\n")
+    assert _offenders(_files((tmp_path / "src",)))
+
+
+def test_a_test_file_is_not_in_the_population(tmp_path: Path) -> None:
+    """A Vitest file beside its module never enters the bundle, so it is not the guard's
+    business - and if that changes, this test is the one that says so."""
+    lib = tmp_path / "src" / "lib"
+    nested = tmp_path / "src" / "__tests__"
+    lib.mkdir(parents=True)
+    nested.mkdir(parents=True)
+    (lib / "login-submit.test.ts").write_text("const u = 'http://till.local:3100/login';\n")
+    (lib / "other.spec.tsx").write_text("const u = 'http://till.local:3100/login';\n")
+    (nested / "helper.ts").write_text("const u = 'http://till.local:3100/login';\n")
+    (lib / "login-submit.ts").write_text("export const base = 'http://127.0.0.1:8000';\n")
+    assert [path.name for path in _files((tmp_path / "src",))] == ["login-submit.ts"]

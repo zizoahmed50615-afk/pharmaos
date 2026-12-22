@@ -73,6 +73,18 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so "this role may read
+    this branch" and "every user may read every branch" are indistinguishable, and a 403
+    would only prove that a user with no branch is refused. Each test states the
+    memberships it needs, so the permission verdicts and the isolation assertions mean
+    what they say.
+    """
+
+
 async def _make_strip_med(
     db_session: AsyncSession,
     branch_id: uuid.UUID,
@@ -342,7 +354,7 @@ async def test_profit_loss_refunds_net_out_revenue_and_cogs(
 
 
 async def test_profit_loss_excludes_cancelled_and_deleted_invoices(
-    db_session: AsyncSession, actor: User, branch: Branch
+    db_session: AsyncSession, owner_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
     """Only completed invoices are revenue — a cancelled invoice and a
     soft-deleted one must both vanish from every P&L line.
@@ -358,12 +370,18 @@ async def test_profit_loss_excludes_cancelled_and_deleted_invoices(
         text("UPDATE invoices SET status = 'cancelled' WHERE id = :i").bindparams(i=cancelled.id)
     )
     deleted = await _sell(db_session, actor, branch, barcode, strips=1)
-    await db_session.execute(text("SET LOCAL session_replication_role = replica"))
-    await db_session.execute(
+    # OWNER CONNECTION, deliberately (2026-12-21): the row is written the way a
+    # maintenance row is written, with the replication role dropped - a superuser
+    # setting app_user may not use. The sale is committed first so the owner
+    # connection can see it instead of waiting on a lock in the fixture's open
+    # transaction. The report itself still reads through db_session (app_user).
+    await db_session.commit()
+    await owner_session.execute(text("SET LOCAL session_replication_role = replica"))
+    await owner_session.execute(
         text("UPDATE invoices SET is_deleted = TRUE WHERE id = :i").bindparams(i=deleted.id)
     )
-    await db_session.execute(text("SET LOCAL session_replication_role = origin"))
-    await db_session.commit()
+    await owner_session.execute(text("SET LOCAL session_replication_role = origin"))
+    await owner_session.commit()
 
     today = pharmacy_today()
     report = await reporting_service.profit_loss_report(
@@ -514,7 +532,10 @@ async def test_profit_loss_rejects_reversed_range(db_session: AsyncSession, bran
 # ------------------------------ HTTP layer ------------------------------
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     from pharmaos_api.security.passwords import hash_password
 
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
@@ -527,6 +548,16 @@ async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -546,19 +577,19 @@ async def test_profit_loss_permission_matrix_and_shape(
     params = {"branch_id": str(branch.id), "date_from": today, "date_to": today}
 
     # cashier: no reports.financial -> 403.
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     denied = await client.get("/api/v1/reports/profit-loss", params=params)
     assert denied.status_code == 403
 
     # pharmacist: has reports.inventory but NOT reports.financial -> 403
     # (margins expose pricing policy; the inventory tier is deliberately wider
     # than the financial one).
-    await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     denied_ph = await client.get("/api/v1/reports/profit-loss", params=params)
     assert denied_ph.status_code == 403
 
     # branch_manager: allowed.
-    await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     ok = await client.get("/api/v1/reports/profit-loss", params=params)
     assert ok.status_code == 200, ok.text
     data = ok.json()["data"]
@@ -595,11 +626,11 @@ async def test_profit_loss_csv_export_permission_and_shape(
     params = {"branch_id": str(branch.id), "date_from": today, "date_to": today}
 
     # cashier lacks reports.export.
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     denied = await client.get("/api/v1/reports/profit-loss/export", params=params)
     assert denied.status_code == 403
 
-    await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     ok = await client.get("/api/v1/reports/profit-loss/export", params=params)
     assert ok.status_code == 200, ok.text
     assert ok.headers["content-type"].startswith("text/csv")

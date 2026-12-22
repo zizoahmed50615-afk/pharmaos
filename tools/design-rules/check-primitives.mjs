@@ -110,7 +110,10 @@ if (writePath) {
 const ratchetPath = value('--ratchet');
 if (ratchetPath) {
   const file = resolve(ROOT, ratchetPath);
-  const recorded = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  // THE RATCHET FILE CARRIES ITS OWN REASONS. Its documented shape is {why, accepted_at,
+  // accepted_raises, debt, entries}; a bare map is still accepted so an older file keeps working.
+  const raw = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const recorded = raw.entries ?? raw;
   const fresh = findings.filter((f) => (recorded[`${f.rule}:${f.where}`] ?? 0) < f.count);
   const fixed = Object.keys(recorded).filter(
     (k) => !findings.some((f) => `${f.rule}:${f.where}` === k),

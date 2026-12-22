@@ -33,32 +33,41 @@ async def test_insert_still_works(db_session: AsyncSession) -> None:
     assert await _count(db_session) == before + 1
 
 
-async def test_truncate_is_refused_and_the_rows_survive(db_session: AsyncSession) -> None:
+async def test_truncate_is_refused_and_the_rows_survive(
+    db_session: AsyncSession, owner_session: AsyncSession
+) -> None:
+    # The forge comes from the owner's connection: TRUNCATE on audit_logs is exactly what the
+    # serving role is forbidden to do, so a test that proves the trigger refuses it has to be
+    # able to attempt it. When the suite runs as the owner, both sessions are the owner.
     await _insert(db_session)
     before = await _count(db_session)
+    # TRUNCATE needs an ACCESS EXCLUSIVE lock, and the count above left db_session holding a
+    # share lock on the table: without this the other connection waits for a transaction that
+    # will not end until the test does. Measured - it hung for 100 seconds.
+    await db_session.rollback()
 
     with pytest.raises(DBAPIError) as exc:
-        await db_session.execute(text("TRUNCATE audit_logs"))
-        await db_session.commit()
-    await db_session.rollback()
+        await owner_session.execute(text("TRUNCATE audit_logs"))
+        await owner_session.commit()
+    await owner_session.rollback()
     assert "append-only" in str(exc.value)
 
     assert await _count(db_session) == before
 
 
-async def test_update_is_refused(db_session: AsyncSession) -> None:
+async def test_update_is_refused(db_session: AsyncSession, owner_session: AsyncSession) -> None:
     await _insert(db_session)
     with pytest.raises(DBAPIError) as exc:
-        await db_session.execute(text("UPDATE audit_logs SET action = 'tampered'"))
-        await db_session.commit()
-    await db_session.rollback()
+        await owner_session.execute(text("UPDATE audit_logs SET action = 'tampered'"))
+        await owner_session.commit()
+    await owner_session.rollback()
     assert "append-only" in str(exc.value)
 
 
-async def test_delete_is_refused(db_session: AsyncSession) -> None:
+async def test_delete_is_refused(db_session: AsyncSession, owner_session: AsyncSession) -> None:
     await _insert(db_session)
     with pytest.raises(DBAPIError) as exc:
-        await db_session.execute(text("DELETE FROM audit_logs"))
-        await db_session.commit()
-    await db_session.rollback()
+        await owner_session.execute(text("DELETE FROM audit_logs"))
+        await owner_session.commit()
+    await owner_session.rollback()
     assert "append-only" in str(exc.value)

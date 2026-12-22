@@ -288,8 +288,9 @@ async def test_opening_passes_snapshot_their_own_writes_and_sign_off_locks_them(
     # Another ledger entry in the SAME branch cannot change the opening snapshot.
     await db_session.execute(
         text(
-            "INSERT INTO customer_ledger_entries (branch_id, customer_id, entry_type, amount)"
-            " SELECT branch_id, customer_id, 'opening_balance', 7.00"
+            "INSERT INTO customer_ledger_entries"
+            " (branch_id, customer_id, entry_type, amount, business_day)"
+            " SELECT branch_id, customer_id, 'opening_balance', 7.00, business_day"
             " FROM customer_ledger_entries WHERE branch_id = :b"
         ).bindparams(b=branch)
     )
@@ -363,7 +364,8 @@ async def test_an_opening_balance_is_a_ledger_entry_the_first_payment_nets_again
         await db_session.execute(
             text(
                 "SELECT COALESCE(SUM(amount), 0) FROM customer_ledger_entries "
-                "WHERE customer_id = (SELECT c.id FROM customers c JOIN data_subjects s ON s.id = c.subject_id WHERE s.full_name = :n)"
+                "WHERE customer_id = (SELECT c.id FROM customers c JOIN data_subjects s"
+                " ON s.id = c.subject_id WHERE s.full_name = :n)"
             ).bindparams(n=name)
         )
     ).scalar_one()
@@ -373,7 +375,8 @@ async def test_an_opening_balance_is_a_ledger_entry_the_first_payment_nets_again
         await db_session.execute(
             text(
                 "SELECT COALESCE(SUM(amount), 0) FROM customer_ledger_entries "
-                "WHERE customer_id = (SELECT c.id FROM customers c JOIN data_subjects s ON s.id = c.subject_id WHERE s.full_name = :n)"
+                "WHERE customer_id = (SELECT c.id FROM customers c JOIN data_subjects s"
+                " ON s.id = c.subject_id WHERE s.full_name = :n)"
             ).bindparams(n=name)
         )
     ).scalar_one()
@@ -383,16 +386,16 @@ async def test_an_opening_balance_is_a_ledger_entry_the_first_payment_nets_again
     customer_id = (
         await db_session.execute(
             text(
-            "SELECT c.id FROM customers c JOIN data_subjects s ON s.id = c.subject_id "
-            "WHERE s.full_name = :n"
-        ).bindparams(n=name)
+                "SELECT c.id FROM customers c JOIN data_subjects s ON s.id = c.subject_id "
+                "WHERE s.full_name = :n"
+            ).bindparams(n=name)
         )
     ).scalar_one()
     await db_session.execute(
         text(
             "INSERT INTO customer_ledger_entries"
-            " (branch_id, customer_id, entry_type, amount, note)"
-            " VALUES (:b, :c, 'collection', -200, 'first payment')"
+            " (branch_id, customer_id, entry_type, amount, note, business_day)"
+            " VALUES (:b, :c, 'collection', -200, 'first payment', CURRENT_DATE)"
         ).bindparams(b=importer["branch_id"], c=customer_id)
     )
     await db_session.commit()
@@ -458,8 +461,8 @@ async def test_supplier_opening_balance_then_a_delivery_then_a_payment(
     await db_session.execute(
         text(
             "INSERT INTO supplier_ledger_entries"
-            " (branch_id, supplier_id, entry_type, amount, method, note)"
-            " VALUES (:b, :s, 'supplier_payment', -300, 'bank', 'transfer')"
+            " (branch_id, supplier_id, entry_type, amount, method, note, business_day)"
+            " VALUES (:b, :s, 'supplier_payment', -300, 'bank', 'transfer', CURRENT_DATE)"
         ).bindparams(b=importer["branch_id"], s=supplier_id)
     )
     await db_session.commit()

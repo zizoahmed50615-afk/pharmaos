@@ -128,6 +128,14 @@ jobs:
             fi
           fi
           exit $status
+      # THE GATE THAT ASKS WHETHER THE SUITE IS STILL THE SUITE. tests/suite-manifest.json is the
+      # membership every chunked run is measured against, and until this step nothing compared it
+      # to the tree: 73 test files existed on disk and in no chunk, so an aggregate "from the
+      # manifest" was an aggregate over a population that was not the suite. It needs no database
+      # and runs no pytest - it compares two lists, and that is all it claims to do.
+      - name: The manifest and the tree name the same test files
+        working-directory: apps/api
+        run: python scripts/check-suite-population.py
       - name: black, the pinned formatter over the API
         working-directory: apps/api
         run: python -m black --check src tests

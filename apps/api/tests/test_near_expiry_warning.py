@@ -40,6 +40,16 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
+
+
 @pytest.fixture
 async def owner(db_session: AsyncSession, seeded_user: dict) -> User:
     from sqlalchemy import select
@@ -174,7 +184,9 @@ async def test_the_sale_still_goes_through(db_session: AsyncSession, branch: Bra
     assert sale.id is not None
 
 
-async def _cashier_login(client, db_session: AsyncSession) -> None:
+async def _cashier_login(
+    client, db_session: AsyncSession, branch_id: uuid.UUID | None = None
+) -> None:
     from pharmaos_api.models import Role
     from pharmaos_api.security.passwords import hash_password
 
@@ -188,6 +200,16 @@ async def _cashier_login(client, db_session: AsyncSession) -> None:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     r = await client.post(
         "/api/v1/auth/login", json={"username": username, "password": "T3st@user!"}
@@ -197,7 +219,7 @@ async def _cashier_login(client, db_session: AsyncSession) -> None:
 
 async def test_the_scan_endpoint_carries_the_warning(client, db_session, branch, owner):
     """What the cashier screen reads: the warning rides on the scan response."""
-    await _cashier_login(client, db_session)
+    await _cashier_login(client, db_session, branch.id)
     barcode = await _item(db_session, branch, owner, days=25)
     scanned = await client.get(
         "/api/v1/pos/scan", params={"barcode": barcode, "branch_id": str(branch.id)}
@@ -210,7 +232,7 @@ async def test_the_scan_endpoint_carries_the_warning(client, db_session, branch,
 
 
 async def test_the_scan_endpoint_stays_quiet_for_a_fresh_batch(client, db_session, branch, owner):
-    await _cashier_login(client, db_session)
+    await _cashier_login(client, db_session, branch.id)
     barcode = await _item(db_session, branch, owner, days=500)
     scanned = await client.get(
         "/api/v1/pos/scan", params={"barcode": barcode, "branch_id": str(branch.id)}

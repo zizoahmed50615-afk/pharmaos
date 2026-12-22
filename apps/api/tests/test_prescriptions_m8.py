@@ -54,6 +54,16 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
+
+
 async def _make_med(
     db_session: AsyncSession,
     *,
@@ -404,10 +414,17 @@ async def test_controlled_substance_with_prescription_links_both(
 
 
 async def test_controlled_substance_log_is_immutable(
-    db_session: AsyncSession, actor: User, branch: Branch
+    db_session: AsyncSession, owner_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
     """The DB trigger blocks UPDATE and DELETE for every role — the strongest,
-    role-independent enforcement of CLAUDE.md's 'never truly delete'."""
+    role-independent enforcement of CLAUDE.md's 'never truly delete'.
+
+    The two probes below run on the OWNER connection (2026-12-21): app_user holds
+    no UPDATE or DELETE grant on the log, so on the serving role the privilege
+    refuses before the trigger speaks, and the claim "the trigger blocks every
+    role" would never be tested for the role that could otherwise do it. The
+    product's own write path stays on db_session.
+    """
     med_id, _pkg, barcode = await _make_med(db_session, controlled_substance=True)
     await _receive(db_session, actor, branch, med_id, qty="10")
     invoice = await sales_service.create_sale(
@@ -430,24 +447,27 @@ async def test_controlled_substance_log_is_immutable(
     ).scalar_one()
 
     with pytest.raises(DBAPIError, match="append-only"):
-        await db_session.execute(
+        await owner_session.execute(
             text(
                 "UPDATE controlled_substance_log SET quantity_dispensed = 99 WHERE id = :i"
             ).bindparams(i=log_id)
         )
-    await db_session.rollback()
+    await owner_session.rollback()
 
     with pytest.raises(DBAPIError, match="append-only"):
-        await db_session.execute(
+        await owner_session.execute(
             text("DELETE FROM controlled_substance_log WHERE id = :i").bindparams(i=log_id)
         )
-    await db_session.rollback()
+    await owner_session.rollback()
 
 
 # ------------------------------ API layer ------------------------------
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
     db_session.add(
@@ -458,6 +478,16 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -482,7 +512,7 @@ async def test_prescription_api_permissions_and_csrf(
     }
 
     # cashier lacks prescriptions.create/view entirely.
-    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier"))
+    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier", branch.id))
     forbidden = await client.post(
         "/api/v1/prescriptions", headers={"X-CSRF-Token": cashier_csrf}, json=body
     )
@@ -491,7 +521,7 @@ async def test_prescription_api_permissions_and_csrf(
     assert view_forbidden.status_code == 403
 
     # pharmacist holds prescriptions.create/view; CSRF is mandatory.
-    ph_csrf = await _login(client, await _seed_user(db_session, "pharmacist"))
+    ph_csrf = await _login(client, await _seed_user(db_session, "pharmacist", branch.id))
     no_csrf = await client.post("/api/v1/prescriptions", json=body)
     assert no_csrf.status_code == 403 and no_csrf.json()["error"]["code"] == "E-AUTH-004"
 
@@ -520,13 +550,13 @@ async def test_controlled_substance_log_api_view_only(
     )
 
     # data_entry lacks controlled_substances.view.
-    await _login(client, await _seed_user(db_session, "data_entry"))
+    await _login(client, await _seed_user(db_session, "data_entry", branch.id))
     denied = await client.get(
         "/api/v1/controlled-substances/log", params={"branch_id": str(branch.id)}
     )
     assert denied.status_code == 403
 
-    await _login(client, await _seed_user(db_session, "branch_manager"))
+    await _login(client, await _seed_user(db_session, "branch_manager", branch.id))
     ok = await client.get("/api/v1/controlled-substances/log", params={"branch_id": str(branch.id)})
     assert ok.status_code == 200, ok.text
     rows = ok.json()["data"]

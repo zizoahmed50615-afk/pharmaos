@@ -1,0 +1,188 @@
+name: Till gateway — the acceptance gate on a hosted Windows runner
+
+# WHY THIS FILE EXISTS. installer/verify/Verify-TillGateway.ps1 has never run as a whole.
+# TG.5 moved the LAN admission switch from caddy/till-gateway.json to
+# installation_state.till_lan_access, and that hunk has only been parsed and executed
+# against five switch files on Linux - the ACL checks, caddy validate and the service
+# restart were never exercised. It has been waiting on the owner's Windows machine, and a
+# gate that waits for a person is a gate that has not run.
+#
+# So this job runs it where a runner can: build the installer, install it, and run the
+# gate with -AllowServiceInterruption, which is what makes TG.14/TG.15 (lan access off,
+# then back on) execute against the database the install itself creates.
+#
+# WHAT IT CANNOT PROVE, AND SAYS SO AT THE END. A hosted runner has no real printer, no
+# real LAN with a second device, and no EDA connection. Those are printed as the boundary
+# at the end of the gate step rather than left implicit, because a gate that reports
+# "passed" while silently covering a third of itself is the defect this whole file is
+# about.
+#
+# TWO RULES, both from the register:
+#   - the job fails when the gate fails; it never reports a skip;
+#   - the gate prints WHICH checks ran, not which it intended to run.
+
+on:
+  push:
+    branches: [integration, main]
+    paths:
+      - 'installer/verify/**'
+      - 'installer/**'
+      - '.github/workflows/till-gateway-windows.yml'
+  pull_request:
+    paths:
+      - 'installer/verify/**'
+  workflow_dispatch:
+
+concurrency:
+  group: till-gateway-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  till-gateway:
+    name: Verify-TillGateway.ps1 on windows-latest
+    runs-on: windows-latest
+    # ONE PUSH, ONE RUN. An open pull request from integration to main (PR #1) makes GitHub fire BOTH
+    # the push event and a pull_request synchronize for the same commit, so every sha produced two
+    # runs of this workflow and every observation was ambiguous about which run was the one. The push
+    # event already covers integration; the pull_request event is for branches that are not it.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install the API and the licence CLI
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e apps/api
+          python -m pip install -e tools/license-cli
+
+      - name: Install workspace dependencies
+        shell: pwsh
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the installer
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1
+
+      - name: Fail if no installer was produced
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -Recurse -Filter 'PharmaOS-Setup-*.exe' | Select-Object -First 1
+          if (-not $setup) { throw "the build produced no installer" }
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $setup.FullName).Hash
+          Write-Host ("artifact: {0} {1:N0} bytes sha256={2}" -f $setup.Name, $setup.Length, $hash)
+
+      - name: Install PharmaOS from the artifact
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $setup = Get-ChildItem -Recurse -Filter 'PharmaOS-Setup-*.exe' | Select-Object -First 1
+          if (-not $setup) { throw "no installer artifact" }
+          # NSIS, not Inno: the silent switch is /S. The four Inno switches are ignored
+          # by NSIS and the assisted wizard then waits for a click that never comes.
+          $proc = Start-Process -FilePath $setup.FullName -PassThru -ArgumentList '/S'
+          if (-not $proc.WaitForExit(600000)) { throw "the installer did not exit within 10 minutes" }
+          Write-Host "installer exited $($proc.ExitCode)"
+          if ($proc.ExitCode -ne 0) { throw "installer exited $($proc.ExitCode)" }
+          if (-not (Test-Path "$env:ProgramFiles\PharmaOS\resources\api\pharmaos-api.exe")) {
+            throw "the installer reported success but laid down no API binary"
+          }
+
+      # WHEN THE INSTALL FAILS, THE INSTALLER'S OWN ACCOUNT OF WHY IS ON DISK AND NOWHERE A
+      # READER WITHOUT A TOKEN CAN SEE. install-steps.ps1 appends every step it enters to
+      # install-status.txt before running it and keeps a transcript per run; both are on the
+      # runner and both vanish with it. Measured 21 Dec, run 50761258351: step 10 went red
+      # after the till-gateway install step was added, and the only thing visible from
+      # outside was the step's name. This turns those two files into annotations.
+      - name: Say why the install failed (the installer's own log, as annotations)
+        if: failure()
+        shell: pwsh
+        run: |
+          $logs = Join-Path $env:ProgramData 'PharmaOS\logs'
+          if (-not (Test-Path $logs)) { Write-Host '::error title=Install::no installer log directory on this runner'; exit 0 }
+          $lines = @()
+          # The direct record first: install-steps writes install-failure.txt outside its
+          # best-effort status append, so it survives a locked status file or a transcript
+          # that never started (both happened on 21 Dec, run 50763952067).
+          $failure = Join-Path $logs 'install-failure.txt'
+          if (Test-Path $failure) { $lines += Get-Content $failure }
+          # The helper's own PASS/FAIL list, when the gateway step is what refused.
+          $helperLog = Join-Path $logs 'till-gateway-helper.log'
+          if (Test-Path $helperLog) { $lines += Get-Content $helperLog -Tail 40 }
+          $status = Join-Path $logs 'install-status.txt'
+          if (Test-Path $status) { $lines += Get-Content $status -Tail 25 }
+          $lines += (Get-ChildItem $logs -ErrorAction SilentlyContinue | ForEach-Object { 'log file: ' + $_.Name + ' (' + $_.Length + ' bytes)' })
+          $newest = Get-ChildItem $logs -Filter 'install-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+          if ($newest) { $lines += Get-Content $newest.FullName -Tail 40 }
+          if ($lines.Count -eq 0) { Write-Host '::error title=Install::the installer left no log behind'; exit 0 }
+          foreach ($line in $lines) {
+            $safe = ($line -replace '%', '%25') -replace "`r", '' -replace "`n", ' '
+            if ($safe.Trim()) { Write-Host ("::error title=Install::{0}" -f $safe) }
+          }
+
+      # THE GUARD RUNS BEFORE THE GATE, because the defect it covers is a gate that failed a correct
+      # ACL: at defffda2 TG.3/TG.4 called ReadAndExecute writable on both helper files. Two copies of
+      # that predicate existed, the installer's was corrected, the gate's was not. This proves the one
+      # shared implementation answers correctly on fixed vectors - including that a read grant is NOT
+      # writable - and that neither script has grown its own copy again.
+      - name: Prove the ACL write test, and that there is one copy of it
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File installer\verify\Test-Acl-WriteTest.ps1
+
+      - name: Run the till-gateway acceptance gate
+        shell: pwsh
+        timeout-minutes: 20
+        # -AllowServiceInterruption is the whole point: without it the gate runs only its
+        # read-only half and TG.14/TG.15 never execute. On a hosted runner there is no
+        # pharmacy behind this install, so turning LAN access off for a few seconds costs
+        # nothing - which is exactly why this is the machine to run it on.
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = & powershell -ExecutionPolicy Bypass -File installer\verify\Verify-TillGateway.ps1 `
+                   -AllowServiceInterruption 2>&1
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
+          # Write-Check prints "PASS  TG.14  <name>  expected=... actual=...", and
+          # Write-Raw prints "RAW   TG.x  ..." for the checks it cannot decide here. The
+          # population is read out of that output rather than assumed: what ran, what
+          # passed, what failed, and what was declared raw.
+          $ran = @($out | Select-String -Pattern '^(PASS|FAIL)\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[2].Value } | Sort-Object -Unique)
+          $passed = @($out | Select-String -Pattern '^PASS\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+          $failed = @($out | Select-String -Pattern '^FAIL\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+          $raw = @($out | Select-String -Pattern '^RAW\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+          Write-Host ""
+          Write-Host "=== what this job proved ==="
+          Write-Host ("checks that ran: {0}" -f ($ran -join ', '))
+          Write-Host ("  passed: {0}" -f ($passed -join ', '))
+          Write-Host ("  failed: {0}" -f ($failed -join ', '))
+          Write-Host ("  declared raw, not decided here: {0}" -f ($raw -join ', '))
+          Write-Host "=== what a hosted runner cannot prove (the honest boundary) ==="
+          Write-Host "  - a real thermal/A4 printer (no printer is attached to a runner)"
+          Write-Host "  - a real LAN with a second device (no second device exists here)"
+          Write-Host "  - a real EDA connection (no Egyptian Drug Authority endpoint is reachable)"
+          Write-Host "  - the commit-failure window (it needs a database intervention mid-sale)"
+          Write-Host "Those four are the part that still needs a real device."
+          if ($code -ne 0) {
+            # A RED THAT SAYS ONLY "exit code 1" IS THE RED NOBODY CAN ACT ON. The gate's
+            # own FAIL lines are printed above, but the job log needs a token to read; a
+            # workflow-command annotation is the one part of this output that is visible
+            # from outside. Measured on 21 Dec, run 50755503604: steps 1-10 green, the gate
+            # exited 1, and the only annotation was "Process completed with exit code 1."
+            $detail = @($out | Select-String -Pattern '^(FAIL|RAW)\s+TG\.' | ForEach-Object { $_.Line })
+            if ($detail.Count -eq 0) { $detail = @($out | Select-Object -Last 20 | ForEach-Object { "$_" }) }
+            foreach ($line in $detail) {
+              $safe = ($line -replace '%', '%25') -replace "`r", '' -replace "`n", ' '
+              Write-Host ("::error title=TillGateway::{0}" -f $safe)
+            }
+            throw "Verify-TillGateway.ps1 exited $code"
+          }

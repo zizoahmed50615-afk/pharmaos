@@ -21,7 +21,8 @@
  */
 import { spawnSync } from 'node:child_process';
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -66,7 +67,13 @@ const sha = (() => {
     process.exit(78);
   }
 })();
-const progressPath = resolve(arg('--progress', join(WEB, `.register-progress.${sha}.json`)));
+// A GATE MAY NOT WRITE INTO THE CHECKOUT. This file used to default into apps/web, which left
+// cached state in the tree between runs and between gates - measured 22 Dec 2026, and the reason
+// the CI job now fails on a dirty tree. The default is the runner's temp directory, keyed by commit;
+// --progress still overrides it for a lane that wants the file somewhere it can read.
+const progressDir = join(tmpdir(), 'pharmaos-register');
+mkdirSync(progressDir, { recursive: true });
+const progressPath = resolve(arg('--progress', join(progressDir, `progress-${sha}.json`)));
 const from = arg('--from');
 const start = from ? Math.max(0, steps.indexOf(from)) : 0;
 if (from && start === 0 && steps[0] !== from) {
@@ -106,7 +113,12 @@ for (let i = start; i < steps.length; i += 1) {
   const t0 = Date.now();
   // `npm` MISSING IS NOT A FAILING STEP. spawnSync returns an error rather than a status, and reading that as
   // status 1 would report the first step as red and stop - the wrong diagnosis for a machine without npm.
-  const run = spawnSync('npm', ['run', '-s', step], { cwd: WEB, stdio: 'inherit' });
+  // A STEP'S OUTPUT IS CAPTURED AS WELL AS SHOWN. `stdio: 'inherit'` handed the child the terminal, so this
+  // runner could not read a word the gate said - and on 22 Dec that is exactly what happened: check:register
+  // exited 1 at 3a954335 after a duration swinging between 23 seconds and 13 minutes, having printed nothing
+  // but PASS lines, and the register's only verdict was "STOPPED ... exited 1". The output is printed here
+  // immediately after the step, in order, so the log still carries everything the gate wrote.
+  const run = spawnSync('npm', ['run', '-s', step], { cwd: WEB, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
   if (run.error) {
     console.error(
       `\nNOT RUN  cannot run "npm run -s ${step}" (${String(run.error.message).split('\n')[0]}) - the register did not measure it`,
@@ -114,10 +126,28 @@ for (let i = start; i < steps.length; i += 1) {
     process.exit(78);
   }
   const ms = Date.now() - t0;
+  const said = `${run.stdout ?? ''}${run.stderr ?? ''}`;
+  if (said) process.stdout.write(said.endsWith('\n') ? said : `${said}\n`);
   const code = run.status ?? 1;
   record(step, code, ms);
   if (code !== 0) {
     const notRun = steps.slice(i + 1);
+    // A GATE THAT GOES RED WITHOUT SAYING WHAT IT FOUND IS WORSE THAN A MISSING GATE, because it looks like a
+    // measurement. Every step that exits non-zero is now asked for its verdict: a line beginning FAIL or ✖.
+    // If there is none, the register says so itself, names the exit code or the signal that killed it, and
+    // quotes the last line the gate managed to print - so the next reader starts where the gate stopped
+    // rather than at the word "STOPPED".
+    const verdict = /(^|\n)\s*(FAIL|✖)\b/.test(said);
+    if (!verdict) {
+      const last = said.trimEnd().split('\n').filter(Boolean).at(-1) ?? '(it printed nothing)';
+      const how = run.signal ? `was killed by ${run.signal}` : `exited ${code}`;
+      console.error(
+        `\nFAIL  "${step}" ${how} after ${ms}ms WITHOUT A REASON - it printed no FAIL line. ` +
+          `Last line it printed: ${last.trim().slice(0, 300)}`,
+      );
+      console.error(`      ${notRun.length} step(s) did not run: ${notRun.join(', ') || '(none)'}`);
+      process.exit(code === 0 ? 1 : code);
+    }
     console.log(
       `\nSTOPPED  "${step}" exited ${code} after ${ms}ms - ${notRun.length} step(s) did not run: ${notRun.join(', ') || '(none)'}`,
     );

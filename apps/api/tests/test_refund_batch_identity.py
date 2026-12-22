@@ -50,23 +50,35 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> dict[str, str]:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> dict[str, str]:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (
         await db_session.execute(
             text("SELECT id FROM roles WHERE code = :c").bindparams(c=role_code)
         )
     ).scalar_one()
+    from pharmaos_api.models import UserBranch
+
     username = f"refund_{role_code}_{uuid.uuid4().hex[:6]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password(PASSWORD),
-            role_id=role,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password(PASSWORD),
+        role_id=role,
     )
+    db_session.add(user)
+    await db_session.flush()
+    if branch_id is not None:
+        db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return {"username": username, "password": PASSWORD}
+
+
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """Runs under the REAL branch rule for every test: each test states its memberships."""
 
 
 async def _login(client: httpx.AsyncClient, user: dict[str, str]) -> str:
@@ -194,7 +206,7 @@ async def test_a_refund_returns_to_its_lot_and_the_cache_follows(
         )
     ).scalar_one()
 
-    cashier = await _seed_role_user(db_session, "cashier")
+    cashier = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, cashier)
     headers = {"X-CSRF-Token": csrf}
     opened = await client.post(
@@ -226,7 +238,7 @@ async def test_a_refund_returns_to_its_lot_and_the_cache_follows(
     line = (await client.get(f"/api/v1/invoices/{invoice_id}/returnable")).json()["data"]["lines"][
         0
     ]
-    pharmacist = await _seed_role_user(db_session, "pharmacist")
+    pharmacist = await _seed_role_user(db_session, "pharmacist", branch.id)
     p_csrf = await _login(client, pharmacist)
 
     async def refund(qty: str) -> httpx.Response:
@@ -366,7 +378,7 @@ async def test_an_exchange_also_returns_to_the_sold_lot(
         quantity=Decimal("100"),
         purchase_price=Decimal("10.00"),
     )
-    cashier = await _seed_role_user(db_session, "cashier")
+    cashier = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, cashier)
     headers = {"X-CSRF-Token": csrf}
     opened = await client.post(
@@ -392,7 +404,7 @@ async def test_an_exchange_also_returns_to_the_sold_lot(
 
     # The exchange needs the pharmacist's return grant; the drawer is the branch's
     # one open session, which resolve_sale_drawer hands to whoever is selling.
-    pharmacist = await _seed_role_user(db_session, "pharmacist")
+    pharmacist = await _seed_role_user(db_session, "pharmacist", branch.id)
     p_csrf = await _login(client, pharmacist)
     exchanged = await client.post(
         "/api/v1/exchanges",

@@ -80,7 +80,9 @@ def _extract_access_token(request: Request) -> str:
     raise ApiError(ErrorCode.UNAUTHORIZED, 401)
 
 
-async def get_current_user(request: Request, session: AsyncSession = Depends(get_session)) -> User:
+async def get_current_user(
+    request: Request, session: AsyncSession = Depends(get_session, scope="function")
+) -> User:
     """The one parser (plan §5.1): mode-aware, cached per mode only.
 
     For a `mobile_access` route the order is Bearer -> audience -> dsid (session
@@ -205,18 +207,33 @@ async def _audit_permission_denied(
     )
 
 
-def require_permission(permission_code: str) -> Callable[..., Awaitable[None]]:
+def require_permission(
+    permission_code: str,
+    *,
+    code: str | None = None,
+    message: str | None = None,
+) -> Callable[..., Awaitable[None]]:
     """Endpoint guard: the current user's role must hold the permission (from the DB,
-    which is seeded from packages/shared/permissions.ts — code is the source)."""
+    which is seeded from packages/shared/permissions.ts — code is the source).
+
+    `code` and `message` let a route refuse in its own words. The generic refusal is
+    "Permission denied.", which tells the person at the counter nothing they can act on: a
+    pharmacist reading it cannot tell whether they are in the wrong screen, signed in as the
+    wrong user, or missing one permission a manager could grant in a minute. A route whose
+    action is a named piece of work passes the permission by name and who can give it, the same
+    way `require_mobile_access` keeps its own code for the same reason. The guard is unchanged:
+    it is still one `require_permission` in the dependency tree, so the permission audit still
+    sees it.
+    """
 
     async def _check(
         request: Request,
         current_user: User = Depends(get_current_user),
-        session: AsyncSession = Depends(get_session),
+        session: AsyncSession = Depends(get_session, scope="function"),
     ) -> None:
         if not await user_has_permission(session, current_user, permission_code):
             await _audit_permission_denied(request, current_user, (permission_code,))
-            raise ApiError(ErrorCode.PERMISSION_DENIED, 403)
+            raise ApiError(code or ErrorCode.PERMISSION_DENIED, 403, message=message)
 
     return _check
 
@@ -231,7 +248,7 @@ def require_mobile_access() -> Callable[..., Awaitable[None]]:
     async def _check(
         request: Request,
         current_user: User = Depends(get_current_user),
-        session: AsyncSession = Depends(get_session),
+        session: AsyncSession = Depends(get_session, scope="function"),
     ) -> None:
         if not await user_has_permission(session, current_user, "mobile.access"):
             await _audit_permission_denied(request, current_user, ("mobile.access",))
@@ -248,7 +265,7 @@ def require_any_permission(*permission_codes: str) -> Callable[..., Awaitable[No
     async def _check(
         request: Request,
         current_user: User = Depends(get_current_user),
-        session: AsyncSession = Depends(get_session),
+        session: AsyncSession = Depends(get_session, scope="function"),
     ) -> None:
         if current_user.role_id is None:
             await _audit_permission_denied(request, current_user, permission_codes)

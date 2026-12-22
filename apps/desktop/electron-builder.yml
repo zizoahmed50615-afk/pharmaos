@@ -56,6 +56,24 @@ extraResources:
       - '!lib/**/*.lib'
       - '!lib/pgxs/**/*'
       - 'share/**/*'
+  # THE TILL GATEWAY SHIPS WITH THE PRODUCT. A pharmacy with a second till must not
+  # have to run an elevated script out of a README before that till can reach the API;
+  # the gate's first run on a fresh install (50757850015) found the gateway simply
+  # absent - no binary, no helper, no config, nothing on :9443.
+  # caddy.exe is the pinned, hashed runtime from installer/fetch-binaries.ps1; the
+  # helper files are installer/till-gateway/'s, and install-steps.ps1 puts both where
+  # the API runs them (C:\ProgramData\PharmaOS\caddy and \till-gateway).
+  - from: ../../installer/vendor/caddy
+    to: caddy
+  # THE POPULATION IS THE DIRECTORY, NOT A LIST OF NAMES. This filter used to name the two scripts that
+  # existed, so adding a third file to installer/till-gateway/ packaged nothing and the installer died at
+  # step 10 with ". : The term '...resources\till-gateway\AclWriteTest.ps1' is not recognized" - a gate
+  # that shipped a helper whose own dependency was never copied. A wildcard carries the next file too,
+  # and README.md stays out because it is not a .ps1.
+  - from: ../../installer/till-gateway
+    to: till-gateway
+    filter:
+      - '*.ps1'
   - from: resources/watchdog.ps1
     to: watchdog.ps1
   - from: resources/task-runner.ps1

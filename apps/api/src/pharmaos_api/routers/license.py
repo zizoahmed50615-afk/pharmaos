@@ -19,7 +19,7 @@ from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.licensing import recovery, runtime
 from pharmaos_api.licensing.activation import activate_license
-from pharmaos_api.licensing.errors import LICENSE_HTTP_STATUS, LicensingError
+from pharmaos_api.licensing.errors import LicensingError, licence_error_parts
 from pharmaos_api.licensing.external_stores import default_providers
 from pharmaos_api.licensing.hwid import HwidCollectionError, compute_hwid
 from pharmaos_api.licensing.payload import validate_license_container
@@ -93,16 +93,14 @@ class LicenseDeviceOut(BaseModel):
 
 
 def _lic_error_to_api(exc: LicensingError) -> ApiError:
-    status_code = LICENSE_HTTP_STATUS.get(exc.code, 400)
-    details = {"reason": exc.reason} if exc.reason is not None else None
-    msg = str(exc)
-    message = None if msg.startswith("Licensing error:") else msg
-    return ApiError(exc.code, status_code, message=message, details=details)
+    """The envelope, built by licensing.errors so the words can be tested without a running app."""
+    code, status_code, message, details = licence_error_parts(exc)
+    return ApiError(code, status_code, message=message, details=details)
 
 
 @router.get("/status", response_model=LicenseStatusOut)
 async def license_status(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, Any]:
     """Inspect current device license status (P4 §6).
 
@@ -389,7 +387,7 @@ class RestoredHistoryAcceptedOut(BaseModel):
 
 @router.get("/tamper", response_model=TamperStateOut)
 async def tamper_state(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _licence_admin,
 ) -> dict[str, object]:
     """Is this device flagged, and if the clock is holding the clearance, until when."""
@@ -398,7 +396,7 @@ async def tamper_state(
 
 @router.get("/tamper/history", response_model=TamperHistoryOut)
 async def tamper_history(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _licence_admin,
 ) -> dict[str, object]:
     """Who cleared this device's flag, when and why - read from the audit log."""
@@ -409,7 +407,7 @@ async def tamper_history(
 async def accept_damaged_history(
     body: AcceptDamagedHistoryIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _licence_admin,
 ) -> dict[str, object]:
@@ -431,7 +429,7 @@ async def accept_damaged_history(
 async def accept_restored_history(
     body: AcceptRestoredHistoryIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _licence_admin,
 ) -> dict[str, object]:
@@ -453,7 +451,7 @@ async def accept_restored_history(
 async def clear_tamper(
     body: TamperClearIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _licence_admin,
 ) -> dict[str, object]:

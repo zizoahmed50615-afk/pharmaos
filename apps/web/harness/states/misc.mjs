@@ -13,8 +13,8 @@ export const miscStates = {
       const dottedHits = (body.match(/(^|[^a-z])[a-z]+[.][a-z]+([^a-z]|$)/g) || []).slice(0, 4);
       const dotted = dottedHits.length > 0;
       const english = body.includes('credentials') || body.includes('configured') || body.includes('channel');
-      const reason = body.includes('قاعدة البيانات أحدث من هذا الإصدار');
-      const action = body.includes('فشل إرسال إيصال إلكتروني');
+      const reason = body.includes(window.say('health.detail_database_ahead_of_code'));
+      const action = body.includes(window.say('health.detail_ereceipt_failed'));
       const failed = body.includes('فشل: 3');
       const note = body.includes('محاكي: لا تُرسل فواتير حقيقية');
       const badge = Array.from(document.querySelectorAll('span,div')).find((el) => (el.textContent || '').trim() === 'فشل: 3');

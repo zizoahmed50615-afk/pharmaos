@@ -108,9 +108,9 @@ async def test_a_sale_racing_a_close_never_lands_on_a_closed_drawer(
         # The close won: the sale must be refused with a sentence a cashier can act on,
         # not a 500 and not a silent success.
         assert outcome.get("refused") is not None, outcome
-        assert outcome.get("message"), (
-            f"the sale was refused with {outcome.get('refused')} and no sentence"
-        )
+        assert outcome.get(
+            "message"
+        ), f"the sale was refused with {outcome.get('refused')} and no sentence"
         assert outcome["message"].endswith("."), outcome["message"]
 
     # Either way, the drawer's frozen figure accounts for every sale that exists.

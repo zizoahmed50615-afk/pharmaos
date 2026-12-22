@@ -291,6 +291,12 @@ function PrescriptionsTab({
                         <p className="text-xs text-ink-muted">{t('prescriptions.doctor_name')}</p>
                         <p className="break-words font-medium text-ink">{p.doctor_name}</p>
                         <p className="mt-1 text-xs text-ink-muted">
+                          {t('prescriptions.ref_column')}:{' '}
+                          <span className="tabular-nums text-ink" dir="ltr">
+                            {p.reference}
+                          </span>
+                        </p>
+                        <p className="mt-1 text-xs text-ink-muted">
                           {t('prescriptions.date')}:{' '}
                           <span className="text-ink">{formatDate(p.prescription_date)}</span>
                         </p>
@@ -331,6 +337,7 @@ function PrescriptionsTab({
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-xs text-ink-muted">
+                      <th className="p-2 text-start">{t('prescriptions.ref_column')}</th>
                       <th className="p-2 text-start">{t('prescriptions.doctor_name')}</th>
                       <th className="p-2 text-start">{t('prescriptions.date')}</th>
                       <th className="p-2 text-start">{t('prescriptions.patient')}</th>
@@ -344,6 +351,9 @@ function PrescriptionsTab({
                   <tbody>
                     {rows.map((p) => (
                       <tr key={p.id} className="border-b border-border/60">
+                        <td className="p-2 text-xs tabular-nums text-ink" dir="ltr">
+                          {p.reference}
+                        </td>
                         <td className="p-2 font-medium text-ink">{p.doctor_name}</td>
                         <td className="p-2 text-xs text-ink-muted">
                           {formatDate(p.prescription_date)}
@@ -903,6 +913,7 @@ function PrescriptionDetailModal({
             detail={detail}
             pharmacy={pharmacyName}
             patient={detail.customer_id ? (customerQuery.data?.name ?? null) : null}
+            reference={detail.reference}
             paper="80mm"
           />
 

@@ -139,6 +139,51 @@ async def test_a_user_with_no_branch_is_told_that_on_expiry_alerts(
     assert details.get("user_id"), "the refusal names the account it is about"
 
 
+async def test_which_refusal_comes_first_permission_or_branch(
+    client: httpx.AsyncClient, db_session: AsyncSession, world: World
+) -> None:
+    """A caller can be refused for two different reasons, and the order decides what they are told.
+
+    "You are not allowed to do this" is a fact about their role. "Nobody has assigned you a
+    branch yet" is a fact about the account's setup, and telling it to someone who was never
+    allowed to ask discloses state they had no right to. So the three cases are separated here
+    and the product's actual precedence is what the test records:
+
+      role without the permission, member of a branch  -> the permission verdict
+      role WITH the permission, no branch              -> the no-branch verdict
+      neither                                          -> whichever the guard answers first
+
+    The third case decides whether the branch guard runs before the permission check. It is
+    asserted as it behaves, with the reason, so a change of precedence is a change of this test
+    rather than a silent drift.
+    """
+    no_permission = await _user(db_session, "cashier", [world.branch_a])
+    neither = await _user(db_session, "cashier", [])
+    params = {"branch_id": str(world.branch_a)}
+
+    await _login(client, no_permission)
+    r = await client.get("/api/v1/alerts/summary", params=params)
+    assert r.status_code == 403, r.text
+    assert (
+        r.json()["error"]["code"] == ErrorCode.PERMISSION_DENIED
+    ), "a user who HAS the branch but not the permission must be told about the permission"
+
+    await _login(client, world.member_none)  # has the permission, has no branch
+    r = await client.get("/api/v1/alerts/summary", params=params)
+    assert r.status_code == 403, r.text
+    assert r.json()["error"]["code"] == ErrorCode.NO_BRANCH_ASSIGNED
+
+    await _login(client, neither)  # has neither
+    r = await client.get("/api/v1/alerts/summary", params=params)
+    assert r.status_code == 403, r.text
+    assert r.json()["error"]["code"] == ErrorCode.NO_BRANCH_ASSIGNED, (
+        "OBSERVED PRECEDENCE: the branch guard answers before the permission check, so a caller "
+        "who was never allowed to ask is told about the account's branch setup. If the intended "
+        "precedence is permission-first, this assertion is the defect and this line is the one "
+        "that has to change."
+    )
+
+
 async def test_super_admin_is_global(client: httpx.AsyncClient, world: World) -> None:
     await _login(client, world.admin)
     for bid in (world.branch_a, world.branch_b):
@@ -210,8 +255,8 @@ async def test_entity_by_id_in_other_branch_is_404(
     cash_b = (
         await db_session.execute(
             text(
-                "INSERT INTO cash_sessions (branch_id, cashier_id) "
-                "SELECT :b, id FROM users WHERE username = :u RETURNING id"
+                "INSERT INTO cash_sessions (branch_id, cashier_id, business_day) "
+                "SELECT :b, id, CURRENT_DATE FROM users WHERE username = :u RETURNING id"
             ).bindparams(b=world.branch_b, u=world.member_a)
         )
     ).scalar_one()
@@ -247,7 +292,8 @@ async def test_reissuing_a_receipt_in_another_branch_is_404_and_untouched(
         await db_session.execute(
             text(
                 "INSERT INTO invoices (branch_id, invoice_number, currency_code, subtotal, "
-                "tax_amount, total, status) VALUES (:b, :n, 'EGP', 0.00, 0, 10.00, 'completed') "
+                "tax_amount, total, status, business_day) VALUES (:b, :n, 'EGP', 0.00, 0, "
+                "10.00, 'completed', CURRENT_DATE) "
                 "RETURNING id"
             ).bindparams(b=world.branch_b, n=f"INV-ISO-{uuid.uuid4().hex[:8]}")
         )

@@ -14,7 +14,19 @@ const SHEET = `(() => {
   const grid = document.querySelector('[role="grid"]');
   if (!grid) return { ok: false, why: 'no grid' };
   const headers = [...grid.querySelectorAll('thead th')].map((th) => (th.textContent || '').replace(/\\s+/g, ' ').trim());
-  const wanted = ['الدواء', 'المادة الفعالة', 'الشركة', 'الباركود', 'المتوفر (عبوة)', 'سعر البيع', 'الرف', 'الحالة'];
+  // THE COLUMN HEADERS ARE THE PRODUCT'S WORDS, read from its dictionary at run time. A header pinned
+  // as a literal goes red the day the wording improves, and the assertion was never about the wording:
+  // it is that the sheet carries a column for each of these facts.
+  const wanted = [
+    'الدواء',
+    window.say('catalog.scientific_name'),
+    'الشركة',
+    window.say('catalog.barcode'),
+    window.say('catalog.col_stock'),
+    window.say('inventory.selling_price'),
+    'الرف',
+    'الحالة',
+  ];
   const missing = wanted.filter((label) => !headers.some((h) => h.includes(label)));
   const rows = [...grid.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('[role="gridcell"]'));
   const firstCell = rows[0]?.querySelector('[role="gridcell"]');
@@ -53,8 +65,8 @@ const SEARCH_ROWS = `(() => {
 
 const EMPTY_SEARCH = `(() => {
   const body = document.body.innerText || '';
-  const sentence = body.includes('لا يوجد صنف مطابق');
-  const clear = [...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('أزل البحث'));
+  const sentence = body.includes(window.say('catalog.empty_search'));
+  const clear = [...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes(window.say('catalog.clear_search')));
   const grid = document.querySelector('[role="grid"]');
   return { ok: sentence && clear && !grid, sentence, clear, grid: !!grid };
 })()`;
@@ -164,7 +176,7 @@ const SERVER_REFUSED = `(() => {
   const marked = input ? input.getAttribute('aria-invalid') === 'true' : false;
   // ONLY THE SERVER NAMES THE PURCHASE PRICE. If this string is on the screen, the sentence in the frame
   // is the response's, not the client's translation of a code.
-  return { ok: text.includes('سعر الشراء') && marked, text, marked };
+  return { ok: text.includes(window.say('inventory.purchase_price')) && marked, text, marked };
 })()`;
 
 export const catalogSheetStates = {

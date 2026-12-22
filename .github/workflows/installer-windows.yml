@@ -77,7 +77,14 @@ env:
   TZ: Africa/Cairo
 
 concurrency:
-  group: installer-${{ github.ref }}
+  # THE GROUP IS PER COMMIT, BECAUSE A RUN THAT CAN NEVER START WAS HOLDING IT FOR EVER. On 22 Dec a
+  # dispatch at db355b65 queued a rehearsal job asking for labels this repository does not have; it
+  # was never picked up, GitHub accepted a cancel and did not complete it, and the fixed dispatch at
+  # 7ba9a4fd sat "pending" with zero jobs created for the rest of the hour. A per-ref group cannot
+  # distinguish a run that is working from one that is dead, so it treats both as "busy". Per-commit
+  # keeps the useful half - two dispatches of the same commit still queue behind each other - and
+  # removes the half that deadlocks.
+  group: installer-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -85,14 +92,14 @@ jobs:
     name: Build PharmaOS-Setup-x.exe
     # Skipped only by the fast path, which reuses an artifact that already exists.
     if: ${{ !inputs.rehearsal_only }}
-    # THE FALLBACK WAS A LABEL THIS REPO CANNOT SERVE. `windows-latest` is a GitHub-hosted runner, this
-    # repository is private with no hosted runner registered, and a job that asks for one dies in about two
-    # seconds with zero steps - which is why nothing in this file has ever executed a step. The label below
-    # is the one the machine that actually runs this product carries (DESKTOP-8LAOL7M, registered to
-    # pharmaos-platform as `self-hosted, Windows, X64`). WITH NO RUNNER REGISTERED HERE THE JOB NOW WAITS
-    # VISIBLY INSTEAD OF FAILING SILENTLY: a queued job is the intended state until a runner exists, not a
-    # hang. Set PHARMAOS_RUNNER_LABELS to override without editing this file.
-    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["self-hosted","Windows","X64"]') }}
+    # THE FALLBACK IS `windows-latest` NOW, AND THAT IS WHY THIS JOB SAT QUEUED FOR NINETY MINUTES.
+    # The self-hosted labels it used to fall back to are registered to pharmaos-platform, not to this
+    # repository, so a run here waits for a runner that cannot arrive - while the till-gateway job on
+    # the same machine ran fine throughout, because it asks for windows-latest. That fallback was
+    # written when this repository was private and had no hosted runner; it is public now, so the
+    # hosted label resolves. PHARMAOS_RUNNER_LABELS still overrides it, for the day the rehearsal
+    # moves back onto the real machine.
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
     # 80, measured, not guessed. Run 49149467005 took 30 minutes to reach the build
     # step (pnpm install plus pip install of the API's dev extras on this machine),
     # 15 for the build, and 2 for the upload and the cleanup - about 57 in total,
@@ -227,14 +234,22 @@ jobs:
     # The second clause is the real gate: a build that ran and failed must not reach
     # here, and a build that was skipped only counts when rehearsal_only asked for it.
     if: ${{ always() && (inputs.rehearsal_only || needs.package.result == 'success') }}
-    # THE FALLBACK WAS A LABEL THIS REPO CANNOT SERVE. `windows-latest` is a GitHub-hosted runner, this
-    # repository is private with no hosted runner registered, and a job that asks for one dies in about two
-    # seconds with zero steps - which is why nothing in this file has ever executed a step. The label below
-    # is the one the machine that actually runs this product carries (DESKTOP-8LAOL7M, registered to
-    # pharmaos-platform as `self-hosted, Windows, X64`). WITH NO RUNNER REGISTERED HERE THE JOB NOW WAITS
-    # VISIBLY INSTEAD OF FAILING SILENTLY: a queued job is the intended state until a runner exists, not a
-    # hang. Set PHARMAOS_RUNNER_LABELS to override without editing this file.
-    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["self-hosted","Windows","X64"]') }}
+    # THE JOB RUNS ON A HOSTED RUNNER BY DEFAULT, BECAUSE THE LABEL IT DEFAULTED TO IS REGISTERED TO
+    # ANOTHER REPOSITORY. `self-hosted, Windows, X64` belongs to pharmaos-platform, so on this repository
+    # the job queued for ever and the UI read it as progress - the fourth time this week that silence has
+    # cost a cycle. windows-latest is what the package job above already uses, and it is the only runner
+    # this repository has.
+    #
+    # WHAT THAT DOES AND DOES NOT PROVE. Everything up to licence activation is a real measurement on a
+    # hosted runner: the artifact installs, the services come up, the screens answer. Activation is not,
+    # and it never will be here: it activates a pre-issued DEV licence bound to the device's HWID
+    # (launch-rehearsal.ps1: "the licence is bound to a different device"), and a hosted runner is a new
+    # device every run. So verdict 2 is the pre-activation half, and activation is named as NOT RUNNABLE
+    # HERE in the log rather than being reported as a pass or as a red.
+    #
+    # PHARMAOS_REHEARSAL_LABELS still overrides it: set it to the device's labels and the whole rehearsal,
+    # activation included, runs on the machine that actually holds the licence.
+    runs-on: ${{ fromJSON(vars.PHARMAOS_REHEARSAL_LABELS || '["windows-latest"]') }}
     timeout-minutes: 60
     steps:
       # A checkout here is for the TEST SCRIPT only. The product under test is the
@@ -416,6 +431,24 @@ jobs:
           pwsh -NoProfile -ExecutionPolicy Bypass -File installer\launch-rehearsal.ps1 -SelfTestLicenceBranches
           if ($LASTEXITCODE -ne 0) { throw "the licence branch self-test failed (exit $LASTEXITCODE)" }
 
+      # THE JOB MINTS ITS OWN ADMIN PASSWORD. On run 51043369272 this job was red for one reason:
+      # PHARMAOS_REHEARSAL_ADMIN_PASSWORD was not set as a repository secret, so the rehearsal threw
+      # on its own first line and never started. A throwaway password for a test install on a runner
+      # that is destroyed afterwards has no value once the job ends, so requiring a human to paste one
+      # into Settings buys nothing and costs a skipped rehearsal - and the day it is skipped is the day
+      # a broken installer ships. Generated here, masked so it cannot reach the log, exported to the
+      # job. A secret stays the right answer only for something a person alone can supply: a signing
+      # key, a live credential.
+      - name: Mint the rehearsal's admin password
+        shell: pwsh
+        run: |
+          $bytes = [byte[]]::new(24)
+          [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+          $pw = [Convert]::ToBase64String($bytes).Replace('+','A').Replace('/','B').TrimEnd('=')
+          Write-Host "::add-mask::$pw"
+          "PHARMAOS_REHEARSAL_ADMIN_PASSWORD=$pw" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "minted a per-run admin password for the rehearsal (not printed)"
+
       - name: Run the launch rehearsal
         id: rehearsal
         shell: pwsh
@@ -427,15 +460,16 @@ jobs:
         # step still runs, and the transcript says which section hung.
         timeout-minutes: 30
         env:
-          # Required, with no fallback: a rehearsal that silently invents the admin
-          # password is testing a credential no pharmacy will have, and the day it
-          # matters the difference is invisible.
-          PHARMAOS_REHEARSAL_ADMIN_PASSWORD: ${{ secrets.PHARMAOS_REHEARSAL_ADMIN_PASSWORD }}
-          # The pre-issued DEV licence this run activates, bound to the rehearsal
-          # device's HWID and marked DEV-ISSUED in its own customer field. The
-          # issuer key is deliberately NOT here: a repository secret is readable by
-          # any workflow in the repository, and that key signs every licence the
-          # product will ever issue.
+          # The admin password is NOT here: the step above mints one per run and exports it through
+          # GITHUB_ENV, so this job cannot be red for a secret a person forgot to paste. The guard in
+          # the script below still runs - it now asserts that the job produced the value, rather than
+          # that a human supplied it.
+          #
+          # The licence still comes from a secret, and cannot be minted here: issuing one needs the
+          # vendor signing key, and a repository secret is readable by any workflow in the repository
+          # while that key signs every licence the product will ever issue. So a missing licence is
+          # reported as NOT RUNNABLE, which is what this workflow's own header already promises - not
+          # as a red that hides eleven green steps behind a configuration gap.
           PHARMAOS_REHEARSAL_LICENSE: ${{ secrets.PHARMAOS_REHEARSAL_LICENSE }}
           # Empty means off. 33,374 is the size of the workbook a real pharmacy
           # imports; the rehearsal prints the elapsed seconds and the seconds per
@@ -443,7 +477,12 @@ jobs:
           PHARMAOS_REHEARSAL_SCALE_ROWS: ${{ inputs.run_extra_checks && '33374' || '' }}
         run: |
           if (-not $env:PHARMAOS_REHEARSAL_ADMIN_PASSWORD) {
-            throw "PHARMAOS_REHEARSAL_ADMIN_PASSWORD is not set: add the repository secret (Settings -> Secrets -> Actions) before running this job."
+            # This can only fire if the minting step above failed or was skipped. It is deliberately
+            # not a message about a repository secret: the job owns this value now.
+            throw "PHARMAOS_REHEARSAL_ADMIN_PASSWORD is empty after the minting step: the step that generates it did not run or did not export it, so this rehearsal would test a credential nobody created."
+          }
+          if (-not $env:PHARMAOS_REHEARSAL_LICENSE) {
+            Write-Host "licence activation: NOT RUNNABLE HERE - no PHARMAOS_REHEARSAL_LICENSE secret is set, and this job cannot mint one without the vendor signing key. The pre-activation half of the rehearsal runs and reports; activation is neither a pass nor a red in this run."
           }
           # pwsh (PowerShell 7) reads a BOM-less script as UTF-8; Windows PowerShell
           # 5.1 reads it as ANSI. The rehearsal script carries Arabic in a CSV row and

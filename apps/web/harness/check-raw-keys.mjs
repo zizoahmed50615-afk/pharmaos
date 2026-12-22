@@ -22,7 +22,17 @@ import { ledger } from './not-measured.mjs';
 import { emulateForPage } from './print-only.mjs';
 
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
-if (!existsSync(`${OUT}/page.html`)) throw new Error('run render.mjs first to build the bundle');
+// A GATE THAT CANNOT SEE WHAT IT JUDGES ABSTAINS, IT DOES NOT THROW. This threw at import, so the
+// only thing the CI log held was Node's version banner and the row read as a crash - on 22 Dec it
+// was one of three gates whose population sentence never appeared, and the cause was that the
+// bundle is rendered in a later step. Exit 78 is the code gate.mjs reads as COULD-NOT-RUN: counted
+// in the not-measured column, never as a pass.
+if (!existsSync(`${OUT}/page.html`)) {
+  console.error(
+    `NOT MEASURED  raw keys: no harness bundle at ${OUT}/page.html. Nothing was measured, so this is not a pass - run render.mjs first.`,
+  );
+  process.exit(78);
+}
 
 const argv = process.argv.slice(2);
 const value = (flag, fallback) => {

@@ -107,12 +107,6 @@ const restoreList = () => {
   }));
 };
 
-const sortControl = (): HTMLSelectElement => {
-  const found = container.querySelector('select[aria-label="الترتيب"]');
-  if (!found) throw new Error('no sort control below sm');
-  return found as HTMLSelectElement;
-};
-
 const header = (label: string): HTMLElement => {
   const found = [...container.querySelectorAll('thead th')].find((th) =>
     (th.textContent ?? '').includes(label),
@@ -174,12 +168,12 @@ describe('catalog list: the order is a column on the screen', () => {
     expect(lastUrl()).toContain('sort=name');
     expect(lastUrl()).toContain('direction=asc');
     // And the heading states it, in the place a screen reader reads it.
-    expect(header('الاسم العربي').getAttribute('aria-sort')).toBe('ascending');
-    expect(header('الشركة المصنعة').getAttribute('aria-sort')).toBe('none');
+    expect(header('الدواء').getAttribute('aria-sort')).toBe('ascending');
+    expect(header('الشركة').getAttribute('aria-sort')).toBe('none');
   });
 
   it('catalog.clicking-a-heading-reorders-from-the-first-page', async () => {
-    const price = header('السعر');
+    const price = header('سعر البيع');
     const button = price.querySelector('button');
     expect(button).not.toBeNull();
     await act(async () => {
@@ -189,18 +183,18 @@ describe('catalog list: the order is a column on the screen', () => {
     expect(lastUrl()).toContain('sort=selling_price');
     expect(lastUrl()).toContain('direction=asc');
     expect(lastUrl()).toContain('skip=0');
-    expect(header('السعر').getAttribute('aria-sort')).toBe('ascending');
-    expect(header('الاسم العربي').getAttribute('aria-sort')).toBe('none');
+    expect(header('سعر البيع').getAttribute('aria-sort')).toBe('ascending');
+    expect(header('الدواء').getAttribute('aria-sort')).toBe('none');
 
     // The same heading again reverses it, rather than re-selecting the column.
     await act(async () => {
-      header('السعر')
+      header('سعر البيع')
         .querySelector('button')
         ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     await settle();
     expect(lastUrl()).toContain('direction=desc');
-    expect(header('السعر').getAttribute('aria-sort')).toBe('descending');
+    expect(header('سعر البيع').getAttribute('aria-sort')).toBe('descending');
   });
 
   it('catalog.a-search-turns-the-order-off-and-the-screen-says-why', async () => {
@@ -232,9 +226,9 @@ describe('catalog list: the order is a column on the screen', () => {
     // expect: 1250.00 in the column and 1,250.00 ج.م in the phone line under it
     // reads as two different prices. The header carries the currency, the cell
     // carries the grouped number.
-    const cell = container.querySelector('[data-catalog-price]');
+    const cell = container.querySelector('[data-catalog-cell="price"]');
     expect(cell?.textContent?.trim()).toBe('1,250.00');
-    expect(header('السعر').textContent ?? '').toContain('ج.م');
+    expect(header('سعر البيع').textContent ?? '').toContain('ج.م');
   });
 
   it('catalog.the-order-note-is-not-printed-over-an-empty-result', async () => {
@@ -283,26 +277,30 @@ describe('catalog list: the order is a column on the screen', () => {
 });
 
 describe('catalog sort: the keys exist at every width', () => {
-  it('catalog.the-three-heading-only-keys-have-a-control-on-a-phone', async () => {
-    // At 390 the table renders the name column and the action column: the other
-    // three headings are display:none, so their buttons are 0x0 and nothing on
-    // the screen can order by them. The contract makes four columns sortable, so
-    // the keys live in a control that exists below sm as well.
-    const select = sortControl();
-    expect([...select.options].map((o) => o.value)).toEqual([
-      'name',
-      'manufacturer',
-      'on_hand',
-      'selling_price',
-    ]);
+  it('catalog.the-headings-are-the-sort-control-on-a-phone', async () => {
+    // The page used to carry a <select> for the heading-only keys below sm. The sheet replaced it:
+    // every column keeps its heading at every width and the sheet scrolls sideways rather than
+    // hiding columns, so the heading's own button is the control a phone user taps. The subject is
+    // unchanged - can somebody on a phone order this sheet - only the instrument is.
+    const price = header('سعر البيع');
+    const button = price.querySelector('button');
+    expect(button).not.toBeNull();
+    expect(price.getAttribute('aria-sort')).toBe('none');
     await act(async () => {
-      select.value = 'selling_price';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+      button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     await settle();
     expect(lastUrl()).toContain('sort=selling_price');
-    // A new key starts at the top of that column, the same rule the headings use.
+    // A new key starts at the top of that column, the same rule the headings use everywhere.
     expect(lastUrl()).toContain('direction=asc');
     expect(lastUrl()).toContain('skip=0');
+    expect(header('سعر البيع').getAttribute('aria-sort')).toBe('ascending');
+    // AND EVERY SORTABLE COLUMN KEEPS ITS KEY AT THIS WIDTH. No heading is dropped by a breakpoint,
+    // because the sheet scrolls instead of hiding: all four are buttons carrying aria-sort.
+    for (const label of ['الدواء', 'الشركة', 'المتوفر', 'سعر البيع']) {
+      const th = header(label);
+      expect(th.querySelector('button')).not.toBeNull();
+      expect(th.getAttribute('aria-sort')).not.toBeNull();
+    }
   });
 });

@@ -360,7 +360,7 @@ class CloseIn(BaseModel):
 async def open_session(
     body: OpenIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _open,
 ) -> dict[str, object]:
@@ -383,7 +383,7 @@ async def open_session(
 @router.get("/sessions/current", response_model=CurrentSessionOut)
 async def current_session(
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _open,
 ) -> dict[str, object]:
@@ -431,7 +431,7 @@ async def record_movement(
     session_id: uuid.UUID,
     body: MovementIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _move,
 ) -> dict[str, object]:
@@ -460,7 +460,7 @@ async def record_movement(
 @router.get("/sessions/{session_id}/movements", response_model=MovementsOut)
 async def list_movements(
     session_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _move,
 ) -> dict[str, object]:
@@ -475,7 +475,7 @@ async def close_session(
     session_id: uuid.UUID,
     body: CloseIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
 ) -> dict[str, object]:
     """Close a drawer with the physical count — freezes the Z numbers + audits.
@@ -510,7 +510,7 @@ async def list_sessions(
     branch_id: uuid.UUID = Query(),
     day: dt.date | None = Query(default=None),
     status: str | None = Query(default=None, pattern="^(open|closed)$"),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(
@@ -532,7 +532,7 @@ def _frozen_summary(row, summary: dict[str, object]) -> dict[str, object]:
 @router.get("/sessions/{session_id}/report", response_model=SessionReportOut)
 async def session_report(
     session_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Z snapshot for one session: frozen numbers once closed, live while open."""
@@ -557,7 +557,7 @@ async def z_report(
     branch_id: uuid.UUID = Query(),
     day: dt.date | None = Query(default=None),
     till_id: uuid.UUID | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """End-of-day totals for the branch (defaults to the local today)."""

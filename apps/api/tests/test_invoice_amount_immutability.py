@@ -136,13 +136,20 @@ async def test_a_line_money_column_cannot_move_on_a_completed_invoice(
 
 
 async def test_a_line_cannot_be_deleted_from_a_completed_invoice(
-    db_session: AsyncSession, actor: User, branch: Branch
+    db_session: AsyncSession, owner_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
+    """The DELETE runs on the OWNER connection (2026-12-21).
+
+    The claim is that the ledger's own rule refuses the delete ("its lines are
+    final, issue a credit note"); app_user has no DELETE grant on invoice_items,
+    so on the serving role the privilege answers first and the rule is never
+    reached. Only the owner connection reaches the rule.
+    """
     invoice_id = await _sold_invoice(db_session, actor, branch)
     with pytest.raises(DBAPIError) as exc:
-        await db_session.execute(delete(InvoiceItem).where(InvoiceItem.invoice_id == invoice_id))
-        await db_session.commit()
-    await db_session.rollback()
+        await owner_session.execute(delete(InvoiceItem).where(InvoiceItem.invoice_id == invoice_id))
+        await owner_session.commit()
+    await owner_session.rollback()
     assert "final" in str(exc.value).lower()
 
 
@@ -196,12 +203,18 @@ async def test_the_unit_cost_snapshot_still_moves(
 
 
 async def test_a_repair_write_can_still_bypass_the_guard(
-    db_session: AsyncSession, actor: User, branch: Branch
+    db_session: AsyncSession, owner_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
-    """A deliberately dirty row must still be repairable — the escape is explicit."""
+    """A deliberately dirty row must still be repairable — the escape is explicit.
+
+    The escape itself is a superuser-only session setting (2026-12-21), so the
+    repair runs on the OWNER connection: SET session_replication_role is not
+    something app_user may do, and the test's claim is that the guard can be
+    stepped around by a person doing a repair, not that the serving role can.
+    """
     invoice_id = await _sold_invoice(db_session, actor, branch)
-    await db_session.execute(text("SET LOCAL session_replication_role = replica"))
-    await db_session.execute(update(Invoice).where(Invoice.id == invoice_id).values(total=1))
-    await db_session.execute(text("SET LOCAL session_replication_role = origin"))
-    await db_session.commit()
+    await owner_session.execute(text("SET LOCAL session_replication_role = replica"))
+    await owner_session.execute(update(Invoice).where(Invoice.id == invoice_id).values(total=1))
+    await owner_session.execute(text("SET LOCAL session_replication_role = origin"))
+    await owner_session.commit()
     assert (await _invoice_totals(db_session, invoice_id))[3] == 1

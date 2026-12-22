@@ -96,6 +96,10 @@ class AuditPageData(BaseModel):
     total: int
     next_cursor: int | None
     summary: AuditSummaryOut
+    #: The ordering the server actually applied. The handler returns it and the model used to
+    #: drop it, so a screen showing "-seq" had no way to say how the page was ordered - and a
+    #: reader comparing two pages could not tell a different sort from a different window.
+    sort: str
 
 
 class AuditPageOut(BaseModel):
@@ -131,7 +135,7 @@ async def audit_log(
     sort: str = Query(default="-seq", max_length=16),
     cursor: int | None = Query(default=None, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -164,7 +168,7 @@ class AuditEntryPositionOut(BaseModel):
 @router.get("/entry/{entry_id}", response_model=AuditEntryPositionOut)
 async def audit_entry_position(
     entry_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _guard,
 ) -> dict[str, object]:
     """Where an entry sits in the chain - readable only after its transaction committed."""
@@ -176,7 +180,7 @@ async def audit_actors(
     date_from: dt.date = Query(),
     date_to: dt.date = Query(),
     branch_id: uuid.UUID | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -193,7 +197,7 @@ async def audit_actors(
 
 @router.get("/integrity", response_model=AuditIntegrityOut)
 async def audit_integrity(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _guard,
 ) -> dict[str, object]:
     """The chain, checked now, because a person asked.
@@ -237,7 +241,7 @@ class AuditExportOut(BaseModel):
 async def record_export(
     request: Request,
     body: AuditExportIn,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:

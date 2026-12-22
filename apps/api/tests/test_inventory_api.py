@@ -29,7 +29,10 @@ from pharmaos_api.security.passwords import hash_password
 FUTURE = (dt.date.today() + dt.timedelta(days=365)).isoformat()
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
     db_session.add(
@@ -40,6 +43,16 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -53,8 +66,8 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):
-    csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch):
+    csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     return client, csrf
 
 
@@ -64,6 +77,16 @@ async def branch(db_session: AsyncSession) -> Branch:
     db_session.add(b)
     await db_session.commit()
     return b
+
+
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
 
 
 async def _make_med(
@@ -268,7 +291,7 @@ async def test_receive_rejects_packaging_from_other_medication(
 
 async def test_receive_requires_purchase_permission(client, branch, db_session: AsyncSession):
     """data_entry has inventory.add but NOT inventory.purchase."""
-    csrf = await _login(client, await _seed_user(db_session, "data_entry"))
+    csrf = await _login(client, await _seed_user(db_session, "data_entry", branch.id))
     med_id = await _make_med(db_session)
     r = await _receive(client, csrf, branch_id=str(branch.id), medication_id=med_id)
     assert r.status_code == 403
@@ -355,7 +378,7 @@ async def test_quarantine_removes_from_stock_and_drift_ok(admin, branch, db_sess
 
 async def test_adjust_requires_adjust_permission(client, branch, db_session: AsyncSession):
     """cashier lacks inventory.adjust; the guard fires before any state change."""
-    admin_name = await _seed_user(db_session, "super_admin")
+    admin_name = await _seed_user(db_session, "super_admin", branch.id)
     admin_csrf = await _login(client, admin_name)
     med_id = await _make_med(db_session)
     batch = (
@@ -363,7 +386,7 @@ async def test_adjust_requires_adjust_permission(client, branch, db_session: Asy
     ).json()["data"]
 
     # switch identity to a cashier
-    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier"))
+    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier", branch.id))
     r = await client.post(
         f"/api/v1/inventory/batches/{batch['id']}/adjust",
         headers={"X-CSRF-Token": cashier_csrf},
@@ -742,7 +765,7 @@ async def test_update_batch_purchase_price_requires_permission_and_csrf(
     assert no_csrf.json()["error"]["code"] == "E-AUTH-004"
 
     # Pharmacist lacks inventory.purchase -> 403
-    pharm_csrf = await _login(client, await _seed_user(db_session, "pharmacist"))
+    pharm_csrf = await _login(client, await _seed_user(db_session, "pharmacist", branch.id))
     forbidden = await client.patch(
         f"/api/v1/inventory/batches/{bid}",
         headers={"X-CSRF-Token": pharm_csrf},

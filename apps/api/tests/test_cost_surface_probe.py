@@ -45,6 +45,16 @@ UNPROBEABLE = {
 }
 
 
+#: Routes this probe cannot reach AS A CASHIER, with the reason. A 403 here must be the PERMISSION
+#: layer (E-AUTH-002) and it must be named in this map; a refusal that is not in the map fails the
+#: test, so a route that quietly stops being reachable cannot be read as "no leak".
+EXPECTED_REFUSED = {
+    "GET /reports/inventory/expiry-waste": "cashier lacks reports.inventory",
+    "GET /reports/profit-loss": "cashier lacks reports.profit",
+    "GET /purchases/orders": "cashier lacks purchases.view",
+}
+
+
 def _money(payload: object, path: str = "") -> list[str]:
     out: list[str] = []
     if isinstance(payload, dict):
@@ -61,17 +71,42 @@ def _money(payload: object, path: str = "") -> list[str]:
     return out
 
 
-async def _login(client: httpx.AsyncClient, db_session: AsyncSession, role_code: str) -> None:
+async def _login(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    role_code: str,
+    branch_id: uuid.UUID | None = None,
+) -> None:
+    """Log in as `role_code`, a REAL member of `branch_id` when one is given.
+
+    The membership is what makes this a probe of REDACTION rather than of refusal. A cashier with
+    no branch is refused by the branch guard on every branch-scoped route, and a refusal tells the
+    probe nothing about whether the route would have handed over a cost - which is exactly how this
+    file used to be green while reaching nothing.
+    """
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    if branch_id is not None:
+        # ON CONFLICT, because under the compatibility shim a trigger has already granted this
+        # membership and an ORM insert would collide with it. The membership is the same either way.
+        from sqlalchemy import text as _text  # noqa: PLC0415
+
+        await db_session.execute(
+            _text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     r = await client.post(
         "/api/v1/auth/login", json={"username": username, "password": "T3st@user!"}
@@ -96,7 +131,7 @@ async def test_which_cost_surfaces_leak_to_a_caller_without_the_permission(
     csrf = await owner_login(client, db_session, "super_admin")
     await _receive(client, csrf, branch_id=str(branch.id), medication_id=str(med.id))
 
-    await _login(client, db_session, "cashier")
+    await _login(client, db_session, "cashier", branch.id)
     from sqlalchemy import text as _text  # noqa: PLC0415
 
     # A packaging row is what /catalog/packaging/{id}/prices prices, and receiving does not
@@ -159,14 +194,19 @@ async def test_which_cost_surfaces_leak_to_a_caller_without_the_permission(
 
     leaks: list[str] = []
     refused: list[str] = []
+    wrong_reason: list[str] = []
     ran = 0
     for name, path, params in probes:
         r = await client.get(path, params=params)
         if r.status_code == 403:
-            # A refusal is not a leak: the rule here is "no number on a read that is allowed",
-            # not "no access". Named in the output so a route that stopped being readable for
-            # a different reason is visible rather than silently absent from the count.
-            refused.append(name)
+            # A refusal is not a leak, but it is only informative when it is the PERMISSION layer
+            # answering. A branch-guard refusal (E-AUTH-006) or a CSRF refusal means this probe
+            # never asked the question it thinks it asked, so it is a broken probe, not a clean
+            # route - that is the distinction the old floor-of-three could not make.
+            code = (r.json().get("error") or {}).get("code")
+            refused.append(f"{name} [{code}]")
+            if code != "E-AUTH-002":
+                wrong_reason.append(f"{name} refused with {code}")
             continue
         assert r.status_code == 200, f"{name}: {r.status_code} {r.text[:200]}"
         ran += 1
@@ -183,9 +223,24 @@ async def test_which_cost_surfaces_leak_to_a_caller_without_the_permission(
         print("LEAKS:")
         for line in leaks:
             print(f"  {line}")
-    assert ran >= 3, (
-        f"the probe reached only {ran} surfaces - a floor that drops means the probe broke, "
-        "not that the tree got cleaner"
+    # REACHABILITY IS ASSERTED, NOT COUNTED. A floor of three let this file stay green while half
+    # its routes answered 403: a refusal is not evidence that a route redacts, and a probe that
+    # reports "no cost keys leaked" when it reached nothing cannot tell a clean API from a closed
+    # door. Every surface listed above must answer 200 for a caller who is a member of the branch,
+    # and one that does not is a broken probe, not a clean tree.
+    assert not wrong_reason, (
+        "these surfaces refused the probe for a reason that is NOT the permission layer, so the "
+        "probe never asked its question: " + "; ".join(wrong_reason)
+    )
+    assert set(EXPECTED_REFUSED) == {r.split(" [")[0] for r in refused}, (
+        "the set of routes refused for permission reasons changed. Refused: "
+        f"{sorted(r.split(' [')[0] for r in refused)}; expected: {sorted(EXPECTED_REFUSED)}. "
+        "A route that newly refuses is a probe gap to state, and one that newly answers is a "
+        "surface that was never probed before."
+    )
+    assert ran == len(probes) - len(EXPECTED_REFUSED), (
+        f"the probe reached {ran} of {len(probes) - len(EXPECTED_REFUSED)} surfaces it should "
+        "reach. Fewer means it is measuring refusal instead of redaction."
     )
     assert (
         not leaks

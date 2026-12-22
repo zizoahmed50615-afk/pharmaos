@@ -151,7 +151,7 @@ class HealthDetailsOut(BaseModel):
 @router.get("/health-details", response_model=HealthDetailsOut)
 async def health_details(
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("settings.view")),
 ) -> dict[str, object]:
     return success_envelope(await health_service.health_details(session, branch_id=branch_id))

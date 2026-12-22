@@ -13,15 +13,15 @@
  * in, not the long Arabic month the screens use), and each medicine with its strength and its
  * quantity in words and figures.
  *
- * THE REFERENCE IS THE ONE THING THIS SHEET CANNOT INVENT. A prescription has no human reference
- * anywhere in the product - the only identifier is a UUID - so nothing on this paper can be quoted
- * to a doctor or written on a form. The sheet prints `detail.reference` when the payload carries one
- * and otherwise prints the record id, labelled as a record id, so nobody mistakes a UUID fragment
- * for a prescription number.
+ * THE REFERENCE IS ON THE PAPER NOW. A prescription used to have no human reference anywhere in
+ * the product - the only identifier was a UUID - so nothing on this sheet could be quoted to a
+ * doctor or written on a form, and the sheet printed a UUID fragment labelled as a record id. The
+ * API allocates one per branch (RX-YYYYMMDD-NNNN) and the sheet prints it; `reference` stays
+ * optional so an older payload still renders, labelled as the record id it then is.
  */
 import type { PrescriptionDetail } from '@/lib/api';
 import { counted, PACKS } from '@/lib/arabic-count';
-import { formatAmount, formatDateTimeAbsolute } from '@/lib/format';
+import { formatAmount, formatDateTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 
 /**
@@ -67,7 +67,7 @@ const SHOW_DIGIT = (n: number) => !(n === 1 || n === 2);
 
 function stamp(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? dmy(iso) : formatDateTimeAbsolute(d);
+  return Number.isNaN(d.getTime()) ? dmy(iso) : formatDateTime(d);
 }
 
 /** DD/MM/YYYY from an ISO date, read off the string: no Date parsing, so no timezone can move it. */
@@ -89,7 +89,7 @@ export function PrescriptionPrintSheet({
   pharmacy: string;
   branch?: string;
   patient: string | null;
-  /** A human prescription number, when the API can supply one. It cannot today. */
+  /** The prescription's own number, RX-YYYYMMDD-NNNN, as the API allocates it. */
   reference?: string | null;
   paper?: '80mm' | '58mm' | 'a5';
 }) {

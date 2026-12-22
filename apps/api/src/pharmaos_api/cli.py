@@ -312,6 +312,64 @@ def _backup_restore(backup_file: Path, pgdata: Path, live_port: int, staging_por
     return 0
 
 
+def _encoding_refusal(dsn: str) -> str | None:
+    """The reason this database cannot be migrated, or None if it can.
+
+    WHY THIS EXISTS, and why it sits at the top of migrate rather than at the migration that
+    noticed. 20261210001200_arabic_search_variants converts text between encodings, and on a
+    cluster whose database is not UTF8 it fails with "conversion between UTF8 and SQL_ASCII is
+    not supported" - after 72 migrations have already been applied. The documented docker path
+    is UTF8 and never meets this; a pharmacy restoring onto a hand-built cluster meets a
+    half-migrated database and a message about a conversion, which is an incident rather than a
+    message. A precondition that fails at step zero is a sentence somebody can act on.
+
+    Two queries, and it writes nothing.
+    """
+    import asyncio
+
+    import asyncpg
+
+    async def _probe(target: str) -> tuple[str, str]:
+        conn = await asyncpg.connect(target)
+        try:
+            server = str(await conn.fetchval("SHOW server_encoding"))
+            database = str(
+                await conn.fetchval(
+                    "SELECT pg_encoding_to_char(encoding) FROM pg_database "
+                    "WHERE datname = current_database()"
+                )
+            )
+            return server, database
+        finally:
+            await conn.close()
+
+    inherited = ""
+    try:
+        server, database = asyncio.run(_probe(dsn))
+    except Exception:  # noqa: BLE001 - a database that is not there yet is not this check's failure
+        # The runner creates the database, and a created database inherits the cluster's
+        # encoding - so ask the cluster through the maintenance database instead.
+        parts = dsn.rsplit("/", 1)
+        maintenance = parts[0] + "/postgres" if len(parts) == 2 else dsn
+        try:
+            server, _ = asyncio.run(_probe(maintenance))
+        except Exception:  # noqa: BLE001 - cannot tell, so do not pretend to
+            return None
+        database = server
+        inherited = " (the database does not exist yet and will inherit the cluster's encoding)"
+
+    if server.upper().replace("-", "") == "UTF8" and database.upper().replace("-", "") == "UTF8":
+        return None
+    return (
+        "migrate refused before applying anything: this database must be UTF8 and it is "
+        f"server_encoding={server}, database_encoding={database}{inherited}. Arabic search, the "
+        "receipt text and the catalogue all assume UTF8, and a non-UTF8 database fails part-way "
+        "through the migrations rather than at the start. Create it with: "
+        "CREATE DATABASE pharmaos WITH ENCODING 'UTF8' TEMPLATE template0; on a cluster "
+        "initialised with --encoding=UTF8, then run migrate again."
+    )
+
+
 def _migrate(
     database_url: str | None,
     migrations_dir: str | None,
@@ -325,6 +383,11 @@ def _migrate(
     statement; a failed backup aborts the upgrade (exit 4) instead of leaving a
     half-upgraded pharmacy. `--preflight-only` prints the plan and changes
     nothing — that is what the installer and a support call use.
+
+    Exit 6: the database is not UTF8, refused before anything was applied. The
+    migrations convert text between encodings from 20261210001200 onward, so a
+    non-UTF8 database used to fail part-way through with a message about a
+    conversion; the check is at the top now, and it names the encoding it found.
     """
     from pharmaos_api.config import get_settings
     from pharmaos_api.migrations_runner import (
@@ -342,6 +405,11 @@ def _migrate(
     # inside this run) and the app database itself is created here, which the
     # app role may not do. The serving role is what the API uses afterwards.
     dsn = database_url or settings.owner_database_url
+    # THE ENCODING PRECONDITION, BEFORE ANYTHING IS WRITTEN. See _encoding_refusal.
+    refusal = _encoding_refusal(dsn)
+    if refusal is not None:
+        print(refusal, file=sys.stderr)
+        return 6
     resolved_migrations_dir = Path(migrations_dir) if migrations_dir else default_migrations_dir()
     migrations = _load_migrations(resolved_migrations_dir)
     backup_dir = backup_service.default_backup_dir()
@@ -1714,6 +1782,10 @@ def build_parser() -> argparse.ArgumentParser:
     ddi_att.add_argument("--evidence", required=True, help="Where the review is recorded.")
 
     sub.add_parser("skeleton-demo-data", help="Seed one demo medication for the M12 hardware test.")
+    # THE DEVICE'S OWN ACCOUNT OF ITSELF, for the rehearsal step and for a support call: the
+    # resolved
+    # device zone, where its zone data came from, and whether the fallback was taken. Safe to paste.
+    sub.add_parser("doctor", help="Print the device's timezone resolution as JSON (safe to share).")
 
     b_sale = sub.add_parser("skeleton-sale", help="M12 slice: scan -> sale -> ESC/POS receipt.")
     b_sale.add_argument("--barcode", required=True)
@@ -1904,6 +1976,55 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _doctor_report() -> dict[str, object]:
+    """What the device can say about itself in one JSON object.
+
+    The frozen build has to resolve Africa/Cairo through zoneinfo rather than falling back to the
+    OS clock, and nothing could ask it: a frozen exe cannot run arbitrary code, and the CLI had
+    no command that reported the zone. A pharmacist on the phone during a pilot needs the same
+    answer more than the rehearsal does - "run doctor and send me what it prints" is the
+    difference between a support call and a guess.
+
+    It prints four facts and nothing else: the resolved zone, where the zone data came from (the
+    system's own tz database, the bundled tzdata package, or nothing), the tzdata version, and
+    whether the fallback was taken. No paths, no licence state, no database URL.
+    """
+    import importlib.util
+    from zoneinfo import TZPATH, ZoneInfo, ZoneInfoNotFoundError
+
+    from pharmaos_api.config import get_settings
+
+    key = get_settings().device_timezone
+    fallback = False
+    try:
+        ZoneInfo(key)
+    except (ZoneInfoNotFoundError, ValueError):
+        fallback = True
+    on_system = any(os.path.exists(os.path.join(root, key)) for root in TZPATH)
+    bundled = importlib.util.find_spec("tzdata") is not None
+    source = "system" if on_system else ("bundled" if bundled else "missing")
+    version = "absent"
+    if bundled:
+        try:
+            import tzdata  # type: ignore[import-not-found]
+
+            version = str(
+                getattr(tzdata, "IANA_VERSION", None)
+                or getattr(tzdata, "IERS_VERSION", None)
+                or "unknown"
+            )
+        except (
+            Exception
+        ):  # noqa: BLE001 - a doctor that crashes is worse than one that says "unknown"
+            version = "unknown"
+    return {
+        "device_timezone": key,
+        "zoneinfo_source": source,
+        "tzdata_version": version,
+        "fallback_taken": fallback,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -1922,8 +2043,14 @@ def main(argv: list[str] | None = None) -> int:
         "eta-provision",
         "notifications-drain-email",
     }
+    # `backup restore` takes the lock inside restore_to_cluster, so the CLI must not
+    # take it again: the device lock is not re-entrant, and a second acquisition in
+    # this process would refuse a restore that nothing else is holding.
+    owns_its_own_lock = args.command == "backup" and (
+        getattr(args, "backup_command", "") == "restore"
+    )
     try:
-        if args.command in maintenance_commands:
+        if args.command in maintenance_commands and not owns_its_own_lock:
             with maintenance_lock():
                 return _dispatch(args)
         return _dispatch(args)
@@ -1948,6 +2075,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _dispatch(args: argparse.Namespace) -> int:  # noqa: C901 (flat CLI dispatch)
+    if args.command == "doctor":
+        print(_json.dumps(_doctor_report(), indent=2, default=str))
+        return 0
     if args.command == "bootstrap-admin":
         password = os.environ.get("PHARMAOS_ADMIN_PASSWORD") or getpass.getpass(
             "super_admin password: "

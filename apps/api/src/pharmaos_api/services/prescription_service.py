@@ -14,7 +14,7 @@ import uuid
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
@@ -28,7 +28,8 @@ from pharmaos_api.models import (
 )
 from pharmaos_api.models.privacy import DataSubject
 from pharmaos_api.security.crypto import DecryptionError, decrypt_field, encrypt_field
-from pharmaos_api.services import catalog_service
+from pharmaos_api.services import catalog_service, numbering
+from pharmaos_api.timeutil import pharmacy_today
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,45 @@ MAX_PAGE_SIZE = 100
 NOTES_CONTEXT = "prescriptions.notes"
 _STATUSES = {"pending", "partially_fulfilled", "fulfilled", "expired", "cancelled"}
 _OPEN_STATUSES = ("pending", "partially_fulfilled")
+
+#: How long a prescription may be dispensed against, counted from the date written on the paper.
+#: Stamped onto the row at creation (valid_until) rather than applied at read time: a prescription
+#: is a document a patient is holding, and a policy change must not expire or resurrect one that
+#: was written under the old rule.
+PRESCRIPTION_VALIDITY_DAYS = 30
+
+#: Why a prescription that is not open cannot be dispensed against, in the words the till shows.
+_CLOSED_REASON = {
+    "expired": "This prescription has expired.",
+    "cancelled": "This prescription was cancelled.",
+    "fulfilled": "This prescription has been fully dispensed.",
+}
+
+
+def effective_status(prescription: Prescription, today: dt.date | None = None) -> str:
+    """The status a person should be told, which is not always the one in the column.
+
+    `expired` is DERIVED: an open prescription whose validity date has passed the pharmacy's
+    business day is expired, whatever the row says. Nothing writes that value, because nothing has
+    to - a prescription lapses by the calendar, not by a job that has to run. A cancelled or
+    fulfilled prescription keeps its own state; expiry only ever speaks for the open ones.
+    """
+    if prescription.status in _OPEN_STATUSES and prescription.valid_until < (
+        today if today is not None else pharmacy_today()
+    ):
+        return "expired"
+    return prescription.status
+
+
+def _effective_status_column(today: dt.date):  # type: ignore[no-untyped-def]
+    """The same rule as effective_status, as SQL, so a filter and a row cannot disagree."""
+    return case(
+        (
+            and_(Prescription.status.in_(_OPEN_STATUSES), Prescription.valid_until < today),
+            "expired",
+        ),
+        else_=Prescription.status,
+    )
 
 
 def _encrypt_notes(notes: str | None) -> bytes | None:
@@ -113,13 +153,18 @@ async def _serialize(session: AsyncSession, p: Prescription) -> dict[str, object
             smallest.setdefault(medication_id, name_ar)
     return {
         "id": str(p.id),
+        "reference": p.reference,
         "branch_id": str(p.branch_id),
         "customer_id": str(p.customer_id) if p.customer_id else None,
         "doctor_name": p.doctor_name,
         "doctor_license_no": p.doctor_license_no,
         "prescription_date": p.prescription_date.isoformat(),
+        "valid_until": p.valid_until.isoformat(),
         "notes": _decrypt_notes(p.notes_encrypted),
-        "status": p.status,
+        # THE DERIVED STATUS: a prescription that lapsed on the calendar is expired here even
+        # though no write ever set that word, because a screen that reads «قيد الانتظار» on a
+        # September prescription is a wrong fact on a screen a pharmacist dispenses from.
+        "status": effective_status(p),
         "created_at": p.created_at.isoformat(),
         "items": [_item_out(i, m, pk, smallest.get(m.id)) for i, m, pk in rows],
     }
@@ -181,17 +226,37 @@ async def create_prescription(
     if not items:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="At least one item is required.")
 
-    prescription = Prescription(
+    # THE REFERENCE IS ALLOCATED, NOT DERIVED. One INSERT ... ON CONFLICT DO UPDATE ... RETURNING
+    # takes the next value for this branch and local day under a row lock held until this
+    # transaction ends, so two tills creating a prescription in the same instant cannot take the
+    # same number - the same allocator, and the same proof, as the invoice number. insert_numbered
+    # keeps the recovery the other documents have: if UNIQUE(branch_id, reference) fires anyway (a
+    # restored backup, a counter row lost), the counter is moved past the rows and the insert is
+    # retried once, instead of answering the counter with a conflict it cannot clear.
+    valid_until = prescription_date + dt.timedelta(days=PRESCRIPTION_VALIDITY_DAYS)
+    clean_license = (doctor_license_no.strip() or None) if doctor_license_no else None
+    notes_payload = _encrypt_notes(notes)
+    prescription: Prescription = await numbering.insert_numbered(
+        session,
         branch_id=branch_id,
-        customer_id=customer_id,
-        doctor_name=clean_doctor,
-        doctor_license_no=(doctor_license_no.strip() or None) if doctor_license_no else None,
-        prescription_date=prescription_date,
-        notes_encrypted=_encrypt_notes(notes),
-        created_by=actor.id,
+        doc_type=numbering.PRESCRIPTION,
+        constraint="uq_prescriptions_reference",
+        allocate=lambda: numbering.next_number(
+            session, branch_id=branch_id, doc_type=numbering.PRESCRIPTION
+        ),
+        build=lambda reference: Prescription(
+            branch_id=branch_id,
+            customer_id=customer_id,
+            doctor_name=clean_doctor,
+            doctor_license_no=clean_license,
+            prescription_date=prescription_date,
+            reference=reference,
+            valid_until=valid_until,
+            notes_encrypted=notes_payload,
+            created_by=actor.id,
+        ),
+        conflict_message="Prescription reference collision - retry the prescription.",
     )
-    session.add(prescription)
-    await session.flush()
 
     for entry in items:
         if entry.quantity <= 0:
@@ -259,19 +324,26 @@ async def list_prescriptions(
     limit: int = 50,
 ) -> tuple[list[dict[str, object]], int]:
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
+    today = pharmacy_today()
+    effective = _effective_status_column(today)
     conditions = [Prescription.branch_id == branch_id, Prescription.is_deleted.is_(False)]
     if customer_id is not None:
         conditions.append(Prescription.customer_id == customer_id)
     if status is not None:
-        conditions.append(Prescription.status == status)
+        # THE FILTER IS THE DERIVED STATUS, NOT THE COLUMN. 'expired' is a value no write produces
+        # - a prescription lapses because its date passed - so filtering the column returned an
+        # empty list forever while the register showed a September prescription as pending. The
+        # same expression decides the filter and the row, so 'pending' also stops listing what has
+        # lapsed, and the two can never disagree about which state a prescription is in.
+        conditions.append(effective == status)
     total = (
         await session.execute(select(func.count(Prescription.id)).where(*conditions))
     ).scalar_one()
     # WHOSE PRESCRIPTION IT IS, AND WHETHER ANYTHING IS LEFT ON IT. The register row carried the
     # doctor, the date and the status and nothing that names the patient - a customer id is not a
     # name and the screen has no second request to turn one into the other. `remaining_lines` is the
-    # count of lines with a quantity still to dispense: the fact a repeat visit turns on, and one the
-    # list could not state while every line lived behind the detail sheet.
+    # count of lines with a quantity still to dispense: the fact a repeat visit turns on, and one
+    # the list could not state while every line lived behind the detail sheet.
     remaining_lines = (
         select(func.count(PrescriptionItem.id))
         .where(
@@ -283,7 +355,7 @@ async def list_prescriptions(
     )
     rows = (
         await session.execute(
-            select(Prescription, DataSubject.full_name, remaining_lines)
+            select(Prescription, DataSubject.full_name, remaining_lines, effective)
             .outerjoin(Customer, Customer.id == Prescription.customer_id)
             # The name lives on the subject now, so the register reads it there.
             .outerjoin(DataSubject, DataSubject.id == Customer.subject_id)
@@ -296,16 +368,141 @@ async def list_prescriptions(
     return [
         {
             "id": str(p.id),
+            "reference": p.reference,
             "customer_id": str(p.customer_id) if p.customer_id else None,
             "customer_name": customer_name,
             "doctor_name": p.doctor_name,
             "prescription_date": p.prescription_date.isoformat(),
-            "status": p.status,
+            "valid_until": p.valid_until.isoformat(),
+            "status": row_status,
             "remaining_lines": int(remaining or 0),
             "created_at": p.created_at.isoformat(),
         }
-        for p, customer_name, remaining in rows
+        for p, customer_name, remaining, row_status in rows
     ], int(total)
+
+
+# ------------------------- resolving a prescription at the till -------------------------
+
+
+def normalize_reference(raw: str) -> str:
+    """What a person typed, as the stored form: case and stray spaces are not part of the number.
+
+    ONLY case and whitespace are folded. Dropping the prefix, or the dashes, would make two
+    different references resolve to one row - and the reference is the identity of a piece of
+    paper that authorises a controlled dispense.
+    """
+    return " ".join(raw.split()).upper()
+
+
+async def resolve_for_till(
+    session: AsyncSession, *, branch_id: uuid.UUID, reference: str, medication_id: uuid.UUID
+) -> dict[str, object]:
+    """Resolve a prescription from its printed reference, for the till - and nothing more.
+
+    WHAT THIS RETURNS IS THE WHOLE GRANT a cashier has over prescriptions: the patient's name, so
+    the cashier can confirm they are holding the right paper; how many lines are still open; and
+    the ONE item for the medication being sold, with the quantity left on it. A cashier may not
+    list prescriptions, may not search them, and may not read a prescription's body.
+
+    NAMING THE MEDICATION IS WHAT KEEPS THIS FROM BEING A BROWSE. The caller says which drug it is
+    selling, so what comes back is "this drug is on that paper, and here is what remains of it" -
+    never the doctor, the notes, or the other lines. The till needs the item id to attach the line
+    and the remaining quantity to show beside it; nothing else crosses.
+
+    THE REFUSALS ARE THE ANSWER TOO. An expired, cancelled or fully dispensed prescription, a
+    medication that is not on the paper, and a line with nothing left are four different things a
+    cashier must be told apart - a single "not found" would send them looking for the paper again.
+    """
+    wanted = normalize_reference(reference)
+    if not wanted:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED, 422, message="A prescription reference is required."
+        )
+    prescription = (
+        await session.execute(
+            select(Prescription).where(
+                Prescription.branch_id == branch_id,
+                Prescription.reference == wanted,
+                Prescription.is_deleted.is_(False),
+            )
+        )
+    ).scalar_one_or_none()
+    if prescription is None:
+        raise ApiError(
+            ErrorCode.NOT_FOUND,
+            404,
+            message="No prescription with that reference in this branch.",
+        )
+
+    state = effective_status(prescription)
+    if state not in _OPEN_STATUSES:
+        raise ApiError(
+            ErrorCode.PRESCRIPTION_INVALID,
+            422,
+            message=_CLOSED_REASON.get(state, "This prescription is no longer open."),
+        )
+
+    lines = (
+        (
+            await session.execute(
+                select(PrescriptionItem)
+                .where(
+                    PrescriptionItem.prescription_id == prescription.id,
+                    PrescriptionItem.medication_id == medication_id,
+                    PrescriptionItem.is_deleted.is_(False),
+                )
+                .order_by(PrescriptionItem.created_at, PrescriptionItem.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not lines:
+        raise ApiError(
+            ErrorCode.PRESCRIPTION_INVALID,
+            422,
+            message="That medication is not on this prescription.",
+        )
+    open_lines = [
+        line for line in lines if line.prescribed_qty_smallest > line.dispensed_qty_smallest
+    ]
+    if not open_lines:
+        raise ApiError(
+            ErrorCode.PRESCRIPTION_EXCEEDED,
+            422,
+            message="Nothing is left of that medication on this prescription.",
+        )
+    item = open_lines[0]
+
+    remaining_lines = (
+        await session.execute(
+            select(func.count(PrescriptionItem.id)).where(
+                PrescriptionItem.prescription_id == prescription.id,
+                PrescriptionItem.is_deleted.is_(False),
+                PrescriptionItem.prescribed_qty_smallest > PrescriptionItem.dispensed_qty_smallest,
+            )
+        )
+    ).scalar_one()
+
+    customer_name: str | None = None
+    if prescription.customer_id is not None:
+        customer_name = (
+            await session.execute(
+                select(DataSubject.full_name)
+                .join(Customer, Customer.subject_id == DataSubject.id)
+                .where(Customer.id == prescription.customer_id)
+            )
+        ).scalar_one_or_none()
+
+    return {
+        "reference": prescription.reference,
+        "prescription_id": str(prescription.id),
+        "customer_name": customer_name,
+        "remaining_lines": int(remaining_lines or 0),
+        "item_id": str(item.id),
+        "remaining_qty_smallest": str(item.prescribed_qty_smallest - item.dispensed_qty_smallest),
+    }
 
 
 # --------------------------- sale-flow integration (P2-M8) ---------------------------
@@ -329,6 +526,13 @@ async def get_item_for_update(session: AsyncSession, item_id: uuid.UUID) -> Pres
     if prescription.status not in _OPEN_STATUSES:
         raise ApiError(
             ErrorCode.PRESCRIPTION_INVALID, 422, message="Prescription is no longer open."
+        )
+    # AN EXPIRED PRESCRIPTION IS NOT OPEN, even though the column still says pending. This is the
+    # server's own check, not the screen's: a September prescription dispensed in December is a
+    # compliance failure whether or not the till noticed the date.
+    if prescription.valid_until < pharmacy_today():
+        raise ApiError(
+            ErrorCode.PRESCRIPTION_INVALID, 422, message="This prescription has expired."
         )
     return item
 

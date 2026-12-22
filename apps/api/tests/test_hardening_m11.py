@@ -51,6 +51,18 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so "this role may read
+    this branch" and "every user may read every branch" are indistinguishable, and a 403
+    would only prove that a user with no branch is refused. Each test states the
+    memberships it needs, so the permission verdicts and the isolation assertions mean
+    what they say.
+    """
+
+
 async def _make_med(db_session: AsyncSession) -> tuple[str, str]:
     """Strip-barcode med at 30.00/strip (10 tablets). Returns (med_id, barcode)."""
     unit_id = (
@@ -233,7 +245,7 @@ async def test_receipt_carries_invoice_cash_math(
     assert "المدفوع" in printed and "الباقي" in printed
 
     # And through the JSON endpoint (browser printing).
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     r = await client.get(f"/api/v1/pos/invoices/{invoice.id}/receipt")
     assert r.status_code == 200, r.text
     data = r.json()["data"]
@@ -243,7 +255,10 @@ async def test_receipt_carries_invoice_cash_math(
 # ------------------------------ clean 422/404 ------------------------------
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     from pharmaos_api.security.passwords import hash_password
 
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
@@ -256,6 +271,16 @@ async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -271,7 +296,7 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 async def test_receive_unknown_ids_return_clean_errors(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    csrf = await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    csrf = await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     med_id, _ = await _make_med(db_session)
     future = (dt.date.today() + dt.timedelta(days=200)).isoformat()
 
@@ -339,7 +364,7 @@ async def test_printer_host_locked_on_configured_production_device(
         lines=[SaleLine(quantity=Decimal(1), barcode=barcode)],
         cashier=actor,
     )
-    csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
 
     # Fake a CONFIGURED PRODUCTION device for the POS router ONLY — patching the
     # shared settings object would flip the keystore into production mode and

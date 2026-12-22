@@ -176,6 +176,15 @@ export const PERMISSIONS: Record<string, readonly SystemRoleCode[]> = {
   'prescriptions.view': ['super_admin', 'branch_manager', 'pharmacist'],
   'prescriptions.create': ['super_admin', 'branch_manager', 'pharmacist'],
   'prescriptions.edit': ['super_admin', 'branch_manager', 'pharmacist'],
+  // THE TILL'S OWN GRANT, AND THE REASON IT EXISTS. A prescription-only line disables Pay until a
+  // prescription item is linked, and linking needed prescriptions.view — which a cashier does not
+  // hold, and should not: view is the register, the patient's other papers, the notes. So the
+  // cashier could not complete the sale at all. This permission is exactly two acts: resolve a
+  // prescription from the reference printed on it, and attach the line for the medication being
+  // sold. No listing, no search, no record body beyond the patient's name for confirmation and the
+  // remaining-lines count the till already shows. Cashier only: everyone above holds
+  // prescriptions.view, which the lookup accepts too.
+  'prescriptions.dispense': ['cashier'],
 
   // =================== سجل المواد الخاضعة للرقابة (v1.1) ===================
   // Written automatically by the sale flow — no manual create/edit permission.

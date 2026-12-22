@@ -72,7 +72,12 @@ const Catalog = (await import('@/app/(app)/catalog/page')).default;
  * name is not lost beside the Arabic name" should find the trade-name column and
  * read it.
  */
-function cellByHeader(container: HTMLElement, rowIndex: number, headerText: string): string {
+function cellByHeader(
+  container: HTMLElement,
+  rowIndex: number,
+  headerText: string,
+  part?: 'primary' | 'trade',
+): string {
   const headers = [...container.querySelectorAll('thead th')].map(
     (th) => th.textContent?.trim() ?? '',
   );
@@ -80,6 +85,12 @@ function cellByHeader(container: HTMLElement, rowIndex: number, headerText: stri
   if (column < 0) throw new Error(`no column headed ${headerText}; saw ${headers.join(' | ')}`);
   const row = container.querySelectorAll('tbody tr')[rowIndex];
   const cell = row?.querySelectorAll('td')[column];
+  // THE NAME CELL HAS TWO LINES NOW: the name the column leads with, and - when the row carries a
+  // second one - the trade name printed on the box. A caller that means one of them says which.
+  if (part) {
+    const line = cell?.querySelector(`[data-catalog-name="${part}"]`);
+    return (line?.textContent ?? '').replace(/\u00A0/g, ' ').trim();
+  }
   // THE VISIBLE RUN, not the cell's whole text. A clipped name is two spans now -
   // the one line on screen and a screen-reader-only copy of the full string - so
   // reading the first span's textContent returns the name twice. These tests are
@@ -121,39 +132,25 @@ afterEach(() => {
 });
 
 describe('catalog list: the name column', () => {
-  it('catalog.a-row-without-an-arabic-name-says-so-in-words', () => {
-    // THE PLACEHOLDER IS THE RULE, AND THIS TEST USED TO ASSERT THE OPPOSITE. It pinned the old
-    // fallback - the Arabic cell borrowing the Latin trade name - for a round after the page
-    // replaced it, so it failed against a correct screen. A row with no Arabic trade name says
-    // «بلا اسم عربي» in the Arabic cell: the Latin name has its own column under its own header,
-    // and a cell that fills its gap with another column's value reads as a name that exists.
-    const rows = [...container.querySelectorAll('tbody tr')];
-    expect(rows).toHaveLength(2);
-    expect(cellByHeader(container, 0, 'الاسم العربي')).toBe('بلا اسم عربي');
-    expect(cellByHeader(container, 0, 'الاسم العربي')).not.toBe('Panadol 500mg');
-    expect(cellByHeader(container, 0, 'الاسم العربي')).not.toBe('—');
-  });
-
   it('catalog.row-with-both-names-shows-the-arabic-one-first', () => {
-    expect(cellByHeader(container, 1, 'الاسم العربي')).toBe('أوجمنتين 1 جم');
-    // And the trade name is not lost beside it.
-    expect(cellByHeader(container, 1, 'الاسم التجاري (EN)')).toBe('Augmentin 1g');
+    // The Arabic name is the one the column leads with.
+    expect(cellByHeader(container, 1, 'الدواء', 'primary')).toBe('أوجمنتين 1 جم');
+    // And the trade name is not lost beside it. It rides as the row's second line rather than in a
+    // column of its own, because the words printed on the box are what a pharmacist matches against
+    // the pack in their hand - a row that showed only the Arabic name hid them.
+    expect(cellByHeader(container, 1, 'الدواء', 'trade')).toBe('Augmentin 1g');
+    const cell = container.querySelectorAll('tbody tr')[1]?.querySelectorAll('td')[0];
+    const text = cell?.textContent ?? '';
+    expect(text.indexOf('أوجمنتين 1 جم')).toBeLessThan(text.indexOf('Augmentin 1g'));
   });
 
   it('catalog.a-row-without-arabic-name-does-not-print-it-twice', () => {
-    // The trade name appears once on the row, in «الاسم التجاري (EN)» where its header says it
-    // belongs. The Arabic cell states the absence in words, so no value is printed twice and no
-    // column silently speaks for another.
-    expect(cellByHeader(container, 0, 'الاسم التجاري (EN)')).toBe('Panadol 500mg');
-    // AND NOT IN THE CELL IT WAS BORROWED FROM BEFORE. The row also carries the trade name as the
-    // second line of the name cell below xl, which is the same fact at a width where the EN column
-    // is not drawn - that is one value in two places, never the same cell twice. What must not
-    // happen is the Arabic cell speaking for another column, so that is what is asserted.
-    expect(cellByHeader(container, 0, 'الاسم العربي')).not.toContain('Panadol 500mg');
-    const enCell = [
-      ...(container.querySelectorAll('tbody tr')[0]?.querySelectorAll('td') ?? []),
-    ].find((td) => (td.textContent ?? '').split('Panadol 500mg').length - 1 === 1);
-    expect(enCell).not.toBeUndefined();
+    // A row whose only name is the Latin one prints it once, as the name the column leads with:
+    // the second line exists for rows that have two names, not for one name said twice.
+    expect(cellByHeader(container, 0, 'الدواء', 'primary')).toBe('Panadol 500mg');
+    expect(cellByHeader(container, 0, 'الدواء', 'trade')).toBe('');
+    const rowText = container.querySelectorAll('tbody tr')[0]?.textContent ?? '';
+    expect(rowText.split('Panadol 500mg').length - 1).toBe(1);
   });
 });
 
@@ -204,6 +201,42 @@ describe('catalog list: the Arabic-name coverage line', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(host.querySelector('[data-catalog-coverage]')).toBeNull();
+    act(() => r.unmount());
+    host.remove();
+  });
+});
+
+describe('catalog list: a row with no name at all', () => {
+  it('catalog.a-row-with-no-name-at-all-says-so-in-words', async () => {
+    // THE PLACEHOLDER IS FOR A ROW WITH NEITHER NAME. The sheet leads with the Arabic name when the
+    // row has one, otherwise with the Latin trade name, and says «بلا اسم عربي» only when there is
+    // no name at all - the one case where a reader would otherwise meet an empty cell. This test
+    // used to assert the placeholder for a row that DID carry a Latin name; that rule moved twice
+    // and this is the case the sentence was always meant to cover.
+    const api = await import('@/lib/api');
+    const spy = api.apiFetchWithMeta as unknown as {
+      mockImplementation: (fn: () => Promise<unknown>) => void;
+    };
+    spy.mockImplementation(async () => ({
+      data: [{ id: 'm3', trade_name: null, trade_name_ar: null, scientific_name: 'Paracetamol' }],
+      meta: { page: 1, total: 1, per_page: 50, arabic: { with_name: 0, without_name: 1 } },
+    }));
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const r = createRoot(host);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => {
+      r.render(
+        <QueryClientProvider client={client}>
+          <Catalog />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(host.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(cellByHeader(host, 0, 'الدواء', 'primary')).toBe('بلا اسم عربي');
     act(() => r.unmount());
     host.remove();
   });

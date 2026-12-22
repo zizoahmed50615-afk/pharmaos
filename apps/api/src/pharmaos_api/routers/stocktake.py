@@ -172,7 +172,7 @@ class StocktakeLineOut(BaseModel):
 async def create_session(
     body: CreateSessionIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _count,
 ) -> dict[str, object]:
@@ -200,7 +200,7 @@ async def list_sessions(
     status: str | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     rows, total = await svc.list_sessions(
@@ -213,7 +213,7 @@ async def list_sessions(
 async def get_session_detail(
     session_id: uuid.UUID,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(
@@ -227,7 +227,7 @@ async def list_lines(
     branch_id: uuid.UUID = Query(),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Lines in shelf-walk order. Blind sessions hide system_qty_at_count/diff
@@ -243,7 +243,7 @@ async def record_count(
     line_id: uuid.UUID,
     body: CountIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _count,
 ) -> dict[str, object]:
@@ -269,7 +269,7 @@ async def submit_session(
     session_id: uuid.UUID,
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _count,
 ) -> dict[str, object]:
@@ -286,7 +286,7 @@ async def approve_session(
     body: ReasonIn,
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _approve,
 ) -> dict[str, object]:
@@ -306,7 +306,7 @@ async def cancel_session(
     body: ReasonIn,
     request: Request,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _approve,
 ) -> dict[str, object]:
@@ -322,7 +322,7 @@ async def cancel_session(
 async def export_csv(
     session_id: uuid.UUID,
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> CsvResponse:
     """Lines CSV (csv_safe); blind-masked until review like every surface.

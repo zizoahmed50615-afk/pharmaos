@@ -248,12 +248,33 @@ async def _json_body(request: Request) -> dict[str, object]:
 async def _form_branch_id(request: Request) -> object | None:
     if not _is_form(request):
         return None
-    form = await request.form()
+    # A GUARD MUST NOT DESTROY A BODY IT DOES NOT OWN. request.form() consumes the ASGI stream and
+    # keeps nothing, so a route that reads its own raw body afterwards raised
+    # "RuntimeError: Stream consumed" - which reached the operator as E-SYS-001 "Unexpected error"
+    # with an incident id instead of a judgement about the file (found 2026-12-21 posting a licence
+    # with a form content type). Three cases, in order:
+    #   1. FastAPI already parsed the form for a route that declares File/Form parameters: reuse it,
+    #      touch nothing (the catalog upload path);
+    #   2. the bytes are already cached (an earlier body()/json() call): parse from them;
+    #   3. nothing has read it yet: cache the bytes first, so the parser and every later reader -
+    #      the licence route is one - see the same body. Request.stream() replays a cached _body.
+    # A stream someone consumed without keeping it (the upload cap does that) leaves nothing to
+    # parse; the guard yields rather than turning the request into a 500.
+    if request._form is not None:  # noqa: SLF001 - Starlette's own parsed-form cache
+        return request._form.get("branch_id")
+    if getattr(request, "_body", None) is None:  # noqa: SLF001
+        if request._stream_consumed:  # noqa: SLF001
+            return None
+        await request.body()
+    try:
+        form = await request.form()
+    except RuntimeError:
+        return None
     return form.get("branch_id")
 
 
 async def branch_scope_guard(
-    request: Request, session: AsyncSession = Depends(get_session)
+    request: Request, session: AsyncSession = Depends(get_session, scope="function")
 ) -> None:
     """App-level dependency: authorize every branch / entity reference in the
     request. No-op for requests that reference neither (login, health, ...)."""
@@ -331,7 +352,7 @@ async def branch_scope_guard(
 
 async def request_scope(
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> frozenset[uuid.UUID] | None:
     """Dependency for roll-up endpoints: the caller's allowed branch ids
     (None = unrestricted). Resolved independently of the guard's cache."""

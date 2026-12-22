@@ -113,7 +113,9 @@ class TillPrinterTestOut(BaseModel):
 
 
 @router.get("", dependencies=[_view], response_model=TillPrinterListOut)
-async def list_till_printers(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def list_till_printers(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     """Every till with its own printer, plus the device default it falls back to."""
     cfg = get_settings()
     printers = await till_printer_service.list_all(session)
@@ -135,7 +137,7 @@ async def set_till_printer(
     body: TillPrinterIn,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, Any]:
     """Give one till its own printer. Survives restarts; no print call needs an override."""
     enforce_csrf(request)
@@ -160,7 +162,7 @@ async def clear_till_printer(
     address: str,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, Any]:
     """Drop a till's printer so it prints on the device default again."""
     enforce_csrf(request)
@@ -173,7 +175,7 @@ async def test_till_printer(
     address: str,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _edit,
 ) -> dict[str, Any]:
     """Print a real Arabic receipt on one till's printer.

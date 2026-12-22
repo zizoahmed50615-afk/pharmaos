@@ -11,8 +11,14 @@ matching public key is baked into `licensing/vendor_key.py`
 (`UPDATE_PUBLIC_KEY_PEM` + `UPDATE_ACCEPTED_KIDS`), which is the only change
 needed when the owner's real key arrives.
 
+THE PREVIOUS RELEASE IS PART OF THE COMMAND, NOT A CHECKLIST ITEM. Signing with a kid the last
+release does not already trust is how a device in the field ends up unable to verify the update that
+would fix it, so this refuses rather than warns: --previous-ref is required, and --first-release is the
+one explicit way to say there is nothing behind this build. See licensing/key_rotation.py.
+
 Usage:
   python scripts/sign_update_manifest.py \\
+      --previous-ref origin/main \\
       --key-file C:\\keys\\pharmaos-update-key.pem --kid 3f9a1c2d \\
       --version 1.2.0 --build 20261212000000 --channel stable \\
       --min-from-version 1.1.0 --schema-version 20261212001500 \\
@@ -29,6 +35,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from pharmaos_api.licensing import key_rotation
 from pharmaos_api.licensing.update_manifest import build_manifest_body, sign_update_manifest
 
 
@@ -53,7 +60,55 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="manifest path (default: <package-dir>/<version>.manifest.json)",
     )
+    parser.add_argument(
+        "--previous-ref",
+        default=None,
+        help="the release already in the field (a tag or branch, e.g. origin/main): the trust sets this "
+        "package is judged against",
+    )
+    parser.add_argument(
+        "--repo-root",
+        default=None,
+        help="the checkout whose history holds the previous release (default: this script's repo)",
+    )
+    parser.add_argument(
+        "--first-release",
+        action="store_true",
+        help="there is no release in the field yet - the only way to sign without a previous release",
+    )
     args = parser.parse_args(argv)
+
+    # THE GUARD RUNS BEFORE THE KEY IS EVEN LOADED, so a refused release cannot leave a signed artifact
+    # behind that someone later picks up and ships.
+    if not args.previous_ref and not args.first_release:
+        print(
+            "refusing to sign: name the release already in the field with --previous-ref (e.g. "
+            "origin/main), or --first-release if this is the first release ever. A package signed with a "
+            "key the previous release does not trust cannot be verified by a device that has not "
+            "updated, and a joint rotation leaves that device with no route back.",
+            file=sys.stderr,
+        )
+        return 2
+    if args.previous_ref:
+        repo_root = Path(args.repo_root) if args.repo_root else Path(__file__).resolve().parents[3]
+        try:
+            previous = key_rotation.read_release_keys(args.previous_ref, repo_root=repo_root)
+            current = key_rotation.working_tree_keys(repo_root=repo_root)
+        except key_rotation.RotationError as exc:
+            print(f"refusing to sign: {exc}", file=sys.stderr)
+            return 3
+        refusal = key_rotation.rotation_refusal(
+            previous, current, signing_update_kid=args.kid
+        )
+        if refusal is not None:
+            print(refusal, file=sys.stderr)
+            return 3
+        print(f"previous-trust check: {previous.describe()}")
+        if not current.signing_licence_kid:
+            print(
+                "previous-trust check: this tree bakes no licence signing kid (VENDOR_KID is empty), so "
+                "the licence half of the rule has nothing to judge; the update half passed."
+            )
 
     key = serialization.load_pem_private_key(Path(args.key_file).read_bytes(), password=None)
     if not isinstance(key, Ed25519PrivateKey):

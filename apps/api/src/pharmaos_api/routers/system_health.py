@@ -309,7 +309,7 @@ class AuditIntegrityOut(BaseModel):
 
 @router.get("/operational-health", response_model=OperationalHealthOut)
 async def operational_health_report(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _owner,
 ) -> dict[str, object]:
     """Full owner dashboard payload (one round-trip, every section independent)."""
@@ -325,7 +325,7 @@ async def backup_health_report(_: None = _owner) -> dict[str, object]:
 
 @router.get("/audit-integrity", response_model=AuditIntegrityOut)
 async def audit_integrity(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _owner,
 ) -> dict[str, object]:
     """F-03: does the audit ledger hold together, and does it still reach the seal?

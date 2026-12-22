@@ -12,6 +12,7 @@ picks as victim, so both angles are covered).
 import asyncio
 import datetime as dt
 import uuid
+from collections.abc import AsyncIterator
 from decimal import Decimal
 
 import httpx
@@ -34,7 +35,10 @@ FUTURE = (dt.date.today() + dt.timedelta(days=365)).isoformat()
 ST = "/api/v1/stocktake"
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
     db_session.add(
@@ -45,6 +49,16 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -58,9 +72,31 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):
-    csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch):
+    csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     return client, csrf
+
+
+@pytest.fixture
+async def app_user_deadlock_timeout(owner_session: AsyncSession) -> AsyncIterator[None]:
+    """Give the serving role a 100 ms deadlock detector for one test.
+
+    PG aborts whichever waiter's deadlock_timeout fires first, and the race below
+    needs the attacker - a second app_user connection - to be the deterministic
+    victim. SET deadlock_timeout is superuser-only at session level, so the value
+    is put on the ROLE through the owner connection and every app_user session
+    inherits it. The reset is in a finally: a failing test must not leave the QA
+    database's serving role with a 100 ms detector, or later files would start
+    aborting differently and nothing would say why. Role-level rather than
+    database-level because it is narrower - only app_user, only for this test.
+    """
+    await owner_session.execute(text("ALTER ROLE app_user SET deadlock_timeout = '100ms'"))
+    await owner_session.commit()
+    try:
+        yield
+    finally:
+        await owner_session.execute(text("ALTER ROLE app_user RESET deadlock_timeout"))
+        await owner_session.commit()
 
 
 @pytest.fixture
@@ -71,8 +107,18 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
-async def _actor(db_session: AsyncSession) -> User:
-    username = await _seed_user(db_session, "super_admin")
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
+
+
+async def _actor(db_session: AsyncSession, branch: Branch) -> User:
+    username = await _seed_user(db_session, "super_admin", branch.id)
     return (await db_session.execute(select(User).where(User.username == username))).scalar_one()
 
 
@@ -88,7 +134,7 @@ async def _receive_batch(
     """Receive through the real primitive (cache-consistent) and set the shelf."""
     from pharmaos_api.services import inventory_service
 
-    actor = await _actor(db_session)
+    actor = await _actor(db_session, branch)
     batch = await inventory_service.receive_batch(
         db_session,
         actor=actor,
@@ -296,7 +342,7 @@ async def _sell(db_session: AsyncSession, branch, med, batch, delta: str) -> Non
     live-vs-snapshot staleness check has something real to catch."""
     from pharmaos_api.services.inventory_service import recompute_cached_quantity
 
-    actor = await _actor(db_session)
+    actor = await _actor(db_session, branch)
     batch.quantity = batch.quantity + Decimal(delta)
     batch.updated_by = actor.id
     await recompute_cached_quantity(db_session, branch.id, med.id)
@@ -442,12 +488,14 @@ async def test_controlled_line_cashier_rejected_pharmacist_ok_and_register_row(
     """Cashier cannot count a controlled line (pharmacist+ only); a pharmacist
     count + manager approval writes controlled_substance_log(source='stocktake')."""
     admin_client = client
-    admin_csrf = await _login(admin_client, await _seed_user(db_session, "super_admin"))
+    admin_csrf = await _login(admin_client, await _seed_user(db_session, "super_admin", branch.id))
     async with await _new_client() as cashier_client:
-        cashier_csrf = await _login(cashier_client, await _seed_user(db_session, "cashier"))
+        cashier_csrf = await _login(
+            cashier_client, await _seed_user(db_session, "cashier", branch.id)
+        )
         async with await _new_client() as pharmacist_client:
             pharmacist_csrf = await _login(
-                pharmacist_client, await _seed_user(db_session, "pharmacist")
+                pharmacist_client, await _seed_user(db_session, "pharmacist", branch.id)
             )
 
             med = await _make_med(db_session, controlled=True, name="Controlled")
@@ -492,9 +540,11 @@ async def test_cashier_counts_normal_line_but_cannot_approve_or_cancel(
     client: httpx.AsyncClient, branch, db_session: AsyncSession
 ):
     admin_client = client
-    admin_csrf = await _login(admin_client, await _seed_user(db_session, "super_admin"))
+    admin_csrf = await _login(admin_client, await _seed_user(db_session, "super_admin", branch.id))
     async with await _new_client() as cashier_client:
-        cashier_csrf = await _login(cashier_client, await _seed_user(db_session, "cashier"))
+        cashier_csrf = await _login(
+            cashier_client, await _seed_user(db_session, "cashier", branch.id)
+        )
         med = await _make_med(db_session, name="CashierOk")
         await _receive_batch(db_session, branch, med, "10")
         bid = str(branch.id)
@@ -553,7 +603,9 @@ async def test_count_needs_csrf_and_rejects_bad_input(admin, branch, db_session:
 # ------------------------------ deadlock (real) ------------------------------
 
 
-async def test_approval_vs_opposite_order_locks_no_hang(admin, branch, db_session: AsyncSession):
+async def test_approval_vs_opposite_order_locks_no_hang(
+    admin, branch, db_session: AsyncSession, app_user_deadlock_timeout: None
+):
     """Two REAL connections: an attacker transaction locks the batches in the
     OPPOSITE of the approval's collective order, then asks for the batch the
     approval holds — a genuine 40P01 cycle on PostgreSQL. Whichever side PG
@@ -593,10 +645,10 @@ async def test_approval_vs_opposite_order_locks_no_hang(admin, branch, db_sessio
     approval_task: asyncio.Task | None = None
     try:
         # DETERMINISTIC victim selection: PG aborts whichever waiter's
-        # deadlock_timeout fires first. Give the attacker a 100ms detector so
-        # IT is always the victim — under load the default 1s could otherwise
-        # fire on the approval first, twice, exhausting the single retry.
-        await attacker.execute(text("SET deadlock_timeout = '100ms'"))
+        # deadlock_timeout fires first. The attacker is a second app_user
+        # connection, so the 100 ms detector comes from the app_user_deadlock_timeout
+        # fixture, which sets it on the ROLE (session-level SET is superuser-only,
+        # and the attacker must stay the role the product actually runs as).
         # attacker takes the SECOND batch the approval will want, in its own
         # uncommitted transaction (simulating a concurrent writer mid-flight)
         await attacker.execute(
@@ -637,7 +689,7 @@ async def test_approval_vs_opposite_order_locks_no_hang(admin, branch, db_sessio
         async def run_approve() -> dict[str, object]:
             return await stocktake_service.approve(
                 db_session,
-                actor=await _actor(db_session),
+                actor=await _actor(db_session, branch),
                 branch_id=branch.id,
                 session_id=uuid.UUID(sess["id"]),
                 reason="اعتماد مع تنافس أقفال",
@@ -755,7 +807,7 @@ async def test_approval_double_deadlock_surfaces_estk004(admin, branch, db_sessi
 async def test_stocktake_overdue_grace_then_fires(admin, branch, db_session: AsyncSession):
     from pharmaos_api.services import alerts_service, stocktake_service
 
-    actor = await _actor(db_session)
+    actor = await _actor(db_session, branch)
     med = await _make_med(db_session, name="Overdue")
     await _receive_batch(db_session, branch, med, "10")
 

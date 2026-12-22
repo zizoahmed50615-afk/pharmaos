@@ -15,16 +15,19 @@ applied (TEST_DATABASE_URL). Unit tests (passwords/JWT/CSRF) need no DB.
 Keys use the non-production dev-store fallback in a temp directory.
 """
 
+import asyncio
+import contextlib
 import os
 import signal
 import sys
-from pathlib import Path
 from collections.abc import Iterator
+from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
 
-# The dev-only licensing module lives OUTSIDE src/pharmaos_api so that no wheel and no frozen build can
+# The dev-only licensing module lives OUTSIDE src/pharmaos_api so that no wheel and no frozen
+# build can
 # contain it. Tests reach it by path; the package does not contain it, which is the whole guarantee.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "devtools"))
 
@@ -102,6 +105,7 @@ from collections.abc import AsyncIterator, Iterator  # noqa: E402
 from urllib.parse import urlsplit  # noqa: E402
 
 import pytest  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -202,9 +206,8 @@ async def _no_leaked_transaction() -> AsyncIterator[None]:
     last statement so the owner is findable. Proved by leaving a transaction open on
     purpose (see tests/test_pool_hygiene.py) and watching the next test go red.
     """
-    from sqlalchemy import text as _text
 
-    from pharmaos_api.db import get_engine, get_session_factory
+    from pharmaos_api.db import get_engine
 
     engine = get_engine()
     checked_out = engine.pool.checkedout()
@@ -212,27 +215,66 @@ async def _no_leaked_transaction() -> AsyncIterator[None]:
         f"{checked_out} connection(s) were never returned to the pool by an earlier "
         "test: a session was opened and not closed"
     )
-    async with get_session_factory()() as probe:
-        rows = (
-            await probe.execute(
-                _text(
-                    r"SELECT pid, state, left(regexp_replace(query, '\s+', ' ', 'g'), 120) "
-                    "FROM pg_stat_activity WHERE datname = current_database() "
-                    "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%'"
-                )
-            )
-        ).all()
-    assert (
-        not rows
-    ), "a previous test left a transaction open; it holds row locks until it ends: " + "; ".join(
-        f"pid={r[0]} state={r[1]} last={r[2]!r}" for r in rows
-    )
+    # THE LEAK CHECK IS THE `pytest_runtest_setup` HOOK AT THE BOTTOM OF THIS FILE,
+    # not a query here. A fixture that opens a connection can be set up before this
+    # one, so anything it left open looks like somebody else's leak - which is how
+    # this guard came to blame tests for their own live sessions. The hook runs before
+    # any fixture of the test, so the answer cannot contain the test's own session.
     yield
     # And again after the test, which is where a session opened and not closed by
     # THIS test shows up. Runs after the session fixtures are torn down.
     assert engine.pool.checkedout() == 0, (
         f"{engine.pool.checkedout()} connection(s) checked out after this test: a "
         "session was opened and not closed"
+    )
+
+
+@pytest.fixture(autouse=True)
+async def _no_pending_task_left_behind(request: pytest.FixtureRequest) -> AsyncIterator[None]:
+    """No test may leave a task pending when it finishes.
+
+    THE GUARD ABOVE WATCHES CONNECTIONS, AND THIS LEAK WAS NOT A CONNECTION. Chunk 76 at
+    3a954335 died
+    with "RuntimeError: Task <Task pending ... coro=<AsyncSession.close() ...>" raised while asyncpg
+    closed a connection, and every test after it errored at setup with "a session was opened and not
+    closed". Nothing was checked out, so the pool guard had nothing to see: the leak was a
+    close() that
+    was scheduled and never awaited, and it died when the loop closed.
+
+    That is a guard whose population does not contain its subject. The population here is
+    TASKS CREATED
+    BY THIS TEST AND STILL PENDING WHEN IT ENDS, and the message names the test, so the next
+    leak of this
+    shape names its own owner in the run that creates it.
+
+    Teardown, not loop close: a pytest-asyncio fixture tears down inside the test's own loop,
+    so the task
+    can still be inspected and named. By the time the loop closes the traceback has lost the test.
+    """
+    before = {t for t in asyncio.all_tasks() if not t.done()}
+    yield
+    current = asyncio.current_task()
+    pending = [
+        t for t in asyncio.all_tasks() if not t.done() and t is not current and t not in before
+    ]
+    # THE LOOP ID IS PART OF THE MESSAGE BECAUSE THE GUARD ONLY SEES ITS OWN LOOP. A task
+    # scheduled on a
+    # loop this fixture is not running in - asyncio.run in a sync test creates and closes one -
+    # is invisible
+    # here, and its pending close() then dies with that loop and leaves the connection behind
+    # for the next
+    # test. Printing which loop each pending task belongs to is what turns "the guard did not
+    # fire" into
+    # "the guard looked at the wrong loop", the next time it happens.
+    here = id(asyncio.get_running_loop())
+    assert not pending, (
+        f"{len(pending)} task(s) were still pending when {request.node.nodeid} finished (loop {here}), so "
+        "the loop will close under them and the next test will inherit the wreckage: "
+        + "; ".join(
+            f"{t.get_name()} coro={getattr(t.get_coro(), '__qualname__', '?')} "
+            f"loop={id(t.get_loop()) if hasattr(t, 'get_loop') else '?'}"
+            for t in pending
+        )
     )
 
 
@@ -301,6 +343,30 @@ async def client() -> AsyncIterator[object]:
         yield c
 
 
+@pytest.fixture
+async def owner_session() -> AsyncIterator[AsyncSession]:
+    """A session connected as the OWNER, for tests that forge or administer.
+
+    When the suite runs against the serving role, a test that proves the chain notices a
+    forged row has to forge it - UPDATE, DELETE and TRUNCATE on audit_logs are exactly what
+    app_user must not be able to do, so the attack comes from the owner's connection. Named
+    rather than implicit: a test that needs the owner's rights says so in its signature, and
+    a test that does not, does not get them.
+    """
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    url = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or _TEST_DB
+    if url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    engine = create_async_engine(url)
+    try:
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            yield session
+    finally:
+        await engine.dispose()
+
+
 # ---------------------------------------------------------------------------
 # F-001 branch isolation — test-suite compatibility shim.
 #
@@ -342,13 +408,30 @@ CREATE TRIGGER trg_qa_customers_grant AFTER INSERT ON customers
 """
 
 
+_QA_SHIM_DROP_SQL = """
+DROP TRIGGER IF EXISTS trg_qa_users_grant ON users;
+DROP TRIGGER IF EXISTS trg_qa_branches_grant ON branches;
+DROP TRIGGER IF EXISTS trg_qa_customers_grant ON customers;
+"""
+
+
 def _run_sql(sql: str) -> None:
+    """Run harness DDL — as the OWNER, even when the suite connects as app_user.
+
+    PHARMAOS_QA_OWNER_URL exists so the suite can run against the serving role: the
+    compatibility shim and the strict_branches fixture CREATE and ALTER objects, which the
+    serving role must not be able to do. Without it, running the suite as app_user would
+    fail in the harness before it reached a single product path - and the point of running
+    as app_user is to find what the PRODUCT needs, not what the shim needs.
+    """
     import asyncio
 
     import asyncpg
 
+    owner = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or _TEST_DB
+
     async def _go() -> None:
-        conn = await asyncpg.connect(_TEST_DB)
+        conn = await asyncpg.connect(owner)
         try:
             await conn.execute(sql)
         finally:
@@ -357,14 +440,120 @@ def _run_sql(sql: str) -> None:
     asyncio.run(_go())
 
 
+_SHIM_TRIGGERS = (
+    "trg_qa_users_grant",
+    "trg_qa_branches_grant",
+    "trg_qa_customers_grant",
+)
+
+# PHARMAOS_QA_STRICT_BRANCHES=1 runs the whole session under the real rule: the
+# compatibility triggers are DROPPED, not merely not-created.
+#
+# Why it is a drop and not a skip: the triggers are schema objects, so they outlive
+# the pytest process that created them. A switch that only skipped creating them
+# would leave the previous run's triggers in place and report "strict" while every
+# user still had every branch - a measurement that depends on the previous run
+# having been polite is not a measurement.
+# STRICT IS THE DEFAULT, HERE AND IN gate-api.sh. Measured on 22 Dec: nothing set this switch, so all
+# 2496 test functions ran in a world where every user (and every customer) held every branch, and
+# branch isolation was measured only where a test opted in. One world everywhere: a bare local pytest
+# run and the gate must agree, or a developer sees green on their machine and red in CI and the first
+# thing they ask for is the permissive switch back. The permissive world stays available as a visible
+# opt-out, and it says which world it is in when it starts.
+_RAW_STRICT = os.environ.get("PHARMAOS_QA_STRICT_BRANCHES")
+_STRICT_BRANCH_MODE = (
+    True
+    if _RAW_STRICT is None
+    else _RAW_STRICT.strip().lower() in {"1", "true", "yes", "on"}
+)
+
+
+def _shim_triggers_present() -> set[str]:
+    import asyncio
+
+    import asyncpg
+
+    async def _go() -> set[str]:
+        conn = await asyncpg.connect(_TEST_DB)
+        try:
+            rows = await conn.fetch(
+                "SELECT tgname FROM pg_trigger WHERE NOT tgisinternal AND tgname = ANY($1::text[])",
+                list(_SHIM_TRIGGERS),
+            )
+        finally:
+            await conn.close()
+        return {r["tgname"] for r in rows}
+
+    return asyncio.run(_go())
+
+
+def pytest_report_header(config) -> str:
+    """Say which branch world this run measures, in the HEADER, every time.
+
+    In the header, not in the terminal summary, and for a measured reason: this repository's
+    pyproject sets addopts = "-q", so a command line that adds another -q runs at -qq, where pytest
+    prints no final counts line at all. A line written by a summary hook is then the LAST line of
+    the run, and every sweep that reads "the last line" reads the world instead of the result - the
+    instrumentation displacing the measurement it was added to make visible. The header is printed
+    before any test and cannot stand where a result should.
+    """
+    if _STRICT_BRANCH_MODE:
+        return "branch world: STRICT (the real rule)"
+    return (
+        "branch world: PERMISSIVE (QA shim on - branch isolation NOT measured; "
+        "PHARMAOS_QA_STRICT_BRANCHES=1 asks for strict)"
+    )
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _qa_branch_membership_shim() -> None:
+    if _STRICT_BRANCH_MODE:
+        _run_sql(_QA_SHIM_DROP_SQL)
+        print(
+            "branch world: STRICT - the real rule; a user holds exactly the branches a test grants "
+            "(PHARMAOS_QA_STRICT_BRANCHES=0 asks for the permissive world)"
+        )
+        return
     _run_sql(_QA_SHIM_SQL)
+    print(
+        "branch world: PERMISSIVE - the QA shim is on; every user and every customer holds every live "
+        "branch, so branch isolation is NOT being measured. Ask for strict with "
+        "PHARMAOS_QA_STRICT_BRANCHES=1"
+    )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _assert_branch_shim_state(_qa_branch_membership_shim: None) -> None:
+    """The session states which world it is in, and this proves it before any test runs.
+
+    Both directions matter. In the default mode the triggers MUST be there, or a test
+    that relies on them silently measures the real rule. In strict mode they must be
+    ABSENT, or a converted file passes for the old reason. Either way the answer comes
+    from pg_trigger, not from the environment variable that was supposed to arrange it.
+    """
+    present = _shim_triggers_present()
+    if _STRICT_BRANCH_MODE:
+        assert not present, (
+            "PHARMAOS_QA_STRICT_BRANCHES is set but the compatibility triggers are still "
+            f"installed: {sorted(present)}. Every user would still hold every branch."
+        )
+    else:
+        assert present == set(_SHIM_TRIGGERS), (
+            "the QA branch-membership shim is not installed "
+            f"(present: {sorted(present)}). Branch-scoped tests would be measuring the "
+            "real rule while believing they run under the compatibility shim."
+        )
 
 
 @pytest.fixture
 def strict_branches() -> Iterator[None]:
-    """Disable the compatibility shim: memberships are exactly what a test inserts."""
+    """Disable the compatibility shim: memberships are exactly what a test inserts.
+
+    Under PHARMAOS_QA_STRICT_BRANCHES the triggers are already gone for the whole
+    session, so there is nothing to toggle."""
+    if _STRICT_BRANCH_MODE:
+        yield
+        return
     _run_sql(
         "ALTER TABLE users DISABLE TRIGGER trg_qa_users_grant;"
         "ALTER TABLE branches DISABLE TRIGGER trg_qa_branches_grant;"
@@ -373,7 +562,13 @@ def strict_branches() -> Iterator[None]:
     try:
         yield
     finally:
+        # A bounded wait, because the unbounded one was a silent hang. ENABLE TRIGGER needs a lock
+        # that a transaction the test left open still holds, and the wait happens in fixture
+        # teardown, where the per-test alarm cannot see it: the suite stalls for as long as the lock
+        # lives (measured with pg_locks on 22 Dec, not guessed). With lock_timeout the toggle fails
+        # loudly and names the backend, which is a leak to fix in the test rather than a mystery.
         _run_sql(
+            "SET lock_timeout = '10s';"
             "ALTER TABLE users ENABLE TRIGGER trg_qa_users_grant;"
             "ALTER TABLE branches ENABLE TRIGGER trg_qa_branches_grant;"
             "ALTER TABLE customers ENABLE TRIGGER trg_qa_customers_grant;"
@@ -431,3 +626,230 @@ def pytest_report_header(config: pytest.Config) -> str:
             "stall the run; the API gate is Linux, where it is armed"
         )
     return "per-test timeout: disabled by PHARMAOS_TEST_TIMEOUT=0"
+
+
+# --- the leak check, at SETUP of the next test -------------------------------
+#
+# WHY A HOOK AND NOT THE FIXTURE. The check is "is anything on this database idle in
+# transaction that this test did not open", and at setup of a test the answer is
+# unambiguous: pytest finished the previous test's teardown before this test's setup
+# began, and no fixture of this test has run yet. The fixture version of this check
+# could not say that, because a fixture that opens a connection may be set up BEFORE
+# the guard fixture - which is how the guard came to blame tests for their own live
+# sessions (measured: pid 195445, no application_name, 71 ms old, last statement the
+# `seeded_user` SELECT). `pytest_runtest_setup` runs before any fixture of the test,
+# so nothing of this test can be in the answer.
+#
+# ONE SYNC CONNECTION, OPENED ONCE. The hook is sync and a test's event loop may be
+# running, so it cannot await - but it does not need a subprocess either. A single
+# psycopg2 connection, opened at session start and reused for every check, is a
+# millisecond per test; spawning psql per test cost about 0.85 seconds each, which turned
+# a 12-second chunk into 72 and would have got the guard disabled by whoever hit it next.
+#
+# The connection is deliberately NOT part of the pool the tests use: a pooled member would
+# be visible to the guard as a checked-out connection and it would report itself. And a
+# query that fails is "cannot check", not a leak - a test that kills the database must not
+# turn into a guard assertion about a connection nobody leaked.
+
+_SYNC_CONN: list = []
+# When this session started, in epoch seconds. A backend that predates it cannot be a
+# leak this run caused - it is a leftover from a run that was killed - so the guard
+# ignores it rather than blaming the first test of the next run for it.
+_SESSION_STARTED_AT: list = []
+
+
+def _sync_conn():  # noqa: ANN202
+    """The guard's own sync connection, or None when there is nothing to check with."""
+    import os as _os
+
+    if _SYNC_CONN:
+        return _SYNC_CONN[0]
+    url = (
+        _os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
+        or _os.environ.get("TEST_DATABASE_URL", "").strip()
+    )
+    if not url:
+        return None
+    try:
+        import psycopg2
+
+        conn = psycopg2.connect(
+            url.replace("postgresql+asyncpg://", "postgresql://"),
+            application_name="pharmaos-pool-guard",
+        )
+        conn.autocommit = True
+    except Exception:
+        return None
+    _SYNC_CONN.append(conn)
+    return conn
+
+
+def pytest_sessionstart(session):  # noqa: ANN001, ARG001
+    """Record the session's start and sweep the previous run's leftovers.
+
+    A killed run leaves two things behind: backends still idle in transaction, which the
+    guard would otherwise blame on this run's first test, and the row locks those
+    transactions hold, which is the "hang" we spent the night chasing. The floor in
+    _leaked_connections stops them being blamed; this sweep stops them holding locks.
+    """
+    import time as _time
+
+    _SESSION_STARTED_AT.append(_time.time())
+    conn = _sync_conn()
+    if conn is None:
+        return
+    with contextlib.suppress(Exception), conn.cursor() as cur:
+        cur.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+            "WHERE datname = current_database() AND pid <> pg_backend_pid() "
+            # %% because psycopg2 reads a bare % as a placeholder once parameters are
+            # passed; without it this sweep raised, was suppressed, and terminated nothing.
+            "AND state LIKE 'idle in transaction%%' " "AND extract(epoch FROM backend_start) < %s",
+            (_SESSION_STARTED_AT[0],),
+        )
+
+
+def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001, ARG001
+    while _SYNC_CONN:
+        with contextlib.suppress(Exception):
+            _SYNC_CONN.pop().close()
+
+
+# A LEAK GUARD THAT NAMES THE OWNER, NOT THE VICTIM.
+#
+# The guard below reads pg_stat_activity and sees a backend idle in transaction, so it can say
+# WHICH connection leaked and WHAT it last ran - but not WHO opened it. Two nights were spent
+# guessing that from the order of the tests: "the file alone is clean, so the file before it
+# must leak", which is elimination, not measurement, and it was wrong twice.
+#
+# Every pooled connection is checked out and checked in through the Engine's own events, and
+# the driver connection carries the server's pid. Recording the test id and the checkout stack
+# against that pid turns the next leak into one line: this connection was opened during
+# <test> at <file:line> and never returned.
+_OPEN_CHECKOUTS: dict[int, dict[str, str]] = {}
+_CURRENT_TEST: list[str] = [""]
+
+
+def _server_pid(dbapi_conn: object) -> int | None:
+    """The server's pid for this driver connection, whichever driver it is.
+
+    psycopg2 exposes it as .info.server_pid and asyncpg as .get_server_pid(); asking only
+    the first is why this recorder would otherwise record nothing under the async engine
+    the app actually uses, and the guard would still blame nobody.
+    """
+    info = getattr(dbapi_conn, "info", None)
+    pid = getattr(info, "server_pid", None)
+    if pid is not None:
+        return int(pid)
+    getter = getattr(dbapi_conn, "get_server_pid", None)
+    if callable(getter):
+        try:
+            return int(getter())
+        except Exception:
+            return None
+    return None
+
+
+def _checkout_origin() -> dict[str, str]:
+    # The first frame that is neither SQLAlchemy nor the interpreter: that is the line that
+    # asked for the connection. Walking to "/tests/" alone gave "outside the tests package"
+    # for a checkout made from a coroutine, where the test's own frame sits above the adapter.
+    frame = sys._getframe(2)
+    while frame is not None and (
+        "site-packages" in frame.f_code.co_filename
+        or "/sqlalchemy/" in frame.f_code.co_filename
+        or frame.f_code.co_filename.startswith("<")
+    ):
+        frame = frame.f_back
+    where = (
+        f"{frame.f_code.co_filename}:{frame.f_lineno} in {frame.f_code.co_name}"
+        if frame is not None
+        else "outside the tests package"
+    )
+    return {"test": _CURRENT_TEST[0] or "(outside any test)", "where": where}
+
+
+def _install_checkout_recorder() -> None:
+    from sqlalchemy import event
+    from sqlalchemy.pool import Pool
+
+    # ON Pool, NOT Engine. The first version hung these on Engine and recorded nothing at all
+    # under the async adapter the app actually uses, so the guard printed "(no checkout
+    # recorded)" for a leak it could see - attribution that always abstains. checkout and
+    # checkin are pool events; the pool is the thing that hands the connection out.
+
+    @event.listens_for(Pool, "checkout")
+    def _on_checkout(dbapi_conn: object, _record: object, _proxy: object) -> None:  # noqa: ANN001
+        # -1 when the driver will not tell us its server pid: the leak is still attributable
+        # to a test, and an attribution that names the test but not the pid is worth more than
+        # one that abstains because it could not read a field.
+        pid = _server_pid(dbapi_conn)
+        _OPEN_CHECKOUTS[-1 if pid is None else pid] = _checkout_origin()
+
+    @event.listens_for(Pool, "checkin")
+    def _on_checkin(dbapi_conn: object, _record: object) -> None:  # noqa: ANN001
+        pid = _server_pid(dbapi_conn)
+        _OPEN_CHECKOUTS.pop(-1 if pid is None else pid, None)
+
+
+def _owner_of(pid: object) -> str:
+    try:
+        origin = _OPEN_CHECKOUTS.get(int(pid))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        origin = None
+    if not origin:
+        origin = _OPEN_CHECKOUTS.get(-1)
+    if not origin:
+        return " (no checkout recorded: not a pooled connection, or opened before the recorder)"
+    return f" opened during {origin['test']} at {origin['where']}"
+
+
+def _leaked_connections() -> list[tuple]:
+    """Backends idle in transaction on this database, read out of pg_stat_activity."""
+    conn = _sync_conn()
+    if conn is None:
+        return []
+    started = _SESSION_STARTED_AT[0] if _SESSION_STARTED_AT else 0.0
+    # The session start goes in as a bound parameter, not interpolated: the query is a
+    # constant string, so there is nothing for a SQL-injection check to object to and
+    # nothing for a noqa to excuse.
+    sql = (
+        "SELECT pid, coalesce(application_name, ''), state, backend_start::text, "
+        "left(regexp_replace(coalesce(query, ''), '\\s+', ' ', 'g'), 120) "
+        "FROM pg_stat_activity WHERE datname = current_database() "
+        # %% because psycopg2 reads a bare % as a placeholder once parameters are
+        # passed; without it the LIKE pattern swallows the placeholder and the call
+        # raises, which the "cannot check" path below would have reported as no leak.
+        "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%%' "
+        "AND extract(epoch FROM backend_start) >= %s"
+    )
+    try:
+        with conn.cursor() as cur:
+            cur.execute(sql, (float(started),))
+            return [tuple(row) for row in cur.fetchall()]
+    except Exception:
+        # Cannot check is not a leak: a test that killed the database must not read as
+        # one, and the connection is dropped so the next check reconnects.
+        with contextlib.suppress(Exception):
+            _SYNC_CONN.pop().close()
+        return []
+
+
+def pytest_runtest_setup(item):  # noqa: ANN001, ARG001
+    import os as _os
+
+    _CURRENT_TEST[0] = item.nodeid
+    if not _os.environ.get("TEST_DATABASE_URL", "").strip():
+        return
+    leaked = _leaked_connections()
+    assert not leaked, (
+        "a connection outlived the previous test and is still inside a transaction, so "
+        "it holds its row locks until something else ends it: "
+        + "; ".join(
+            f"pid={r[0]} app={r[1]!r} started={r[3]} state={r[2]} last={r[4]!r}" + _owner_of(r[0])
+            for r in leaked
+        )
+    )
+
+
+_install_checkout_recorder()

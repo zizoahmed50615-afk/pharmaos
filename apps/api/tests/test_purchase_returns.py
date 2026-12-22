@@ -128,8 +128,9 @@ async def test_a_draft_moves_nothing_and_posting_moves_both_books(
     await db_session.execute(
         text(
             "INSERT INTO supplier_ledger_entries"
-            " (branch_id, supplier_id, entry_type, amount, purchase_order_id, note)"
-            " VALUES (:b, :s, 'opening_balance', 50.00, NULL, 'the delivery')"
+            " (branch_id, supplier_id, entry_type, amount, purchase_order_id, note,"
+            "  business_day)"
+            " VALUES (:b, :s, 'opening_balance', 50.00, NULL, 'the delivery', CURRENT_DATE)"
         ).bindparams(b=branch.id, s=supplier_id)
     )
     await db_session.commit()

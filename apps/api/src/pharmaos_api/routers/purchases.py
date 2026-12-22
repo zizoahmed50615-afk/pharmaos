@@ -223,7 +223,7 @@ async def list_suppliers(
     active_only: bool = Query(default=False),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     rows, total = await svc.list_suppliers(
@@ -237,7 +237,7 @@ async def list_suppliers(
 @router.get("/purchases/suppliers/{supplier_id}", response_model=SupplierOut)
 async def get_supplier(
     supplier_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(svc.to_dict(await svc.get_supplier(session, supplier_id)))
@@ -247,7 +247,7 @@ async def get_supplier(
 async def create_supplier(
     body: SupplierCreateIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _manage,
 ) -> dict[str, object]:
@@ -269,7 +269,7 @@ class SupplierPaymentIn(BaseModel):
 @router.get("/purchases/suppliers/{supplier_id}/balance", response_model=SupplierBalanceOut)
 async def get_supplier_balance(
     supplier_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """What we owe this distributor, and whether anything has ever been paid.
@@ -307,7 +307,7 @@ async def record_supplier_payment(
     supplier_id: uuid.UUID,
     body: SupplierPaymentIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _manage,
 ) -> dict[str, object]:
@@ -345,7 +345,7 @@ async def update_supplier(
     supplier_id: uuid.UUID,
     body: SupplierUpdateIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _manage,
 ) -> dict[str, object]:
@@ -423,7 +423,7 @@ async def list_orders(
     supplier_id: uuid.UUID | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=posvc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     actor: User = Depends(get_current_user),
     _: None = _view,
@@ -454,7 +454,7 @@ async def list_orders(
 @router.get("/purchases/orders/{po_id}", response_model=PurchaseOrderOut)
 async def get_order(
     po_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
@@ -465,7 +465,7 @@ async def get_order(
 async def create_order(
     body: PurchaseOrderCreateIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _manage,
 ) -> dict[str, object]:
@@ -501,7 +501,7 @@ async def create_order(
 async def submit_order(
     po_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _manage,
 ) -> dict[str, object]:
@@ -515,7 +515,7 @@ async def submit_order(
 async def approve_order(
     po_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _approve,
 ) -> dict[str, object]:
@@ -529,7 +529,7 @@ async def approve_order(
 async def cancel_order(
     po_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _manage,
 ) -> dict[str, object]:
@@ -544,7 +544,7 @@ async def receive_order(
     po_id: uuid.UUID,
     body: ReceiveIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _receive,
 ) -> dict[str, object]:
@@ -721,7 +721,7 @@ async def list_purchase_returns(
     branch_id: uuid.UUID = Query(),
     supplier_id: uuid.UUID | None = Query(default=None),
     status: Literal["draft", "posted", "cancelled"] | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
@@ -746,7 +746,7 @@ async def list_purchase_returns(
 @router.get("/purchases/returns/{return_id}", response_model=PurchaseReturnOut)
 async def get_purchase_return(
     return_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
@@ -757,7 +757,7 @@ async def get_purchase_return(
 async def create_purchase_return(
     body: PurchaseReturnIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _manage,
 ) -> dict[str, object]:
@@ -785,7 +785,7 @@ async def create_purchase_return(
 async def post_purchase_return(
     return_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _manage,
 ) -> dict[str, object]:
@@ -800,7 +800,7 @@ async def cancel_purchase_return(
     return_id: uuid.UUID,
     body: PurchaseReturnCancelIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _manage,
 ) -> dict[str, object]:

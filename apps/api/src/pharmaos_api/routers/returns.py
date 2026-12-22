@@ -175,7 +175,7 @@ class ReturnIn(BaseModel):
 async def lookup_invoice(
     branch_id: uuid.UUID = Query(),
     invoice_number: str = Query(min_length=1, max_length=30),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Resolve a human-facing invoice number (as printed on the receipt) and
@@ -190,7 +190,7 @@ async def lookup_invoice(
 @router.get("/invoices/{invoice_id}/returnable", response_model=ReturnableOut)
 async def returnable(
     invoice_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Per-line sold / returned / still-returnable quantities for the return UI."""
@@ -201,7 +201,7 @@ async def returnable(
 async def create_return(
     body: ReturnIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _return,
 ) -> dict[str, object]:
@@ -242,7 +242,7 @@ async def list_returns(
     branch_id: uuid.UUID = Query(),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     rows, total = await svc.list_returns(session, branch_id=branch_id, skip=skip, limit=limit)
@@ -254,7 +254,7 @@ async def list_returns(
 @router.get("/returns/{return_id}", response_model=ReturnOut)
 async def get_return(
     return_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(await svc.get_return(session, return_id))

@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, Icon, SearchField, Spinner, cn } from '@pharmaos/ui';
+import { StateDot } from '@/components/state-dot';
 
 import { OpeningFloat } from '@/components/opening-float';
 import { useQuery } from '@tanstack/react-query';
@@ -208,7 +209,7 @@ export default function DashboardHome() {
                 data-alert-severity=""
                 className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-danger-ink"
               >
-                <span aria-hidden className="size-2 rounded-full bg-danger" />
+                <StateDot state="danger" />
                 {t('alerts.severity_critical')}
               </span>
               {/* The sentence is the wide form. On a phone it is most of the row,
@@ -338,7 +339,7 @@ export default function DashboardHome() {
                 nothing the sentence beside them does not say twice. One mark, plain ink, the
                 same dot-then-word grammar as the healthy tag it replaces. */}
             <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-danger-ink">
-              <span aria-hidden className="size-2 rounded-full bg-danger" />
+              <StateDot state="danger" />
               <span aria-hidden>؟</span>
             </span>
             {/* TWO FORMS OF ONE FAILURE, for the same reason the healthy row has two (scorer,
@@ -423,16 +424,18 @@ export default function DashboardHome() {
           </h1>
           {/* State only. The pharmacy's name is the heading directly above this
             line, and printing it twice within 200px is what he saw. */}
+          {/* THE LABEL IS BODY INK, NOT MUTED. The dot beside it is a state mark, and a state read at
+            the strength of an aside is the same mistake as a state carried by hue: --text-muted sits
+            0.09 luminance from the state fills in this theme, so the pair measured 1.57:1 against
+            --danger. Body ink clears the 3:1 floor against all three (3.70, 5.42, 5.60). */}
           <p
-            className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]"
+            className="flex items-center gap-1.5 text-xs text-[var(--text)]"
             data-home-status=""
           >
-            <span
-              aria-hidden
-              className={
-                online ? 'size-1.5 rounded-full bg-success' : 'size-1.5 rounded-full bg-danger'
-              }
-            />
+            {/* A SHAPE, NOT ONLY A HUE: filled disc when online, filled square when offline. */}
+            {/* 8px, not 6px: a 6px mark is where a disc and a square become the same blob. The shapes
+              only carry the state if they survive at the size they are drawn. */}
+            <StateDot state={online ? 'success' : 'danger'} />
             <span>{online ? t('shell.online') : t('shell.offline')}</span>
           </p>
         </div>

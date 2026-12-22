@@ -411,7 +411,7 @@ async def create_batch(
     file: UploadFile | None = File(default=None),
     source_kind: str | None = Form(default=None),
     source_ref: str | None = Form(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _stage,
 ) -> dict[str, object]:
@@ -447,7 +447,7 @@ async def create_batch(
 
 @router.get("/pipeline/batches", response_model=CatalogBatchListOut)
 async def list_batches(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     limit: int = Query(default=50, ge=1, le=200),
     _: None = _view,
 ) -> dict[str, object]:
@@ -465,7 +465,7 @@ async def list_batches(
 @router.get("/pipeline/batches/{batch_id}", response_model=CatalogBatchDetailOut)
 async def get_batch(
     batch_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     include_facts: bool = Query(default=True),
     _: None = _view,
 ) -> dict[str, object]:
@@ -487,7 +487,7 @@ async def get_batch(
 @router.get("/pipeline/batches/{batch_id}/ledger", response_model=CatalogLedgerOut)
 async def get_ledger(
     batch_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     limit: int = Query(default=200, ge=1, le=1000),
     _: None = _view,
 ) -> dict[str, object]:
@@ -534,7 +534,7 @@ async def get_ledger(
 async def normalize_batch(
     batch_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _stage,
 ) -> dict[str, object]:
@@ -548,7 +548,7 @@ async def normalize_batch(
 async def dedupe_batch(
     batch_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _stage,
 ) -> dict[str, object]:
@@ -562,7 +562,7 @@ async def dedupe_batch(
 async def validate_batch(
     batch_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _stage,
 ) -> dict[str, object]:
@@ -577,7 +577,7 @@ async def review_batch(
     batch_id: uuid.UUID,
     body: ReviewIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _stage,
 ) -> dict[str, object]:
@@ -600,7 +600,7 @@ async def review_batch(
 async def approve_batch(
     batch_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _approve,
 ) -> dict[str, object]:
@@ -614,7 +614,7 @@ async def approve_batch(
 async def release_batch(
     batch_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _approve,
 ) -> dict[str, object]:
@@ -629,7 +629,7 @@ async def rollback_batch(
     batch_id: uuid.UUID,
     body: RollbackIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _approve,
 ) -> dict[str, object]:
@@ -816,7 +816,7 @@ class CompletenessItemOut(BaseModel):
 @router.get("/medications/{medication_id}/identity", response_model=ProductIdentityOut)
 async def get_identity(
     medication_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     identity = await identity_service.get_identity(session, medication_id)
@@ -875,7 +875,7 @@ async def put_identity(
     medication_id: uuid.UUID,
     body: IdentityIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _stage,
 ) -> dict[str, object]:
@@ -904,7 +904,7 @@ async def put_identity(
 @router.get("/packaging/{packaging_id}/prices", response_model=PriceHistoryOut)
 async def get_prices(
     packaging_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     branch_id: uuid.UUID | None = Query(default=None),
     _: None = _view,
 ) -> dict[str, object]:
@@ -952,7 +952,7 @@ async def post_price(
     packaging_id: uuid.UUID,
     body: PriceIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _stage,
 ) -> dict[str, object]:
@@ -1003,7 +1003,7 @@ async def post_price(
 
 @router.get("/completeness/items", response_model=CompletenessItemsOut)
 async def completeness_items(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     _: None = _view,
@@ -1014,7 +1014,7 @@ async def completeness_items(
 @router.get("/completeness/branch/{branch_id}", response_model=BranchCompletenessOut)
 async def completeness_branch(
     branch_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     worst: int = Query(default=10, ge=0, le=100),
     _: None = _view,
 ) -> dict[str, object]:
@@ -1026,7 +1026,7 @@ async def completeness_branch(
 @router.get("/completeness/items/{medication_id}", response_model=CompletenessItemOut)
 async def completeness_item(
     medication_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     item = await completeness.item_completeness(session, medication_id=medication_id)

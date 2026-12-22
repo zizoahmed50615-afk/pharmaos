@@ -17,6 +17,12 @@ Fail-closed rules, and why each one is a refusal rather than a fallback:
     "try the other key": a wrong key turns "this licence was signed by a build
     we no longer trust" into ``bad_signature``, and the support desk cannot tell
     that apart from a corrupt file.
+  * ``unknown_kid`` is NOT "the file is invalid". The file is intact and this
+    build is older than the key that signed it, so the refusal carries the words
+    that say so and the version that can read it (licensing/key_schedule.py). A
+    pharmacy told its file is broken re-sends the same bytes and gets the same
+    answer; the remedy is an update, and only a sentence that names it can lead
+    there.
   * An empty set refuses every file. An unbaked build licenses nobody, which is
     the documented pre-launch state, not a runtime fallback.
   * A key that is not Ed25519 is refused at construction, not at verification.
@@ -76,10 +82,27 @@ class LicenseKeyRing:
         return cls({kid: key})
 
     def resolve(self, kid: str) -> Ed25519PublicKey:
-        """The key for ``kid``, or a refusal naming the kid as unknown."""
+        (
+            """The key for ``kid``, or a refusal that says which version can read the file.
+
+        The error code stays E-LIC-003 because the client branches on it and the HTTP"""
+            """ status does not
+        change: a file this build cannot read is still a 400."""
+            """ What changes is the sentence and the
+        details - the file is not damaged, the build is behind, and here is the release"""
+            """ that reads it.
+        """
+        )
         key = self._keys.get(kid)
         if key is None:
-            raise LicensingError(ErrorCode.LICENSE_INVALID_SIGNATURE, "unknown_kid")
+            from pharmaos_api.licensing.key_schedule import unknown_kid_details, unknown_kid_message
+
+            raise LicensingError(
+                ErrorCode.LICENSE_INVALID_SIGNATURE,
+                "unknown_kid",
+                message=unknown_kid_message(kid),
+                details=unknown_kid_details(kid),
+            )
         return key
 
     def kids(self) -> frozenset[str]:

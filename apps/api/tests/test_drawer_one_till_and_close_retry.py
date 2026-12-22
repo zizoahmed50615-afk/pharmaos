@@ -14,6 +14,7 @@ Three defects this file pins, all found by reading the drawer rather than by sco
    "which cashier's drawer did this manager close" needed a join to a table that can change.
 """
 
+import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -27,9 +28,13 @@ from pharmaos_api.errors import ApiError
 from pharmaos_api.models import Branch, CashSession, Role, Till, User
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import cashier_service
+from pharmaos_api.timeutil import pharmacy_local
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> User:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> User:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     user = User(
         username=f"{role_code}_{uuid.uuid4().hex[:8]}",
@@ -38,6 +43,16 @@ async def _seed_role_user(db_session: AsyncSession, role_code: str) -> User:
         role_id=role.id,
     )
     db_session.add(user)
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": user.username},
+        )
     await db_session.commit()
     return user
 
@@ -75,6 +90,18 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so "this role may read
+    this branch" and "every user may read every branch" are indistinguishable, and a 403
+    would only prove that a user with no branch is refused. Each test states the
+    memberships it needs, so the permission verdicts and the isolation assertions mean
+    what they say.
+    """
+
+
 # ---------------------------------------------------------------- 1: one drawer per till
 
 
@@ -83,19 +110,27 @@ async def test_the_database_refuses_two_open_sessions_on_one_till(
 ) -> None:
     """The constraint, not the courtesy: a till is a physical drawer."""
     till = await _till(db_session, branch)
-    first = await _seed_role_user(db_session, "cashier")
-    second = await _seed_role_user(db_session, "cashier")
+    first = await _seed_role_user(db_session, "cashier", branch.id)
+    second = await _seed_role_user(db_session, "cashier", branch.id)
 
     db_session.add(
         CashSession(
-            branch_id=branch.id, cashier_id=first.id, till_id=till.id, opening_float=Decimal("0")
+            branch_id=branch.id,
+            cashier_id=first.id,
+            till_id=till.id,
+            opening_float=Decimal("0"),
+            business_day=dt.date(2026, 12, 21),
         )
     )
     await db_session.commit()
 
     db_session.add(
         CashSession(
-            branch_id=branch.id, cashier_id=second.id, till_id=till.id, opening_float=Decimal("0")
+            branch_id=branch.id,
+            cashier_id=second.id,
+            till_id=till.id,
+            opening_float=Decimal("0"),
+            business_day=dt.date(2026, 12, 21),
         )
     )
     with pytest.raises(IntegrityError):
@@ -108,8 +143,8 @@ async def test_a_second_open_on_one_till_names_the_drawer_that_is_already_open(
 ) -> None:
     """The refusal has to tell the cashier WHICH drawer is in the way, not only that one is."""
     till = await _till(db_session, branch)
-    first = await _seed_role_user(db_session, "cashier")
-    second = await _seed_role_user(db_session, "cashier")
+    first = await _seed_role_user(db_session, "cashier", branch.id)
+    second = await _seed_role_user(db_session, "cashier", branch.id)
 
     opened = await cashier_service.open_session(
         db_session,
@@ -141,8 +176,8 @@ async def test_a_second_open_on_one_till_names_the_drawer_that_is_already_open(
 async def test_a_close_retried_with_its_key_answers_the_frozen_figures(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    cashier = await _seed_role_user(db_session, "cashier")
-    manager = await _seed_role_user(db_session, "branch_manager")
+    cashier = await _seed_role_user(db_session, "cashier", branch.id)
+    manager = await _seed_role_user(db_session, "branch_manager", branch.id)
     # ONE CLIENT, ONE SESSION. The CSRF token and the session cookie belong together, so the
     # cashier has to act before the manager signs in on the same client - otherwise the open
     # request carries the cashier's token with the manager's cookie and is refused as a CSRF
@@ -197,8 +232,8 @@ async def test_the_drawers_own_cashier_closes_it_and_the_audit_names_owner_and_c
     """A one-person night shift has no manager present. The drawer must still close - and the
     audit must say who counted and whose drawer it was."""
     till = await _till(db_session, branch)
-    owner = await _seed_role_user(db_session, "cashier")
-    other = await _seed_role_user(db_session, "cashier")
+    owner = await _seed_role_user(db_session, "cashier", branch.id)
+    other = await _seed_role_user(db_session, "cashier", branch.id)
     owner_csrf = await _login(client, owner)
 
     opened = await client.post(
@@ -263,7 +298,7 @@ async def test_a_cash_refund_after_the_close_belongs_to_the_closed_drawer_and_le
     from pharmaos_api.services.sales_service import SaleLine
     from tests.test_cashier_m10 import _make_med  # the same stocked strip
 
-    actor = await _seed_role_user(db_session, "branch_manager")
+    actor = await _seed_role_user(db_session, "branch_manager", branch.id)
     cash_session = await cashier_service.open_session(
         db_session, actor=actor, branch_id=branch.id, opening_float=Decimal("50.00")
     )
@@ -345,7 +380,7 @@ async def test_a_closed_drawer_reports_the_expected_it_was_closed_against(
     from tests.test_cashier_m10 import _make_med
 
     till = await _till(db_session, branch)
-    actor = await _seed_role_user(db_session, "branch_manager")
+    actor = await _seed_role_user(db_session, "branch_manager", branch.id)
     cash_session = await cashier_service.open_session(
         db_session,
         actor=actor,
@@ -387,8 +422,16 @@ async def test_a_closed_drawer_reports_the_expected_it_was_closed_against(
     )
     await db_session.commit()
 
+    # THE DAY THE TILL REPORTS ON IS THE PHARMACY'S DAY, NOT THE UTC DATE OF opened_at. opened_at
+    # is a timestamp with an offset, and .date() reads it in UTC; the report filters sessions by
+    # the device timezone's day, so between 00:00 and 02:00 Cairo the two are different days and
+    # this row was simply absent from the report - StopIteration, measured in the certification
+    # run at 00:50 Cairo on 22 Dec. Asked for the way the product defines a day.
     report = await cashier_service.till_day_report(
-        db_session, branch_id=branch.id, till_id=till.id, day=closed.opened_at.date()
+        db_session,
+        branch_id=branch.id,
+        till_id=till.id,
+        day=pharmacy_local(closed.opened_at).date(),
     )
     row = next(r for r in report["sessions"] if r["session_id"] == str(closed.id))
     # The frozen record, not a recomputation: the refund lowered the live drawer, not the record.

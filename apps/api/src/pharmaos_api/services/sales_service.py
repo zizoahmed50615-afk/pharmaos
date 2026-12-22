@@ -20,6 +20,7 @@ P2-M8 — prescriptions + controlled substances (same one transaction):
   controlled_substance_log row per batch slice, regardless of Rx linkage
 """
 
+import datetime as dt
 import hashlib
 import json
 import uuid
@@ -414,7 +415,7 @@ async def _resolve_sale_packaging(
     return packaging
 
 
-async def _next_invoice_number(session: AsyncSession, branch_id: uuid.UUID) -> str:
+async def _next_invoice_number(session: AsyncSession, branch_id: uuid.UUID, day: dt.date) -> str:
     """INV-YYYYMMDD-NNNN, allocated from the branch-day counter.
 
     LOCAL device date — the pharmacy's daily sequence resets at local midnight
@@ -422,7 +423,9 @@ async def _next_invoice_number(session: AsyncSession, branch_id: uuid.UUID) -> s
     lives in `services/numbering.py`, once for invoices, credit notes and
     purchase orders; this wrapper is the sale's name for it.
     """
-    return await numbering.next_number(session, branch_id=branch_id, doc_type=numbering.INVOICE)
+    return await numbering.next_number(
+        session, branch_id=branch_id, doc_type=numbering.INVOICE, day=day
+    )
 
 
 async def _insert_invoice(
@@ -438,15 +441,20 @@ async def _insert_invoice(
     `numbering.insert_numbered`, shared with credit notes and purchase orders so
     there is one answer to a collision, not three.
     """
+    # ONE CLOCK: the day is computed once, here, at issue - and the number's day
+    # component comes from that same value. A device whose timezone changes later
+    # cannot move the document to a second day, because the day is recorded on it.
+    business_day = pharmacy_today()
     invoice: Invoice = await numbering.insert_numbered(
         session,
         branch_id=branch_id,
         doc_type=numbering.INVOICE,
         constraint="uq_invoices_number",
-        allocate=lambda: _next_invoice_number(session, branch_id),
+        allocate=lambda: _next_invoice_number(session, branch_id, business_day),
         build=lambda number: Invoice(
             branch_id=branch_id,
             invoice_number=number,
+            business_day=business_day,
             tax_profile_resolved=tax_profile_resolved,
             **fields,
         ),
@@ -886,6 +894,42 @@ async def create_sale(
         oversell_shortfall = Decimal("0.000")
 
         if available < needed:
+            # WAS THIS PRODUCT EVER RECEIVED HERE? A product the pharmacy added to its catalogue
+            # and has never received has no batch rows and no cache row. Nothing is short - nothing
+            # was ever stocked - and the remedy is to receive the delivery, not to order more, so
+            # it answers with its own code instead of E-STK-001. Asked first because neither of the
+            # questions below can be true on a product with no batches at all. An acknowledged
+            # oversell still goes through: a cashier holding the box outranks the map here too.
+            if not line.acknowledge_oversell:
+                ever_received = (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(MedicationBatch)
+                        .where(
+                            MedicationBatch.branch_id == branch_id,
+                            MedicationBatch.medication_id == scan.medication_id,
+                            MedicationBatch.is_deleted.is_(False),
+                        )
+                    )
+                ).scalar_one()
+                # NO STOCK AND NO RECEIPT, not "no receipt". Stock legitimately exists without a
+                # receipt row - opening stock on a switch, a migrated balance from the old system,
+                # an import - and the first morning after a pharmacy switches, every imported shelf
+                # would otherwise read as never received. So the guard asks the cache too: a shelf
+                # the cache claims stock for is not a shelf nobody received, and where the cache and
+                # batch truth disagree the disagreement code is the diagnostic a pharmacist can act
+                # on, so it stays the answer when anything at all says there is stock here.
+                from pharmaos_api.services import inventory_service as _inv
+
+                claimed_stock = await _inv.get_cached_quantity(
+                    session, branch_id=branch_id, medication_id=scan.medication_id
+                )
+                if ever_received == 0 and (claimed_stock is None or claimed_stock <= 0):
+                    raise ApiError(
+                        ErrorCode.STOCK_NOT_RECEIVED,
+                        409,
+                        details={"medication_id": str(scan.medication_id)},
+                    )
             # WHICH shortage is this? E-STK-002 (expired/quarantined) is a different problem
             # from E-STK-001 (not enough) and sends the pharmacist to a different screen, so
             # the question is not "does a blocked batch exist somewhere" - it is "would the

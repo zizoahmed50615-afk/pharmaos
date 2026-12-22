@@ -69,9 +69,9 @@ async def test_a_draft_counts_against_the_ceiling_and_the_number_says_so(
     await db_session.execute(
         text(
             "INSERT INTO customer_ledger_entries"
-            " (branch_id, customer_id, entry_type, amount, note, created_by)"
-            " VALUES (:b, :c, 'opening_balance', 900.00, 'approved at cutover', :u)"
-        ).bindparams(b=branch.id, c=customer, u=actor.id)
+            " (branch_id, customer_id, entry_type, amount, note, business_day, created_by)"
+            " VALUES (:b, :c, 'opening_balance', 900.00, 'approved at cutover', :d, :u)"
+        ).bindparams(b=branch.id, c=customer, u=actor.id, d=dt.date.today())
     )
     await db_session.commit()
 

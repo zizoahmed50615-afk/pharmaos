@@ -28,6 +28,9 @@ param(
 )
 
 . (Join-Path $PSScriptRoot 'Verify-Common.ps1')
+# The one ACL write test, shared with the installer. The copy that used to live here was the copy
+# that was never corrected, and it failed a correct read-and-execute ACL at defffda2.
+. (Join-Path $PSScriptRoot '..\till-gateway\AclWriteTest.ps1')
 
 $p = Get-PharmaOsPaths -Root $Root
 $helperDir = Join-Path $p.Root 'till-gateway'
@@ -54,13 +57,9 @@ function Get-WritableByUsers {
     return @($acl.Access | Where-Object {
             $sid = $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
             $byAnyone = ($sid -eq $usersSid) -or ($sid -eq 'S-1-1-0') -or ($sid -eq 'S-1-5-11')
-            $rights = $_.FileSystemRights
-            $canChange = ($rights -band [System.Security.AccessControl.FileSystemRights]::Write) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::Modify) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::CreateFiles) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::Delete) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::WriteDac) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::WriteOwner)
+            # A read-and-execute grant is not writable. The predicate is AclWriteTest.ps1's, one copy,
+            # proved by installer/verify/Test-Acl-WriteTest.ps1 before this gate runs.
+            $canChange = Test-RightsCanChange -Rights $_.FileSystemRights
             $byAnyone -and $canChange
         })
 }
@@ -139,8 +138,21 @@ try {
 } finally {
     $client.Dispose()
 }
-Write-Check -Id 'TG.7' -Name 'gateway-listening' -Expected (':' + $GatewayPort + ' accepts a connection') `
-    -Actual $(if ($listening) { 'connected' } else { 'refused' }) -Pass $listening
+# TG.7 IS TWO STATES, NOT ONE CHECK, and one check could only say the wrong thing about
+# one of them. A fresh install has LAN access OFF by design: the port must REFUSE, and
+# that is the product working, not failing. Measured 21 Dec, run 50757850015: TG.7 read
+# FAIL "refused" on a box whose switch was absent - a red about a product behaving
+# correctly. So the off state gets its own check and the on state keeps the old meaning.
+# The expectation did not move; it was split, because it named two different facts.
+if ($lanOff) {
+    Write-Check -Id 'TG.7a' -Name 'gateway-closed-when-lan-off' -Expected ('LAN access off and :' + $GatewayPort + ' refuses') `
+        -Actual $(if ($listening) { (':' + $GatewayPort + ' accepts with LAN access off') } else { 'refused' }) -Pass (-not $listening)
+} elseif ($admitsTills) {
+    Write-Check -Id 'TG.7b' -Name 'gateway-serving-when-lan-on' -Expected ('LAN access on and :' + $GatewayPort + ' accepts') `
+        -Actual $(if ($listening) { 'connected' } else { 'refused' }) -Pass $listening
+} else {
+    Write-Raw -Id 'TG.7' -Name 'gateway-listening' -Text ('neither state is provable here: switch=' + $lanSwitch + ', listening=' + $listening)
+}
 
 # The file carries the gateway secret, and the app account has to be able to replace
 # it, so its ACL is a judgement call rather than a pass/fail.

@@ -19,6 +19,7 @@ row keeps the version it was built with, so an old row is still readable.
 """
 
 import datetime as dt
+import json
 import logging
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
@@ -1158,6 +1159,151 @@ async def reissue(
     return reissued
 
 
+def _payload_fingerprint(payload: dict[str, object]) -> str:
+    """A document payload's CONTENT, independent of key order and of where it has been stored.
+
+    `dumps_document` is the storage form and it keeps the document's own property order, which is
+    right for a hash and wrong for a comparison: the payload comes back from jsonb with its keys
+    reordered, so two identical documents serialise differently and a comparison of the stored
+    text would say "changed" about a payload nobody touched. The values are the same either way -
+    amounts are stored as the text they were built with - so re-reading both sides and sorting the
+    keys compares what the document SAYS.
+    """
+    return json.dumps(
+        json.loads(eta_canonical.dumps_document(payload)), sort_keys=True, ensure_ascii=False
+    )
+
+
+async def repair_rejected(
+    session: AsyncSession,
+    *,
+    row: EReceiptQueue,
+    actor: User | None = None,
+    reason: str | None = None,
+) -> EReceiptQueue:
+    """Correct a receipt the authority refused at submission, and queue it again.
+
+    This is the OTHER repair, and it is not the re-issue above. A refusal at submission is not a
+    verdict on a document the authority holds: it read the document and refused it, so nothing
+    there refers to it and there is nothing there to name. What has to change is the document
+    itself, and the row's payload is frozen at the moment of the sale - so the repair rebuilds the
+    payload from the invoice, which is how a corrected item code in the catalog, a corrected
+    seller RIN or a corrected tax number reaches the authority at all.
+
+    WHY THE ROW IS REBUILT IN PLACE RATHER THAN ADDED. The device chain is the order the
+    authority's documents were issued in, and every document names the uuid before it. A refused
+    document never entered that chain, so the corrected one takes the refused one's position: same
+    row, same `device_sequence`, same `previous_uuid`, new uuid - because the uuid is the hash of
+    the document, and a corrected document hashes differently. Adding a second row instead would
+    either claim a `referenceOldUUID` the authority has no record of, or leave the chain with a
+    hole.
+
+    WHICH IS WHY A LATER RECEIPT STOPS THE REPAIR. Once a document after this one has taken a
+    chain position, its `previousUUID` is this row's uuid; changing it here would leave every
+    later document naming a receipt the authority never saw. The refusal says so rather than
+    doing it quietly - the receipts after it have to be dealt with first, and that is not a
+    button, it is a decision about a chain.
+
+    The refusal itself is not lost: it is in the audit chain (`ereceipt.failed`, outcome
+    `rejected`) and the repair entry below copies its reason, because the row's own `last_error`
+    is what the next attempt rewrites.
+    """
+    if row.status != "rejected":
+        raise eta_adapter.EtaAdapterError(
+            f"only a receipt the authority refused at submission is resubmitted this way; this "
+            f"one is {row.status!r}. A receipt marked Invalid is re-issued, and one the "
+            "authority accepted is not repaired at all."
+        )
+    if row.document_type != DOCUMENT_RECEIPT:
+        raise eta_adapter.EtaAdapterError(
+            "a refused credit note is not resubmitted from here: it refers to the original "
+            "receipt, so the reversal has to be issued again from the return it belongs to."
+        )
+    device_id = row.device_id or installation_device_id()
+    if not device_id or row.device_sequence is None:
+        raise eta_adapter.EtaAdapterError(
+            "this receipt has no position in the device chain, so there is no position to keep"
+        )
+    later = (
+        await session.execute(
+            select(EReceiptQueue.id)
+            .where(
+                EReceiptQueue.device_id == device_id,
+                EReceiptQueue.device_sequence.isnot(None),
+                EReceiptQueue.device_sequence > row.device_sequence,
+                EReceiptQueue.id != row.id,
+            )
+            .limit(1)
+        )
+    ).first()
+    if later is not None:
+        raise eta_adapter.EtaAdapterError(
+            "a later receipt is already in this device's chain, and it names this one as the "
+            "receipt before it. Correcting this receipt here would leave that receipt pointing at "
+            "a document the authority never saw, so the receipts issued after it have to be dealt "
+            "with first."
+        )
+    invoice = (
+        await session.execute(select(Invoice).where(Invoice.id == row.invoice_id))
+    ).scalar_one_or_none()
+    if invoice is None:
+        raise eta_adapter.EtaAdapterError(
+            "the invoice this receipt belongs to is not on this device, so the document cannot "
+            "be built again"
+        )
+    payload = await build_payload(session, invoice)
+    if row.payload is not None and _payload_fingerprint(payload) == _payload_fingerprint(
+        row.payload
+    ):
+        raise eta_adapter.EtaAdapterError(
+            "nothing in this document has changed since the authority refused it, so sending it "
+            "again would be refused again. Correct what the refusal names - the item code in the "
+            "catalog, or the branch's tax registration - and try again."
+        )
+    # No `referenceOldUUID` in the document: the authority has no record of the refused document,
+    # so a document naming it would claim a relationship the authority does not have.
+    document = eta_adapter.build_receipt(payload, uuid="", previous_uuid=row.previous_uuid or "")
+    refused_uuid, refused_error = row.eta_uuid, row.last_error
+    row.payload = payload
+    row.payload_version = PAYLOAD_SCHEMA_VERSION
+    row.document_json = eta_canonical.dumps_document(document)
+    row.eta_uuid = eta_canonical.receipt_uuid(document)
+    row.status = "pending"
+    # A corrected document is a new attempt: the refusal's attempts do not count against it, or a
+    # receipt refused once could run out of attempts before the correction ever goes out.
+    row.submission_attempts = 0
+    row.config_fault_attempts = 0
+    row.next_attempt_at = None
+    row.last_error = None
+    row.signed_payload = None
+    row.qr_data = None
+    row.submitted_at = None
+    row.accepted_at = None
+    row.reference_old_uuid = None
+    await session.flush()
+    await audit_service.record(
+        session,
+        AuditAction.ERECEIPT_SUBMITTED,
+        actor=actor,
+        branch_id=row.branch_id,
+        entity_type="ereceipt_queue",
+        entity_id=row.id,
+        metadata={
+            "invoice_id": str(row.invoice_id),
+            "document_type": DOCUMENT_RECEIPT,
+            "repaired_from_uuid": refused_uuid,
+            "eta_uuid": row.eta_uuid,
+            "device_sequence": row.device_sequence,
+            # The refusal this repair answers, kept where the next attempt cannot overwrite it.
+            "refused_error": refused_error,
+            "reason": reason or "",
+        },
+    )
+    await session.flush()
+    await session.refresh(row)
+    return row
+
+
 async def poll_validation(
     session: AsyncSession,
     *,
@@ -1183,7 +1329,11 @@ async def poll_validation(
     if branch_id is not None:
         query = query.where(EReceiptQueue.branch_id == branch_id)
     rows = (
-        (await session.execute(query.order_by(EReceiptQueue.accepted_at, EReceiptQueue.id).limit(limit)))
+        (
+            await session.execute(
+                query.order_by(EReceiptQueue.accepted_at, EReceiptQueue.id).limit(limit)
+            )
+        )
         .scalars()
         .all()
     )

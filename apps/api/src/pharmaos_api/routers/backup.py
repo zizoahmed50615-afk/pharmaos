@@ -203,7 +203,7 @@ async def restore_backup(
     confirmation: str = Form(..., min_length=1, max_length=64),
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("settings.backup")),
 ) -> dict[str, object]:
     enforce_csrf(request)
@@ -265,7 +265,7 @@ async def export_backup_key(
     body: ExportBackupKeyIn,
     request: Request,
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("settings.backup")),
 ) -> dict[str, object]:
     """Return the 64-hex offline backup key after owner password re-auth."""

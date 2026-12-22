@@ -142,7 +142,7 @@ class DevicesRevokedOut(BaseModel):
 async def pairing_start(
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     enforce_csrf(request)
     return success_envelope(await mobile_pairing.start_pairing(session, user.id))
@@ -150,7 +150,8 @@ async def pairing_start(
 
 @router.get("/pairing/pending", dependencies=[_EDIT], response_model=PendingPairingListOut)
 async def pairing_pending(
-    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     return success_envelope({"items": await mobile_pairing.pending_requests(session)})
 
@@ -162,7 +163,7 @@ async def pairing_approve(
     pairing_id: uuid.UUID,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     enforce_csrf(request)
     return success_envelope(
@@ -177,7 +178,7 @@ async def pairing_reject(
     pairing_id: uuid.UUID,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     enforce_csrf(request)
     return success_envelope(
@@ -192,7 +193,7 @@ async def reapprove_start(
     device_id: uuid.UUID,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     """Mint the six digits the manager reads out after a backup restore (§5.4)."""
     enforce_csrf(request)
@@ -203,7 +204,8 @@ async def reapprove_start(
 
 @router.get("", dependencies=[_EDIT], response_model=DeviceListOut)
 async def list_devices(
-    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     return success_envelope({"items": await mobile_pairing.list_devices(session)})
 
@@ -213,7 +215,7 @@ async def revoke_device(
     device_id: uuid.UUID,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     enforce_csrf(request)
     count = await mobile_pairing.revoke_device(session, device_id=device_id, actor_id=user.id)
@@ -226,7 +228,7 @@ async def revoke_device(
 async def revoke_all(
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     enforce_csrf(request)
     count = await mobile_pairing.revoke_device(

@@ -2598,6 +2598,9 @@ export type PrescriptionStatus =
 
 export interface PrescriptionSummary {
   id: string;
+  /** The number printed on the paper (RX-YYYYMMDD-NNNN), unique inside the branch. The identifier
+   *  a person quotes to a doctor and the one a cashier types at the till. */
+  reference: string;
   customer_id: string | null;
   /** The patient's name, joined on the server; null for a walk-in. */
   customer_name: string | null;
@@ -2605,6 +2608,8 @@ export interface PrescriptionSummary {
   remaining_lines: number;
   doctor_name: string;
   prescription_date: string;
+  /** The last day this may be dispensed. `status` is derived from it on the server. */
+  valid_until: string;
   status: PrescriptionStatus;
   created_at: string;
 }
@@ -2627,15 +2632,30 @@ export interface PrescriptionItemOut {
 
 export interface PrescriptionDetail {
   id: string;
+  /** The number printed on the paper. The sheet prints this instead of a UUID fragment. */
+  reference: string;
   branch_id: string;
   customer_id: string | null;
   doctor_name: string;
   doctor_license_no: string | null;
   prescription_date: string;
+  /** The last day this may be dispensed; expiry is derived from it against the pharmacy's day. */
+  valid_until: string;
   notes: string | null;
   status: PrescriptionStatus;
   created_at: string;
   items: PrescriptionItemOut[];
+}
+
+/** What the till gets back for a reference: the patient to confirm, and the ONE line for the
+ *  medication being sold. Not the prescription - see the API's PrescriptionLookupOut. */
+export interface PrescriptionLookup {
+  reference: string;
+  prescription_id: string;
+  customer_name: string | null;
+  remaining_lines: number;
+  item_id: string;
+  remaining_qty_smallest: string;
 }
 
 export interface NewPrescriptionItemInput {
@@ -2668,6 +2688,23 @@ export async function listPrescriptions(
 
 export function getPrescription(id: string) {
   return apiFetch<PrescriptionDetail>(`/api/v1/prescriptions/${id}`);
+}
+
+/**
+ * RESOLVE A PRESCRIPTION FROM THE NUMBER ON THE PAPER, for the medication being sold.
+ *
+ * The cashier's only way in: `prescriptions.view` is a pharmacist's grant, and the till used to
+ * list prescriptions through it, so a cashier was refused the picker and Pay stayed disabled on a
+ * line they could not link. The medication is required by the server, which is what keeps this
+ * from being a browse of prescription records.
+ */
+export function lookupPrescription(branchId: string, reference: string, medicationId: string) {
+  const params = new URLSearchParams({
+    branch_id: branchId,
+    reference,
+    medication_id: medicationId,
+  });
+  return apiFetch<PrescriptionLookup>(`/api/v1/prescriptions/lookup?${params.toString()}`);
 }
 
 export function createPrescription(input: {
@@ -5292,6 +5329,30 @@ export function readFailure(details: unknown): FailureFacts | null {
   return { failureClass: raw as FailureClass, incidentId: incident };
 }
 
+/**
+ * A LICENCE SIGNED BY A KEY THIS BUILD DOES NOT KNOW, read as facts.
+ *
+ * The activation screen has to say the file is fine and name the release that reads it, in the user's own
+ * language. That sentence cannot be built from the English message the API sends, so the envelope carries
+ * the two values it needs and this reads them. Absent or malformed reads as null: a screen that cannot
+ * name the key still has the generic sentence, which is wrong but not invented.
+ */
+export interface UnknownKidFacts {
+  kid: string;
+  readableFromVersion: string | null;
+}
+
+export function readUnknownKid(details: unknown): UnknownKidFacts | null {
+  const d = (details && typeof details === 'object' ? details : {}) as Record<string, unknown>;
+  if (d.reason !== 'unknown_kid') return null;
+  const kid = typeof d.kid === 'string' ? d.kid.trim() : '';
+  const readable =
+    typeof d.readable_from_version === 'string' && d.readable_from_version.trim() !== ''
+      ? d.readable_from_version.trim()
+      : null;
+  return { kid, readableFromVersion: readable };
+}
+
 export type TamperCause =
   | 'chain_damaged'
   | 'store_ahead'
@@ -5500,6 +5561,19 @@ export function listInvoices(branchId: string, opts: { number?: string; limit?: 
 export function reissueEreceipt(rowId: string, body: { password: string; reason: string }) {
   return apiFetch<EReceiptRow & { replaces_uuid: string; old_row_kept: boolean }>(
     `/api/v1/compliance/ereceipts/${rowId}/reissue`,
+    { method: 'POST', body: JSON.stringify(body) },
+  );
+}
+
+/** The other repair: a receipt the authority REFUSED at submission is corrected and sent again.
+ *
+ * It is not a re-issue. The authority holds nothing that refers to a refused document, so the
+ * corrected one takes the refused one's place in the device chain (`requeued_in_place`) instead of
+ * being appended after it, and the document names no earlier uuid.
+ */
+export function repairEreceipt(rowId: string, body: { password: string; reason: string }) {
+  return apiFetch<EReceiptRow & { supersedes_uuid: string; requeued_in_place: boolean }>(
+    `/api/v1/compliance/ereceipts/${rowId}/repair`,
     { method: 'POST', body: JSON.stringify(body) },
   );
 }

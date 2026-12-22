@@ -104,6 +104,11 @@ FILE_RESPONSE_OPERATIONS: dict[str, str] = {
     "GET /api/v1/reports/suppliers/performance/export": "A CSV download (CsvResponse).",
     "GET /api/v1/reports/tax-inspection-bundle": "A zip bundle of files (ZipResponse).",
     "GET /api/v1/shortages/export.csv": "A CSV download (CsvResponse).",
+    "GET /api/v1/subjects/{subject_id}/access-export": (
+        "A downloadable JSON or CSV document, not the envelope: it is the thing the "
+        "pharmacist hands to the person who asked for their data, so it has to be readable "
+        "as it comes (a Response with its own media type and filename)."
+    ),
     "GET /api/v1/stocktake/sessions/{session_id}/export.csv": (
         "A CSV download (CsvResponse). Its schema said application/json until the "
         "response class was named, because FastAPI took the `-> object` annotation."

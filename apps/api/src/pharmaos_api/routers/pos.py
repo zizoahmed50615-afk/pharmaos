@@ -466,7 +466,7 @@ class PrintOut(BaseModel):
 @router.get("/ereceipt-readiness", response_model=EreceiptReadinessOut)
 async def ereceipt_readiness(
     branch_id: uuid.UUID = Query(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("sales.create")),
 ) -> dict[str, object]:
     """Can this branch issue an ETA e-receipt, and if not, what is missing - read-only.
@@ -500,7 +500,7 @@ async def ereceipt_readiness(
 async def search_catalog(
     branch_id: uuid.UUID = Query(),
     search: str = Query(min_length=2, max_length=120),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("inventory.view")),
 ) -> dict[str, object]:
     """Name search for POS: catalog results overlaid with branch stock, the price
@@ -514,7 +514,7 @@ async def search_catalog(
 async def pos_stock(
     branch_id: uuid.UUID = Query(),
     medication_ids: list[uuid.UUID] = Query(default_factory=list),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("inventory.view")),
 ) -> dict[str, object]:
     """Sellable stock (in smallest unit) for the given branch and medications, and
@@ -576,7 +576,7 @@ async def pos_stock(
 async def pos_stock_ledger(
     branch_id: uuid.UUID = Query(),
     medication_ids: list[uuid.UUID] = Query(default_factory=list),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("inventory.view")),
 ) -> dict[str, object]:
     """The stored count per medication, negatives included (20261218000100).
@@ -600,7 +600,7 @@ async def pos_stock_ledger(
 async def scan(
     barcode: str = Query(min_length=1, max_length=120),
     branch_id: uuid.UUID | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("inventory.view")),
 ) -> dict[str, object]:
     """Barcode / GS1 lookup — the fastest POS path (target < 50ms).
@@ -929,7 +929,7 @@ class DdiCheckOut(BaseModel):
 async def check_drug_interactions(
     body: DdiCheckIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     current_user: User = Depends(get_current_user),
     _: None = Depends(require_permission("sales.create")),
 ) -> dict[str, object]:
@@ -1112,7 +1112,7 @@ class DdiOverrideReasonsOut(BaseModel):
 
 @router.get("/ddi-override-reasons", response_model=DdiOverrideReasonsOut)
 async def get_ddi_override_reasons(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("sales.create")),
 ) -> dict[str, object]:
     """List active coded override reasons for the POS DDI confirmation modal."""
@@ -1124,7 +1124,7 @@ async def get_ddi_override_reasons(
 async def acknowledge_ddi_fast(
     body: DdiAckIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     current_user: User = Depends(get_current_user),
     _: None = Depends(require_permission("sales.create")),
 ) -> dict[str, object]:
@@ -1164,11 +1164,31 @@ class DdiOverrideIn(BaseModel):
     approver_password: str = Field(min_length=1, max_length=256)
 
 
-@router.post("/ddi-override")
+class DdiOverrideData(BaseModel):
+    """The one-sale grant a manager issued past a failed interaction check.
+
+    `token` is single-use and short-lived, and it is the thing the sale consumes - the audit
+    record is written before the token exists, so the record cannot be missing for a sale that
+    was authorised. `failure` is what the manager was shown when they approved.
+    """
+
+    token: str
+    expires_at: str
+    review_id: str
+    approved_by_name: str
+    failure: str
+
+
+class DdiOverrideOut(BaseModel):
+    success: Literal[True]
+    data: DdiOverrideData
+
+
+@router.post("/ddi-override", response_model=DdiOverrideOut)
 async def issue_ddi_override(
     body: DdiOverrideIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     current_user: User = Depends(get_current_user),
     _: None = Depends(require_permission("sales.create")),
 ) -> dict[str, object]:
@@ -1196,7 +1216,7 @@ async def issue_ddi_override(
 async def issue_discount_approval(
     body: DiscountApprovalIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     current_user: User = Depends(get_current_user),
     _: None = Depends(require_permission("sales.create")),
 ) -> dict[str, object]:
@@ -1219,7 +1239,7 @@ async def issue_discount_approval(
 async def create_sale(
     body: SaleIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     current_user: User = Depends(get_current_user),
     _: None = Depends(require_permission("sales.create")),
 ) -> dict[str, object]:
@@ -1322,8 +1342,14 @@ async def create_sale(
             # The compliance sentence the customer's receipt no longer prints: it is
             # the pharmacy's registration status, so it belongs on the screen of the
             # person who can act on it, not on the paper the customer takes home.
+            # THE STATE, NOT THE WHOLE RECEIPT. This asked load_invoice_receipt for one
+            # string, which built the invoice, the branch, the settings, every line and the
+            # payments a second time on the hottest path in the product - 27 statements
+            # became 34. The state rule still lives in receipt_service, once.
             "ereceipt_note": receipt_service.ereceipt_note(
-                (await receipt_service.load_invoice_receipt(session, invoice.id)).ereceipt_state
+                await receipt_service.ereceipt_state_for(
+                    session, invoice_id=invoice.id, branch_id=invoice.branch_id
+                )
             ),
             # Who rang it up. The session names the drawer; this names the person
             # the drawer is counted against, so a receipt can be traced to both
@@ -1399,7 +1425,13 @@ def _receipt_json(r: receipt_service.InvoiceReceipt, *, thermal_ready: bool) -> 
             {
                 "name": line.name,
                 "unit_name": line.unit_name,
-                "quantity": str(line.quantity),
+                # THE SAME NUMBER THE PAPER CARRIES. The ESC/POS renderer prints
+                # f"{quantity.normalize()} × {unit_name}" - "2 × علبة" - while this field
+                # carried str(quantity), which is "2.000" for the same sale. A screen
+                # composing quantity and unit_name from this payload therefore showed a
+                # different figure from the receipt in the customer's hand, and the two
+                # notations read as two different quantities.
+                "quantity": str(line.quantity.normalize()),
                 "unit_price": str(line.unit_price),
                 "line_total": str(line.line_total),
             }
@@ -1430,7 +1462,7 @@ async def list_invoices(
     branch_id: uuid.UUID = Query(),
     number: str | None = Query(default=None, max_length=30),
     limit: int = Query(default=20, ge=1, le=50),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("sales.view")),
 ) -> dict[str, object]:
     """Find a past sale so its receipt can be printed again.
@@ -1493,7 +1525,7 @@ async def list_invoices(
 @router.get("/invoices/{invoice_id}/receipt", response_model=InvoiceReceiptOut)
 async def invoice_receipt(
     invoice_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("sales.view")),
 ) -> dict[str, object]:
     """Composed receipt as JSON — feeds the browser-print fallback and previews.
@@ -1522,7 +1554,7 @@ async def print_invoice(
     invoice_id: uuid.UUID,
     body: PrintIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = Depends(require_permission("sales.create")),
 ) -> dict[str, object]:
     """Print the invoice receipt to the ESC/POS printer (+ drawer pulse for cash).

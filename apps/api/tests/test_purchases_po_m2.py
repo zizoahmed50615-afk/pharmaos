@@ -20,7 +20,10 @@ from pharmaos_api.security.passwords import hash_password
 FUTURE = (dt.date.today() + dt.timedelta(days=365)).isoformat()
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
     db_session.add(
@@ -31,6 +34,16 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -44,8 +57,8 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):  # type: ignore[no-untyped-def]
-    csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch):  # type: ignore[no-untyped-def]
+    csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     return client, csrf
 
 
@@ -55,6 +68,16 @@ async def branch(db_session: AsyncSession) -> Branch:
     db_session.add(b)
     await db_session.commit()
     return b
+
+
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so a 403 only ever proved
+    that a user with no branch is refused. Each test states the memberships it needs, so the
+    permission verdicts and the isolation assertions mean what they say.
+    """
 
 
 async def _unit_id(db_session: AsyncSession) -> uuid.UUID:
@@ -538,7 +561,7 @@ async def test_cancel_paths(admin, branch, db_session: AsyncSession):  # type: i
 
 async def test_permission_tiers(client, branch, db_session: AsyncSession):  # type: ignore[no-untyped-def]
     # admin sets up an approved PO
-    admin_csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+    admin_csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     supplier_id = await _make_supplier(client, admin_csrf)
     med, pkg = await _make_med(db_session)
     po = (
@@ -557,7 +580,7 @@ async def test_permission_tiers(client, branch, db_session: AsyncSession):  # ty
     await _post(client, admin_csrf, f"/api/v1/purchases/orders/{po_id}/approve")
 
     # pharmacist: view yes, create no, approve no, receive YES
-    ph_csrf = await _login(client, await _seed_user(db_session, "pharmacist"))
+    ph_csrf = await _login(client, await _seed_user(db_session, "pharmacist", branch.id))
     assert (await client.get("/api/v1/purchases/orders")).status_code == 200
     denied_create = await _create_po(
         client,
@@ -588,7 +611,7 @@ async def test_permission_tiers(client, branch, db_session: AsyncSession):  # ty
     assert rec.json()["data"]["status"] == "received"
 
     # cashier: not even view
-    await _login(client, await _seed_user(db_session, "cashier"))
+    await _login(client, await _seed_user(db_session, "cashier", branch.id))
     assert (await client.get("/api/v1/purchases/orders")).status_code == 403
 
 

@@ -17,12 +17,24 @@ than written and left for somebody to notice.
 
 ## Install
 
-```powershell
-# elevated, once, after the PharmaOS data root exists
-powershell -ExecutionPolicy Bypass -File installer\till-gateway\Install-TillGatewayHelper.ps1
-```
+The installer does this. `install-steps.ps1` copies the pinned `caddy.exe` into
+`<ProgramData>\PharmaOS\caddy\` and runs `Install-TillGatewayHelper.ps1` while it is
+elevated, so a fresh PharmaOS install has a working gateway helper before anyone opens
+the product. Nothing here needs a person with an Administrator shell.
 
-It leaves two files and nothing else:
+That was not always true, and this section used to say the opposite: run the script
+once, elevated, after the data root exists. A pharmacy with a second till then had to
+read a README and find an Administrator before that till could reach the API, and the
+acceptance gate's first run on a fresh install found the gateway absent entirely
+(TG.1, TG.2, TG.5, TG.7 - run 50757850015). The script is still here and still runnable
+by hand, which is what a repair looks like; it is no longer the install.
+
+What stays manual is the decision, not the plumbing: LAN access is OFF on a fresh
+install, and turning it on is a switch inside the product (it is recorded in
+`installation_state.till_lan_access` and the API writes the Caddyfile from it). The
+installer never turns it on.
+
+Run by hand, it leaves two files and nothing else:
 
 ```
 <ProgramData>\PharmaOS\till-gateway\pharmaos-till-gateway.ps1

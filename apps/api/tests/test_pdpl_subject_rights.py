@@ -380,8 +380,15 @@ async def test_consent_names_the_notice_version_and_withdrawal_needs_a_reason(
 
 
 async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
-    db_session: AsyncSession, actor: User, branch: Branch
+    db_session: AsyncSession, owner_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
+    """The two ageing steps below run on the OWNER connection (2026-12-21).
+
+    Manufacturing the past means ALTER TABLE ... DISABLE TRIGGER and an UPDATE of
+    created_at/updated_at on rows the serving role may not rewrite. That is the
+    setup of a clock, not the product's behaviour: the retention sweep, the rules
+    and every assertion stay on db_session, which is app_user.
+    """
     customer = await _customer(db_session, actor)
 
     # A restock request: the name and phone exist only to make one phone call.
@@ -403,7 +410,7 @@ async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
     )
     db_session.add_all([old_request, fresh_request])
     await db_session.commit()
-    await db_session.execute(
+    await owner_session.execute(
         text(
             # BOTH COLUMNS, AND THE TOUCH TRIGGER OFF. The sweep requires created_at AND
             # updated_at to be past the period, so a pharmacist who re-entered a phone number
@@ -413,41 +420,43 @@ async def test_retention_purges_what_has_a_period_and_names_what_it_cannot(
             "ALTER TABLE shortage_items DISABLE TRIGGER trg_shortage_items_touch"
         )
     )
-    await db_session.execute(
+    await owner_session.execute(
         text(
             "UPDATE shortage_items SET created_at = NOW() - INTERVAL '120 days',"
             " updated_at = NOW() - INTERVAL '120 days' WHERE id = :i"
         ).bindparams(i=old_request.id)
     )
-    await db_session.execute(
+    await owner_session.execute(
         text("ALTER TABLE shortage_items ENABLE TRIGGER trg_shortage_items_touch")
     )
-    await db_session.commit()
+    await owner_session.commit()
 
     # An export record older than its 730-day period.
     stale_export = SubjectAccessExport(subject_id=customer.subject_id, format="json", byte_size=10)
     db_session.add(stale_export)
     await db_session.commit()
-    await db_session.execute(
+    await owner_session.execute(
         text(
             "UPDATE subject_access_exports SET produced_at = NOW() - INTERVAL '800 days' "
             "WHERE id = :i"
         ).bindparams(i=stale_export.id)
     )
-    await db_session.commit()
+    await owner_session.commit()
 
     rules = {rule.code: rule for rule in await privacy_service.retention_rules(db_session)}
     eligible = {}
     for code, sql in (
         (
             "shortage_contact_details",
-            "SELECT COUNT(*) FROM shortage_items WHERE created_at < NOW() - make_interval(days => :d)"
+            "SELECT COUNT(*) FROM shortage_items WHERE created_at < NOW()"
+            " - make_interval(days => :d)"
             " AND updated_at < NOW() - make_interval(days => :d)"
             " AND (customer_name IS NOT NULL OR customer_phone IS NOT NULL)",
         ),
         (
             "access_export_log",
-            "SELECT COUNT(*) FROM subject_access_exports WHERE produced_at < NOW() - make_interval(days => :d)",
+            "SELECT COUNT(*) FROM subject_access_exports WHERE produced_at < NOW()"
+            " - make_interval(days => :d)",
         ),
     ):
         eligible[code] = (

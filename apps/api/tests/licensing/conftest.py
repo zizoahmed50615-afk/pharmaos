@@ -1,3 +1,7 @@
+# THE TEMPLATE IS CLONED BY THE OWNER. Every test in this directory builds a template database
+# and clones it with CREATE DATABASE, which the serving role is forbidden to do and must be.
+# PHARMAOS_QA_OWNER_URL names the owner's connection when the suite runs as app_user; without it
+# the two are the same URL, which is how this ran before.
 """Licensing test isolation (P4-M1).
 
 `license_clock_events` forbids DELETE/TRUNCATE (by design), so tests that write
@@ -111,7 +115,9 @@ class ClonedDb:
 
 
 def _base_url() -> str:
-    return os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@127.0.0.1:5433/pharmaos_test")
+    return os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or os.environ.get(
+        "TEST_DATABASE_URL", "postgresql://postgres@127.0.0.1:5433/pharmaos_test"
+    )
 
 
 def _provision_chain_writer(db_url: str) -> None:

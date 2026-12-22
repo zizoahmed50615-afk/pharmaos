@@ -57,23 +57,27 @@ async def test_unknown_action_rejected(db_session: AsyncSession) -> None:
         await audit_service.record(db_session, "totally.made_up")
 
 
-async def test_append_only_update_blocked_at_db(db_session: AsyncSession, actor: User) -> None:
+async def test_append_only_update_blocked_at_db(
+    db_session: AsyncSession, actor: User, owner_session: AsyncSession
+) -> None:
     await audit_service.record(db_session, AuditAction.BACKUP_CREATED, actor=actor)
     await db_session.commit()
 
-    from pharmaos_api.db import get_session_factory
-
-    # UPDATE must be refused by the DB trigger (role-independent protection).
-    async with get_session_factory()() as s:
-        with pytest.raises(Exception, match="append-only"):
-            await s.execute(text("UPDATE audit_logs SET action = 'x' WHERE action IS NOT NULL"))
-            await s.commit()
+    # THE FORGE COMES FROM THE OWNER'S CONNECTION. The claim is "role-independent protection":
+    # the trigger refuses the write even for a role that is allowed to make it. On app_user the
+    # GRANT refuses first, which proves a weaker thing - so the attempt is made as the owner.
+    with pytest.raises(Exception, match="append-only"):
+        await owner_session.execute(
+            text("UPDATE audit_logs SET action = 'x' WHERE action IS NOT NULL")
+        )
+        await owner_session.commit()
+    await owner_session.rollback()
 
     # DELETE must be refused too.
-    async with get_session_factory()() as s:
-        with pytest.raises(Exception, match="append-only"):
-            await s.execute(text("DELETE FROM audit_logs"))
-            await s.commit()
+    with pytest.raises(Exception, match="append-only"):
+        await owner_session.execute(text("DELETE FROM audit_logs"))
+        await owner_session.commit()
+    await owner_session.rollback()
 
 
 async def test_app_user_role_revoked(db_session: AsyncSession) -> None:

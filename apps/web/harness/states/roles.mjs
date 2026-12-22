@@ -74,7 +74,11 @@ const legendState = (anchorPrefix, why) => ({
   duplicates: {
     text: [
       {
-        pattern: 'الرئيسية',
+        get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
         unit: 'page',
         reason:
           'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -100,7 +104,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -113,7 +121,7 @@ export const rolesStates = {
       const cards = document.querySelectorAll('[data-role="cashier"]').length;
       const card = document.querySelector('[data-role="cashier"]');
       const text = card ? card.innerText : '';
-      const del = card ? Array.from(card.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'حذف الدور') : null;
+      const del = card ? Array.from(card.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === window.say('roles.deleteRole')) : null;
       return {
         // A HELD ROLE HAS NO DELETE CONTROL AT ALL - the reason takes its place, with the count in
         // it. The assertion is that the control is absent and the count is present, which is what
@@ -134,7 +142,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -147,7 +159,7 @@ export const rolesStates = {
       const box = document.querySelector('[data-empty-filtered]');
       const text = box ? box.innerText : '';
       const clear = box
-        ? Array.from(box.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'امسح البحث')
+        ? Array.from(box.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === window.say('roles.clearSearch'))
         : false;
       const people = document.querySelectorAll('[data-person]').length;
       const missing = document.body.getAttribute('data-open-missing');
@@ -174,7 +186,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -187,7 +203,7 @@ export const rolesStates = {
       const people = document.querySelectorAll('[data-person]').length;
       const rows = Array.from(document.querySelectorAll('[data-permission]')).map((e) => e.getAttribute('data-source'));
       const tick = document.querySelector('#roles-extras-toggle');
-      const grant = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'أضف الصلاحية');
+      const grant = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === window.say('roles.extraGrant'));
       const text = document.body.textContent || '';
       // THE ASSIGNMENT IS READ HERE AND CHANGED ON THE PERSON, SO THE STATE ASSERTS THE READ AND
       // THE WAY ACROSS - not a select this screen no longer owns.
@@ -228,7 +244,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -251,7 +271,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -268,7 +292,7 @@ export const rolesStates = {
     assert: `(() => {
       const text = document.body.textContent || '';
       const people = document.querySelectorAll('[data-person]').length;
-      return { ok: text.includes('مفيش مستخدمين في الصيدلية دي') && people === 0, people, empty: text.includes('مفيش مستخدمين في الصيدلية دي') };
+      return { ok: text.includes(window.say('roles.empty')) && people === 0, people, empty: text.includes(window.say('roles.empty')) };
     })()`,
   },
 
@@ -279,7 +303,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -304,7 +332,7 @@ export const rolesStates = {
         return shown && (el.textContent || '').trim().length > 0;
       });
       const announced = alerts.some(
-        (el) => (el.textContent || '').includes('تعذر تحميل') && (el.textContent || '').includes('كلّم الدعم'),
+        (el) => (el.textContent || '').includes(window.say('common.load_failed')) && (el.textContent || '').includes('كلّم الدعم'),
       );
       return {
         ok: Boolean(retry) && title && !diagnosis && people === 0 && announced,
@@ -325,7 +353,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -339,7 +371,7 @@ export const rolesStates = {
       const code = document.querySelector('#extra-code');
       const reason = document.querySelector('#extra-reason');
       const expiry = document.querySelector('#extra-expiry');
-      const grant = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'أضف الصلاحية');
+      const grant = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === window.say('roles.extraGrant'));
       const extras = document.querySelectorAll('[data-extra]').length;
       return {
         ok: Boolean(code) && Boolean(reason) && Boolean(expiry) && Boolean(grant) && grant.disabled === true && extras === 3,
@@ -366,7 +398,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -391,7 +427,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -431,7 +471,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -448,7 +492,7 @@ export const rolesStates = {
     assert: `(() => {
       const roles = document.querySelectorAll('[data-role]').length;
       const chips = document.querySelectorAll('[data-role] span[dir="ltr"]').length;
-      const create = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'إنشاء الدور');
+      const create = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === window.say('roles.createRole'));
       const warning = document.querySelector('[data-empty-role-warning]');
       const boxes = document.querySelectorAll('[data-new-role] input[type="checkbox"]').length;
       const groups = document.querySelectorAll('[data-perm-group]').length;
@@ -500,7 +544,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -523,7 +571,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -537,7 +589,7 @@ export const rolesStates = {
       const editor = document.querySelector('[data-role-edit]');
       const boxes = editor ? editor.querySelectorAll('input[type="checkbox"]') : [];
       const checked = editor ? editor.querySelectorAll('input[type="checkbox"]:checked').length : 0;
-      const save = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'حفظ الصلاحيات');
+      const save = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === window.say('roles.savePerms'));
       const groups = editor ? editor.querySelectorAll('[data-perm-group]').length : 0;
       // Same requirement as R9roles, on the editor's own groups: the block's accessible name has to
       // come from its heading, or the four names are stray words beside four checkboxes.
@@ -583,7 +635,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',

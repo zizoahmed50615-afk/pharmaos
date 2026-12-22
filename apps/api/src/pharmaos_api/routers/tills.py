@@ -17,13 +17,14 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.config import get_settings
 from pharmaos_api.db import commit_request_now, get_session
 from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
-from pharmaos_api.models import Till, TillPrinter, User
+from pharmaos_api.models import Branch, Till, TillPrinter, User
 from pharmaos_api.security import client_identity
 from pharmaos_api.security.csrf import enforce_csrf
 from pharmaos_api.services import till_gateway_service, till_printer_service, till_service
@@ -243,7 +244,9 @@ class LanAccessAppliedOut(BaseModel):
 
 
 @router.get("", dependencies=[_view], response_model=TillListOut)
-async def list_tills(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def list_tills(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     rows = await till_service.list_all(session)
     return success_envelope(
         {"client_address": client_identity.effective_address(), "items": [_row(t) for t in rows]}
@@ -251,7 +254,9 @@ async def list_tills(session: AsyncSession = Depends(get_session)) -> dict[str, 
 
 
 @router.get("/current", dependencies=[_view], response_model=CurrentTillOut)
-async def current_till(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def current_till(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     """The counter this request comes from, or null when it is not registered."""
     address = client_identity.effective_address()
     if not address or till_printer_service.reserved_address(address):
@@ -456,7 +461,9 @@ class TillStatusOut(BaseModel):
 
 
 @router.get("/status", dependencies=[_view], response_model=TillStatusOut)
-async def till_status(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def till_status(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     """The till screen's one call: live gateway state plus every till, with context.
 
     Everything about the gateway is computed on this request (see
@@ -500,13 +507,30 @@ async def create_till(
     body: TillIn,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _edit,
 ) -> dict[str, Any]:
     """Name a counter. Idempotent: the same address returns the existing till."""
     enforce_csrf(request)
     address = (body.client_address or client_identity.effective_address() or "").strip()
     branch_id = _branch_uuid(body.branch_id) if body.branch_id else None
+    if branch_id is not None:
+        # A COUNTER NAMED IN A BRANCH THAT DOES NOT EXIST IS A REFUSED REQUEST, NOT A CRASH.
+        # Without this the foreign key refuses the row at INSERT and the caller gets E-SYS-001
+        # "Unexpected error" with an incident id - and before the boundary commit was fixed it
+        # got no response at all, because the failure happened after the route had returned.
+        # The branch is the caller's input, so the answer is about the input.
+        known_branch = (
+            await session.execute(
+                select(Branch.id).where(Branch.id == branch_id, Branch.is_deleted.is_(False))
+            )
+        ).scalar_one_or_none()
+        if known_branch is None:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                404,
+                message="That branch does not exist, so a counter cannot be named in it.",
+            )
     # First run has no branch yet: naming the counter names the pharmacy's one
     # branch at the same time, so the install never needs a second screen (or a
     # command line) before it can sell.
@@ -535,7 +559,7 @@ async def update_till(
     body: TillPatch,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _edit,
 ) -> dict[str, Any]:
     enforce_csrf(request)
@@ -561,7 +585,9 @@ async def update_till(
 
 
 @router.get("/lan-access", dependencies=[_view], response_model=LanAccessStateOut)
-async def lan_access_state(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def lan_access_state(
+    session: AsyncSession = Depends(get_session, scope="function")
+) -> dict[str, Any]:
     """Whether tills may reach this device over the LAN at all.
 
     Read from the database, which is the authority; the device file is its mirror.
@@ -576,7 +602,7 @@ async def set_lan_access(
     body: LanAccessIn,
     request: Request,
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _edit,
 ) -> dict[str, Any]:
     """Turn LAN access off or on for the whole device (reversible, audited).

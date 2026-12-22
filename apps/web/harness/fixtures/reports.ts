@@ -282,54 +282,6 @@ export const reportsFixtures: Record<string, unknown> = {
       ],
     },
   },
-  '/api/v1/purchases/orders': {
-    success: true,
-    data: [
-      {
-        id: 'po1',
-        branch_id: 'b1',
-        supplier_id: 's1',
-        po_number: 'PO-2026-0007',
-        status: 'draft',
-        order_date: '2026-12-14',
-        expected_date: '2026-12-18',
-        currency_code: 'EGP',
-        subtotal: '4200.00',
-        tax_amount: '630.00',
-        total: '4830.00',
-        // Null until a payment is recorded against the order, which is the ordinary state of a
-        // draft: it says "nothing settled", not "settlement unknown".
-        settlement: null,
-        notes: 'أمر شراء أسبوعي',
-        approved_by: null,
-        approved_at: null,
-        created_at: '2026-12-14 09:12',
-      },
-      {
-        id: 'po2',
-        branch_id: 'b1',
-        supplier_id: 's2',
-        po_number: 'PO-2026-0006',
-        status: 'received',
-        order_date: '2026-12-09',
-        expected_date: null,
-        currency_code: 'EGP',
-        subtotal: '1850.00',
-        tax_amount: '277.50',
-        total: '2127.50',
-        // A received order carries what has been settled against it: the whole invoice here.
-        settlement: {
-          paid_total: '2127.50',
-          outstanding: '0.00',
-          state: 'paid',
-        },
-        notes: null,
-        approved_by: 'mostafa',
-        approved_at: '2026-12-09 11:40',
-        created_at: '2026-12-09 10:05',
-      },
-    ],
-  },
   // THE SUPPLIER LIST IS NOT DECLARED HERE. It lives in fixtures/purchases.ts, the family that
   // owns suppliers; this file declared it a second time as well, and which copy a screen got was
   // decided by the spread order. Removed 20 December 2026, with check:fixtures-queue red.

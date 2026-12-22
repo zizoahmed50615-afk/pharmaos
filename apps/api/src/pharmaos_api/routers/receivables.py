@@ -76,7 +76,7 @@ async def list_debtors(
     branch_id: uuid.UUID = Query(),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(await svc.debtors(session, branch_id=branch_id, skip=skip, limit=limit))
@@ -183,7 +183,7 @@ async def customer_ledger(
     customer_id: uuid.UUID,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(
@@ -195,7 +195,7 @@ async def customer_ledger(
 async def customer_store_credit(
     customer_id: uuid.UUID,
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Store-credit balance + entries (issued by returns, spent at the POS)."""
@@ -209,7 +209,7 @@ async def collect_payment(
     customer_id: uuid.UUID,
     payload: CollectionIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     user: User = Depends(get_current_user),
     _: None = _collect,
 ) -> dict[str, object]:
@@ -235,7 +235,7 @@ async def update_credit_limit(
     customer_id: uuid.UUID,
     payload: CreditLimitIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     user: User = Depends(get_current_user),
     _: None = _set_limit,
 ) -> dict[str, object]:

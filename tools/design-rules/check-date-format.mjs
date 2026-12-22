@@ -121,6 +121,11 @@ if (process.argv.includes('--self-test')) {
   process.exit(ok ? 0 : 1);
 }
 
+// GREP FINDS THE WORD; THE RULE IS ABOUT THE CALL. The first version of this scan flagged a file whose comment
+// said the Intl formatter used to compose that date in a second place - prose about the rule, not a breach of
+// it - and a gate that reds on its own documentation teaches people to delete the explanation. Comments are
+// stripped before matching, so the finding is a formatter that runs.
+const PROSE = /^\s*(?:\/\/|\/\*|\*)/;
 const files = execSync(
   `grep -rl "Intl.DateTimeFormat\\|toLocaleDateString" ${ROOT}/apps/web/src --include='*.ts' --include='*.tsx' || true`,
   { encoding: 'utf8' },
@@ -128,7 +133,12 @@ const files = execSync(
   .split('\n')
   .filter(Boolean)
   .map((f) => f.replace(`${ROOT}/`, ''))
-  .filter((f) => !f.includes('.test.'));
+  .filter((f) => !f.includes('.test.'))
+  .filter((f) =>
+    readFileSync(resolve(ROOT, f), 'utf8')
+      .split('\n')
+      .some((line) => !PROSE.test(line) && /Intl\.DateTimeFormat|toLocaleDateString/.test(line)),
+  );
 
 const strays = files.filter((f) => f !== SHARED);
 const source = readFileSync(resolve(ROOT, SHARED), 'utf8');

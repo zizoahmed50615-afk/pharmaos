@@ -60,6 +60,56 @@ if (files.length === 0) {
   process.exit(1);
 }
 
+/**
+ * A LABEL THAT IS A CHOICE BETWEEN TWO KEYS IS STILL A KEY.
+ *
+ * The first version of this test only accepted `{t('key')}` as the label, so an option that says
+ * "loading" while the read is in flight and "the read failed" when it is not - a conditional whose
+ * branches are both `t(...)` - was counted as a literal and reported as a new defect. It is not: no
+ * copy is written in the file, and both sentences come from the dictionaries.
+ *
+ * Measured 22 Dec 2026: catalog-import-modal.tsx:234 and shelf-import-modal.tsx:185 were the two
+ * findings, and both are `{q.isError ? t('branch_read.option') : t('common.loading_short')}`.
+ *
+ * WHAT IS STILL A LITERAL: any label with text in the file that is not inside a t() call.
+ */
+function classify(rest) {
+  // Every quoted string in the label has to be inside a t(...) call. A conditional whose branches are
+  // both keys passes; a conditional with a written string on one side does not, because that string is
+  // copy in the file and the gate's whole subject is copy that lives in the dictionaries.
+  const strings = [...rest.matchAll(/['"`]([^'"`]*)['"`]/g)];
+  const writtenInTheFile = strings.some((m) => !/t\(\s*$/.test(rest.slice(0, m.index)));
+  if (strings.length > 0 && !writtenInTheFile) return 'keyed';
+  if (/\{\s*[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*\s*\}/.test(rest) && !/^\s*>/.test(rest)) {
+    return 'mapped';
+  }
+  return 'literal';
+}
+
+function plant() {
+  const cases = [
+    ['{t(\'a.b\')}', 'keyed'],
+    ['{q.isError ? t(\'a.err\') : t(\'a.loading\')}', 'keyed'],
+    ['{branch.name}', 'mapped'],
+    ['>Every branch<', 'literal'],
+    ['{loading ? \'Loading\' : t(\'a.ready\')}', 'literal'],
+  ];
+  let ok = true;
+  for (const [text, expected] of cases) {
+    const got = classify(text);
+    const pass = got === expected;
+    if (!pass) ok = false;
+    console.log(
+      `${pass ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  ${JSON.stringify(text)} -> ${got} (expected ${expected})`,
+    );
+  }
+  return ok ? 0 : 1;
+}
+
+if (process.argv.includes('--plant')) {
+  process.exit(plant());
+}
+
 const findings = [];
 let keyed = 0;
 let mapped = 0;
@@ -75,11 +125,17 @@ for (const file of files) {
     const rest =
       line.slice(line.indexOf('<option value=""') + '<option value=""'.length) +
       (lines[i + 1] ?? '');
-    if (/\{\s*t\(/.test(rest)) {
+    // THE OPTION'S OWN CONTENT ONLY. The next line is read because a label can sit on it, but it can
+    // also carry the next element's strings - settings/page.tsx:867 is one line, and the line after it
+    // had a quoted string that made a keyed label read as a literal.
+    const close = rest.indexOf('</option>');
+    const body = close >= 0 ? rest.slice(0, close) : rest;
+    const kind = classify(body);
+    if (kind === 'keyed') {
       keyed++;
       return;
     }
-    if (/\{\s*[A-Za-z_$][\w$]*\s*\}/.test(rest) && !/^\s*>/.test(rest)) {
+    if (kind === 'mapped') {
       mapped++;
       return;
     }

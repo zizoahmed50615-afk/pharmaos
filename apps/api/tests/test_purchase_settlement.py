@@ -192,8 +192,8 @@ async def test_an_opening_balance_takes_the_payment_before_any_invoice(
     await db_session.execute(
         text(
             "INSERT INTO supplier_ledger_entries"
-            " (branch_id, supplier_id, entry_type, amount, note, created_by)"
-            " VALUES (:b, :s, 'opening_balance', :a, :n, :u)"
+            " (branch_id, supplier_id, entry_type, amount, note, business_day, created_by)"
+            " VALUES (:b, :s, 'opening_balance', :a, :n, CURRENT_DATE, :u)"
         ).bindparams(b=branch.id, s=supplier.id, a=Decimal("100"), n="رصيد افتتاحي", u=actor.id)
     )
     await db_session.commit()
@@ -221,8 +221,8 @@ async def test_a_supplier_in_credit_does_not_mark_a_later_invoice_paid(
     await db_session.execute(
         text(
             "INSERT INTO supplier_ledger_entries"
-            " (branch_id, supplier_id, entry_type, amount, note, created_by)"
-            " VALUES (:b, :s, 'opening_balance', :a, :n, :u)"
+            " (branch_id, supplier_id, entry_type, amount, note, business_day, created_by)"
+            " VALUES (:b, :s, 'opening_balance', :a, :n, CURRENT_DATE, :u)"
         ).bindparams(
             b=branch.id, s=supplier.id, a=Decimal("-500"), n="رصيد افتتاحي (دائن)", u=actor.id
         )

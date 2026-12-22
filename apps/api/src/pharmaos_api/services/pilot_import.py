@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from pharmaos_api.medication_names import medication_name_key
+from pharmaos_api.timeutil import pharmacy_today
 
 CREATE = "create"
 LINK = "link"
@@ -1538,8 +1539,9 @@ async def post_supplier_payable(
     await session.execute(  # type: ignore[attr-defined]
         text(
             "INSERT INTO supplier_ledger_entries"
-            " (branch_id, supplier_id, entry_type, amount, purchase_order_id, note, created_by)"
-            " VALUES (:b, :s, 'purchase_invoice', :a, :po, :note, :u)"
+            " (branch_id, supplier_id, entry_type, amount, purchase_order_id, note,"
+            "  business_day, created_by)"
+            " VALUES (:b, :s, 'purchase_invoice', :a, :po, :note, :d, :u)"
         ).bindparams(
             b=branch_id,
             s=supplier_id,
@@ -1547,6 +1549,7 @@ async def post_supplier_payable(
             po=purchase_order_id,
             note=note[:200] or None,
             u=getattr(actor, "id", None),
+            d=pharmacy_today(),
         )
     )
 
@@ -1583,8 +1586,8 @@ async def post_supplier_payment(
         text(
             "INSERT INTO supplier_ledger_entries"
             " (branch_id, supplier_id, entry_type, amount, method, note, reference,"
-            "  created_by)"
-            " VALUES (:b, :s, 'supplier_payment', :a, :m, :note, :ref, :u)"
+            "  business_day, created_by)"
+            " VALUES (:b, :s, 'supplier_payment', :a, :m, :note, :ref, :d, :u)"
         ).bindparams(
             b=branch_id,
             s=supplier_id,
@@ -1593,5 +1596,6 @@ async def post_supplier_payment(
             note=note[:200] or None,
             ref=reference.strip()[:60] or None,
             u=getattr(actor, "id", None),
+            d=pharmacy_today(),
         )
     )

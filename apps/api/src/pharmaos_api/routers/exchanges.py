@@ -106,7 +106,7 @@ class ExchangeIn(BaseModel):
 async def create_exchange(
     body: ExchangeIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _exchange,
     __: None = _sell,

@@ -1029,6 +1029,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'perm.prescriptions.create': 'إضافة وصفة',
     'perm.prescriptions.edit': 'تعديل وصفة',
     'perm.prescriptions.view': 'عرض الوصفات',
+    'perm.prescriptions.dispense': 'ربط وصفة بالبيع من نقطة البيع',
     'perm.purchases.approve': 'اعتماد أمر الشراء',
     'perm.purchases.create': 'إنشاء أمر شراء',
     'perm.purchases.receive': 'استلام أمر شراء',
@@ -1860,6 +1861,15 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.grid_paste_partial': 'تم حفظ {n}، وفشل {failed}: {reason}',
     'catalog.status_available': 'متاح',
     'catalog.status_out': 'نافد',
+    'catalog.status_never_received': 'لم يُستلم بعد',
+    'catalog.stock_never_received': 'لم يُستلم في هذا الفرع بعد',
+    'catalog.new_selling_price': 'سعر البيع',
+    'catalog.new_unit': 'وحدة البيع',
+    'catalog.new_unit_choose': 'اختر الوحدة',
+    // A UNIT READ THAT FAILED IS NOT A PHARMACY WITH NO UNITS. The picker would render empty and
+    // the only instruction on screen would be to choose one, so the failure says itself and the
+    // picker is disabled rather than offering an empty list as a fact.
+    'catalog.units_read_failed': 'تعذر قراءة قائمة الوحدات. أعد المحاولة قبل إنشاء الصنف.',
     'catalog.status_controlled': 'مراقب',
     'catalog.status_prescription': 'وصفة',
     'catalog.status_inactive': 'موقوف',
@@ -2209,6 +2219,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.locked_value': 'قيمة المخزون غير القابل للبيع',
     'inventory.total_batches': 'إجمالي التشغيلات',
     'errors.E-STK-001': 'الكمية غير كافية في المخزون',
+    // The product was never received here: nothing is short, nothing was stocked.
+    'errors.E-STK-009': 'هذا المنتج لم يُستلم في هذا الفرع بعد. استلم الشحنة أولًا ثم يمكن بيعه',
     'errors.E-STK-002': 'التشغيلة منتهية الصلاحية أو محجورة، فمش ممكن تستلمها ولا تبيعها.',
     'errors.E-STK-008':
       'سجلات المخزون والرف مختلفين على الصنف ده: الشاشة بتقول فيه رصيد، والكاشير مش قادر يبيع منه. أعد بناء رصيد المخزون من شاشة المخزون، أو أعد جرد الصنف، وبعدها جرّب تاني.',
@@ -2689,6 +2701,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'قاعدة البيانات تحتاج تحديثًا قبل الاستخدام. شغّل التحديث أو تواصل مع الدعم، ثم أعد المحاولة.',
     'settings.software_license.fail_unclassified':
       'تعذر التحقق من ترخيص البرنامج. تواصل مع الدعم الفني',
+    'settings.software_license.fail_unknown_kid_version':
+      'ملف الترخيص سليم: موقّع بمفتاح {kid} لا تعرفه هذه النسخة بعد. النسخة {version} أو أحدث تقرأه. ثبّت التحديث ثم افتح نفس الملف، لا حاجة لملف جديد.',
+    'settings.software_license.fail_unknown_kid_latest':
+      'ملف الترخيص سليم: موقّع بمفتاح {kid} لا تعرفه هذه النسخة بعد. الملف صدر بعد إصدار هذه النسخة، فالمطلوب تحديث البرنامج وليس ملفاً جديداً: ثبّت آخر تحديث ثم افتح نفس الملف. وإن لم يظهر تحديث فاذكر المفتاح {kid} للدعم.',
     'settings.software_license.fail_incident': 'رقم الحادث: {id}',
     'settings.software_license.tamper_cause_chain':
       'سجل الترخيص تالف: فحص السلسلة فشل عند القيد رقم {seq} ({failure}). المسح وحده لا يعالج هذا؛ يلزم قبول السجل التالف صراحةً.',
@@ -2847,6 +2863,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'الموصوف بوحدة التعبئة (وبالوحدة الصغرى بين القوسين)، والمصروف والمتبقي بالوحدة الصغرى.',
 
     'prescriptions.status': 'الحالة',
+    'prescriptions.ref_column': 'الرقم',
     'prescriptions.prescribed': 'الموصوف',
     'prescriptions.dispensed': 'المصروف',
     'prescriptions.remaining': 'المتبقي',
@@ -2887,6 +2904,13 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.rx_select': 'اختيار',
     'pos.rx_no_match': 'غير مطابق لهذا الصنف',
     'pos.rx_fulfilled': 'لم يتبقَّ شيء',
+    'pos.rx_ref_label': 'رقم الوصفة',
+    'pos.rx_ref_placeholder': 'RX-00000000-0000',
+    'pos.rx_ref_hint': 'الرقم المطبوع على الوصفة الورقية، من غير حاجة لفتح سجلات الوصفات.',
+    'pos.rx_lookup': 'ابحث بالرقم',
+    'pos.rx_looking': 'جارٍ البحث…',
+    'pos.rx_line_remaining': 'المتبقي من هذا الصنف',
+    'pos.rx_attach': 'ربط الوصفة',
     'errors.E-RX-001': 'هذا الدواء يتطلب وصفة طبية. اربط وصفة أولاً',
     'errors.E-RX-002': 'الكمية تتجاوز المتبقي من الوصفة',
     'errors.E-RX-003': 'بند الوصفة غير مطابق أو الوصفة غير مفتوحة',
@@ -3509,6 +3533,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'notifications.title': 'الإشعارات',
     'notifications.unread': 'غير مقروء: {count}',
     'notifications.unread_unknown': 'تعذّرت قراءة عدد الإشعارات',
+    'notifications.unread_unknown_short': 'غير معروف',
     'notifications.read_all': 'تعليم الكل كمقروء',
     'notifications.mark_read': 'تعليم كمقروء',
     'notifications.empty': 'لا توجد إشعارات',
@@ -4174,7 +4199,25 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.reissue_confirm': 'إعادة الإصدار',
     'compliance.reissue_cancel': 'إلغاء',
     'compliance.reissuing': 'جارٍ الإصدار...',
-    'compliance.reissue_only_invalid': 'الإيصال المرفوض يُصلَح بتصحيح بياناته، ولا يُعاد إصداره.',
+    'compliance.reissue_only_invalid':
+      'الإيصال المرفوض لا يُعاد إصداره: صحّح ما ذكره الرفض أولًا (رمز الصنف مثلًا) ثم أعد إرساله.',
+    'compliance.repair': 'إعادة إرسال بعد التصحيح',
+    'compliance.repair_title': 'إعادة إرسال إيصال رفضته السلطة',
+    'compliance.repair_explainer':
+      'السلطة لم تقبل هذا المستند، فلا يوجد لديها ما يشير إليه. يُبنى المستند من جديد بعد التصحيح ويأخذ موضع الإيصال المرفوض في سلسلة الجهاز، ولا يشير إلى إيصال سابق. الرفض يبقى في سجل التدقيق.',
+    'compliance.repair_confirm': 'إعادة الإرسال',
+    'compliance.resending': 'جارٍ الإرسال...',
+    'compliance.repair_done': 'أُعيد إرسال الإيصال',
+    'compliance.repair_done_body':
+      'معرّف المستند الجديد {uuid}، في نفس موضع السلسلة. الإيصال المرفوض {refused} وسببه باقيان في سجل التدقيق.',
+    'compliance.reissue_done': 'صدر إيصال جديد',
+    'compliance.reissue_done_body':
+      'معرّف الإيصال الجديد {uuid}، وهو يشير إلى الإيصال الذي رفضته السلطة {refused}. الإيصال القديم باقٍ كما هو.',
+    'compliance.done_close': 'تم',
+    'compliance.reissue_needs_permission':
+      'إعادة الإصدار تحتاج صلاحية الامتثال (compliance.ereceipt). اطلبها من المدير.',
+    'compliance.repair_needs_permission':
+      'إعادة الإرسال تحتاج صلاحية الامتثال (compliance.ereceipt). اطلبها من المدير.',
     'pos.invoices': 'الفواتير السابقة',
     'pos.invoices_short': 'الفواتير',
     'pos.invoices_title': 'إعادة طباعة فاتورة',
@@ -4196,6 +4239,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'لا يُعاد إصدار هذا الإيصال. الإيصال المرفوض يُصلَح بتصحيح بياناته، والإيصال غير الصالح فقط هو ما يُعاد إصداره',
     'errors.E-ETA-004': 'كلمة المرور غير صحيحة، ولم يُنشأ أي إيصال جديد',
     'errors.E-ETA-005': 'محاولات كلمة مرور فاشلة كثيرة. انتظر دقائق ثم أعد المحاولة',
+    'errors.E-ETA-006':
+      'إصدار بديل لإيصال إلكتروني يحتاج صلاحية الامتثال (compliance.ereceipt). اطلبها من المدير أو من صاحب الحساب.',
     // A CHECK THAT COULD NOT RUN IS NOT A CHECK THAT PASSED. The pay screen does not open while the
     // interaction check is unavailable, and the sentence says which check and why.
     'pos.ddi_still_checking': 'الفحص قيد التنفيذ الآن. انتظر لحظة ثم اضغط «دفع» مرة أخرى.',
@@ -5239,6 +5284,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'perm.prescriptions.create': 'add a prescription',
     'perm.prescriptions.edit': 'edit a prescription',
     'perm.prescriptions.view': 'view prescriptions',
+    'perm.prescriptions.dispense': 'link a prescription to a till line',
     'perm.purchases.approve': 'approve a purchase order',
     'perm.purchases.create': 'create a purchase order',
     'perm.purchases.receive': 'receive a purchase order',
@@ -6081,6 +6127,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.grid_paste_partial': 'Saved {n}, failed {failed}: {reason}',
     'catalog.status_available': 'Available',
     'catalog.status_out': 'Out of stock',
+    'catalog.status_never_received': 'Not received yet',
+    'catalog.stock_never_received': 'Not received into this branch yet',
+    'catalog.new_selling_price': 'Selling price',
+    'catalog.new_unit': 'Selling unit',
+    'catalog.new_unit_choose': 'Choose the unit',
+    'catalog.units_read_failed': 'The unit list could not be read. Retry before creating the item.',
     'catalog.status_controlled': 'Controlled',
     'catalog.status_prescription': 'Prescription',
     'catalog.status_inactive': 'Inactive',
@@ -6429,6 +6481,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.locked_value': 'Unsellable stock value',
     'inventory.total_batches': 'Total batches',
     'errors.E-STK-001': 'Insufficient stock',
+    'errors.E-STK-009':
+      'This product has not been received into this branch yet. Receive the delivery and it can be sold',
     'errors.E-STK-002': 'The batch is expired or quarantined, so it cannot be received or sold.',
     'errors.E-STK-008':
       'The stock screens and the shelf records disagree for this product: the screen shows more than the till can dispense. Rebuild the stock cache from Inventory, or recount the product, then try again.',
@@ -6857,6 +6911,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'The database needs updating before it can be used. Run the update or contact support, then try again.',
     'settings.software_license.fail_unclassified':
       'Could not verify the software licence - contact support',
+    'settings.software_license.fail_unknown_kid_version':
+      'The licence file is fine: it was signed with key {kid}, which this version does not know yet. PharmaOS {version} or later reads it. Install that update, then open the same file - it needs no replacement.',
+    'settings.software_license.fail_unknown_kid_latest':
+      'The licence file is fine: it was signed with key {kid}, which this version does not know yet. The file was issued after this build, so what it needs is an update, not a new file: install the latest update and open the same file. If no update is offered, quote key {kid} to support.',
     'settings.software_license.fail_incident': 'Incident: {id}',
     'settings.software_license.tamper_cause_chain':
       'The licence record is damaged: the chain check failed at entry {seq} ({failure}). Clearing alone does not answer this; the damaged record has to be accepted explicitly.',
@@ -7019,6 +7077,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'Prescribed is in the packaging unit (smallest unit in brackets); dispensed and remaining are in the smallest unit.',
 
     'prescriptions.status': 'Status',
+    'prescriptions.ref_column': 'Number',
     'prescriptions.prescribed': 'Prescribed',
     'prescriptions.dispensed': 'Dispensed',
     'prescriptions.remaining': 'Remaining',
@@ -7048,6 +7107,14 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'controlled.patient_missing': 'Not recorded',
     'pos.rx_choose': 'Choose prescription',
     'pos.rx_choose_short': 'Choose',
+    'pos.rx_ref_label': 'Prescription number',
+    'pos.rx_ref_placeholder': 'RX-00000000-0000',
+    'pos.rx_ref_hint':
+      'The number printed on the paper prescription. No need to open the register.',
+    'pos.rx_lookup': 'Find by number',
+    'pos.rx_looking': 'Looking…',
+    'pos.rx_line_remaining': 'Left of this item',
+    'pos.rx_attach': 'Link prescription',
     'pos.rx_linked_short': 'View',
     'pos.rx_linked_action': 'View prescription',
     'pos.rx_linked': 'Rx',
@@ -7651,6 +7718,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'notifications.title': 'Notifications',
     'notifications.unread': '{count} unread',
     'notifications.unread_unknown': 'The unread count could not be read',
+    'notifications.unread_unknown_short': 'unknown',
     'notifications.read_all': 'Mark all read',
     'notifications.mark_read': 'Mark read',
     'notifications.empty': 'No notifications',
@@ -8344,7 +8412,24 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.reissue_cancel': 'Cancel',
     'compliance.reissuing': 'Re-issuing...',
     'compliance.reissue_only_invalid':
-      'A rejected receipt is repaired by correcting its data, not re-issued.',
+      'A rejected receipt is not re-issued: correct what the refusal names (an item code, for example), then send it again.',
+    'compliance.repair': 'Correct and resend',
+    'compliance.repair_title': 'Resend a receipt the authority refused',
+    'compliance.repair_explainer':
+      'The authority never accepted this document, so it holds nothing that refers to it. The document is rebuilt after the correction and takes the refused receipt place in the device chain; it names no earlier receipt. The refusal stays in the audit log.',
+    'compliance.repair_confirm': 'Resend',
+    'compliance.resending': 'Resending...',
+    'compliance.repair_done': 'The receipt was sent again',
+    'compliance.repair_done_body':
+      'The new document is {uuid}, in the same chain position. The refused receipt {refused} and its reason stay in the audit log.',
+    'compliance.reissue_done': 'A new receipt was issued',
+    'compliance.reissue_done_body':
+      'The new receipt is {uuid}, and it names the one the authority rejected ({refused}). The old receipt is unchanged.',
+    'compliance.done_close': 'Done',
+    'compliance.reissue_needs_permission':
+      'Re-issuing needs the compliance permission (compliance.ereceipt). Ask a manager.',
+    'compliance.repair_needs_permission':
+      'Resending needs the compliance permission (compliance.ereceipt). Ask a manager.',
     'pos.invoices': 'Past invoices',
     'pos.invoices_short': 'Invoices',
     'pos.invoices_title': 'Reprint an invoice',
@@ -8366,6 +8451,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'This receipt cannot be re-issued. A rejected receipt is repaired by correcting its data; only a receipt the authority marked Invalid is re-issued.',
     'errors.E-ETA-004': 'The password is not correct, and no new receipt was created.',
     'errors.E-ETA-005': 'Too many failed password attempts. Wait a few minutes, then try again.',
+    'errors.E-ETA-006':
+      'Issuing a replacement for an e-receipt needs the compliance permission (compliance.ereceipt). Ask a manager or the account owner.',
     'pos.pay_blocked_branch':
       'Choose a branch first - a sale cannot be made before one is selected',
     'pos.pay_blocked_expired':
@@ -8531,6 +8618,24 @@ export function formatApiErrorMessage(e: unknown, fallbackKey = 'errors.E-SYS-00
     if (details.direction === 'short') return t('errors.E-CSH-007-short', { amount });
     if (details.direction === 'over') return t('errors.E-CSH-007-over', { amount });
     return t('errors.E-CSH-007');
+  }
+  if (code === 'E-LIC-003') {
+    // A FILE SIGNED BY A NEWER KEY IS NOT A BROKEN FILE, and every screen that formats this code has to say
+    // so. The API sends the same words in `message`, but a Latin sentence on an Arabic page is its own
+    // defect, so the sentence is composed here from the facts the envelope carries: which key signed it,
+    // and which release reads it.
+    const details =
+      typeof err.details === 'object' && err.details !== null && !Array.isArray(err.details)
+        ? (err.details as Record<string, unknown>)
+        : {};
+    if (details.reason === 'unknown_kid') {
+      const kid = typeof details.kid === 'string' ? details.kid : '';
+      const version =
+        typeof details.readable_from_version === 'string' ? details.readable_from_version : '';
+      return version
+        ? t('settings.software_license.fail_unknown_kid_version', { kid, version })
+        : t('settings.software_license.fail_unknown_kid_latest', { kid });
+    }
   }
   if (code) {
     const localized = errorTextForCode(code);

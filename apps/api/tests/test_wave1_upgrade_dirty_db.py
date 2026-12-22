@@ -26,6 +26,62 @@ from pharmaos_api.services import backup_service, upgrade_gate
 from tests.drill_db_support import drill_database
 
 
+def _clear_leftover_probe() -> None:
+    """Delete a probe row a KILLED run left in the shared database.
+
+    These tests plant a fake migration version in _pharmaos_migrations and drop it again
+    at the end. A run killed at the shell ceiling never reaches that cleanup, and the
+    leftover then fails a completely different file: test_wave1_part_b_ops saw
+    "schema_version 20991231000000_wave1_probe does not start with 20261221000800".
+    A test that writes to shared state must clean up, and it must also survive not being
+    able to - so the next run clears what the last one could not.
+    """
+    import asyncio as _asyncio
+
+    async def _clear() -> None:
+        conn = await asyncpg.connect(_owner_url())
+        try:
+            await conn.execute("DROP TABLE IF EXISTS wave1_upgrade_probe")
+            await conn.execute("DROP TABLE IF EXISTS wave1_dirty_probe")
+            await conn.execute("DELETE FROM _pharmaos_migrations WHERE version LIKE '2099%'")
+        finally:
+            await conn.close()
+
+    _asyncio.run(_clear())
+
+
+@pytest.fixture(autouse=True)
+def _no_leftover_probe() -> None:
+    _clear_leftover_probe()
+
+
+def _owner_url() -> str:
+    """The OWNER connection (2026-12-21): this file disables triggers on invoices
+    and runs a migration over a deliberately dirty database - trigger disable is
+    ALTER TABLE and the migration is DDL, both the owner's work. On app_user the
+    file failed with "must be owner of table invoices" before reaching its
+    subject, which is what the upgrade gate does with a dirty database.
+    """
+    # THE FALLBACK USED TO CALL THIS FUNCTION. With PHARMAOS_QA_OWNER_URL unset - which is how
+    # the suite runner exports it - that was infinite recursion, so all six tests in this file
+    # died at setup and never ran an assertion under the runner. They were green only on a
+    # machine that happened to export the owner URL, which is why nobody noticed that the
+    # upgrade and backup path has not been exercised by the suite at all.
+    owner = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
+    if owner:
+        return owner
+    # The suite runner exports TEST_DATABASE_URL and nothing else, and on a single-role QA
+    # cluster the owner and the serving DSN are the same string. Falling back to it is what
+    # makes these six run under the runner at all.
+    fallback = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not fallback:
+        raise RuntimeError(
+            "no owner DSN: set PHARMAOS_QA_OWNER_URL or TEST_DATABASE_URL - this file needs the "
+            "owner connection to disable triggers and run DDL"
+        )
+    return fallback
+
+
 @pytest.fixture(autouse=True)
 def _lock_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Dev `default_data_dir()` is the CWD, so the POSIX maintenance lock would be
@@ -46,7 +102,7 @@ def backup_dir(tmp_path: Path) -> Path:
 
 def _run_sql(sql: str, *args: object, dsn: str | None = None) -> None:
     async def _go() -> None:
-        conn = await asyncpg.connect(dsn or os.environ["DATABASE_URL"])
+        conn = await asyncpg.connect(dsn or _owner_url())
         try:
             await conn.execute(sql, *args)
         finally:
@@ -57,7 +113,7 @@ def _run_sql(sql: str, *args: object, dsn: str | None = None) -> None:
 
 def _fetchval(sql: str, *args: object, dsn: str | None = None) -> object:
     async def _go() -> object:
-        conn = await asyncpg.connect(dsn or os.environ["DATABASE_URL"])
+        conn = await asyncpg.connect(dsn or _owner_url())
         try:
             return await conn.fetchval(sql, *args)
         finally:
@@ -95,7 +151,7 @@ async def _create_a_sale_async() -> None:
     from tests.test_ddi_flow import _seed_user
     from tests.test_pos_api import _make_pos_med, _stock_tablets
 
-    url = os.environ["DATABASE_URL"].replace("postgresql://", "postgresql+asyncpg://", 1)
+    url = _owner_url().replace("postgresql://", "postgresql+asyncpg://", 1)
     engine = create_async_engine(url)
     try:
         maker = async_sessionmaker(engine, expire_on_commit=False)
@@ -187,7 +243,7 @@ def test_dirty_ledger_warns_on_migrate_and_still_gets_its_backup(backup_dir: Pat
         assert _mismatch_count() == baseline + 1
 
         # 1. The migrate path reports the dirty rows instead of staying silent.
-        report = run_migrations(os.environ["DATABASE_URL"])
+        report = run_migrations(_owner_url())
         assert int(report["ledger_mismatches"] or 0) >= baseline + 1
 
         # 2. A pending upgrade on the dirty database is still upgradeable: the
@@ -195,7 +251,7 @@ def test_dirty_ledger_warns_on_migrate_and_still_gets_its_backup(backup_dir: Pat
         migrations = [*_load_migrations(default_migrations_dir()), (_PROBE_VERSION, "SELECT 1;")]
         preflight = asyncio.run(
             upgrade_gate.preflight(
-                os.environ["DATABASE_URL"],
+                _owner_url(),
                 migrations=migrations,
                 backup_dir=backup_dir,
                 min_free_bytes=1,

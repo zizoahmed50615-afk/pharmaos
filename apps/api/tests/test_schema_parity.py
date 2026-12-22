@@ -44,7 +44,11 @@ def test_a_freshly_migrated_database_has_every_table_and_column_the_code_uses() 
     default_migrations_dir = module.default_migrations_dir
 
     name = f"pharmaos_parity_{uuid.uuid4().hex[:8]}"
-    base = os.environ["TEST_DATABASE_URL"]
+    # OWNER CONNECTION, deliberately (2026-12-21): the test creates a database and
+    # migrates it, which is CREATE DATABASE and DDL - the owner's work by
+    # definition. PHARMAOS_QA_OWNER_URL is that connection; when it is unset the
+    # suite already runs as the owner and TEST_DATABASE_URL is the same thing.
+    base = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or os.environ["TEST_DATABASE_URL"]
     dsn = base.rsplit("/", 1)[0] + "/" + name
     admin = base.rsplit("/", 1)[0] + "/postgres"
 

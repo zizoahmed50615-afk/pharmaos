@@ -80,7 +80,9 @@ describe('the unread count when the read fails', () => {
     await render(<IconRail role="super_admin" />);
     const mark = container.querySelector('[data-rail-unread="unknown"]');
     expect(mark).not.toBeNull();
-    expect(mark?.textContent?.trim()).toBe('؟');
+    // AN EXCLAMATION, NOT A QUESTION MARK: a failed read is a thing that is wrong, and a
+    // question mark asks the reader a question they cannot answer from this screen.
+    expect(mark?.textContent?.trim()).toBe('!');
     // THE NAME IS ON THE LINK, NOT ON THE GLYPH (scorer, 19 Dec, finding 7). The mark sits
     // inside the bell, and a link with an aria-label is named by that label alone: a label on
     // the glyph was never announced, so a screen reader heard the bell's plain name on a read
@@ -121,7 +123,7 @@ describe('the unread count when the read fails', () => {
     expect(bell?.getAttribute('aria-label')).toBe(
       `${t('nav.notifications')}: ${t('notifications.unread_unknown')}`,
     );
-    expect(bell?.querySelector('[data-phone-unread="unknown"]')?.textContent?.trim()).toBe('؟');
+    expect(bell?.querySelector('[data-phone-unread="unknown"]')?.textContent?.trim()).toBe('!');
   });
 
   it('unread.failed-drawer-row-shows-unknown: the phone surface says it too', async () => {

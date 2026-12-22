@@ -135,6 +135,16 @@ class MedicationIn(BaseModel):
     gtin: str | None = Field(default=None, min_length=14, max_length=14)
     is_medicine: bool = True
     is_active: bool = True
+    # ONE ACTION MAKES A SELLABLE PRODUCT. A product with no packaging level cannot be sold (the
+    # till says «لم تُعدّ مستويات تغليف لهذا الدواء») and a product with no barcode cannot be
+    # scanned; both used to be a second and third request from another screen, so a pharmacy that
+    # stopped after the create held a product it could not sell and only found out at the counter.
+    # Optional, so every existing caller keeps working, and when present all three rows land in
+    # this request's one transaction or none of them does. NEVER a batch: stock is a delivery
+    # somebody received, and a product form that invented quantity would be a fiction the
+    # stock-take has to find months later.
+    packaging: "PackagingLevelBody | None" = None
+    barcode: str | None = Field(default=None, min_length=6, max_length=64)
 
     @field_validator("trade_name", "trade_name_ar")
     @classmethod
@@ -206,6 +216,11 @@ class BarcodeIn(BaseModel):
     is_primary: bool = False
 
 
+# MedicationIn names PackagingLevelBody before it is defined, so the reference is resolved here,
+# once, at import - the two models are one contract ("create a product and its first level").
+MedicationIn.model_rebuild()
+
+
 class MedicationIngredientsIn(BaseModel):
     ingredient_ids: list[str] = Field(default_factory=list, max_length=20)
 
@@ -253,9 +268,16 @@ class MedicationRowData(MedicationData):
     primary_barcode: str | None
     #: The level the price belongs to, so the sheet's price cell can write a new version against it.
     selling_packaging_id: str | None
-    #: This branch's shelf slot, or null when none is recorded. A column with no field behind it draws a
-    #: capability the API does not have, which is why this field and the column landed in one change.
+    #: This branch's shelf slot, or null when none is recorded. A column with no field
+    #: behind it draws a capability the API does not have, which is why this field and
+    #: the column landed in one change.
     shelf_location: str | None
+    #: Whether this product has ever been received at this branch, and the negative of it spelled
+    #: out for the screen: a product with no batch row and no cache row is NEW, not empty, and the
+    #: row says so in words instead of printing a zero that reads like sold-out stock. Both are
+    #: null when no branch resolved, because then the question was never asked.
+    received: bool | None = None
+    never_received: bool | None = None
 
 
 class ArabicCoverageData(BaseModel):
@@ -372,7 +394,7 @@ async def list_medications(
     ),
     direction: Literal["asc", "desc"] = Query(default="asc"),
     branch_id: uuid.UUID | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
@@ -415,7 +437,10 @@ async def list_medications(
         )
         facts = await svc.sale_facts_map(session, medication_ids=ids)
         shelf = await svc.shelf_map(session, branch_id=branch_id, medication_ids=ids)
-        rows = svc.with_sale_facts(rows, stock=stock, facts=facts, shelf=shelf)
+        received = await inventory_service.received_medication_ids(
+            session, branch_id=branch_id, medication_ids=ids
+        )
+        rows = svc.with_sale_facts(rows, stock=stock, facts=facts, shelf=shelf, received=received)
     # The same filter the rows came from, so the footer cannot disagree with the
     # table: how many of what is being shown carry an Arabic name, and how many
     # do not. An absence rendered as nothing is the quietest way to lose a fact.
@@ -438,19 +463,62 @@ async def list_medications(
 async def create_medication(
     body: MedicationIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _add,
 ) -> dict[str, object]:
     enforce_csrf(request)
-    med = await svc.create_medication(session, actor=actor, values=body.model_dump())
+    # The packaging and the barcode are this route's own fields, not columns of `medications`:
+    # they are written below, through the same services the editor uses, inside this request's
+    # transaction. `exclude` keeps them out of the column writer.
+    med = await svc.create_medication(
+        session,
+        actor=actor,
+        values=body.model_dump(exclude={"packaging", "barcode"}),
+    )
+    if body.packaging is not None:
+        await svc.upsert_packaging(
+            session,
+            actor=actor,
+            med=med,
+            levels=[
+                svc.PackagingLevelIn(
+                    level=body.packaging.level,
+                    unit_id=body.packaging.unit_id,
+                    name_ar=body.packaging.name_ar,
+                    qty_in_parent=body.packaging.qty_in_parent,
+                    selling_price=body.packaging.selling_price,
+                    is_sellable=body.packaging.is_sellable,
+                    is_default_sale=body.packaging.is_default_sale,
+                )
+            ],
+            price_source="manual",
+        )
+    if body.barcode is not None:
+        # The barcode is attached to the level the till will sell by default, so a scan resolves
+        # to the price the pharmacist typed rather than to nothing. With no level asked for, the
+        # barcode still lands, attached to no level: a product can be created bare and completed
+        # later, and refusing the barcode would lose what the pharmacist read off the box.
+        levels = await svc.get_packaging(session, med.id)
+        default_level = next(
+            (x for x in levels if x.is_default_sale), levels[0] if levels else None
+        )
+        await svc.add_barcode(
+            session,
+            actor=actor,
+            med=med,
+            barcode=body.barcode,
+            barcode_type="EAN13",
+            packaging_id=default_level.id if default_level is not None else None,
+            is_primary=True,
+        )
     return success_envelope(_med(med))
 
 
 @router.get("/medications/{medication_id}", response_model=MedicationDetailOut)
 async def get_medication(
     medication_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     med = await svc.get_medication(session, medication_id)
@@ -474,7 +542,7 @@ async def put_medication_ingredients(
     medication_id: uuid.UUID,
     body: MedicationIngredientsIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -494,7 +562,7 @@ async def update_medication(
     medication_id: uuid.UUID,
     body: MedicationPatch,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -508,7 +576,7 @@ async def update_medication(
 async def delete_medication(
     medication_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _delete,
 ) -> dict[str, object]:
@@ -523,7 +591,7 @@ async def put_packaging(
     medication_id: uuid.UUID,
     body: PackagingIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -552,7 +620,7 @@ async def add_barcode(
     medication_id: uuid.UUID,
     body: BarcodeIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -577,7 +645,7 @@ async def delete_barcode(
     medication_id: uuid.UUID,
     barcode_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -696,7 +764,7 @@ async def medication_alternatives(
     medication_id: uuid.UUID,
     branch_id: uuid.UUID = Query(),
     limit: int = Query(default=5, ge=1, le=20),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Same active ingredient, ranked by strength and dosage form, with the
@@ -718,7 +786,7 @@ async def medication_alternatives(
 
 @router.get("/catalog/units", response_model=UnitsOut)
 async def list_units(
-    session: AsyncSession = Depends(get_session), _: None = _view
+    session: AsyncSession = Depends(get_session, scope="function"), _: None = _view
 ) -> dict[str, object]:
     from sqlalchemy import text as sql_text
 
@@ -734,7 +802,7 @@ async def list_units(
 async def list_ddi_ingredients(
     search: str = Query(default="", max_length=120),
     limit: int = Query(default=30, ge=1, le=100),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     items = await ddi_service.search_catalog_ddi_ingredients(session, search, limit=limit)
@@ -744,7 +812,7 @@ async def list_ddi_ingredients(
 @router.get("/catalog/parse-gs1", response_model=Gs1PackOut)
 async def parse_gs1_code(
     code: str = Query(min_length=4, max_length=120),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
     """Parse a 2D GS1 DataMatrix scan; resolve the medication by GTIN if known."""
@@ -844,7 +912,7 @@ def _rows_from_csv_bytes(raw: bytes) -> list[dict[str, str]]:
 @router.get("/catalog/export", response_class=XlsxResponse, response_model=None)
 async def export_catalog(
     branch_id: uuid.UUID | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _io_export,
 ) -> Response:
@@ -1006,7 +1074,7 @@ async def import_catalog(
     branch_id: uuid.UUID = Form(),
     dry_run: bool = Form(default=True),
     file: UploadFile = File(),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _io_import,
     _fin: None = _io_financial,

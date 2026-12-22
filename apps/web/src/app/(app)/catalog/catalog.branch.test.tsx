@@ -110,7 +110,11 @@ describe('catalog list: which branch it asks about', () => {
     expect(headers.some((h) => (h ?? '').includes('المتوفر') && (h ?? '').includes('عبوة'))).toBe(
       true,
     );
-    // The heading names the currency: nobody should have to infer it.
-    expect(headers).toContain('السعر (ج.م)');
+    // The heading names the currency: nobody should have to infer it. It is the branch that
+    // supplies one, so the assertion is the condition rather than one fixed string: this fixture
+    // returns a branch with currency_code EGP, so the price heading must carry its symbol.
+    const priceHeading = headers.find((h) => (h ?? '').startsWith('سعر البيع'));
+    expect(priceHeading).toBeDefined();
+    expect(priceHeading).toContain('ج.م');
   });
 });

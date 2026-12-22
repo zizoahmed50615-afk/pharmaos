@@ -60,6 +60,7 @@ import Pos from '@/app/(app)/pos/page';
 import Returns from '@/app/(app)/returns/page';
 import OpeningBalancesPage from '@/app/(app)/inventory/opening/page';
 import { installReturnsFixtures } from './returns-fixtures';
+import { textForKey } from '@/lib/i18n';
 import Cashier from '@/app/(app)/cashier/page';
 import Prescriptions from '@/app/(app)/prescriptions/page';
 import { PrescriptionPrintSheet } from '@/components/prescription-print-sheet';
@@ -161,6 +162,18 @@ window.addEventListener('unhandledrejection', (e) => {
     String((e as PromiseRejectionEvent).reason),
   );
 });
+
+// THE PRODUCT'S OWN WORDS, FOR THE STATES' ASSERTS. A harness state that pins a sentence goes red when
+// the sentence improves, and the fix is to read the wording at run time - but only if it reads the REAL
+// dictionary, and only if a missing key is impossible to mistake for a pass. `say` resolves through
+// textForKey, which reads the same dictionaries the screens render from (the current locale, falling back
+// to the default), and returns a sentinel that cannot appear on any screen when the key does not exist.
+// An empty string would satisfy an "appears in the page" assert on almost any page, which would replace
+// a pin with an assertion that cannot fail.
+(window as unknown as { say: (key: string) => string }).say = (key: string) => {
+  const text = textForKey(key);
+  return text === null ? `<<MISSING DICTIONARY KEY: ${key}>>` : text;
+};
 
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // The stub's own response helper: the same three lines the file writes at every call site, defined

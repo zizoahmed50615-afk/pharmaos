@@ -142,9 +142,11 @@ async def test_a_real_document_locks_it_and_a_locked_balance_cannot_be_reversed(
     await db_session.execute(
         text(
             "INSERT INTO customer_ledger_entries"
-            " (branch_id, customer_id, entry_type, amount, method, note, created_by)"
-            " VALUES (:b, CAST(:c AS uuid), 'collection', -20.00, 'cash', 'first payment', :u)"
-        ).bindparams(b=branch.id, c=str(party), u=actor.id)
+            " (branch_id, customer_id, entry_type, amount, method, note, business_day,"
+            " created_by)"
+            " VALUES (:b, CAST(:c AS uuid), 'collection', -20.00, 'cash', 'first payment',"
+            " :d, :u)"
+        ).bindparams(b=branch.id, c=str(party), u=actor.id, d=dt.date.today())
     )
     await db_session.commit()
 
@@ -191,8 +193,9 @@ async def test_a_balance_posted_before_the_states_existed_reads_as_predates_appr
     await db_session.execute(
         text(
             "INSERT INTO supplier_ledger_entries"
-            " (branch_id, supplier_id, entry_type, amount, note, created_by)"
-            " VALUES (:b, CAST(:s AS uuid), 'opening_balance', 500.00, 'cutover, old path', :u)"
+            " (branch_id, supplier_id, entry_type, amount, note, business_day, created_by)"
+            " VALUES (:b, CAST(:s AS uuid), 'opening_balance', 500.00, 'cutover, old path',"
+            " CURRENT_DATE, :u)"
         ).bindparams(b=branch.id, s=str(party), u=actor.id)
     )
     await db_session.commit()

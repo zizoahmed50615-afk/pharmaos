@@ -65,9 +65,16 @@ async def test_a_seal_is_written_to_the_file_with_its_own_hash_chain(
 
 
 async def test_the_file_catches_a_tail_cut_and_re_seal(
-    db_session: AsyncSession, actor: User, anchor_dir: Path
+    db_session: AsyncSession, owner_session: AsyncSession, actor: User, anchor_dir: Path
 ) -> None:
     """The acceptance case: the database is made to look shorter and healthy.
+
+    The attack runs on the OWNER connection (2026-12-21): it disables the
+    append-only triggers and deletes audit rows, which is exactly what the
+    serving role may not do - the attacker the file is defending against is
+    someone who owns the database. The seal and the product's own writes stay on
+    db_session (app_user); the rows are read back on the same owner connection
+    the attack ran in, because they are not committed.
 
     Everything inside the database agrees afterwards — the trigger was disabled
     for the delete, a fresh seal covers the new head, and the chain verifies. The
@@ -84,30 +91,32 @@ async def test_the_file_catches_a_tail_cut_and_re_seal(
 
     problems: list[str] = []
     try:
-        async with db_session.begin_nested():
-            await db_session.execute(
+        async with owner_session.begin_nested():
+            await owner_session.execute(
                 text("ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_immutable")
             )
-            await db_session.execute(
+            await owner_session.execute(
                 text("DELETE FROM audit_logs WHERE chain_seq >= :s"), {"s": sealed_seq}
             )
-            await db_session.execute(
+            await owner_session.execute(
                 text("ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_immutable")
             )
-            await db_session.execute(
+            await owner_session.execute(
                 text("ALTER TABLE audit_chain_anchors DISABLE TRIGGER trg_audit_anchors_immutable")
             )
-            await db_session.execute(
+            await owner_session.execute(
                 text("DELETE FROM audit_chain_anchors WHERE chain_seq >= :s"),
                 {"s": sealed_seq},
             )
-            await db_session.execute(
+            await owner_session.execute(
                 text("ALTER TABLE audit_chain_anchors ENABLE TRIGGER trg_audit_anchors_immutable")
             )
             # Re-seal what is left: the database now looks consistent.
-            await db_session.execute(text("SELECT audit_chain_anchor(NULL, NULL, 'cadence', NULL)"))
+            await owner_session.execute(
+                text("SELECT audit_chain_anchor(NULL, NULL, 'cadence', NULL)")
+            )
             rows = (
-                await db_session.execute(
+                await owner_session.execute(
                     text("SELECT chain_seq, row_hash FROM audit_chain_anchors")
                 )
             ).all()

@@ -166,8 +166,8 @@ export const shortagesStates = {
     assert: `(() => {
       const dialog = document.querySelector('[role="dialog"]');
       if (!dialog) return { ok: false, dialog: false };
-      const search = dialog.querySelector('input[aria-label="الصنف (ابحث في الكتالوج أو اكتب اسمًا حرًا)"]');
-      const qty = dialog.querySelector('input[aria-label="الكمية المطلوبة (عبوة)"]');
+      const search = dialog.querySelector('input[aria-label="' + window.say('shortages.item_search') + '"]');
+      const qty = dialog.querySelector('input[aria-label="' + window.say('shortages.col_qty') + '"]');
       const submit = Array.from(dialog.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'إضافة صنف');
       return { ok: !!search && !!qty && !!submit, search: !!search, qty: !!qty, submitDisabled: submit ? submit.disabled : null };
     })()`,
@@ -275,8 +275,8 @@ export const shortagesStates = {
       const text = dialog.innerText;
       const sentence = text.includes('اكتب رقم الهاتف');
       const hint = text.includes('إن كان الطلب من عميل');
-      const name = dialog.querySelector('input[aria-label="اسم العميل"]');
-      const phone = dialog.querySelector('input[aria-label="هاتف العميل"]');
+      const name = dialog.querySelector('input[aria-label="' + window.say('shortages.customer_name') + '"]');
+      const phone = dialog.querySelector('input[aria-label="' + window.say('shortages.customer_phone') + '"]');
       const submit = Array.from(dialog.querySelectorAll('button')).find(
         (b) => (b.textContent || '').trim() === 'إضافة صنف',
       );
@@ -300,7 +300,7 @@ export const shortagesStates = {
     page: 'shortages',
     query: 'create-fails',
     clicks:
-      'text=إضافة صنف;type=input[aria-label="الصنف (ابحث في الكتالوج أو اكتب اسمًا حرًا)"]::أوجمنتين;css=div.absolute.z-10 button:first-child;type=input[aria-label="اسم العميل"]::منى عبد الرحمن;type=input[aria-label="هاتف العميل"]::01001234567;css=[data-sh-add-submit]',
+      `text=إضافة صنف;type=input[aria-label="الصنف (ابحث في الكتالوج أو اكتب اسمًا حرًا)"]::أوجمنتين;css=div.absolute.z-10 button:first-child;type=input[aria-label="اسم العميل"]::منى عبد الرحمن;type=input[aria-label="هاتف العميل"]::01001234567;css=[data-sh-add-submit]`,
     assert: `(() => {
       const dialog = document.querySelector('[role="dialog"]');
       if (!dialog) return { ok: false, dialog: false };

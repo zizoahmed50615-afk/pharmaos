@@ -47,11 +47,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # policy-rc.d refuses the package's attempt to start a service during the build; the
 # cluster the gate needs is created by gate-api.sh itself, on its own port, and dropped
 # after the run. The package's default cluster is dropped here so nothing can bind 5432.
+# GIT IS PART OF THE GATE'S POPULATION, NOT A BUILD TOOL. Four tests and the gate's own bootstrap
+# read this repository's history - the lint ratchet names a commit, the population guard compares the
+# writer with the guard, the utf8 migration test walks the migrations - and without git on PATH they
+# fail with "scripts/gate-api.sh: line 690: git: command not found". Run 50977780252 reported that as
+# four failing tests in chunks 83, 86, 126 and 155; it was one missing binary.
 RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
  && chmod +x /usr/sbin/policy-rc.d \
  && apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl gnupg locales tzdata \
+      ca-certificates curl gnupg locales tzdata git \
  && install -d /usr/share/postgresql-common/pgdg \
  && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
       -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
@@ -73,8 +78,15 @@ COPY . /app
 
 # dev = pytest and the linters the suite imports; cloud = celery and redis, without
 # which the nightly backup task can only be read instead of executed.
+# keyrings.alt IS THE HEADLESS KEYSTORE, and the gate cannot provision roles without one. The API
+# reads DB_APP_PASSWORD and CHAIN_WRITER_PASSWORD from the OS keyring and fails closed when the read
+# fails in production (keystore.get_secret). A container has no DPAPI and no Secret Service, so run
+# 50973529960 died in migrations with "keystore read failed for CHAIN_WRITER_PASSWORD" - a
+# precondition, not a defect. The file backend is still a keyring: the read and write path the
+# product uses is exercised, only the storage behind it differs, which is the same trade the gate
+# already makes by running on Linux instead of the Windows device it ships to.
 RUN python -m pip install --upgrade pip \
- && python -m pip install -e '/app/apps/api[dev,cloud]' \
+ && python -m pip install -e '/app/apps/api[dev,cloud]' keyrings.alt \
  && chown -R gate:gate /app
 
 USER gate

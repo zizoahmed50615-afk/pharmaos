@@ -58,18 +58,72 @@ def _public_pem(private_key: Ed25519PrivateKey) -> str:
     )
 
 
+def _load_pem_private_key(path: Path) -> Ed25519PrivateKey:
+    """Read an existing Ed25519 private key from a PEM file.
+
+    The vendor already holds a keypair generated outside this tool, so init has to be able to ADOPT one
+    instead of only minting a new one: the kid he chose (2b5c2c97) is what the application's trust map
+    will carry, and a freshly generated pair would carry a different kid and never match it. An
+    encrypted PEM prompts through the same env/TTY path the PLKEY1 file uses.
+    """
+    if not path.is_file():
+        raise keys_mod.KeyFileError(f"no such private key file: {path}")
+    mode = path.stat().st_mode & 0o777
+    if mode & 0o077:
+        raise keys_mod.KeyFileError(
+            f"{path} is readable by group or others (mode {mode:03o}); a private key must be 0600"
+        )
+    data = path.read_bytes()
+    try:
+        key = serialization.load_pem_private_key(data, password=None)
+    except TypeError:
+        key = serialization.load_pem_private_key(
+            data, password=keys_mod.prompt_passphrase(confirm=False)
+        )
+    if not isinstance(key, Ed25519PrivateKey):
+        raise keys_mod.KeyFileError(f"{path} is not an Ed25519 private key")
+    return key
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     key_path = Path(args.key_file)
     if key_path.is_file() and not args.force:
         print(f"refusing to overwrite existing key file: {key_path} (use --force)")
         return 1
-    kid = keys_mod.generate_kid()
-    seed = secrets_seed()
-    passphrase = keys_mod.prompt_passphrase(confirm=True)
-    keys_mod.save_key_file(key_path, kid=kid, private_seed=seed, passphrase=passphrase)
-    private_key = Ed25519PrivateKey.from_private_bytes(seed)
-    print()
-    print("Issuer keypair generated.")
+    if args.from_private_pem:
+        if not args.kid:
+            print(
+                "--from-private-pem needs --kid: the kid is what the application's trust map carries, "
+                "and it cannot be derived from the PEM"
+            )
+            return 2
+        try:
+            private_key = _load_pem_private_key(Path(args.from_private_pem))
+        except keys_mod.KeyFileError as exc:
+            print(str(exc))
+            return 1
+        kid = args.kid
+        seed = private_key.private_bytes(
+            serialization.Encoding.Raw,
+            serialization.PrivateFormat.Raw,
+            serialization.NoEncryption(),
+        )
+        passphrase = keys_mod.prompt_passphrase(confirm=True)
+        keys_mod.save_key_file(
+            key_path, kid=kid, private_seed=seed, passphrase=passphrase
+        )
+        print()
+        print("Issuer key imported from PEM.")
+    else:
+        kid = keys_mod.generate_kid()
+        seed = secrets_seed()
+        passphrase = keys_mod.prompt_passphrase(confirm=True)
+        keys_mod.save_key_file(
+            key_path, kid=kid, private_seed=seed, passphrase=passphrase
+        )
+        private_key = Ed25519PrivateKey.from_private_bytes(seed)
+        print()
+        print("Issuer keypair generated.")
     print(f"  kid:       {kid}")
     print(f"  key file:  {key_path}  (passphrase-encrypted, NEVER commit)")
     print()
@@ -88,7 +142,21 @@ def secrets_seed() -> bytes:
 
 def cmd_issue(args: argparse.Namespace) -> int:
     key_path = Path(args.key_file)
-    kid, private_key = _load_private_key(key_path)
+    if args.private_pem:
+        if not args.kid:
+            print(
+                "--private-pem needs --kid: the license document carries the kid the application "
+                "trusts, and it cannot be derived from the PEM"
+            )
+            return 2
+        try:
+            private_key = _load_pem_private_key(Path(args.private_pem))
+        except keys_mod.KeyFileError as exc:
+            print(str(exc))
+            return 1
+        kid = args.kid
+    else:
+        kid, private_key = _load_private_key(key_path)
     issued_at = datetime.now(UTC)
 
     if args.preset is not None and args.months is not None:
@@ -208,7 +276,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
         "payload",
         "signature",
     }:
-        print("FAIL: schema_mismatch — top-level keys must be format/kid/payload/signature")
+        print(
+            "FAIL: schema_mismatch — top-level keys must be format/kid/payload/signature"
+        )
         return 1
     if document["format"] == REVOCATION_FORMAT:
         return _verify_revocation(document, kid=kid, public_key=public_key)
@@ -217,7 +287,11 @@ def cmd_verify(args: argparse.Namespace) -> int:
         print(f"FAIL: schema_mismatch — format must be {CONTAINER_FORMAT}")
         return 1
     doc_kid = document["kid"]
-    if not isinstance(doc_kid, str) or not doc_kid.isascii() or not (1 <= len(doc_kid) <= 16):
+    if (
+        not isinstance(doc_kid, str)
+        or not doc_kid.isascii()
+        or not (1 <= len(doc_kid) <= 16)
+    ):
         print("FAIL: schema_mismatch — kid must be 1-16 ASCII chars")
         return 1
     if doc_kid != kid:
@@ -241,7 +315,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
     except Exception:
         print("FAIL: bad_signature — Ed25519 verification failed")
         return 1
-    print(f"OK: signature valid (kid={doc_kid}) for {payload.license_id} — {payload.customer}")
+    print(
+        f"OK: signature valid (kid={doc_kid}) for {payload.license_id} — {payload.customer}"
+    )
     return 0
 
 
@@ -334,7 +410,9 @@ def cmd_export(args: argparse.Namespace) -> int:
     except OSError:
         pass
     print(f"exported encrypted key file to {dst}")
-    print("Store this OFFLINE (USB + paper passphrase). It never touches a customer device.")
+    print(
+        "Store this OFFLINE (USB + paper passphrase). It never touches a customer device."
+    )
     return 0
 
 
@@ -372,17 +450,41 @@ def main(argv: list[str] | None = None) -> int:
 
     init = sub.add_parser("init", help="generate the issuer keypair (once, ever)")
     init.add_argument("--force", action="store_true")
+    init.add_argument(
+        "--from-private-pem",
+        metavar="PATH",
+        help="adopt an existing Ed25519 private key PEM instead of generating one (needs --kid)",
+    )
+    init.add_argument(
+        "--kid",
+        help="kid to record for an adopted key (e.g. 2b5c2c97) - must be the kid the app trusts",
+    )
     init.set_defaults(func=cmd_init)
 
     issue = sub.add_parser("issue", help="issue a license file for one device")
     issue.add_argument("--customer", required=True)
-    issue.add_argument("--hwid", required=True, help="PHAR-XXXX-XXXX-XXXX from the activation screen")
     issue.add_argument(
-        "--preset", choices=sorted(PRESETS), help="trial=14d, monthly=31d, annual=365d, emergency=7d"
+        "--hwid", required=True, help="PHAR-XXXX-XXXX-XXXX from the activation screen"
+    )
+    issue.add_argument(
+        "--preset",
+        choices=sorted(PRESETS),
+        help="trial=14d, monthly=31d, annual=365d, emergency=7d",
     )
     issue.add_argument("--months", type=int, help="custom duration in 30-day months")
-    issue.add_argument("--features", default="", help="comma-separated (v1: stored only)")
+    issue.add_argument(
+        "--features", default="", help="comma-separated (v1: stored only)"
+    )
     issue.add_argument("--out", help="output file (default <license_id>.license)")
+    issue.add_argument(
+        "--private-pem",
+        metavar="PATH",
+        help="sign with an Ed25519 private key PEM on this machine instead of the PLKEY1 key file (needs --kid)",
+    )
+    issue.add_argument(
+        "--kid",
+        help="kid to stamp in the document when signing with --private-pem (e.g. 2b5c2c97)",
+    )
     issue.set_defaults(func=cmd_issue)
 
     listing = sub.add_parser("list", help="ledger entries (your CRM)")
@@ -395,7 +497,9 @@ def main(argv: list[str] | None = None) -> int:
 
     revoke = sub.add_parser("revoke", help="sign a revocation notice for one licence")
     revoke.add_argument("--license-id", required=True)
-    revoke.add_argument("--hwid", help="defaults to the hardware id in the ledger entry")
+    revoke.add_argument(
+        "--hwid", help="defaults to the hardware id in the ledger entry"
+    )
     revoke.add_argument(
         "--reason",
         required=True,
@@ -403,20 +507,27 @@ def main(argv: list[str] | None = None) -> int:
     )
     revoke.add_argument("--note", default="", help="short human note (max 200 chars)")
     revoke.add_argument("--out", help="output file (default revoke-<license_id>.json)")
-    revoke.add_argument("--force", action="store_true", help="allow an id not in the ledger")
+    revoke.add_argument(
+        "--force", action="store_true", help="allow an id not in the ledger"
+    )
     revoke.set_defaults(func=cmd_revoke)
 
-    export = sub.add_parser("export", help="export the encrypted key file for offline backup")
+    export = sub.add_parser(
+        "export", help="export the encrypted key file for offline backup"
+    )
     export.add_argument("--out", required=True)
     export.set_defaults(func=cmd_export)
 
-    importer = sub.add_parser("import", help="import an exported key file onto this machine")
+    importer = sub.add_parser(
+        "import", help="import an exported key file onto this machine"
+    )
     importer.add_argument("--file", required=True)
     importer.add_argument("--force", action="store_true")
     importer.set_defaults(func=cmd_import)
 
     ledger_group = sub.add_parser(
-        "ledger", help="the issuance ledger in Postgres (issue / reissue / revoke / customers)"
+        "ledger",
+        help="the issuance ledger in Postgres (issue / reissue / revoke / customers)",
     )
     ledger_group.add_argument(
         "--dsn",

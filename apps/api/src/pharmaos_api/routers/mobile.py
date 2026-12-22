@@ -310,7 +310,7 @@ async def dashboard(
     request: Request,
     branch_id: uuid.UUID | None = Query(default=None),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     b = await _branch(session, user, branch_id)
     return success_envelope(await mobile_read.dashboard(session, user, b))
@@ -323,7 +323,7 @@ async def overview(
     request: Request,
     branch_id: uuid.UUID | None = Query(default=None),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     b = await _branch(session, user, branch_id)
     return success_envelope(await mobile_read.overview(session, b))
@@ -342,7 +342,7 @@ async def alerts(
     limit: int | None = Query(default=None),
     skip: int | None = Query(default=None),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     lim, sk = mobile_read.paging(limit, skip)
     b = await _branch(session, user, branch_id)
@@ -362,7 +362,7 @@ async def alerts_summary(
     request: Request,
     branch_id: uuid.UUID | None = Query(default=None),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     b = await _branch(session, user, branch_id)
     return success_envelope(await mobile_read.alerts_summary(session, b))
@@ -381,7 +381,7 @@ async def expiry(
     limit: int | None = Query(default=None),
     skip: int | None = Query(default=None),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     lim, sk = mobile_read.paging(limit, skip, skip_max=mobile_read.SKIP_MAX_EXPIRY)
     b = await _branch(session, user, branch_id)
@@ -403,7 +403,7 @@ async def inventory(
     limit: int | None = Query(default=None),
     skip: int | None = Query(default=None),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     lim, sk = mobile_read.paging(limit, skip)
     b = await _branch(session, user, branch_id)
@@ -425,7 +425,7 @@ async def shortages(
     limit: int | None = Query(default=None),
     skip: int | None = Query(default=None),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     lim, sk = mobile_read.paging(limit, skip)
     b = await _branch(session, user, branch_id)
@@ -444,7 +444,7 @@ async def substitutes(
     shortage_id: uuid.UUID,
     branch_id: uuid.UUID | None = Query(default=None),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     b = await _branch(session, user, branch_id)
     return success_envelope(await mobile_read.substitutes(session, b, shortage_id))
@@ -461,7 +461,7 @@ async def notifications(
     limit: int | None = Query(default=None),
     skip: int | None = Query(default=None),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     lim, sk = mobile_read.paging(limit, skip)
     b = await _branch(session, user, branch_id)
@@ -477,7 +477,7 @@ async def unread_count(
     request: Request,
     branch_id: uuid.UUID | None = Query(default=None),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     b = await _branch(session, user, branch_id)
     return success_envelope(await mobile_read.unread_count(session, user, b))
@@ -492,7 +492,7 @@ async def barcode_lookup(
     request: Request,
     payload: dict[str, Any] = Body(...),
     user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> dict[str, object]:
     extra = set(payload) - {"barcode", "branch_id"}
     if extra:

@@ -58,6 +58,18 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+@pytest.fixture(autouse=True)
+def _memberships_are_explicit(strict_branches: None) -> None:
+    """This file runs under the REAL branch rule for every test.
+
+    Under the compatibility shim every new user holds every branch, so "this role may read
+    this branch" and "every user may read every branch" are indistinguishable, and a 403
+    would only prove that a user with no branch is refused. Each test states the
+    memberships it needs, so the permission verdicts and the isolation assertions mean
+    what they say.
+    """
+
+
 async def _make_med(
     db_session: AsyncSession,
     branch_id: uuid.UUID,
@@ -360,7 +372,10 @@ async def test_sales_report_rejects_reversed_range(
 # ------------------------------ HTTP layer ------------------------------
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     from pharmaos_api.security.passwords import hash_password
 
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
@@ -373,6 +388,16 @@ async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
             role_id=role.id,
         )
     )
+    if branch_id is not None:
+        await db_session.flush()
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) "
+                "SELECT id, :b FROM users WHERE username = :u "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"b": branch_id, "u": username},
+        )
     await db_session.commit()
     return username
 
@@ -392,17 +417,17 @@ async def test_sales_report_permission_matrix(
     params = {"branch_id": str(branch.id), "date_from": today, "date_to": today}
 
     # cashier: no reports.sales -> 403.
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     denied = await client.get("/api/v1/reports/sales", params=params)
     assert denied.status_code == 403
 
     # pharmacist: has reports.inventory but NOT reports.sales -> 403.
-    await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     denied_ph = await client.get("/api/v1/reports/sales", params=params)
     assert denied_ph.status_code == 403
 
     # branch_manager: allowed.
-    await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     ok = await client.get("/api/v1/reports/sales", params=params)
     assert ok.status_code == 200, ok.text
     data = ok.json()["data"]
@@ -425,12 +450,12 @@ async def test_sales_csv_export_permission_and_shape(
     params = {"branch_id": str(branch.id), "date_from": today, "date_to": today}
 
     # cashier lacks reports.export.
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     denied = await client.get("/api/v1/reports/sales/export", params=params)
     assert denied.status_code == 403
 
     # branch_manager can export.
-    await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     csv_resp = await client.get("/api/v1/reports/sales/export", params=params)
     assert csv_resp.status_code == 200, csv_resp.text
     assert csv_resp.headers["content-type"].startswith("text/csv")

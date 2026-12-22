@@ -44,7 +44,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      # A SHALLOW CLONE IS A GATE WITH NO SUBJECT, and the container gate was built from one. Four
+      # tests inside the image read this repository's history - the lint ratchet names a commit, the
+      # population guard compares writer with guard, the utf8 test walks the migrations - and with
+      # depth 1 they fail in the container while passing on the host. ci.yml already carries
+      # fetch-depth: 0 for the same reason and says so; this file did not.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       # The build itself is a capability check: the image's last layer runs
       # pharmaos_api.services.gate_environment, which executes initdb with the product's
@@ -65,4 +72,16 @@ jobs:
         # directory" and the job went red for the right reason with the wrong message: a path,
         # not a test. The image's CMD is `bash scripts/gate-api.sh` from that workdir, so the
         # workflow asks the image to do what it was built to do and cannot drift from it again.
-        run: docker run --rm pharmaos-gate
+        # THE CONTAINER HAS NO OS KEYRING, AND THE MIGRATIONS REQUIRE ONE. Two runs failed here on
+        # 22 Dec with "role provisioning failed... keystore read failed for DB_APP" and then for
+        # CHAIN_WRITER_PASSWORD. Handing the passwords in as -e was the wrong shape: the API does not
+        # read them from the environment, it reads them from the keyring and fails closed in
+        # production when the read fails (keystore.get_secret). So the image carries a keyring backend
+        # that works headless (keyrings.alt, in Dockerfile.gate) and this step selects it. The read and
+        # write path the product uses is still exercised; only the storage behind it differs.
+        # A writable HOME is where that backend keeps its file.
+        run: |
+          docker run --rm \
+            -e PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring \
+            -e HOME=/tmp/gate-home \
+            pharmaos-gate

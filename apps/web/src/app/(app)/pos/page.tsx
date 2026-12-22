@@ -82,6 +82,8 @@ import {
   getPosDraft,
   savePosDraft,
   listPrescriptions,
+  lookupPrescription,
+  type PrescriptionLookup,
   type MedOption,
   parseGs1,
   type ParkedSale,
@@ -6995,11 +6997,17 @@ function PrescriptionPickerModal({
   onClose: () => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  // WHO IS ASKING CHANGES HOW THEY MAY ASK. Browsing the register is prescriptions.view - a
+  // pharmacist's grant. A cashier never held it, so the list call answered 403 and the picker was
+  // empty: the till disables Pay until a prescription-only line is linked, so a cashier could not
+  // complete that sale at all. The cashier gets the reference instead, which is what the paper in
+  // their hand actually carries; the pharmacist keeps the list.
+  const canBrowse = useAuth((s) => s.hasPermission('prescriptions.view'));
 
   const listQuery = useQuery({
     queryKey: ['pos-rx-open', branchId, customerId],
     queryFn: () => listPrescriptions(branchId, customerId ? { customerId } : {}),
-    enabled: !!branchId,
+    enabled: !!branchId && canBrowse,
   });
   const openPrescriptions = (listQuery.data ?? []).filter(
     (p) => p.status === 'pending' || p.status === 'partially_fulfilled',
@@ -7022,7 +7030,9 @@ function PrescriptionPickerModal({
         {t('pos.rx_for_item')}: <span className="font-semibold text-ink">{medName}</span>
       </p>
 
-      {!openId ? (
+      {!canBrowse ? (
+        <RxByReference branchId={branchId} medicationId={medicationId} onPick={onPick} />
+      ) : !openId ? (
         listQuery.isLoading ? (
           <div className="flex justify-center py-8">
             <Spinner />
@@ -7040,6 +7050,10 @@ function PrescriptionPickerModal({
               >
                 <span className="font-medium text-ink">{p.doctor_name}</span>
                 <span className="flex items-center gap-2 text-xs text-ink-muted">
+                  {/* THE NUMBER THE PAPER CARRIES, on the row that chooses the paper. */}
+                  <span className="tabular-nums" dir="ltr">
+                    {p.reference}
+                  </span>
                   {/* THE LOCAL DAY IS THE CONTRACT, so the date goes through formatDate like every other one on
                       this screen - a raw ISO string beside a formatted one is two formatters for one value. */}
                   {formatDate(p.prescription_date)}
@@ -7105,6 +7119,105 @@ function PrescriptionPickerModal({
         </div>
       )}
     </Modal>
+  );
+}
+
+// ------------------------------ prescription by reference (cashier) ------------------------------
+
+/**
+ * THE CASHIER'S WAY TO LINK A LINE, and the only one they are given.
+ *
+ * A pharmacist holds prescriptions.view and browses the register above. A cashier does not, and
+ * should not - view is the register, the patient's other papers, the notes. What a cashier has is
+ * the paper the patient handed over, and the number printed on it. So they type (or scan) that
+ * number, the server resolves it FOR THE MEDICATION BEING SOLD, and the answer is the patient's
+ * name to confirm against the paper plus the one line to attach. Nothing to browse, nothing to
+ * search.
+ *
+ * The confirmation card is not decoration: a mistyped digit that lands on another patient's
+ * prescription would attach a box to the wrong paper, so the name and the remaining count are
+ * shown before the link exists, and the link is a second, deliberate press.
+ */
+function RxByReference({
+  branchId,
+  medicationId,
+  onPick,
+}: {
+  branchId: string;
+  medicationId: string;
+  onPick: (itemId: string, remainingHint: string) => void;
+}) {
+  const [reference, setReference] = useState('');
+  const [found, setFound] = useState<PrescriptionLookup | null>(null);
+
+  const lookup = useMutation({
+    mutationFn: () => lookupPrescription(branchId, reference.trim(), medicationId),
+    onSuccess: (data) => setFound(data),
+    onError: (e) => {
+      setFound(null);
+      toast.error(formatApiErrorMessage(e));
+    },
+  });
+
+  const submit = () => {
+    if (reference.trim()) lookup.mutate();
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1">
+        <Label htmlFor="pos-rx-reference">{t('pos.rx_ref_label')}</Label>
+        <Input
+          id="pos-rx-reference"
+          value={reference}
+          dir="ltr"
+          autoFocus
+          placeholder={t('pos.rx_ref_placeholder')}
+          onChange={(e) => {
+            setReference(e.target.value);
+            setFound(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              submit();
+            }
+          }}
+        />
+        <p className="text-xs text-ink-muted">{t('pos.rx_ref_hint')}</p>
+      </div>
+
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={submit}
+        disabled={!reference.trim() || lookup.isPending}
+      >
+        {lookup.isPending ? t('pos.rx_looking') : t('pos.rx_lookup')}
+      </Button>
+
+      {found && (
+        <div className="space-y-2 rounded-[var(--radius-md)] border border-primary-500/40 bg-primary-50/40 p-3 text-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-ink-muted">{t('prescriptions.patient')}</span>
+            <span className="font-medium text-ink">
+              {found.customer_name ?? t('prescriptions.patient_missing')}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-ink-muted">{t('prescriptions.remaining_lines')}</span>
+            <span className="tabular-nums text-ink">{found.remaining_lines}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-ink-muted">{t('pos.rx_line_remaining')}</span>
+            <span className="tabular-nums text-ink">{found.remaining_qty_smallest}</span>
+          </div>
+          <Button size="sm" onClick={() => onPick(found.item_id, found.remaining_qty_smallest)}>
+            {t('pos.rx_attach')}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 

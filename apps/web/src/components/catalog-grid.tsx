@@ -56,6 +56,17 @@ export interface CatalogRow {
   is_active?: boolean;
   primary_barcode?: string | null;
   on_hand?: string | null;
+  /**
+   * Whether this branch has ever received the product, and the negation of it.
+   *
+   * ZERO ON HAND IS TWO FACTS. A product that was received and sold out is a shelf to refill; a
+   * product that was never received here cannot be sold at all until stock arrives, and the till
+   * says so in its own words (E-STK-009). Printing a bare 0 for both made the catalogue answer
+   * "none left" to a question nobody had asked yet. Optional, so the cell keeps working the day a
+   * response predates the field.
+   */
+  received?: boolean;
+  never_received?: boolean;
   selling_price?: string | null;
   /**
    * The packaging level the price belongs to, and this branch's shelf slot. Both are new on the list
@@ -163,7 +174,10 @@ function cellText(row: CatalogRow, key: ColumnKey, currency: string): string {
 function statusFacts(row: CatalogRow): string[] {
   const facts: string[] = [];
   if (row.is_active === false) facts.push(t('catalog.status_inactive'));
-  if (Number(row.on_hand ?? 0) === 0) facts.push(t('catalog.status_out'));
+  // Never received is not "out of stock": one is a shelf to refill, the other is a product the
+  // branch cannot sell at all yet, and the two need different actions.
+  if (row.never_received === true) facts.push(t('catalog.status_never_received'));
+  else if (Number(row.on_hand ?? 0) === 0) facts.push(t('catalog.status_out'));
   if (row.controlled_substance) facts.push(t('catalog.status_controlled'));
   else if (row.requires_prescription) facts.push(t('catalog.status_prescription'));
   if (facts.length === 0) facts.push(t('catalog.status_available'));
@@ -396,9 +410,21 @@ export function CatalogGrid({
     setActive((current) => clampActive(current));
   }, [clampActive]);
 
+  // THE REPORTER'S IDENTITY IS NOT AN INPUT TO THE REPORT.
+  // This effect listed onVisibleCountChange in its dependencies, and every caller passes an inline
+  // arrow - so the report fired on every parent render, and a parent that stores the report in
+  // state re-rendered, which produced another arrow, which fired the report again. The count
+  // changes when the rows or the column filter change, and that is the only thing that should make
+  // it fire. Holding the callback in a ref means the next caller cannot reintroduce the loop by
+  // passing a function that is new on every render: the component reports a fact upward, and the
+  // identity of whoever is listening is not a fact about the sheet.
+  const reportVisibleCount = useRef(onVisibleCountChange);
   useEffect(() => {
-    onVisibleCountChange?.(visible.length, rows.length);
-  }, [visible.length, rows.length, onVisibleCountChange]);
+    reportVisibleCount.current = onVisibleCountChange;
+  }, [onVisibleCountChange]);
+  useEffect(() => {
+    reportVisibleCount.current?.(visible.length, rows.length);
+  }, [visible.length, rows.length]);
 
   const startEdit = useCallback(
     (r: number, c: number, seed?: string) => {
@@ -933,7 +959,7 @@ export function CatalogGrid({
         // A SHEET KEEPS ITS HEADINGS WHILE THE ROWS MOVE. The header row is sticky to the sheet's own
         // scroller, and the scroller had no height - so nothing ever scrolled inside it and the heading
         // could not pin anywhere. It is a pane at every width now, with the filter row riding under it.
-        className="group relative max-h-[calc(100dvh-15rem)] overflow-auto rounded-md border border-border lg:max-h-[calc(100vh-17rem)]"
+        className="group relative max-h-[calc(100dvh_-_15rem)] overflow-auto rounded-md border border-border lg:max-h-[calc(100vh_-_17rem)]"
         data-hscroll="intended"
         data-catalog-scroller=""
         data-pointer={pointerKind}
@@ -1274,7 +1300,11 @@ function CellBody({
               does not fit wraps, and the row grows. A grid that cut names to keep every row one line
               would be the one thing a spreadsheet is worse at than a table, and a pharmacist cannot
               tell which form is out when the form is the part that was cut. */}
-          <span dir="auto" className="block break-words font-semibold leading-normal text-ink">
+          <span
+            dir="auto"
+            data-catalog-name="primary"
+            className="block break-words font-semibold leading-normal text-ink"
+          >
             {/* A ROW WITHOUT AN ARABIC NAME STILL HAS A NAME. This cell printed «بلا اسم عربي» while its
                 own aria-label, built from the same row, said «الدواء: Panadol Extra 24 tabs» - the screen
                 told a pharmacist there was no name when it knew the name. The Latin trade name is what the
@@ -1294,6 +1324,22 @@ function CellBody({
               </span>
             )}
           </span>
+          {/* THE WORDS ON THE BOX STAY ON THE ROW. The Arabic name is primary and comes first, but in
+              an Egyptian pharmacy the customer says the trade name and the pack in their hand is
+              printed with it - so a row that showed only the Arabic name hid the words a pharmacist
+              matches against the box. The second line appears only when there IS a second name: a row
+              whose only name is the Latin one prints it once, as the primary. */}
+          {row.trade_name_ar?.trim() &&
+          row.trade_name?.trim() &&
+          row.trade_name.trim() !== row.trade_name_ar.trim() ? (
+            <span
+              dir="auto"
+              data-catalog-name="trade"
+              className="block break-words text-xs leading-normal text-ink-muted"
+            >
+              {row.trade_name}
+            </span>
+          ) : null}
         </div>
         <button
           type="button"
@@ -1308,6 +1354,19 @@ function CellBody({
   }
   if (column.key === 'on_hand') {
     const count = Number(row.on_hand ?? 0);
+    // A PRODUCT THIS BRANCH HAS NEVER RECEIVED HAS NO STOCK FIGURE TO PRINT. "0" is a quantity,
+    // and it reads as "we had it and sold it all" - so a product that cannot be sold at all until
+    // stock arrives was wearing the same badge as one that needs reordering. The cell says which
+    // fact it is; the number comes back the moment a batch exists.
+    if (row.never_received === true) {
+      return (
+        <div className="px-2 py-0.5 text-start">
+          <span className="block text-xs leading-normal text-ink-muted">
+            {t('catalog.stock_never_received')}
+          </span>
+        </div>
+      );
+    }
     return (
       <div className="px-2 py-0.5 text-start">
         {count === 0 ? (

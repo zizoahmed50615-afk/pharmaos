@@ -28,8 +28,15 @@
  * fails, and so does a recorded count that no longer matches, because a stale exception is a gate lying
  * in the safe direction.
  *
+ * WHAT IT COMPARES: the statements, not the bytes. Transaction-control lines (BEGIN, COMMIT, ROLLBACK,
+ * START TRANSACTION, END) are removed from both sides before the comparison, because the runner provides
+ * the transaction and a file that carries its own makes the migration non-atomic - removing them is a
+ * repair, not a change of behaviour, and every statement still runs in the same order.
+ *
  * WHAT IT CANNOT SEE: an edit made inside the same commit that created the file, and whether a repair
  * migration exists for an edit already recorded. The first is what the ledger hash reports at runtime.
+ * It also cannot see a rewrite that keeps every statement - a file reordered, or reformatted top to
+ * bottom, is not an edit under this rule; nor is a change to a comment.
  *
  * USAGE
  *   node tools/design-rules/check-migration-immutability.mjs             the rule
@@ -61,11 +68,133 @@ function migrationsAtHead(cwd = ROOT) {
     .filter((f) => f.endsWith('.sql'));
 }
 
+/**
+ * TRANSACTION CONTROL IS NOT A STATEMENT, SO A COMMIT THAT ONLY MOVED IT IS NOT AN EDIT.
+ *
+ * What this rule means to protect is the set of statements a database executes. `BEGIN;` and `COMMIT;`
+ * are the runner's business, not the file's - the runner provides the transaction, and a file that
+ * carries its own makes the migration non-atomic (its COMMIT ends the runner's transaction). Removing
+ * them from a file is therefore a repair, not a change of behaviour: every statement still runs, in the
+ * same order, against any database.
+ *
+ * Measured 21 Dec 2026: `20261220000500_privacy_permission_codes.sql` lost its own BEGIN;/COMMIT; in
+ * 4ce59440 and this gate called it an edit - correctly under a byte comparison, wrongly under the rule
+ * it exists to enforce. Under the comparison below that commit is invisible and the eleven-entry
+ * triage list stays closed.
+ *
+ * WHAT IT CANNOT SEE, stated rather than discovered: a file rewritten from top to bottom with the same
+ * statements is not an edit under this rule; nor is a change in comments, blank lines or statement
+ * order. A statement that changed - a column, a grant, a default, a function body - still reds, and
+ * that is the whole subject.
+ */
+const TRANSACTION_CONTROL =
+  /^\s*(BEGIN(\s+(WORK|TRANSACTION))?|COMMIT(\s+(WORK|TRANSACTION))?|ROLLBACK(\s+(WORK|TRANSACTION))?|START\s+TRANSACTION|END)\s*;?\s*$/i;
+
+function statementsOnly(text) {
+  // WHAT A DATABASE NEVER EXECUTES IS NOT AN EDIT. This function used to remove BEGIN/COMMIT and nothing
+  // else, while the header above promised that "a change in comments, blank lines or statement order" was
+  // not an edit either. 2470ccf renamed a file and updated the one `--` comment that named it, and this
+  // gate called that an edit against a zero record: the sentence and the code had drifted apart, which is
+  // the defect this gate exists to catch. Comments are stripped here, and so are blank lines and
+  // per-line indentation, so a reformat is not an edit.
+  //
+  // A DOLLAR-QUOTED BODY IS A STATEMENT, not a comment: `--` inside a function body is arithmetic, and
+  // stripping it would hide a real change inside a function. So the scanner tracks dollar quotes and
+  // single-quoted literals, and only a `--` or `/*` outside both is a comment.
+  const lines = [];
+  let inBlock = false;
+  let dollar = null;
+  for (const line of text.split('\n')) {
+    let kept = '';
+    let i = 0;
+    while (i < line.length) {
+      if (inBlock) {
+        const end = line.indexOf('*/', i);
+        if (end === -1) {
+          i = line.length;
+          break;
+        }
+        inBlock = false;
+        i = end + 2;
+        continue;
+      }
+      if (dollar) {
+        const end = line.indexOf(dollar, i);
+        if (end === -1) {
+          kept += line.slice(i);
+          i = line.length;
+          break;
+        }
+        kept += line.slice(i, end + dollar.length);
+        i = end + dollar.length;
+        dollar = null;
+        continue;
+      }
+      const c = line[i];
+      if (c === "'") {
+        let j = i + 1;
+        while (j < line.length) {
+          if (line[j] === "'") {
+            if (line[j + 1] === "'") {
+              j += 2;
+              continue;
+            }
+            break;
+          }
+          j++;
+        }
+        kept += line.slice(i, j + 1);
+        i = j + 1;
+        continue;
+      }
+      if (c === '/' && line[i + 1] === '*') {
+        inBlock = true;
+        i += 2;
+        continue;
+      }
+      if (c === '-' && line[i + 1] === '-') break;
+      if (c === '$') {
+        const tag = /^\$[A-Za-z_0-9]*\$/.exec(line.slice(i));
+        if (tag) {
+          dollar = tag[0];
+          kept += tag[0];
+          i += tag[0].length;
+          continue;
+        }
+      }
+      kept += c;
+      i++;
+    }
+    lines.push(kept);
+  }
+  return lines
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !TRANSACTION_CONTROL.test(line))
+    .join('\n');
+}
+
+function blobAt(rev, file, cwd) {
+  try {
+    return git(['show', `${rev}:${file}`], cwd);
+  } catch {
+    return null;
+  }
+}
+
 function modifications(cwd = ROOT) {
   const counts = {};
   for (const file of migrationsAtHead(cwd)) {
     const log = git(['log', '--format=%h %cs %s', '--diff-filter=M', '--', file], cwd);
-    counts[file] = log ? log.split('\n').filter(Boolean) : [];
+    const commits = log ? log.split('\n').filter(Boolean) : [];
+    // An edit counts only when the statements changed. A commit that moved BEGIN;/COMMIT; around, or
+    // that only touched comments or blank lines, is not an edit of the file's subject.
+    counts[file] = commits.filter((line) => {
+      const sha = line.split(' ')[0];
+      const before = blobAt(`${sha}^`, file, cwd);
+      const after = blobAt(sha, file, cwd);
+      if (before === null || after === null) return true; // creation or deletion: not our call to drop
+      return statementsOnly(before) !== statementsOnly(after);
+    });
   }
   return counts;
 }
@@ -80,19 +209,63 @@ function plant() {
     git(['config', 'user.name', 'plant'], dir);
     mkdirSync(join(dir, DIR), { recursive: true });
     writeFileSync(join(dir, DIR, '20260101000000_plant.sql'), 'SELECT 1;\n');
+    // Two more files, for the other direction: one that loses its own BEGIN;/COMMIT; and one that gains
+    // them. Neither changes a statement, so neither may be reported - if either is, the normaliser is
+    // not doing its job.
+    writeFileSync(
+      join(dir, DIR, '20260101000100_plant_txn_removed.sql'),
+      'BEGIN;\nSELECT 1;\nCOMMIT;\n',
+    );
+    writeFileSync(join(dir, DIR, '20260101000200_plant_txn_added.sql'), 'SELECT 1;\n');
+    // And a fourth for the case 2470ccf actually hit: a comment-only edit. It changes no statement, so it
+    // may not be reported. A `--` inside a dollar-quoted body IS part of a statement, and that file is
+    // here too: the scanner must keep it, so a change to it must still be reported.
+    writeFileSync(
+      join(dir, DIR, '20260101000300_plant_comment.sql'),
+      '-- created for the plant\nSELECT 1;\n',
+    );
+    writeFileSync(
+      join(dir, DIR, '20260101000400_plant_dollar_body.sql'),
+      "CREATE FUNCTION plant() RETURNS int AS $$\nSELECT 1 - -1; -- inside the body\n$$ LANGUAGE sql;\n",
+    );
     writeFileSync(join(dir, 'untouched.sql'), 'SELECT 1;\n');
     git(['add', '-A'], dir);
     git(['commit', '-qm', 'create'], dir);
     writeFileSync(join(dir, DIR, '20260101000000_plant.sql'), 'SELECT 2;\n');
+    writeFileSync(join(dir, DIR, '20260101000100_plant_txn_removed.sql'), 'SELECT 1;\n');
+    writeFileSync(
+      join(dir, DIR, '20260101000200_plant_txn_added.sql'),
+      'BEGIN;\nSELECT 1;\nCOMMIT;\n',
+    );
+    writeFileSync(
+      join(dir, DIR, '20260101000300_plant_comment.sql'),
+      '-- renamed in a comment, statements untouched\nSELECT 1;\n',
+    );
+    writeFileSync(
+      join(dir, DIR, '20260101000400_plant_dollar_body.sql'),
+      "CREATE FUNCTION plant() RETURNS int AS $$\nSELECT 2 - -1; -- inside the body\n$$ LANGUAGE sql;\n",
+    );
     git(['add', '-A'], dir);
     git(['commit', '-qm', 'edit in place'], dir);
     const found = modifications(dir);
     const planted = Object.entries(found).filter(([, commits]) => commits.length > 0);
-    const ok = planted.length === 1 && planted[0][0].endsWith('20260101000000_plant.sql');
+    const statementEdit =
+      planted.length === 2 &&
+      planted.some(([f]) => f.endsWith('20260101000000_plant.sql')) &&
+      planted.some(([f]) => f.endsWith('20260101000400_plant_dollar_body.sql'));
+    const txnRemoved = (found[`${DIR}/20260101000100_plant_txn_removed.sql`] ?? []).length === 0;
+    const txnAdded = (found[`${DIR}/20260101000200_plant_txn_added.sql`] ?? []).length === 0;
+    const commentOnly = (found[`${DIR}/20260101000300_plant_comment.sql`] ?? []).length === 0;
+    const ok = statementEdit && txnRemoved && txnAdded && commentOnly;
     console.log(
-      `${ok ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  a file created then modified reports ${planted.length} modified file(s)` +
-        (ok ? ` (${planted[0][0]})` : ' - expected exactly the planted one'),
+      `${ok ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  a statement edit is reported ` +
+        `(${statementEdit ? 'yes' : 'NO'}), a BEGIN;/COMMIT; removal is not ` +
+        `(${txnRemoved ? 'yes' : 'NO - the normaliser is not running'}), and a BEGIN;/COMMIT; addition is not ` +
+        `(${txnAdded ? 'yes' : 'NO - the normaliser is not running'}), a comment-only edit is not ` +
+        `(${commentOnly ? 'yes' : 'NO - comments are being compared'}), and a change inside a ` +
+        `dollar-quoted body still is (it is in the two above)`,
     );
+    if (!ok) console.log(`  reported: ${planted.map(([f]) => f).join(', ') || 'nothing'}`);
     return ok ? 0 : 1;
   } finally {
     rmSync(dir, { recursive: true, force: true });

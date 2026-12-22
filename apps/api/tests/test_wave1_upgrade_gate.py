@@ -33,6 +33,68 @@ def _lock_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 _PROBE_VERSION = "20991231000000_wave1_probe"
 
 
+def _clear_leftover_probe() -> None:
+    """Delete a probe row a KILLED run left in the shared database.
+
+    These tests plant a fake migration version in _pharmaos_migrations and drop it again
+    at the end. A run killed at the shell ceiling never reaches that cleanup, and the
+    leftover then fails a completely different file: test_wave1_part_b_ops saw
+    "schema_version 20991231000000_wave1_probe does not start with 20261221000800".
+    A test that writes to shared state must clean up, and it must also survive not being
+    able to - so the next run clears what the last one could not.
+    """
+    import asyncio as _asyncio
+
+    async def _clear() -> None:
+        conn = await asyncpg.connect(_owner_url())
+        try:
+            await conn.execute("DROP TABLE IF EXISTS wave1_upgrade_probe")
+            await conn.execute("DROP TABLE IF EXISTS wave1_dirty_probe")
+            await conn.execute("DELETE FROM _pharmaos_migrations WHERE version LIKE '2099%'")
+        finally:
+            await conn.close()
+
+    _asyncio.run(_clear())
+
+
+@pytest.fixture(autouse=True)
+def _no_leftover_probe() -> None:
+    _clear_leftover_probe()
+
+
+def _owner_dsn() -> str:
+    """The OWNER connection, or the only DSN the suite runner exports.
+
+    This file used to fall back to CALLING ITSELF (`... or _owner_url()`), so with
+    PHARMAOS_QA_OWNER_URL unset - which is how the runner exports it - every test here died at
+    setup with RecursionError and never ran an assertion. On a single-role QA cluster the owner
+    and serving DSNs are the same string, so falling back to TEST_DATABASE_URL is correct rather
+    than convenient.
+    """
+    owner = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
+    if owner:
+        return owner
+    fallback = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not fallback:
+        raise RuntimeError(
+            "no owner DSN: set PHARMAOS_QA_OWNER_URL or TEST_DATABASE_URL - this file needs the "
+            "owner connection to disable triggers and run DDL"
+        )
+    return fallback
+
+
+def _owner_url() -> str:
+    """The OWNER connection for the migration calls in this file (2026-12-21).
+
+    These tests apply a probe migration and take the upgrade gate's backup, which
+    is DDL and pg_dump - the owner's work. On app_user the first statement failed
+    with "permission denied for schema public" before the gate under test was
+    reached. The reads stay readable by either role; this only decides who
+    migrates.
+    """
+    return _owner_dsn()
+
+
 @pytest.fixture
 def backup_dir(tmp_path: Path) -> Path:
     target = tmp_path / "backups"
@@ -42,7 +104,10 @@ def backup_dir(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def drill_db_url() -> str:
-    base = os.environ["DATABASE_URL"]
+    # OWNER CONNECTION, deliberately (2026-12-21): the drill database is created
+    # and dropped with psql, which is CREATE DATABASE - the owner's work. The
+    # upgrade path itself still runs through the product's own code.
+    base = _owner_dsn()
     admin_url = base.rsplit("/", 1)[0] + "/postgres"
     drill_url = base.rsplit("/", 1)[0] + "/pharmaos_drill_gate"
     subprocess.run(
@@ -54,7 +119,7 @@ def drill_db_url() -> str:
 
 def _applied_versions() -> set[str]:
     async def _go() -> set[str]:
-        conn = await asyncpg.connect(os.environ["DATABASE_URL"])
+        conn = await asyncpg.connect(_owner_url())
         try:
             rows = await conn.fetch("SELECT version FROM _pharmaos_migrations")
             return {row["version"] for row in rows}
@@ -66,7 +131,7 @@ def _applied_versions() -> set[str]:
 
 def _invoice_count() -> int:
     async def _go() -> int:
-        conn = await asyncpg.connect(os.environ["DATABASE_URL"])
+        conn = await asyncpg.connect(_owner_url())
         try:
             return int(await conn.fetchval("SELECT count(*) FROM invoices"))
         finally:
@@ -79,7 +144,7 @@ def test_preflight_on_current_schema_requires_no_backup(backup_dir: Path) -> Non
     migrations = _load_migrations(default_migrations_dir())
     report = asyncio.run(
         upgrade_gate.preflight(
-            os.environ["DATABASE_URL"],
+            _owner_url(),
             migrations=migrations,
             backup_dir=backup_dir,
             min_free_bytes=1,
@@ -98,7 +163,7 @@ def test_pending_upgrade_takes_a_mandatory_backup_and_records_the_receipt(
     fake = [*migrations, (_PROBE_VERSION, "SELECT 1;")]
     report = asyncio.run(
         upgrade_gate.preflight(
-            os.environ["DATABASE_URL"],
+            _owner_url(),
             migrations=fake,
             backup_dir=backup_dir,
             min_free_bytes=1,
@@ -126,7 +191,7 @@ def test_upgrade_is_blocked_when_the_backup_fails(
     fake = [*migrations, (_PROBE_VERSION, "SELECT 1;")]
     report = asyncio.run(
         upgrade_gate.preflight(
-            os.environ["DATABASE_URL"],
+            _owner_url(),
             migrations=fake,
             backup_dir=backup_dir,
             min_free_bytes=1,
@@ -170,7 +235,7 @@ def test_successful_upgrade_then_rollback_restores_the_previous_data(
     fake = _load_migrations(upgrade_dir)
     report = asyncio.run(
         upgrade_gate.preflight(
-            os.environ["DATABASE_URL"],
+            _owner_url(),
             migrations=fake,
             backup_dir=backup_dir,
             min_free_bytes=1,
@@ -179,12 +244,12 @@ def test_successful_upgrade_then_rollback_restores_the_previous_data(
     state = upgrade_gate.ensure_pre_migration_backup(backup_dir=backup_dir, report=report)
     assert state is not None
 
-    applied = run_migrations(os.environ["DATABASE_URL"], migrations_dir=upgrade_dir)
+    applied = run_migrations(_owner_url(), migrations_dir=upgrade_dir)
     assert applied["applied"] == [_PROBE_VERSION]
     assert _PROBE_VERSION in _applied_versions()
 
     # Idempotent: a second run applies nothing.
-    again = run_migrations(os.environ["DATABASE_URL"], migrations_dir=upgrade_dir)
+    again = run_migrations(_owner_url(), migrations_dir=upgrade_dir)
     assert again["applied"] == []
 
     # Rollback = restore the receipt's backup into a different database.
@@ -203,7 +268,7 @@ def test_successful_upgrade_then_rollback_restores_the_previous_data(
 
     # Leave the QA database as we found it.
     async def _drop() -> None:
-        conn = await asyncpg.connect(os.environ["DATABASE_URL"])
+        conn = await asyncpg.connect(_owner_url())
         try:
             await conn.execute("DROP TABLE IF EXISTS wave1_upgrade_probe")
             await conn.execute(
@@ -229,12 +294,12 @@ def test_failed_migration_rolls_back_and_leaves_the_schema_intact(
     )
 
     with pytest.raises(MigrationError):
-        run_migrations(os.environ["DATABASE_URL"], migrations_dir=bad_dir)
+        run_migrations(_owner_url(), migrations_dir=bad_dir)
 
     assert bad_version not in _applied_versions()
 
     async def _no_table() -> bool:
-        conn = await asyncpg.connect(os.environ["DATABASE_URL"])
+        conn = await asyncpg.connect(_owner_url())
         try:
             return await conn.fetchval("SELECT to_regclass('public.wave1_broken_probe')") is None
         finally:

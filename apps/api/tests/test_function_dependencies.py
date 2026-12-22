@@ -210,6 +210,20 @@ def migrated_dsn() -> str:
     return _asyncpg_dsn(os.environ["TEST_DATABASE_URL"])
 
 
+@pytest.fixture(scope="session")
+def owner_dsn() -> str:
+    """The OWNER's DSN, for the one family of tables the serving role cannot write.
+
+    app_user holds no INSERT on the audit ledger by design - its append path is
+    audit_chain_append, SECURITY DEFINER, not a direct INSERT. So the trigger
+    bodies on those tables are proved through the role that can reach them. When
+    PHARMAOS_QA_OWNER_URL is unset the suite runs as the owner anyway.
+    """
+    return _asyncpg_dsn(
+        os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or os.environ["TEST_DATABASE_URL"]
+    )
+
+
 def test_the_call_argument_rendering_handles_named_and_unnamed_arguments() -> None:
     """The seam that decides what each function is called with."""
     assert _call_args("") == ""
@@ -540,7 +554,7 @@ async def _fire(conn: Any, statement: str, *, pinned: bool) -> tuple[bool, str]:
 
 
 async def test_every_trigger_body_resolves_when_a_row_actually_arrives(
-    db_session: AsyncSession, migrated_dsn: str
+    db_session: AsyncSession, migrated_dsn: str, owner_dsn: str
 ) -> None:
     """Fire each trigger body through real DML under ``search_path = ''``.
 
@@ -600,7 +614,14 @@ async def test_every_trigger_body_resolves_when_a_row_actually_arrives(
             label = f"{table}.{name}"
             events = _events(int(trigger["tgtype"]))
 
-            conn = await asyncpg.connect(migrated_dsn)
+            # OWNER CONNECTION, deliberately (2026-12-21): the baseline step
+            # disables the trigger to prove a row can exist without it, and
+            # ALTER TABLE ... DISABLE TRIGGER needs the table's owner; the audit
+            # ledger additionally takes no INSERT from app_user by design. This
+            # test proves that trigger bodies RESOLVE, not what a role may do -
+            # the privilege claims live in test_app_user_privilege and the audit
+            # tests, which do run as the serving role.
+            conn = await asyncpg.connect(owner_dsn)
             try:
                 # Baseline: with this trigger OFF, does the invented row land? A
                 # constraint error there is about the row, not about resolution.
@@ -698,3 +719,38 @@ async def test_every_trigger_body_resolves_when_a_row_actually_arrives(
 
 class _StopFireError(Exception):
     """Leave the current trigger's fire early without treating it as a failure."""
+
+
+async def test_the_audit_append_is_a_security_definer_with_a_pinned_path(
+    migrated_dsn: str,
+) -> None:
+    """The guarantee behind the 17-21 December blocker, named rather than implied.
+
+    audit_chain_append ran as SECURITY INVOKER and every audited write since
+    17 December failed to commit - a branch, a user, a medicine, a sale, a return,
+    a shift, a close - while the API answered 200. The fix made it SECURITY
+    DEFINER with a pinned search_path. A body that resolves is the symptom; this
+    is the property that stops the same defect returning by a different edit.
+    """
+    import asyncpg
+
+    conn = await asyncpg.connect(migrated_dsn)
+    try:
+        row = await conn.fetchrow(
+            "SELECT prosecdef, proconfig FROM pg_proc p JOIN pg_namespace n "
+            "ON n.oid = p.pronamespace WHERE n.nspname = 'public' "
+            "AND p.proname = 'audit_chain_append'"
+        )
+    finally:
+        await conn.close()
+    assert row is not None, "audit_chain_append is missing from the database"
+    assert row["prosecdef"] is True, (
+        "audit_chain_append runs as its caller; every audited write will fail to "
+        "commit for a role that does not own audit_logs"
+    )
+    config = " ".join(row["proconfig"] or [])
+    assert "search_path" in config, (
+        "audit_chain_append is SECURITY DEFINER without a pinned search_path: a "
+        "definer function that resolves names through the caller's path is a "
+        "privilege escalation waiting for a schema"
+    )

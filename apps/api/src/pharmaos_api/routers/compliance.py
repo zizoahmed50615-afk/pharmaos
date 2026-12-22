@@ -33,6 +33,21 @@ from pharmaos_api.services.compliance import eta_adapter, ereceipt_service, tt_s
 router = APIRouter(prefix="/api/v1/compliance", tags=["compliance"])
 
 _ereceipt = Depends(require_permission("compliance.ereceipt"))
+# The two repairs of a refused e-receipt get their own refusal, in words a pharmacist can act on.
+# "Permission denied." is the same sentence for a wrong screen, a wrong user and a missing grant,
+# and the person holding it at the counter has no way to tell which one they are looking at. The
+# route is still one require_permission in the dependency tree, so the permission audit sees it.
+_ereceipt_repair = Depends(
+    require_permission(
+        "compliance.ereceipt",
+        code=ErrorCode.ERECEIPT_PERMISSION_DENIED,
+        message=(
+            "Issuing a replacement for an e-receipt needs the compliance permission "
+            "(compliance.ereceipt). Ask a manager or the account owner to do it, or to give your "
+            "role that permission."
+        ),
+    )
+)
 _tt = Depends(require_permission("compliance.tt_report"))
 # Either compliance permission opens the services screen, so this is a real
 # guard dependency (any one suffices) rather than a check inside the handler:
@@ -260,6 +275,25 @@ class EreceiptReissueOut(BaseModel):
     data: EreceiptReissueData
 
 
+class EreceiptRepairData(EreceiptQueueRowData):
+    """The corrected queue row, and the two facts the caller has to be told.
+
+    A resubmission is not the same repair as a re-issue: the authority never accepted the refused
+    document, so the corrected one takes the refused one's position in the device chain instead of
+    being appended after it. `supersedes_uuid` is the document this one replaces (the refused
+    uuid, kept in the audit entry), and `requeued_in_place` says the row the screen is showing is
+    the one that changed state rather than a second row appearing beside it.
+    """
+
+    supersedes_uuid: str
+    requeued_in_place: bool
+
+
+class EreceiptRepairOut(BaseModel):
+    success: Literal[True]
+    data: EreceiptRepairData
+
+
 class EreceiptDrainOut(BaseModel):
     success: Literal[True]
     data: EreceiptDrainData
@@ -283,7 +317,7 @@ class TtImportOut(BaseModel):
 
 @router.get("/services", response_model=ServiceStateOut)
 async def compliance_services(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _any_compliance,
 ) -> dict[str, object]:
     """ETA/EDA service state for the compliance screen.
@@ -312,6 +346,9 @@ class EreceiptBacklogInvoice(BaseModel):
     invoice_number: str
     created_at: str
     total: str
+    #: The invoice's own currency. A money value carries its unit: without it the screen
+    #: printed a bare «50.00» on the page that says what the pharmacy is owed.
+    currency_code: str
 
 
 class EreceiptUnenrolledBacklogData(BaseModel):
@@ -361,7 +398,7 @@ class EreceiptMissingOut(BaseModel):
 async def missing_ereceipts(
     branch_id: uuid.UUID | None = Query(default=None),
     since: dt.date | None = Query(default=None),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _ereceipt,
 ) -> dict[str, object]:
     """Sales whose e-receipt was owed and is not there - the count the backlog cannot show."""
@@ -389,7 +426,7 @@ async def list_ereceipts(
     ),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=ereceipt_service.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _ereceipt,
 ) -> dict[str, object]:
     rows, total = await ereceipt_service.list_queue(
@@ -408,7 +445,7 @@ async def list_ereceipts(
 @router.get("/ereceipts/by-invoice/{invoice_id}", response_model=EreceiptQueueRowOut)
 async def ereceipt_for_invoice(
     invoice_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _ereceipt,
 ) -> dict[str, object]:
     row = await ereceipt_service.get_for_invoice(session, invoice_id)
@@ -417,33 +454,48 @@ async def ereceipt_for_invoice(
     return success_envelope(row)
 
 
+def _reauth(actor: User, password: str) -> None:
+    """The person's own password, throttled on failures only.
+
+    Failures are counted, never successes: a manager confirming several receipts in a row is doing
+    the right thing, while a stream of wrong passwords is a credential surface. Shared by the two
+    repairs so one of them cannot drift into checking less than the other.
+    """
+    if password_attempts.too_many_failures(actor.id):
+        raise ApiError(ErrorCode.ERECEIPT_REAUTH_THROTTLED, 429)
+    if not verify_password(actor.password_hash, password):
+        password_attempts.record_failure(actor.id)
+        raise ApiError(ErrorCode.ERECEIPT_REAUTH_FAILED, 401)
+    password_attempts.clear(actor.id)
+
+
+async def _invoice_number(session: AsyncSession, invoice_id: uuid.UUID) -> str | None:
+    return (
+        await session.execute(select(Invoice.invoice_number).where(Invoice.id == invoice_id))
+    ).scalar_one_or_none()
+
+
 @router.post("/ereceipts/{row_id}/reissue", response_model=EreceiptReissueOut)
 async def reissue_ereceipt(
     row_id: uuid.UUID,
     body: ReissueIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
-    _: None = _ereceipt,
+    _: None = _ereceipt_repair,
 ) -> dict[str, object]:
     """Replace a receipt the authority marked Invalid with a new document naming it.
 
     The service refuses anything that is not Invalid, and its refusal is the sentence the caller
-    needs - a rejected receipt is repaired by correcting its payload, which is a different repair
-    - so it is answered as a conflict with that sentence rather than as a 500.
+    needs - a receipt the authority refused at submission is repaired by correcting it and
+    sending it again, which is the other repair, at /repair - so it is answered as a conflict
+    with that sentence rather than as a 500.
     """
     enforce_csrf(request)
     row = await ereceipt_service.get_row(session, row_id)
     if row is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="E-receipt not found.")
-    # Failures are counted, never successes: a manager confirming several receipts in a row is
-    # doing the right thing, while a stream of wrong passwords is a credential surface.
-    if password_attempts.too_many_failures(actor.id):
-        raise ApiError(ErrorCode.ERECEIPT_REAUTH_THROTTLED, 429)
-    if not verify_password(actor.password_hash, body.password):
-        password_attempts.record_failure(actor.id)
-        raise ApiError(ErrorCode.ERECEIPT_REAUTH_FAILED, 401)
-    password_attempts.clear(actor.id)
+    _reauth(actor, body.password)
     try:
         reissued = await ereceipt_service.reissue(session, row=row, actor=actor, reason=body.reason)
     except eta_adapter.EtaAdapterError as exc:
@@ -459,11 +511,46 @@ async def reissue_ereceipt(
     return success_envelope(data)
 
 
+@router.post("/ereceipts/{row_id}/repair", response_model=EreceiptRepairOut)
+async def repair_rejected_ereceipt(
+    row_id: uuid.UUID,
+    body: ReissueIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _ereceipt_repair,
+) -> dict[str, object]:
+    """Send a receipt the authority refused at submission again, from the sale as it stands now.
+
+    The other repair, and the reason it is a second route rather than a mode of the first: a
+    refusal at submission means the authority holds nothing that refers to the document, so there
+    is nothing to name and the document itself has to change. The service rebuilds it from the
+    invoice and refuses when nothing changed; either way its sentence is what the caller needs, so
+    it is answered as a conflict with that sentence rather than as a 500.
+    """
+    enforce_csrf(request)
+    row = await ereceipt_service.get_row(session, row_id)
+    if row is None:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="E-receipt not found.")
+    _reauth(actor, body.password)
+    refused_uuid = row.eta_uuid or ""
+    try:
+        repaired = await ereceipt_service.repair_rejected(
+            session, row=row, actor=actor, reason=body.reason
+        )
+    except eta_adapter.EtaAdapterError as exc:
+        raise ApiError(ErrorCode.ERECEIPT_NOT_REISSUABLE, 409, message=str(exc)) from exc
+    data = ereceipt_service._out(repaired, await _invoice_number(session, repaired.invoice_id))
+    data["supersedes_uuid"] = refused_uuid
+    data["requeued_in_place"] = True
+    return success_envelope(data)
+
+
 @router.post("/ereceipts/drain", response_model=EreceiptDrainOut)
 async def drain_ereceipts(
     body: DrainIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _ereceipt,
 ) -> dict[str, object]:
@@ -481,7 +568,7 @@ async def list_tt_events(
     status: str | None = Query(default=None, max_length=20),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=tt_service.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _tt,
 ) -> dict[str, object]:
     rows, total = await tt_service.list_events(
@@ -496,7 +583,7 @@ async def list_tt_events(
 async def drain_tt_events(
     body: DrainIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _tt,
 ) -> dict[str, object]:
@@ -509,7 +596,7 @@ async def drain_tt_events(
 async def import_tt_events(
     body: TtImportIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _tt,
 ) -> dict[str, object]:

@@ -131,7 +131,7 @@ class ExpenseDeletedOut(BaseModel):
 @router.get("/finance/expense-categories", response_model=ExpenseCategoryListOut)
 async def list_expense_categories(
     active_only: bool = Query(default=False),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _finance,
 ) -> dict[str, object]:
     rows = await svc.list_categories(session, active_only=active_only)
@@ -142,7 +142,7 @@ async def list_expense_categories(
 async def create_expense_category(
     body: ExpenseCategoryIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _finance,
 ) -> dict[str, object]:
@@ -158,7 +158,7 @@ async def update_expense_category(
     category_id: uuid.UUID,
     body: ExpenseCategoryPatchIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _finance,
 ) -> dict[str, object]:
@@ -181,7 +181,7 @@ async def list_expenses(
     date_to: dt.date | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _finance,
 ) -> dict[str, object]:
     rows, total = await svc.list_expenses(
@@ -202,7 +202,7 @@ async def list_expenses(
 async def create_expense(
     body: ExpenseIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _finance,
 ) -> dict[str, object]:
@@ -227,7 +227,7 @@ async def create_expense(
 @router.get("/finance/expenses/{expense_id}", response_model=ExpenseOut)
 async def get_expense(
     expense_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _finance,
 ) -> dict[str, object]:
     return success_envelope(await svc.get_expense_out(session, expense_id))
@@ -238,7 +238,7 @@ async def update_expense(
     expense_id: uuid.UUID,
     body: ExpensePatchIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _finance,
 ) -> dict[str, object]:
@@ -254,7 +254,7 @@ async def update_expense(
 async def delete_expense(
     expense_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _finance,
 ) -> dict[str, object]:

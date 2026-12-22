@@ -30,6 +30,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# ONE IMPLEMENTATION OF THE WRITE TEST, shared with the acceptance gate. See AclWriteTest.ps1: this
+# predicate lived in two files, the copy here was corrected and the other was not, and the gate then
+# failed a correct ACL. installer/verify/Test-Acl-WriteTest.ps1 fails if either copy comes back.
+. (Join-Path $PSScriptRoot 'AclWriteTest.ps1')
+
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -61,11 +66,11 @@ Write-Output ('installing the till gateway helper into ' + $helperDir)
 New-Item -ItemType Directory -Force -Path $helperDir | Out-Null
 # The folder is admin-owned and read-only for everyone else: the app account reads
 # and executes the helper, and cannot add, replace or delete anything in here.
-icacls $helperDir /inheritance:r /grant "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
+icacls $helperDir /inheritance:r /grant:r "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
 
 $ps1Target = Join-Path $helperDir 'pharmaos-till-gateway.ps1'
 Copy-Item -LiteralPath $source -Destination $ps1Target -Force
-icacls $ps1Target /inheritance:r /grant "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
+icacls $ps1Target /inheritance:r /grant:r "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
 
 # The wrapper is what the API runs: one fixed file, one fixed argv, no shell of the
 # caller's choosing. `%*` only forwards `reload <caddyfile>`, and the helper checks
@@ -80,7 +85,7 @@ $cmd = @(
     'exit /b %ERRORLEVEL%'
 ) -join "`r`n"
 Set-Content -LiteralPath $cmdTarget -Value $cmd -Encoding Ascii
-icacls $cmdTarget /inheritance:r /grant "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
+icacls $cmdTarget /inheritance:r /grant:r "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
 
 # Now check what was written, rather than trusting the commands above.
 $failed = $false
@@ -89,18 +94,25 @@ foreach ($file in @($ps1Target, $cmdTarget)) {
     Write-Output ('{0}  helper-file  {1}' -f $(if ($exists) { 'PASS' } else { 'FAIL' }), $file)
     if (-not $exists) { $failed = $true; continue }
 
-    $acl = Get-Acl -LiteralPath $file
+    # GET-ACL CANNOT LOAD UNDER THE INSTALLER'S POWERSHELL.EXE. It fails with "The 'Get-Acl' command
+    # was found in the module 'Microsoft.PowerShell.Security', but the module could not be loaded" -
+    # which is what failed the install at step 10 on 21 Dec (run 50773833977) and what
+    # install-steps.ps1 line 49 already documents as the reason it stopped using it. The .NET call
+    # needs no module, and it returns SIDs rather than localized names, which matters on an Arabic
+    # Windows. A read that throws is a FAIL with its reason, never a pass.
+    try {
+        $acl = [System.IO.File]::GetAccessControl($file)
+    }
+    catch {
+        Write-Output ('FAIL  helper-acl-readable  {0}  ({1})' -f $file, $_.Exception.Message)
+        $failed = $true
+        continue
+    }
     $writable = @($acl.Access | Where-Object {
             $sid = $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
             $byAnyone = ($sid -eq $usersSid) -or ($sid -eq 'S-1-1-0') -or ($sid -eq 'S-1-5-11')
-            $rights = $_.FileSystemRights
-            $canChange = ($rights -band [System.Security.AccessControl.FileSystemRights]::Write) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::Modify) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::CreateFiles) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::Delete) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::WriteDac) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::WriteOwner) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::TakeOwnership)
+            # The predicate is AclWriteTest.ps1's, not a copy: a read-and-execute grant must not count.
+            $canChange = Test-RightsCanChange -Rights $_.FileSystemRights
             $byAnyone -and $canChange
         })
     $safe = $writable.Count -eq 0
@@ -108,10 +120,23 @@ foreach ($file in @($ps1Target, $cmdTarget)) {
     if (-not $safe) { $failed = $true }
 }
 
-$dirAcl = Get-Acl -LiteralPath $helperDir
-$dirWritable = @($dirAcl.Access | Where-Object {
+try {
+    $dirAcl = [System.IO.Directory]::GetAccessControl($helperDir)
+}
+catch {
+    Write-Output ('FAIL  helper-folder-acl-readable  {0}  ({1})' -f $helperDir, $_.Exception.Message)
+    $failed = $true
+    $dirAcl = $null
+}
+# AN `if` INSIDE `@()` CANNOT CARRY A PIPELINE: `@(if (...) {...} else {...} | Where-Object {...})` is a
+# parse error in Windows PowerShell, and it failed the install at this line on 22 Dec (run 50971902458,
+# step 10, "At ...Install-TillGatewayHelper.ps1:132 char:63"). The entries are collected first and the
+# pipeline runs over the collection.
+$dirEntries = @()
+if ($dirAcl) { $dirEntries = @($dirAcl.Access) }
+$dirWritable = @($dirEntries | Where-Object {
         $sid = $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
-        ($sid -eq $usersSid) -and ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Write)
+        ($sid -eq $usersSid) -and (Test-RightsCanChange -Rights $_.FileSystemRights)
     })
 $dirSafe = $dirWritable.Count -eq 0
 Write-Output ('{0}  helper-folder-not-writable  {1}' -f $(if ($dirSafe) { 'PASS' } else { 'FAIL' }), $helperDir)

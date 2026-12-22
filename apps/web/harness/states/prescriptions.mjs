@@ -115,7 +115,7 @@ export const prescriptionStates = {
         ok:
           vis.includes('د. هالة منصور') &&
           vis.includes('18 ديسمبر 2026') &&
-          vis.includes('غير مسجّل') &&
+          vis.includes(window.say('controlled.patient_missing')) &&
           !/\\d{4}-\\d{2}-\\d{2}/.test(vis),
         cards,
         rawIsoDate: /\\d{4}-\\d{2}-\\d{2}/.test(vis),
@@ -255,7 +255,7 @@ export const prescriptionStates = {
       const h1 = document.querySelector('h1');
       return {
         ok:
-          vis.includes('لا يوجد فرع على هذا الجهاز بعد') &&
+          vis.includes(window.say('no_branch.title')) &&
           !!action &&
           !!h1 &&
           (h1.textContent || '').includes('الوصفات الطبية') &&

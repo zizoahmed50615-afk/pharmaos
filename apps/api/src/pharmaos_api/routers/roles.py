@@ -63,7 +63,7 @@ class PermissionCodeListOut(BaseModel):
 
 @router.get("/permissions", response_model=PermissionCodeListOut)
 async def list_permissions(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _guard,
 ) -> dict[str, object]:
     return success_envelope(await svc.list_permissions(session))
@@ -135,7 +135,7 @@ class RoleDeletedOut(BaseModel):
 
 @router.get("/roles", response_model=RoleListOut)
 async def list_roles(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _guard,
 ) -> dict[str, object]:
     return success_envelope(await svc.list_roles(session))
@@ -145,7 +145,7 @@ async def list_roles(
 async def create_role(
     body: CreateRoleIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -165,7 +165,7 @@ async def set_role_permissions(
     role_id: uuid.UUID,
     body: SetPermissionsIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -180,7 +180,7 @@ async def set_role_permissions(
 async def delete_role(
     role_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -193,7 +193,7 @@ async def rename_role(
     role_id: uuid.UUID,
     body: RenameRoleIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:

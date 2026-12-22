@@ -346,7 +346,7 @@ class TaxProfileWrittenOut(BaseModel):
 async def create_branch(
     body: CreateBranchIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -365,7 +365,7 @@ async def create_branch(
 
 @router.get("/branches", response_model=BranchListOut)
 async def list_branches(
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _view,
 ) -> dict[str, object]:
@@ -377,7 +377,9 @@ async def list_branches(
 
 @router.get("/branches/{branch_id}", response_model=BranchOut)
 async def get_branch(
-    branch_id: uuid.UUID, session: AsyncSession = Depends(get_session), _: None = _view
+    branch_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(_branch(await svc.get_branch(session, branch_id)))
 
@@ -387,7 +389,7 @@ async def update_branch(
     branch_id: uuid.UUID,
     body: UpdateBranchIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -407,7 +409,9 @@ async def update_branch(
 
 @router.get("/branches/{branch_id}/settings", response_model=BranchSettingsOut)
 async def get_settings(
-    branch_id: uuid.UUID, session: AsyncSession = Depends(get_session), _: None = _view
+    branch_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    _: None = _view,
 ) -> dict[str, object]:
     await svc.get_branch(session, branch_id)
     settings = await svc.get_settings(session, branch_id)
@@ -419,7 +423,7 @@ async def put_settings(
     branch_id: uuid.UUID,
     body: SettingsIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:
@@ -438,7 +442,9 @@ async def put_settings(
 
 @router.get("/branches/{branch_id}/tax-profile", response_model=TaxProfileOut)
 async def get_tax_profile(
-    branch_id: uuid.UUID, session: AsyncSession = Depends(get_session), _: None = _view
+    branch_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    _: None = _view,
 ) -> dict[str, object]:
     """The branch's effective VAT profile (via its country); null if unconfigured."""
     await svc.get_branch(session, branch_id)
@@ -451,7 +457,7 @@ async def update_tax_profile(
     profile_id: uuid.UUID,
     body: TaxProfileIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _edit,
 ) -> dict[str, object]:

@@ -1477,6 +1477,37 @@ async def import_shelf_locations(
     }
 
 
+async def received_medication_ids(
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    medication_ids: Collection[uuid.UUID],
+) -> set[str]:
+    """The ids of these products that have at least one batch row at this branch.
+
+    A product the pharmacy added to its catalogue and has never received has no batch row and no
+    cache row. That is a different fact from "there are none left": a product received and sold
+    out keeps its batch rows at quantity 0 and its cache row, and it is empty, not new. The
+    catalogue says which one it is looking at, and the till answers with E-STK-009 rather than
+    E-STK-001 for the one that was never stocked.
+    """
+    unique_ids = list(dict.fromkeys(medication_ids))
+    if not unique_ids:
+        return set()
+    rows = (
+        await session.execute(
+            select(MedicationBatch.medication_id)
+            .where(
+                MedicationBatch.branch_id == branch_id,
+                MedicationBatch.medication_id.in_(unique_ids),
+                MedicationBatch.is_deleted.is_(False),
+            )
+            .distinct()
+        )
+    ).scalars()
+    return {str(mid) for mid in rows}
+
+
 async def get_cached_quantity(
     session: AsyncSession, *, branch_id: uuid.UUID, medication_id: uuid.UUID
 ) -> Decimal | None:
@@ -3564,7 +3595,20 @@ async def shelf_history(
         .mappings()
         .all()
     )
-    return [dict(r) for r in rows]
+    # LITERAL KEYS, ONE ROW AT A TIME. `[dict(r) for r in rows]` handed back whatever the query
+    # selected, so the response-model audit could not compare this return path with the model the
+    # route declares - the shape was the query's, not the contract's. The keys below are the five
+    # the query selects, and ShelfHistoryRowData declares the same five.
+    return [
+        {
+            "created_at": r["created_at"],
+            "actor_username": r["actor_username"],
+            "shelf_old": r["shelf_old"],
+            "shelf_new": r["shelf_new"],
+            "source": r["source"],
+        }
+        for r in rows
+    ]
 
 
 async def shelf_contents(
@@ -3599,7 +3643,7 @@ async def shelf_contents(
                     "LEFT JOIN medication_batches mb ON mb.medication_id = m.id "
                     "  AND mb.branch_id = bi.branch_id AND NOT mb.is_deleted "
                     "WHERE bi.branch_id = :b AND NOT bi.is_deleted AND bi.shelf_location = :s "
-                "ORDER BY mb.expiry_date NULLS LAST, m.trade_name_ar, mb.id "
+                    "ORDER BY mb.expiry_date NULLS LAST, m.trade_name_ar, mb.id "
                     "LIMIT :n"
                 ).bindparams(b=branch_id, s=code, n=min(max(limit, 1), 500))
             )

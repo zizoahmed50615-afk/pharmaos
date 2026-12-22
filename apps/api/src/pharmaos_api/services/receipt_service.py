@@ -30,6 +30,7 @@ from pharmaos_api.models import (
     Medication,
     MedicationPackaging,
     Payment,
+    Settings,
 )
 from pharmaos_api.printing.capabilities import resolve_printer
 from pharmaos_api.printing.escpos import ReceiptData, ReceiptLine, build_receipt
@@ -331,23 +332,32 @@ def select_receipt_qr(
     return qr, eta_uuid, status
 
 
-async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> InvoiceReceipt:
-    invoice = (
-        await session.execute(
-            select(Invoice).where(Invoice.id == invoice_id, Invoice.is_deleted.is_(False))
-        )
-    ).scalar_one_or_none()
-    if invoice is None:
-        raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Invoice not found.")
+async def ereceipt_state_inputs(
+    session: AsyncSession,
+    *,
+    invoice_id: uuid.UUID,
+    branch_id: uuid.UUID,
+    settings: Settings | None,
+) -> tuple[dict[str, object] | None, str | None, bool]:
+    """The two inputs `select_receipt_qr` needs, and whether the branch is enrolled.
 
-    branch = await session.get(Branch, invoice.branch_id)
-    if branch is None:
-        raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Branch not found.")
-    settings = await config_service.get_settings(session, invoice.branch_id)
+    ONE HOME for this rule. The printable receipt and the sale response both need the
+    e-receipt state, and the sale response used to pay for a whole receipt - the invoice,
+    the branch, the settings, every line and the payments - to get one string out of it.
+    That is where POST /api/v1/pos/sale's extra queries came from; a second copy of this
+    decision in the route would have been the same defect in a new place.
+    """
+    # TYPED, NOT getattr(..., default). `settings` here is the branch's settings ROW
+    # (config_service.get_settings), and every field this function reads is a column on it.
+    # Reading them through getattr with a default made a renamed column look like "this
+    # branch is not enrolled" instead of failing, which is the defect the settings guard
+    # exists to catch - and the guard cannot tell an app setting from a branch row, so it
+    # read these four as app settings that do not exist. Direct attribute access is the
+    # fix for both: the field either exists on the row or the read raises.
     eta_enrolled = settings is not None and settings.eta_enrolled
-    state = None
+    state: dict[str, object] | None = None
     branch_state: str | None = None
-    if not eta_enrolled:
+    if settings is None or not settings.eta_enrolled:
         # OUTSIDE THE GUARD ON PURPOSE. Every state of (tax number on file or not) x (enrolled or
         # not) now says one sentence on the paper, and the two halves of this one are decided here
         # rather than left to two bands that could disagree.
@@ -365,7 +375,7 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
         # same shape as the missing-reference band. Nothing here is silent: the order is the one a
         # person fixing it would follow - the branch's tax profile first, then the number the
         # authority needs, then whether the QR is switched on.
-        profile = await config_service.get_tax_profile(session, invoice.branch_id)
+        profile = await config_service.get_tax_profile(session, branch_id)
         if profile is None or profile.einvoice_system != config_service.ETA_SYSTEM:
             branch_state = ERECEIPT_STATE_PROFILE
         elif normalize_tax_registration_no(str(settings.tax_registration_no or "")) is None:
@@ -379,7 +389,40 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
         # off - the row existed, with its 64-hex reference, and the paper told the cashier the
         # reference was missing instead of naming the setting that hid the QR. The reference the
         # authority issued is true whatever the form says, so it prints either way.
-        state = await ereceipt_service.receipt_state(session, invoice.id)
+        state = await ereceipt_service.receipt_state(session, invoice_id)
+    return state, branch_state, eta_enrolled
+
+
+async def ereceipt_state_for(
+    session: AsyncSession, *, invoice_id: uuid.UUID, branch_id: uuid.UUID
+) -> str | None:
+    """Just the state string, for a caller that already has the invoice in hand."""
+    settings = await config_service.get_settings(session, branch_id)
+    state, branch_state, eta_enrolled = await ereceipt_state_inputs(
+        session, invoice_id=invoice_id, branch_id=branch_id, settings=settings
+    )
+    _, _, ereceipt_state = select_receipt_qr(
+        eta_enrolled=eta_enrolled, state=state, branch_state=branch_state
+    )
+    return ereceipt_state
+
+
+async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> InvoiceReceipt:
+    invoice = (
+        await session.execute(
+            select(Invoice).where(Invoice.id == invoice_id, Invoice.is_deleted.is_(False))
+        )
+    ).scalar_one_or_none()
+    if invoice is None:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Invoice not found.")
+
+    branch = await session.get(Branch, invoice.branch_id)
+    if branch is None:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Branch not found.")
+    settings = await config_service.get_settings(session, invoice.branch_id)
+    state, branch_state, eta_enrolled = await ereceipt_state_inputs(
+        session, invoice_id=invoice.id, branch_id=invoice.branch_id, settings=settings
+    )
 
     rows = (
         await session.execute(

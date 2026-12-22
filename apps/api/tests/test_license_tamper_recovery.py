@@ -48,9 +48,17 @@ async def actor(db_session: AsyncSession, seeded_user: dict) -> User:
 
 
 @pytest.fixture
-async def tampered(db_session: AsyncSession) -> LicenseState:
-    """The device as it looks after a tamper detection: flagged, anomalies counted."""
-    await db_session.execute(text("DELETE FROM license_state"))
+async def tampered(db_session: AsyncSession, owner_session: AsyncSession) -> LicenseState:
+    """The device as it looks after a tamper detection: flagged, anomalies counted.
+
+    The wipe runs on the OWNER connection (2026-12-21): app_user holds no DELETE on
+    license_state by design - the licence row is exactly what a tampered device must
+    not be able to rewrite. Setting up "a device that has already been flagged"
+    therefore takes the owner's rights; the recovery path under test stays on
+    db_session, which is the serving role.
+    """
+    await owner_session.execute(text("DELETE FROM license_state"))
+    await owner_session.commit()
     # The audit log is append-only by design, so a previous run of this file leaves
     # rows behind and cannot be cleaned up. Each test discriminates by its own reason
     # string instead of counting all rows.

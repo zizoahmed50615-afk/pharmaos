@@ -101,9 +101,15 @@ async def _sale(db_session: AsyncSession, branch: Branch, owner: User) -> str:
 
 @pytest.mark.parametrize("table", GUARDED)
 async def test_the_database_owner_cannot_delete_a_money_row(
-    db_session: AsyncSession, table: str
+    owner_session: AsyncSession, table: str
 ) -> None:
     """The trigger fires for every role — the owner is not a back door.
+
+    OWNER CONNECTION, deliberately (2026-12-21): the claim is that the TRIGGER
+    refuses even for the role that owns the table. On app_user the missing
+    DELETE grant refuses first, so the trigger is never reached and the test
+    would prove a weaker thing than it says. The owner connection is the only
+    one where this claim can be tested at all.
 
     Run inside a nested transaction so the refusal does not poison the fixture's
     session: the statement is rolled back to the savepoint, the test continues.
@@ -114,12 +120,12 @@ async def test_the_database_owner_cannot_delete_a_money_row(
     # here (the trigger's existence is covered by the truncate/privilege tests).
     # Table name comes from the parametrisation above, never from input.
     count_sql = "SELECT COUNT(*) FROM " + table  # noqa: S608
-    rows = (await db_session.execute(text(count_sql))).scalar_one()
+    rows = (await owner_session.execute(text(count_sql))).scalar_one()
     if rows == 0:
         pytest.skip(f"{table} is empty for this fixture")
     with pytest.raises(DBAPIError) as refused:
-        async with db_session.begin_nested():
-            await db_session.execute(text(statement))
+        async with owner_session.begin_nested():
+            await owner_session.execute(text(statement))
     # invoice_items has carried its own refusal since the sale ledger landed
     # ("its lines are final, issue a credit note"); the rest speak the new one.
     message = str(refused.value)
@@ -205,18 +211,23 @@ async def test_soft_delete_is_not_a_second_way_to_remove_a_row(
 
 @pytest.mark.parametrize("table", GUARDED)
 async def test_the_database_owner_cannot_truncate_a_money_ledger(
-    db_session: AsyncSession, table: str
+    owner_session: AsyncSession, table: str
 ) -> None:
     """TRUNCATE walks past row triggers: it needs a statement-level one.
 
     One statement would empty a ledger with no row rule ever firing, and the
     owner is the role that can do it — the exact silent erasure the guard exists
     to stop.
+
+    OWNER CONNECTION, deliberately (2026-12-21): app_user holds no TRUNCATE
+    grant, so on the serving role the privilege refuses before the statement
+    trigger is reached. The claim is about the trigger for the role that can
+    truncate, and only the owner connection tests it.
     """
     statement = "TRUNCATE TABLE " + table + " CASCADE"  # noqa: S608 — fixed list
     with pytest.raises(DBAPIError) as refused:
-        async with db_session.begin_nested():
-            await db_session.execute(text(statement))
+        async with owner_session.begin_nested():
+            await owner_session.execute(text(statement))
     assert "append-only" in str(refused.value)
 
 

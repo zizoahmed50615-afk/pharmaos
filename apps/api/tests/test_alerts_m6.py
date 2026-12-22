@@ -261,11 +261,13 @@ async def test_high_discount_fires_above_limit_and_inert_at_zero(
         """).bindparams(b=branch.id))
     invoice_id = (await db_session.execute(text("""
             INSERT INTO invoices (branch_id, invoice_number, currency_code, subtotal,
-                                  discount_amount, tax_amount, total, status, created_at)
+                                  discount_amount, tax_amount, total, status, created_at,
+                                  business_day)
             -- no line items, so subtotal must be 0.00: the ledger-subtotal
             -- constraint trigger refuses a summary that disagrees with its lines.
             -- This fixture only exercises the discount-rate rule (total+discount).
-            VALUES (:b, :num, 'EGP', 0.00, 30.00, 0, 100.00, 'completed', NOW())
+            VALUES (:b, :num, 'EGP', 0.00, 30.00, 0, 100.00, 'completed', NOW(),
+                    NOW()::date)
             RETURNING id
             """).bindparams(b=branch.id, num=f"INV-DISC-{uuid.uuid4().hex[:8]}"))).scalar_one()
     await db_session.commit()
@@ -338,10 +340,11 @@ async def test_ereceipt_backlog_and_tt_failed(
     _, _, _ = await _make_med(db_session, branch.id)
     await db_session.execute(text("""
         INSERT INTO invoices (branch_id, invoice_number, currency_code, subtotal,
-                              tax_amount, total, status, created_at)
+                              tax_amount, total, status, created_at, business_day)
         -- itemless fixture: subtotal 0.00 keeps it consistent with its (absent)
         -- lines; the ereceipt rule only reads status/created_at
-        VALUES (:b, :num, 'EGP', 0.00, 0, 10.00, 'completed', NOW() - interval '25 hours')
+        VALUES (:b, :num, 'EGP', 0.00, 0, 10.00, 'completed', NOW() - interval '25 hours',
+                (NOW() - interval '25 hours')::date)
         """).bindparams(b=branch.id, num=f"INV-ETA-{uuid.uuid4().hex[:8]}"))
     await db_session.execute(text("""
         INSERT INTO ereceipt_queue (branch_id, invoice_id, status, created_at)
@@ -381,8 +384,10 @@ async def test_a_rejected_receipt_rings_the_bell_without_an_age_threshold(
     for status, hours in (("rejected", 30), ("invalid", 2)):
         await db_session.execute(text("""
             INSERT INTO invoices (branch_id, invoice_number, currency_code, subtotal,
-                                  tax_amount, total, status, created_at)
-            VALUES (:b, :num, 'EGP', 0.00, 0, 10.00, 'completed', NOW() - (:h || ' hours')::interval)
+                                  tax_amount, total, status, created_at, business_day)
+            VALUES (:b, :num, 'EGP', 0.00, 0, 10.00, 'completed',
+                    NOW() - (:h || ' hours')::interval,
+                    (NOW() - (:h || ' hours')::interval)::date)
             """).bindparams(b=branch.id, num=f"INV-REJ-{uuid.uuid4().hex[:8]}", h=hours))
         await db_session.execute(text("""
             INSERT INTO ereceipt_queue (branch_id, invoice_id, status, created_at)
@@ -571,19 +576,31 @@ async def test_summary_counts_by_severity(
     assert summary["total"] == summary["warning"] + summary["danger"] + summary["critical"]
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> str:
+    """A user with `role_code`, and - when `branch_id` is given - a REAL membership of it.
+
+    The membership is not decoration. Without it every branch-scoped request answers
+    E-AUTH-006 "no branch assigned", and a test that only asserted a status code would
+    be measuring the refusal of a user with no branch instead of the permission of a
+    user who has one. See tests/test_branch_isolation.py for the rule itself.
+    """
+    from pharmaos_api.models import UserBranch
     from pharmaos_api.security.passwords import hash_password
 
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    if branch_id is not None:
+        db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
@@ -597,24 +614,37 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 
 async def test_alerts_http_permission_matrix_and_csrf(
-    client: httpx.AsyncClient, db_session: AsyncSession, actor: User, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    actor: User,
+    branch: Branch,
+    strict_branches: None,
 ) -> None:
     """cashier 403 (no alerts.view/manage), pharmacist 200 (new operational
     tier), branch_manager 200. Mutations enforce CSRF; acknowledge of a
-    non-active alert is 422."""
+    non-active alert is 422.
+
+    Every user here is a member of THIS branch, so a 403 is a permission verdict
+    (E-AUTH-002) and never the no-branch refusal (E-AUTH-006). The negative case at
+    the end is what makes the file about isolation: the same pharmacist, pointed at a
+    branch they are not in, is refused - and that branch's alert stays out of the
+    roll-up."""
     _, med_id, _ = await _make_med(db_session, branch.id)
     await _sync_cache(db_session, branch, med_id)
     await _set_reorder(db_session, branch, med_id, "1500")
     await alerts_service.evaluate_branch(db_session, branch.id)
     params = {"branch_id": str(branch.id)}
 
-    await _login(client, await _seed_role_user(db_session, "cashier"))
-    assert (await client.get("/api/v1/alerts", params=params)).status_code == 403
+    cashier = await _seed_role_user(db_session, "cashier", branch.id)
+    await _login(client, cashier)
+    cashier_read = await client.get("/api/v1/alerts", params=params)
+    assert cashier_read.status_code == 403
+    assert cashier_read.json()["error"]["code"] == "E-AUTH-002", cashier_read.text
     assert (await client.get("/api/v1/alerts/summary", params=params)).status_code == 403
     no_csrf = await client.post("/api/v1/alerts/evaluate", params=params)
     assert no_csrf.status_code == 403  # CSRF gate fires before permission noise
 
-    await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     ok = await client.get("/api/v1/alerts", params=params)
     assert ok.status_code == 200, ok.text
     data = ok.json()["data"]
@@ -623,7 +653,7 @@ async def test_alerts_http_permission_matrix_and_csrf(
     summary = await client.get("/api/v1/alerts/summary", params=params)
     assert summary.status_code == 200
 
-    ph_csrf = await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    ph_csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     ev = await client.post(
         "/api/v1/alerts/evaluate", params=params, headers={"X-CSRF-Token": ph_csrf}
     )
@@ -647,6 +677,47 @@ async def test_alerts_http_permission_matrix_and_csrf(
         f"/api/v1/alerts/{alert_id}/acknowledge", headers={"X-CSRF-Token": ph_csrf}
     )
     assert re_ack.status_code == 422  # resolved is the lifecycle sink
+
+    # ---- the negative case: the same pharmacist, a branch they are NOT in -------
+    # Without this block the test proves that a pharmacist may read alerts in a
+    # branch they belong to, which is the claim a user with no branch at all made
+    # under the old QA shim. What it must prove is isolation.
+    other = Branch(name=f"فرع آخر {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(other)
+    await db_session.commit()
+    _, other_med, _ = await _make_med(db_session, other.id)
+    await _sync_cache(db_session, other, other_med)
+    await _set_reorder(db_session, other, other_med, "1500")
+    await alerts_service.evaluate_branch(db_session, other.id)
+    other_ids = {
+        row[0]
+        for row in (
+            await db_session.execute(
+                text("SELECT id FROM alerts WHERE branch_id = :b AND rule_key = 'low_stock'"),
+                {"b": other.id},
+            )
+        ).all()
+    }
+    assert other_ids, "the other branch has no alert to be isolated from"
+
+    crossed = await client.get("/api/v1/alerts", params={"branch_id": str(other.id)})
+    assert crossed.status_code == 403, crossed.text
+    assert crossed.json()["error"]["code"] != "E-AUTH-006"
+    crossed_summary = await client.get(
+        "/api/v1/alerts/summary", params={"branch_id": str(other.id)}
+    )
+    assert crossed_summary.status_code == 403
+    # the same rule from the other side: a member of the other branch sees their own
+    # alert and is refused ours. Two directions, so the check cannot pass by being
+    # pointed at the wrong branch.
+    await _login(client, await _seed_role_user(db_session, "pharmacist", other.id))
+    mine = await client.get("/api/v1/alerts", params={"branch_id": str(other.id)})
+    assert mine.status_code == 200, mine.text
+    assert {row["id"] for row in mine.json()["data"]["alerts"]} & {
+        str(i) for i in other_ids
+    }, "the other branch's own alert is missing"
+    theirs = await client.get("/api/v1/alerts", params=params)
+    assert theirs.status_code == 403, theirs.text
 
 
 async def test_the_low_stock_alert_names_the_field_that_set_the_threshold(

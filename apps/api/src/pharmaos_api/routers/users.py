@@ -161,7 +161,7 @@ class UserDeletedOut(BaseModel):
 async def list_users(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _guard,
 ) -> dict[str, object]:
     users, total = await svc.list_users(session, skip=skip, limit=limit)
@@ -176,7 +176,7 @@ async def list_users(
 async def create_user(
     body: CreateUserIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -197,7 +197,7 @@ async def create_user(
 @router.get("/{user_id}/branches", response_model=UserBranchesOut)
 async def get_user_branches(
     user_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _guard,
 ) -> dict[str, object]:
     user = await svc.get_user(session, user_id)
@@ -210,7 +210,7 @@ async def set_user_branches(
     user_id: uuid.UUID,
     body: SetBranchesIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -223,7 +223,7 @@ async def set_user_branches(
 @router.get("/{user_id}", response_model=UserOut)
 async def get_user(
     user_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _guard,
 ) -> dict[str, object]:
     user = await svc.get_user(session, user_id)
@@ -235,7 +235,7 @@ async def update_profile(
     user_id: uuid.UUID,
     body: UpdateProfileIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -257,7 +257,7 @@ async def change_role(
     user_id: uuid.UUID,
     body: ChangeRoleIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -272,7 +272,7 @@ async def set_active(
     user_id: uuid.UUID,
     body: SetActiveIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -287,7 +287,7 @@ async def reset_password(
     user_id: uuid.UUID,
     body: ResetPasswordIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -301,7 +301,7 @@ async def reset_password(
 async def delete_user(
     user_id: uuid.UUID,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -341,7 +341,7 @@ async def _target_user(session: AsyncSession, user_id: uuid.UUID) -> User:
 @router.get("/{user_id}/permissions", response_model=UserPermissionsOut)
 async def read_user_permissions(
     user_id: uuid.UUID,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _guard,
 ) -> dict[str, object]:
     user = await _target_user(session, user_id)
@@ -353,7 +353,7 @@ async def grant_user_permission(
     user_id: uuid.UUID,
     body: GrantPermissionIn,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:
@@ -372,7 +372,7 @@ async def revoke_user_permission(
     user_id: uuid.UUID,
     code: str,
     request: Request,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _guard,
 ) -> dict[str, object]:

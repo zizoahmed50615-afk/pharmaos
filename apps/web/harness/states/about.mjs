@@ -18,6 +18,13 @@
 
 const FACT = (needle) => `document.body.innerText.includes(${JSON.stringify(needle)})`;
 
+// A SENTENCE THE PRODUCT OWNS IS READ FROM THE PRODUCT, NOT PINNED HERE. `SAY('key')` builds the same
+// check as FACT, but the needle comes from the dictionary at run time through `window.say`, which
+// entry.tsx resolves from the same dictionaries the screens render from and returns a loud sentinel
+// for a key that does not exist. The element is still named and still checked - what changed is that
+// improving a sentence no longer reds this state.
+const SAY = (key) => `document.body.innerText.includes(window.say(${JSON.stringify(key)}))`;
+
 export const aboutStates = {
   // A LICENSED DEVICE, WHICH IS WHAT ALMOST EVERY TILL IS. Version, build id, the running state, the
   // date, the count and the device code - the six facts a support call starts with, on one screen, for
@@ -51,9 +58,9 @@ export const aboutStates = {
     assert: `(() => {
       const text = document.body.innerText;
       const state = ${FACT('وضع القراءة فقط')};
-      const expired = ${FACT('انتهى في')};
+      const expired = ${SAY('settings.software_license.expired_at')};
       const date = ${FACT('15/12/2026')};
-      const validUntil = ${FACT('صالح حتى')};
+      const validUntil = ${SAY('settings.software_license.valid_until')};
       const device = ${FACT('HW-4F19-A2C7')};
       return { ok: state && expired && date && !validUntil && device, state, expired, date, validUntil, device };
     })()`,
@@ -82,9 +89,9 @@ export const aboutStates = {
     query: 'about-grace',
     assert: `(() => {
       const text = document.body.innerText;
-      const state = ${FACT('فترة سماح')};
-      const expired = ${FACT('انتهى في')};
-      const validUntil = ${FACT('صالح حتى')};
+      const state = ${SAY('settings.software_license.st_grace')};
+      const expired = ${SAY('settings.software_license.expired_at')};
+      const validUntil = ${SAY('settings.software_license.valid_until')};
       const days = ${FACT('باقي')};
       const warning = ${FACT('فترة السماح')};
       return { ok: state && expired && !validUntil && days && warning, state, expired, validUntil, days, warning };
@@ -105,7 +112,7 @@ export const aboutStates = {
       // THE DATE THE DEVICE WILL NEVER REACH IS NOT PRINTED. The card said «صالح حتى 31/03/2027» and
       // «باقي 102 يوم» under an alert that says it stops on 05/01/2027 - two answers to the card's only
       // question, and the second one wrong.
-      const noLicenceDate = !text.includes('صالح حتى') && !text.includes('31/03/2027') && !text.includes('102');
+      const noLicenceDate = !text.includes(window.say('settings.software_license.valid_until')) && !text.includes('31/03/2027') && !text.includes('102');
       return { ok: namesIt && namesDay && device && noLicenceDate, namesIt, namesDay, device, noLicenceDate, text: text.replace(/\\s+/g, ' ').trim().slice(0, 120) };
     })()`,
   },
@@ -119,8 +126,8 @@ export const aboutStates = {
     assert: `(() => {
       const text = document.body.innerText;
       const named = ${FACT('حالة الترخيص مش ظاهرة دلوقتي')};
-      const retry = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'إعادة المحاولة');
-      const noFakeState = !text.includes('غير مفعّل');
+      const retry = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === window.say('variances.retry'));
+      const noFakeState = !text.includes(window.say('settings.software_license.st_unlicensed'));
       const version = text.includes('1.1.0');
       // THE CODE PRINTS THROUGH THE FAILED READ, which is the whole point of the split: the status read
       // failed, and the identifier a support call opens with is still on the screen. It comes from its
@@ -152,7 +159,7 @@ export const aboutStates = {
       const rxnorm = text.includes('RxNorm');
       const notice = text.includes('National Library of Medicine');
       const uri = text.includes('github.com/mahmoudfalous/eg-drugs') && text.includes('nlm.nih.gov');
-      const licence = text.includes('CC BY 4.0');
+      const licence = text.includes(window.say('about.credits_catalog_licence'));
       const scroller = document.querySelector('main');
       const y = Math.round((scroller && scroller.scrollTop) || window.scrollY || 0);
       const atFoot = y > 200;
@@ -169,7 +176,7 @@ export const aboutStates = {
     query: 'about-no-hwid',
     assert: `(() => {
       const text = document.body.innerText;
-      const row = ${FACT('كود الجهاز')};
+      const row = ${SAY('settings.software_license.hwid')};
       const unavailable = ${FACT('مش متاح')};
       const state = ${FACT('نشط')};
       // THE DATE IS THE VARIANT'S OWN. This state answers from about-no-hwid, whose body is

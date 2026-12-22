@@ -31,7 +31,7 @@ on:
     # `integration` is the working branch: everything lands there, one merge brings it to
     # main. It is listed here because a branch nobody runs is a branch where work goes to be
     # forgotten - the first push to it produced no run at all until this line existed.
-    branches: [main, integration]
+    branches: [main, integration, feat/enterprise-transformation]
   # A PULL REQUEST, BECAUSE THESE JOBS NOW RUN ON EPHEMERAL HOSTED RUNNERS.
   #
   # The trigger was removed when both jobs ran on the maintainer's own Windows machine:
@@ -251,6 +251,7 @@ jobs:
             check:printed-equals-compared
             check:register
             check:rehearsal-key
+            check:rescued
             check:route-coverage
             check:state-copy-literals
             check:state-pages

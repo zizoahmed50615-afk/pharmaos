@@ -170,6 +170,47 @@ describe('the full name behind a cut label', () => {
     expect(document.querySelector('[data-tab-full-name]')?.textContent).toBe('منى السيد');
   });
 
+  it('tabs.the-mark-belongs-to-the-part-that-is-cut-and-to-no-other', async () => {
+    // THE FAMILY NAME'S MARK, PROVEN WITHOUT A FRAME. The floor contains the family name's width, so no
+    // harness fixture ever cuts it below CHIP_MAX and there is no honest picture of that state. What can
+    // be proven is the condition itself: a part paints an ellipsis when its ink is wider than its box,
+    // and a part that fits is clipped flat. Both directions, because a mark on a word that fits is the
+    // defect the 768 frame found, and no mark on a word that is cut is the defect this gate exists for.
+    const render = (names: Record<string, string>) =>
+      act(() => {
+        root.render(
+          <TabStrip
+            tabs={[tab]}
+            names={names}
+            activeId={HREF}
+            onSelect={onSelect}
+            onClose={() => {}}
+          />,
+        );
+      });
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    render({ [HREF]: LONG });
+    const label = host.querySelector('[data-tab-label]') as HTMLElement;
+    const middle = label.querySelector('[data-tab-name-middle]') as HTMLElement;
+    const last = label.querySelector('[data-tab-name-last]') as HTMLElement;
+    // The middle is cut; the family name fits.
+    Object.defineProperty(middle, 'scrollWidth', { value: 220, configurable: true });
+    Object.defineProperty(middle, 'clientWidth', { value: 9, configurable: true });
+    Object.defineProperty(last, 'scrollWidth', { value: 40, configurable: true });
+    Object.defineProperty(last, 'clientWidth', { value: 40, configurable: true });
+    // A second render re-runs the measurement; the parts are the same nodes.
+    render({ [HREF]: LONG });
+    expect(middle.style.textOverflow).toBe('ellipsis');
+    expect(last.style.textOverflow).toBe('clip');
+    // Now the family name is the part that does not fit, and the mark moves to it.
+    Object.defineProperty(last, 'scrollWidth', { value: 90, configurable: true });
+    Object.defineProperty(last, 'clientWidth', { value: 40, configurable: true });
+    render({ [HREF]: LONG });
+    expect(last.style.textOverflow).toBe('ellipsis');
+  });
+
   it('tabs.a-latin-name-keeps-its-order: the row takes its direction from the name', async () => {
     // The case frame printed «MohamedAhmed» - both tokens reversed - because an RTL row laid the parts
     // out right to left. The row carries dir="auto" so a Latin name lays out left to right.

@@ -417,3 +417,23 @@ the tab is open. The tap on the active tab and the held press both still open th
 «أحمد محمد الششتاوي» and «أحمد علي الششتاوي» - render the same words on a narrow chip, so the key is the
 visible skeleton (first token + family name). Conservative on purpose: an unnecessary reference is
 harmless, an ambiguous tab is not.
+
+## Round seven: the mark is part of the need, and the family-name frame is not shot
+
+The chip's floor is a measurement, not a constant:
+
+    need  = first-token text + 8 (the middle's mark) + family-name text + 4 (shaping slack) + the reference when there is one
+    floor = clamp(need + 86 chrome, 120, 264)
+    chip  = min(264, max(floor, per-tab share))
+
+The middle's `min-width` is that same 8px, so the reservation and the arithmetic cannot drift apart, and a
+row that is cut always has room to say so. The chrome is 86 and not 78 because the close is 44 at every
+width now; the old number made every floor miss by exactly the family name it promised.
+
+**The family name's own ellipsis is a decision, not a gap.** The floor contains the family name's width,
+so below `CHIP_MAX` it is never cut, at any width the harness fixtures produce; the part that gives way is
+the middle, and the middle's mark is the only mark on every frame. A fixture built to cut the family name
+would need a first token plus family name over 166px, which is a name no pharmacy has, and its frame would
+picture a state the product cannot reach. The mark's condition is proven by
+`tabs.the-mark-belongs-to-the-part-that-is-cut-and-to-no-other` instead, in both directions: a cut part
+paints an ellipsis, a part that fits is clipped flat.

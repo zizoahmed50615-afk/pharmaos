@@ -3,7 +3,6 @@
   "why": "Every entry is a harness state that pins a sentence the product's dictionary owns, so the state goes red when the sentence improves - the roles lane's R1manager did exactly that and the only way back to green was to revert the fix. The number may only fall: a new pin is a red, and a run that measures fewer is STALE so the record is lowered in the same commit. The fix is to assert the structure - that a row carries a label, that two rows differ - and read the wording from the dictionary at run time.",
   "whole": {
     "apps/web/harness/states/audit.mjs|pos.invoices_search|رقم الفاتورة": 1,
-    "apps/web/harness/states/cashier.mjs|cashier.title|ورديات الكاشير": 2,
     "apps/web/harness/states/compliance.mjs|perm.group.compliance|compliance": 20,
     "apps/web/harness/states/compliance.mjs|variances.col_value|قيمة المتبقي": 2,
     "apps/web/harness/states/finance.mjs|finance.add_expense|إضافة مصروف": 1,
@@ -59,7 +58,6 @@
     "apps/web/harness/states/prescriptions.mjs|receipt.signature|توقيع الصيدلي": 1,
     "apps/web/harness/states/prescriptions.mjs|variances.retry|إعادة المحاولة": 4,
     "apps/web/harness/states/returns.mjs|returns.create|إنشاء إشعار دائن": 1,
-    "apps/web/harness/states/roles.mjs|nav.dashboard|الرئيسية": 12,
     "apps/web/harness/states/roles.mjs|perm.settings.roles|الأدوار والصلاحيات": 3,
     "apps/web/harness/states/roles.mjs|variances.retry|إعادة المحاولة": 1,
     "apps/web/harness/states/settings.mjs|nav.dashboard|الرئيسية": 8,

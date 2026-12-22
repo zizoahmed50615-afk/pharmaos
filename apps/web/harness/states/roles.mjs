@@ -74,7 +74,11 @@ const legendState = (anchorPrefix, why) => ({
   duplicates: {
     text: [
       {
-        pattern: 'الرئيسية',
+        get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
         unit: 'page',
         reason:
           'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -100,7 +104,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -134,7 +142,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -174,7 +186,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -228,7 +244,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -251,7 +271,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -279,7 +303,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -325,7 +353,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -366,7 +398,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -391,7 +427,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -431,7 +471,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -500,7 +544,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -523,7 +571,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',
@@ -583,7 +635,11 @@ export const rolesStates = {
     duplicates: {
       text: [
         {
-          pattern: 'الرئيسية',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('nav.dashboard') ?? 'nav.dashboard';
+        },
           unit: 'page',
           reason:
             'the shell names the current page twice: a breadcrumb in the top bar and the open tab in the strip. Shell, not this screen',

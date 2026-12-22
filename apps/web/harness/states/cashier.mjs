@@ -62,7 +62,11 @@ export const cashierStates = {
     duplicates: {
       text: [
         {
-          pattern: 'ورديات الكاشير',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('cashier.title') ?? 'cashier.title';
+        },
           reason:
             'the shell names the open screen twice - the page heading and the tab in the strip - and the tab is the shell, not this screen',
         },
@@ -84,7 +88,11 @@ export const cashierStates = {
     duplicates: {
       text: [
         {
-          pattern: 'ورديات الكاشير',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('cashier.title') ?? 'cashier.title';
+        },
           reason:
             'the shell names the open screen twice - the page heading and the tab in the strip - and the tab is the shell, not this screen',
         },
@@ -119,7 +127,11 @@ export const cashierStates = {
     duplicates: {
       text: [
         {
-          pattern: 'ورديات الكاشير',
+          get pattern() {
+          // READ IN THE PAGE: `window` does not exist when Node imports a state module, and a
+          // `window.say(...)` here took the harness render down once already (22 Dec).
+          return globalThis.window?.say?.('cashier.title') ?? 'cashier.title';
+        },
           reason:
             'the shell names the open screen twice - the page heading and the tab in the strip - and the tab is the shell, not this screen',
         },

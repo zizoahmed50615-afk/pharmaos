@@ -99,7 +99,10 @@ describe('TabStrip overflow behaviour', () => {
       [LABEL_MIN, 'full'],
       [LABEL_MIN - 1, 'truncated'],
       [LABEL_TRUNCATE_MIN, 'truncated'],
-      [LABEL_TRUNCATE_MIN - 1, 'icon'],
+      // The truncated step now runs down to the chip floor (chrome + a readable label), and the glyph's
+      // absence at that step keeps the floor below the old 108. A name survives to eleven tabs.
+      [104, 'truncated'],
+      [103, 'icon'],
     ];
     for (const [perTab, mode] of cases) {
       const tabs = [tab('/a'), tab('/b'), tab('/c')];
@@ -114,7 +117,9 @@ describe('TabStrip overflow behaviour', () => {
       expect(chips).toHaveLength(3);
       for (const chip of chips) {
         expect(chip.getAttribute('data-tab-label-mode')).toBe(mode);
-        expect(chip.style.width).toBe(`${perTab}px`);
+        // A chip never goes below the floor: chrome plus a readable label, 104px. Below it the strip
+        // scrolls rather than squeezing the name, so the width is the floor, not the per-tab share.
+        expect(chip.style.width).toBe(`${Math.max(perTab, 104)}px`);
       }
       const labels = [...container.querySelectorAll<HTMLElement>('[data-tab-label]')];
       expect(labels).toHaveLength(3);
@@ -242,9 +247,13 @@ describe('TabStrip overflow behaviour', () => {
       // Chrome's rule: fifteen tabs shrink to the floor, and at the floor the
       // label is hidden rather than truncated to a sliver.
       expect(chips.every((chip) => chip.getAttribute('data-tab-dot-only') === 'true')).toBe(true);
-      expect(chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR)).toBe(
-        true,
-      );
+      // The floor is chrome plus a readable label now, so fifteen tabs hold that width and the strip
+      // scrolls - the name goes to the icon step rather than to a two-glyph sliver.
+      expect(
+        chips.every(
+          (chip) => Number(chip.style.width.replace('px', '')) === Math.max(CHIP_FLOOR, 104),
+        ),
+      ).toBe(true);
       const labels = [...container.querySelectorAll<HTMLElement>('[data-tab-label]')];
       expect(labels).toHaveLength(15);
       expect(labels.every((label) => label.className.includes('sr-only'))).toBe(true);
@@ -378,9 +387,10 @@ describe('TabStrip overflow behaviour', () => {
     render([tab('/a'), tab('/b'), tab('/c'), tab('/d')]);
     const chips = [...container.querySelectorAll<HTMLElement>('[data-tab-chip]')];
     expect(chips.every((chip) => chip.getAttribute('data-tab-dot-only') === 'true')).toBe(true);
-    expect(chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR)).toBe(
-      true,
-    );
+    // The floor is chrome plus a readable label: a chip never shrinks below it, the strip scrolls.
+    expect(
+      chips.every((chip) => Number(chip.style.width.replace('px', '')) === Math.max(CHIP_FLOOR, 104)),
+    ).toBe(true);
     // THE CLOSE IS 44 AT EVERY WIDTH, and this assertion used to demand the opposite: it required
     // `md:min-w-6`, the override that shrank the control to 24 wide from md up - the width at
     // which the strip is actually drawn. A test that asserts the defect turns the fix into a

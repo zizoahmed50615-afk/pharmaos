@@ -168,6 +168,22 @@ export const LABEL_MIN = 160;
  * where a round number looked safe.
  */
 export const LABEL_TRUNCATE_MIN = 108;
+/**
+ * THE LABEL'S OWN FLOOR, in pixels, and it is a number rather than a consequence.
+ *
+ * At 768 with four tabs the chip was 133 and the chrome 78 of it - 59% - while the label absorbed the
+ * whole shrink, 186 down to 55. That is the wrong thing shrinking: three characters and an ellipsis is
+ * the smallest a name can be and still be a name, about 48px in Cairo at 12px. Past this floor the
+ * STRIP scrolls rather than the name squeezing, and below it the chip goes to its icon, which is a
+ * different state with its own meaning rather than a name cut to nothing.
+ */
+export const LABEL_FLOOR = 48;
+/**
+ * What a chip spends on everything that is not its label. 78 with the route glyph (12 padding + 16 glyph
+ * + 6 gap + 8 gap + 24 close, measured at 1440 on a 264 chip); 56 without it, which is the chrome at the
+ * truncated step, where the glyph gives way so the name can keep three characters.
+ */
+export const CHIP_CHROME = 56;
 // The floor a tab shrinks to: the section dot, a gap and a 24px close control.
 // Chrome's own floor is its favicon plus its close glyph; the close has to stay a
 // real target here, so 56 is the smallest a tab gets before the strip scrolls.
@@ -442,15 +458,24 @@ export function TabStrip({
   //   truncated - the name with an ellipsis on the trailing side, which is what a browser
   //               does to a narrow tab and what he asked for after the wall of icons
   //   icon      - the glyph and the close only
+  // THE FLOOR IS THE CHROME PLUS A READABLE LABEL, not the chrome alone: a chip whose label cannot hold
+  // three characters should have gone to its icon, and the strip scrolls before it gets there. CHIP_FLOOR
+  // stays as the absolute floor for the icon state.
+  const chipFloor = Math.max(CHIP_FLOOR, CHIP_CHROME + LABEL_FLOOR);
   const labelMode: 'full' | 'truncated' | 'icon' = !measured
     ? 'full'
     : perTab >= LABEL_MIN
       ? 'full'
-      : perTab >= LABEL_TRUNCATE_MIN
+      : perTab >= chipFloor
         ? 'truncated'
         : 'icon';
   const labelHidden = labelMode === 'icon';
-  const chipWidth = !measured ? CHIP_MAX : Math.min(CHIP_MAX, Math.max(CHIP_FLOOR, perTab));
+  // AT THE TRUNCATED STEP THE GLYPH GOES AND THE SECTION DOT STAYS. The chip has 78px of chrome and a
+  // name that must keep three characters; the glyph is decoration and the dot is identity, so the 22px
+  // the glyph costs buy the label back. That is what lets ten tabs keep their names and eleven keep a
+  // readable stub, where the alternative was names disappearing at ten.
+  const labelTruncated = labelMode === 'truncated';
+  const chipWidth = !measured ? CHIP_MAX : Math.min(CHIP_MAX, Math.max(chipFloor, perTab));
   // The dot is our favicon: a chip collapsed to its section dot is still identifiable, one
   // collapsed to nothing is not. So the minimum IS the dot, and at the minimum the close control
   // shows on every chip - a row of dots with no visible × would leave no way to close anything.
@@ -532,6 +557,10 @@ export function TabStrip({
                 <div
                   key={tab.id}
                   data-tab-chip=""
+                  // THE SOURCE STRING THE LABEL MUST COMPOSE, on the chip itself. A gate that compares
+                  // the rendered label against the record's name needs both in one place, and the
+                  // harness shoots frames without knowing which store a page published into.
+                  data-tab-name={names[tab.href] ?? ''}
                   // gap-2, not gap-1: the close control is under 24px, and WCAG 2.2
                   // 2.5.8's spacing exception needs a 24px circle centred on it to
                   // clear its neighbour. 8px here keeps that true with the product's
@@ -660,7 +689,7 @@ export function TabStrip({
                   screens in one section stop looking identical. The section dot is
                   the fallback for a route with no icon, with the label's first
                   letter beside it. */}
-                    {routeIcon ? (
+                    {routeIcon && !labelTruncated ? (
                       // The screen's own glyph, 16px, on the leading side of the label - the
                       // browser's favicon slot. It used to appear only at the floor; a browser
                       // shows it at every width, and it is what lets two screens in one section
@@ -771,7 +800,7 @@ export function TabStrip({
                         // and separates nothing - which is what the first version did.
                         className="shrink-0 text-2xs text-[var(--text-muted)] tabular-nums"
                       >
-                        ({hintFor(tab)})
+                        #{hintFor(tab)}
                       </span>
                     )}
                   </button>

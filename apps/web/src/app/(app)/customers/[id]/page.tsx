@@ -80,7 +80,11 @@ function ProfileView() {
   // THE REFERENCE, NOT THE PHONE. A household shares a phone number, so a father and a son with the same
   // name and the same number produced two identical tabs - the exact pair the hint exists for. The
   // record's own reference is unique, and it is on this screen so a reader can match the tab to the page.
-  const reference = id.replace(/-/g, '').slice(-4);
+  // SIX DIGITS, NOT FOUR. Four hex digits is 65,536 values: with fifteen tabs open the chance that two
+  // collide is about one in a thousand - small, but a collision here is two identical tabs, the failure
+  // the hint exists to prevent. Six is 16.7 million, where it is not a risk worth a sentence. The same
+  // six are printed on the record and drawn on the tab.
+  const reference = id.replace(/-/g, '').slice(-6);
   useTabTitle(query.data && !query.data.is_anonymised ? query.data.customer.name : null, reference);
 
   const back = (

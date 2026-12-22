@@ -4100,7 +4100,7 @@ if (params.get('open') === 'scanfail') {
 // close - can be exercised in a browser instead of only in a DOM test.
 if (
   params.get('tabs') === '1' ||
-  ['tabs=1', 'tabs=record', 'tabs=three', 'tabs=four', 'tabs=pair', 'tabs=case'].includes(params.get('query') ?? '')
+  ['tabs=1', 'tabs=record', 'tabs=three', 'tabs=four', 'tabs=pair', 'tabs=case', 'tabs=middle'].includes(params.get('query') ?? '')
 ) {
   // After the layout has mounted and opened its own tab for the route it thinks it
   // is on, add the sale tab beside it and mark it as holding work, which is the
@@ -4122,6 +4122,15 @@ if (
       store.openTab({ href: '/reports', titleKey: 'nav.reports' });
       const record = store.tabs.find((tab) => tab.href.startsWith('/customers/'));
       if (record) store.activateTab(record.id);
+    }
+    if (params.get('query') === 'tabs=middle') {
+      // Two records whose names differ only in the part the tab elides: the collapse the hint must catch.
+      const store = useTabs.getState();
+      const second = '/customers/ff660011-2233-4b44-8444-556677889900';
+      store.setTabName(second, 'أحمد علي الششتاوي', '889900');
+      store.openTab({ href: second, titleKey: 'nav.customers' });
+      const first = store.tabs.find((tab) => tab.href === '/customers/ee55ff66-0011-4a22-9333-445566778899');
+      if (first) store.activateTab(first.id);
     }
     if (params.get('query') === 'tabs=case') {
       // Two records whose names differ only by case: the collision a reader cannot tell apart, and the
@@ -4147,7 +4156,7 @@ if (
       const first = store.tabs.find((tab) => tab.href === '/customers/0b6a1f3e-8c2d-4976-4920-b2b069752673');
       if (first) store.activateTab(first.id);
     }
-    if (['tabs=record', 'tabs=three', 'tabs=four', 'tabs=pair', 'tabs=case'].includes(params.get('query') ?? '')) {
+    if (['tabs=record', 'tabs=three', 'tabs=four', 'tabs=pair', 'tabs=case', 'tabs=middle'].includes(params.get('query') ?? '')) {
       const record = useTabs.getState().tabs.find((tab) => tab.href !== '/pos');
       if (record) useTabs.getState().activateTab(record.id);
     } else {

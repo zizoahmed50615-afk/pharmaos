@@ -122,6 +122,12 @@ async def _make_customer(client, csrf, **body) -> dict:
     return response.json()["data"]
 
 
+async def _seller_id(db_session: AsyncSession) -> uuid.UUID:
+    """The person a directly-inserted invoice names as its seller (20261222000200)."""
+    row = await db_session.execute(select(text("id")).select_from(text("users")).limit(1))
+    return row.scalar_one()
+
+
 async def _branch_id(db_session: AsyncSession) -> uuid.UUID:
     row = await db_session.execute(select(text("id")).select_from(text("branches")).limit(1))
     found = row.scalar_one_or_none()
@@ -150,6 +156,7 @@ async def test_the_profile_returns_the_invoice_lines_not_only_the_invoice_header
     client, csrf = admin
     customer = await _make_customer(client, csrf, phone=_p(11))
     branch = await _branch_id(db_session)
+    seller_id = await _seller_id(db_session)
 
     medication_id = uuid.uuid4()
     packaging_id = uuid.uuid4()
@@ -172,16 +179,29 @@ async def test_the_profile_returns_the_invoice_lines_not_only_the_invoice_header
     await db_session.execute(
         text(
             "INSERT INTO invoices (id, branch_id, invoice_number, business_day, currency_code, "
-            "subtotal, total, payment_method, customer_id, created_at) "
+            "subtotal, total, payment_method, customer_id, created_at, created_by) "
             "VALUES (:id, :branch, :number, CURRENT_DATE, 'EGP', 90.00, 90.00, 'cash', "
-            "        :customer, NOW())"
+            "        :customer, NOW(), :seller)"
         ),
         {
             "id": invoice_id,
             "branch": branch,
             "number": f"INV-T-{uuid.uuid4().hex[:8]}",
             "customer": uuid.UUID(customer["id"]),
+            # A SALE NAMES ITS SELLER AND ITS MONEY (20261222000200). A row inserted straight into
+            # `invoices` used to be enough for a read that only looks at the header; since that
+            # migration the schema refuses an invoice with no seller and, at commit, an invoice
+            # whose tenders do not sum to its total. The fixture follows the rule rather than the
+            # rule being loosened for the fixture.
+            "seller": seller_id,
         },
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO payments (branch_id, invoice_id, amount, method, created_by) "
+            "VALUES (:branch, :invoice, 90.00, 'cash', :seller)"
+        ),
+        {"branch": branch, "invoice": invoice_id, "seller": seller_id},
     )
     await db_session.execute(
         text(
@@ -216,6 +236,7 @@ async def test_the_profile_reports_the_credit_position_from_the_ledger(
     client, csrf = admin
     customer = await _make_customer(client, csrf, phone=_p(12))
     branch = await _branch_id(db_session)
+    seller_id = await _seller_id(db_session)
     response = await client.put(
         f"/api/v1/customers/{customer['id']}/credit-limit",
         json={"credit_limit": "500.00"},
@@ -402,18 +423,20 @@ async def test_the_duplicate_candidate_carries_the_last_visit_from_an_invoice(
     client, csrf = admin
     existing = await _make_customer(client, csrf, name="سلمى فتحي", phone=_p(88))
     branch = await _branch_id(db_session)
+    seller_id = await _seller_id(db_session)
     await db_session.execute(
         text(
             "INSERT INTO invoices (id, branch_id, invoice_number, business_day, currency_code, "
-            "subtotal, total, payment_method, customer_id, created_at) "
+            "subtotal, total, payment_method, customer_id, created_at, created_by) "
             "VALUES (:id, :branch, :number, DATE '2026-12-01', 'EGP', 0.00, 0.00, 'cash', "
-            "        :customer, TIMESTAMP '2026-12-01 11:20:00')"
+            "        :customer, TIMESTAMP '2026-12-01 11:20:00', :seller)"
         ),
         {
             "id": uuid.uuid4(),
             "branch": branch,
             "number": f"INV-D-{uuid.uuid4().hex[:8]}",
             "customer": uuid.UUID(existing["id"]),
+            "seller": seller_id,
         },
     )
     await db_session.commit()

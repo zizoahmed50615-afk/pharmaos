@@ -123,8 +123,14 @@ async def test_pii_encrypted_at_rest_and_roundtrip(db_session: AsyncSession, act
     assert national_id.encode() not in raw_bytes
     assert len(raw_bytes) > 12  # nonce + ciphertext + tag
 
+    # A read WITHOUT the permission does not decrypt at all, and says so - the flag is about the
+    # caller, not about this response (customer_service.detail).
+    withheld = customer_service.detail(customer)
+    assert withheld["national_id"] is None and withheld["insurance_number"] is None
+    assert withheld["identifiers_withheld"] is True
+
     # An authorized detail read decrypts back to the originals.
-    view = customer_service.detail(customer)
+    view = customer_service.detail(customer, reveal_pii=True, may_reveal=True)
     assert view["national_id"] == national_id
     assert view["insurance_number"] == "INS-77812"
     # name + phone stay plaintext (searchable).
@@ -138,13 +144,14 @@ async def test_update_reencrypts_and_can_clear(db_session: AsyncSession, actor: 
     await customer_service.update_customer(
         db_session, actor=actor, customer=customer, updates={"national_id": "22222222222222"}
     )
-    assert customer_service.detail(customer)["national_id"] == "22222222222222"
+    revealed = dict(reveal_pii=True, may_reveal=True)
+    assert customer_service.detail(customer, **revealed)["national_id"] == "22222222222222"
     # Clearing with an empty string nulls the ciphertext.
     await customer_service.update_customer(
         db_session, actor=actor, customer=customer, updates={"national_id": ""}
     )
     assert customer.subject.national_id_encrypted is None
-    assert customer_service.detail(customer)["national_id"] is None
+    assert customer_service.detail(customer, **revealed)["national_id"] is None
 
 
 async def test_search_by_arabic_name_and_phone(db_session: AsyncSession, actor: User) -> None:
@@ -405,14 +412,30 @@ async def test_crud_permission_tiers(
 ) -> None:
     # cashier holds customers.create -> can register a walk-in customer.
     cashier_csrf = await _login(client, await _seed_user(db_session, "cashier", branch.id))
+    # A UNIQUE PERSON PER RUN. The phone and the national ID are unique in the schema, and the
+    # create commits, so a hard-coded pair makes the second run of this test answer 409 against the
+    # customer the first run left behind - a test that cannot run twice says nothing about the code
+    # the second time.
+    suffix = uuid.uuid4().int
+    phone = "012" + str(suffix % 10**8).zfill(8)
+    # A national ID is not free text: it carries a birth date, and the boundary reads it. Two
+    # digits of century/decade, then YYMMDD, then a governorate, a serial and a check digit.
+    born = dt.date(1970, 1, 1) + dt.timedelta(days=suffix % 12000)
+    national_id = (
+        f"3{born:%y%m%d}" + str(suffix % 100).zfill(2) + str(suffix % 10000).zfill(4) + "1"
+    )
     created = await client.post(
         "/api/v1/customers",
         headers={"X-CSRF-Token": cashier_csrf},
-        json={"name": "عميل الكاشير", "phone": "01200000000", "national_id": "30001011200000"},
+        json={"name": "عميل الكاشير", "phone": phone, "national_id": national_id},
     )
     assert created.status_code == 200, created.text
     cid = created.json()["data"]["id"]
-    assert created.json()["data"]["national_id"] == "30001011200000"  # decrypted on the write echo
+    # NOT decrypted on the write echo for a cashier: the identifier is withheld from a caller
+    # without `customers.identifiers.view`, and a create is not a reveal. The echo says so rather
+    # than leaving a blank that reads as a lost field.
+    assert created.json()["data"]["national_id"] is None
+    assert created.json()["data"]["identifiers_withheld"] is True
 
     # data_entry lacks customers.create.
     de_csrf = await _login(client, await _seed_user(db_session, "data_entry", branch.id))

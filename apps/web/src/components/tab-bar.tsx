@@ -421,6 +421,39 @@ export function TabStrip({
    * width and the floor does not chase its own layout. Re-measured when the open set or a name
    * changes - a rename, a new record, a tab closed - so the floor follows the strip.
    */
+  /**
+   * WHICH PARTS ARE ACTUALLY CUT - one measurement, used by the mark and by the signal.
+   *
+   * The ellipsis used to be a class on every part that COULD be cut, and that made a part which merely
+   * came within a sub-pixel of its box paint a mark over a word that fitted: the 768 four-tab frame
+   * showed the family name with an ellipsis of its own while the row was right. So the mark is driven by
+   * the same ink-against-box measurement the reveal hangs off, and a part with no cut is clipped flat.
+   * One instrument, so the mark and the signal cannot disagree about the same part.
+   */
+  const [cutParts, setCutParts] = useState('');
+  const cutKey = (tabId: string, part: string) => `|${tabId}:${part}|`;
+  const isCutPart = (tabId: string, part: string) => cutParts.includes(cutKey(tabId, part));
+  useLayoutEffect(() => {
+    const next: string[] = [];
+    for (const tab of tabs) {
+      const label = tabRefs.current[tab.id]?.querySelector('[data-tab-label]');
+      if (!label) continue;
+      for (const part of Array.from(
+        label.querySelectorAll('[data-tab-name-first], [data-tab-name-middle], [data-tab-name-last]'),
+      ) as HTMLElement[]) {
+        const key =
+          part.dataset.tabNameFirst !== undefined
+            ? 'first'
+            : part.dataset.tabNameMiddle !== undefined
+              ? 'middle'
+              : 'last';
+        if (partInk(part) > partBox(part) + 1) next.push(cutKey(tab.id, key));
+      }
+    }
+    const joined = next.join('');
+    setCutParts((current) => (current === joined ? current : joined));
+  }, [tabs, names, hints, cutParts]);
+
   const [labelNeed, setLabelNeed] = useState(0);
   useLayoutEffect(() => {
     let widest = 0;
@@ -924,8 +957,12 @@ export function TabStrip({
                                 // side by side reading as one: the middle's ellipsis is alone while it
                                 // is being cut, and the family name's own mark appears only once the
                                 // middle is gone and the family name is the thing that no longer fits.
-                                className="min-w-0 overflow-hidden text-ellipsis"
-                                style={{ flex: '0 999 auto', unicodeBidi: 'isolate' }}
+                                className="min-w-0 overflow-hidden"
+                                style={{
+                                  flex: '0 999 auto',
+                                  unicodeBidi: 'isolate',
+                                  textOverflow: isCutPart(tab.id, 'middle') ? 'ellipsis' : 'clip',
+                                }}
                               >
                                 {'\u00a0'}
                                 {parts.middle}
@@ -938,11 +975,14 @@ export function TabStrip({
                                 // besides the middle that may be cut - so it carries its own box and
                                 // its own ellipsis. Without that box the row clipped it instead and
                                 // «الششت» read as a whole surname with no mark saying otherwise.
-                                className="min-w-0 shrink overflow-hidden text-ellipsis"
+                                className="min-w-0 shrink overflow-hidden"
                                 // GROW, DO NOT SHRINK FIRST: the spare width goes to the family name, so
-                                // its box is never exactly its content. Measured at 768, a box equal to
-                                // the shaped word's width painted an ellipsis over a word that fitted.
-                                style={{ flex: '1 1 auto', unicodeBidi: 'isolate' }}
+                                // its box is never exactly its content.
+                                style={{
+                                  flex: '1 1 auto',
+                                  unicodeBidi: 'isolate',
+                                  textOverflow: isCutPart(tab.id, 'last') ? 'ellipsis' : 'clip',
+                                }}
                               >
                                 {'\u00a0'}
                                 {parts.last}

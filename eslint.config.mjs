@@ -9,6 +9,7 @@ import tseslint from 'typescript-eslint';
 import { fileURLToPath } from 'node:url';
 
 import designValues from './tools/eslint-rules/design-values.mjs';
+import noStatefulRegexTest from './tools/eslint-rules/no-stateful-regex-test.mjs';
 
 // Today's count of raw design values per file, so the rule reports only what is
 // new. Generated from the rule's own output, not typed by hand; the same idiom as
@@ -179,8 +180,12 @@ export default tseslint.config(
     // programs whose strings are not class names.
     files: ['packages/ui/src/**/*.{ts,tsx}', 'apps/web/src/**/*.{ts,tsx}'],
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
-    plugins: { 'pharmaos-design-values': designValues },
+    plugins: { 'pharmaos-design-values': designValues, 'pharmaos': { rules: { 'no-stateful-regex-test': noStatefulRegexTest } } },
     rules: {
+      // A global regex keeps lastIndex between test()/exec() calls. Harmless in a keying wrapper and
+      // catastrophic in a validator, where every second value is skipped and the one value a test tries
+      // passes. The reset idiom (X.lastIndex = 0 after the call) is allowed; four gates use it.
+      'pharmaos/no-stateful-regex-test': 'error',
       // `root` is the repository, not the directory eslint was started in. The budget's keys are
       // repo-relative, so a rule that resolves a file against cwd misses every key and reports the
       // whole backlog as if it were new - which is what it did: 20 errors on a tree the gate

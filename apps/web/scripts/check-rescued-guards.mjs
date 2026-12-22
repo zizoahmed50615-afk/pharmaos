@@ -70,7 +70,6 @@ const FINDING_TEST = new RegExp(FINDING.source);
 const BARE = /((?:apps|packages|scripts|tools|supabase|installer)\/[\w./()[\]@+-]*\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json))\b/g;
 /** Some suites print a count and no path ("... and 75 more"). */
 const COUNT = /\b(\d+)\s+(?:issue|finding|problem|key)s?\b/i;
-const MORE = /and (\d+) more/;
 /** A finding line: `- [Rule] ...`, `✖ ...`, `× ...`. */
 const FINDING_LINE = /^\s*[-•✖×]\s+(.+)$/;
 

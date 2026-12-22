@@ -48,12 +48,20 @@ export const AUDIT_SHEET_DUPLICATES = [
       'the newest-entry tile and the first row say the same number because the newest entry is the first row; both are labelled.',
   },
   {
-    pattern: window.say('audit.col_action'),
+    // READ IN THE PAGE, NOT AT IMPORT. `window` does not exist when Node imports this module, so a
+    // `window.say(...)` evaluated here threw ReferenceError and took the harness render down with it -
+    // CI, 22 Dec, step 13, the first run that rendered the bundle before the gates. A getter defers the
+    // read to whoever asks for the pattern, which is code running in the page.
+    get pattern() {
+      return globalThis.window?.say?.('audit.col_action') ?? 'audit.col_action';
+    },
     reason:
       'the column header names the column and the filter label names the control that narrows it: two different things a reader expects to be called the same thing.',
   },
   {
-    pattern: window.say('audit.meta.username'),
+    get pattern() {
+      return globalThis.window?.say?.('audit.meta.username') ?? 'audit.meta.username';
+    },
     reason:
       'the column header names the column and the filter label names the control that narrows it; the same word, two different jobs.',
   },

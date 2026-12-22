@@ -124,6 +124,18 @@ export const ERROR_CODES = {
   // apps/web/src/lib/api-errors.test.ts.
   STOCKTAKE_RECOUNT_REQUIRED: 'E-STK-005', // سطور الجرد تحتاج إعادة عد قبل الاعتماد
   DISCOUNT_LIMIT_EXCEEDED: 'E-POS-001', // الخصم يتجاوز الحد المسموح — يحتاج اعتماد مدير
+  // 2026-12-22 — FOUR LANDINGS ADDED CODES TO errors.py WITHOUT THIS MIRROR, and the parity gate
+  // found all eight at sweep time rather than at landing time. Appended, nothing above redefined:
+  // the customers work (E-CUS-001..004), the temporary-password gate (E-AUTH-007), the below-cost
+  // rule (E-POS-002, E-POS-003) and stock transfers (E-TRF-001).
+  CUSTOMER_DUPLICATE: 'E-CUS-001', // عميل بنفس رقم الهاتف أو الرقم القومي موجود بالفعل
+  CUSTOMER_KEY_UNAVAILABLE: 'E-CUS-002', // تعذر الوصول إلى مفتاح تشفير بيانات العملاء
+  CUSTOMER_STALE: 'E-CUS-003', // تغيّر سجل العميل منذ فتحه — أعد تحميله
+  CUSTOMER_ERASED: 'E-CUS-004', // هذا الحساب مُحي بناءً على طلب صاحبه
+  PASSWORD_CHANGE_REQUIRED: 'E-AUTH-007', // كلمة المرور مؤقتة — غيّرها قبل المتابعة
+  SALE_BELOW_COST_ACK_REQUIRED: 'E-POS-002', // البيع أقل من التكلفة — اعتمد السطر قبل إتمام البيع
+  SALE_BELOW_COST_REFUSED: 'E-POS-003', // البيع بأقل من التكلفة مرفوض لصلاحيتك
+  TRANSFER_INVALID_STATE: 'E-TRF-001', // التحويل ليس في حالة تسمح بهذا الإجراء
   DB_UNAVAILABLE: 'E-SYS-002', // قاعدة البيانات لا تستجيب — العملية لم تُسجَّل
   DEVICE_BUSY: 'E-SYS-003', // الجهاز مشغول الآن ولم تُسجَّل العملية — أعد المحاولة بعد لحظات
   MOB_TOKEN_EXPIRED: 'E-MOB-001', // انتهت جلسة الهاتف

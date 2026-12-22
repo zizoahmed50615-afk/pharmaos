@@ -273,13 +273,11 @@ async def main() -> None:
     arabic_ilike = await conn.fetchval("SELECT 'صيدلية النور' ILIKE '%صيدلية%'")
     print('ARABIC-MATCH ' + ('pass' if arabic_ilike else 'fail') + ' (Arabic pattern must find its row)')
 
-    try:
-        await conn.execute('CREATE EXTENSION IF NOT EXISTS pg_trgm')
-        trigrams = await conn.fetchval("SELECT show_trgm('صيدلية')")
-        count = len(trigrams) if trigrams is not None else 0
-        print('TRIGRAMS ' + ('pass' if count else 'fail') + f' (show_trgm of an Arabic word returned {count} trigram(s))')
-    except Exception as error:  # a missing extension is a failure of the probe, not a pass
-        print('TRIGRAMS fail (pg_trgm could not be used: ' + str(error).splitlines()[0] + ')')
+    # NO TRIGRAM ASSERTION HERE, and the reason is measured rather than assumed: show_trgm of an
+    # Arabic word comes back EMPTY on a correct ICU ar-EG cluster as well as on a C one - tested
+    # on both tonight. pg_trgm classifies by ctype, and this product does not search Arabic with
+    # trigrams: it folds Arabic into an ASCII key with pharmaos_search_key() and searches that.
+    # The product-level assertion lives after the migrations, where that function exists.
 
     await conn.close()
 
@@ -290,14 +288,14 @@ asyncio.run(main())
     $probeText = ($probe -join "`n").Trim()
     foreach ($line in $probe) { Note ("  probe: " + $line) }
     $collate = ($probe | Where-Object { $_ -like 'COLLATION *' } | Select-Object -First 1) -replace '^COLLATION ', ''
-    $failed = @($probe | Where-Object { $_ -match '^(ORDERING|CLASSIFICATION|ARABIC-MATCH|TRIGRAMS) fail' })
+    $failed = @($probe | Where-Object { $_ -match '^(ORDERING|CLASSIFICATION|ARABIC-MATCH) fail' })
     if (-not $collate -or $collate -eq 'MISSING') {
         Die "the QA database is missing: the probe could not read its collation. Nothing about this environment can be trusted."
     }
     if ($failed.Count -gt 0) {
         Die ("the QA database does not behave the way the suite needs, measured rather than inferred:`n" + ($failed -join "`n") + "`ncluster: $collate")
     }
-    Note "collation: $collate (probe: ordering, classification, Arabic match and trigrams all passed)"
+    Note "collation: $collate (probe: ordering, classification and Arabic match all passed)"
 
     $env:TEST_DATABASE_URL = "postgresql://postgres@127.0.0.1:$Port/pharmaos_qa_test"
     $env:DATABASE_URL = $env:TEST_DATABASE_URL
@@ -307,6 +305,34 @@ asyncio.run(main())
     try { & $VenvPython (Join-Path $RepoRoot 'tools\apply-migrations.py') --database-url $env:TEST_DATABASE_URL --repo-root $RepoRoot }
     finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { Die 'the migrations did not apply; the suite would run against a partial schema' }
+
+    # THE ARABIC SEARCH ASSERTION, ONCE THE FUNCTION IT IS ABOUT EXISTS. show_trgm of Arabic is
+    # empty on every cluster we can build, so the trigram check that used to sit in the probe
+    # would fail a correct database; this asks the product's own path instead - the fold that
+    # turns Arabic into the ASCII key search actually matches on - and requires two spellings of
+    # the same name to fold together, which is the property Arabic search depends on.
+    $SearchProbe = Join-Path $Scratch 'search-probe.py'
+    Set-Content -LiteralPath $SearchProbe -Encoding UTF8 -Value @"
+import asyncio
+import asyncpg
+
+
+async def main() -> None:
+    conn = await asyncpg.connect('postgresql://postgres@127.0.0.1:$Port/pharmaos_qa_test')
+    key = await conn.fetchval("SELECT pharmaos_search_key('صيدلية النور')")
+    folded = await conn.fetchval("SELECT pharmaos_search_key('أحمد') = pharmaos_search_key('احمد')")
+    ascii_only = key is not None and all(ord(ch) < 128 for ch in key)
+    print('SEARCH-KEY ' + ('pass' if (key and ascii_only and folded) else 'fail') + f' (key={key!r} ascii={ascii_only} folds-variants={folded})')
+    await conn.close()
+
+
+asyncio.run(main())
+"@
+    $searchProbe = @(& $VenvPython $SearchProbe)
+    foreach ($line in $searchProbe) { Note ("  probe: " + $line) }
+    if (@($searchProbe | Where-Object { $_ -match '^SEARCH-KEY fail' }).Count -gt 0) {
+        Die ("the Arabic search path does not fold as the product requires:`n" + ($searchProbe -join "`n"))
+    }
 
     # ------------------------------------------------------------------ the checks
     $failures = @()

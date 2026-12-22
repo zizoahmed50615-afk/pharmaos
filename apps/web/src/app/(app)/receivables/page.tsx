@@ -70,7 +70,13 @@ export default function ReceivablesPage() {
     // list's empty state and told the pharmacy it had no branch - over a database that did not
     // answer - and offered to create one. Only a successful empty read may say that.
     return (
-      <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
+      <div className="mx-auto max-w-content space-y-6">
+        {/* THE PAGE KEEPS ITS NAME WHEN THE BRANCH READ FAILS. The shell guarantees nothing about
+            headings, and BranchReadFailed renders the error and the retry only, so without this the
+            failed screen has no title at all. */}
+        <h1 className="text-2xl font-bold text-ink">{t('receivables.title')}</h1>
+        <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
+      </div>
     );
   }
   if (branches.length === 0) {

@@ -50,8 +50,15 @@ async function mount(clipped: boolean, active = true) {
     );
   });
   const label = host.querySelector('[data-tab-label]') as HTMLElement;
+  // The row never overflows - the middle part absorbs the space - so the cut is measured on the PART.
+  // Both are faked here: the part is the real signal, the row is the fallback.
+  const middle = label.querySelector('[data-tab-name-middle]') as HTMLElement | null;
   Object.defineProperty(label, 'scrollWidth', { value: clipped ? 220 : 100, configurable: true });
   Object.defineProperty(label, 'clientWidth', { value: 186, configurable: true });
+  if (middle) {
+    Object.defineProperty(middle, 'scrollWidth', { value: clipped ? 220 : 60, configurable: true });
+    Object.defineProperty(middle, 'clientWidth', { value: 63, configurable: true });
+  }
   return host.querySelector('[data-tab]') as HTMLElement;
 }
 

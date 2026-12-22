@@ -266,6 +266,22 @@ export function TabStrip({
     null,
   );
   const press = useRef<number | null>(null);
+  /**
+   * IS THE LABEL ACTUALLY CUT? The row itself never overflows now - the middle part absorbs the space -
+   * so `scrollWidth > clientWidth` on the label answers no forever. The part that is cut is the part
+   * that says so: a name part wider than its own box. That is the fact both routes hang off, so it is
+   * measured once, here.
+   */
+  const labelIsCut = (label: Element | null): boolean => {
+    if (!label) return false;
+    const parts = label.querySelectorAll(
+      '[data-tab-name-middle], [data-tab-name-last], [data-tab-name-first]',
+    );
+    for (const part of Array.from(parts)) {
+      if (part.scrollWidth > part.clientWidth + 1) return true;
+    }
+    return label.scrollWidth > label.clientWidth + 1;
+  };
   const cancelPress = () => {
     if (press.current !== null) {
       window.clearTimeout(press.current);
@@ -277,7 +293,7 @@ export function TabStrip({
     press.current = window.setTimeout(() => {
       press.current = null;
       const label = el.querySelector('[data-tab-label]');
-      if (!label || label.scrollWidth <= label.clientWidth) return;
+      if (!labelIsCut(label)) return;
       const box = el.getBoundingClientRect();
       setRevealed({
         id: tab.id,
@@ -561,8 +577,7 @@ export function TabStrip({
                       // is the long-press context menu that gesture already means elsewhere.
                       if (selected) {
                         const label = event.currentTarget.querySelector('[data-tab-label]');
-                        const cut = label ? label.scrollWidth > label.clientWidth : false;
-                        if (cut) {
+                        if (labelIsCut(label)) {
                           setRevealed((current) =>
                             current?.id === tab.id
                               ? null
@@ -702,7 +717,7 @@ export function TabStrip({
                                 className="min-w-0 flex-1 overflow-hidden text-ellipsis"
                               >
                                 {' '}
-                                {parts.middle}{' '}
+                                {parts.middle}
                               </span>
                             )}
                             {parts.last && (
@@ -710,7 +725,7 @@ export function TabStrip({
                                 data-tab-name-last=""
                                 className="min-w-0 overflow-hidden text-ellipsis"
                               >
-                                {parts.middle ? ' ' : ''}
+                                {' '}
                                 {parts.last}
                               </span>
                             )}

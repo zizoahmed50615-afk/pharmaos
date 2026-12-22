@@ -575,7 +575,7 @@ export default function CashierPage() {
                       {t('cashier.cash_movement_parts', {
                         total: formatCount(summary.cash_count),
                         payments: formatCount(summary.cash_payment_count),
-                        refunds: formatCount(summary.cash_refund_count),
+                        expenses: formatCount(summary.cash_expense_count),
                         deposits: formatCount(summary.cash_in_count),
                         withdrawals: formatCount(summary.cash_out_count),
                       })}

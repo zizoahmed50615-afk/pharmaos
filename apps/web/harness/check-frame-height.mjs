@@ -130,24 +130,51 @@ const MEASURE = `(() => {
 })()`;
 
 const height = plant ? PLANT_HEIGHT : Number(value('--capture-height', '2400'));
+
+// EVERY STATE THE PAGE DECLARES, BECAUSE THE TALLEST ONE IS THE ONE THAT CLIPS. The gate measured whichever
+// query it was handed, and the cashier's open state ends 131px below its closed state (1641 against 1510 at
+// 1024) - so a gate run on one state measured one page and would have missed a clip in a taller one. The
+// states come from the harness's own declaration for this page, not from a list kept here, so a state added
+// later is measured without anyone remembering to add it.
+const statesModule = await import(`./states/${PAGE}.mjs`);
+const declared = statesModule[`${PAGE}States`] ?? statesModule.default ?? {};
+const stateQuery = (state) => {
+  const bits = [];
+  if (state.query) bits.push(`query=${state.query}`);
+  if (state.plant) bits.push(`plant=${state.plant}`);
+  if (state.drawer) bits.push(`drawer=${state.drawer}`);
+  if (state.role) bits.push(`role=${state.role}`);
+  return bits.join('&');
+};
 await send('Emulation.setDeviceMetricsOverride', {
   width: WIDTH,
   height,
   deviceScaleFactor: 1,
   mobile: WIDTH < 500,
 });
-await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${PAGE}&${QUERY}` });
-await sleep(3000);
-const result = JSON.parse(await evaluate(MEASURE));
+const measured = [];
+for (const [name, state] of Object.entries(declared)) {
+  const query = stateQuery(state) || QUERY;
+  await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${PAGE}&${query}` });
+  await sleep(2600);
+  const one = JSON.parse(await evaluate(MEASURE));
+  measured.push({ name, query, ...one });
+}
 ws.close();
 chrome.kill('SIGKILL');
+const worst = measured.reduce((a, b) => (a.gap <= b.gap ? a : b));
+const result = worst;
+result.state = worst.name;
 
 if (!result.ok) {
   console.log(`${PAGE} ${WIDTH}x${height}: NOT MEASURED - ${result.why}`);
   process.exit(1);
 }
 const frame = Math.max(result.viewport, result.documentHeight);
-const label = `${PAGE} ${WIDTH}x${frame}: ${result.cards} card(s), last card ends at y${result.bottom} of ${frame} (document ${result.documentHeight}, viewport ${result.viewport})`;
+const label = `${PAGE} ${WIDTH}x${frame}: worst margin in state ${result.state} - ${result.cards} card(s), last card ends at y${result.bottom} of ${frame} (document ${result.documentHeight}, viewport ${result.viewport})`;
+for (const m of measured) {
+  console.log(`  ${String(m.name).padEnd(18)} last card ends at y${m.bottom}, ${m.gap}px inside`);
+}
 if (plant) {
   // The plant must be caught: a frame whose last card ends outside the viewport is the state this gate
   // exists for, and a gate that cannot see it is a comment.

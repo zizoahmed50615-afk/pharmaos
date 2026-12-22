@@ -635,7 +635,8 @@ async def test_cash_refund_reduces_expected_cash(
     # each keep their own field - the screen prints the payment count as the sales tile's badge and the
     # movement total as the sentence's left-hand side.
     assert after["cash_payment_count"] == 1
-    assert after["cash_count"] == 2
+    assert after["cash_refund_count"] == 1
+    assert after["cash_count"] == 1
     assert after["expected_cash"] == "110.00"  # 50 float + 60 net cash
     # tendered/change stay invoice-sourced and unaffected by the refund.
     assert after["tendered_total"] == "100.00" and after["change_total"] == "10.00"

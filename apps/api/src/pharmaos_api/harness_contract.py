@@ -97,6 +97,9 @@ CONTRACT_RELATIVE_PATH = Path("apps/web/harness/api-contract.json")
 FILE_RESPONSE_OPERATIONS: dict[str, str] = {
     "GET /api/v1/catalog/export": "The catalogue as an XLSX workbook (XlsxResponse).",
     "GET /api/v1/catalog/import-template": "The blank XLSX import template (XlsxResponse).",
+    "GET /api/v1/reports/analytics/{report}/export": (
+        "A CSV or XLSX download (CsvResponse or an XLSX Response), chosen by ?format=."
+    ),
     "GET /api/v1/reports/customers/analytics/export": "A CSV download (CsvResponse).",
     "GET /api/v1/reports/inventory/stock-level/export": "A CSV download (CsvResponse).",
     "GET /api/v1/reports/profit-loss/export": "A CSV download (CsvResponse).",

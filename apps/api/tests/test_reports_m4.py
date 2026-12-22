@@ -45,6 +45,7 @@ from pharmaos_api.models import (
 from pharmaos_api.services import expense_service, reporting_service, return_service, sales_service
 from pharmaos_api.services.sales_service import SaleLine
 from pharmaos_api.timeutil import pharmacy_today
+from tests.business_day_support import issued_on
 
 
 @pytest.fixture
@@ -159,6 +160,7 @@ async def _sell(
     strips: int,
     *,
     payment_method: str = "cash",
+    acknowledge_below_cost: bool = False,
 ) -> Invoice:
     """Ring a sale the way the till does: inside an open drawer.
 
@@ -180,7 +182,15 @@ async def _sell(
     return await sales_service.create_sale(
         db_session,
         branch_id=branch.id,
-        lines=[SaleLine(quantity=Decimal(strips), barcode=barcode)],
+        lines=[
+            SaleLine(
+                quantity=Decimal(strips),
+                barcode=barcode,
+                # Off by default: a test that sells below cost on purpose says so at its own call
+                # site, so the rule keeps its teeth everywhere else in this file.
+                acknowledge_below_cost=acknowledge_below_cost,
+            )
+        ],
         cashier=actor,
         payment_method=payment_method,
     )
@@ -215,15 +225,6 @@ async def _add_expense(
         amount=Decimal(amount),
         expense_date=expense_date or pharmacy_today(),
     )
-
-
-async def _backdate_invoice(db_session: AsyncSession, invoice_id: uuid.UUID, days: int) -> None:
-    await db_session.execute(
-        text(
-            "UPDATE invoices SET created_at = NOW() - (:d || ' days')::interval WHERE id = :i"
-        ).bindparams(d=days, i=invoice_id)
-    )
-    await db_session.commit()
 
 
 async def _categorize_med(db_session: AsyncSession, barcode: str) -> None:
@@ -405,8 +406,8 @@ async def test_profit_loss_trend_buckets_and_date_range(
     economics separate; a narrow window excludes the backdated one entirely."""
     barcode = await _make_strip_med(db_session, branch.id)
     await _sell(db_session, actor, branch, barcode, strips=2)
-    old = await _sell(db_session, actor, branch, barcode, strips=1)
-    await _backdate_invoice(db_session, old.id, 40)
+    with issued_on(pharmacy_today() - dt.timedelta(days=40)):
+        await _sell(db_session, actor, branch, barcode, strips=1)
     await _add_expense(
         db_session,
         actor,
@@ -456,8 +457,8 @@ async def test_profit_loss_margin_by_category_and_top_items_order(
     by NET profit, not revenue (both have equal revenue 30.00)."""
     profitable = await _make_strip_med(db_session, branch.id, purchase_price="1.00")
     losing = await _make_strip_med(db_session, branch.id, purchase_price="4.00")
-    await _sell(db_session, actor, branch, profitable, strips=1)
-    await _sell(db_session, actor, branch, losing, strips=1)
+    await _sell(db_session, actor, branch, profitable, strips=1, acknowledge_below_cost=True)
+    await _sell(db_session, actor, branch, losing, strips=1, acknowledge_below_cost=True)
     await _categorize_med(db_session, profitable)
 
     today = pharmacy_today()
@@ -700,7 +701,7 @@ async def test_price_correction_after_sale_does_not_rewrite_profit(
     corrected to 5.00. The report for the SAME period must not move (still 40.00 /
     profit 20.00); only a sale made AFTER the correction is costed at 5.00."""
     barcode = await _make_strip_med(db_session, branch.id)
-    invoice = await _sell(db_session, actor, branch, barcode, strips=2)
+    invoice = await _sell(db_session, actor, branch, barcode, strips=2, acknowledge_below_cost=True)
     before = await _pl_summary(db_session, branch)
     assert before["cogs_sold"] == "40.00" and before["gross_profit"] == "20.00"
 
@@ -711,7 +712,7 @@ async def test_price_correction_after_sale_does_not_rewrite_profit(
     assert (await _first_item(db_session, invoice)).unit_cost == Decimal("2.0000")
 
     # A NEW sale after the correction is costed at the new price: 1 strip = 10 × 5.00.
-    await _sell(db_session, actor, branch, barcode, strips=1)
+    await _sell(db_session, actor, branch, barcode, strips=1, acknowledge_below_cost=True)
     later = await _pl_summary(db_session, branch)
     assert later["cogs_sold"] == "90.00"  # 40.00 (old, frozen) + 50.00 (new)
     assert later["gross_sales_subtotal"] == "90.00"

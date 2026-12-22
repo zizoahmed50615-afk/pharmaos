@@ -33,6 +33,7 @@ from pharmaos_api.models import (
 from pharmaos_api.services import reporting_service, return_service, sales_service
 from pharmaos_api.services.sales_service import SaleLine
 from pharmaos_api.timeutil import pharmacy_today
+from tests.business_day_support import issued_on
 
 
 @pytest.fixture
@@ -132,15 +133,6 @@ async def _first_item(db_session: AsyncSession, invoice: Invoice) -> InvoiceItem
     return item
 
 
-async def _backdate_invoice(db_session: AsyncSession, invoice_id: uuid.UUID, days: int) -> None:
-    await db_session.execute(
-        text(
-            "UPDATE invoices SET created_at = NOW() - (:d || ' days')::interval WHERE id = :i"
-        ).bindparams(d=days, i=invoice_id)
-    )
-    await db_session.commit()
-
-
 # ------------------------------ service ------------------------------
 
 
@@ -215,7 +207,7 @@ async def test_tax_provenance_is_committed_and_mixed_windows_are_unread(
         invoice = await sales_service.create_sale(
             db_session,
             branch_id=branch_id,
-            lines=[SaleLine(quantity=Decimal(1), barcode=barcode)],
+            lines=[SaleLine(acknowledge_below_cost=True, quantity=Decimal(1), barcode=barcode)],
             cashier=actor,
         )
         invoice_id = invoice.id
@@ -299,8 +291,43 @@ async def test_sales_report_refund_nets_and_by_refund_method(
     by_ref = {r["method"]: r for r in report["by_refund_method"]}
     assert by_ref["cash"]["count"] == 1 and by_ref["cash"]["total"] == "30.00"
 
-    # The sale was yesterday; today's only transaction is its refund.
-    await _backdate_invoice(db_session, invoice.id, 1)
+
+
+async def test_a_refund_of_a_sale_from_another_day_is_a_refund_only_day(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """The sale was issued yesterday; today's only transaction is its refund.
+
+    The sale is CREATED yesterday (issued_on), not edited into it: business_day is
+    recorded at issue and the append-only guard refuses to move it, so a document
+    that belongs to another day can only come from a device whose clock read that
+    day. Today's report then has no gross sales and one refund.
+    """
+    barcode = await _make_med(db_session, branch.id)
+    today = pharmacy_today()
+    yesterday = today - dt.timedelta(days=1)
+    with issued_on(yesterday):
+        invoice = await sales_service.create_sale(
+            db_session,
+            branch_id=branch.id,
+            lines=[SaleLine(quantity=Decimal(3), barcode=barcode)],
+            cashier=actor,
+        )  # 90.00 cash, issued yesterday
+    item = await _first_item(db_session, invoice)
+    await return_service.create_return(
+        db_session,
+        actor=actor,
+        original_invoice_id=invoice.id,
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal(1),
+                condition="sound",
+            )
+        ],
+        refund_method="cash",
+    )  # refund 30.00, issued today
+
     refund_only = await reporting_service.sales_report(
         db_session, branch_id=branch.id, date_from=today, date_to=today
     )
@@ -321,16 +348,15 @@ async def test_sales_report_date_range_and_bucketing(
         lines=[SaleLine(quantity=Decimal(2), barcode=barcode)],
         cashier=actor,
     )
-    # 40 days ago: 30.00 (backdated).
-    old = await sales_service.create_sale(
-        db_session,
-        branch_id=branch.id,
-        lines=[SaleLine(quantity=Decimal(1), barcode=barcode)],
-        cashier=actor,
-    )
-    await _backdate_invoice(db_session, old.id, 40)
-
+    # 40 days ago: 30.00, issued then.
     today = pharmacy_today()
+    with issued_on(today - dt.timedelta(days=40)):
+        await sales_service.create_sale(
+            db_session,
+            branch_id=branch.id,
+            lines=[SaleLine(quantity=Decimal(1), barcode=barcode)],
+            cashier=actor,
+        )
 
     # Narrow window (today only) excludes the backdated sale.
     narrow = await reporting_service.sales_report(

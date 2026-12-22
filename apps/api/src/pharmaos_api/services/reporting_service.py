@@ -10,10 +10,11 @@ Design (approved decisions):
   < 3s budget (CLAUDE.md perf targets). Introduce caching only if a report misses
   the target.
 - Reports are READ-ONLY: no writes, no audit actions (D7). Every report is
-  branch-scoped and filtered by a LOCAL-DAY date range — the device runs in the
-  pharmacy's timezone, so comparing against created_at (a timestamptz) with a
-  date bound resolves at local midnight, exactly like the Z-report
-  (cashier_service.day_report) which the range generalizes.
+  branch-scoped and filtered by a LOCAL-DAY date range over `business_day` — the
+  day recorded on the document when it was issued (migration 20261221000600),
+  which is also the day the Z-report reports (cashier_service.day_report). A date
+  range is therefore an inclusive pair of plain DATE bounds and no timezone is
+  involved: the row already knows which day it belongs to.
 - D3 — COGS basis is the unit cost FROZEN on each sale line at sale time
   (invoice_items.unit_cost, copied from the batch's purchase_price by
   sales_service). It is a snapshot, not a join to the batch: a later correction
@@ -141,89 +142,136 @@ async def sales_report(
     Prices are VAT-inclusive (P2-M6): `total` is what the customer paid, `tax_amount`
     is the VAT extracted from it, `subtotal` is net-of-VAT. Refunds come from the
     returns credit-note ledger (by refund_method), so net_sales = gross − refunds
-    mirrors the Z-report's net figure. The half-open bound `created_at < (to + 1
-    day)` at local midnight captures the whole final day and stays index-friendly
-    (a plain range on created_at, served by idx_invoices_branch_created).
+    mirrors the Z-report's net figure.
+
+    THE DAY IS `business_day` (migration 20261221000600): the day recorded when the
+    document was issued, which is also the day the Z reports. Reading `created_at`
+    cast in the session's timezone was the old rule, and it put a sale issued just
+    after midnight - or after the device's clock stepped - on a different day than
+    the drawer that took its cash.
+
+    THE TENDER SPLIT IS THE PAYMENT LINES, not `invoices.payment_method`. A split
+    sale stores "mixed" on the invoice and its real methods on its `payments` rows;
+    grouping the invoice under "mixed" reported 0.00 cash for a sale that took 10.00
+    cash, while the Z - which reads the lines - said 10.00. The rule is the Z's rule
+    (cashier_service.day_report): single-method invoices from the invoice, mixed ones
+    from their lines, so the two surfaces cannot disagree about the same day.
     """
     gran = _validate(date_from, date_to, granularity)
     # SQL fragments built once from the whitelisted granularity (constants, not input).
-    bucket_created = _bucket_ts("created_at", gran)
+    bucket_created = _bucket_date("business_day", gran)
     paid_i = _paid_ratio("i")
-    # Half-open local-day window: [date_from 00:00, (date_to + 1) 00:00). Bounds
-    # are bound as dates (asyncpg -> DATE); compared to created_at (timestamptz)
-    # they resolve at local midnight, keeping the range index-friendly.
     p: dict[str, object] = {
         "b": branch_id,
         "f": date_from,
-        "t_excl": date_to + dt.timedelta(days=1),
+        "t": date_to,
     }
 
-    # 1) Per-payment totals and tax provenance from the SAME statement snapshot.
-    # The joined rate flags never multiply the money rows. Incomplete is contagious:
-    # applying a current profile or promoting just the known sales would hide the gap.
+    # 1) The invoice totals and the tax provenance, from the SAME statement snapshot.
+    # The rate flags never multiply the money rows. Incomplete is contagious: applying
+    # a current profile or promoting just the known sales would hide the gap.
+    totals_row = (
+        await session.execute(
+            text("""
+                SELECT COUNT(*) AS n,
+                       COALESCE(SUM(i.total), 0)            AS total,
+                       COALESCE(SUM(i.subtotal), 0)         AS subtotal,
+                       COALESCE(SUM(i.discount_amount), 0)  AS discount,
+                       COALESCE(SUM(i.tax_amount), 0)       AS tax,
+                       BOOL_OR(i.tax_profile_resolved IS NOT TRUE OR ii.id IS NULL) AS incomplete,
+                       BOOL_OR(ii.tax_rate > 0)             AS has_positive_rate
+                FROM invoices i
+                LEFT JOIN invoice_items ii ON ii.invoice_id = i.id AND NOT ii.is_deleted
+                WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
+                  AND i.business_day >= :f AND i.business_day <= :t
+                """).bindparams(**p)
+        )
+    ).one()
+
+    invoice_count = int(totals_row[0])
+    gross = Decimal(str(totals_row[1]))
+    subtotal_total = Decimal(str(totals_row[2]))
+    discount_total = Decimal(str(totals_row[3]))
+    tax_total = Decimal(str(totals_row[4]))
+
+    # 2) The tender split. A single-method invoice counts once under its own method; a
+    # split invoice counts once per tender line, because that is what each drawer and
+    # card terminal actually took. `n` therefore counts INVOICES for a single method
+    # and TENDER LINES for the methods a split sale used - the same meaning the Z gives
+    # it, so a reader comparing the two screens is comparing like with like.
     pm_rows = (await session.execute(text("""
-                WITH sold AS (
-                    SELECT id, payment_method, total, subtotal, discount_amount, tax_amount,
-                           tax_profile_resolved
+                SELECT method, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total
+                FROM (
+                    SELECT payment_method AS method, total AS amount
                     FROM invoices
                     WHERE branch_id = :b AND NOT is_deleted AND status = 'completed'
-                      AND created_at >= :f AND created_at < :t_excl
-                ), payments AS (
-                    SELECT payment_method, COUNT(*) AS n, SUM(total) AS total,
-                           SUM(subtotal) AS subtotal, SUM(discount_amount) AS discount,
-                           SUM(tax_amount) AS tax
-                    FROM sold GROUP BY payment_method
-                ), rates AS (
-                    SELECT BOOL_OR(s.tax_profile_resolved IS NOT TRUE
-                                   OR ii.id IS NULL) AS incomplete,
-                           BOOL_OR(ii.tax_rate > 0) AS has_positive_rate
-                    FROM sold s
-                    LEFT JOIN invoice_items ii ON ii.invoice_id = s.id AND NOT ii.is_deleted
-                )
-                SELECT p.payment_method, p.n, p.total, p.subtotal, p.discount, p.tax,
-                       r.incomplete, r.has_positive_rate
-                FROM payments p CROSS JOIN rates r
-                ORDER BY p.payment_method
+                      AND payment_method <> 'mixed'
+                      AND business_day >= :f AND business_day <= :t
+                    UNION ALL
+                    SELECT p.method, p.amount
+                    FROM payments p
+                    JOIN invoices i ON i.id = p.invoice_id
+                    WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
+                      AND i.payment_method = 'mixed' AND NOT p.is_deleted AND p.amount > 0
+                      AND i.business_day >= :f AND i.business_day <= :t
+                ) t
+                GROUP BY method
+                ORDER BY method
                 """).bindparams(**p))).all()
 
-    by_payment: list[dict[str, object]] = []
-    gross = _ZERO
-    subtotal_total = _ZERO
-    discount_total = _ZERO
-    tax_total = _ZERO
-    invoice_count = 0
-    for r in pm_rows:
-        n = int(r[1])
-        by_payment.append({"method": r[0], "count": n, "total": str(_q2(r[2]))})
-        gross += Decimal(str(r[2]))
-        subtotal_total += Decimal(str(r[3]))
-        discount_total += Decimal(str(r[4]))
-        tax_total += Decimal(str(r[5]))
-        invoice_count += n
+    by_payment: list[dict[str, object]] = [
+        {"method": r[0], "count": int(r[1]), "total": str(_q2(r[2]))} for r in pm_rows
+    ]
 
-    if not pm_rows:
+    if invoice_count == 0:
         tax_rate_status = "not_applicable"
-    elif pm_rows[0].incomplete is not False:
+    elif totals_row[5] is not False:
         tax_rate_status = "unread"
     else:
-        tax_rate_status = "configured" if pm_rows[0].has_positive_rate else "exempt"
+        tax_rate_status = "configured" if totals_row[6] else "exempt"
 
     # 2) Refunds (returns credit-note ledger, by refund_method).
+    #
+    # A credit note is not all money out of the drawer. A return of a sale on account
+    # cancels debt instead of paying it (the negative `credit` tender on the credit note),
+    # and an exchange applies part of the note to the replacement sale. The till has always
+    # reported the money that actually left (`refunds_cash` = the note minus that relief);
+    # this report stated the note's full total under "cash", so on a 30.00 return of a
+    # credit sale it claimed 30.00 left a drawer that paid nothing.
+    #
+    # So: `by_refund_method` is MONEY OUT per method, `refunds_debt_relief` is the part
+    # that cancelled debt, and `refunds_total` stays the full credit given (net sales needs
+    # it). The identity `Σ by_refund_method + refunds_debt_relief == refunds_total` is
+    # asserted in the reconciliation test.
     ref_rows = (await session.execute(text("""
-                SELECT refund_method, COUNT(*) AS n, COALESCE(SUM(total), 0) AS total
-                FROM returns
-                WHERE branch_id = :b AND NOT is_deleted
-                  AND created_at >= :f AND created_at < :t_excl
-                GROUP BY refund_method
-                ORDER BY refund_method
+                SELECT r.refund_method,
+                       COUNT(*) AS n,
+                       COALESCE(SUM(r.total), 0) AS total,
+                       COALESCE(SUM(COALESCE(rel.amt, 0)), 0) AS relief
+                FROM returns r
+                LEFT JOIN (
+                    SELECT return_id, -SUM(amount) AS amt
+                    FROM payments
+                    WHERE method IN ('credit', 'exchange') AND return_id IS NOT NULL
+                      AND NOT is_deleted
+                    GROUP BY return_id
+                ) rel ON rel.return_id = r.id
+                WHERE r.branch_id = :b AND NOT r.is_deleted
+                  AND r.business_day >= :f AND r.business_day <= :t
+                GROUP BY r.refund_method
+                ORDER BY r.refund_method
                 """).bindparams(**p))).all()
     by_refund: list[dict[str, object]] = []
     refunds_total = _ZERO
     refund_count = 0
+    relief_total = _ZERO
     for r in ref_rows:
         n = int(r[1])
-        by_refund.append({"method": r[0], "count": n, "total": str(_q2(r[2]))})
-        refunds_total += Decimal(str(r[2]))
+        note_total = Decimal(str(r[2]))
+        relief = Decimal(str(r[3]))
+        by_refund.append({"method": r[0], "count": n, "total": str(_q2(note_total - relief))})
+        refunds_total += note_total
+        relief_total += relief
         refund_count += n
 
     # 3) Time trend, bucketed by the requested granularity. `granularity` is
@@ -235,7 +283,7 @@ async def sales_report(
                        COALESCE(SUM(total), 0) AS total
                 FROM invoices
                 WHERE branch_id = :b AND NOT is_deleted AND status = 'completed'
-                  AND created_at >= :f AND created_at < :t_excl
+                  AND business_day >= :f AND business_day <= :t
                 GROUP BY bucket
                 ORDER BY bucket
                 """).bindparams(**p))).all()  # noqa: S608 (gran is whitelisted)
@@ -255,7 +303,7 @@ async def sales_report(
                     JOIN invoices i   ON i.id = ii.invoice_id
                     JOIN medications m ON m.id = ii.medication_id
                     WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
-                      AND i.created_at >= :f AND i.created_at < :t_excl
+                      AND i.business_day >= :f AND i.business_day <= :t
                     GROUP BY ii.medication_id, m.trade_name, m.trade_name_ar
                     ORDER BY revenue DESC, qty DESC
                     LIMIT :lim
@@ -288,6 +336,7 @@ async def sales_report(
             "tax_total": str(_q2(tax_total)),
             "tax_rate_status": tax_rate_status,
             "refunds_total": str(_q2(refunds_total)),
+            "refunds_debt_relief": str(_q2(relief_total)),
             "net_sales": str(_q2(net)),
             "invoice_count": invoice_count,
             "refund_count": refund_count,
@@ -340,22 +389,22 @@ async def profit_loss_report(
     DATE — no time-of-day semantics). Margins are per-row profit/revenue, None where revenue is 0.
 
     Every aggregation follows the same access pattern as sales_report: a branch
-    equality plus the half-open created_at window, served by
-    idx_invoices_branch_created / idx_returns_branch, so the daily P&L sits
-    inside the same < 3s budget as the daily sales report.
+    equality plus an inclusive `business_day` window, served by
+    ix_invoices_branch_business_day / ix_returns_branch_business_day, so the daily
+    P&L sits inside the same < 3s budget as the daily sales report.
     """
     gran = _validate(date_from, date_to, granularity)
     # SQL fragments built once from the whitelisted granularity (constants, not input).
-    bucket_created = _bucket_ts("created_at", gran)
-    bucket_i_created = _bucket_ts("i.created_at", gran)
-    bucket_r_created = _bucket_ts("r.created_at", gran)
+    bucket_created = _bucket_date("business_day", gran)
+    bucket_i_created = _bucket_date("i.business_day", gran)
+    bucket_r_created = _bucket_date("r.business_day", gran)
     bucket_expense = _bucket_date("expense_date", gran)
     paid = _paid_ratio()
     paid_i = _paid_ratio("i")
     p: dict[str, object] = {
         "b": branch_id,
         "f": date_from,
-        "t_excl": date_to + dt.timedelta(days=1),
+        "t": date_to,
     }
 
     def _bucket(row: Sequence[object]) -> str:
@@ -369,7 +418,7 @@ async def profit_loss_report(
                        COALESCE(SUM(subtotal * {paid}), 0) AS subtotal
                 FROM invoices
                 WHERE branch_id = :b AND NOT is_deleted AND status = 'completed'
-                  AND created_at >= :f AND created_at < :t_excl
+                  AND business_day >= :f AND business_day <= :t
                 GROUP BY bucket
                 """).bindparams(**p))).all()  # noqa: S608 (constant fragments)
     sales_by_bucket = {_bucket(r): (int(r[1]), Decimal(str(r[2]))) for r in sales_rows}
@@ -381,7 +430,7 @@ async def profit_loss_report(
                        COALESCE(SUM(subtotal), 0) AS subtotal
                 FROM returns
                 WHERE branch_id = :b AND NOT is_deleted
-                  AND created_at >= :f AND created_at < :t_excl
+                  AND business_day >= :f AND business_day <= :t
                 GROUP BY bucket
                 """).bindparams(**p))).all()  # noqa: S608 (constant fragments)
     refunds_by_bucket = {_bucket(r): (int(r[1]), Decimal(str(r[2]))) for r in refund_rows}
@@ -395,7 +444,7 @@ async def profit_loss_report(
                 JOIN invoices i ON i.id = ii.invoice_id
                 WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
                   AND NOT ii.is_deleted
-                  AND i.created_at >= :f AND i.created_at < :t_excl
+                  AND i.business_day >= :f AND i.business_day <= :t
                 GROUP BY bucket
                 """).bindparams(**p))).all()  # noqa: S608 (constant fragments)
     sold_cogs_by_bucket = {_bucket(r): Decimal(str(r[1])) for r in cogs_rows}
@@ -409,7 +458,7 @@ async def profit_loss_report(
                 FROM return_items ri
                 JOIN returns r ON r.id = ri.return_id
                 WHERE r.branch_id = :b AND NOT r.is_deleted AND NOT ri.is_deleted
-                  AND r.created_at >= :f AND r.created_at < :t_excl
+                  AND r.business_day >= :f AND r.business_day <= :t
                 GROUP BY bucket
                 """).bindparams(**p))).all()  # noqa: S608 (constant fragments)
     returned_cogs_by_bucket = {_bucket(r): Decimal(str(r[1])) for r in ret_cogs_rows}
@@ -440,7 +489,7 @@ async def profit_loss_report(
                 JOIN medications m ON m.id = ii.medication_id
                 WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
                   AND NOT ii.is_deleted
-                  AND i.created_at >= :f AND i.created_at < :t_excl
+                  AND i.business_day >= :f AND i.business_day <= :t
                 GROUP BY ii.medication_id, m.trade_name, m.trade_name_ar, m.category_id
                 """).bindparams(**p))).all()  # noqa: S608 (constant fragments)
 
@@ -452,7 +501,7 @@ async def profit_loss_report(
                 FROM return_items ri
                 JOIN returns r ON r.id = ri.return_id
                 WHERE r.branch_id = :b AND NOT r.is_deleted AND NOT ri.is_deleted
-                  AND r.created_at >= :f AND r.created_at < :t_excl
+                  AND r.business_day >= :f AND r.business_day <= :t
                 GROUP BY ri.medication_id
                 """).bindparams(**p))).all()
     returned_by_med: dict[str, tuple[Decimal, Decimal, Decimal]] = {
@@ -941,7 +990,7 @@ async def customer_analytics_report(
     p: dict[str, object] = {
         "b": branch_id,
         "f": date_from,
-        "t_excl": date_to + dt.timedelta(days=1),
+        "t": date_to,
     }
 
     # 1) Sales per customer (completed invoices only — same convention as the
@@ -952,12 +1001,12 @@ async def customer_analytics_report(
                 SELECT i.customer_id,
                        COUNT(DISTINCT i.id)   AS invoice_count,
                        COALESCE(SUM(i.total), 0) AS gross_spend,
-                       (MAX(i.created_at))::date AS last_purchase,
-                       CURRENT_DATE - (MAX(i.created_at))::date AS recency_days
+                       MAX(i.business_day) AS last_purchase,
+                       CURRENT_DATE - MAX(i.business_day) AS recency_days
                 FROM invoices i
                 WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
                   AND i.customer_id IS NOT NULL
-                  AND i.created_at >= :f AND i.created_at < :t_excl
+                  AND i.business_day >= :f AND i.business_day <= :t
                 GROUP BY i.customer_id
                 """).bindparams(**p))).all()
 
@@ -968,7 +1017,7 @@ async def customer_analytics_report(
                        COALESCE(SUM(r.total), 0) AS refunded
                 FROM returns r
                 WHERE r.branch_id = :b AND NOT r.is_deleted AND r.customer_id IS NOT NULL
-                  AND r.created_at >= :f AND r.created_at < :t_excl
+                  AND r.business_day >= :f AND r.business_day <= :t
                 GROUP BY r.customer_id
                 """).bindparams(**p))).all()
     refunds_by_customer = {str(r[0]): (int(r[1]), Decimal(str(r[2]))) for r in refund_rows}

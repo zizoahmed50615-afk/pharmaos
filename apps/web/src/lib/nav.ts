@@ -39,6 +39,16 @@ export const NAV_ITEMS: readonly NavItem[] = [
     permission: 'receivables.view',
     ready: true,
   },
+  {
+    // A destination of its own, not a tab of /reports: the reports page answers "what was the
+    // number", this one answers "which operations is it made of". The permission is the one the
+    // API actually enforces on every analytics route (`reports.sales`); a nav entry that declared
+    // a different code would offer a screen the API refuses.
+    href: '/analytics',
+    labelKey: 'nav.analytics',
+    permission: 'reports.sales',
+    ready: true,
+  },
   { href: '/returns', labelKey: 'nav.returns', permission: 'sales.view', ready: true },
   {
     href: '/prescriptions',

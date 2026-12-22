@@ -106,7 +106,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     key: 'reports',
     labelKey: 'nav.group.reports',
-    items: [{ href: '/reports', icon: 'reports' }],
+    items: [
+      { href: '/reports', icon: 'reports' },
+      { href: '/analytics', icon: 'reports' },
+    ],
   },
   {
     key: 'records',

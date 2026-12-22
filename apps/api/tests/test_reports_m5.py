@@ -52,6 +52,7 @@ from pharmaos_api.services import (
 from pharmaos_api.services.purchase_service import PurchaseLineIn, ReceiptLineIn
 from pharmaos_api.services.sales_service import SaleLine
 from pharmaos_api.timeutil import pharmacy_today
+from tests.business_day_support import issued_on
 from tests.customer_support import new_customer
 
 
@@ -506,15 +507,9 @@ async def test_customer_analytics_walkin_excluded_and_recency_backdated(
     await db_session.commit()
 
     await _sell(db_session, actor, branch, barcode, strips=1)  # walk-in: no customer
-    old = await _sell(db_session, actor, branch, barcode, strips=1, customer_id=cust.id)
-    await db_session.execute(
-        text(
-            "UPDATE invoices SET created_at = NOW() - (:d || ' days')::interval WHERE id = :i"
-        ).bindparams(d=40, i=old.id)
-    )
-    await db_session.commit()
-
     today = pharmacy_today()
+    with issued_on(today - dt.timedelta(days=40)):
+        await _sell(db_session, actor, branch, barcode, strips=1, customer_id=cust.id)
     wide = await reporting_service.customer_analytics_report(
         db_session, branch_id=branch.id, date_from=today - dt.timedelta(days=40), date_to=today
     )
@@ -547,13 +542,8 @@ async def test_customer_analytics_refund_only_customer(
     barcode, _, _ = await _make_med(db_session, branch.id)
     cust = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}")
     await db_session.commit()
-    invoice = await _sell(db_session, actor, branch, barcode, strips=3, customer_id=cust.id)
-    await db_session.execute(
-        text(
-            "UPDATE invoices SET created_at = NOW() - (:d || ' days')::interval WHERE id = :i"
-        ).bindparams(d=40, i=invoice.id)
-    )
-    await db_session.commit()
+    with issued_on(pharmacy_today() - dt.timedelta(days=40)):
+        invoice = await _sell(db_session, actor, branch, barcode, strips=3, customer_id=cust.id)
 
     from pharmaos_api.models import InvoiceItem
 

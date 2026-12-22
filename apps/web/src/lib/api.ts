@@ -5751,3 +5751,334 @@ export function listAuditActors(opts: { dateFrom: string; dateTo: string; branch
 export function checkAuditIntegrity() {
   return apiFetch<AuditIntegrity>('/api/v1/audit/integrity');
 }
+
+// ------------------------------ analytics (phase 6) ------------------------------
+
+/** A figure and the drill that opens it: the endpoint, and the filters that list its rows. */
+export interface AnalyticsDrill {
+  kind: string;
+  endpoint: string;
+  params: Record<string, string>;
+}
+
+export interface AnalyticsFigure {
+  value: string | number;
+  drill: AnalyticsDrill;
+}
+
+export interface AnalyticsMethodBucket {
+  method: string;
+  count: number;
+  total: string;
+}
+
+export interface AnalyticsExecutive {
+  branch_id: string;
+  date_from: string;
+  date_to: string;
+  basis: string;
+  figures: Record<string, AnalyticsFigure>;
+  tender_mix: AnalyticsMethodBucket[];
+  collections_by_method: AnalyticsMethodBucket[];
+  employees: Array<{
+    employee_id: string | null;
+    name: string | null;
+    invoice_count: number;
+    gross_sales: string;
+    drill: AnalyticsDrill;
+  }>;
+  customers: { buying_customers: number; average_ticket: string };
+  inventory: { skus: number; out_of_stock: number; low_stock: number };
+}
+
+export interface AnalyticsEmployeeRow {
+  employee_id: string | null;
+  name: string | null;
+  invoice_count: number;
+  gross_sales: string;
+  average_sale: string;
+  discount_total: string;
+  return_count: number;
+  returns_total: string;
+  collection_count: number;
+  collections_total: string;
+  cancelled_count: number;
+  cancelled_total: string;
+  drill: AnalyticsDrill;
+}
+
+export interface AnalyticsEmployees {
+  date_from: string;
+  date_to: string;
+  totals: {
+    gross_sales: string;
+    returns_total: string;
+    collections_total: string;
+    invoice_count: number;
+  };
+  employees: AnalyticsEmployeeRow[];
+}
+
+export interface AnalyticsReturns {
+  date_from: string;
+  date_to: string;
+  figures: Record<string, AnalyticsFigure>;
+  summary: {
+    return_count: number;
+    return_value: string;
+    exchange_credit: string;
+    exchange_count: number;
+    exchange_return_value: string;
+    exchange_new_value: string;
+  };
+  by_refund_method: AnalyticsMethodBucket[];
+  by_employee: Array<{ employee_id: string | null; name: string | null; count: number; total: string }>;
+  top_products: Array<{
+    medication_id: string;
+    name: string;
+    name_ar: string | null;
+    qty_smallest: string;
+    value: string;
+  }>;
+  by_reason: Array<{ reason: string; count: number; total: string }>;
+  by_condition: Array<{ condition: string; count: number; qty_smallest: string }>;
+}
+
+export interface AnalyticsDebts {
+  as_of: string;
+  date_from: string;
+  date_to: string;
+  allocation: string;
+  totals: {
+    outstanding: string;
+    overdue: string;
+    buckets: Record<string, string>;
+    debtor_count: number;
+    open_count: number;
+    partial_count: number;
+    settled_count: number;
+    collections_total: string;
+  };
+  collections_by_method: AnalyticsMethodBucket[];
+  customers: Array<{
+    customer_id: string;
+    name: string | null;
+    phone: string | null;
+    credit_total: string;
+    settled_total: string;
+    outstanding: string;
+    status: 'open' | 'partial' | 'settled';
+    oldest_open_day: string | null;
+    age_days: number | null;
+    buckets: Record<string, string>;
+  }>;
+}
+
+export interface AnalyticsInvoiceOperation {
+  id: string;
+  invoice_number: string;
+  business_day: string;
+  created_at: string;
+  total: string;
+  discount_amount: string;
+  status: string;
+  payment_method: string;
+  customer_id: string | null;
+  customer_name: string | null;
+  employee_id: string | null;
+  employee_name: string | null;
+  cash_session_id: string | null;
+  return_count: number;
+  returned_total: string;
+}
+
+export interface AnalyticsInvoiceOperations {
+  date_from: string;
+  date_to: string;
+  filters: Record<string, string | null>;
+  totals: {
+    invoice_count: number;
+    gross_sales: string;
+    discount_total: string;
+    cancelled_count: number;
+  };
+  pagination: { skip: number; limit: number; total: number };
+  operations: AnalyticsInvoiceOperation[];
+}
+
+export interface AnalyticsReturnOperation {
+  id: string;
+  return_number: string;
+  business_day: string;
+  invoice_id: string;
+  invoice_number: string;
+  total: string;
+  refund_method: string;
+  reason: string | null;
+  employee_id: string | null;
+  employee_name: string | null;
+  customer_id: string | null;
+  customer_name: string | null;
+  exchange_invoice_id: string | null;
+  exchange_invoice_number: string | null;
+}
+
+export interface AnalyticsReturnOperations {
+  totals: { return_count: number; return_value: string };
+  pagination: { skip: number; limit: number; total: number };
+  operations: AnalyticsReturnOperation[];
+}
+
+export interface AnalyticsLedgerOperation {
+  id: string;
+  business_day: string;
+  entry_type: string;
+  amount: string;
+  method: string | null;
+  customer_id: string;
+  customer_name: string | null;
+  invoice_id: string | null;
+  invoice_number: string | null;
+  return_id: string | null;
+  employee_id: string | null;
+  employee_name: string | null;
+  note: string | null;
+}
+
+export interface AnalyticsLedgerOperations {
+  totals: { entry_count: number; amount_total: string };
+  pagination: { skip: number; limit: number; total: number };
+  operations: AnalyticsLedgerOperation[];
+}
+
+export interface AnalyticsInvoiceDetail {
+  id: string;
+  invoice_number: string;
+  business_day: string;
+  created_at: string;
+  status: string;
+  subtotal: string;
+  discount_amount: string;
+  tax_amount: string;
+  total: string;
+  payment_method: string;
+  customer: { id: string; name: string | null; phone: string | null } | null;
+  employee: { id: string | null; name: string | null };
+  cash_session_id: string | null;
+  lines: Array<{
+    id: string;
+    medication_id: string;
+    name: string;
+    name_ar: string | null;
+    qty_smallest: string;
+    unit_price: string;
+    line_total: string;
+    tax_amount: string;
+    unit_cost: string;
+    line_no: number | null;
+  }>;
+  tenders: Array<{ method: string; amount: string; reference: string | null; cash_session_id: string | null }>;
+  returns: Array<{
+    id: string;
+    return_number: string;
+    business_day: string;
+    total: string;
+    refund_method: string;
+    reason: string | null;
+    employee_id: string | null;
+    employee_name: string | null;
+    exchange_invoice_id: string | null;
+    exchange_invoice_number: string | null;
+  }>;
+}
+
+export type AnalyticsReportKey = 'executive' | 'employees' | 'returns';
+
+export function getAnalyticsExecutive(opts: { branchId: string; dateFrom: string; dateTo: string }) {
+  const params = new URLSearchParams({
+    branch_id: opts.branchId,
+    date_from: opts.dateFrom,
+    date_to: opts.dateTo,
+  });
+  return apiFetch<AnalyticsExecutive>(`/api/v1/reports/analytics/executive?${params.toString()}`);
+}
+
+export function getAnalyticsEmployees(opts: { branchId: string; dateFrom: string; dateTo: string }) {
+  const params = new URLSearchParams({
+    branch_id: opts.branchId,
+    date_from: opts.dateFrom,
+    date_to: opts.dateTo,
+  });
+  return apiFetch<AnalyticsEmployees>(`/api/v1/reports/analytics/employees?${params.toString()}`);
+}
+
+export function getAnalyticsReturns(opts: { branchId: string; dateFrom: string; dateTo: string }) {
+  const params = new URLSearchParams({
+    branch_id: opts.branchId,
+    date_from: opts.dateFrom,
+    date_to: opts.dateTo,
+  });
+  return apiFetch<AnalyticsReturns>(`/api/v1/reports/analytics/returns?${params.toString()}`);
+}
+
+export function getAnalyticsDebts(opts: {
+  branchId: string;
+  asOf: string;
+  dateFrom: string;
+  dateTo: string;
+}) {
+  const params = new URLSearchParams({
+    branch_id: opts.branchId,
+    as_of: opts.asOf,
+    date_from: opts.dateFrom,
+    date_to: opts.dateTo,
+  });
+  return apiFetch<AnalyticsDebts>(`/api/v1/reports/analytics/debts?${params.toString()}`);
+}
+
+/**
+ * The operations behind a figure, one function per kind.
+ *
+ * `drill.params` is put on the wire as it came from the API, so a drill opens exactly the set the
+ * figure counted - the screen never rebuilds the filter.
+ *
+ * THREE FUNCTIONS, NOT ONE UNION, ON PURPOSE. A single function returning
+ * `A | B | C` cannot be narrowed at the call site without a cast, and a cast is how an invoice
+ * figure's totals get read as a credit note's. Each endpoint answers one shape, so each shape gets
+ * its own reader, and the caller narrows on `drill.kind` - the discriminant the API already sends.
+ */
+export function getInvoiceOperations(drill: AnalyticsDrill) {
+  const params = new URLSearchParams(drill.params);
+  return apiFetch<AnalyticsInvoiceOperations>(`${drill.endpoint}?${params.toString()}`);
+}
+
+export function getReturnOperations(drill: AnalyticsDrill) {
+  const params = new URLSearchParams(drill.params);
+  return apiFetch<AnalyticsReturnOperations>(`${drill.endpoint}?${params.toString()}`);
+}
+
+export function getLedgerOperations(drill: AnalyticsDrill) {
+  const params = new URLSearchParams(drill.params);
+  return apiFetch<AnalyticsLedgerOperations>(`${drill.endpoint}?${params.toString()}`);
+}
+
+export function getAnalyticsInvoiceDetail(invoiceId: string) {
+  return apiFetch<AnalyticsInvoiceDetail>(`/api/v1/reports/analytics/invoices/${invoiceId}`);
+}
+
+export function analyticsExportUrl(opts: {
+  report: AnalyticsReportKey;
+  branchId: string;
+  dateFrom: string;
+  dateTo: string;
+  format?: 'csv' | 'xlsx';
+}) {
+  const params = new URLSearchParams({
+    report: opts.report,
+    branch_id: opts.branchId,
+    date_from: opts.dateFrom,
+    date_to: opts.dateTo,
+    format: opts.format ?? 'csv',
+  });
+  return `/api/v1/reports/analytics/${opts.report}/export?${params.toString()}`;
+}

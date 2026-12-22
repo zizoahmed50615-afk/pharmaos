@@ -85,6 +85,10 @@ class SalesSummaryData(BaseModel):
     tax_total: str
     tax_rate_status: Literal["configured", "exempt", "unread", "not_applicable"]
     refunds_total: str
+    #: The part of `refunds_total` that cancelled debt instead of paying money out
+    #: (a return of a sale on account). `by_refund_method` is money out per method, so
+    #: the identity is: Σ by_refund_method + refunds_debt_relief == refunds_total.
+    refunds_debt_relief: str
     net_sales: str
     invoice_count: int
     refund_count: int

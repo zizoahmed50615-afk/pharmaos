@@ -709,6 +709,7 @@ def _sync_conn():  # noqa: ANN202
 # releases it when its connection dies). The key is per database, so suites on different databases
 # do not block each other.
 _SUITE_LOCK_KEY = 0x70686172  # 'phar'
+_SUITE_LOCK_WAIT_SECONDS = int(os.environ.get("PHARMAOS_SUITE_LOCK_WAIT_SECONDS", "900"))
 _SUITE_LOCK: list[object] = []
 
 
@@ -719,6 +720,7 @@ class _SuiteLock:
         import threading
 
         self._ready = threading.Event()
+        self._error: str | None = None
         self._thread = threading.Thread(target=self._run, daemon=True, name="qa-suite-lock")
         self._dsn = dsn
 
@@ -730,7 +732,38 @@ class _SuiteLock:
 
         async def hold() -> None:
             conn = await asyncpg.connect(self._dsn)
-            await conn.execute("SELECT pg_advisory_lock($1)", _SUITE_LOCK_KEY)
+            # A BOUNDED WAIT, NOT AN INFINITE ONE. Blocking forever is the wrong failure: a suite
+            # killed with -9 leaves no lock, but a suite that is merely stuck holds one, and an
+            # unbounded wait turns "someone else is running" into "this run hangs with no output".
+            # So: try, wait, and after the deadline refuse in words that name the holder's pid.
+            deadline = asyncio.get_running_loop().time() + _SUITE_LOCK_WAIT_SECONDS
+            waited = False
+            while True:
+                if await conn.fetchval("SELECT pg_try_advisory_lock($1)", _SUITE_LOCK_KEY):
+                    break
+                if asyncio.get_running_loop().time() > deadline:
+                    holder = await conn.fetchval(
+                        "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 "
+                        "AND granted LIMIT 1",
+                        _SUITE_LOCK_KEY,
+                    )
+                    self._error = (
+                        "another test suite is using this database: its session holds the QA "
+                        f"suite lock (backend pid {holder}) and did not release it within "
+                        f"{_SUITE_LOCK_WAIT_SECONDS}s. Two suites on one database sever each "
+                        "other's connections and report dozens of fixture errors as if they were "
+                        "code. Wait for it to finish, or stop it, then run again."
+                    )
+                    self._ready.set()
+                    return
+                if not waited:
+                    waited = True
+                    print(
+                        "\n[qa] waiting for another test suite on this database to finish "
+                        "(advisory lock held)...",
+                        flush=True,
+                    )
+                await asyncio.sleep(2)
             self._ready.set()
             # The connection is what owns the lock; it stays open until the process exits.
             await asyncio.Event().wait()
@@ -740,6 +773,8 @@ class _SuiteLock:
     def acquire(self) -> None:
         self._thread.start()
         self._ready.wait()
+        if self._error is not None:
+            raise RuntimeError(self._error)
 
 
 def pytest_sessionstart(session):  # noqa: ANN001, ARG001

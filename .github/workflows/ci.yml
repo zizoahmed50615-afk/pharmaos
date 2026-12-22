@@ -642,3 +642,49 @@ jobs:
             fi
           fi
           exit $status
+
+  # THE MOBILE APP HAD NO BUILD ANYWHERE IN THIS REPOSITORY. apps/mobile has been in the tree
+  # since the snapshot and nothing ever compiled it - the only APK that existed came from the
+  # old repository's ci.yml, whose mobile-android job was never ported. That is why "there is a
+  # build" and "there is a build of this product" were two different facts.
+  #
+  # Deliberately its own job with no `needs`: the JS job is red for reasons that have nothing to
+  # do with Android, and a build gate that waits behind an unrelated red is a build gate nobody
+  # sees. It answers one question - does this tree compile to an APK at all.
+  #
+  # Two things differ from the old repository's version of this job, both because our tree is
+  # one pnpm workspace rather than a per-app install: the install runs at the root against the
+  # root lockfile, and there is no apps/mobile/pnpm-lock.yaml to cache against.
+  mobile-android:
+    name: Mobile Android - prebuild / assembleDebug (JDK 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      NODE_OPTIONS: '--no-deprecation'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - run: pnpm install --frozen-lockfile
+      - name: Prebuild the Android project
+        working-directory: apps/mobile
+        run: npx expo prebuild -p android --clean
+      - name: Build debug APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pharmaos-mobile-debug-apk
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk

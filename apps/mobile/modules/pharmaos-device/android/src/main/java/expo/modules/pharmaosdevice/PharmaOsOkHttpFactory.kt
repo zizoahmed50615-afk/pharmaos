@@ -29,8 +29,16 @@ object PharmaOsOkHttpFactory {
         tmf.init(keyStore)
         val ctx = SSLContext.getInstance("TLS")
         ctx.init(null, arrayOf<X509TrustManager>(trust), null)
-        OkHttpClientProvider.setOkHttpClientFactory { builder ->
-            builder.sslSocketFactory(ctx.socketFactory, trust)
+        // React Native 0.88 changed this seam: the factory now RETURNS a client built from
+        // OkHttpClientProvider.createClientBuilder(context), where it used to hand back a
+        // builder to mutate. The old form does not compile against 0.88 - it was the reason
+        // no Android build of this module had ever been produced. Ported from the same fix on
+        // the old repository's feat/design (fa7a4a22), which is the only place it had been
+        // built.
+        OkHttpClientProvider.setOkHttpClientFactory {
+            OkHttpClientProvider.createClientBuilder(context)
+                .sslSocketFactory(ctx.socketFactory, trust)
+                .build()
         }
         installed = true
     }

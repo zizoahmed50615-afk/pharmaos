@@ -5,7 +5,7 @@
 -- 'possible_duplicate_spelling' to chk_catalog_quarantine_reason for exactly the case its name
 -- describes: a workbook row that looks like a spelling variant of a medicine already on the
 -- shelf is held for a person to look at rather than imported. pilot_import.py writes that reason
--- (line 792). 20261219000500_quarantine_reasons_for_unsellable_rows.sql then DROPped the
+-- (line 792). 20261219000501_quarantine_reasons_for_unsellable_rows.sql then DROPped the
 -- constraint and re-ADDed it with the newer reasons - no_price, barcode_refused, no_arabic_name -
 -- and without the one the import uses. On a device an import containing such a row dies with
 -- CheckViolationError and the pharmacist gets nothing at all, not even the rows that were fine.

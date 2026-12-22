@@ -627,7 +627,14 @@ def _as_table(report: dict[str, object]) -> tuple[list[str], list[list[str]]]:
         for key, figure in figures.items():
             if isinstance(figure, dict):
                 rows.append([key, str(figure.get("value"))])
-    for key in ("employees", "customers", "by_employee", "top_products", "by_reason", "by_condition"):
+    for key in (
+        "employees",
+        "customers",
+        "by_employee",
+        "top_products",
+        "by_reason",
+        "by_condition",
+    ):
         section = report.get(key)
         if isinstance(section, list) and section:
             rows.append([])

@@ -183,7 +183,9 @@ async def test_deleting_the_sealed_close_entry_is_named_by_the_anchor_check(
     await owner_session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
 
     problems = (
-        await owner_session.execute(text("SELECT chain_seq, problem FROM audit_chain_anchor_check()"))
+        await owner_session.execute(
+            text("SELECT chain_seq, problem FROM audit_chain_anchor_check()")
+        )
     ).all()
     mine = [p for p in problems if int(p[0]) == sealed_seq]
     assert mine, f"deleting the sealed close entry was not named by the anchor check: {problems}"

@@ -159,7 +159,8 @@ async def test_the_executive_gross_equals_the_totals_its_drill_lists(
 
     # The tender mix reads the lines: the split sale is 10 cash + 20 card, never "mixed".
     mix = {row["method"]: row["total"] for row in summary["tender_mix"]}
-    assert mix["cash"] == "100.00" and mix["card"] == "20.00"  # 60 + 30 cash, plus the split sale's 10
+    # 60 + 30 cash, plus the split sale's 10.
+    assert mix["cash"] == "100.00" and mix["card"] == "20.00"
     assert "mixed" not in mix
 
 
@@ -205,7 +206,11 @@ async def test_the_returns_figure_equals_the_credit_notes_its_drill_lists(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(invoice_item_id=item.id, quantity=Decimal(1), condition="sound")],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id, quantity=Decimal(1), condition="sound"
+            )
+        ],
         refund_method="cash",
     )
     await db_session.commit()
@@ -312,7 +317,11 @@ async def test_the_invoice_detail_shows_the_tenders_the_lines_and_the_returns(
         db_session,
         actor=actor,
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(invoice_item_id=item.id, quantity=Decimal(1), condition="sound")],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id, quantity=Decimal(1), condition="sound"
+            )
+        ],
         refund_method="cash",
     )
     await db_session.commit()

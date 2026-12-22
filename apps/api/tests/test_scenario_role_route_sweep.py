@@ -204,9 +204,12 @@ async def test_every_built_in_role_against_the_whole_route_table(
         )
 
 
-async def test_the_six_sweeps_together_cover_every_guarded_route(db_session, strict_branches) -> None:
+async def test_the_six_sweeps_together_cover_every_guarded_route(
+    db_session, strict_branches
+) -> None:
     """The union, in one place: no guarded route is skipped by every role's sweep."""
-    assert SWEPT == {f"{method} {path}" for method, path, _ in _guarded_routes()}
+    swept = {f"{method} {path}" for method, path, _ in _guarded_routes()}
+    assert swept == SWEPT
 
 
 @pytest.mark.xfail(

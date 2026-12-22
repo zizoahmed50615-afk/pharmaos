@@ -144,7 +144,7 @@ async def test_update_reencrypts_and_can_clear(db_session: AsyncSession, actor: 
     await customer_service.update_customer(
         db_session, actor=actor, customer=customer, updates={"national_id": "22222222222222"}
     )
-    revealed = dict(reveal_pii=True, may_reveal=True)
+    revealed = {"reveal_pii": True, "may_reveal": True}
     assert customer_service.detail(customer, **revealed)["national_id"] == "22222222222222"
     # Clearing with an empty string nulls the ciphertext.
     await customer_service.update_customer(

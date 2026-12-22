@@ -250,7 +250,9 @@ async def test_the_head_total_equals_the_sum_of_the_buckets_on_a_mixed_day(
     assert report["mixed_invoice_count"] == 1
 
     buckets = _buckets(report)
-    assert _buckets_with_money(report) == {"cash", "card"}, "a split sale is tenders, not a bucket called mixed"
+    assert _buckets_with_money(report) == {"cash", "card"}, (
+        "a split sale is tenders, not a bucket called mixed"
+    )
     assert buckets["cash"]["total"] == "72.00"
     assert buckets["card"]["total"] == "18.00"
     assert _bucket_total(report) == Decimal(summary["gross_sales"]), (

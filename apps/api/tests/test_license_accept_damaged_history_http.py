@@ -250,7 +250,8 @@ async def test_the_acceptance_and_its_audit_outlive_a_store_that_cannot_be_rewri
                 await s.execute(
                     text(
                         "select metadata from audit_logs "
-                        "where action='license.restored_history_accepted' and metadata->>'reason' = :r"
+                        "where action='license.restored_history_accepted' "
+                        "and metadata->>'reason' = :r"
                     ),
                     {"r": reason},
                 )

@@ -72,7 +72,9 @@ async def _make_med(db_session: AsyncSession, branch_id: uuid.UUID, price: str) 
     ).scalar_one()
     await db_session.commit()
     med = Medication(
-        trade_name=f"CrossMed {uuid.uuid4().hex[:6]}", trade_name_ar="دواء التقاطع", is_medicine=True
+        trade_name=f"CrossMed {uuid.uuid4().hex[:6]}",
+        trade_name_ar="دواء التقاطع",
+        is_medicine=True,
     )
     db_session.add(med)
     await db_session.flush()
@@ -112,7 +114,10 @@ async def test_both_report_layers_state_the_same_day_as_arithmetic_says(
     await sales_service.create_sale(
         db_session,
         branch_id=branch.id,
-        lines=[SaleLine(quantity=Decimal(2), barcode=first), SaleLine(quantity=Decimal(1), barcode=second)],
+        lines=[
+            SaleLine(quantity=Decimal(2), barcode=first),
+            SaleLine(quantity=Decimal(1), barcode=second),
+        ],
         cashier=actor,
     )
     # A mixed-tender sale: 30.00, 10.00 cash + 20.00 card.

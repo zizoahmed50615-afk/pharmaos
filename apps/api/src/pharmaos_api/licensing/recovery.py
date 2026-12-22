@@ -461,7 +461,9 @@ async def accept_damaged_history(
         raise ApiError(
             ErrorCode.PERMISSION_DENIED,
             403,
-            message="That password is not correct. Accepting damaged history needs your own password.",
+            message=(
+                "That password is not correct. Accepting damaged history needs your own password."
+            ),
         )
     row = await _singleton(session)
     if row is None:
@@ -603,15 +605,18 @@ async def accept_restored_mirror(
             mirror_mark=mirror_mark.isoformat(),
             database_mark=database_mark.isoformat() if database_mark is not None else None,
         )
-    if confirm_database_mark is not None and database_mark is not None:
-        if confirm_database_mark.strip() != database_mark.isoformat():
-            raise _cause_refusal(
-                "confirmation_mismatch",
-                "The database mark you confirmed is not the one this device holds. Nothing"
-                " was changed.",
-                mirror_mark=mirror_mark.isoformat(),
-                database_mark=database_mark.isoformat(),
-            )
+    if (
+        confirm_database_mark is not None
+        and database_mark is not None
+        and confirm_database_mark.strip() != database_mark.isoformat()
+    ):
+        raise _cause_refusal(
+            "confirmation_mismatch",
+            "The database mark you confirmed is not the one this device holds. Nothing"
+            " was changed.",
+            mirror_mark=mirror_mark.isoformat(),
+            database_mark=database_mark.isoformat(),
+        )
     # The effective mark is the LATER of the two, and the mirror is never lowered: the
     # acceptance raises the database's mark to the mirror's and re-signs the file, so the
     # next boot reads the same thing this act recorded.
@@ -679,7 +684,10 @@ async def accept_restored_history(
         raise ApiError(
             ErrorCode.PERMISSION_DENIED,
             403,
-            message="That password is not correct. Accepting a restored history needs your own password.",
+            message=(
+                "That password is not correct. Accepting a restored history needs your own "
+                "password."
+            ),
         )
     row = await _singleton(session)
     if row is None:
@@ -707,7 +715,9 @@ async def accept_restored_history(
         raise ApiError(
             ErrorCode.VALIDATION_FAILED,
             409,
-            message="No licence record is ahead of the database history; there is nothing to accept.",
+            message=(
+                "No licence record is ahead of the database history; there is nothing to accept."
+            ),
         )
     if verification.head_seq is None or verification.head_hash is None:
         raise _cause_refusal(

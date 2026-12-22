@@ -166,7 +166,10 @@ async def list_users(
     scoped = select(User).outerjoin(Role, Role.id == User.role_id).where(*conditions)
     total = (
         await session.execute(
-            select(func.count()).select_from(User).outerjoin(Role, Role.id == User.role_id).where(*conditions)
+            select(func.count())
+            .select_from(User)
+            .outerjoin(Role, Role.id == User.role_id)
+            .where(*conditions)
         )
     ).scalar_one()
 

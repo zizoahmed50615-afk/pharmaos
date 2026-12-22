@@ -213,7 +213,13 @@ async def _returns(
 ) -> dict[str, object]:
     rows = (
         await session.execute(
-            select(Return.id, Return.return_number, Return.business_day, Return.total, Return.reason)
+            select(
+                Return.id,
+                Return.return_number,
+                Return.business_day,
+                Return.total,
+                Return.reason,
+            )
             .where(
                 Return.created_by == user_id,
                 Return.is_deleted.is_(False),

@@ -235,7 +235,7 @@ _REDACTION_NAME = re.compile(
 )
 
 
-def _looks_financial(keys: "list[str] | tuple[str, ...] | set[str]") -> bool:
+def _looks_financial(keys: list[str] | tuple[str, ...] | set[str]) -> bool:
     """Whether a literal key set names something the financial rule is about.
 
     A filter over translation keys, status names or column headings is not a second copy of the
@@ -732,10 +732,13 @@ def test_every_permission_named_in_a_migration_still_exists() -> None:
             window = text[max(0, match.start() - 200) : match.end() + 200].lower()
             if "permission" not in window:
                 continue
-            if candidate not in catalogue and candidate not in KNOWN_VESTIGIAL_MIGRATION_PERMISSIONS:
+            if (
+                candidate not in catalogue
+                and candidate not in KNOWN_VESTIGIAL_MIGRATION_PERMISSIONS
+            ):
                 stale.append(f"{rel}: {candidate}")
     assert not stale, (
-        "a migration names a permission the catalogue does not define (renamed or removed since the "
-        "migration ran - the migration cannot change, so the catalogue entry is what needs "
+        "a migration names a permission the catalogue does not define (renamed or removed "
+        "since the migration ran - the migration cannot change, so the catalogue entry is what "
         "explaining): " + ", ".join(sorted(set(stale))[:10])
     )

@@ -37,7 +37,9 @@ class StaffSummaryOut(BaseModel):
 @router.get("/{user_id}", response_model=StaffSummaryOut)
 async def staff_summary(
     user_id: uuid.UUID,
-    date_from: dt.date | None = Query(default=None, description="Inclusive first day of the window."),
+    date_from: dt.date | None = Query(
+        default=None, description="Inclusive first day of the window."
+    ),
     date_to: dt.date | None = Query(default=None, description="Inclusive last day of the window."),
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),

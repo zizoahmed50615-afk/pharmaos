@@ -47,9 +47,9 @@ async def _seed_user(
     db_session.add(user)
     await db_session.flush()
     if branch_id is not None:
-        # THE MEMBERSHIP IS THE POINT. Under the strict branch world a user holds exactly the branches a
-        # test grants, so a seed that creates the user and no membership measures E-AUTH-006 rather than
-        # the thing the test is about.
+        # THE MEMBERSHIP IS THE POINT. Under the strict branch world a user holds exactly the
+        # branches a test grants, so a seed that creates the user and no membership measures
+        # E-AUTH-006 rather than the thing the test is about.
         db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return user, password

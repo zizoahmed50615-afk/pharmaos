@@ -17,6 +17,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   CHIP_FLOOR,
+  CHIP_FLOOR_MIN,
+  TRUNCATED_MIN_CHIP,
   CHIP_MAX,
   GAP,
   LABEL_MIN,
@@ -98,11 +100,13 @@ describe('TabStrip overflow behaviour', () => {
     const cases: Array<[perTab: number, mode: string]> = [
       [LABEL_MIN, 'full'],
       [LABEL_MIN - 1, 'truncated'],
-      [LABEL_TRUNCATE_MIN, 'truncated'],
-      // The truncated step now runs down to the chip floor (chrome + a readable label), and the glyph's
-      // absence at that step keeps the floor below the old 108. A name survives to eleven tabs.
-      [104, 'truncated'],
-      [103, 'icon'],
+      // The truncated step runs down to the smallest chip that can still say a name - the first token,
+      // an ellipsis and one letter of the family name - and the glyph only below that. The glyph stays
+      // AT the truncated step, so the width the name needs comes from the close on inactive chips.
+      [TRUNCATED_MIN_CHIP, 'truncated'],
+      [TRUNCATED_MIN_CHIP - 1, 'icon'],
+      [CHIP_FLOOR_MIN, 'truncated'],
+      [LABEL_TRUNCATE_MIN, 'icon'],
     ];
     for (const [perTab, mode] of cases) {
       const tabs = [tab('/a'), tab('/b'), tab('/c')];
@@ -117,9 +121,14 @@ describe('TabStrip overflow behaviour', () => {
       expect(chips).toHaveLength(3);
       for (const chip of chips) {
         expect(chip.getAttribute('data-tab-label-mode')).toBe(mode);
-        // A chip never goes below the floor: chrome plus a readable label, 104px. Below it the strip
-        // scrolls rather than squeezing the name, so the width is the floor, not the per-tab share.
-        expect(chip.style.width).toBe(`${Math.max(perTab, 104)}px`);
+        // A chip never goes below the floor. Below it the strip scrolls rather than squeezing the
+        // name, so the width is the floor, not the per-tab share. The icon step keeps its own
+        // smaller floor (CHIP_FLOOR): a glyph and a close, with no name to keep whole.
+        // The icon step is a fixed small chip - dot, glyph, close - and it does not stretch to the
+        // per-tab share, because a 16px glyph in a 117px chip is 100px of dead strip.
+        expect(chip.style.width).toBe(
+          mode === 'icon' ? `${CHIP_FLOOR}px` : `${Math.max(perTab, CHIP_FLOOR_MIN)}px`,
+        );
       }
       const labels = [...container.querySelectorAll<HTMLElement>('[data-tab-label]')];
       expect(labels).toHaveLength(3);
@@ -250,9 +259,7 @@ describe('TabStrip overflow behaviour', () => {
       // The floor is chrome plus a readable label now, so fifteen tabs hold that width and the strip
       // scrolls - the name goes to the icon step rather than to a two-glyph sliver.
       expect(
-        chips.every(
-          (chip) => Number(chip.style.width.replace('px', '')) === Math.max(CHIP_FLOOR, 104),
-        ),
+        chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR),
       ).toBe(true);
       const labels = [...container.querySelectorAll<HTMLElement>('[data-tab-label]')];
       expect(labels).toHaveLength(15);
@@ -389,7 +396,7 @@ describe('TabStrip overflow behaviour', () => {
     expect(chips.every((chip) => chip.getAttribute('data-tab-dot-only') === 'true')).toBe(true);
     // The floor is chrome plus a readable label: a chip never shrinks below it, the strip scrolls.
     expect(
-      chips.every((chip) => Number(chip.style.width.replace('px', '')) === Math.max(CHIP_FLOOR, 104)),
+      chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR),
     ).toBe(true);
     // THE CLOSE IS 44 AT EVERY WIDTH, and this assertion used to demand the opposite: it required
     // `md:min-w-6`, the override that shrank the control to 24 wide from md up - the width at

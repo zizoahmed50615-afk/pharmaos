@@ -146,6 +146,30 @@ describe('the full name behind a cut label', () => {
     expect(document.querySelector('[data-tab-full-name]')?.textContent).toBe(LONG);
   });
 
+  it('tabs.the-cut-signal-fires-for-a-two-token-name-with-no-middle-at-all', async () => {
+    // SEAT 2'S CASE, AND THE ONE THAT KILLED THE MIDDLE-ONLY SIGNAL. A two-token name has no middle
+    // element: first token and family name, nothing between them. The family name is what gets cut, so
+    // a signal that watched the middle was watching an element that does not exist - and the bubble
+    // could never open for exactly the names with the least room. The part that is cut says so.
+    const button = await mount(false, true, 'منى السيد');
+    expect(host.querySelector('[data-tab-name-middle]')).toBeNull();
+    const first = host.querySelector('[data-tab-name-first]') as HTMLElement;
+    const last = host.querySelector('[data-tab-name-last]') as HTMLElement;
+    Object.defineProperty(first, 'scrollWidth', { value: 40, configurable: true });
+    Object.defineProperty(first, 'clientWidth', { value: 40, configurable: true });
+    // THE FAMILY NAME'S OWN BOX IS WHAT IS TOO SMALL - not the row's. The row here fits, so nothing
+    // but a per-part measurement can see this cut at all.
+    Object.defineProperty(last, 'scrollWidth', { value: 90, configurable: true });
+    Object.defineProperty(last, 'clientWidth', { value: 40, configurable: true });
+    const label = host.querySelector('[data-tab-label]') as HTMLElement;
+    Object.defineProperty(label, 'scrollWidth', { value: 96, configurable: true });
+    Object.defineProperty(label, 'clientWidth', { value: 96, configurable: true });
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(document.querySelector('[data-tab-full-name]')?.textContent).toBe('منى السيد');
+  });
+
   it('tabs.a-latin-name-keeps-its-order: the row takes its direction from the name', async () => {
     // The case frame printed «MohamedAhmed» - both tokens reversed - because an RTL row laid the parts
     // out right to left. The row carries dir="auto" so a Latin name lays out left to right.

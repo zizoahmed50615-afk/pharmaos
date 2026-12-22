@@ -2,7 +2,7 @@
 
 import { ConfirmDialog, Icon, cn } from '@pharmaos/ui';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { StripControls } from '@/components/strip-controls';
 import { t } from '@/lib/i18n';
@@ -177,21 +177,43 @@ export const LABEL_TRUNCATE_MIN = 108;
  * STRIP scrolls rather than the name squeezing, and below it the chip goes to its icon, which is a
  * different state with its own meaning rather than a name cut to nothing.
  */
-export const LABEL_FLOOR = 48;
+export const LABEL_FLOOR = 64;
+/**
+ * THE CHIP'S FLOOR IS NOT ONE NUMBER. It is the widest open name's own need, clamped.
+ *
+ * Three seats in a row measured the same thing: a fixed label floor either cuts the family name (48) or
+ * guarantees the cut (48 < the 55px row that already cut «الششتاوي» by 7.7px). So the floor is computed
+ * from the open set: the widest first-token + ellipsis + family-name among the tabs on the strip, plus
+ * the chip's chrome, clamped to the band below. For «أحمد محمد عبد الرحمن عبد الله السيد الششتاوي» that
+ * is first 21.1 + ellipsis 8 + family 41.7 = 71 of label, and 149 of chip; four of those at 768 come to
+ * 608 against a 592 scroller, so the strip scrolls 16px and the name stays whole.
+ *
+ * The band is a guard on both ends rather than a guess: 120 is the smallest chip that still holds a
+ * readable name at all (chrome 78 + 42, one token and its family name), and past 200 a chip spends more
+ * of a 768 tablet on chrome than on the name - the strip scrolls there instead of growing.
+ */
+export const CHIP_FLOOR_MIN = 120;
+export const CHIP_FLOOR_MAX = 200;
+/**
+ * WHERE THE NAME STOPS BEING A NAME, and the only boundary between the truncated step and the glyph.
+ *
+ * 118 is chrome 78 plus 40 of label: the first token (21) + an ellipsis (8) + one letter of the family
+ * name (11). Under that the chip has nothing to say, so it shows its glyph instead of a sliver - and the
+ * boundary is derived from the same parts as the floor rather than picked, so the two cannot drift.
+ * Ten tabs in a 1264 strip sit at 118 and keep their names; fourteen at 84 do not.
+ */
+export const TRUNCATED_MIN_CHIP = 118;
+/** One ellipsis in Cairo at 12px, measured on the frame: what a cut part paints on its own edge. */
+export const ELLIPSIS_WIDTH = 8;
 /**
  * What a chip spends on everything that is not its label. 78 with the route glyph (12 padding + 16 glyph
- * + 6 gap + 8 gap + 24 close, measured at 1440 on a 264 chip); 56 without it, which is the chrome at the
- * truncated step, where the glyph gives way so the name can keep three characters.
+ * + 6 gap + 8 gap + 24 close, measured at 1440 on a 264 chip). The glyph STAYS at the truncated step -
+ * it is the only thing in the strip that says what KIND of tab this is - so 78 is the chrome the floor is
+ * computed against, and the width the truncated step needs comes from the close instead.
  */
-export const CHIP_CHROME = 56;
-// The floor a tab shrinks to: the section dot, a gap and a 24px close control.
-// Chrome's own floor is its favicon plus its close glyph; the close has to stay a
-// real target here, so 56 is the smallest a tab gets before the strip scrolls.
-// THE FLOOR IS THE DOT, THE CLOSE, AND NOTHING ELSE - so it is the CLOSE that sets it.
-// It was 56, sized when the close was 24 wide from md up. The close is 44 at every width now
-// (it measured 24x16 at 768 and 1440, and a control that small on the strip a cashier lives in
-// is the defect), so 56 no longer fits: 44 of close + 8 of chip padding + 16 of dot + 2 of gap
-// is 70, and a 56px chip clipped the dot it exists to show. 72 is that sum with 2 to spare.
+export const CHIP_CHROME = 78;
+/** What a collision's reference costs the row, measured on the pair frames: about 45px at text-2xs. */
+export const HINT_WIDTH = 45;
 export const CHIP_FLOOR = 72;
 
 /**
@@ -293,6 +315,30 @@ export function TabStrip({
   // in a bubble; a tap (under that) still navigates, which is why the reveal waits rather than firing
   // on the press. It appears ONLY when the label is actually cut, measured at the press, so a chip
   // whose name fits never grows a bubble that says the same thing twice.
+  /**
+   * WHAT A PART WOULD PAINT, AND THE BOX IT PAINTS IN.
+   *
+   * The ink is the text's own rects - unclipped by any ancestor's overflow - with scrollWidth as the
+   * floor, because a shrunk flex item reports its whole content there. The box is its client box, and a
+   * zero-width box with ink in it counts as cut rather than as absent: that is the case a two-token name
+   * produced, and the one that left the bubble unable to open for exactly the names that need it.
+   */
+  const partInk = (part: Element): number => {
+    let ink = part.scrollWidth;
+    const doc = part.ownerDocument;
+    const range = doc?.createRange?.();
+    // jsdom has a Range with no rects; a real browser has both. Either way the answer is the wider of
+    // the two, so a missing measurement can only ever make the signal quieter, never louder - and the
+    // row's own scrollWidth backstop is still behind it.
+    if (range && typeof range.getClientRects === 'function') {
+      range.selectNodeContents(part);
+      for (const rect of Array.from(range.getClientRects())) ink = Math.max(ink, rect.width);
+    }
+    return ink;
+  };
+  const partBox = (part: Element): number =>
+    Math.max(part.clientWidth, part.getBoundingClientRect().width);
+
   const [revealed, setRevealed] = useState<{ id: string; text: string; x: number; y: number } | null>(
     null,
   );
@@ -305,12 +351,18 @@ export function TabStrip({
    */
   const labelIsCut = (label: Element | null): boolean => {
     if (!label) return false;
+    // EVERY PART, AND ITS INK AGAINST ITS OWN BOX. Two earlier forms of this were silent for real
+    // cuts: the row's own scrollWidth (the middle absorbs the overflow, so the row never overflows),
+    // and then the middle part alone (a two-token name has no middle at all, so the family name could
+    // run to the box edge with nothing firing). A part is cut when what it would paint is wider than
+    // the box it paints in - including a part squeezed to zero, where any ink at all is a cut.
     const parts = label.querySelectorAll(
-      '[data-tab-name-middle], [data-tab-name-last], [data-tab-name-first]',
+      '[data-tab-name-first], [data-tab-name-middle], [data-tab-name-last]',
     );
     for (const part of Array.from(parts)) {
-      if (part.scrollWidth > part.clientWidth + 1) return true;
+      if (partInk(part) > partBox(part) + 1) return true;
     }
+    // The row is the backstop for the case where no single part is the thing that clipped.
     return label.scrollWidth > label.clientWidth + 1;
   };
   const cancelPress = () => {
@@ -335,6 +387,36 @@ export function TabStrip({
     }, 450);
   };
   useEffect(() => () => cancelPress(), []);
+  /**
+   * HOW WIDE THE WIDEST OPEN NAME NEEDS TO BE.
+   *
+   * Measured off the parts themselves rather than guessed from the font: a part's scrollWidth is its
+   * content width even when its box has been squeezed, so the number does not move with the chip's
+   * width and the floor does not chase its own layout. Re-measured when the open set or a name
+   * changes - a rename, a new record, a tab closed - so the floor follows the strip.
+   */
+  const [labelNeed, setLabelNeed] = useState(0);
+  useLayoutEffect(() => {
+    let widest = 0;
+    for (const tab of tabs) {
+      const label = tabRefs.current[tab.id]?.querySelector('[data-tab-label]') as HTMLElement | null;
+      if (!label) continue;
+      const first = label.querySelector('[data-tab-name-first]') as HTMLElement | null;
+      const middle = label.querySelector('[data-tab-name-middle]') as HTMLElement | null;
+      const last = label.querySelector('[data-tab-name-last]') as HTMLElement | null;
+      if (!first) continue;
+      // The family name is the token that must survive; the middle is what gives way, so it is not
+      // part of the need. A one-token name has nothing else to keep, so its first token is the need.
+      const family = last ?? middle;
+      const need = family
+        ? partInk(first) + ELLIPSIS_WIDTH + partInk(family)
+        : partInk(first);
+      if (need <= 0) continue;
+      widest = Math.max(widest, need + (hintFor(tab) ? HINT_WIDTH : 0));
+    }
+    setLabelNeed((current) => (Math.abs(current - widest) < 1 ? current : widest));
+  }, [tabs, names, hints]);
+
   // Where focus goes after a tab is closed. Closing the tab that has focus
   // unmounts the focused button, and the browser drops focus to the body — a
   // keyboard user then has to tab in from the top of the page to get back to the
@@ -461,21 +543,49 @@ export function TabStrip({
   // THE FLOOR IS THE CHROME PLUS A READABLE LABEL, not the chrome alone: a chip whose label cannot hold
   // three characters should have gone to its icon, and the strip scrolls before it gets there. CHIP_FLOOR
   // stays as the absolute floor for the icon state.
-  const chipFloor = Math.max(CHIP_FLOOR, CHIP_CHROME + LABEL_FLOOR);
+  // TWO FLOORS, BOTH STATED. A chip alone needs chrome 56 + a 64px label: 64 is the first token (21)
+  // plus a whole family name (42), so the promise that the family name survives is kept by the floor
+  // rather than only by the typical case. A chip in a COLLISION carries the reference inside its row,
+  // so its floor is the same plus the hint's own ~45px: 165. Below either, the strip scrolls.
+  //
+  // THE FLOOR IS COMPUTED PER OPEN SET, not picked as a constant. `labelNeed` is the widest open
+  // name's own first-token + ellipsis + family-name (+ the reference when that tab carries one),
+  // measured off the rendered parts, so the floor is the width THIS strip needs to keep every family
+  // name whole rather than the width a guess thought was enough. It is clamped to the band and the
+  // strip scrolls past the top of it; below the bottom of it a family name that still does not fit
+  // takes its own ellipsis, which is the next best thing to keeping it.
+  const setFloor = Math.min(
+    CHIP_FLOOR_MAX,
+    Math.max(CHIP_FLOOR_MIN, labelNeed > 0 ? Math.ceil(labelNeed) + CHIP_CHROME : 0),
+  );
+  const fullMin = Math.max(LABEL_MIN, setFloor);
   const labelMode: 'full' | 'truncated' | 'icon' = !measured
     ? 'full'
-    : perTab >= LABEL_MIN
+    : perTab >= fullMin
       ? 'full'
-      : perTab >= chipFloor
+      : perTab >= TRUNCATED_MIN_CHIP
         ? 'truncated'
         : 'icon';
   const labelHidden = labelMode === 'icon';
-  // AT THE TRUNCATED STEP THE GLYPH GOES AND THE SECTION DOT STAYS. The chip has 78px of chrome and a
-  // name that must keep three characters; the glyph is decoration and the dot is identity, so the 22px
-  // the glyph costs buy the label back. That is what lets ten tabs keep their names and eleven keep a
-  // readable stub, where the alternative was names disappearing at ten.
+  /**
+   * AT THE TRUNCATED STEP THE WIDTH COMES FROM THE CLOSE, NOT FROM THE GLYPH.
+   *
+   * The first version of the floor took the 22px from the route glyph. That was wrong: the glyph is the
+   * only thing in the strip that says what KIND of tab this is - the dot marks active, not record - so a
+   * customer chip and a fixed destination chip became the same shape, a cut word, a dot and a close, and
+   * the strip stopped doing the one job it has at that width. The width comes from the always-on close
+   * instead: at the truncated step an INACTIVE chip drops its x, which costs one activation to close a
+   * tab you are not on and saves a misclick that is neither.
+   */
   const labelTruncated = labelMode === 'truncated';
-  const chipWidth = !measured ? CHIP_MAX : Math.min(CHIP_MAX, Math.max(chipFloor, perTab));
+  // THE ICON STEP KEEPS ITS OWN SMALLER FLOOR. A glyph-and-close chip has no name to keep whole, so
+  // charging it the whole set's label need would buy nothing but scrolling; it is the dot, the glyph
+  // and the close, 72, and the strip scrolls from there.
+  const chipWidth = !measured
+    ? CHIP_MAX
+    : labelMode === 'icon'
+      ? CHIP_FLOOR
+      : Math.min(CHIP_MAX, Math.max(setFloor, perTab));
   // The dot is our favicon: a chip collapsed to its section dot is still identifiable, one
   // collapsed to nothing is not. So the minimum IS the dot, and at the minimum the close control
   // shows on every chip - a row of dots with no visible × would leave no way to close anything.
@@ -526,6 +636,10 @@ export function TabStrip({
         >
           {tabs.map((tab, index) => {
             const selected = tab.id === activeId;
+            // THE CLOSE AT THE TRUNCATED STEP: the active chip keeps it, an inactive one gives it up so
+            // the width goes to the label and to the type glyph. Closing a tab you are not on costs one
+            // activation first - a visible, learnable step against a misclick that is neither.
+            const closeShown = !labelTruncated || selected;
             // The glyph the rail already uses to reach this route. Null for a route
             // no nav group claims.
             const routeIcon = iconOf(tab.href);
@@ -689,7 +803,7 @@ export function TabStrip({
                   screens in one section stop looking identical. The section dot is
                   the fallback for a route with no icon, with the label's first
                   letter beside it. */}
-                    {routeIcon && !labelTruncated ? (
+                    {routeIcon ? (
                       // The screen's own glyph, 16px, on the leading side of the label - the
                       // browser's favicon slot. It used to appear only at the floor; a browser
                       // shows it at every width, and it is what lets two screens in one section
@@ -770,8 +884,14 @@ export function TabStrip({
                             {parts.middle && (
                               <span
                                 data-tab-name-middle=""
-                                className="min-w-0 flex-1 overflow-hidden text-ellipsis"
-                                style={{ unicodeBidi: 'isolate' }}
+                                // THE MIDDLE GIVES WAY FIRST, AND IT PAINTS ITS OWN CUT. flexShrink 999
+                                // against the family name's 1 means the middle is spent before the
+                                // family name loses a pixel, so the two marks are never both on screen
+                                // side by side reading as one: the middle's ellipsis is alone while it
+                                // is being cut, and the family name's own mark appears only once the
+                                // middle is gone and the family name is the thing that no longer fits.
+                                className="min-w-0 overflow-hidden text-ellipsis"
+                                style={{ flex: '1 999 auto', unicodeBidi: 'isolate' }}
                               >
                                 {'\u00a0'}
                                 {parts.middle}
@@ -780,8 +900,12 @@ export function TabStrip({
                             {parts.last && (
                               <span
                                 data-tab-name-last=""
-                                className="min-w-0 overflow-hidden text-ellipsis"
-                                style={{ unicodeBidi: 'isolate' }}
+                                // The family name is the last thing to give way and the only part
+                                // besides the middle that may be cut - so it carries its own box and
+                                // its own ellipsis. Without that box the row clipped it instead and
+                                // «الششت» read as a whole surname with no mark saying otherwise.
+                                className="min-w-0 shrink overflow-hidden text-ellipsis"
+                                style={{ flexShrink: 1, unicodeBidi: 'isolate' }}
                               >
                                 {'\u00a0'}
                                 {parts.last}
@@ -804,7 +928,8 @@ export function TabStrip({
                       </span>
                     )}
                   </button>
-                  {(() => {
+                  {closeShown &&
+                    (() => {
                     // EVERY chip carries a close, the active one included, at every width
                     // and on every pointer: no opacity classes, no hover gate, no
                     // `pointer-coarse` fallback to cover a hover gate. That reverses two

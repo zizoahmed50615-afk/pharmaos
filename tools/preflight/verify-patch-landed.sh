@@ -18,6 +18,19 @@
 #
 # A file the patch only deletes is skipped, and a file whose added lines define nothing greppable is
 # reported as UNCHECKED rather than as passing - a check that cannot check is not a check that passed.
+#
+# ITS TWO LIMITS, WRITTEN HERE SO ITS OUTPUT IS NOT READ AS MORE THAN IT IS:
+#
+#   1. "landed" MEANS THE NAME IS IN THE FILE, NOT THAT THE HUNK APPLIED. A file that already carried
+#      the name in an older version reads as landed even if this patch's version of it did not apply.
+#      The output says "landed" for that reason and never "verified". Where the difference matters,
+#      diff the file against the patch.
+#   2. UNCHECKED IS UNKNOWN, NOT FINE. The temptation is to read it as "not MISSING, therefore ok". It
+#      is a file this script could not form an opinion about, and it stays loud on the last line for
+#      exactly that reason.
+#
+# USE IT ON EVERY PATCH APPLICATION and put its output in the commit message for the phase commits, so
+# the record that a patch actually landed lives in git history rather than in a report nobody reopens.
 set -uo pipefail
 
 if [ $# -lt 1 ]; then

@@ -851,13 +851,6 @@ export default function CashierPage() {
                       sub={t('cashier.movement_count', { count: z.drawer_cash_out.count })}
                     />
                   ) : null}
-                  {z.drawer_cash_out.count > 0 && (
-                    <Stat
-                      label={t('cashier.cash_out')}
-                      money={z.drawer_cash_out.total}
-                      currency={currency}
-                    />
-                  )}
                 </div>
 
                 {/* THE DAY'S OWN ARITHMETIC, SHOWN WHEN IT DOES NOT HOLD. The card printed a gross

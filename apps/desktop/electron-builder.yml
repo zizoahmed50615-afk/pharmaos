@@ -65,11 +65,15 @@ extraResources:
   # the API runs them (C:\ProgramData\PharmaOS\caddy and \till-gateway).
   - from: ../../installer/vendor/caddy
     to: caddy
+  # THE POPULATION IS THE DIRECTORY, NOT A LIST OF NAMES. This filter used to name the two scripts that
+  # existed, so adding a third file to installer/till-gateway/ packaged nothing and the installer died at
+  # step 10 with ". : The term '...resources\till-gateway\AclWriteTest.ps1' is not recognized" - a gate
+  # that shipped a helper whose own dependency was never copied. A wildcard carries the next file too,
+  # and README.md stays out because it is not a .ps1.
   - from: ../../installer/till-gateway
     to: till-gateway
     filter:
-      - 'Reload-TillGateway.ps1'
-      - 'Install-TillGatewayHelper.ps1'
+      - '*.ps1'
   - from: resources/watchdog.ps1
     to: watchdog.ps1
   - from: resources/task-runner.ps1

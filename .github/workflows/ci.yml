@@ -77,6 +77,11 @@ jobs:
   js:
     name: JS — format / lint / typecheck / build / i18n / tests
     runs-on: ubuntu-latest
+    # ONE PUSH, ONE RUN. An open pull request from integration to main (PR #1) makes GitHub fire BOTH
+    # the push event and a pull_request synchronize for the same commit, so every sha produced two
+    # runs of this workflow and every observation was ambiguous about which run was the one. The push
+    # event already covers integration; the pull_request event is for branches that are not it.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     # THE LOOP RUNS EVERY GATE NOW, SO THE CEILING HAS TO COVER EVERY GATE. At 30 minutes the job was
     # cancelled mid-loop on 22 Dec 2026 and reported no list at all - a ceiling that hides the result
     # is the same defect as a loop that stops at the first red.
@@ -440,6 +445,10 @@ jobs:
   lint:
     name: Python lint ratchet (ruff 0.15.21)
     runs-on: ubuntu-latest
+    # ONE PUSH, ONE RUN: an open integration->main pull request makes GitHub fire the push event AND a
+    # pull_request synchronize for the same commit, which produced two runs per sha and made every
+    # observation ambiguous about which run counted. The push event covers integration already.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     timeout-minutes: 10
     concurrency:
       group: ci-lint-${{ github.ref }}
@@ -477,6 +486,10 @@ jobs:
   artifacts:
     name: Wheel · SBOM · OSV
     runs-on: ubuntu-latest
+    # ONE PUSH, ONE RUN: an open integration->main pull request makes GitHub fire the push event AND a
+    # pull_request synchronize for the same commit, which produced two runs per sha and made every
+    # observation ambiguous about which run counted. The push event covers integration already.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     timeout-minutes: 20
     concurrency:
       group: ci-artifacts-${{ github.ref }}
@@ -519,6 +532,10 @@ jobs:
   migrations:
     name: Migrations up/down/re-up · seed freshness · double apply
     runs-on: ubuntu-latest
+    # ONE PUSH, ONE RUN: an open integration->main pull request makes GitHub fire the push event AND a
+    # pull_request synchronize for the same commit, which produced two runs per sha and made every
+    # observation ambiguous about which run counted. The push event covers integration already.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     timeout-minutes: 20
     concurrency:
       group: ci-migrations-${{ github.ref }}

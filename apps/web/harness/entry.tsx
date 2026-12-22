@@ -2657,10 +2657,15 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // photographing the disagreement.
   if (path === '/api/v1/cashier/sessions/current') {
     const summary = (entry as { data?: { summary?: Record<string, number> } }).data?.summary;
+    // THE FOUR CLASSES THE CARD PRINTS A BADGE FOR: payments, cash expenses, deposits, withdrawals. The
+    // refund left this identity on 22 Dec - a refund's method decides whether it touched the drawer, so it is
+    // carried in money on the card and not in this count. Until this assertion followed the ruling it refused
+    // every frame with "cash movement parts 18 against cash_count 19", which is the gate doing its job on a
+    // fixture that had not been re-cut.
     if (summary && typeof summary.cash_payment_count === 'number') {
       const parts =
         summary.cash_payment_count +
-        Number(summary.cash_refund_count) +
+        Number(summary.cash_expense_count) +
         Number(summary.cash_in_count) +
         Number(summary.cash_out_count);
       if (parts !== Number(summary.cash_count)) {

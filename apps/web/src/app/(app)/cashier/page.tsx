@@ -639,7 +639,16 @@ export default function CashierPage() {
       {canView && (
         <Card>
           <CardContent className="pt-6">
-            <h2 className="mb-4 text-sm text-ink-muted">{t('cashier.day_title')}</h2>
+            {/* THE BRANCH CARD SAYS WHICH DAY TOO. The point card got its date and this one kept
+                "the day" without a date, so two cards about one day disagreed about whether the day
+                was named. */}
+            <h2 className="mb-4 text-sm text-ink-muted">
+              {z?.date
+                ? t('cashier.day_title_day', {
+                    day: formatDateTime(z.date).split(',')[0] ?? z.date,
+                  })
+                : t('cashier.day_title')}
+            </h2>
             {zFailed ? (
               <div className="space-y-3 py-6 text-center">
                 <p role="alert" className="text-sm font-medium text-danger">
@@ -863,10 +872,14 @@ type StatProps = {
   /**
    * Two grid cells instead of one.
    *
-   * For the tile that carries a second line and a figure that says something is wrong. Eleven tiles
-   * in six columns leave one cell empty, and a bordered empty cell beside ten bordered figures reads
-   * as a tile that failed to load - the same impression a centred count gave on the reports row.
-   * Spanning two closes the grid at twelve cells without inventing a twelfth number.
+   * THREE CONDITIONS, AND ALL THREE ARE WHAT MAKE IT HOLD. Two seats measured the branch card
+   * independently: the span is exactly two columns (194 + 13 + 194), every drawn edge lands on the
+   * row-one grid, and the card's outer edges are identical in both rows. So a span is only sound when
+   * it is EXACTLY TWO COLUMNS WIDE, STARTS ON A COLUMN EDGE, and IS CARRIED BY A TILE COMPOSED FOR THE
+   * WIDTH - the variance tile carries a figure plus «1 من 1 جلسة», so the second column has content in
+   * it. A column-and-a-half, an off-edge start, a span to the row's end, or a tile holding one figure
+   * in the right third of a double cell breaks the grid the row above establishes. The point card's
+   * second row is the counter-example: three tiles in three equal cells, no span.
    */
   span?: boolean;
   /**

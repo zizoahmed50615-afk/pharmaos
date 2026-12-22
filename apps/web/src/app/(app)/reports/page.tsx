@@ -70,6 +70,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { t } from '@/lib/i18n';
+import { BranchReadFailed } from '@/components/branch-read-failed';
 import { NoBranchState } from '@/components/no-branch-state';
 
 // tidy up trailing zeros on the wire values (they arrive as e.g. "120.000")
@@ -252,18 +253,17 @@ export default function ReportsPage() {
     // RepBranchError caught it, and the gate's element list did not know `QueryState` was one of these.
     return (
       <div className="mx-auto max-w-6xl space-y-6">
-        <h1 className="text-2xl font-bold text-ink">{t('reports.title')}</h1>
-        <QueryState
-          isLoading={false}
-          isError
-          isEmpty={false}
-          emptyText={t('inventory.no_branch')}
-          errorText={t('reports.branch_read_error')}
-          retryLabel={t('common.retry')}
+        {/* THE SAME HELP THE CASHIER GIVES, not less of it. This was a bare sentence with a retry
+            while the cashier's failed branch read named the branch list, said what the failure means
+            and told the reader what to report - so the same failure offered two amounts of help on two
+            screens. The shared component carries the sentence and the retry; the title, the meaning and
+            the instruction come with it. */}
+        <BranchReadFailed
+          error={branchesQuery.error}
           onRetry={() => void branchesQuery.refetch()}
-        >
-          {null}
-        </QueryState>
+          title={t('reports.title')}
+          className="mx-auto max-w-md"
+        />
       </div>
     );
   }
@@ -368,15 +368,18 @@ function KpiCard({
   value,
   unit,
   tone,
+  fillClass = '',
 }: {
   label: string;
   value: string;
   /** The currency, drawn as its own muted span after the label. */
   unit?: string;
   tone?: 'danger';
+  /** Grid placement only, for the last tile of a row whose count does not divide by its columns. */
+  fillClass?: string;
 }) {
   return (
-    <Card>
+    <Card className={fillClass}>
       <CardContent className="space-y-1 pb-4 pt-4">
         {/* THREE LINES ARE RESERVED WHETHER THE LABEL NEEDS THEM OR NOT, AND THE FIGURE IS ONE SIZE.
             Two lines were reserved before, which was the worst case at 1440 and not at 1024: six across
@@ -410,7 +413,15 @@ function KpiCard({
             // 24px where a tile has room (one column below 380, three columns 640-1279), 18px where the
             // row is two across (380-639, 115px of content) or six across (1280 and up, 132px at 1440).
             // Each arm is the twelve-character case measured, not guessed.
-            'text-2xl font-semibold tabular-nums min-[380px]:text-lg sm:text-2xl xl:text-lg ' +
+            // ONE SIZE, THE LARGER ONE. The old ladder stepped the figure DOWN to 18px at xl so six tiles
+            // could fit a twelve-character amount in 135px - measured: 18px at 1440 against 24px at 1024,
+            // so the number was smaller on the bigger screen. A seat read the ink heights (15px and 21px)
+            // and was right; the row is now four across at xl, where a tile has room for 24px, and the
+            // figure no longer shrinks as the window grows.
+            // 24px from 430 up, 18px under it: at 390 a tile's content is 117px and a twelve-character
+            // amount needs 142px at 24px, measured, so the narrow arm keeps the smaller size. The rule the
+            // seats set is about 1440 against 1024, and both of those are 24px now.
+            'text-lg font-semibold tabular-nums min-[430px]:text-2xl ' +
             (tone === 'danger' ? 'text-danger' : 'text-ink')
           }
         >
@@ -586,7 +597,7 @@ function SalesReportBody({
           three tiles: at three across they are the first row, and at 1440 the six-across row reads
           gross, net, refunds, then the figures that do not compose the net (tax, count, average).
           Refunds used to open the second row, which split the chain across a break. */}
-      <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-4">
         <KpiCard
           label={t('reports.gross_sales')}
           unit={currencySymbol(currency)}
@@ -626,6 +637,10 @@ function SalesReportBody({
           label={t('reports.avg_invoice')}
           unit={currencySymbol(currency)}
           value={formatAmount(summary.avg_invoice)}
+          // Six tiles in four columns leave two cells; the last one takes them, so the row ends flush
+          // instead of showing a bordered hole. At one and three columns six divides, so the span is
+          // the xl one only.
+          fillClass="xl:col-span-3"
         />
       </div>
 

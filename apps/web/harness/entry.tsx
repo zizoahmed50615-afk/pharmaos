@@ -507,6 +507,8 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       // THE ONE THE SEATS FOUND: the day's refunds against the session's own buckets. On a
       // single-shift day these are one quantity stated on two cards.
       sameQuantity('refunds', branchDay.total_refunds, BRANCH_REFUNDS);
+      sameQuantity('cash deposited', branchDay.drawer_cash_in.total, sumMoney('cash_in'));
+      sameQuantity('cash withdrawn', branchDay.drawer_cash_out.total, sumMoney('cash_out'));
       sameQuantity('expenses', branchDay.total_expenses, sumMoney('cash_expenses'));
       return new Response(JSON.stringify({ success: true, data: branchDay }), {
         status: 200,
@@ -1537,12 +1539,22 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           net_total_sales: (
             Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))
           ).toFixed(2),
-          expenses_cash: { count: 1, total: '150.00' },
+          // THE SAME DERIVATION AS THE PLANTED DAY. This was a typed 150.00 beside session rows whose
+          // cash expenses sum to 180.00, so the branch card printed 150.00 over the point card's 180.00
+          // for the same day - a seat read it as the guard failing, and the guard was simply absent from
+          // this payload while the planted one carried it.
+          expenses_cash: { count: 1, total: sumMoney('cash_expenses') },
           expenses_card: zero,
           expenses_bank_transfer: zero,
-          total_expenses: '150.00',
-          drawer_cash_in: { count: 1, total: '1100.00' },
-          drawer_cash_out: { count: 0, total: '0.00' },
+          total_expenses: sumMoney('cash_expenses'),
+          // DERIVED FROM THE ROWS, LIKE EVERY OTHER AGGREGATE HERE. 1,100.00 was a leftover from the
+          // pre-derivation payload: the session's own cash-in is 100.00, and the shift card and the
+          // point card both printed that, so the branch card said an order of magnitude more about the
+          // same day. Two tiles survived the derivation - this and the expenses - and a payload that is
+          // derived in most places is more dangerous than one derived nowhere, because the derived part
+          // makes the rest look checked.
+          drawer_cash_in: { count: 1, total: sumMoney('cash_in') },
+          drawer_cash_out: { count: 0, total: sumMoney('cash_out') },
         },
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },

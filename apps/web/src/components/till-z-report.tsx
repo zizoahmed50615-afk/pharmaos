@@ -292,6 +292,12 @@ export function TillZReport({
                 Four columns gives 4 + 3, and the last tile takes the remaining cell so the grid has
                 no gap at any width: two columns leave one cell, four leave one, and the same span
                 closes both. */}
+            {/* TWO ROWS, NOT ONE GRID WITH A SPAN. Seven tiles in four columns leave one cell short, and
+                spanning the last tile to fill it gave the day's smallest movement - 50.00 over one
+                movement - a cell twice its neighbours' width with the figure in its right third. A seat
+                measured it: 608px against 297-298px, 420px of empty tile beside it, and the row's column
+                edges broken. Four tiles, then three: 4 + 3 across the same width, every cell on an edge,
+                and nothing given width it has not earned. */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label={t('cashier.till_z_day_sessions')} value={String(report.session_count)} />
               {/* THE DAY'S OWN LABELS, AND THE BASIS WHERE THERE IS ONE. A label has to name its
@@ -324,13 +330,14 @@ export function TillZReport({
                 value={formatMoney(report.card_total, currency)}
                 rawValue={report.card_total}
               />
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Stat
                 label={t('cashier.till_z_day_cash_in')}
                 value={formatMoney(report.cash_in_total, currency)}
                 rawValue={report.cash_in_total}
               />
               <Stat
-                span
                 label={t('cashier.till_z_day_cash_out')}
                 value={formatMoney(report.cash_out_total, currency)}
                 rawValue={report.cash_out_total}

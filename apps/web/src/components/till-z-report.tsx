@@ -315,32 +315,32 @@ export function TillZReport({
                   The float, the expenses and the expected cash have no gross/net axis: a cash expense
                   paid out of the drawer is the same number either way. */}
               <Stat
-                label={t('cashier.till_z_day_float')}
+                label={t('cashier.float')}
                 value={formatMoney(report.opening_float_total, currency)}
                 rawValue={report.opening_float_total}
               />
               <Stat
-                label={t('cashier.till_z_day_cash')}
+                label={t('cashier.cash_sales_net')}
                 value={formatMoney(report.cash_total, currency)}
                 rawValue={report.cash_total}
               />
               <Stat
-                label={t('cashier.till_z_day_expenses')}
+                label={t('cashier.cash_expenses')}
                 value={formatMoney(report.cash_expenses_total, currency)}
                 rawValue={report.cash_expenses_total}
               />
               <Stat
-                label={t('cashier.till_z_day_card')}
+                label={t('cashier.card_sales_net')}
                 value={formatMoney(report.card_total, currency)}
                 rawValue={report.card_total}
               />
               <Stat
-                label={t('cashier.till_z_day_cash_in')}
+                label={t('cashier.cash_in')}
                 value={formatMoney(report.cash_in_total, currency)}
                 rawValue={report.cash_in_total}
               />
               <Stat
-                label={t('cashier.till_z_day_cash_out')}
+                label={t('cashier.cash_out')}
                 value={formatMoney(report.cash_out_total, currency)}
                 rawValue={report.cash_out_total}
               />

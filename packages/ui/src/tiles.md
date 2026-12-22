@@ -16,17 +16,22 @@ holes appear. What they share is the anatomy of a tile.
 4. **The anatomy is shared across cards**: same height, same label treatment, same two-line label slot,
    same figure size, same baseline. A reader moving between cards should not have to re-learn the tile.
 
-## Why the column counts differ, with the arithmetic
+## One grid, and why the tiles are two sizes
 
-The screens in this product hold cards of eight, six and twelve tiles.
+The content width is 1229px with 13px gutters: a **twelve-column grid of 90.5px columns**. Both tile
+widths on these screens are whole numbers of those columns.
 
-- eight tiles: four columns closes (4 + 4); six leaves two empty cells.
-- six tiles: six columns closes (6); four leaves two empty cells.
-- twelve tiles: six columns closes (6 + 6); four closes too (4 × 3).
+- 298px = three columns (3 x 90.5 + 2 x 13 = 297.5) - the shift card's tiles.
+- 194px = two columns (2 x 90.5 + 13 = 194) - the Z cards' tiles.
 
-No single column count closes all three. Four columns leaves the six-tile card with a hole; six leaves
-the eight-tile card with one. So "make them match" is not a layout instruction - it is the instruction
-that produces the defect this file exists to prevent. Each card closes on its own count.
+Four 298s and six 194s both come to 1229px on the same 82-1311 span, so **one column count closes all
+three cards**; nothing needs a third width and nothing needs a span to escape a constraint.
+
+The difference is **hierarchy, not arithmetic**: the shift card is the drawer a cashier reads first, so
+its tiles are half again as wide as the Z cards'. An earlier version of this file claimed no single
+column count could close all three cards and used that to justify per-card column counts. The
+arithmetic above is the correction: the cards differ because one card matters more, and the grid is
+shared.
 
 ## Two rules about what a tile says
 

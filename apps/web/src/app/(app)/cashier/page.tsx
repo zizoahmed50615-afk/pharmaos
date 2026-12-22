@@ -533,6 +533,9 @@ export default function CashierPage() {
                         money={session.discrepancy ?? '0.00'}
                         currency={currency}
                         sub=" "
+                        tone={
+                          Math.round(Number(session.discrepancy ?? 0) * 100) !== 0 ? 'danger' : undefined
+                        }
                       />
                     </div>
                     {!drawer.agrees ? (
@@ -775,6 +778,7 @@ export default function CashierPage() {
                       label={t('cashier.session_variances_what')}
                       money={sessionVariance.toFixed(2)}
                       currency={currency}
+                      tone={Math.round(sessionVariance * 100) !== 0 ? 'danger' : undefined}
                       sub={t('cashier.session_variances_count', {
                         differing: differingSessions,
                         total: closedSessions.length,
@@ -965,6 +969,13 @@ type StatProps = {
    * one of the three numbers per width. Pass this only to the last tile of the grid.
    */
   fill?: { base: number; sm: number; lg: number };
+  /**
+   * A state, for a figure that is itself a finding.
+   *
+   * The drawer's difference was ordinary body ink on all three cards while the expected figure beside it
+   * was highlighted - so the number a manager scans for at close was the quietest thing in its row.
+   */
+  tone?: 'danger';
 } & (
   | { value: string; money?: never; currency?: never }
   | { money: string | number; currency: string; value?: never }
@@ -977,6 +988,7 @@ function Stat({
   span = false,
   spanClass = '',
   fill,
+  tone,
   ...rest
 }: StatProps) {
   const shown =
@@ -1005,7 +1017,13 @@ function Stat({
           baselines and counts on a second and third line. Both slots are fixed here, so every
           figure in the row starts at the same y whatever its caption or its digits do. */}
       <p className="min-h-12 text-xs text-ink-muted">{label}</p>
-      <p className="tabular-nums text-lg font-semibold text-ink">{shown}</p>
+      <p
+        className={`tabular-nums text-lg font-semibold ${
+          tone === 'danger' ? 'text-danger' : 'text-ink'
+        }`}
+      >
+        {shown}
+      </p>
       <p className="min-h-4 text-xs text-ink-faint">{sub ?? ' '}</p>
     </div>
   );

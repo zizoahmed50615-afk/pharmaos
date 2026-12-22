@@ -841,22 +841,22 @@ function MethodTable({
       <table className="hidden w-full table-fixed text-sm sm:table">
         <colgroup>
           <col />
-          <col className="w-[3.75rem]" />
-          <col className="w-[7.5rem]" />
+          <col className="w-[3.5rem]" />
+          <col className="w-[7.25rem]" />
         </colgroup>
         <thead>
           <tr className="border-b border-border text-xs text-ink-muted">
-            <th className="p-2 text-start">{t('reports.method')}</th>
-            <th className="p-2 text-start">{t('reports.count')}</th>
-            <th className="p-2 text-start">{moneyLabel(t('reports.total'), currency)}</th>
+            <th className="p-2 text-start align-top">{t('reports.method')}</th>
+            <th className="p-2 text-start align-top">{t('reports.count')}</th>
+            <th className="p-2 text-start align-top">{moneyLabel(t('reports.total'), currency)}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.method} className="border-b border-border/60">
-              <td className="p-2 text-ink">{t(`reports.method_${row.method}`)}</td>
-              <td className="p-2 tabular-nums text-ink-muted">{row.count}</td>
-              <td className="p-2 tabular-nums text-ink">{formatAmount(row.total)}</td>
+              <td className="p-2 align-top text-ink">{t(`reports.method_${row.method}`)}</td>
+              <td className="p-2 align-top tabular-nums text-ink-muted">{row.count}</td>
+              <td className="p-2 align-top tabular-nums text-ink">{formatAmount(row.total)}</td>
             </tr>
           ))}
         </tbody>

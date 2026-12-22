@@ -62,6 +62,7 @@
     "check:text": "node harness/check-page-text.mjs",
     "check:bidi": "node harness/check-bidi.mjs --widths 1440,390",
     "check:target-size": "node harness/check-target-size.mjs",
+    "check:lock-matches-manifest": "node ../../tools/design-rules/check-lock-matches-manifest.mjs",
     "check:migration-immutability": "node ../../tools/design-rules/check-migration-immutability.mjs",
     "check:upgrade-path": "bash -c 'cd ../.. && PYTHONPATH=apps/api/src ${PHARMAOS_PYTHON:-python3} apps/api/scripts/check-upgrade-path.py'",
     "check:x-scroll": "node harness/check-x-scroll.mjs",

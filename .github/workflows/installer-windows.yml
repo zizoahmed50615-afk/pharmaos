@@ -85,14 +85,14 @@ jobs:
     name: Build PharmaOS-Setup-x.exe
     # Skipped only by the fast path, which reuses an artifact that already exists.
     if: ${{ !inputs.rehearsal_only }}
-    # THE FALLBACK WAS A LABEL THIS REPO CANNOT SERVE. `windows-latest` is a GitHub-hosted runner, this
-    # repository is private with no hosted runner registered, and a job that asks for one dies in about two
-    # seconds with zero steps - which is why nothing in this file has ever executed a step. The label below
-    # is the one the machine that actually runs this product carries (DESKTOP-8LAOL7M, registered to
-    # pharmaos-platform as `self-hosted, Windows, X64`). WITH NO RUNNER REGISTERED HERE THE JOB NOW WAITS
-    # VISIBLY INSTEAD OF FAILING SILENTLY: a queued job is the intended state until a runner exists, not a
-    # hang. Set PHARMAOS_RUNNER_LABELS to override without editing this file.
-    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["self-hosted","Windows","X64"]') }}
+    # THE FALLBACK IS `windows-latest` NOW, AND THAT IS WHY THIS JOB SAT QUEUED FOR NINETY MINUTES.
+    # The self-hosted labels it used to fall back to are registered to pharmaos-platform, not to this
+    # repository, so a run here waits for a runner that cannot arrive - while the till-gateway job on
+    # the same machine ran fine throughout, because it asks for windows-latest. That fallback was
+    # written when this repository was private and had no hosted runner; it is public now, so the
+    # hosted label resolves. PHARMAOS_RUNNER_LABELS still overrides it, for the day the rehearsal
+    # moves back onto the real machine.
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
     # 80, measured, not guessed. Run 49149467005 took 30 minutes to reach the build
     # step (pnpm install plus pip install of the API's dev extras on this machine),
     # 15 for the build, and 2 for the upload and the cleanup - about 57 in total,
@@ -234,7 +234,7 @@ jobs:
     # pharmaos-platform as `self-hosted, Windows, X64`). WITH NO RUNNER REGISTERED HERE THE JOB NOW WAITS
     # VISIBLY INSTEAD OF FAILING SILENTLY: a queued job is the intended state until a runner exists, not a
     # hang. Set PHARMAOS_RUNNER_LABELS to override without editing this file.
-    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["self-hosted","Windows","X64"]') }}
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
     timeout-minutes: 60
     steps:
       # A checkout here is for the TEST SCRIPT only. The product under test is the

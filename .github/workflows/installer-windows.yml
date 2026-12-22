@@ -54,6 +54,18 @@ on:
         description: 'With rehearsal_only: the run id to take the installer artifact from (empty = latest successful build of this workflow)'
         type: string
         default: ''
+      non_production:
+        # TWO PATHS, NOT ONE FLAG. The production build refuses to produce an artifact with no vendor
+        # trust set (installer/build-installer.ps1) and that must not be overridable from the shipping
+        # path - so the override lives in a STEP THE PRODUCTION PATH DOES NOT HAVE, and the production
+        # step's command is a literal with no flag in it. Editing the non-production step cannot make
+        # the shipping build pass the flag, which a shared command line could.
+        #
+        # The artifact is named NO-TRUST-SET and never shares a name with the release artifact, and
+        # the rehearsal says in its own output that activation is unproven for it.
+        description: 'Build a NON-PRODUCTION artifact with no vendor trust set (activation unproven; never promoted)'
+        type: boolean
+        default: false
       collect_failures:
         # DIAGNOSTIC, not the gate. The script stops at the first failing step, so one
         # run buys one defect. This runs steps 5 to 10 collecting failures and prints
@@ -189,8 +201,20 @@ jobs:
       # fetch-binaries (pinned PG 17.11 + Node), PyInstaller API, Next standalone,
       # then electron-builder NSIS. Any stage failing fails the job - the script
       # throws on the first non-zero exit.
-      - name: Build the installer
+      # THE SHIPPING PATH. No flag, no switch, nothing to flip: this command line cannot produce an
+      # artifact without a vendor trust set, because the script refuses and this step does not ask it
+      # not to.
+      - name: Build the installer (production - refuses without a vendor trust set)
+        if: ${{ !inputs.non_production }}
         run: powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1
+
+      # THE NON-PRODUCTION PATH, and it exists only when someone asked for it by name.
+      - name: Build the installer (NON-PRODUCTION - no vendor trust set, activation unproven)
+        if: ${{ inputs.non_production }}
+        shell: pwsh
+        run: |
+          Write-Host "::warning::NON-PRODUCTION BUILD: this artifact carries no vendor trust set and cannot activate a licence. It must never reach a pharmacy."
+          powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1 -AllowNoVendorKey
 
       - name: Fail if no installer was produced
         shell: pwsh
@@ -201,7 +225,9 @@ jobs:
 
       - uses: actions/upload-artifact@v6
         with:
-          name: pharmaos-installer
+          # A different NAME, not a different label: nothing downstream can mistake one for the
+          # other, and a job that fetches "pharmaos-installer" can never receive this one.
+          name: ${{ inputs.non_production && 'pharmaos-installer-NO-TRUST-SET' || 'pharmaos-installer' }}
           path: installer/dist/installer/PharmaOS-Setup-*.exe
           if-no-files-found: error
           retention-days: 14
@@ -256,10 +282,28 @@ jobs:
       # installer artifact downloaded below.
       - uses: actions/checkout@v5
 
+      # SAY IT BEFORE ANYTHING ELSE RUNS. A reader who joins the log halfway must know which artifact
+      # this rehearsal is about, and for the non-production one that activation is unproven by
+      # construction.
+      - name: Which artifact this run is rehearsing
+        shell: pwsh
+        run: |
+          if ('${{ inputs.non_production }}' -eq 'true') {
+            Write-Host "======================================================================"
+            Write-Host " NON-PRODUCTION ARTIFACT: no vendor trust set is baked in."
+            Write-Host " LICENCE ACTIVATION IS UNPROVEN BY CONSTRUCTION on this artifact: the API"
+            Write-Host " refuses to start in a production process, so every step after startup is"
+            Write-Host " a rehearsal of a product that cannot activate. Nothing from this run may"
+            Write-Host " be promoted, published or installed on a pharmacy's machine."
+            Write-Host "======================================================================"
+          } else {
+            Write-Host "rehearsing the production artifact (vendor trust set required at build time)"
+          }
+
       - uses: actions/download-artifact@v7
         if: ${{ !inputs.rehearsal_only }}
         with:
-          name: pharmaos-installer
+          name: ${{ inputs.non_production && 'pharmaos-installer-NO-TRUST-SET' || 'pharmaos-installer' }}
           path: ${{ runner.temp }}\installer
 
       - name: Take the installer from an earlier run instead of rebuilding it

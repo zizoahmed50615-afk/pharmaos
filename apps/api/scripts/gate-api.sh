@@ -93,6 +93,15 @@ LOG="$WORK/pg.log"
 SOCK="$WORK/sock"
 # The bundled postgres ships its own libpq; psql and the Python driver both need it.
 export LD_LIBRARY_PATH="$PGBIN/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# THE REAL BRANCH RULE IS THE DEFAULT HERE, AND THAT IS THE WHOLE POINT.
+# tests/conftest.py installs QA-only triggers that grant every new user (and every new customer)
+# membership of every live branch, so the legacy suite keeps testing what it tested before F-001.
+# Measured on 22 Dec: nothing anywhere set the switch that turns them off, so all 2496 test
+# functions ran in a world where every user held every branch - branch isolation was measured only
+# where a test opted in. A gate that measures the permissive world is not measuring isolation.
+# Strict is now the default; the permissive world is an explicit opt-out a reviewer can see:
+#   PHARMAOS_QA_STRICT_BRANCHES=0 bash scripts/gate-api.sh
+export PHARMAOS_QA_STRICT_BRANCHES="${PHARMAOS_QA_STRICT_BRANCHES:-1}"
 CHUNK_TIMEOUT="${API_GATE_CHUNK_TIMEOUT:-180}"
 FAILED_CHUNKS=0
 FIRST_FAILURE=""
@@ -454,6 +463,29 @@ if ! PATH="$PGBIN:$PATH" "$REPO/apps/api/scripts/check-arabic-search.sh" "$TEST_
 fi
 grep -E '^(medications|whole-key layer|word layer)' "$WORK/arabic.log" | sed 's/^/api gate: arabic /'
 echo "api gate: arabic search layers pass on the gate database"
+
+# EVERY XFAIL MARKER MUST BE EARNED, AND THIS STEP IS WHAT CHECKS IT.
+# Two strict markers on this tree named two real product defects and stayed after both were fixed,
+# because the tests were dying in a fixture helper and never reached a route. "xfailed" reads the
+# same either way, so nothing in the suite could tell the difference. The check runs each marked
+# test with --runxfail and requires it to fail INSIDE its own body, and this step runs the checker's
+# own self-test first: a checker that has never been seen to fail is not a checker.
+# BUDGET: ${XFAIL_BUDGET}s - one pytest run per marked test, plus one collection of the whole suite.
+# Generous for the usual case (no markers at all) and stated rather than assumed.
+XFAIL_BUDGET="${API_GATE_XFAIL_BUDGET:-300}"
+echo "api gate: xfail markers must be earned (budget ${XFAIL_BUDGET}s)"
+if ! timeout "$XFAIL_BUDGET" "$PY" scripts/check-xfail-reaches-assertion.py --self-test >"$WORK/xfail-selftest.log" 2>&1; then
+  echo "FAIL  api gate: the xfail checker's own self-test failed, so its verdict on a marker means nothing; its own words:"
+  tail -20 "$WORK/xfail-selftest.log"
+  exit 1
+fi
+tail -1 "$WORK/xfail-selftest.log" | sed 's/^/api gate: /'
+if ! timeout "$XFAIL_BUDGET" "$PY" scripts/check-xfail-reaches-assertion.py >"$WORK/xfail.log" 2>&1; then
+  echo "FAIL  api gate: an xfail marker is not earned - the test never reached its own assertion; its own words:"
+  tail -30 "$WORK/xfail.log"
+  exit 1
+fi
+tail -2 "$WORK/xfail.log" | sed 's/^/api gate: /'
 
 # Chunks are files grouped to about 20 tests: small enough that a slow file shows up
 # as its own chunk rather than hiding in a 40-minute run.

@@ -454,12 +454,18 @@ _SHIM_TRIGGERS = (
 # would leave the previous run's triggers in place and report "strict" while every
 # user still had every branch - a measurement that depends on the previous run
 # having been polite is not a measurement.
-_STRICT_BRANCH_MODE = os.environ.get("PHARMAOS_QA_STRICT_BRANCHES", "").strip().lower() in {
-    "1",
-    "true",
-    "yes",
-    "on",
-}
+# STRICT IS THE DEFAULT, HERE AND IN gate-api.sh. Measured on 22 Dec: nothing set this switch, so all
+# 2496 test functions ran in a world where every user (and every customer) held every branch, and
+# branch isolation was measured only where a test opted in. One world everywhere: a bare local pytest
+# run and the gate must agree, or a developer sees green on their machine and red in CI and the first
+# thing they ask for is the permissive switch back. The permissive world stays available as a visible
+# opt-out, and it says which world it is in when it starts.
+_RAW_STRICT = os.environ.get("PHARMAOS_QA_STRICT_BRANCHES")
+_STRICT_BRANCH_MODE = (
+    True
+    if _RAW_STRICT is None
+    else _RAW_STRICT.strip().lower() in {"1", "true", "yes", "on"}
+)
 
 
 def _shim_triggers_present() -> set[str]:
@@ -481,12 +487,39 @@ def _shim_triggers_present() -> set[str]:
     return asyncio.run(_go())
 
 
+def pytest_report_header(config) -> str:
+    """Say which branch world this run measures, in the HEADER, every time.
+
+    In the header, not in the terminal summary, and for a measured reason: this repository's
+    pyproject sets addopts = "-q", so a command line that adds another -q runs at -qq, where pytest
+    prints no final counts line at all. A line written by a summary hook is then the LAST line of
+    the run, and every sweep that reads "the last line" reads the world instead of the result - the
+    instrumentation displacing the measurement it was added to make visible. The header is printed
+    before any test and cannot stand where a result should.
+    """
+    if _STRICT_BRANCH_MODE:
+        return "branch world: STRICT (the real rule)"
+    return (
+        "branch world: PERMISSIVE (QA shim on - branch isolation NOT measured; "
+        "PHARMAOS_QA_STRICT_BRANCHES=1 asks for strict)"
+    )
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _qa_branch_membership_shim() -> None:
     if _STRICT_BRANCH_MODE:
         _run_sql(_QA_SHIM_DROP_SQL)
+        print(
+            "branch world: STRICT - the real rule; a user holds exactly the branches a test grants "
+            "(PHARMAOS_QA_STRICT_BRANCHES=0 asks for the permissive world)"
+        )
         return
     _run_sql(_QA_SHIM_SQL)
+    print(
+        "branch world: PERMISSIVE - the QA shim is on; every user and every customer holds every live "
+        "branch, so branch isolation is NOT being measured. Ask for strict with "
+        "PHARMAOS_QA_STRICT_BRANCHES=1"
+    )
 
 
 @pytest.fixture(scope="session", autouse=True)

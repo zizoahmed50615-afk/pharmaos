@@ -77,10 +77,11 @@ function ProfileView() {
   // be forgotten.
   // The last four digits travel with the name as its hint: two customers called «محمد أحمد» both open
   // is the common case, and the strip uses the hint only when it sees that collision.
-  useTabTitle(
-    query.data && !query.data.is_anonymised ? query.data.customer.name : null,
-    query.data?.customer.phone?.slice(-4) ?? null,
-  );
+  // THE REFERENCE, NOT THE PHONE. A household shares a phone number, so a father and a son with the same
+  // name and the same number produced two identical tabs - the exact pair the hint exists for. The
+  // record's own reference is unique, and it is on this screen so a reader can match the tab to the page.
+  const reference = id.replace(/-/g, '').slice(-4);
+  useTabTitle(query.data && !query.data.is_anonymised ? query.data.customer.name : null, reference);
 
   const back = (
     <Button variant="outline" onClick={() => router.push('/customers')}>
@@ -154,6 +155,9 @@ function ProfileView() {
             <Badge tone="primary">
               {t('customers.points')}: {profile.loyalty.balance}
             </Badge>
+            <span className="text-xs text-ink-muted">
+              {t('customers.profile.reference')}: <span dir="ltr">#{reference}</span>
+            </span>
             <span className="text-xs text-ink-muted">
               {t('customers.profile.created')}: {formatDate(c.created_at)}
             </span>

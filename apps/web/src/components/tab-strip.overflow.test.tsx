@@ -129,10 +129,15 @@ describe('TabStrip overflow behaviour', () => {
         // overflow, and a silent mid-glyph cut whose full text lives only in a hover title is
         // unreadable on a tablet - so the ellipsis is back, and the full name is reachable by a press
         // held on the chip (data-tab-full-name), not by hover alone.
+        // The label is a row of parts now - first token, cuttable middle, family name - because end
+        // truncation on an Arabic name keeps the given names and drops the only token that tells two
+        // people apart. The row clips; the PART that may be cut carries the ellipsis.
         expect(label.className).toContain('overflow-hidden');
         expect(label.className).toContain('whitespace-nowrap');
-        expect(label.className).toContain('text-ellipsis');
+        expect(label.className).toContain('flex');
         expect(label.className).not.toContain('text-clip');
+        const cuttable = label.querySelector('[data-tab-name-middle], [data-tab-name-last], [data-tab-name-first]');
+        expect(cuttable?.className).toContain('text-ellipsis');
         expect(label.className).toContain('text-start');
         expect(label.className).not.toContain('text-center');
       }
@@ -169,8 +174,10 @@ describe('TabStrip overflow behaviour', () => {
     width = 0;
     render([tab('/a'), tab('/b')]);
     expect(container.querySelector('[data-tab-dot-only]')).toBeNull();
-    // Full chips: the name is there to read, and a cut one says so with an ellipsis.
-    expect(container.querySelector('[data-tab-label]')?.className).toContain('text-ellipsis');
+    // Full chips: the name is there to read, and the part that can be cut says so with an ellipsis.
+    expect(
+      container.querySelector('[data-tab-label] [data-tab-name-middle], [data-tab-label] [data-tab-name-last], [data-tab-label] [data-tab-name-first]')?.className,
+    ).toContain('text-ellipsis');
   });
 
   it('keeps a whole name per chip while the strip can still give one', () => {
@@ -183,7 +190,9 @@ describe('TabStrip overflow behaviour', () => {
     expect(w).toBeGreaterThan(LABEL_MIN);
     expect(w).toBeLessThanOrEqual(CHIP_MAX);
     expect(container.querySelector('[data-tab-dot-only]')).toBeNull();
-    expect(container.querySelector('[data-tab-label]')?.className).toContain('text-ellipsis');
+    expect(
+      container.querySelector('[data-tab-label] [data-tab-name-middle], [data-tab-label] [data-tab-name-last], [data-tab-label] [data-tab-name-first]')?.className,
+    ).toContain('text-ellipsis');
   });
 
   it('collapses to the dot at the minimum, and a dot shows its close control', () => {

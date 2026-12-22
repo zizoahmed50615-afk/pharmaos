@@ -203,26 +203,53 @@ export function TabStrip({
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   // WHAT EACH TAB READS, resolved once per render, and which of them collide. Two tabs with the same
   // name are told apart by their record's hint; one tab with that name is left alone.
+  // A COLLISION IS TWO TABS WHOSE RECORDS READ THE SAME, which is a fact about the names, not about the
+  // pixels: two records called «أحمد محمد» and «أحمد  محمد» render the same and must be told apart, and
+  // one called «Ahmed» beside one called «ahmed» is the same collision in another script. Compared after
+  // trimming, collapsing spaces and folding case.
   const labels = new Map<string, string>();
   for (const tab of tabs) labels.set(tab.id, tabLabel(tab, names[tab.href] ?? null));
+  const collisionKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   const collisions = new Set<string>();
   const seen = new Set<string>();
-  for (const label of labels.values()) {
-    if (seen.has(label)) collisions.add(label);
-    seen.add(label);
+  for (const tab of tabs) {
+    const full = names[tab.href];
+    if (!full) continue;
+    const key = collisionKey(full);
+    if (seen.has(key)) collisions.add(collisionKey(full));
+    seen.add(key);
   }
+  // Re-key the labels map on the same normalized form so hintFor can ask the one question.
+  for (const tab of tabs) {
+    const full = names[tab.href];
+    if (full) labels.set(tab.id, collisionKey(full));
+  }
+  /**
+   * A NAME IS THREE PARTS, and the middle is the one that may be cut.
+   *
+   * End truncation on an Arabic name keeps the given names and drops the family name - the only token
+   * that tells two people apart. So the first token and the last token are drawn unshrinkable and the
+   * middle takes the cut: «أحمد … الششتاوي», not «أحمد محمد عبد الرحم...». The last token gives way only
+   * when it cannot fit beside the first, because then there is nothing else left to cut.
+   */
+  const partsOf = (name: string): { first: string; middle: string; last: string } => {
+    const words = name.trim().split(/\s+/);
+    if (words.length === 1) return { first: words[0] ?? '', middle: '', last: '' };
+    if (words.length === 2) return { first: words[0] ?? '', middle: '', last: words[1] ?? '' };
+    return {
+      first: words[0] ?? '',
+      middle: words.slice(1, -1).join(' '),
+      last: words[words.length - 1] ?? '',
+    };
+  };
+
   // THE NAME AND THE DISAMBIGUATOR ARE DRAWN SEPARATELY, and that is the point: the name is the
   // part that may be cut, the hint is the part that must survive the cut. In one span the hint sat
   // after the name and was the first thing the ellipsis ate - at 768 with three tabs the box is 100px
   // and two same-named customers became identical again, which is the defect the hint exists for.
-  const nameFor = (tab: TabState): string => {
-    const base = labels.get(tab.id) ?? tabLabel(tab, names[tab.href] ?? null);
-    return collisions.has(base)
-      ? tabLabel(tab, names[tab.href] ?? null, null, false)
-      : tabLabel(tab, names[tab.href] ?? null);
-  };
+  const nameFor = (tab: TabState): string => tabLabel(tab, names[tab.href] ?? null);
   const hintFor = (tab: TabState): string | null => {
-    const base = labels.get(tab.id) ?? tabLabel(tab, names[tab.href] ?? null);
+    const base = labels.get(tab.id) ?? '';
     return collisions.has(base) ? (hints[tab.href] ?? null) : null;
   };
   const labelFor = (tab: TabState): string => {
@@ -526,7 +553,37 @@ export function TabStrip({
                     ref={(node) => {
                       tabRefs.current[tab.id] = node;
                     }}
-                    onClick={() => onSelect(tab.id)}
+                    onClick={(event) => {
+                      // A TAP ON THE ACTIVE TAB IS THE ROUTE A PHARMACIST WILL FIND. It used to be a
+                      // no-op - the screen is already open - so nothing is taken away by giving it this
+                      // job: tapping the chip you are already on opens the full label when it is cut,
+                      // and taps it shut again. The held press stays as the second route, and neither
+                      // is the long-press context menu that gesture already means elsewhere.
+                      if (selected) {
+                        const label = event.currentTarget.querySelector('[data-tab-label]');
+                        const cut = label ? label.scrollWidth > label.clientWidth : false;
+                        if (cut) {
+                          setRevealed((current) =>
+                            current?.id === tab.id
+                              ? null
+                              : {
+                                  id: tab.id,
+                                  text: labelFor(tab),
+                                  x: Math.max(
+                                    8,
+                                    Math.min(
+                                      event.currentTarget.getBoundingClientRect().left,
+                                      window.innerWidth - 280,
+                                    ),
+                                  ),
+                                  y: event.currentTarget.getBoundingClientRect().bottom + 6,
+                                },
+                          );
+                          return;
+                        }
+                      }
+                      onSelect(tab.id);
+                    }}
                     onKeyDown={(event) => onTabKeyDown(event, tab.id)}
                     aria-label={labelFor(tab)}
                     onPointerDown={(event) => startPress(tab, event.currentTarget)}
@@ -616,19 +673,61 @@ export function TabStrip({
                       className={
                         labelHidden
                           ? 'sr-only'
-                          : 'min-w-0 flex-1 overflow-hidden whitespace-nowrap text-ellipsis text-start'
+                          : 'flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-nowrap text-start'
                       }
                     >
-                      {nameFor(tab)}
+                      {(() => {
+                        const parts = partsOf(nameFor(tab));
+                        // ONE TOKEN: it is the only thing to cut, so it carries the ellipsis itself.
+                        if (!parts.middle && !parts.last) {
+                          return (
+                            <span
+                              data-tab-name-first=""
+                              className="min-w-0 flex-1 overflow-hidden text-ellipsis"
+                            >
+                              {parts.first}
+                            </span>
+                          );
+                        }
+                        // TWO OR MORE: the first token stays whole, the middle takes the cut, and the
+                        // last gives way only once the middle is gone.
+                        return (
+                          <>
+                            <span data-tab-name-first="" className="shrink-0">
+                              {parts.first}
+                            </span>
+                            {parts.middle && (
+                              <span
+                                data-tab-name-middle=""
+                                className="min-w-0 flex-1 overflow-hidden text-ellipsis"
+                              >
+                                {' '}
+                                {parts.middle}{' '}
+                              </span>
+                            )}
+                            {parts.last && (
+                              <span
+                                data-tab-name-last=""
+                                className="min-w-0 overflow-hidden text-ellipsis"
+                              >
+                                {parts.middle ? ' ' : ''}
+                                {parts.last}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                     </span>
                     {hintFor(tab) && !labelHidden && (
                       <span
                         data-tab-hint=""
                         // shrink-0 and outside the truncating span: the one part of a collided label
-                        // that is useless when cut is the part that tells the two apart.
+                        // that is useless when cut is the part that tells the two apart. In brackets,
+                        // because a bare separator beside a number in RTL lands on the wrong side of it
+                        // and separates nothing - which is what the first version did.
                         className="shrink-0 text-2xs text-[var(--text-muted)] tabular-nums"
                       >
-                        · {hintFor(tab)}
+                        ({hintFor(tab)})
                       </span>
                     )}
                   </button>

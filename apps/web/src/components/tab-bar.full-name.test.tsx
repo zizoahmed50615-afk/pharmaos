@@ -32,7 +32,9 @@ let root: Root;
 
 const tab: TabState = { id: HREF, href: HREF, titleKey: 'nav.customers', dirty: false };
 
-async function mount(clipped: boolean) {
+const onSelect = vi.fn();
+
+async function mount(clipped: boolean, active = true) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -41,8 +43,8 @@ async function mount(clipped: boolean) {
       <TabStrip
         tabs={[tab]}
         names={{ [HREF]: LONG }}
-        activeId={HREF}
-        onSelect={() => {}}
+        activeId={active ? HREF : null}
+        onSelect={onSelect}
         onClose={() => {}}
       />,
     );
@@ -66,6 +68,7 @@ describe('the full name behind a cut label', () => {
   beforeEach(() => {
     setI18nLocale('ar');
     vi.useFakeTimers();
+    onSelect.mockClear();
   });
 
   afterEach(() => {
@@ -93,6 +96,29 @@ describe('the full name behind a cut label', () => {
     const button = await mount(true);
     await press(button, 200);
     expect(document.querySelector('[data-tab-full-name]')).toBeNull();
+  });
+
+  it('tabs.a-tap-on-the-active-tab-opens-the-full-label', async () => {
+    // THE ROUTE A PHARMACIST WILL FIND. Tapping the tab you are already on used to do nothing; now it
+    // opens the full label when it is cut, and taps it shut again.
+    const button = await mount(true);
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(document.querySelector('[data-tab-full-name]')?.textContent).toBe(LONG);
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(document.querySelector('[data-tab-full-name]')).toBeNull();
+  });
+
+  it('tabs.a-tap-on-a-tab-you-are-not-on-still-navigates', async () => {
+    const button = await mount(true, false);
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(document.querySelector('[data-tab-full-name]')).toBeNull();
+    expect(onSelect).toHaveBeenCalledWith(HREF);
   });
 
   it('tabs.the-label-is-announced-whole-even-when-it-is-cut', async () => {

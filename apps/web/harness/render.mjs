@@ -922,6 +922,29 @@ async function captureViaCdp(size, url, png, label) {
   await new Promise((r) => setTimeout(r, SETTLE_MS));
   stamp(`page loaded    ${label}`);
 
+  // A CHART PHOTOGRAPHED MID-ANIMATION IS A PICTURE OF THE PRODUCT MOVING, NOT OF WHAT IT DRAWS.
+  // Recharts animates a line by drawing its path a little further on every frame, and the settle above
+  // fires while that is still running: measured on the reports trend at 1440, the delivered frame's line
+  // stopped 19px short of the last tick and the ink never reached the day it named - while a capture with
+  // the animation off drew to 1214 against a tick at 1215. Three readers measured the shortfall on four
+  // frames and all three were right about the pixels and wrong about the cause, because the artefact was
+  // in the capture. So the shutter waits for every chart path to stop changing before it opens, which
+  // needs nothing from the product and covers every chart anyone adds later.
+  const CHART_REST = `(() => {
+    const paths = [...document.querySelectorAll('.recharts-curve, .recharts-line-curve, .recharts-area-curve')];
+    if (paths.length === 0) return null;
+    return paths.map((p) => (p.getAttribute('d') || '') + '|' + (p.getAttribute('width') || '')).join('~');
+  })()`;
+  let previousChart = null;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const now = await tSend('Runtime.evaluate', { expression: CHART_REST, returnByValue: true });
+    const signature = now?.result?.value ?? null;
+    if (signature === null) break; // no chart on this page
+    if (signature === previousChart) break; // two reads apart: the paths are at rest
+    previousChart = signature;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+
   // A state behind a click. Until now the harness could only reach states a URL parameter could
   // seed, so every modal, every tab and every row action was unreachable by any capture - and a
   // screen no capture reaches is a screen whose gates report zero for want of pixels, not for

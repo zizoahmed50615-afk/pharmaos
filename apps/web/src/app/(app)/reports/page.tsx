@@ -747,6 +747,7 @@ function SalesReportBody({
                       stroke="var(--primary-600)"
                       strokeWidth={2}
                       dot={false}
+                      isAnimationActive={false}
                     />
                   </LineChart>
                 </ResponsiveContainer>

@@ -129,8 +129,29 @@ const READ = `(() => {
     const digits = text.slice(k, j).replace(/,/g, '');
     return { label, found: digits.length > 0, count: digits.length > 0 ? Number(digits) : null };
   };
+  // THE REFUND TERM IS ASSERTED AGAINST THE PAYLOAD, NOT AGAINST A TILE. No tile on this card carries a
+  // refund count and none is being added - the expenses tile already aggregates refunds under a label that
+  // says so. So the count is held to cash_refund_count and the money on the collapsed line to the three
+  // refunded figures added up: a term we chose not to trace, still checked against its source.
+  const payload = window.__cashSummary || null;
+  const refundMoney = (() => {
+    const label = say('cashier.refunds_total');
+    const text = (document.body.innerText || '').replace(/\s+/g, ' ');
+    const at = text.indexOf(label);
+    if (at === -1) return null;
+    const m = text.slice(at, at + 60).match(/([0-9][0-9,]*(?:\.[0-9]+)?)/);
+    return m ? Number(m[1].replace(/,/g, '')) : null;
+  })();
   return JSON.stringify({
     shown: !!node,
+    refund: {
+      printed: terms[1] ?? null,
+      payloadCount: payload ? payload.cash_refund_count : null,
+      printedMoney: refundMoney,
+      payloadMoney: payload
+        ? Math.round((Number(payload.cash_refunded) + Number(payload.card_refunded) + Number(payload.store_credit_refunded)) * 100) / 100
+        : null,
+    },
     sentence,
     total: total ?? null,
     terms,
@@ -182,8 +203,18 @@ const report = (state, r) => {
     }
   }
   lines.push(
-    `${state}: badges ${r.badges.payments.count} payments / ${r.badges.deposits.count} deposits / ${r.badges.withdrawals.count} withdrawals; refunds NOT MEASURED - no tile on this card carries a refund count`,
+    `${state}: badges ${r.badges.payments.count} payments / ${r.badges.deposits.count} deposits / ${r.badges.withdrawals.count} withdrawals; refund: no tile badge, count ${r.refund.printed} against payload ${r.refund.payloadCount} and money ${r.refund.printedMoney} against payload ${r.refund.payloadMoney}`,
   );
+  if (r.refund.payloadCount === null) {
+    fails.push(`${state}: the payload was not exposed - the refund term could not be checked`);
+  } else {
+    if (r.refund.printed !== r.refund.payloadCount) {
+      fails.push(`${state}: refund term prints ${r.refund.printed}, the payload sent ${r.refund.payloadCount}`);
+    }
+    if (r.refund.printedMoney === null || r.refund.printedMoney !== r.refund.payloadMoney) {
+      fails.push(`${state}: the collapsed line prints ${r.refund.printedMoney} of refunds, the payload sent ${r.refund.payloadMoney}`);
+    }
+  }
 };
 
 report('closed', closed);

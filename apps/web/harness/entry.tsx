@@ -2682,6 +2682,14 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       planted.cash_payment_count += 1;
     }
   }
+  // THE PAYLOAD THE SCREEN READ, FOR THE GATE'S SECOND ASSERTION. The refund term has no owning tile on the
+  // shift card, so check:cash-movements holds it to the payload instead: the printed count against
+  // cash_refund_count and the printed refund money against the three refunded figures added up. A term with
+  // no badge is still a term that must be supported by what the response carried.
+  if (path === '/api/v1/cashier/sessions/current') {
+    (window as unknown as { __cashSummary?: unknown }).__cashSummary =
+      (entry as { data?: { summary?: unknown } }).data?.summary ?? null;
+  }
   const status = typeof entry.__status === 'number' ? entry.__status : 200;
   let body = entry;
   if (status !== 200) {

@@ -9,6 +9,7 @@ import { t } from '@/lib/i18n';
 import { useNavOpenMode, useNavPrefs } from '@/lib/nav-prefs';
 import { NAV_ITEMS } from '@/lib/nav';
 import { iconOf, sectionOf, toneOf } from '@/lib/nav-groups';
+import { matchTabTitleSource } from '@/lib/tab-titles';
 import { tabKeyTarget } from '@/lib/tab-keyboard';
 import { MAX_TABS, atTabLimit, type TabState, useTabs } from '@/lib/tabs-store';
 import { useFullscreen } from '@/lib/use-fullscreen';
@@ -53,6 +54,34 @@ export function tabTitleKey(href: string): string {
     (item) => item.href !== '/' && route.startsWith(`${item.href}/`),
   ).sort((a, b) => b.href.length - a.href.length)[0];
   return section?.labelKey ?? '';
+}
+
+/**
+ * WHAT THE TAB READS, in the order that keeps an id off the strip.
+ *
+ *   1. the record's own name, published by the page that holds it (`name` here);
+ *   2. the KIND of record the route shows, from the per-route registration in tab-titles.ts - what a
+ *      tab reads while the page is still fetching, and what it goes back to when the record is gone;
+ *   3. the page name, from the tab's own titleKey or the navigation entry for its route;
+ *   4. «شاشة» for a route nobody has named.
+ *
+ * A path segment is not in that list and must never become one: the strip is the shell, and the
+ * shell does not show a pharmacist a uuid.
+ *
+ * IT DOES NOT TRUNCATE. A long name is handed over whole and the chip ellipsises it, because the
+ * width a name has is the strip's business (it changes with the tab count) and a name cut here would
+ * be cut the same way in a 300px window.
+ */
+export function tabLabel(
+  tab: { href: string; titleKey: string },
+  name?: string | null,
+): string {
+  if (name) return name;
+  const source = matchTabTitleSource(tab.href);
+  if (source) return t(source.kindKey);
+  if (tab.titleKey) return t(tab.titleKey);
+  const key = tabTitleKey(tab.href);
+  return key ? t(key) : t('shell.tab_unnamed');
 }
 
 // Fullscreen state lives in lib/use-fullscreen.ts: the strip (item 3) and the
@@ -145,6 +174,7 @@ export const CHIP_FLOOR = 72;
 
 export function TabStrip({
   tabs,
+  names = {},
   activeId,
   onSelect,
   onClose,
@@ -152,6 +182,8 @@ export function TabStrip({
   actions,
 }: {
   tabs: readonly TabState[];
+  /** The record name each href's page has published, if any. See tabLabel. */
+  names?: Readonly<Record<string, string | null>>;
   activeId: string | null;
   onSelect: (id: string) => void;
   onClose: (id: string, force?: boolean) => void;
@@ -387,7 +419,7 @@ export function TabStrip({
                   // built CSS even after a clean rebuild, and a width that can vanish
                   // from a scan is worse than no floor. 192px is 32px above the 160 he
                   // complained about twice.
-                  title={tab.titleKey ? t(tab.titleKey) : tab.href}
+                  title={tabLabel(tab, names[tab.href] ?? null)}
                   data-tab-dot-only={labelHidden ? 'true' : undefined}
                   data-tab-label-mode={labelMode}
                   data-tab-active={selected ? 'true' : undefined}
@@ -493,7 +525,7 @@ export function TabStrip({
                         />
                         {labelHidden && (
                           <span data-tab-initial="" aria-hidden className="text-2xs font-semibold">
-                            {(tab.titleKey ? t(tab.titleKey) : tab.href).slice(0, 1)}
+                            {tabLabel(tab, names[tab.href] ?? null).slice(0, 1)}
                           </span>
                         )}
                       </>
@@ -512,7 +544,7 @@ export function TabStrip({
                           : 'min-w-0 flex-1 overflow-hidden whitespace-nowrap text-clip text-start'
                       }
                     >
-                      {tab.titleKey ? t(tab.titleKey) : tab.href}
+                      {tabLabel(tab, names[tab.href] ?? null)}
                     </span>
                   </button>
                   {(() => {
@@ -677,6 +709,9 @@ export function TabStrip({
 
 export function TabBar() {
   const tabs = useTabs((s) => s.tabs);
+  // Subscribed, not read once: a page publishes its record's name after its first read lands, and
+  // the tab has to change in place when it does.
+  const names = useTabs((s) => s.names);
   const activeId = useTabs((s) => s.activeId);
   const closeTab = useTabs((s) => s.closeTab);
   const openTab = useTabs((s) => s.openTab);
@@ -704,6 +739,7 @@ export function TabBar() {
     <TabStrip
       actions={<StripControls />}
       tabs={tabs}
+      names={names}
       activeId={activeId}
       onSelect={(id) => selectTab(id, (href) => router.push(href))}
       onClose={(id, force) => {

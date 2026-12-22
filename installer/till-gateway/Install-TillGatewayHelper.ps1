@@ -89,7 +89,20 @@ foreach ($file in @($ps1Target, $cmdTarget)) {
     Write-Output ('{0}  helper-file  {1}' -f $(if ($exists) { 'PASS' } else { 'FAIL' }), $file)
     if (-not $exists) { $failed = $true; continue }
 
-    $acl = Get-Acl -LiteralPath $file
+    # GET-ACL CANNOT LOAD UNDER THE INSTALLER'S POWERSHELL.EXE. It fails with "The 'Get-Acl' command
+    # was found in the module 'Microsoft.PowerShell.Security', but the module could not be loaded" -
+    # which is what failed the install at step 10 on 21 Dec (run 50773833977) and what
+    # install-steps.ps1 line 49 already documents as the reason it stopped using it. The .NET call
+    # needs no module, and it returns SIDs rather than localized names, which matters on an Arabic
+    # Windows. A read that throws is a FAIL with its reason, never a pass.
+    try {
+        $acl = [System.IO.File]::GetAccessControl($file)
+    }
+    catch {
+        Write-Output ('FAIL  helper-acl-readable  {0}  ({1})' -f $file, $_.Exception.Message)
+        $failed = $true
+        continue
+    }
     $writable = @($acl.Access | Where-Object {
             $sid = $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
             $byAnyone = ($sid -eq $usersSid) -or ($sid -eq 'S-1-1-0') -or ($sid -eq 'S-1-5-11')
@@ -108,8 +121,15 @@ foreach ($file in @($ps1Target, $cmdTarget)) {
     if (-not $safe) { $failed = $true }
 }
 
-$dirAcl = Get-Acl -LiteralPath $helperDir
-$dirWritable = @($dirAcl.Access | Where-Object {
+try {
+    $dirAcl = [System.IO.Directory]::GetAccessControl($helperDir)
+}
+catch {
+    Write-Output ('FAIL  helper-folder-acl-readable  {0}  ({1})' -f $helperDir, $_.Exception.Message)
+    $failed = $true
+    $dirAcl = $null
+}
+$dirWritable = @(if ($dirAcl) { $dirAcl.Access } else { @() } | Where-Object {
         $sid = $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
         ($sid -eq $usersSid) -and ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Write)
     })

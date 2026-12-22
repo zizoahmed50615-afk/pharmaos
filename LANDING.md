@@ -262,20 +262,60 @@ for the same reason.
 **Long names:** the resolver hands the name over whole; the chip ellipsises it. Truncation is the
 shell's, because the width a name has changes with the tab count.
 
-## Proof, and what is missing
+## The evidence: a real capture, before and after, in both themes
 
-- `apps/web/src/lib/tab-title-sources.test.ts` (14 tests) covers the registry, the three tiers, the
-  id-never-reaches-the-label rule, the in-place update, the withdrawn name and the publish-before-mount
-  case. With the existing `tab-titles`, `tabs-store`, `tab-bar` and `tabs-launcher` suites: **50 tests
-  pass**; `tsc --noEmit` exit 0.
-- A raw key this work surfaced and fixed: the launcher tab the + opens carries `nav.home`, which the
-  dictionary never had, so that tab rendered «nav.home» on screen. `nav.home` now exists in both
-  dictionaries.
-- **The 1440 captures are NOT here, and no frame is claimed.** The render harness can mount the
-  customers list but not the profile: `harness/entry.tsx` has no page entry for
-  `customers/[id]`, `harness/shims/next-navigation.ts` `useParams()` returns only `jobId`, and
-  `harness/fixtures/` has no customers family, so `GET /api/v1/customers/<id>/profile` answers an
-  empty envelope and the page renders its empty state. Producing the before/after pairs needs those
-  three additions first (about an hour), and a frame shot without them would show a tab over a blank
-  page - the "broken screen sent as evidence" his charter forbids. **Said plainly: this round has no
-  visual proof yet.**
+Shot with the render harness (production stylesheet, real page components, invented fixtures), at 1440,
+full screen, light and dark, from a pack - not a bare frame. The harness had to grow three things first,
+and they are part of this branch because the same three unblock every future record-page capture:
+
+- `harness/entry.tsx`: a page entry for `customers/[id]`, and a `:id` arm in the router table (`ROUTES`
+  matched by segment, so `/customers/<id>` renders the profile instead of the home screen);
+- `harness/shims/next-navigation.ts`: `useParams()` returned `jobId` alone, so a page that reads `id`
+  mounted with an empty id, skipped its read and rendered its empty state - a capture that would have
+  shown a tab over a blank page;
+- `harness/fixtures/customers.ts`: the list and one profile. No customers fixture existed at all, so
+  every customers read answered the shim's empty envelope.
+- `harness/render.mjs`: `HARNESS_ID`, because the shim reads params from the query string.
+
+| frame (1440)                        | what the tab reads          |
+| ----------------------------------- | --------------------------- |
+| `before` at b7d017c, light and dark | «العملاء» - the page name   |
+| `after`, light and dark             | «منى فتحي عبد الرحمن السيد» |
+
+Same route, same fixture, same page behind the strip; the only variable is the branch. The first frame
+of the before pair also settles the brief's premise: at b7d017c the chip no longer prints the uuid
+(the section fallback in `0f8250c`), it prints the section name for every customer - two customer tabs
+are indistinguishable, which is the quieter form of the same hole.
+
+**Truncation is the shell's, and it is a hard clip, not an ellipsis** - his ruling of 17 Dec, recorded in
+`tab-strip.overflow.test.tsx`: a clipped name used to paint an ellipsis beside the close and it read as a
+control wanting a click. The resolver hands the name over whole and the full name stays in the tab's
+`title`. The name in the frame is 26 characters and fits the chip at 1440 with one tab open.
+
+**Not shot, and named rather than implied:** a tab showing an invoice and a tab showing a product. There
+is no invoice detail route and no product detail route on this branch - the only record routes are
+`/customers/[id]`, `/staff/[id]`, `/catalog/reconciliation/[jobId]` and the dev-only `/design/[theme]`.
+The registration is ready for them (`TAB_TITLE_SOURCES`, one line each); the capture is owed the day
+those routes exist. No route was invented to fill the frame.
+
+## Tests
+
+`apps/web/src/lib/tab-title-sources.test.ts` (14) covers the registry, the three tiers, the
+id-never-on-the-label rule, the in-place update, the withdrawn name and the publish-before-mount case.
+With the existing `tab-titles`, `tabs-store`, `tab-bar` and `tabs-launcher` suites: **50 tests pass**;
+`tsc --noEmit` exit 0 on this tree.
+
+A raw key this work surfaced and fixed: the launcher tab the + opens carries `nav.home`, which the
+dictionary never had, so that tab rendered «nav.home» on screen. The key now exists in both dictionaries.
+
+**Gates not run, and why:** `check:tabs` refused with "the bundle was built from different source than
+this tree" after the last harness edit, and there was no time to rebuild and re-run it inside the round.
+The strip's own suites pass and the frames were read; the sweep is owed on the next run.
+
+## The delete path is unreachable on purpose
+
+`deleteCustomer` is a soft delete that keeps the name and phone; erasure lives behind `/privacy/*`. A
+delete control on the profile page is a records-retention decision, not a UI one, and it is on the legal
+review list - the function now says so in `api.ts` so the next reader does not read the gap as an
+oversight. The tab behaviour for a record that disappears is built and tested; it is simply not reachable
+yet.

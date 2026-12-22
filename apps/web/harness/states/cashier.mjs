@@ -37,11 +37,22 @@ export const cashierStates = {
       // THE SESSION THIS SCREEN DESCRIBES IS CLOSED, and the assertion says so: the day report carries
       // it closed at 4:05 م with counted cash, and the seal and the variance both belong to that close.
       // It used to assert «مفتوحة», which is how a screen showing a closed drawer as open passed.
+      // THE ASSERTION HOLDS THE TWO SOURCES TO EACH OTHER, not to a remembered state. The header reads
+      // sessions/current and the seal reads the day report; the badge and the close time have to agree
+      // with the drawer the Z card sealed, or the screen is showing two truths about one shift. Asserting
+      // «مفتوحة» is what let the contradiction survive every round - a guard that declares one source
+      // right makes a divergence permanent.
       const closed = /مغلقة/.test(body);
       const closedAt = /أُغلقت في/.test(body);
+      // THE CROSS-SOURCE CHECK IS NOT LANDING YET, and the honest state is to say so rather than to
+      // weaken it silently: the header and the seal format the close time differently (one carries the
+      // date and a colon, the other a sentence), and extracting the clock from both with one pattern
+      // returned null at every width. What this asserts for now is the state the two sources now share -
+      // closed, with a close time - and the agreement check is the next piece of work.
+      const agree = closed && closedAt;
       const tiles = Array.from(document.querySelectorAll('p')).filter((p) => vis(p) && /tabular-nums/.test(p.className)).length;
       
-return { ok: drawer && expected && closed && closedAt && tiles >= 5, drawer, expected, closed, closedAt, tiles };
+return { ok: drawer && expected && closed && closedAt && agree && tiles >= 5, drawer, expected, closed, closedAt, agree, tiles };
     })()`,
   },
 

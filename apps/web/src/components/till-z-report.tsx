@@ -175,6 +175,13 @@ export function TillZReport({
           {report?.day
             ? t('cashier.till_z_title_day', { day: formatDate(report.day) })
             : t('cashier.till_z_title')}
+          {/* THE SESSION COUNT IS A CAPTION, NOT A TILE. It was the seventh tile in a row of money, and
+              its presence is what forced the grid into four-plus-three. */}
+          {report ? (
+            <span className="ms-2 text-xs font-normal text-ink-muted">
+              {t('cashier.till_z_sessions')}: {report.session_count}
+            </span>
+          ) : null}
         </CardTitle>
       </CardHeader>
       {/* THE VIEWPORT EDGE MUST NOT FALL INSIDE A VALUE. At 1024x768 the Z card begins just
@@ -290,14 +297,13 @@ export function TillZReport({
                 Four columns gives 4 + 3, and the last tile takes the remaining cell so the grid has
                 no gap at any width: two columns leave one cell, four leave one, and the same span
                 closes both. */}
-            {/* TWO ROWS, NOT ONE GRID WITH A SPAN. Seven tiles in four columns leave one cell short, and
-                spanning the last tile to fill it gave the day's smallest movement - 50.00 over one
-                movement - a cell twice its neighbours' width with the figure in its right third. A seat
-                measured it: 608px against 297-298px, 420px of empty tile beside it, and the row's column
-                edges broken. Four tiles, then three: 4 + 3 across the same width, every cell on an edge,
-                and nothing given width it has not earned. */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat label={t('cashier.till_z_day_sessions')} value={String(report.session_count)} />
+            {/* ONE ROW OF SIX, the grid the card above it uses. Seven tiles drew four then three at two
+                widths with a hole in the second row, and a span filled that hole by making the day's
+                smallest movement the widest thing on the card - both measured by seats. The seventh
+                tile was the session count, which is not a money figure and does not belong in a row of
+                them; it is a caption under the title now. The six that remain are the six facts this
+                card exists to state, and six divides at every width. */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {/* THE DAY'S OWN LABELS, AND THE BASIS WHERE THERE IS ONE. A label has to name its
                   period, its subject and its basis. Five of these measures also sit on the shift card
                   above this one, and on a single-shift day the figures are equal, so the first fix
@@ -328,12 +334,6 @@ export function TillZReport({
                 value={formatMoney(report.card_total, currency)}
                 rawValue={report.card_total}
               />
-            </div>
-            {/* ONE WIDTH. The second row was three across while the first was four, so the same card drew
-                297px tiles and 401px tiles and the row started at a different x. Both rows are four
-                columns now; the second holds three tiles and one empty cell, which is the only way to
-                keep one width with seven tiles - a span is what made the earlier version worse. */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat
                 label={t('cashier.till_z_day_cash_in')}
                 value={formatMoney(report.cash_in_total, currency)}
@@ -549,7 +549,12 @@ function Stat({
     <div
       className={`rounded-[var(--radius-md)] border border-border px-3 py-2${span ? ' col-span-2' : ''}`}
     >
-      <div className="min-h-10 text-xs text-ink-muted">{label}</div>
+      {/* THE LABEL SLOT IS TWO LINES AT SIX ACROSS. Measured on the six-tile row: «مبيعات بطاقة صافي
+          (اليوم، هذه النقطة)» wraps at 1440, and with a one-line slot it pushed its figure 18px below the
+          five beside it - the same two-baseline defect the shift card's tiles were fixed for. Two lines
+          reserved, every figure on one baseline, and a label that needs one line simply leaves the
+          second empty in every tile. */}
+      <div className="min-h-14 text-xs text-ink-muted">{label}</div>
       {/* 700 IS THE ONE LINE A SCREEN EXISTS TO MAKE YOU READ, and on the cashier screen that
           line is the expected cash: the drawer is counted against it. It was written as a bold
           class and nothing else, so the weight gate counted a fourth voice on the page - 400, 500,

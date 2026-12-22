@@ -30,6 +30,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# ONE IMPLEMENTATION OF THE WRITE TEST, shared with the acceptance gate. See AclWriteTest.ps1: this
+# predicate lived in two files, the copy here was corrected and the other was not, and the gate then
+# failed a correct ACL. installer/verify/Test-Acl-WriteTest.ps1 fails if either copy comes back.
+. (Join-Path $PSScriptRoot 'AclWriteTest.ps1')
+
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -106,23 +111,8 @@ foreach ($file in @($ps1Target, $cmdTarget)) {
     $writable = @($acl.Access | Where-Object {
             $sid = $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
             $byAnyone = ($sid -eq $usersSid) -or ($sid -eq 'S-1-1-0') -or ($sid -eq 'S-1-5-11')
-            $rights = $_.FileSystemRights
-            # MODIFY IS NOT A WRITE TEST: it is a READ PLUS WRITE bundle, so `$rights -band Modify` is
-            # non-zero for a read-and-execute grant (they share ReadPermissions and ReadData), and this
-            # check called the correct ACL writable on 22 Dec - "FAIL helper-not-writable-by-users ...
-            # (ReadAndExecute, Synchronize)" on both helper files, which is exactly what icacls granted.
-            # Only the bits that actually change a file are tested, and generic write with them.
-            # WriteDAC AND WriteOWNER ARE NOT MEMBERS OF THIS ENUM. `[FileSystemRights]::WriteDac` throws
-            # "The property 'WriteDac' cannot be found on this object" - which is what failed the install
-            # on 22 Dec (run 50992542835) the moment the Modify test above was corrected. It never fired
-            # before because `-or` short-circuits and Modify matched everything first: two bugs, one
-            # hiding the other. The rights that actually grant change are these, and the DAC pair is
-            # spelled ChangePermissions and TakeOwnership.
-            $canChange = ($rights -band [System.Security.AccessControl.FileSystemRights]::Write) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::CreateFiles) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::Delete) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::ChangePermissions) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::TakeOwnership)
+            # The predicate is AclWriteTest.ps1's, not a copy: a read-and-execute grant must not count.
+            $canChange = Test-RightsCanChange -Rights $_.FileSystemRights
             $byAnyone -and $canChange
         })
     $safe = $writable.Count -eq 0
@@ -146,7 +136,7 @@ $dirEntries = @()
 if ($dirAcl) { $dirEntries = @($dirAcl.Access) }
 $dirWritable = @($dirEntries | Where-Object {
         $sid = $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
-        ($sid -eq $usersSid) -and ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Write)
+        ($sid -eq $usersSid) -and (Test-RightsCanChange -Rights $_.FileSystemRights)
     })
 $dirSafe = $dirWritable.Count -eq 0
 Write-Output ('{0}  helper-folder-not-writable  {1}' -f $(if ($dirSafe) { 'PASS' } else { 'FAIL' }), $helperDir)

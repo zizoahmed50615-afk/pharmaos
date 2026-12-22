@@ -125,6 +125,15 @@ jobs:
             if ($safe.Trim()) { Write-Host ("::error title=Install::{0}" -f $safe) }
           }
 
+      # THE GUARD RUNS BEFORE THE GATE, because the defect it covers is a gate that failed a correct
+      # ACL: at defffda2 TG.3/TG.4 called ReadAndExecute writable on both helper files. Two copies of
+      # that predicate existed, the installer's was corrected, the gate's was not. This proves the one
+      # shared implementation answers correctly on fixed vectors - including that a read grant is NOT
+      # writable - and that neither script has grown its own copy again.
+      - name: Prove the ACL write test, and that there is one copy of it
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File installer\verify\Test-Acl-WriteTest.ps1
+
       - name: Run the till-gateway acceptance gate
         shell: pwsh
         timeout-minutes: 20

@@ -28,6 +28,9 @@ param(
 )
 
 . (Join-Path $PSScriptRoot 'Verify-Common.ps1')
+# The one ACL write test, shared with the installer. The copy that used to live here was the copy
+# that was never corrected, and it failed a correct read-and-execute ACL at defffda2.
+. (Join-Path $PSScriptRoot '..\till-gateway\AclWriteTest.ps1')
 
 $p = Get-PharmaOsPaths -Root $Root
 $helperDir = Join-Path $p.Root 'till-gateway'
@@ -54,25 +57,9 @@ function Get-WritableByUsers {
     return @($acl.Access | Where-Object {
             $sid = $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
             $byAnyone = ($sid -eq $usersSid) -or ($sid -eq 'S-1-1-0') -or ($sid -eq 'S-1-5-11')
-            $rights = $_.FileSystemRights
-            # MODIFY IS NOT A WRITE TEST. Modify is READ PLUS WRITE PLUS EXECUTE PLUS DELETE, so
-            # `$rights -band Modify` is non-zero for a read-and-execute grant (they share ReadData and
-            # ReadPermissions) and this predicate called the correct ACL writable. That is what failed
-            # TG.3 and TG.4 at defffda2 with actual="ReadAndExecute, Synchronize" - the exact rights
-            # icacls granted - on a tree where the install had done its job.
-            #
-            # THE SAME PREDICATE WAS ALREADY CORRECTED IN installer/till-gateway/Install-TillGatewayHelper.ps1
-            # ON 22 DEC and this copy was left behind, so the installer's own check passed while the
-            # acceptance gate called the same ACL writable: one fix, two copies, one of them still wrong.
-            # The bits that actually change a file are these. WriteDac and WriteOwner are NOT members of
-            # this enum - [FileSystemRights]::WriteDac throws - and they never fired only because Modify
-            # matched first; the DAC pair is spelled ChangePermissions and TakeOwnership.
-            $canChange = ($rights -band [System.Security.AccessControl.FileSystemRights]::Write) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::CreateFiles) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::Delete) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::ChangePermissions) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::TakeOwnership)
+            # A read-and-execute grant is not writable. The predicate is AclWriteTest.ps1's, one copy,
+            # proved by installer/verify/Test-Acl-WriteTest.ps1 before this gate runs.
+            $canChange = Test-RightsCanChange -Rights $_.FileSystemRights
             $byAnyone -and $canChange
         })
 }

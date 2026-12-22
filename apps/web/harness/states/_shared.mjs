@@ -48,12 +48,12 @@ export const AUDIT_SHEET_DUPLICATES = [
       'the newest-entry tile and the first row say the same number because the newest entry is the first row; both are labelled.',
   },
   {
-    pattern: 'نوع العملية',
+    pattern: window.say('audit.col_action'),
     reason:
       'the column header names the column and the filter label names the control that narrows it: two different things a reader expects to be called the same thing.',
   },
   {
-    pattern: 'المستخدم',
+    pattern: window.say('audit.meta.username'),
     reason:
       'the column header names the column and the filter label names the control that narrows it; the same word, two different jobs.',
   },

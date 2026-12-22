@@ -106,7 +106,7 @@ export const auditStates = {
       const arabicIndic = (text.match(/[\u0660-\u0669]/g) || []);
       return {
         ok: !!empty && rows === 0
-          && text.includes('لا توجد قيود في هذه الفترة')
+          && text.includes(window.say('audit.empty_title'))
           && text.includes('غيّر الفترة من الحقلين')
           && text.includes('01/11/2026') && text.includes('07/11/2026')
           && buttons.length === 0
@@ -143,10 +143,10 @@ export const auditStates = {
       const options = document.querySelectorAll('#audit-actor option').length;
       return {
         ok: !!empty && rows === 0
-          && text.includes('مفيش قيد مطابق للفلتر')
-          && !text.includes('لا توجد قيود في هذه الفترة')
+          && text.includes(window.say('audit.empty_filtered'))
+          && !text.includes(window.say('audit.empty_title'))
           && (actorsTile ? (actorsTile.textContent || '').trim() === '0' : false)
-          && (headTile ? (headTile.textContent || '').trim() === 'مفيش مطابق' : false)
+          && (headTile ? (headTile.textContent || '').trim() === window.say('audit.head_none_filtered') : false)
           && options === 5
           && !!windowLine && (windowLine.textContent || '').includes('1,204')
           && !document.body.hasAttribute('data-open-missing'),
@@ -154,8 +154,8 @@ export const auditStates = {
         windowLine: windowLine ? (windowLine.textContent || '').trim() : null,
         actorsTile: actorsTile ? (actorsTile.textContent || '').trim() : null,
         headTile: headTile ? (headTile.textContent || '').trim() : null,
-        filteredHeadline: text.includes('مفيش قيد مطابق للفلتر'),
-        periodHeadline: text.includes('لا توجد قيود في هذه الفترة'),
+        filteredHeadline: text.includes(window.say('audit.empty_filtered')),
+        periodHeadline: text.includes(window.say('audit.empty_title')),
         clickMissed: document.body.hasAttribute('data-open-missing'),
       };
     })()`,
@@ -184,11 +184,11 @@ export const auditStates = {
       return {
         ok: kind === 'seals-missing'
           && text.includes('ملف الأختام مش موجود')
-          && !text.includes('السلسلة مكسورة')
+          && !text.includes(window.say('audit.chain_broken'))
           && chainClaim && !overclaim && tailUnprotected && noLastSealClaim
           && !document.body.hasAttribute('data-open-missing'),
         state: kind, chainClaim, overclaim, tailUnprotected,
-        brokenClaim: text.includes('السلسلة مكسورة'),
+        brokenClaim: text.includes(window.say('audit.chain_broken')),
         clickMissed: document.body.hasAttribute('data-open-missing'),
       };
     })()`,
@@ -209,7 +209,7 @@ export const auditStates = {
         // every seal. The assertion reads the seal line rather than assuming which of its
         // two variants this state produces.
         ok: kind === 'intact'
-          && text.includes('السلسلة سليمة')
+          && text.includes(window.say('audit.chain_intact'))
           && text.includes('آخر ختم عند القيد 1,188')
           && text.includes('مش مختومين')
           && !document.body.hasAttribute('data-open-missing'),
@@ -233,11 +233,11 @@ export const auditStates = {
       const openers = Array.from(document.querySelectorAll('[data-audit-open-seq]')).map((b) => b.getAttribute('data-audit-open-seq'));
       return {
         ok: !!state && state.getAttribute('data-audit-chain-state') === 'broken'
-          && text.includes('السلسلة مكسورة') && text.includes('1,197')
+          && text.includes(window.say('audit.chain_broken')) && text.includes('1,197')
           && openers.includes('1197') && openers.includes('1201')
           && !document.body.hasAttribute('data-open-missing'),
         state: state ? state.getAttribute('data-audit-chain-state') : null,
-        broken: text.includes('السلسلة مكسورة'),
+        broken: text.includes(window.say('audit.chain_broken')),
         openers,
         clickMissed: document.body.hasAttribute('data-open-missing'),
       };
@@ -404,7 +404,7 @@ export const auditStates = {
       const rowAmount = (vis('[data-audit-row] [data-audit-amount], [data-audit-row] [data-audit-amount-pinned]')[0] || { textContent: '' }).textContent.trim();
       return {
         ok: raw.length === 0 && rawLabels.length === 0
-          && labels.includes('الخصم') && labels.includes('نوع الكيان')
+          && labels.includes('الخصم') && labels.includes(window.say('audit.entity_type'))
           && !!totalLabel && totalLabel !== 'الإجمالي'
           && blockText.includes('إجمالي 375')
           && blockText.includes('192.168.1.24') && blockText.includes('رقم الفاتورة')
@@ -467,12 +467,12 @@ export const auditStates = {
     assert: `(() => {
       const text = document.body.innerText || '';
       const said = text.includes('تعذّر فحص السلسلة');
-      const notClean = !text.includes('السلسلة سليمة') && !text.includes('اتفحص');
+      const notClean = !text.includes(window.say('audit.chain_intact')) && !text.includes('اتفحص');
       const button = document.querySelector('[data-audit-chain-check]');
       const label = button ? (button.textContent || '').trim() : '';
       // THE CONTROL COMES BACK. A check that failed while leaving its button disabled is a screen
       // that has given up quietly, and the sentence above it is the only sign.
-      const offered = !!button && !button.disabled && label.includes('افحص السلسلة');
+      const offered = !!button && !button.disabled && label.includes(window.say('audit.chain_check'));
       const stuck = label.includes('جارٍ الفحص');
       const verdicts = document.querySelectorAll('[data-audit-chain-state]').length;
       return {
@@ -515,9 +515,9 @@ export const auditStates = {
     error: '/api/v1/audit/log',
     assert: `(() => {
       const text = document.body.innerText || '';
-      const said = text.includes('تعذّر قراءة السجل');
-      const retry = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').includes('حاول تاني'));
-      const emptyLie = text.includes('لا توجد قيود في هذه الفترة') || text.includes('مفيش قيد مطابق');
+      const said = text.includes(window.say('audit.error'));
+      const retry = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').includes(window.say('audit.retry')));
+      const emptyLie = text.includes(window.say('audit.empty_title')) || text.includes('مفيش قيد مطابق');
       const rows = document.querySelectorAll('[data-audit-row]').length;
       // THE SENTENCE IS THE LIVE REGION, not the panel: role=alert on the wrapper would announce the
       // retry control's label too, which is a different fact.
@@ -536,12 +536,12 @@ export const auditStates = {
       const panelBox = panel ? panel.getBoundingClientRect() : null;
       const chainBox = chainBtn ? chainBtn.getBoundingClientRect() : null;
       const aboveChain = !!(panelBox && chainBox) && panelBox.top < chainBox.top;
-      const retryEl = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').includes('حاول تاني'));
+      const retryEl = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').includes(window.say('audit.retry')));
       const retryBox = retryEl ? retryEl.getBoundingClientRect() : null;
       const retryOnScreen = !!retryBox && retryBox.top >= 0 && retryBox.bottom <= window.innerHeight;
       return {
         ok: said && retry && !emptyLie && rows === 0 && !!alert
-          && alertText.includes('تعذّر قراءة السجل') && !leakedComment
+          && alertText.includes(window.say('audit.error')) && !leakedComment
           && !!panel && aboveChain && retryOnScreen,
         said, retry, emptyLie, rows, alert: !!alert, alertText, leakedComment,
         panel: !!panel, aboveChain, retryOnScreen,

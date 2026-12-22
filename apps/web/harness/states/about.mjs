@@ -112,7 +112,7 @@ export const aboutStates = {
       // THE DATE THE DEVICE WILL NEVER REACH IS NOT PRINTED. The card said «صالح حتى 31/03/2027» and
       // «باقي 102 يوم» under an alert that says it stops on 05/01/2027 - two answers to the card's only
       // question, and the second one wrong.
-      const noLicenceDate = !text.includes('صالح حتى') && !text.includes('31/03/2027') && !text.includes('102');
+      const noLicenceDate = !text.includes(window.say('settings.software_license.valid_until')) && !text.includes('31/03/2027') && !text.includes('102');
       return { ok: namesIt && namesDay && device && noLicenceDate, namesIt, namesDay, device, noLicenceDate, text: text.replace(/\\s+/g, ' ').trim().slice(0, 120) };
     })()`,
   },
@@ -126,8 +126,8 @@ export const aboutStates = {
     assert: `(() => {
       const text = document.body.innerText;
       const named = ${FACT('حالة الترخيص مش ظاهرة دلوقتي')};
-      const retry = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'إعادة المحاولة');
-      const noFakeState = !text.includes('غير مفعّل');
+      const retry = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === window.say('variances.retry'));
+      const noFakeState = !text.includes(window.say('settings.software_license.st_unlicensed'));
       const version = text.includes('1.1.0');
       // THE CODE PRINTS THROUGH THE FAILED READ, which is the whole point of the split: the status read
       // failed, and the identifier a support call opens with is still on the screen. It comes from its
@@ -159,7 +159,7 @@ export const aboutStates = {
       const rxnorm = text.includes('RxNorm');
       const notice = text.includes('National Library of Medicine');
       const uri = text.includes('github.com/mahmoudfalous/eg-drugs') && text.includes('nlm.nih.gov');
-      const licence = text.includes('CC BY 4.0');
+      const licence = text.includes(window.say('about.credits_catalog_licence'));
       const scroller = document.querySelector('main');
       const y = Math.round((scroller && scroller.scrollTop) || window.scrollY || 0);
       const atFoot = y > 200;

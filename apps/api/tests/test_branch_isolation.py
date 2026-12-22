@@ -429,6 +429,23 @@ async def test_registered_tables_exist_and_carry_branch_id(db_session: AsyncSess
         assert "branch_id" in set(cols), column_table
 
 
+def test_every_registered_entity_param_resolves_to_a_statement() -> None:
+    """A param in the map with no SQL is not a check, it is a 403 for everyone who is not global.
+
+    `_authorize_entities` raises rather than skipping when a registered table has no statement, so a
+    registered-but-unresolvable param breaks its route for every branch-scoped user - silently,
+    because the guard is doing what it was told. `collection_id` sat in that state until 2026-12-22:
+    registered, unresolvable, so no branch manager could reverse a collection at all. The two maps
+    are compared here so the next missing line fails a test instead of a feature.
+    """
+    registered = set(branch_access.ENTITY_PATH_PARAMS.values())
+    resolvable = set(branch_access._BRANCH_OF_SQL)
+    assert not (registered - resolvable), (
+        "registered entity params with no branch statement (their routes answer 403 to everyone "
+        "who is not global): " + ", ".join(sorted(registered - resolvable))
+    )
+
+
 async def test_every_branch_endpoint_refuses_a_foreign_branch(
     client: httpx.AsyncClient, world: World
 ) -> None:

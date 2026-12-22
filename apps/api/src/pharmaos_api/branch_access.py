@@ -130,6 +130,12 @@ _BRANCH_OF_SQL: dict[str, str] = {
     "customer_ledger_entries": (
         "SELECT id, branch_id FROM customer_ledger_entries WHERE id = ANY(:ids)"
     ),
+    # `entry_id` (the audit chain) had the same half-fix as `collection_id`: registered so the guard
+    # would look at it, with no statement to look it up with, so GET /audit/entry/{entry_id}
+    # answered 403 to every branch-scoped user. audit_logs.branch_id is nullable and a NULL row is
+    # device-wide: the guard already treats those as reachable rather than as a branch you may not
+    # see.
+    "audit_logs": "SELECT id, branch_id FROM audit_logs WHERE id = ANY(:ids)",
     # Both ends of a transfer are its owners: a member of either may address it, and the guard's
     # intersection rule treats that as the many-to-many scope it is.
     "branch_transfers": (

@@ -28,9 +28,9 @@ const DEV_LOCK = join(ROOT, 'apps', 'api', 'requirements-dev.lock');
 function parseRequirement(spec) {
   const cleaned = spec.trim().replace(/^["']|["']$/g, '').trim();
   if (!cleaned) return null;
-  const m = /^([A-Za-z0-9_.\-]+)(?:\[[^\]]*\])?\s*(?:===|==)\s*([A-Za-z0-9_.+!\-]+)/.exec(cleaned);
+  const m = /^([A-Za-z0-9_.-]+)(?:\[[^\]]*\])?\s*(?:===|==)\s*([A-Za-z0-9_.+!-]+)/.exec(cleaned);
   if (m) return { name: m[1].toLowerCase().replace(/_/g, '-'), version: m[2] };
-  const bare = /^([A-Za-z0-9_.\-]+)/.exec(cleaned);
+  const bare = /^([A-Za-z0-9_.-]+)/.exec(cleaned);
   return bare ? { name: bare[1].toLowerCase().replace(/_/g, '-'), version: null } : null;
 }
 
@@ -132,7 +132,7 @@ function devExtraRequirements(text) {
 function lockPins(text) {
   const pins = new Map();
   for (const line of text.split('\n')) {
-    const m = /^([A-Za-z0-9_.\-]+)==([^\s\\]+)/.exec(line);
+    const m = /^([A-Za-z0-9_.-]+)==([^\s\\]+)/.exec(line);
     if (m) pins.set(m[1].toLowerCase().replace(/_/g, '-'), m[2]);
   }
   return pins;

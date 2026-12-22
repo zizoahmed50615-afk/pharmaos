@@ -19,6 +19,15 @@ export const CUSTOMER_NAME = 'منى فتحي عبد الرحمن السيد';
  * This one is a real Arabic name at the length a family clinic's register will hold, and at 768 it is
  * the population where the hard cut becomes visible and measurable.
  */
+/**
+ * A NAME AT THE CEILING: long enough that the label almost fills its 186px box without going over, so a
+ * frame can show that a name which fits paints NO ellipsis. The two fixtures around it bracket it -
+ * 121.9px under and 203.5px over - and this one is the case in between, which is where a cut rule that
+ * fires too early would show.
+ */
+export const CEILING_CUSTOMER_ID = '5d2f8a11-77c4-4e39-b1a0-6c9d2e3f4a5b';
+export const CEILING_CUSTOMER_NAME = 'أحمد محمد عبد الرحمن عبد الله الششتاوي';
+
 export const LONG_CUSTOMER_ID = '9c1e7a52-3b4d-4f60-8e21-5d6a7b8c9d0e';
 export const LONG_CUSTOMER_NAME = 'أحمد محمد عبد الرحمن عبد الله السيد الششتاوي';
 
@@ -54,6 +63,36 @@ export const customersFixtures: Record<string, unknown> = {
         has_insurance_number: true,
       },
     ],
+  },
+  [`/api/v1/customers/${CEILING_CUSTOMER_ID}/profile`]: {
+    success: true,
+    data: {
+      customer: {
+        id: CEILING_CUSTOMER_ID,
+        name: CEILING_CUSTOMER_NAME,
+        phone: '01555667788',
+        loyalty_points: 0,
+        is_active: true,
+        has_national_id: false,
+        has_insurance_number: false,
+        national_id: null,
+        insurance_number: null,
+        identifiers_withheld: false,
+        notes: null,
+        created_at: '2026-09-02T08:00:00Z',
+      },
+      is_anonymised: false,
+      erased_at: null,
+      account: { credit_limit: null, balance: '0.00', available_credit: null, store_credit_balance: '0.00', is_active: true },
+      clinical: { allergies: [], conditions: [] },
+      invoices: [],
+      prescriptions: [],
+      returns: [],
+      loyalty: { balance: 0, transactions: [] },
+      ledger: [],
+      store_credit: [],
+      last_interaction_at: null,
+    },
   },
   [`/api/v1/customers/${LONG_CUSTOMER_ID}/profile`]: {
     success: true,

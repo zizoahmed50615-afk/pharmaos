@@ -65,14 +65,16 @@ jobs:
         # directory" and the job went red for the right reason with the wrong message: a path,
         # not a test. The image's CMD is `bash scripts/gate-api.sh` from that workdir, so the
         # workflow asks the image to do what it was built to do and cannot drift from it again.
-        # THE CONTAINER HAS NO OS KEYRING, AND THE MIGRATIONS REQUIRE ONE PASSWORD. Run 50971101393
-        # (22 Dec) failed in this step with "role provisioning failed... KeystoreUnavailableError:
-        # keystore read failed for DB_APP" - the runner reads DB_APP_PASSWORD from the keyring when it
-        # is not in the environment, and a container has none. These are passwords for a database
-        # this job creates and throws away, so they are generated per run rather than kept as
-        # secrets: a secret here would be a value with no owner and a rotation nobody performs.
+        # THE CONTAINER HAS NO OS KEYRING, AND THE MIGRATIONS REQUIRE ONE. Two runs failed here on
+        # 22 Dec with "role provisioning failed... keystore read failed for DB_APP" and then for
+        # CHAIN_WRITER_PASSWORD. Handing the passwords in as -e was the wrong shape: the API does not
+        # read them from the environment, it reads them from the keyring and fails closed in
+        # production when the read fails (keystore.get_secret). So the image carries a keyring backend
+        # that works headless (keyrings.alt, in Dockerfile.gate) and this step selects it. The read and
+        # write path the product uses is still exercised; only the storage behind it differs.
+        # A writable HOME is where that backend keeps its file.
         run: |
           docker run --rm \
-            -e DB_APP_PASSWORD="$(openssl rand -hex 16)" \
-            -e CHAIN_WRITER_PASSWORD="$(openssl rand -hex 16)" \
+            -e PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring \
+            -e HOME=/tmp/gate-home \
             pharmaos-gate

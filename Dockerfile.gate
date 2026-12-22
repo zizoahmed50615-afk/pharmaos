@@ -73,8 +73,15 @@ COPY . /app
 
 # dev = pytest and the linters the suite imports; cloud = celery and redis, without
 # which the nightly backup task can only be read instead of executed.
+# keyrings.alt IS THE HEADLESS KEYSTORE, and the gate cannot provision roles without one. The API
+# reads DB_APP_PASSWORD and CHAIN_WRITER_PASSWORD from the OS keyring and fails closed when the read
+# fails in production (keystore.get_secret). A container has no DPAPI and no Secret Service, so run
+# 50973529960 died in migrations with "keystore read failed for CHAIN_WRITER_PASSWORD" - a
+# precondition, not a defect. The file backend is still a keyring: the read and write path the
+# product uses is exercised, only the storage behind it differs, which is the same trade the gate
+# already makes by running on Linux instead of the Windows device it ships to.
 RUN python -m pip install --upgrade pip \
- && python -m pip install -e '/app/apps/api[dev,cloud]' \
+ && python -m pip install -e '/app/apps/api[dev,cloud]' keyrings.alt \
  && chown -R gate:gate /app
 
 USER gate

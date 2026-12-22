@@ -3,28 +3,7 @@
   "command": "eslint --format json --rule '{\"@typescript-eslint/no-use-before-define\":[\"error\",{\"functions\":false,\"classes\":false,\"variables\":true,\"allowNamedExports\":false}]}' apps/web/src",
   "scope": "apps/web/src/**/*.{ts,tsx}",
   "rule": "@typescript-eslint/no-use-before-define",
-  "why": "Each entry is a const read before its declaration line inside a callback - a temporal dead zone error TypeScript cannot see. The list may only fall: fix one and delete its line in the same commit.",
-  "total": 4,
-  "entries": [
-    {
-      "file": "apps/web/src/components/exchange-panel.tsx",
-      "line": 137,
-      "identifier": "addByBarcode"
-    },
-    {
-      "file": "apps/web/src/components/medication-editor.tsx",
-      "line": 158,
-      "identifier": "invalidate"
-    },
-    {
-      "file": "apps/web/src/lib/format.ts",
-      "line": 222,
-      "identifier": "stripBidiMarks"
-    },
-    {
-      "file": "apps/web/src/lib/format.ts",
-      "line": 229,
-      "identifier": "stripBidiMarks"
-    }
-  ]
+  "why": "Each entry was a const read before its declaration line inside a callback - a temporal dead zone error TypeScript cannot see. The list may only fall: fix one and delete its line in the same commit. It is empty as of 22 Dec 2026: all four recorded reads were fixed and the gate reported them as FIXED with no hit left, so the record was the only thing still red.",
+  "total": 0,
+  "entries": []
 }

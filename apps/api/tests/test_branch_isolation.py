@@ -476,3 +476,85 @@ async def test_every_branch_endpoint_refuses_a_foreign_branch(
         assert r.status_code == 403, (method, path, r.status_code, r.text[:200])
         checked += 1
     assert checked >= 70, checked  # the sweep really covered the API surface
+
+
+async def test_a_transfer_and_a_clinical_flag_from_another_branch_are_unreachable(
+    client: httpx.AsyncClient, db_session: AsyncSession, world: World
+) -> None:
+    """The two routes the registry was missing, proven at the boundary rather than by the map.
+
+    `test_every_entity_path_id_is_registered` says a route with a `{something_id}` is either
+    registered or consciously global; it does not prove the guard refuses anything. These two were
+    unregistered (a stock transfer landed at 783c50c0, clinical flags with the customers work), so a
+    member of one branch could read another branch's transfer - and delete its allergy note - by
+    holding the id. Rows are inserted directly because the question is what the GUARD does with an
+    id, not what a handler builds.
+    """
+    transfer_id = uuid.uuid4()
+    flag_id = uuid.uuid4()
+    await db_session.execute(
+        text(
+            "INSERT INTO branch_transfers "
+            "(id, branch_id, to_branch_id, transfer_number, business_day, status) "
+            "VALUES (:id, :b, :to_b, :num, CURRENT_DATE, 'draft')"
+        ).bindparams(
+            id=transfer_id,
+            b=world.branch_b,
+            to_b=world.branch_a,
+            num=f"TR-{uuid.uuid4().hex[:8]}",
+        )
+    )
+    await db_session.commit()
+
+    csrf = await _login(client, world.member_a)
+
+    # A member of A reads a transfer that B sent to A: both ends are participants, so this one is
+    # allowed. That is the many-to-many rule, and it is the reason the check answers two rows.
+    allowed = await client.get(f"/api/v1/transfers/{transfer_id}", headers=csrf)
+    assert allowed.status_code == 200, allowed.text
+
+    # A transfer between B and some third branch is not A's business, even with the id in hand.
+    other = Branch(name="C " + uuid.uuid4().hex[:6], country_code="EG", currency_code="EGP")
+    db_session.add(other)
+    await db_session.commit()
+    foreign_id = uuid.uuid4()
+    await db_session.execute(
+        text(
+            "INSERT INTO branch_transfers "
+            "(id, branch_id, to_branch_id, transfer_number, business_day, status) "
+            "VALUES (:id, :b, :to_b, :num, CURRENT_DATE, 'draft')"
+        ).bindparams(
+            id=foreign_id, b=world.branch_b, to_b=other.id, num=f"TR-{uuid.uuid4().hex[:8]}"
+        )
+    )
+    await db_session.commit()
+    refused = await client.get(f"/api/v1/transfers/{foreign_id}", headers=csrf)
+    assert refused.status_code == 404, refused.text
+
+    # A clinical flag recorded at B is unreachable from A, including by delete.
+    customer = (
+        await db_session.execute(text("SELECT id FROM customers LIMIT 1"))
+    ).scalar_one_or_none()
+    if customer is None:
+        await db_session.execute(
+            text(
+                "INSERT INTO customers (branch_id, code, full_name) "
+                "VALUES (:b, :code, 'عميل')"
+            ).bindparams(b=world.branch_b, code=f"C-{uuid.uuid4().hex[:6]}")
+        )
+        await db_session.commit()
+        customer = (
+            await db_session.execute(text("SELECT id FROM customers LIMIT 1"))
+        ).scalar_one()
+    await db_session.execute(
+        text(
+            "INSERT INTO customer_clinical_flags "
+            "(id, branch_id, customer_id, kind, label, created_by) "
+            "VALUES (:id, :b, :c, 'allergy', 'بنسلين', NULL)"
+        ).bindparams(id=flag_id, b=world.branch_b, c=customer)
+    )
+    await db_session.commit()
+    deleted = await client.delete(
+        f"/api/v1/customers/{customer}/clinical/{flag_id}", headers=csrf
+    )
+    assert deleted.status_code == 404, deleted.text

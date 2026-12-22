@@ -68,6 +68,15 @@ ENTITY_PATH_PARAMS: dict[str, str] = {
     # chain, and reusing it would check the wrong table - the exact bug this map exists
     # to prevent.
     "collection_id": "customer_ledger_entries",
+    # A clinical flag is branch-owned: it is recorded at a branch and the delete route addresses it
+    # by id. Without this entry the guard never looked at `flag_id`, so a manager scoped to one
+    # branch could delete another branch's allergy note if they held the id.
+    "flag_id": "customer_clinical_flags",
+    # A stock transfer has TWO branches - the sender and the receiver - and both are participants,
+    # so the check answers a row for each and the guard accepts either (the many-to-many rule it
+    # already applies to customer_branches). Before this, `transfer_id` was unchecked and
+    # GET /transfers/{id} answered any branch's transfer to anyone holding the id.
+    "transfer_id": "branch_transfers",
 }
 # `session_id` means a different table per router.
 SESSION_ID_TABLES: dict[str, str] = {
@@ -110,6 +119,23 @@ _BRANCH_OF_SQL: dict[str, str] = {
         "SELECT c.id, cb.branch_id FROM customers c "
         "LEFT JOIN customer_branches cb ON cb.customer_id = c.id AND NOT cb.is_deleted "
         "WHERE c.id = ANY(:ids) AND NOT c.is_deleted"
+    ),
+    "customer_clinical_flags": (
+        "SELECT id, branch_id FROM customer_clinical_flags WHERE id = ANY(:ids)"
+    ),
+    # `collection_id` was registered in ENTITY_PATH_PARAMS without an entry here, and a table with
+    # no SQL is a 403 for everyone who is not global (`_authorize_entities` raises rather than
+    # skipping) - so a branch manager could not reverse a collection at all. Found by walking this
+    # map against the other one, not by a failing test.
+    "customer_ledger_entries": (
+        "SELECT id, branch_id FROM customer_ledger_entries WHERE id = ANY(:ids)"
+    ),
+    # Both ends of a transfer are its owners: a member of either may address it, and the guard's
+    # intersection rule treats that as the many-to-many scope it is.
+    "branch_transfers": (
+        "SELECT id, branch_id FROM branch_transfers WHERE id = ANY(:ids) "
+        "UNION ALL "
+        "SELECT id, to_branch_id AS branch_id FROM branch_transfers WHERE id = ANY(:ids)"
     ),
 }
 

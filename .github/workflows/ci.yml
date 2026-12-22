@@ -617,14 +617,26 @@ jobs:
           # script had printed, and annotated "exited 1 with no named reason" - so the
           # reason was still only in a log nobody without admin can read. Whatever the
           # script said, the last lines of it are the honest answer.
+          # THE FAILING LINES FIRST, THE LAST SIX AS CONTEXT. The first fix here annotated the
+          # last six non-blank lines, and on 22 Dec 2026 that annotated six passes: the script
+          # prints its per-gate verdicts in order, so a gate that failed early is followed by
+          # gates that passed, and the tail of the capture says nothing about the failure. The
+          # run reported "1 gate(s) failed" and named none of them - the same silence the
+          # annotation was added to end, in longer words. A line that carries FAIL is the
+          # reason; the tail is only there so the reason has a place in the sequence.
           if [ "$status" -ne 0 ]; then
-            mapfile -t lines < <(grep -v '^[[:space:]]*$' /tmp/mig.txt | tail -6)
-            if [ "${#lines[@]}" -eq 0 ]; then
+            mapfile -t failed < <(grep -iE '(^|[^a-z])(fail|failed|FAIL|✖|✗)' /tmp/mig.txt | grep -v '^[[:space:]]*$')
+            mapfile -t tail_lines < <(grep -v '^[[:space:]]*$' /tmp/mig.txt | tail -6)
+            if [ "${#failed[@]}" -eq 0 ] && [ "${#tail_lines[@]}" -eq 0 ]; then
               echo "::error title=migrations gate::exited $status and printed nothing at all"
             else
-              for line in "${lines[@]}"; do
+              for line in "${failed[@]}"; do
                 line=${line//'%'/'%25'}
-                echo "::error title=migrations gate::${line}"
+                echo "::error title=migrations gate (failed)::${line}"
+              done
+              for line in "${tail_lines[@]}"; do
+                line=${line//'%'/'%25'}
+                echo "::error title=migrations gate (context)::${line}"
               done
             fi
           fi

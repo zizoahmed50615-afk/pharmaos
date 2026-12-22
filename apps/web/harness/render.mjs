@@ -2037,8 +2037,14 @@ async function captureViaCdp(size, url, png, label) {
           { text: '1 حركة', unit: 'page', reason: 'a movement count of one, under two different movement labels' },
           { text: 'نقد مسحوب من الدرج', unit: 'page', reason: 'the withdrawal movement, drawn once per card' },
           { text: '50.00 ج.م', unit: 'page', reason: 'the withdrawn amount, drawn once per card' },
-          { text: 'النقدية المتوقعة بالدرج', unit: 'page', reason: 'the drawer’s expected figure, on the shift card’s tile and again on the point card’s strip; the strip states its scope once instead of on every figure' },
-          { text: '1,610.00 ج.م', unit: 'page', reason: 'the expected figure itself, drawn once per card' },
+          // THE SAME FIGURE, TWO SCOPES - NOT ONE FACT PRINTED TWICE. The shift card's tile is the live
+          // drawer for the open session; the point card's strip is this counter's DAY report. They coincide
+          // today only because the session opened at 8:00 ص and has not closed. A shift that crosses
+          // midnight makes them diverge, and when it does they must: the shift's expected cash is its own,
+          // the day's is the day's, and both are right for their own scope. The next reader's question is
+          // "which one wins when they differ", and the answer is neither.
+          { text: 'النقدية المتوقعة بالدرج', unit: 'page', reason: 'the live drawer’s expected figure on the shift card and the day report’s on the point card’s strip - two scopes that coincide until a shift crosses midnight' },
+          { text: '1,610.00 ج.م', unit: 'page', reason: 'the expected figure itself, drawn once per scope' },
         ],
       },
       catalog: {

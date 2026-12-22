@@ -18,6 +18,22 @@ export const cashierStates = {
     })()`,
   },
 
+  // THE SALE THAT CANNOT COMPLETE, WHICH IS NOT THE SAME AS ONE THAT FAILED. The endpoint answers the
+  // maintenance gate's 503 with a Retry-After, so the till's in-flight state has a frame: a cashier
+  // watching a patient wait needs the product to say it is still trying, and a screen that says
+  // nothing is indistinguishable from one that has stopped.
+  ACCcBusy: {
+    page: 'cashier',
+    busy: '/api/v1/pos/sale',
+    assert: `(() => {
+      const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+      const body = document.body.innerText;
+      const says = /جارٍ|إعادة المحاولة/.test(body);
+      const disabled = Array.from(document.querySelectorAll('button')).filter((b) => vis(b) && b.disabled).length;
+      return { ok: says || disabled > 0, says, disabled };
+    })()`,
+  },
+
   ACCcError: {
     page: 'cashier',
     error: '/api/v1/cashier/sessions/current',

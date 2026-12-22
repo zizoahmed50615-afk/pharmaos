@@ -100,8 +100,14 @@ if (!urlLine) {
 const template = urlLine;
 const params = new Set([...template.matchAll(/[?&]([A-Za-z][A-Za-z0-9]*)=/g)].map((m) => m[1]));
 // The env vars the template reads, so an arm nothing can set is visible too.
+// AN ENV READ WITH A FALLBACK IS OPTIONAL. `process.env.HARNESS_BUSY_AFTER ?? '2'` has a value when
+// nothing sets it, so "no selector sets this" is not a gap there - the arm is reachable and its
+// default is part of the arm. Only an env the template reads WITHOUT a fallback is an arm nothing
+// can set. Measured 22 Dec 2026: HARNESS_BUSY was the real finding and HARNESS_BUSY_AFTER was not.
 const envNames = new Set(
-  [...template.matchAll(/process\.env\.(HARNESS_[A-Z0-9_]+)/g)].map((m) => m[1]),
+  [...template.matchAll(/process\.env\.(HARNESS_[A-Z0-9_]+)(\s*\?\?)?/g)]
+    .filter((m) => !m[2])
+    .map((m) => m[1]),
 );
 
 const failures = [];

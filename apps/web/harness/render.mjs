@@ -106,6 +106,11 @@ if (STATE_DEF) {
   }
   for (const key of [
     'cart',
+    // THE IN-FLIGHT ARM. `?busy=<path>&busy_after=N` makes one endpoint answer the maintenance
+    // gate's 503 with a Retry-After, which is how a sale's busy state can be photographed instead
+    // of described. The template has read HARNESS_BUSY since it was built and no state could set
+    // it, so the arm existed and was unreachable - measured 22 Dec 2026 by check:state-params.
+    'busy',
     'open',
     'error',
     'plant',

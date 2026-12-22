@@ -596,3 +596,21 @@ def get_settings() -> Settings:
 
 
 get_settings.cache_clear = _device_settings.cache_clear  # type: ignore[attr-defined]
+
+
+def session_server_settings(**extra: str) -> dict[str, str]:
+    """The ``server_settings`` every database session must carry.
+
+    A session that does not set ``timezone`` resolves CURRENT_DATE, ``::date`` casts and
+    ``date_trunc`` from the SERVER's zone. On a machine whose PostgreSQL is UTC - a docker
+    image, a CI runner, a customer's server - that is a different calendar day from the
+    pharmacy's for three hours of every night, so "today's sales" reads zero and a daily
+    report files itself under yesterday. ``device_timezone`` is the pharmacy's zone and this
+    is the only place it reaches SQL.
+
+    Both engines in :mod:`pharmaos_api.db` pass it, and so must any connection opened
+    directly: a raw ``asyncpg.connect`` inherits whatever the server was started with.
+    """
+    settings = {"timezone": get_settings().device_timezone}
+    settings.update(extra)
+    return settings

@@ -50,6 +50,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from pharmaos_api import __version__, pg_bin
+from pharmaos_api.config import session_server_settings
 from pharmaos_api.maintenance import maintenance_lock
 from pharmaos_api.security import keystore
 from pharmaos_api.services import db_roles
@@ -289,7 +290,7 @@ def _server_facts(url: str) -> dict[str, object]:
     async def _q() -> dict[str, object]:
         facts: dict[str, object] = {"postgres_major": None, "schema_version": None}
         try:
-            conn = await asyncpg.connect(url, timeout=10)
+            conn = await asyncpg.connect(url, timeout=10, server_settings=session_server_settings())
         except Exception:
             return facts
         try:
@@ -1422,7 +1423,7 @@ async def _verify_staging_async(
     encryption_key: bytes | None = None,
 ) -> dict[str, object]:
     dsn = _dsn(db_user, db_password, port, db_name)
-    conn = await asyncpg.connect(dsn)
+    conn = await asyncpg.connect(dsn, server_settings=session_server_settings())
     try:
         missing = [
             table
@@ -1853,7 +1854,10 @@ def _restore_to_cluster_locked(
         _wait_ready(staging_port)
 
         async def _create_db() -> None:
-            conn = await asyncpg.connect(_dsn(db_user, db_password, staging_port, "postgres"))
+            conn = await asyncpg.connect(
+                _dsn(db_user, db_password, staging_port, "postgres"),
+                server_settings=session_server_settings(),
+            )
             try:
                 await conn.execute(f'CREATE DATABASE "{db_name}"')
             finally:
@@ -1870,7 +1874,10 @@ def _restore_to_cluster_locked(
         dump_roles = _roles_in_dump(members["db.dump"])
 
         async def _provision_roles() -> list[str]:
-            conn = await asyncpg.connect(_dsn(db_user, db_password, staging_port, "postgres"))
+            conn = await asyncpg.connect(
+                _dsn(db_user, db_password, staging_port, "postgres"),
+                server_settings=session_server_settings(),
+            )
             try:
                 return await provision_restore_roles(
                     conn,

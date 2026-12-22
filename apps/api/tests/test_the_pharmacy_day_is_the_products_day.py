@@ -124,3 +124,39 @@ async def test_the_sql_day_follows_the_session_zone_not_a_hard_coded_one(
         )
     finally:
         await db_session.rollback()
+
+
+def test_every_asyncpg_connection_carries_the_session_zone() -> None:
+    """POPULATION proof, by syntax tree rather than by grep.
+
+    The two engines in db.py pass the pharmacy's zone, but thirteen other places open a
+    connection of their own, and a raw ``asyncpg.connect`` inherits the server's zone. None of them
+    computes a day today - which is exactly why one of them will in six months, in a file that has
+    never had a reason to know the rule. So the rule is checked over the whole tree and the list is
+    not allowed to grow: every ``asyncpg.connect(...)`` in src/ must pass ``server_settings``.
+
+    A grep would pass on a call that mentions the word in a comment, and fail on one that builds its
+    kwargs elsewhere, so this reads the AST and asks the call itself.
+    """
+    import ast
+
+    offenders: list[str] = []
+    for path in sorted(_SRC.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if not (
+                isinstance(func, ast.Attribute)
+                and func.attr == "connect"
+                and isinstance(func.value, ast.Name)
+                and func.value.id == "asyncpg"
+            ):
+                continue
+            if not any(kw.arg == "server_settings" for kw in node.keywords):
+                offenders.append(f"{path.relative_to(_SRC)}:{node.lineno}")
+    assert not offenders, (
+        "these connections let the SERVER decide what day it is; pass "
+        "server_settings=session_server_settings(): " + ", ".join(offenders)
+    )

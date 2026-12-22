@@ -358,7 +358,17 @@ async def owner_session() -> AsyncIterator[AsyncSession]:
     url = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or _TEST_DB
     if url.startswith("postgresql://"):
         url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
-    engine = create_async_engine(url)
+    # THE SESSION ZONE IS PRODUCTION'S, not the server's default. A connection that does not set
+    # `timezone` resolves CURRENT_DATE and ::date from the server's zone, so on a UTC runner a test
+    # that forges a row here computes a different day from the product under test: right by luck on
+    # a Cairo machine, wrong on the runner. Same defect as reading the host clock, one layer down.
+    # Production passes this on both engines (db.py); a fixture that does not resemble production
+    # measures something nobody ships.
+    from pharmaos_api.config import session_server_settings
+
+    engine = create_async_engine(
+        url, connect_args={"server_settings": session_server_settings()}
+    )
     try:
         factory = async_sessionmaker(engine, expire_on_commit=False)
         async with factory() as session:

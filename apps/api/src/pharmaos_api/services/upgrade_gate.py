@@ -34,6 +34,7 @@ from pathlib import Path
 import asyncpg
 
 from pharmaos_api import __version__
+from pharmaos_api.config import session_server_settings
 from pharmaos_api.services import backup_service
 
 logger = logging.getLogger(__name__)
@@ -102,7 +103,7 @@ def record_boot_error(exc: BaseException) -> None:
 async def _applied_versions(dsn: str) -> tuple[set[str], bool]:
     """(applied versions, schema_table_exists). A missing table means a fresh
     database — the only case where an upgrade has nothing to back up."""
-    conn = await asyncpg.connect(dsn, timeout=10)
+    conn = await asyncpg.connect(dsn, timeout=10, server_settings=session_server_settings())
     try:
         exists = await conn.fetchval(
             "SELECT to_regclass('public._pharmaos_migrations') IS NOT NULL"

@@ -62,6 +62,7 @@ from pharmaos_api.maintenance import MaintenanceBusyError, maintenance_lock
 from pharmaos_api.models import Role, User
 from pharmaos_api.security.passwords import hash_password, validate_password_policy
 from pharmaos_api.timeutil import pharmacy_today
+from pharmaos_api.config import session_server_settings
 
 SUPER_ADMIN_ROLE_CODE = "super_admin"
 SUPER_ADMIN_ROLE_NAME_AR = "مالك النظام"
@@ -330,7 +331,7 @@ def _encoding_refusal(dsn: str) -> str | None:
     import asyncpg
 
     async def _probe(target: str) -> tuple[str, str]:
-        conn = await asyncpg.connect(target)
+        conn = await asyncpg.connect(target, server_settings=session_server_settings())
         try:
             server = str(await conn.fetchval("SHOW server_encoding"))
             database = str(
@@ -1502,7 +1503,9 @@ async def _postgres_settings_async(assert_expected: bool) -> int:
         "fsync": "on",
         "full_page_writes": "on",
     }
-    conn = await asyncpg.connect(get_settings().resolved_database_url)
+    conn = await asyncpg.connect(
+            get_settings().resolved_database_url, server_settings=session_server_settings()
+        )
     try:
         actual = {
             name: str(await conn.fetchval("SELECT current_setting($1)", name)) for name in expected

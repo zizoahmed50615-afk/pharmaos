@@ -24,6 +24,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import asyncpg
+from pharmaos_api.config import session_server_settings
 
 # Called with the pending versions BEFORE any of them is applied, but only on
 # a database that already has applied migrations (an upgrade — never a fresh
@@ -252,7 +253,7 @@ async def run_migrations_async(
     skipped: list[str] = []
     seed_names: list[str] = []
 
-    conn = await asyncpg.connect(dsn)
+    conn = await asyncpg.connect(dsn, server_settings=session_server_settings())
     try:
         await _apply_deadlines(conn, statement=statement_deadline, lock=lock_deadline)
         await conn.execute(_MIGRATIONS_TABLE_SQL)

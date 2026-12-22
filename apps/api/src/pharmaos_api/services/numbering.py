@@ -44,6 +44,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api.config import session_server_settings
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.timeutil import pharmacy_today
 
@@ -262,7 +263,7 @@ async def reconcile_after_restore(dsn: str, pgdata_dir: Path) -> int:
     if not marks:
         return 0
     touched = 0
-    conn = await asyncpg.connect(dsn)
+    conn = await asyncpg.connect(dsn, server_settings=session_server_settings())
     try:
         for key, entry in marks.items():
             doc_type, _, branch_id = key.partition(":")

@@ -32,6 +32,8 @@ from typing import Any
 
 import asyncpg
 
+from pharmaos_api.config import session_server_settings
+
 # Each category maps to SQL returning two columns: a stable name-path key and a JSON
 # payload of everything that is a property of that object rather than of its rows.
 CATEGORIES: dict[str, str] = {
@@ -347,7 +349,7 @@ CATEGORIES: dict[str, str] = {
 
 
 async def snapshot(dsn: str) -> dict[str, dict[str, Any]]:
-    conn = await asyncpg.connect(dsn)
+    conn = await asyncpg.connect(dsn, server_settings=session_server_settings())
     try:
         result: dict[str, dict[str, Any]] = {}
         for category, sql in CATEGORIES.items():
@@ -497,8 +499,8 @@ async def probe_index_predicates(
     import itertools
 
     results: list[dict[str, object]] = []
-    source = await asyncpg.connect(source_dsn)
-    restored = await asyncpg.connect(restored_dsn)
+    source = await asyncpg.connect(source_dsn, server_settings=session_server_settings())
+    restored = await asyncpg.connect(restored_dsn, server_settings=session_server_settings())
     try:
         for index_key in index_keys:
             rows = []

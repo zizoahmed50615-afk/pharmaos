@@ -22,7 +22,7 @@ import asyncpg
 import httpx
 
 from pharmaos_api import __version__
-from pharmaos_api.config import default_data_dir, get_settings
+from pharmaos_api.config import default_data_dir, get_settings, session_server_settings
 from pharmaos_api.migrations_runner import default_migrations_dir
 from pharmaos_api.printing.capabilities import UNKNOWN, resolve_printer
 
@@ -464,11 +464,11 @@ async def _database(settings: Any, key: bytes, startup: bool) -> JSON:
             port=address.port or 5432,
             timeout=3,
             command_timeout=4,
-            server_settings={
-                "statement_timeout": "2500",
-                "lock_timeout": "500",
-                "default_transaction_read_only": "on",
-            },
+            server_settings=session_server_settings(
+                statement_timeout="2500",
+                lock_timeout="500",
+                default_transaction_read_only="on",
+            ),
         )
     except Exception:  # noqa: BLE001 - config, keystore and connection fail independently of export
         return result

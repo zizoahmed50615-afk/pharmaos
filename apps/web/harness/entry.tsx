@@ -400,8 +400,19 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // The open session's expected cash, named once: the shift card prints it, and the counter's day checks
   // itself against it. Two literals here is how the two figures drifted apart in the first place.
   const SESSION_SUMMARY_EXPECTED = '1610.00';
-  // The day's refunds, named once: the branch card's gross and net both depend on it.
-  const BRANCH_REFUNDS = '84.50';
+  // THE DAY'S REFUNDS ARE THE SESSION'S REFUNDS on a single-shift day, so both come from one set of
+  // buckets. They used to be 84.50 on the day cards and 60.00 on the shift card: three surfaces, two
+  // numbers, one quantity - and the day's gross chain then subtracted the day's figure a second time
+  // from cash that had already been netted.
+  // 60.00 cash and 40.00 card, because that is what `sessions/current` says and the two cards on this
+  // screen read the same session. The 100.00 a seat read on the shift summary line was real: it is
+  // these two buckets, and the day's 84.50 was a third figure for the same quantity.
+  const REFUNDS_CASH = '60.00';
+  const REFUNDS_CARD = '40.00';
+  const REFUNDS_STORE_CREDIT = '0.00';
+  const BRANCH_REFUNDS = (
+    Number(REFUNDS_CASH) + Number(REFUNDS_CARD) + Number(REFUNDS_STORE_CREDIT)
+  ).toFixed(2);
   const sumMoney = (
     key: 'cash_total' | 'card_total' | 'opening_float' | 'cash_in' | 'cash_out' | 'cash_expenses' | 'expected_cash' | 'counted_cash',
   ): string => DAY_SESSION_ROWS.reduce((total, row) => total + Number(row[key]), 0).toFixed(2);
@@ -445,16 +456,24 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           // This payload typed 3,120.00 cash and 1,290.00 card in sessions beside a row that says
           // 1,240.00 and 3,860.00 - one till, one session, one day, and the two cards had swapped which
           // figure was larger. Every aggregate here is now the row's, so the two cards cannot disagree.
-          cash_in_session: { count: 1, total: sumMoney('cash_total') },
-          card_in_session: { count: 1, total: sumMoney('card_total') },
+          // GROSS, NOT NET. `dayReportChain` is the server's own identity - gross = cash in sessions +
+          // card in sessions + …, net = gross - refunds - and `cash_total` is the counter's NET cash.
+          // Feeding the net figure in as a gross bucket and then subtracting refunds again is how the
+          // branch card came to show 5,100.00 gross and 5,015.50 net over a counter that had already
+          // taken the refunds out. Each bucket is its net plus the refunds taken out of it.
+          cash_in_session: { count: 1, total: (Number(sumMoney('cash_total')) + Number(REFUNDS_CASH)).toFixed(2) },
+          card_in_session: { count: 1, total: (Number(sumMoney('card_total')) + Number(REFUNDS_CARD)).toFixed(2) },
           cash_outside_sessions: zero,
           card_outside_sessions: zero,
           invoice_count: 6,
           total_sales: (
-            Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))
+            Number(sumMoney('cash_total')) +
+            Number(REFUNDS_CASH) +
+            Number(sumMoney('card_total')) +
+            Number(REFUNDS_CARD)
           ).toFixed(2),
           refunds_cash: { count: 1, total: BRANCH_REFUNDS },
-          refunds_card: zero,
+          refunds_card: { count: 1, total: REFUNDS_CARD },
           refunds_store_credit: zero,
           refunds_debt_relief: zero,
           credit_sales: zero,
@@ -466,10 +485,10 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           collections_cash: zero,
           collections_card: zero,
           total_refunds: BRANCH_REFUNDS,
+          // net = gross - refunds, and gross already carries the refunds, so this lands exactly on the
+          // counter's net tiles. Both sides of the identity come from one expression.
           net_total_sales: (
-            Number(sumMoney('cash_total')) +
-            Number(sumMoney('card_total')) -
-            Number(BRANCH_REFUNDS)
+            Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))
           ).toFixed(2),
           expenses_cash: { count: 1, total: sumMoney('cash_expenses') },
           expenses_card: zero,
@@ -480,9 +499,14 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       };
       // THE RULE, APPLIED WHERE THE BRANCH CARD IS BUILT. Each of these is a quantity the counter's
       // card also prints for the same day, so each is checked against the rows both cards read.
-      sameQuantity('cash sales in sessions', branchDay.cash_in_session.total, sumMoney('cash_total'));
-      sameQuantity('card sales in sessions', branchDay.card_in_session.total, sumMoney('card_total'));
-      sameQuantity('gross sales', branchDay.total_sales, (Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))).toFixed(2));
+      // A session bucket is GROSS: the counter's net total plus the refunds taken out of it, so each
+      // pair below is checked on that basis rather than against the net tile it is derived from.
+      sameQuantity('cash sales in sessions', branchDay.cash_in_session.total, (Number(sumMoney('cash_total')) + Number(REFUNDS_CASH)).toFixed(2));
+      sameQuantity('card sales in sessions', branchDay.card_in_session.total, (Number(sumMoney('card_total')) + Number(REFUNDS_CARD)).toFixed(2));
+      sameQuantity('gross sales', branchDay.total_sales, (Number(sumMoney('cash_total')) + Number(sumMoney('card_total')) + Number(BRANCH_REFUNDS)).toFixed(2));
+      // THE ONE THE SEATS FOUND: the day's refunds against the session's own buckets. On a
+      // single-shift day these are one quantity stated on two cards.
+      sameQuantity('refunds', branchDay.total_refunds, BRANCH_REFUNDS);
       sameQuantity('expenses', branchDay.total_expenses, sumMoney('cash_expenses'));
       return new Response(JSON.stringify({ success: true, data: branchDay }), {
         status: 200,
@@ -1490,25 +1514,28 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           date: '2026-12-16',
           sessions: DAY_SESSION_ROWS,
           session_count: DAY_SESSION_ROWS.length,
-          cash_in_session: { count: 4, total: sumMoney('cash_total') },
-          card_in_session: { count: 2, total: sumMoney('card_total') },
+          // GROSS, on the same basis as the planted day above: the counter's tile is NET cash and the
+          // chain subtracts the day's refunds from the sum of the buckets, so each bucket is its net
+          // plus the refunds taken out of it. Read the other way this payload printed a gross of
+          // 5,100.00 over a net of 5,000.00 and the screen said so in its own warning.
+          cash_in_session: { count: 4, total: (Number(sumMoney('cash_total')) + Number(REFUNDS_CASH)).toFixed(2) },
+          card_in_session: { count: 2, total: (Number(sumMoney('card_total')) + Number(REFUNDS_CARD)).toFixed(2) },
           cash_outside_sessions: zero,
           card_outside_sessions: zero,
           invoice_count: 6,
-          total_sales: (Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))).toFixed(2),
-          refunds_cash: { count: 1, total: '84.50' },
-          refunds_card: zero,
+          // gross = the buckets above; net = gross - refunds, which is the counter's net tiles exactly.
+          total_sales: (Number(sumMoney('cash_total')) + Number(sumMoney('card_total')) + Number(BRANCH_REFUNDS)).toFixed(2),
+          refunds_cash: { count: 1, total: REFUNDS_CASH },
+          refunds_card: { count: 1, total: REFUNDS_CARD },
           refunds_store_credit: zero,
           refunds_debt_relief: zero,
           credit_sales: zero,
           store_credit_sales: zero,
           collections_cash: zero,
           collections_card: zero,
-          total_refunds: '84.50',
+          total_refunds: BRANCH_REFUNDS,
           net_total_sales: (
-            Number(sumMoney('cash_total')) +
-            Number(sumMoney('card_total')) -
-            84.5
+            Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))
           ).toFixed(2),
           expenses_cash: { count: 1, total: '150.00' },
           expenses_card: zero,
@@ -2501,22 +2528,25 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
                 cash_count: 18,
                 cash_total: '1240.00',
                 cash_refund_count: 1,
-                cash_refunded: '60.00',
-                card_count: 6,
-                card_total: '1290.00',
-                card_refund_count: 0,
-                card_refunded: '0.00',
+                cash_refunded: REFUNDS_CASH,
+                // ONE SESSION, ONE SET OF FIGURES. This summary described a drawer with 1,290.00 on
+                // card beside a current-session summary with 3,860.00 and a day row with 3,860.00 -
+                // three surfaces, two sessions, one screen. It is the same session as the counter's.
+                card_count: 11,
+                card_total: '3860.00',
+                card_refund_count: 1,
+                card_refunded: REFUNDS_CARD,
                 cash_collections: '120.00',
                 card_collections: '0.00',
-                store_credit_refunded: '0.00',
+                store_credit_refunded: REFUNDS_STORE_CREDIT,
                 cash_expense_count: 2,
                 cash_expenses: '180.00',
                 cash_in_count: 1,
                 cash_in_total: '100.00',
                 cash_out_count: 1,
                 cash_out_total: '50.00',
-                tendered_total: '1350.00',
-                change_total: '50.00',
+                tendered_total: '5340.00',
+                change_total: '240.00',
                 expected_cash: '1610.00',
               },
             },

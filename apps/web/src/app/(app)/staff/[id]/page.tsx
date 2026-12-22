@@ -64,7 +64,9 @@ export default function StaffPersonPage() {
   const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: listRoles });
   const data = summaryQuery.data;
   // The tab reads the employee's name once the read lands; «موظف» until then (tab-titles.ts).
-  useTabTitle(data?.profile.full_name ?? null);
+  // The username is the hint: two employees can share a full name, and it is the one short fact the
+  // people screen already shows beside the name.
+  useTabTitle(data?.profile.full_name ?? null, data?.profile.username ?? null);
 
   const roleChange = useMutation({
     mutationFn: () => changeUserRole(id, roleCode),

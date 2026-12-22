@@ -4111,6 +4111,22 @@ if (params.get('tabs') === '1' || params.get('query') === 'tabs=1' || params.get
     // `tabs=record` keeps the RECORD's tab active and leaves the sale tab beside it inactive: a frame
     // for judging the strip with an inactive tab in it has to have the page and the active tab agree,
     // or the frame shows a strip whose selected tab is not the screen behind it.
+    // THREE TABS, and a same-named pair: the populations a strip is judged on and the ones a
+    // single settled tab cannot show.
+    if (params.get('query') === 'tabs=three') {
+      const store = useTabs.getState();
+      store.openTab({ href: '/catalog', titleKey: 'nav.catalog' });
+      const record = store.tabs.find((tab) => tab.href.startsWith('/customers/'));
+      if (record) store.activateTab(record.id);
+    }
+    if (params.get('query') === 'tabs=pair') {
+      const store = useTabs.getState();
+      const second = '/customers/9c1e7a52-3b4d-4f60-8e21-5d6a7b8c9d0e';
+      store.setTabName(second, 'منى فتحي عبد الرحمن السيد', '4445');
+      store.openTab({ href: second, titleKey: 'nav.customers' });
+      const first = store.tabs.find((tab) => tab.href === '/customers/0b6a1f3e-8c2d-4976-4920-b2b069752673');
+      if (first) store.activateTab(first.id);
+    }
     if (params.get('query') === 'tabs=record') {
       const record = useTabs.getState().tabs.find((tab) => tab.href !== '/pos');
       if (record) useTabs.getState().activateTab(record.id);
@@ -4134,6 +4150,9 @@ const ROUTES: Record<string, () => React.ReactElement> = {
   // was drawn over the home screen, which is a frame that would have "shown" a named tab over a page
   // that is not the record.
   '/customers/:id': PAGES['customers-detail']!,
+  // A ROUTE WITH NO REGISTRATION AND NO NAVIGATION ENTRY, which is the only state that shows the
+  // «شاشة» fallback: the tab has nothing to name it with and must not fall back to its path.
+  '/design/:theme': PAGES.design!,
 };
 
 /** A route with one segment replaced by a record id: `/customers/:id` matches `/customers/<anything>`. */

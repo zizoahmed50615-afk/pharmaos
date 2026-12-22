@@ -75,7 +75,12 @@ function ProfileView() {
   // reads the name, and it follows a rename because the name published is the one on screen. An erased
   // customer publishes null, so the tab goes back to the kind instead of naming someone who asked to
   // be forgotten.
-  useTabTitle(query.data && !query.data.is_anonymised ? query.data.customer.name : null);
+  // The last four digits travel with the name as its hint: two customers called «محمد أحمد» both open
+  // is the common case, and the strip uses the hint only when it sees that collision.
+  useTabTitle(
+    query.data && !query.data.is_anonymised ? query.data.customer.name : null,
+    query.data?.customer.phone?.slice(-4) ?? null,
+  );
 
   const back = (
     <Button variant="outline" onClick={() => router.push('/customers')}>

@@ -22,12 +22,15 @@ import { useTabs } from './tabs-store';
  * It is a separate hook from the tab store on purpose: the tab is created by the strip from the route,
  * and a page must never be able to create one. Publishing only ever names a tab that exists.
  */
-export function useTabTitle(name: string | null | undefined): void {
+export function useTabTitle(
+  name: string | null | undefined,
+  hint?: string | null,
+): void {
   const pathname = usePathname();
   const setTabName = useTabs((state) => state.setTabName);
 
   useEffect(() => {
     if (!pathname) return;
-    setTabName(pathname, name ?? null);
-  }, [pathname, name, setTabName]);
+    setTabName(pathname, name ?? null, hint ?? null);
+  }, [pathname, name, hint, setTabName]);
 }

@@ -75,8 +75,14 @@ export function tabTitleKey(href: string): string {
 export function tabLabel(
   tab: { href: string; titleKey: string },
   name?: string | null,
+  hint?: string | null,
+  ambiguous?: boolean,
 ): string {
-  if (name) return name;
+  // TWO TABS, ONE NAME. A pharmacy has three customers called «محمد أحمد»; a tab named after the
+  // record is then no better than no name at all. The hint is added ONLY when another open tab
+  // resolves to the same words, so a lone tab is never cluttered with a phone number it does not
+  // need, and the rule lives here rather than in each page.
+  if (name) return ambiguous && hint ? `${name} · ${hint}` : name;
   const source = matchTabTitleSource(tab.href);
   if (source) return t(source.kindKey);
   if (tab.titleKey) return t(tab.titleKey);
@@ -175,6 +181,7 @@ export const CHIP_FLOOR = 72;
 export function TabStrip({
   tabs,
   names = {},
+  hints = {},
   activeId,
   onSelect,
   onClose,
@@ -184,6 +191,8 @@ export function TabStrip({
   tabs: readonly TabState[];
   /** The record name each href's page has published, if any. See tabLabel. */
   names?: Readonly<Record<string, string | null>>;
+  /** The short fact that tells two same-named records apart, used only on a collision. */
+  hints?: Readonly<Record<string, string | null>>;
   activeId: string | null;
   onSelect: (id: string) => void;
   onClose: (id: string, force?: boolean) => void;
@@ -192,6 +201,52 @@ export function TabStrip({
   actions?: React.ReactNode;
 }) {
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  // WHAT EACH TAB READS, resolved once per render, and which of them collide. Two tabs with the same
+  // name are told apart by their record's hint; one tab with that name is left alone.
+  const labels = new Map<string, string>();
+  for (const tab of tabs) labels.set(tab.id, tabLabel(tab, names[tab.href] ?? null));
+  const collisions = new Set<string>();
+  const seen = new Set<string>();
+  for (const label of labels.values()) {
+    if (seen.has(label)) collisions.add(label);
+    seen.add(label);
+  }
+  const labelFor = (tab: TabState): string => {
+    const base = labels.get(tab.id) ?? tabLabel(tab, names[tab.href] ?? null);
+    return tabLabel(tab, names[tab.href] ?? null, hints[tab.href] ?? null, collisions.has(base));
+  };
+
+  // THE FULL NAME, WITHOUT HOVER. The cut is an ellipsis now, which says "there is more" - and on a
+  // tablet there is no hover to ask what. A press held on the chip for 450ms reveals the whole label
+  // in a bubble; a tap (under that) still navigates, which is why the reveal waits rather than firing
+  // on the press. It appears ONLY when the label is actually cut, measured at the press, so a chip
+  // whose name fits never grows a bubble that says the same thing twice.
+  const [revealed, setRevealed] = useState<{ id: string; text: string; x: number; y: number } | null>(
+    null,
+  );
+  const press = useRef<number | null>(null);
+  const cancelPress = () => {
+    if (press.current !== null) {
+      window.clearTimeout(press.current);
+      press.current = null;
+    }
+  };
+  const startPress = (tab: TabState, el: HTMLElement) => {
+    cancelPress();
+    press.current = window.setTimeout(() => {
+      press.current = null;
+      const label = el.querySelector('[data-tab-label]');
+      if (!label || label.scrollWidth <= label.clientWidth) return;
+      const box = el.getBoundingClientRect();
+      setRevealed({
+        id: tab.id,
+        text: labelFor(tab),
+        x: Math.max(8, Math.min(box.left, window.innerWidth - 280)),
+        y: box.bottom + 6,
+      });
+    }, 450);
+  };
+  useEffect(() => () => cancelPress(), []);
   // Where focus goes after a tab is closed. Closing the tab that has focus
   // unmounts the focused button, and the browser drops focus to the body — a
   // keyboard user then has to tab in from the top of the page to get back to the
@@ -419,7 +474,7 @@ export function TabStrip({
                   // built CSS even after a clean rebuild, and a width that can vanish
                   // from a scan is worse than no floor. 192px is 32px above the 160 he
                   // complained about twice.
-                  title={tabLabel(tab, names[tab.href] ?? null)}
+                  title={labelFor(tab)}
                   data-tab-dot-only={labelHidden ? 'true' : undefined}
                   data-tab-label-mode={labelMode}
                   data-tab-active={selected ? 'true' : undefined}
@@ -459,6 +514,12 @@ export function TabStrip({
                     }}
                     onClick={() => onSelect(tab.id)}
                     onKeyDown={(event) => onTabKeyDown(event, tab.id)}
+                    aria-label={labelFor(tab)}
+                    onPointerDown={(event) => startPress(tab, event.currentTarget)}
+                    onPointerUp={cancelPress}
+                    onPointerLeave={cancelPress}
+                    onPointerCancel={cancelPress}
+                    onBlur={cancelPress}
                     // flex-1 min-w-0: the button takes whatever the chip has left after the
                     // close, so the label's own flex-1 has space to distribute and the close sits
                     // on the chip's TRAILING EDGE. Without it the button sized to its content and
@@ -525,7 +586,7 @@ export function TabStrip({
                         />
                         {labelHidden && (
                           <span data-tab-initial="" aria-hidden className="text-2xs font-semibold">
-                            {tabLabel(tab, names[tab.href] ?? null).slice(0, 1)}
+                            {labelFor(tab).slice(0, 1)}
                           </span>
                         )}
                       </>
@@ -541,10 +602,10 @@ export function TabStrip({
                       className={
                         labelHidden
                           ? 'sr-only'
-                          : 'min-w-0 flex-1 overflow-hidden whitespace-nowrap text-clip text-start'
+                          : 'min-w-0 flex-1 overflow-hidden whitespace-nowrap text-ellipsis text-start'
                       }
                     >
-                      {tabLabel(tab, names[tab.href] ?? null)}
+                      {labelFor(tab)}
                     </span>
                   </button>
                   {(() => {
@@ -690,6 +751,16 @@ export function TabStrip({
         tab's key and comes back when the screen is opened again - because a
         warning that claimed the sale would be destroyed would be false, and a
         false warning teaches people to dismiss warnings. */}
+      {revealed && (
+        <span
+          role="tooltip"
+          data-tab-full-name=""
+          style={{ position: 'fixed', top: revealed.y, left: revealed.x }}
+          className="z-50 max-w-xs rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--panel)] px-2 py-1 text-xs text-[var(--text)] shadow-lg"
+        >
+          {revealed.text}
+        </span>
+      )}
       <ConfirmDialog
         open={pendingCloseId !== null}
         onClose={() => setPendingCloseId(null)}
@@ -712,6 +783,7 @@ export function TabBar() {
   // Subscribed, not read once: a page publishes its record's name after its first read lands, and
   // the tab has to change in place when it does.
   const names = useTabs((s) => s.names);
+  const hints = useTabs((s) => s.hints);
   const activeId = useTabs((s) => s.activeId);
   const closeTab = useTabs((s) => s.closeTab);
   const openTab = useTabs((s) => s.openTab);
@@ -740,6 +812,7 @@ export function TabBar() {
       actions={<StripControls />}
       tabs={tabs}
       names={names}
+      hints={hints}
       activeId={activeId}
       onSelect={(id) => selectTab(id, (href) => router.push(href))}
       onClose={(id, force) => {

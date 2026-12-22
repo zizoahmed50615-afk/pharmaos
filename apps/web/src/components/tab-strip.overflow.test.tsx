@@ -123,15 +123,16 @@ describe('TabStrip overflow behaviour', () => {
         expect(label.className.includes('sr-only')).toBe(mode === 'icon');
         if (mode === 'icon') continue;
         // A name never wraps, and never re-centres itself as the close travels: it starts at
-        // the glyph and ends where its box ends. THE CUT IS HARD - 17 Dec 2026, his
-        // screenshots: a clipped name used to paint an ellipsis on its trailing edge, beside
-        // the close, which read as a control wanting a click. The assertions below are
-        // stricter than the `truncate` they replace: that utility WAS the ellipsis.
+        // the glyph and ends where its box ends. THE CUT IS VISIBLE, and that reverses his 17 Dec
+        // ruling on purpose: the ruling removed the ellipsis because a name that could never
+        // overflow was painting one beside the close. A tab can now hold a record's name, which CAN
+        // overflow, and a silent mid-glyph cut whose full text lives only in a hover title is
+        // unreadable on a tablet - so the ellipsis is back, and the full name is reachable by a press
+        // held on the chip (data-tab-full-name), not by hover alone.
         expect(label.className).toContain('overflow-hidden');
         expect(label.className).toContain('whitespace-nowrap');
-        expect(label.className).toContain('text-clip');
-        expect(label.className).not.toContain('truncate');
-        expect(label.className).not.toContain('ellipsis');
+        expect(label.className).toContain('text-ellipsis');
+        expect(label.className).not.toContain('text-clip');
         expect(label.className).toContain('text-start');
         expect(label.className).not.toContain('text-center');
       }
@@ -168,9 +169,8 @@ describe('TabStrip overflow behaviour', () => {
     width = 0;
     render([tab('/a'), tab('/b')]);
     expect(container.querySelector('[data-tab-dot-only]')).toBeNull();
-    // Full chips: the name is there to read, cut hard at the box edge, never an ellipsis.
-    expect(container.querySelector('[data-tab-label]')?.className).toContain('text-clip');
-    expect(container.querySelector('[data-tab-label]')?.className).not.toContain('truncate');
+    // Full chips: the name is there to read, and a cut one says so with an ellipsis.
+    expect(container.querySelector('[data-tab-label]')?.className).toContain('text-ellipsis');
   });
 
   it('keeps a whole name per chip while the strip can still give one', () => {
@@ -183,8 +183,7 @@ describe('TabStrip overflow behaviour', () => {
     expect(w).toBeGreaterThan(LABEL_MIN);
     expect(w).toBeLessThanOrEqual(CHIP_MAX);
     expect(container.querySelector('[data-tab-dot-only]')).toBeNull();
-    expect(container.querySelector('[data-tab-label]')?.className).toContain('text-clip');
-    expect(container.querySelector('[data-tab-label]')?.className).not.toContain('truncate');
+    expect(container.querySelector('[data-tab-label]')?.className).toContain('text-ellipsis');
   });
 
   it('collapses to the dot at the minimum, and a dot shows its close control', () => {

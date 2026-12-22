@@ -90,6 +90,26 @@ describe('what the strip reads', () => {
   });
 });
 
+describe('two tabs, one name', () => {
+  it('tabs.a-lone-tab-carries-no-hint: the phone number is not clutter on a single tab', () => {
+    expect(tabLabel({ href: CUSTOMER_HREF, titleKey: 'nav.customers' }, 'محمد أحمد', '4567', false)).toBe(
+      'محمد أحمد',
+    );
+  });
+
+  it('tabs.a-collision-adds-the-hint: two records called the same thing stay tellable apart', () => {
+    expect(tabLabel({ href: CUSTOMER_HREF, titleKey: 'nav.customers' }, 'محمد أحمد', '4567', true)).toBe(
+      'محمد أحمد · 4567',
+    );
+  });
+
+  it('tabs.a-collision-with-no-hint-keeps-the-name: never a bare separator', () => {
+    expect(tabLabel({ href: CUSTOMER_HREF, titleKey: 'nav.customers' }, 'محمد أحمد', null, true)).toBe(
+      'محمد أحمد',
+    );
+  });
+});
+
 describe('the published name, in the store', () => {
   beforeEach(() => {
     useTabs.getState().reset();
@@ -114,6 +134,13 @@ describe('the published name, in the store', () => {
     useTabs.getState().setTabName(CUSTOMER_HREF, null);
 
     expect(tabLabel({ href: CUSTOMER_HREF, titleKey: 'nav.customers' }, useTabs.getState().names[CUSTOMER_HREF] ?? null)).toBe('عميل');
+  });
+
+  it('tabs.the-hint-travels-with-the-name-and-goes-with-it', () => {
+    useTabs.getState().setTabName(CUSTOMER_HREF, 'محمد أحمد', '4567');
+    expect(useTabs.getState().hints[CUSTOMER_HREF]).toBe('4567');
+    useTabs.getState().setTabName(CUSTOMER_HREF, null);
+    expect(useTabs.getState().hints[CUSTOMER_HREF] ?? null).toBeNull();
   });
 
   it('tabs.publishing-never-opens-a-tab: a page cannot put one on the strip', () => {

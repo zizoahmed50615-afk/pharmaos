@@ -442,11 +442,13 @@ async def session_summary(session: AsyncSession, cash_session: CashSession) -> d
                   AND tendered_amount IS NOT NULL
                 """).bindparams(s=cash_session.id))).one()
 
-    # THE COUNT IS THE MOVEMENT TOTAL, AND ITS PARTS ARE SENT BESIDE IT. cash_pay[2] counts sale payment
-    # rows; the drawer's movements are those plus the refund rows plus what was paid in and out, and the
-    # screen prints them as `total = payments + refunds + deposits + withdrawals`. While cash_count held
-    # only the payment rows and cash_payment_count was not sent at all, the sentence printed 18 on one
-    # side and «ليس رقمًا» on the other - the total and its first term were two different populations.
+    # THE COUNT IS THE SUM OF THE FOUR BADGES THE CARD PRINTS: payments + cash expenses + deposits +
+    # withdrawals. Refunds are excluded and the exclusion is the point: a refund's METHOD decides whether it
+    # ever touched the drawer - a card refund is money that never entered and never leaves - so a refund is
+    # counted by cash_refund_count alone and carried on the screen in money (the sales tile's net figure and
+    # the footer's refunds total), not in this count. Cash expenses are included for the same reason in the
+    # other direction: cash leaving the drawer for an expense is a movement by any reading, and the card
+    # prints two of them on the same row as the sentence that used to ignore them.
     # THE COUNT IS THE SUM OF THE CARD'S OWN BADGES: payments + cash expenses + deposits + withdrawals. The
     # refund left it on 22 Dec, and the fixture is why: 100.00 was refunded and only 60 of that in cash, so a
     # refund is not necessarily a drawer movement at all - counting it counted money the drawer never saw, in

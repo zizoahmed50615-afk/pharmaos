@@ -715,6 +715,11 @@ function SalesReportBody({
                       fontSize={12}
                       stroke="var(--chart-axis)"
                       ticks={xTicks}
+                      // A CENTRED LABEL NEEDS ROOM AT BOTH ENDS OF THE SCALE. Anchoring the last tick put
+                      // its label half outside the plot, where it was clipped to «22/» - the anchor fixed
+                      // one end and broke the other. The padding insets the scale so the first and last
+                      // labels have their full width inside the plot area.
+                      padding={{ left: 28, right: 28 }}
                       // AND EVERY TICK IN THAT LIST IS DRAWN. Recharts thins an explicit ticks array too
                       // (its default interval is 'preserveEnd'), which is why the first attempt with a
                       // curated list still came out as four labels starting at 03/12: the list was right

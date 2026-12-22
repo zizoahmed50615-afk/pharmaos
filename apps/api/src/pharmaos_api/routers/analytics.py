@@ -27,9 +27,12 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.db import get_session
+from pharmaos_api.deps import get_current_user
 from pharmaos_api.errors import success_envelope
 from pharmaos_api.responses import CsvResponse
+from pharmaos_api.models import User
 from pharmaos_api.services import analytics_service as svc
+from pharmaos_api.services.financial_redaction import can_see_financial, redact_fields
 from pharmaos_api.deps import require_permission
 
 router = APIRouter(prefix="/api/v1", tags=["analytics"])
@@ -348,7 +351,8 @@ class InvoiceLineData(BaseModel):
     unit_price: str
     line_total: str
     tax_amount: str
-    unit_cost: str
+    #: Withheld (null) from a caller without the financial permission - see `invoice_detail`.
+    unit_cost: str | None
     line_no: int | None
 
 
@@ -561,9 +565,26 @@ async def ledger_operations(
 async def invoice_detail(
     invoice_id: uuid.UUID,
     session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
     _: None = _reports_sales,
 ) -> dict[str, object]:
+    """One invoice's lines, tenders and returns - with COST withheld unless it may be seen.
+
+    `unit_cost` is what the pharmacy pays for the line. It is on this payload because a margin
+    figure needs it, and it must not reach a viewer who cannot see financials: a cashier with
+    `reports.sales` could open any invoice and read the buying price of every line on it. The rule
+    exists in `services/financial_redaction` and is applied here the way the delivery paths apply
+    it - blanked, not omitted, so the shape of the response does not depend on who is asking.
+    """
     data = await svc.invoice_detail(session, invoice_id=invoice_id)
+    if not await can_see_financial(session, actor):
+        lines = data.get("lines")
+        if isinstance(lines, list):
+            data["lines"] = [
+                redact_fields(line, fields=("unit_cost",), can_see_financial=False)
+                for line in lines
+                if isinstance(line, dict)
+            ]
     return success_envelope(data)
 
 

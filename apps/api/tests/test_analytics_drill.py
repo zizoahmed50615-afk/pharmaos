@@ -505,3 +505,62 @@ async def test_the_balance_drill_over_http_returns_one_row_per_debtor(
     assert data["totals"]["amount_total"] == "40.00"
     assert data["totals"]["entry_count"] == 1
     assert [row["customer_id"] for row in data["operations"]] == [str(customer.id)]
+
+
+async def test_the_invoice_detail_withholds_cost_from_a_caller_who_may_not_see_it(
+    client, db_session: AsyncSession, actor: User, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """`unit_cost` is the pharmacy's buying price; it is blanked, not omitted.
+
+    The route is gated on `reports.sales`, and every role the seed grants that also holds
+    `reports.financial` today - which is exactly why the leak was latent rather than live. It is
+    still the wrong shape: a role edited tomorrow to drop the financial permission would start
+    handing a cashier the cost of every line, silently. So the redaction is proven against a role
+    that has `reports.sales` and NOT `reports.financial`, built here rather than assumed.
+    """
+    from tests.test_alerts_m6 import _login, _seed_role_user
+
+    barcode = await _make_med(db_session, branch.id)
+    invoice = await _sale(
+        db_session, actor, branch, barcode, strips=1, payments=[PaymentLine(method="cash")]
+    )
+
+    # A role with reports.sales and no reports.financial, so the route answers and the redaction
+    # is what is under test.
+    role_code = f"sales_only_{uuid.uuid4().hex[:6]}"
+    await db_session.execute(
+        text(
+            "INSERT INTO roles (code, name_ar, is_system) VALUES (:c, :n, FALSE) "
+            "ON CONFLICT (code) DO NOTHING"
+        ).bindparams(c=role_code, n="مبيعات فقط")
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO role_permissions (role_id, permission_id) "
+            "SELECT r.id, p.id FROM roles r, permissions p "
+            "WHERE r.code = :c AND p.code = 'reports.sales' "
+            "ON CONFLICT DO NOTHING"
+        ).bindparams(c=role_code)
+    )
+    await db_session.commit()
+
+    csrf = await _login(client, await _seed_role_user(db_session, role_code, branch.id))
+    withheld = await client.get(
+        f"/api/v1/reports/analytics/invoices/{invoice.id}", headers={"X-CSRF-Token": csrf}
+    )
+    assert withheld.status_code == 200, withheld.text
+    lines = withheld.json()["data"]["lines"]
+    assert lines, "the invoice detail answered no lines, so the assertion below proves nothing"
+    assert all(line["unit_cost"] is None for line in lines), lines
+
+    # And a caller who MAY see financials still gets the number: the redaction is the permission's,
+    # not a field that was quietly removed for everyone.
+    manager_csrf = await _login(
+        client, await _seed_role_user(db_session, "branch_manager", branch.id)
+    )
+    shown = await client.get(
+        f"/api/v1/reports/analytics/invoices/{invoice.id}",
+        headers={"X-CSRF-Token": manager_csrf},
+    )
+    assert shown.status_code == 200, shown.text
+    assert any(line["unit_cost"] is not None for line in shown.json()["data"]["lines"])

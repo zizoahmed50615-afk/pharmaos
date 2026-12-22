@@ -575,3 +575,48 @@ async def test_a_transfer_and_a_clinical_flag_from_another_branch_are_unreachabl
         f"/api/v1/customers/{customer}/clinical/{flag_id}", headers=csrf
     )
     assert deleted.status_code == 404, deleted.text
+
+
+async def test_permission_answers_before_branch_on_a_gated_route(
+    client: httpx.AsyncClient, db_session: AsyncSession, world: World
+) -> None:
+    """A caller with neither a branch nor the permission is told about the permission.
+
+    Both refusals are true. Only one of them is the caller's business: E-AUTH-006 ("nobody has
+    assigned you a branch") is a fact about the account's setup, and answering it first tells
+    somebody who may not ask about the branch structure what that structure is. The permission
+    verdict is the answer they would get on every other route, so it goes first - which is what
+    `branch_access._route_permission_guards` exists for.
+    """
+    # A data_entry holds no `customers.create` (a cashier does, which is why this uses
+    # data_entry), and here also holds no branch.
+    headers = await _login(client, await _user(db_session, "data_entry", []))
+    refused = await client.post(
+        "/api/v1/customers",
+        headers=headers,
+        json={"name": "عميل", "phone": "01000000099"},
+    )
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["error"]["code"] == "E-AUTH-002", refused.text
+
+
+async def test_permission_answers_first_even_with_no_branch_in_the_request(
+    client: httpx.AsyncClient, db_session: AsyncSession, world: World
+) -> None:
+    """The guard returns early when a request names no branch - so who answers then?
+
+    A GET that names no branch and no entity id never reaches the branch rules, which means the
+    permission verdict has to come from the route's own guard. If a handler resolves a default
+    branch before its permission dependency, the account-setup answer (E-AUTH-006) wins again on a
+    route that simply does not name a branch - the same disclosure, one path over.
+    """
+    headers = await _login(client, await _user(db_session, "data_entry", []))
+    refused = await client.get(
+        "/api/v1/reports/analytics/executive",
+        params={"branch_id": str(world.branch_a)},
+        headers=headers,
+    )
+    assert refused.status_code in (403, 404), refused.text
+    assert refused.json()["error"]["code"] != "E-AUTH-006", (
+        "the account's branch setup was disclosed to a caller who may not ask: " + refused.text
+    )

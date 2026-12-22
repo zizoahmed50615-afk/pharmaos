@@ -198,6 +198,12 @@
         "data.lines[].unit_cost"
       ],
       "proved_by": "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+    },
+    "GET /api/v1/reports/analytics/invoices/{invoice_id}": {
+      "paths": [
+        "data.lines[].unit_cost"
+      ],
+      "proved_by": "test: tests/test_analytics_drill.py::test_the_invoice_detail_withholds_cost_from_a_caller_who_may_not_see_it (a role with reports.sales and no reports.financial gets null; a branch manager gets the number)"
     }
   }
 }

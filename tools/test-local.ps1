@@ -382,11 +382,16 @@ asyncio.run(main())
         Run-Step 'mypy' $ApiDir @($VenvPython, '-m', 'mypy', 'src')
     }
 
-    $pytest = @($VenvPython, '-m', 'pytest', 'tests', '-q')
+    # -ra, NOT ONLY -q. A log that names failures and stays silent about everything else cannot say
+    # what passed, and on 22 Dec that cost the branch-guard test its verdict: it was green and the
+    # artifact could not show it, because pytest prints passed and skipped names only under -ra.
+    # A run whose log cannot answer "did this test run, and how did it end" is an instrument that
+    # reports silence, and silence reads as fine.
+    $pytest = @($VenvPython, '-m', 'pytest', 'tests', '-q', '-ra')
     if ($Only) { $pytest += @('-k', $Only) }
     if ($PytestArgs) { $pytest += $PytestArgs.Split(' ') }
     Run-Step 'pytest (apps/api)' $ApiDir $pytest
-    Run-Step 'pytest (tools/license-cli)' (Join-Path $RepoRoot 'tools\license-cli') @($VenvPython, '-m', 'pytest', 'tests', '-q')
+    Run-Step 'pytest (tools/license-cli)' (Join-Path $RepoRoot 'tools\license-cli') @($VenvPython, '-m', 'pytest', 'tests', '-q', '-ra')
 }
 finally {
     # Always. A scratch cluster left running holds the QA port and the next run

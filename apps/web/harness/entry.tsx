@@ -2239,6 +2239,18 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         by_payment_method: r.by_payment_method.map(
           (m: { method: string; count: number; total: string }) => ({ ...m, total: x100(m.total) }),
         ),
+        // THE BREAKDOWNS SCALE WITH THE TOTALS THEY BREAK DOWN. `by_refund_method` was left out of
+        // this and it was the whole of a defect three seats reported across two rounds: the refunds
+        // KPI read 2,027.00 while the table under it read 20.27 over 6 movements - the same money, a
+        // hundred apart, on one screen. A fixture that plants a scale must plant it everywhere the
+        // same quantity appears, or the frame argues with itself and the argument is the fixture's.
+        by_refund_method: r.by_refund_method.map(
+          (m: { method: string; count: number; total: string }) => ({ ...m, total: x100(m.total) }),
+        ),
+        trend: r.trend.map((t2: { bucket: string; count: number; total: string }) => ({
+          ...t2,
+          total: x100(t2.total),
+        })),
       });
       data =
         mode === 'heavy'

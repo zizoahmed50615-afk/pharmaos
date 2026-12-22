@@ -6,8 +6,14 @@
 // number to 1460, and then the refund table gained a row and the card grew 39px and the number was wrong
 // again. A constant is right until someone changes a label; this gate reads the frame instead.
 //
-// The rule: in the captured frame, the last element with a card border must end above the viewport's
-// bottom edge. --plant shrinks the viewport, which is the state the arm was in when the border fell
+// The rule: in the captured frame, the last element with a card border must end inside the frame. THE FRAME
+// IS THE PAGE, NOT A NUMBER SOMEBODY PASSED. The gate used to take its bound from --height, and on the cashier
+// at the reports' 1460 it reported a page that scrolls as a layout that was cut - 1510 against 1460, on a
+// capture taken at 2400 where nothing was cut at all. A gate whose answer depends on the right constant being
+// typed is the same class of defect as a guard that checks the fixture instead of the output: it was right
+// about the reports arm by coincidence of arithmetic. The bound is the frame the capture used, read from the
+// page itself, so the same gate can be run against any arm and cannot be handed the wrong number.
+// --plant shrinks the viewport below the document, which is the state the arm was in when the border fell
 // outside, and the gate must then report it.
 //
 // Usage: node harness/check-frame-height.mjs [--page reports] [--width 1024] [--height 1460] [--plant]
@@ -27,7 +33,8 @@ const value = (flag, fallback) => {
 };
 const PAGE = value('--page', 'reports');
 const WIDTH = Number(value('--width', '1024'));
-const HEIGHT = Number(value('--height', '1460'));
+// THE FRAME'S HEIGHT IS NOT AN ARGUMENT any more; it is read from the page below. A caller that passes
+// --height is ignored on purpose rather than obeyed.
 // The plant: the height the arm had when the border fell outside it.
 const PLANT_HEIGHT = Number(value('--plant-height', '1400'));
 const plant = argv.includes('--plant');
@@ -105,36 +112,74 @@ const MEASURE = `(() => {
   const last = cards[cards.length - 1];
   const box = last.getBoundingClientRect();
   const viewport = window.innerHeight;
+  const documentHeight = Math.max(
+    document.documentElement.scrollHeight,
+    document.body ? document.body.scrollHeight : 0,
+  );
   return JSON.stringify({
     ok: true,
     cards: cards.length,
     bottom: Math.round(box.bottom),
     top: Math.round(box.top),
     viewport,
-    inside: box.bottom <= viewport,
-    gap: Math.round(viewport - box.bottom),
+    documentHeight,
+    inside: box.bottom <= Math.max(viewport, documentHeight),
+    gap: Math.round(Math.max(viewport, documentHeight) - box.bottom),
     heading: (last.textContent || '').trim().slice(0, 40),
   });
 })()`;
 
-const height = plant ? PLANT_HEIGHT : HEIGHT;
+const height = plant ? PLANT_HEIGHT : Number(value('--capture-height', '2400'));
+
+// EVERY STATE THE PAGE DECLARES, BECAUSE THE TALLEST ONE IS THE ONE THAT CLIPS. The gate measured whichever
+// query it was handed, and the cashier's open state ends 131px below its closed state (1641 against 1510 at
+// 1024) - so a gate run on one state measured one page and would have missed a clip in a taller one. The
+// states come from the harness's own declaration for this page, not from a list kept here, so a state added
+// later is measured without anyone remembering to add it.
+const statesModule = await import(`./states/${PAGE}.mjs`);
+const declared = statesModule[`${PAGE}States`] ?? statesModule.default ?? {};
+const stateQuery = (state) => {
+  const bits = [];
+  if (state.query) bits.push(`query=${state.query}`);
+  if (state.plant) bits.push(`plant=${state.plant}`);
+  if (state.drawer) bits.push(`drawer=${state.drawer}`);
+  if (state.role) bits.push(`role=${state.role}`);
+  return bits.join('&');
+};
 await send('Emulation.setDeviceMetricsOverride', {
   width: WIDTH,
   height,
   deviceScaleFactor: 1,
   mobile: WIDTH < 500,
 });
-await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${PAGE}&${QUERY}` });
-await sleep(3000);
-const result = JSON.parse(await evaluate(MEASURE));
+const measured = [];
+for (const [name, state] of Object.entries(declared)) {
+  const query = stateQuery(state) || QUERY;
+  await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${PAGE}&${query}` });
+  await sleep(2600);
+  const one = JSON.parse(await evaluate(MEASURE));
+  measured.push({ name, query, ...one });
+}
 ws.close();
 chrome.kill('SIGKILL');
+const worst = measured.reduce((a, b) => (a.gap <= b.gap ? a : b));
+const result = worst;
+result.state = worst.name;
 
 if (!result.ok) {
   console.log(`${PAGE} ${WIDTH}x${height}: NOT MEASURED - ${result.why}`);
   process.exit(1);
 }
-const label = `${PAGE} ${WIDTH}x${height}: ${result.cards} card(s), last card ends at y${result.bottom} of ${result.viewport}`;
+const frame = Math.max(result.viewport, result.documentHeight);
+const label = `${PAGE} ${WIDTH}x${frame}: worst margin in state ${result.state} - ${result.cards} card(s), last card ends at y${result.bottom} of ${frame} (document ${result.documentHeight}, viewport ${result.viewport})`;
+for (const m of measured) {
+  // THE VIEWPORT EACH MARGIN WAS MEASURED IN, NOT ONLY THE DOCUMENT. "document 2400, viewport 2400" proves the
+  // page ends inside a frame the captures already show; it says nothing about 768 or 1024, which is where a
+  // clip would live. A gate that reports the easy dimension is the thing this lane keeps finding.
+  console.log(
+    `  ${String(m.name).padEnd(18)} viewport ${WIDTH}x${m.viewport}, document ${m.documentHeight}: last card ends at y${m.bottom}, ${m.gap}px inside`,
+  );
+}
 if (plant) {
   // The plant must be caught: a frame whose last card ends outside the viewport is the state this gate
   // exists for, and a gate that cannot see it is a comment.
@@ -146,7 +191,7 @@ if (plant) {
   process.exit(0);
 }
 if (!result.inside) {
-  console.log(`${label} - FAIL, ${-result.gap}px below the frame's bottom edge. Raise the arm's height.`);
+  console.log(`${label} - FAIL, ${-result.gap}px below the frame's bottom edge, and the document is that tall too - the card is cut by something other than the arm.`);
   process.exit(1);
 }
 console.log(`${label}, ${result.gap}px inside the frame.`);

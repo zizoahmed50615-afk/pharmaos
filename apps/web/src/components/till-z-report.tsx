@@ -279,9 +279,15 @@ export function TillZReport({
                 <span
                   data-shout={term.shout ? '' : undefined}
                   data-value={term.word ?? term.value}
+                  // THE RECONCILIATION STRIP IS THE POINT CARD'S HEADLINE ROW, AND ITS FIGURES ARE THE SAME
+                  // SIZE AS THE OTHER TWO CARDS' HEADLINE FIGURES. At text-sm the expected figure measured a
+                  // 10-11px digit band against 13-14px on the shift card's blue tile and the branch card's
+                  // blue tile - the same number, in the same role, at two sizes, so the three cards read as
+                  // three typographic systems (seat 1, round 13). The other two are unchanged: the figure
+                  // comes up to them, not them down to it. The labels stay text-xs; a label is not a figure.
                   className={`${
                     term.word ? '' : 'tabular-nums '
-                  }text-sm ${
+                  }text-lg ${
                     term.shout
                       ? 'font-bold text-primary-700'
                       : term.tone === 'danger'

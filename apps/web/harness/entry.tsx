@@ -2658,10 +2658,15 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // photographing the disagreement.
   if (path === '/api/v1/cashier/sessions/current') {
     const summary = (entry as { data?: { summary?: Record<string, number> } }).data?.summary;
+    // THE FOUR CLASSES THE CARD PRINTS A BADGE FOR: payments, cash expenses, deposits, withdrawals. The
+    // refund left this identity on 22 Dec - a refund's method decides whether it touched the drawer, so it is
+    // carried in money on the card and not in this count. Until this assertion followed the ruling it refused
+    // every frame with "cash movement parts 18 against cash_count 19", which is the gate doing its job on a
+    // fixture that had not been re-cut.
     if (summary && typeof summary.cash_payment_count === 'number') {
       const parts =
         summary.cash_payment_count +
-        Number(summary.cash_refund_count) +
+        Number(summary.cash_expense_count) +
         Number(summary.cash_in_count) +
         Number(summary.cash_out_count);
       if (parts !== Number(summary.cash_count)) {
@@ -2670,6 +2675,26 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         );
       }
     }
+  }
+  // THE GATE'S OWN PLANT, AND IT CHANGES THE PAYLOAD RATHER THAN THE DOM. check:cash-movements asserts that
+  // the rendered sentence's four terms add up to its rendered total; a gate that has never seen the
+  // disagreement is a comment. One more payment than the parts can explain is exactly the disagreement, and
+  // it enters where the screen reads it, so the check is proved against the path the page uses. It is
+  // planted AFTER the fixture's own sum assertion, so the plant tests the rendered-string gate and not the
+  // fixture check that already existed.
+  if (params.get('plant') === 'cash-payments-off') {
+    const planted = (entry as { data?: { summary?: Record<string, number> } }).data?.summary;
+    if (planted && typeof planted.cash_payment_count === 'number') {
+      planted.cash_payment_count += 1;
+    }
+  }
+  // THE PAYLOAD THE SCREEN READ, FOR THE GATE'S SECOND ASSERTION. The refund term has no owning tile on the
+  // shift card, so check:cash-movements holds it to the payload instead: the printed count against
+  // cash_refund_count and the printed refund money against the three refunded figures added up. A term with
+  // no badge is still a term that must be supported by what the response carried.
+  if (path === '/api/v1/cashier/sessions/current') {
+    (window as unknown as { __cashSummary?: unknown }).__cashSummary =
+      (entry as { data?: { summary?: unknown } }).data?.summary ?? null;
   }
   const status = typeof entry.__status === 'number' ? entry.__status : 200;
   let body = entry;

@@ -3421,8 +3421,14 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // THE MOVEMENTS, NAMED AND SUMMED. 18 movements beside 6 invoices is not a contradiction - a
     // movement is any cash in or out of the drawer, an invoice is a sale document, and a split payment
     // is two movements of one invoice - but the screen printed both with nothing saying so.
+    // THE TERMS ARE THE CARD'S OWN BADGES: payments, cash expenses, deposits, withdrawals. The refund left the
+    // count on 22 Dec - a refund is not necessarily a drawer movement (on the fixture 100.00 was refunded and
+    // only 60 of it in cash), so counting refunds counted money the drawer never saw. The card carries the
+    // refund in money where it belongs: «صافي بعد المرتجعات» on the sales tile and the refunds figure in the
+    // footer. The second clause says what the count IS a count of, because once the expenses joined it, the
+    // split-payment reason alone no longer explained the excess.
     'cashier.cash_movement_parts':
-      'حركات النقد: {total} = {payments} دفعة بيع + {refunds} مرتجع + {deposits} إيداع + {withdrawals} سحب. الفاتورة الواحدة قد تُدفع بأكثر من طريقة، فعدد الحركات يزيد على عدد الفواتير.',
+      'حركات النقد: {total} = {payments} دفعة بيع + {expenses} مصروفات نقدية + {deposits} إيداع + {withdrawals} سحب. الفاتورة الواحدة قد تُدفع بأكثر من طريقة، والعدد يشمل كل حركة دخلت الدرج أو خرجت منه، بعد خصم المرتجعات.',
     'cashier.movement_count': '{count} حركة',
     'cashier.refunds_total': 'المرتجعات',
     'cashier.cash_sales': 'مبيعات نقدية',
@@ -7882,7 +7888,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.closed_at': 'Closed at',
     'cashier.last_close': 'Last close',
     'cashier.cash_movement_parts':
-      'Cash movements: {total} = {payments} sale payments + {refunds} refund + {deposits} deposit + {withdrawals} withdrawal. One invoice can be paid more than one way, so there are more movements than invoices.',
+      'Cash movements: {total} = {payments} sale payments + {expenses} cash expenses + {deposits} deposit + {withdrawals} withdrawal. One invoice can be paid more than one way, and the count covers every movement that entered or left the drawer, net of refunds.',
     'cashier.movement_count': '{count} movements',
     'cashier.refunds_total': 'Refunds',
     'cashier.cash_sales': 'Cash sales',

@@ -354,7 +354,12 @@ export const cashierFixtures: Record<string, unknown> = {
         closing_notes: null,
       },
       summary: {
-        cash_count: 18,
+        // THE SENTENCE'S FIRST TERM. The fixture carried the movement total and not its first part, so the
+        // composition printed «18 = ليس رقمًا ...» in every frame shot from it - the defect the judges found
+        // on 22 Dec in all four captures. 15 payments + 1 refund + 1 deposit + 1 withdrawal = the 18.
+        cash_payment_count: 15,
+        // 15 payments + 2 cash expenses + 1 deposit + 1 withdrawal. The refund is not a movement term.
+        cash_count: 19,
         cash_total: '1240.00',
         cash_refund_count: 1,
         cash_refunded: '60.00',

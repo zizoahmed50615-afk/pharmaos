@@ -442,10 +442,25 @@ async def session_summary(session: AsyncSession, cash_session: CashSession) -> d
                   AND tendered_amount IS NOT NULL
                 """).bindparams(s=cash_session.id))).one()
 
+    # THE COUNT IS THE SUM OF THE FOUR BADGES THE CARD PRINTS: payments + cash expenses + deposits +
+    # withdrawals. Refunds are excluded and the exclusion is the point: a refund's METHOD decides whether it
+    # ever touched the drawer - a card refund is money that never entered and never leaves - so a refund is
+    # counted by cash_refund_count alone and carried on the screen in money (the sales tile's net figure and
+    # the footer's refunds total), not in this count. Cash expenses are included for the same reason in the
+    # other direction: cash leaving the drawer for an expense is a movement by any reading, and the card
+    # prints two of them on the same row as the sentence that used to ignore them.
+    # THE COUNT IS THE SUM OF THE CARD'S OWN BADGES: payments + cash expenses + deposits + withdrawals. The
+    # refund left it on 22 Dec, and the fixture is why: 100.00 was refunded and only 60 of that in cash, so a
+    # refund is not necessarily a drawer movement at all - counting it counted money the drawer never saw, in
+    # the direction that overstates. The refund stays where the card already carries it, in money: the sales
+    # tile's net figure and the footer's refunds total.
+    cash_payment_count = int(cash_pay[2]) if cash_pay else 0
+    cash_refund_count = int(cash_pay[3]) if cash_pay else 0
     return {
-        "cash_count": int(cash_pay[2]) if cash_pay else 0,
+        "cash_payment_count": cash_payment_count,
+        "cash_count": cash_payment_count + cash_expense_count + int(mv_row[0]) + int(mv_row[2]),
         "cash_total": str(_q2(cash_total)),
-        "cash_refund_count": int(cash_pay[3]) if cash_pay else 0,
+        "cash_refund_count": cash_refund_count,
         "cash_refunded": str(_q2(Decimal(cash_pay[4]))) if cash_pay else str(_ZERO),
         "card_count": int(card_pay[2]) if card_pay else 0,
         "card_total": str(_q2(Decimal(card_pay[1]))) if card_pay else str(_ZERO),

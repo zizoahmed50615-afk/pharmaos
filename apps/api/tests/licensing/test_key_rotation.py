@@ -177,9 +177,7 @@ def test_the_bridged_sequence_succeeds_step_by_step() -> None:
         version="1.4.0",
     )
     assert (
-        key_rotation.rotation_refusal(
-            licence_step, update_bridge, signing_update_kid=OLD_UPD
-        )
+        key_rotation.rotation_refusal(licence_step, update_bridge, signing_update_kid=OLD_UPD)
         is None
     )
 
@@ -193,22 +191,20 @@ def test_the_bridged_sequence_succeeds_step_by_step() -> None:
         version="1.5.0",
     )
     assert (
-        key_rotation.rotation_refusal(
-            update_bridge, update_step, signing_update_kid=NEW_UPD
-        )
+        key_rotation.rotation_refusal(update_bridge, update_step, signing_update_kid=NEW_UPD)
         is None
     )
 
 
 def test_the_bridge_is_packaged_with_the_old_update_key() -> None:
     plan = key_rotation.bridge_plan(_previous(), new_licence_kid=NEW_LIC, new_update_kid=NEW_UPD)
-    assert plan.signing_licence_kid == OLD_LIC, (
-        "the bridge still signs licences with the retiring key"
-    )
+    assert (
+        plan.signing_licence_kid == OLD_LIC
+    ), "the bridge still signs licences with the retiring key"
     assert plan.licence_kids == (OLD_LIC, NEW_LIC)
-    assert plan.signing_update_kid == OLD_UPD, (
-        "the bridge package must verify on the device in the field"
-    )
+    assert (
+        plan.signing_update_kid == OLD_UPD
+    ), "the bridge package must verify on the device in the field"
     assert plan.next_release_may_sign_licences_with == NEW_LIC
 
 
@@ -346,9 +342,9 @@ def test_the_signing_command_refuses_a_joint_rotation_end_to_end(tmp_path: Path)
     assert run.returncode == 3, run.stdout + run.stderr
     assert "AND the update signing key" in run.stderr
     assert "locked out" in run.stderr
-    assert not (package / "1.2.0.manifest.json").exists(), (
-        "a refused release must leave no signed artifact"
-    )
+    assert not (
+        package / "1.2.0.manifest.json"
+    ).exists(), "a refused release must leave no signed artifact"
 
 
 def test_the_signing_command_accepts_a_release_that_rotates_nothing(tmp_path: Path) -> None:

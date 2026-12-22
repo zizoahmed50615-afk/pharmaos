@@ -676,8 +676,7 @@ def pytest_runtest_setup(item):  # noqa: ANN001, ARG001
         "a connection outlived the previous test and is still inside a transaction, so "
         "it holds its row locks until something else ends it: "
         + "; ".join(
-            f"pid={r[0]} app={r[1]!r} started={r[3]} state={r[2]} last={r[4]!r}"
-            + _owner_of(r[0])
+            f"pid={r[0]} app={r[1]!r} started={r[3]} state={r[2]} last={r[4]!r}" + _owner_of(r[0])
             for r in leaked
         )
     )

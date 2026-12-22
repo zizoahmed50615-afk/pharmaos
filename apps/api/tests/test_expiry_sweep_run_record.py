@@ -111,9 +111,9 @@ async def test_a_manual_run_does_not_move_the_automatic_label(
     await db_session.commit()
     assert out["swept"] == 1
 
-    assert await _label(db_session, branch) == before, (
-        "a manual sweep moved «آخر حجر تلقائي»: the label claims the cadence did what a person did"
-    )
+    assert (
+        await _label(db_session, branch) == before
+    ), "a manual sweep moved «آخر حجر تلقائي»: the label claims the cadence did what a person did"
     assert await _runs(db_session, 1) == [("manual", "1")], "the manual run was not recorded"
 
 
@@ -156,7 +156,7 @@ async def test_an_automatic_run_that_quarantines_moves_the_label(
     # with dt.date.today() went red for the two hours a night when the two disagree - measured in
     # the certification run at 00:47 Cairo on 22 Dec. The day is asked for the way the product
     # defines it, in the device timezone, not the way the machine happens to be set.
-    assert pharmacy_local(dt.datetime.fromisoformat(label)).date() == pharmacy_today(), (
-        f"the sweep label says {label} and the pharmacy's day is {pharmacy_today()}"
-    )
+    assert (
+        pharmacy_local(dt.datetime.fromisoformat(label)).date() == pharmacy_today()
+    ), f"the sweep label says {label} and the pharmacy's day is {pharmacy_today()}"
     assert await _runs(db_session, 1) == [("auto", "1")]

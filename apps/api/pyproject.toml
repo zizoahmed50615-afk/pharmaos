@@ -122,6 +122,9 @@ ignore = ["B008"]
 "resolve_ingredients.py" = ["S310"]
 
 [tool.black]
+# BLACK IS THE STANDARD. `ruff format` is not run anywhere and disagrees with black on 153 files
+# (measured 22 Dec 2026), so a tree formatted with it would be clean by a standard nobody checks.
+# The gate is `python -m black --check src tests` in queue-check.yml, pinned to black 26.5.1.
 target-version = ["py312"]
 line-length = 100
 

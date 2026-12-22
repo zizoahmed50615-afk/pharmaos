@@ -38,9 +38,7 @@ _create = Depends(require_permission("prescriptions.create"))
 _edit = Depends(require_permission("prescriptions.edit"))
 # The till's grant: resolve a reference and attach the line. Either this or the full view, because
 # a pharmacist resolving the paper in their hand needs no second permission for it.
-_dispense_or_view = Depends(
-    require_any_permission("prescriptions.view", "prescriptions.dispense")
-)
+_dispense_or_view = Depends(require_any_permission("prescriptions.view", "prescriptions.dispense"))
 _controlled_view = Depends(require_permission("controlled_substances.view"))
 
 

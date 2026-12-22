@@ -440,9 +440,7 @@ async def list_medications(
         received = await inventory_service.received_medication_ids(
             session, branch_id=branch_id, medication_ids=ids
         )
-        rows = svc.with_sale_facts(
-            rows, stock=stock, facts=facts, shelf=shelf, received=received
-        )
+        rows = svc.with_sale_facts(rows, stock=stock, facts=facts, shelf=shelf, received=received)
     # The same filter the rows came from, so the footer cannot disagree with the
     # table: how many of what is being shown carry an Arabic name, and how many
     # do not. An absence rendered as nothing is the quietest way to lose a fact.

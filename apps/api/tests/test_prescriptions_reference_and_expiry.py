@@ -226,9 +226,9 @@ async def test_concurrent_creates_take_distinct_references(
         r.text for r in responses if r.status_code != 200
     ]
     references = [r.json()["data"]["reference"] for r in responses]
-    assert len(set(references)) == _CONCURRENT_CREATES, (
-        f"duplicate references: {sorted(references)}"
-    )
+    assert (
+        len(set(references)) == _CONCURRENT_CREATES
+    ), f"duplicate references: {sorted(references)}"
 
     day = pharmacy_today()
     suffixes = sorted(int(ref.rsplit("-", 1)[1]) for ref in references)
@@ -523,9 +523,9 @@ async def test_expired_prescription_reads_expired_not_pending(
         db_session, branch_id=branch.id, status="pending"
     )
     assert pending_total == 1
-    assert [r["id"] for r in pending_rows] == [str(fresh.id)], (
-        "a prescription that lapsed must not still be listed as pending"
-    )
+    assert [r["id"] for r in pending_rows] == [
+        str(fresh.id)
+    ], "a prescription that lapsed must not still be listed as pending"
 
 
 async def test_expired_prescription_cannot_be_dispensed_or_resolved(

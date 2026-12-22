@@ -107,9 +107,9 @@ async def test_a_timezone_change_under_an_open_shift_cannot_split_the_day(
         # invoice whose report day was the 21st.
         assert first_number.split("-")[1] == first_day.strftime("%Y%m%d"), first_number
         assert second_number.split("-")[1] == second_day.strftime("%Y%m%d"), second_number
-        assert second_day != first_day, (
-            "this test is only meaningful if the setting change moved the day"
-        )
+        assert (
+            second_day != first_day
+        ), "this test is only meaningful if the setting change moved the day"
 
         # The Z counts them on the recorded day - and the connection's TimeZone is
         # pushed to a third zone to prove it is not an input to that answer.

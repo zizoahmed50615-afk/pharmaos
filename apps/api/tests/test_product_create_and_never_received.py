@@ -43,9 +43,7 @@ async def branch(db_session: AsyncSession) -> Branch:
 
 async def _seeded_pharmacist(db_session: AsyncSession):
     username = await _seed_role_user(db_session, "pharmacist")
-    user = (
-        await db_session.execute(select(User).where(User.username == username))
-    ).scalar_one()
+    user = (await db_session.execute(select(User).where(User.username == username))).scalar_one()
     return user
 
 

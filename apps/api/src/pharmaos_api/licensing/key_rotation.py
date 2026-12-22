@@ -48,8 +48,8 @@ VERSION_PATH = "apps/api/src/pharmaos_api/__init__.py"
 _ENTRY = re.compile(r'^\s+"([0-9a-fA-F]{4,16})":\s*(.*)$', re.M)
 _QUOTED_KID = re.compile(r'"([0-9a-fA-F]{4,16})"')
 _VENDOR_KID = re.compile(r'^VENDOR_KID\s*=\s*"([^"]*)"', re.M)
-_UPDATE_PEM = re.compile(r'^UPDATE_PUBLIC_KEY_PEM:\s*str\s*\|\s*None\s*=\s*(.+)$', re.M)
-_UPDATE_KIDS = re.compile(r'^UPDATE_ACCEPTED_KIDS:\s*frozenset\[str\]\s*=\s*(.+)$', re.M)
+_UPDATE_PEM = re.compile(r"^UPDATE_PUBLIC_KEY_PEM:\s*str\s*\|\s*None\s*=\s*(.+)$", re.M)
+_UPDATE_KIDS = re.compile(r"^UPDATE_ACCEPTED_KIDS:\s*frozenset\[str\]\s*=\s*(.+)$", re.M)
 
 
 @dataclass(frozen=True)
@@ -73,9 +73,7 @@ class ReleaseKeys:
         )
 
 
-def parse_release_keys(
-    source: str, *, ref: str, version: str = ""
-) -> ReleaseKeys:
+def parse_release_keys(source: str, *, ref: str, version: str = "") -> ReleaseKeys:
     (
         """Read a ``vendor_key.py`` as the release it produces would behave.
 
@@ -100,7 +98,7 @@ def parse_release_keys(
     vendor_kid = (_VENDOR_KID.search(source) or [None, ""])[1]  # type: ignore[index]
 
     update_pem_match = _UPDATE_PEM.search(source)
-    update_pem = (update_pem_match.group(1).strip() if update_pem_match else "None")
+    update_pem = update_pem_match.group(1).strip() if update_pem_match else "None"
     update_kids: set[str] = set()
     update_kids_match = _UPDATE_KIDS.search(source)
     if update_kids_match:
@@ -138,9 +136,7 @@ def _git_show(ref: str, path: str, repo_root: Path) -> str:
             timeout=30,
         )
     except subprocess.TimeoutExpired as exc:
-        raise RotationError(
-            f"git show {path} on {ref} did not answer within 30 seconds"
-        ) from exc
+        raise RotationError(f"git show {path} on {ref} did not answer within 30 seconds") from exc
 
     stderr = result.stderr.strip()
     if result.returncode != 0:
@@ -377,9 +373,7 @@ def bake_vendor_key(
     close_brace = source.find("\n}", open_brace)
     if close_brace < 0:
         raise RotationError("vendor_key.py's VENDOR_LICENSE_PUBLIC_KEYS has no closing brace")
-    entries = "".join(
-        f'\n    "{kid}": """{pem.strip()}\n""",' for kid, pem in licence_keys.items()
-    )
+    entries = "".join(f'\n    "{kid}": """{pem.strip()}\n""",' for kid, pem in licence_keys.items())
     body = source[:open_brace] + "{" + entries + source[close_brace:]
 
     body = re.sub(

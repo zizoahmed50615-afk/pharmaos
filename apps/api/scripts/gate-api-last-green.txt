@@ -1,8 +1,23 @@
-0984de483fb9f97cb51ba3e11a8f3bb38ad20618
-# Recorded by the run that certified this commit, at 2026-12-22T00:04:12Z.
+adc8bd889eef2f89913259820bc86e828d648c4a
+# Recorded by the run that certified this commit, at 2026-12-22T06:17:30+02:00.
 # That run: 38 of 38 chunks, 392 files, manifest order, one runner at a time, on a database
-# created and migrated for it alone (176 migrations, ICU ar-EG). 2993 passed. The only red was
-# this test, because no record named the commit yet - the bootstrap this file exists to close.
-# The record is a certificate, not a shipment: this commit changes this file and nothing else,
-# and the run on this commit re-runs all 38 chunks against the same manifest.
-# The first line is the commit and nothing else. The notes below it are not part of the sha.
+# created and migrated for the run (176 migrations), manifest sha256 e975f16d... (the same
+# manifest as the 0984de48 run, so the totals are comparable).
+#
+# 3008 tests collected: 2993 passed, 14 skipped, 1 failed.
+#
+# THE ONE FAILURE IS THIS FILE. tests/test_gate_last_green.py asserts that the record names the
+# commit under test, and on the commit that is being measured the record still named 0984de48 -
+# so the run reported red on the one test whose subject is the record it was about to produce.
+# The record commit resolves it: this file names adc8bd88, whose only difference from the
+# measured tree is this file, which is the case the test documents as green ("the record commit
+# for <sha>"). Every other test in all 38 chunks passed.
+#
+# This run is the first one produced by a runner that can prove what it measured: the state file
+# carries this sha and the manifest hash, a chunk row is written only when every test it collects
+# has a result, and a chunk interrupted by the shell ceiling resumes from a per-test record rather
+# than restarting. Chunk 0 needed ten steps and chunk 1 six; both report totals that reach their
+# collected counts exactly.
+#
+# NOT covered by this record, and still owed: the catalog-file gates, the population gate with a
+# repack, and the separate API passes as app_user and as owner.

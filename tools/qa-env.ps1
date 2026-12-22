@@ -78,6 +78,11 @@ function Get-QaDependencyInputs {
     $files = @(
         @{ Relative = 'apps/api/pyproject.toml'; Declarations = $true },
         @{ Relative = 'apps/api/requirements.lock'; Declarations = $false },
+        # THE DEV SET HAS ITS OWN LOCK, because the runtime lock is runtime-only and the
+        # hand-maintained list that used to stand in for it never covered the whole [dev] extra:
+        # time-machine was in pyproject and in none of the three sources, and a clean runner
+        # failed on it after the wheelhouse had already been filled.
+        @{ Relative = 'apps/api/requirements-dev.lock'; Declarations = $false },
         @{ Relative = 'tools/license-cli/pyproject.toml'; Declarations = $true }
     )
     $payload = ''
@@ -260,6 +265,7 @@ function Initialize-QaEnv {
     }
 
     $lock = Join-Path $RepoRoot 'apps\api\requirements.lock'
+    $devLock = Join-Path $RepoRoot 'apps\api\requirements-dev.lock'
 
     # Adopt before building. When the key has moved but the dependency declarations
     # have not, the venv this machine already has IS the venv this key describes, and
@@ -301,12 +307,17 @@ function Initialize-QaEnv {
         Write-Host "  PRIMING the wheelhouse (this is the only mode that uses the network)"
         New-Item -ItemType Directory -Force -Path $wheelhouse | Out-Null
         $steps = @(
+            # The runtime set, hash-pinned.
             @('-m', 'pip', 'download', '--dest', $wheelhouse, '--require-hashes', '-r', $lock),
-            # The dev pins and the build backend: what `pip install -e ".[dev]"` needs
-            # to resolve without asking the index anything.
-            @('-m', 'pip', 'download', '--dest', $wheelhouse, 'pytest==9.1.1', 'pytest-asyncio==1.4.0',
-                'ruff==0.15.21', 'black==26.5.1', 'mypy==2.2.0', 'types-psycopg2==2.9.21.20261206',
-                'zxing-cpp==3.2.2', 'numpy==2.5.5', 'setuptools>=69', 'wheel', 'pip'),
+            # THE DEV SET, FROM ITS OWN LOCK RATHER THAN FROM A LIST IN THIS FILE. The list that
+            # used to sit here named most of the [dev] extra and missed time-machine, so the
+            # offline install of `apps/api[dev]` failed on a clean runner with "from versions:
+            # none" - the third environment failure in a row that was a hand-maintained set
+            # sitting beside a file that could have generated it.
+            @('-m', 'pip', 'download', '--dest', $wheelhouse, '--require-hashes', '-r', $devLock),
+            # The build backend, which the dev lock does not carry because it is not a dependency
+            # of the project - pip needs it to build the editable install.
+            @('-m', 'pip', 'download', '--dest', $wheelhouse, 'setuptools>=69', 'wheel', 'pip'),
             # The licence CLI's own pins (its cryptography is deliberately different
             # from the API's; see the note in the report).
             @('-m', 'pip', 'download', '--dest', $wheelhouse, 'cryptography==49.0.0', 'pydantic==2.13.4')

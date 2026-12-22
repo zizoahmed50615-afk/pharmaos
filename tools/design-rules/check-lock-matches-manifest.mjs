@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(fileURLToPath(import.meta.url), '..', '..', '..');
 const MANIFEST = join(ROOT, 'apps', 'api', 'pyproject.toml');
 const LOCK = join(ROOT, 'apps', 'api', 'requirements.lock');
+const DEV_LOCK = join(ROOT, 'apps', 'api', 'requirements-dev.lock');
 
 /** name -> pinned version or null, from a PEP 508 requirement string. */
 function parseRequirement(spec) {
@@ -83,6 +84,50 @@ function manifestRequirements(text) {
   return out;
 }
 
+/**
+ * The dev extra's requirements, from [project.optional-dependencies]'s `dev` array.
+ *
+ * The same two-statement problem as the runtime set, one layer out: the QA environment used to
+ * prime a hand-maintained list of dev pins that named most of the extra and missed
+ * time-machine, so a clean runner failed to install apps/api[dev] after filling a wheelhouse.
+ * A list in a script is not a source; the extra is.
+ */
+function devExtraRequirements(text) {
+  const sectionRe = /^\[([^\]]+)\]\s*$/gm;
+  const sections = [];
+  let m;
+  while ((m = sectionRe.exec(text)) !== null) {
+    sections.push({ name: m[1].trim(), start: m.index + m[0].length });
+  }
+  const idx = sections.findIndex((sec) => sec.name === 'project.optional-dependencies');
+  if (idx === -1) return [];
+  const startAt = sections[idx].start;
+  const next = sections[idx + 1];
+  const body = text.slice(startAt, next ? next.start - 1 : text.length);
+  const keyIdx = body.search(/^\s*dev\s*=\s*\[/m);
+  if (keyIdx === -1) return [];
+  const start = body.indexOf('[', keyIdx);
+  let depth = 0;
+  let end = -1;
+  for (let i = start; i < body.length; i += 1) {
+    const ch = body[i];
+    if (ch === '[') depth += 1;
+    else if (ch === ']') {
+      depth -= 1;
+      if (depth === 0) { end = i; break; }
+    }
+  }
+  if (end === -1) return [];
+  const out = [];
+  for (const raw of body.slice(start + 1, end).split('\n')) {
+    const line = raw.replace(/#.*$/, '').trim().replace(/,$/, '').trim();
+    if (!line) continue;
+    const req = parseRequirement(line);
+    if (req) out.push(req);
+  }
+  return out;
+}
+
 /** name -> version, from the lock's `name==version` lines. */
 function lockPins(text) {
   const pins = new Map();
@@ -96,9 +141,11 @@ function lockPins(text) {
 function main() {
   let manifestText;
   let lockText;
+  let devLockText;
   try {
     manifestText = readFileSync(MANIFEST, 'utf8');
     lockText = readFileSync(LOCK, 'utf8');
+    devLockText = readFileSync(DEV_LOCK, 'utf8');
   } catch (error) {
     console.error(`REFUSING a verdict: ${error.message}`);
     return 2;
@@ -115,6 +162,17 @@ function main() {
     return 2;
   }
 
+  const devDeclared = devExtraRequirements(manifestText);
+  const devPins = lockPins(devLockText);
+  if (!devDeclared.length) {
+    console.error('REFUSING a verdict: the manifest declares no dev extra this gate could read');
+    return 2;
+  }
+  if (!devPins.size) {
+    console.error('REFUSING a verdict: the dev lock holds no pins this gate could read');
+    return 2;
+  }
+
   const findings = [];
   for (const { name, version } of declared) {
     if (!pins.has(name)) {
@@ -128,13 +186,28 @@ function main() {
     }
   }
 
+  for (const { name, version } of devDeclared) {
+    if (!devPins.has(name)) {
+      findings.push(`${name}: declared in pyproject.toml's dev extra, absent from requirements-dev.lock`);
+      continue;
+    }
+    if (version && devPins.get(name) !== version) {
+      findings.push(
+        `${name}: pyproject.toml asks for ${version}, requirements-dev.lock pins ${devPins.get(name)}`,
+      );
+    }
+  }
+
   if (findings.length) {
     console.error(`✖ ${findings.length} disagreement(s) between the manifest and the lock:`);
     for (const f of findings) console.error(`  ${f}`);
-    console.error('  Regenerate: uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 -o requirements.lock');
+    console.error('  Regenerate the runtime lock: uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 -o requirements.lock');
+    console.error('  Regenerate the dev lock:     uv pip compile pyproject.toml --extra dev --universal --generate-hashes --python-version 3.12 -o requirements-dev.lock');
     return 1;
   }
-  console.log(`✓ lock-matches-manifest: ${declared.length} declared requirement(s) all present in the lock at the declared version`);
+  console.log(
+    `✓ lock-matches-manifest: ${declared.length} runtime and ${devDeclared.length} dev requirement(s) all present in their locks at the declared version`,
+  );
   return 0;
 }
 

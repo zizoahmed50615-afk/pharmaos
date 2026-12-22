@@ -4130,7 +4130,7 @@ if (
       const first = store.tabs.find((tab) => tab.href === '/customers/0b6a1f3e-8c2d-4976-4920-b2b069752673');
       if (first) store.activateTab(first.id);
     }
-    if (params.get('query') === 'tabs=record') {
+    if (['tabs=record', 'tabs=three', 'tabs=pair'].includes(params.get('query') ?? '')) {
       const record = useTabs.getState().tabs.find((tab) => tab.href !== '/pos');
       if (record) useTabs.getState().activateTab(record.id);
     } else {

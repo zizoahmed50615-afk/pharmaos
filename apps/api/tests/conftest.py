@@ -693,6 +693,55 @@ def _sync_conn():  # noqa: ANN202
     return conn
 
 
+# ONE SUITE AT A TIME, ENFORCED BY THE DATABASE, AND TAKEN BEFORE THE LEFTOVER SWEEP.
+#
+# Every suite here shares one PostgreSQL database. `pytest_sessionstart` sweeps backends that are
+# idle in transaction - leftovers from a killed run - and that sweep cannot tell a leftover from a
+# LIVE RUN's connection: a second pytest process starting therefore terminates the first one's
+# pooled connections, which die mid-test with ConnectionDoesNotExistError, and the second run's own
+# fixtures then fail in the tens because the database is being used by the run it just broke. That
+# is the "87 errors" signature, measured on 2026-12-22.
+#
+# So the lock is taken FIRST, in pytest_sessionstart, before anything looks at pg_stat_activity: by
+# the time the sweep runs, no other run can be active, and the only backends it can find are the
+# ones a dead run left behind - which is what it was written for. A PostgreSQL advisory lock cannot
+# race (the second process blocks inside the database) and cannot leak (a process killed with -9
+# releases it when its connection dies). The key is per database, so suites on different databases
+# do not block each other.
+_SUITE_LOCK_KEY = 0x70686172  # 'phar'
+_SUITE_LOCK: list[object] = []
+
+
+class _SuiteLock:
+    """Holds a session-level advisory lock for as long as this process lives."""
+
+    def __init__(self, dsn: str) -> None:
+        import threading
+
+        self._ready = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True, name="qa-suite-lock")
+        self._dsn = dsn
+
+    def _run(self) -> None:
+        import asyncpg
+
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+
+        async def hold() -> None:
+            conn = await asyncpg.connect(self._dsn)
+            await conn.execute("SELECT pg_advisory_lock($1)", _SUITE_LOCK_KEY)
+            self._ready.set()
+            # The connection is what owns the lock; it stays open until the process exits.
+            await asyncio.Event().wait()
+
+        loop.run_until_complete(hold())
+
+    def acquire(self) -> None:
+        self._thread.start()
+        self._ready.wait()
+
+
 def pytest_sessionstart(session):  # noqa: ANN001, ARG001
     """Record the session's start and sweep the previous run's leftovers.
 
@@ -702,6 +751,14 @@ def pytest_sessionstart(session):  # noqa: ANN001, ARG001
     _leaked_connections stops them being blamed; this sweep stops them holding locks.
     """
     import time as _time
+
+    # THE LOCK FIRST. Everything below this line may kill backends, and it must not be able to
+    # kill a live run's - the sweep cannot tell a leftover from a concurrent suite.
+    dsn = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
+    if dsn:
+        lock = _SuiteLock(dsn)
+        lock.acquire()
+        _SUITE_LOCK.append(lock)
 
     _SESSION_STARTED_AT.append(_time.time())
     conn = _sync_conn()

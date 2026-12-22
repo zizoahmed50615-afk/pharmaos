@@ -178,6 +178,26 @@ export const LABEL_TRUNCATE_MIN = 108;
 // is 70, and a 56px chip clipped the dot it exists to show. 72 is that sum with 2 to spare.
 export const CHIP_FLOOR = 72;
 
+/**
+ * A NAME IS THREE PARTS, and the middle is the one that may be cut.
+ *
+ * End truncation on an Arabic name keeps the given names and drops the family name - the only token
+ * that tells two people apart. So the first token and the last token are drawn unshrinkable and the
+ * middle takes the cut: «أحمد … الششتاوي», not «أحمد محمد عبد الرحم...». The last token gives way only
+ * when it cannot fit beside the first, because then there is nothing else left to cut.
+ */
+const partsOf = (name: string): { first: string; middle: string; last: string } => {
+  const words = name.trim().split(/\s+/);
+  if (words.length === 1) return { first: words[0] ?? '', middle: '', last: '' };
+  if (words.length === 2) return { first: words[0] ?? '', middle: '', last: words[1] ?? '' };
+  return {
+    first: words[0] ?? '',
+    middle: words.slice(1, -1).join(' '),
+    last: words[words.length - 1] ?? '',
+  };
+};
+
+
 export function TabStrip({
   tabs,
   names = {},
@@ -209,7 +229,21 @@ export function TabStrip({
   // trimming, collapsing spaces and folding case.
   const labels = new Map<string, string>();
   for (const tab of tabs) labels.set(tab.id, tabLabel(tab, names[tab.href] ?? null));
-  const collisionKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  /**
+   * THE COLLISION KEY IS WHAT THE TAB SHOWS, NOT WHAT THE RECORD HOLDS. Two records differing only in
+   * the elided middle - «أحمد محمد الششتاوي» and «أحمد علي الششتاوي» - render the same words once the
+   * middle is cut, and detecting on the full name gave neither a hint: two identical tabs with nothing
+   * to tell them apart, the exact failure the hint exists to prevent, reintroduced by the truncation.
+   * The key is therefore the visible skeleton: first token and family name, which is what a narrow chip
+   * actually shows. It is deliberately conservative - a pair that differs only in the middle gets a hint
+   * even when a wide chip would have shown the difference, because an unnecessary hint is harmless and
+   * an ambiguous tab is not.
+   */
+  const collisionKey = (name: string) => {
+    const { first, last } = partsOf(name);
+    const skeleton = last ? `${first} ${last}` : first;
+    return skeleton.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  };
   const collisions = new Set<string>();
   const seen = new Set<string>();
   for (const tab of tabs) {
@@ -224,25 +258,6 @@ export function TabStrip({
     const full = names[tab.href];
     if (full) labels.set(tab.id, collisionKey(full));
   }
-  /**
-   * A NAME IS THREE PARTS, and the middle is the one that may be cut.
-   *
-   * End truncation on an Arabic name keeps the given names and drops the family name - the only token
-   * that tells two people apart. So the first token and the last token are drawn unshrinkable and the
-   * middle takes the cut: «أحمد … الششتاوي», not «أحمد محمد عبد الرحم...». The last token gives way only
-   * when it cannot fit beside the first, because then there is nothing else left to cut.
-   */
-  const partsOf = (name: string): { first: string; middle: string; last: string } => {
-    const words = name.trim().split(/\s+/);
-    if (words.length === 1) return { first: words[0] ?? '', middle: '', last: '' };
-    if (words.length === 2) return { first: words[0] ?? '', middle: '', last: words[1] ?? '' };
-    return {
-      first: words[0] ?? '',
-      middle: words.slice(1, -1).join(' '),
-      last: words[words.length - 1] ?? '',
-    };
-  };
-
   // THE NAME AND THE DISAMBIGUATOR ARE DRAWN SEPARATELY, and that is the point: the name is the
   // part that may be cut, the hint is the part that must survive the cut. In one span the hint sat
   // after the name and was the first thing the ellipsis ate - at 768 with three tabs the box is 100px
@@ -685,6 +700,14 @@ export function TabStrip({
                       // Start-aligned, not centred: the name begins at the glyph and stays there
                       // while the close travels to the far edge, and a truncated name puts its
                       // ellipsis on the trailing side, next to the close.
+                      // THE ROW TAKES ITS DIRECTION FROM THE NAME, NOT FROM THE PAGE. An Arabic name in
+                      // an RTL row lays out first-token-right, which is right; a Latin name in the same
+                      // row laid out «MohamedAhmed» - both tokens reversed, and the space between two
+                      // spans at an RTL boundary not painted. `dir="auto"` gives each name the direction
+                      // its own first strong character asks for, and the parts are isolated so a mixed
+                      // name does not reorder across them. The tab and the page must never disagree
+                      // about a person's name.
+                      dir="auto"
                       className={
                         labelHidden
                           ? 'sr-only'
@@ -708,15 +731,20 @@ export function TabStrip({
                         // last gives way only once the middle is gone.
                         return (
                           <>
-                            <span data-tab-name-first="" className="shrink-0">
+                            <span
+                              data-tab-name-first=""
+                              className="shrink-0"
+                              style={{ unicodeBidi: 'isolate' }}
+                            >
                               {parts.first}
                             </span>
                             {parts.middle && (
                               <span
                                 data-tab-name-middle=""
                                 className="min-w-0 flex-1 overflow-hidden text-ellipsis"
+                                style={{ unicodeBidi: 'isolate' }}
                               >
-                                {' '}
+                                {'\u00a0'}
                                 {parts.middle}
                               </span>
                             )}
@@ -724,8 +752,9 @@ export function TabStrip({
                               <span
                                 data-tab-name-last=""
                                 className="min-w-0 overflow-hidden text-ellipsis"
+                                style={{ unicodeBidi: 'isolate' }}
                               >
-                                {' '}
+                                {'\u00a0'}
                                 {parts.last}
                               </span>
                             )}

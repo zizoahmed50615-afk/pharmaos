@@ -103,6 +103,16 @@ describe('two tabs, one name', () => {
     );
   });
 
+  it('tabs.the-collision-key-is-what-the-tab-shows: two names that differ only in the middle still collide', () => {
+    // The strip compares the visible skeleton (first token + family name), because that is what a narrow
+    // chip shows: «أحمد محمد الششتاوي» and «أحمد علي الششتاوي» both read «أحمد … الششتاوي».
+    const a = tabLabel({ href: CUSTOMER_HREF, titleKey: 'nav.customers' }, 'أحمد محمد الششتاوي', '1111', true);
+    const b = tabLabel({ href: CUSTOMER_HREF, titleKey: 'nav.customers' }, 'أحمد علي الششتاوي', '2222', true);
+    expect(a).not.toBe(b);
+    expect(a).toContain('1111');
+    expect(b).toContain('2222');
+  });
+
   it('tabs.a-collision-with-no-hint-keeps-the-name: never a bare separator', () => {
     expect(tabLabel({ href: CUSTOMER_HREF, titleKey: 'nav.customers' }, 'محمد أحمد', null, true)).toBe(
       'محمد أحمد',

@@ -34,7 +34,7 @@ const tab: TabState = { id: HREF, href: HREF, titleKey: 'nav.customers', dirty: 
 
 const onSelect = vi.fn();
 
-async function mount(clipped: boolean, active = true) {
+async function mount(clipped: boolean, active = true, name: string = LONG) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -42,7 +42,7 @@ async function mount(clipped: boolean, active = true) {
     root.render(
       <TabStrip
         tabs={[tab]}
-        names={{ [HREF]: LONG }}
+        names={{ [HREF]: name }}
         activeId={active ? HREF : null}
         onSelect={onSelect}
         onClose={() => {}}
@@ -126,6 +126,34 @@ describe('the full name behind a cut label', () => {
     });
     expect(document.querySelector('[data-tab-full-name]')).toBeNull();
     expect(onSelect).toHaveBeenCalledWith(HREF);
+  });
+
+  it('tabs.the-cut-signal-cannot-be-silent-when-only-the-family-name-is-cut', async () => {
+    // THE THIRD DEAD SIGNAL IN THIS GATE. The signal used to watch the middle; at four tabs the part that
+    // loses text is the family name, so it reported a cut for the wrong reason and would have reported no
+    // cut at all for a short middle beside a long family name. Every part is watched, and this case is
+    // the one that proves it: middle fits, family name does not.
+    const button = await mount(false);
+    const middle = host.querySelector('[data-tab-name-middle]') as HTMLElement;
+    const last = host.querySelector('[data-tab-name-last]') as HTMLElement;
+    Object.defineProperty(middle, 'scrollWidth', { value: 60, configurable: true });
+    Object.defineProperty(middle, 'clientWidth', { value: 63, configurable: true });
+    Object.defineProperty(last, 'scrollWidth', { value: 120, configurable: true });
+    Object.defineProperty(last, 'clientWidth', { value: 40, configurable: true });
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(document.querySelector('[data-tab-full-name]')?.textContent).toBe(LONG);
+  });
+
+  it('tabs.a-latin-name-keeps-its-order: the row takes its direction from the name', async () => {
+    // The case frame printed «MohamedAhmed» - both tokens reversed - because an RTL row laid the parts
+    // out right to left. The row carries dir="auto" so a Latin name lays out left to right.
+    const button = await mount(false, true, 'Ahmed Mohamed');
+    const label = host.querySelector('[data-tab-label]') as HTMLElement;
+    expect(label.getAttribute('dir')).toBe('auto');
+    expect(label.textContent?.replace(/\u00a0/g, ' ').trim()).toBe('Ahmed Mohamed');
+    expect(button.getAttribute('aria-label')).toBe('Ahmed Mohamed');
   });
 
   it('tabs.the-label-is-announced-whole-even-when-it-is-cut', async () => {

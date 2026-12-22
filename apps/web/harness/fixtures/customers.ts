@@ -31,6 +31,15 @@ export const CASE_A_NAME = 'Ahmed Mohamed';
 export const CASE_B_ID = 'bb22cc33-dd44-4e55-8f66-001122334455';
 export const CASE_B_NAME = 'ahmed mohamed';
 
+/** A Latin name long enough to be cut: the case frame's name fits, so it could not prove the order. */
+export const LATIN_CUSTOMER_ID = 'cc33dd44-ee55-4f66-9011-223344556677';
+export const LATIN_CUSTOMER_NAME = 'Ahmed Mohamed Abdel Rahman El-Sheshtawy';
+
+/** A SHORT MIDDLE BESIDE A LONG FAMILY NAME: the middle fits and the family name is cut, which is the
+ *  population where a cut signal that only watches the middle goes silent. */
+export const SHORT_MIDDLE_ID = 'dd44ee55-ff66-4077-8122-334455667788';
+export const SHORT_MIDDLE_NAME = 'أحمد علي الأششتاويمحمدي';
+
 export const CEILING_CUSTOMER_ID = '5d2f8a11-77c4-4e39-b1a0-6c9d2e3f4a5b';
 export const CEILING_CUSTOMER_NAME = 'أحمد محمد عبد الرحمن عبد الله الششتاوي';
 
@@ -88,6 +97,34 @@ export const customersFixtures: Record<string, unknown> = {
     success: true,
     data: {
       customer: { id: 'bb22cc33-dd44-4e55-8f66-001122334455', name: 'ahmed mohamed', phone: null, loyalty_points: 0, is_active: true, has_national_id: false, has_insurance_number: false, national_id: null, insurance_number: null, identifiers_withheld: false, notes: null, created_at: '2026-11-01T09:00:00Z' },
+      is_anonymised: false,
+      erased_at: null,
+      account: { credit_limit: null, balance: '0.00', available_credit: null, store_credit_balance: '0.00', is_active: true },
+      clinical: { allergies: [], conditions: [] },
+      invoices: [], prescriptions: [], returns: [],
+      loyalty: { balance: 0, transactions: [] },
+      ledger: [], store_credit: [],
+      last_interaction_at: null,
+    },
+  },
+  [`/api/v1/customers/cc33dd44-ee55-4f66-9011-223344556677/profile`]: {
+    success: true,
+    data: {
+      customer: { id: 'cc33dd44-ee55-4f66-9011-223344556677', name: 'Ahmed Mohamed Abdel Rahman El-Sheshtawy', phone: null, loyalty_points: 0, is_active: true, has_national_id: false, has_insurance_number: false, national_id: null, insurance_number: null, identifiers_withheld: false, notes: null, created_at: '2026-11-01T09:00:00Z' },
+      is_anonymised: false,
+      erased_at: null,
+      account: { credit_limit: null, balance: '0.00', available_credit: null, store_credit_balance: '0.00', is_active: true },
+      clinical: { allergies: [], conditions: [] },
+      invoices: [], prescriptions: [], returns: [],
+      loyalty: { balance: 0, transactions: [] },
+      ledger: [], store_credit: [],
+      last_interaction_at: null,
+    },
+  },
+  [`/api/v1/customers/dd44ee55-ff66-4077-8122-334455667788/profile`]: {
+    success: true,
+    data: {
+      customer: { id: 'dd44ee55-ff66-4077-8122-334455667788', name: 'أحمد علي الأششتاويمحمدي', phone: null, loyalty_points: 0, is_active: true, has_national_id: false, has_insurance_number: false, national_id: null, insurance_number: null, identifiers_withheld: false, notes: null, created_at: '2026-11-01T09:00:00Z' },
       is_anonymised: false,
       erased_at: null,
       account: { credit_limit: null, balance: '0.00', available_credit: null, store_credit_balance: '0.00', is_active: true },

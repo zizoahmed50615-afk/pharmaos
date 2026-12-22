@@ -107,17 +107,27 @@ const READ = `(() => {
   const nums = (sentence.match(/[0-9][0-9,]*/g) || []).map((n) => Number(n.replace(/,/g, '')));
   const [total, ...terms] = nums;
   const badgeTemplate = say('cashier.movement_count');
-  const badgeRe = new RegExp('(' + badgeTemplate.replace('{count}', '([0-9][0-9,]*)').replace(/[.*+?^${}()|[\\]\\\\]/g, (c) => (c === '(' || c === ')' ? c : '\\\\' + c)) + ')');
+  // THE BADGE IS READ BY ITS OWN UNIT WORD, NOT BY A BUILT REGEX. The template is '{count} حركة'; the unit
+  // comes from the dictionary and the number is the digits immediately before it. A gate that rebuilt the
+  // template as a pattern had to escape its own braces, and it was a syntax error on its first run.
+  const unit = badgeTemplate.split('{count}').join('').trim();
   const badgeFor = (labelKey) => {
     const label = say(labelKey);
     const holders = [...document.querySelectorAll('div')]
-      .filter((el) => (el.textContent || '').includes(label))
+      // THE TILE, NOT THE LABEL. The smallest element carrying the label is the label itself, which holds no
+      // badge; the tile is the smallest element carrying both the label and the unit word.
+      .filter((el) => (el.textContent || '').includes(label) && (el.textContent || '').includes(unit))
       .sort((a, b) => (a.textContent || '').length - (b.textContent || '').length);
     if (holders.length === 0) return { label, found: false, count: null };
-    const text = (holders[0].textContent || '').replace(/\\s+/g, ' ');
-    const m = text.match(/([0-9][0-9,]*)\\s*\\S+/);
-    const badge = text.match(badgeRe);
-    return { label, found: !!badge, count: badge ? Number(badge[1].replace(/,/g, '')) : null };
+    const text = (holders[0].textContent || '').replace(/\s+/g, ' ');
+    const at = text.indexOf(unit);
+    if (at === -1) return { label, found: false, count: null };
+    let j = at;
+    while (j > 0 && text[j - 1] === ' ') j -= 1;
+    let k = j;
+    while (k > 0 && /[0-9,]/.test(text[k - 1])) k -= 1;
+    const digits = text.slice(k, j).replace(/,/g, '');
+    return { label, found: digits.length > 0, count: digits.length > 0 ? Number(digits) : null };
   };
   return JSON.stringify({
     shown: !!node,

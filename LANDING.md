@@ -391,3 +391,29 @@ chips, said out loud.
 
 **Not shot, and named:** the held press as its own frame (it calls the same function the tap does), the
 strip's scroll step past four tabs, and a 768 partner for the dark collision.
+
+## Round 4: the composition gate, the label floor, the marked reference, and the reveal decision
+
+**The composition gate runs on every frame.** Each capture compares a tab's joined label against the
+record's own display name, exactly, and fails the run on a mismatch. It is the assertion that would have
+caught `MohamedAhmed` while every part fit its own box, and it runs inside the harness rather than on a
+hand-picked page list, because the Arabic fixtures hid that defect for three rounds.
+
+**The label has a floor and it is a number: 48px.** Chip floor 104 = chrome 56 + label 48. Past it the
+strip scrolls; below it the chip goes to its icon. The route glyph gives way at the truncated step so its
+22px go to the label, which is what keeps names at ten tabs and a readable stub at eleven instead of
+names vanishing at ten.
+
+**The reference wears its own marker and carries six digits:** `#9d0e1f` on the tab, «المرجع #9d0e1f» on
+the record. Four hex digits is 65,536 values, about one collision in a thousand with fifteen tabs open;
+six is 16.7 million.
+
+**The reveal gets no new control, and that is the decision rather than an omission.** A 133px chip spends
+its chrome on the dot, the close and padding; a control that invites the gesture does not fit and would
+not be seen. The tab's own signal is the ellipsis, and the full name lives in the page header the moment
+the tab is open. The tap on the active tab and the held press both still open the bubble.
+
+**Collision detection moved to what the tab shows.** Two records differing only in the elided middle -
+«أحمد محمد الششتاوي» and «أحمد علي الششتاوي» - render the same words on a narrow chip, so the key is the
+visible skeleton (first token + family name). Conservative on purpose: an unnecessary reference is
+harmless, an ambiguous tab is not.

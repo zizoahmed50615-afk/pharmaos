@@ -207,7 +207,10 @@ for i in $TODO; do
   # was still there. Now the xml is removed first, and a row is written only when every test the
   # chunk collects has a recorded result.
   touch "$prog"
-  deselects="$(python3 - "$prog" <<'PY'
+  # The node ids already recorded, one per line, turned into a bash array. A string of quoted
+  # arguments was split by the shell a second time and pytest saw `]"` as a file name (rc=4,
+  # chunk 1) - so the list is a file and the arguments are an array.
+  python3 - "$prog" > "$OUT/chunk-$(printf '%02d' "$i").deselect.txt" <<'PYSEL'
 import json, sys
 seen, out = set(), []
 for line in open(sys.argv[1], encoding='utf-8'):
@@ -219,14 +222,20 @@ for line in open(sys.argv[1], encoding='utf-8'):
     if n and n not in seen:
         seen.add(n)
         out.append(n)
-print(" ".join(f'--deselect "{n}"' for n in out))
-PY
-)"
+for n in out:
+    print(n)
+PYSEL
+  deselects=()
+  while IFS= read -r nodeid; do
+    [ -n "$nodeid" ] && deselects+=(--deselect "$nodeid")
+  done < "$OUT/chunk-$(printf '%02d' "$i").deselect.txt"
   started=$(date +%s)
   rm -f "$xml"
   # shellcheck disable=SC2086
-  ( cd "$API_DIR" && SUITE_PROGRESS="$prog" PYTHONPATH="scripts${PYTHONPATH:+:$PYTHONPATH}" \
-      python -m pytest -p suite_progress $files $deselects --junit-xml="$xml" ) > "$log" 2>&1
+  collected="$OUT/chunk-$(printf '%02d' "$i").collected.txt"
+  ( cd "$API_DIR" && SUITE_PROGRESS="$prog" SUITE_COLLECTED="$collected" \
+      PYTHONPATH="scripts${PYTHONPATH:+:$PYTHONPATH}" \
+      python -m pytest -p suite_progress $files ${deselects[@]+"${deselects[@]}"} --junit-xml="$xml" ) > "$log" 2>&1
   rc=$?
   ended=$(date +%s)
   elapsed=$((ended - started))
@@ -265,12 +274,14 @@ for r in records:
     if r.get("when") == "call" or r.get("outcome") in ("failed", "error"):
         if n not in outcome or r.get("outcome") in ("failed", "error"):
             outcome[n] = r.get("outcome")
-collected = subprocess.run(
-    [sys.executable, "-m", "pytest", *files.split(), "--collect-only", "-q", "--no-header"],
-    cwd=api_dir, capture_output=True, text=True)
-ids = [line.strip() for line in collected.stdout.splitlines()
-       if "::" in line and not line.startswith(" ")]
-ids = sorted(set(ids))
+# THE POPULATION COMES FROM PYTEST, not from a `--collect-only -q` scrape: on this pytest that
+# scrape prints per-file counts and no node ids, so the runner saw an empty population and reported
+# NOT MEASURED over a chunk that had three real failures. The plugin writes the ids it collected,
+# unioned across steps.
+collected_path = prog.replace(".progress.jsonl", ".collected.txt")
+ids = []
+if os.path.exists(collected_path):
+    ids = sorted({line.strip() for line in open(collected_path, encoding='utf-8') if line.strip()})
 # A CHUNK THAT COLLECTS NOTHING IS NOT A MEASUREMENT. On 22 Dec a run whose pytest refused to start -
 # "TEST_DATABASE_URL port must be 55444" - collected zero tests, recorded zero failures and would have
 # written a row that said `completed: true` over an empty population. Every test in an empty chunk has
@@ -279,18 +290,24 @@ if not ids:
     print(f"  chunk {chunk}: NOT MEASURED - pytest collected no test (rc={rc}). Nothing written to the state file.")
     print(f"  its own log says why: {log}")
     sys.exit(0)
-# A RUN THAT DID NOT FINISH IS NOT A RESULT EITHER. 0 and 1 are pytest's own verdicts (clean, and
-# tests failed); anything else is an interruption, a usage error or a refusal, and the tests that did
-# run are still in the progress file for the next step to build on.
-if rc not in (0, 1):
+missing = [n for n in ids if n not in outcome]
+# A CHUNK WHOSE TESTS ARE ALL RECORDED IS WHOLE, whatever this step's exit code was. A resumed step
+# that finds nothing left to run exits 5 ("no tests ran"), and that is the success case, not an
+# interruption: measured 22 Dec on chunk 1, where 112 of 112 were recorded and rc=5 was about to be
+# reported as a failure.
+if not missing:
+    pass
+elif rc not in (0, 1, 5):
+    # A RUN THAT DID NOT FINISH IS NOT A RESULT EITHER. 0 and 1 are pytest's own verdicts (clean, and
+    # tests failed) and 5 is "nothing left to run"; anything else is an interruption, a usage error or
+    # a refusal, and the tests that did run are in the progress file for the next step to build on.
     print(f"  chunk {chunk}: INTERRUPTED at rc={rc} - {len(outcome)} test(s) recorded, nothing written to the state file")
     sys.exit(0)
-missing = [n for n in ids if n not in outcome]
 passed = sum(1 for v in outcome.values() if v == "passed")
 failed = sum(1 for v in outcome.values() if v in ("failed", "error"))
 skipped = sum(1 for v in outcome.values() if v == "skipped")
 m = json.load(open(meta, encoding='utf-8')) if os.path.exists(meta) else {"seconds": 0, "steps": 0}
-if missing:
+if missing and rc in (0, 1, 5):
     print(f"  chunk {chunk}: NOT FINISHED in this step - {len(outcome)} of {len(ids)} test(s) recorded, "
           f"{len(missing)} to go; nothing written to the state file")
     print(f"  this step: rc={rc}, {m['seconds']}s over {m['steps']} step(s)")

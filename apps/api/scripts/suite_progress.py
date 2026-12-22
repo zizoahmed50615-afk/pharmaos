@@ -26,3 +26,27 @@ def pytest_runtest_logreport(report):
         return
     with open(path, "a", encoding="utf-8") as fh:
         fh.write(json.dumps({"nodeid": report.nodeid, "when": report.when, "outcome": report.outcome}) + "\n")
+
+
+def pytest_collection_modifyitems(session, config, items):
+    """Record the population this run collected, so "is every test recorded" has a denominator.
+
+    `pytest --collect-only -q` prints per-file counts rather than node ids on this version, so the
+    runner could not read the population from it: it saw zero ids, and a chunk with three real
+    failures was reported NOT MEASURED - the guard against a vacuous green firing on a real red.
+    The ids come from pytest itself instead, unioned across steps because a resumed step collects
+    only what has not been deselected yet.
+    """
+    path = os.environ.get("SUITE_COLLECTED")
+    if not path:
+        return
+    seen = set()
+    try:
+        with open(path, encoding="utf-8") as fh:
+            seen = {line.strip() for line in fh if line.strip()}
+    except FileNotFoundError:
+        pass
+    seen.update(item.nodeid for item in items)
+    with open(path, "w", encoding="utf-8") as fh:
+        for nodeid in sorted(seen):
+            fh.write(nodeid + "\n")

@@ -174,7 +174,7 @@ export function TillZReport({
         <CardTitle>
           {report?.day
             ? t('cashier.till_z_title_day', { day: formatDate(report.day) })
-            : t('cashier.till_z_title')}
+            : t('cashier.till_z_title_unknown_day')}
           {/* THE SESSION COUNT IS A CAPTION, NOT A TILE. It was the seventh tile in a row of money, and
               its presence is what forced the grid into four-plus-three. */}
           {report ? (
@@ -547,14 +547,14 @@ function Stat({
 }) {
   return (
     <div
-      className={`rounded-[var(--radius-md)] border border-border px-3 py-2${span ? ' col-span-2' : ''}`}
+      className={`rounded-[var(--radius-md)] border border-border p-3${span ? ' col-span-2' : ''}`}
     >
       {/* THE LABEL SLOT IS TWO LINES AT SIX ACROSS. Measured on the six-tile row: «مبيعات بطاقة صافي
           (اليوم، هذه النقطة)» wraps at 1440, and with a one-line slot it pushed its figure 18px below the
           five beside it - the same two-baseline defect the shift card's tiles were fixed for. Two lines
           reserved, every figure on one baseline, and a label that needs one line simply leaves the
           second empty in every tile. */}
-      <div className="min-h-14 text-xs text-ink-muted">{label}</div>
+      <div className="min-h-12 text-xs text-ink-muted">{label}</div>
       {/* 700 IS THE ONE LINE A SCREEN EXISTS TO MAKE YOU READ, and on the cashier screen that
           line is the expected cash: the drawer is counted against it. It was written as a bold
           class and nothing else, so the weight gate counted a fourth voice on the page - 400, 500,

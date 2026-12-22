@@ -313,7 +313,13 @@ export default function CashierPage() {
       {/* Current session */}
       <Card>
         <CardContent className="pt-6">
-          <h2 className="mb-2 text-sm text-ink-muted">{t('cashier.current')}</h2>
+          {/* THE TITLE FOLLOWS THE STATE. «الوردية الحالية» sat beside a «مغلقة» chip: in round 6 the chip
+              said open and the title was true, the chip was corrected and the title was not. The card
+              shows the most recent session, so when the drawer is closed it says «آخر وردية» and when it
+              is open it says «الوردية الحالية». */}
+          <h2 className="mb-2 text-sm text-ink-muted">
+            {drawerOpen ? t('cashier.current') : t('cashier.last_session')}
+          </h2>
           {currentQuery.isLoading ? (
             <div className="flex justify-center py-6">
               <Spinner />
@@ -748,12 +754,12 @@ export default function CashierPage() {
                   />
                   <Stat label={t('cashier.invoices')} value={String(z.invoice_count)} />
                   <Stat
-                    label={`${t('cashier.cash_sales')} — ${t('cashier.in_session')}`}
+                    label={`${t('cashier.cash_sales_gross')} — ${t('cashier.in_session')}`}
                     money={z.cash_in_session.total}
                     currency={currency}
                   />
                   <Stat
-                    label={`${t('cashier.card_sales')} — ${t('cashier.in_session')}`}
+                    label={`${t('cashier.card_sales_gross')} — ${t('cashier.in_session')}`}
                     money={z.card_in_session.total}
                     currency={currency}
                   />

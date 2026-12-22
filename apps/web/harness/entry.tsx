@@ -2273,7 +2273,11 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           tax_total: x100(r.summary.tax_total),
           refunds_total: x100(r.summary.refunds_total),
           net_sales: x100(r.summary.net_sales),
-          avg_invoice: x100(r.summary.avg_invoice),
+          // THE AVERAGE IS A DIVISION, SO IT IS COMPUTED AFTER THE SCALE, not scaled after it was
+          // rounded: money(gross / count) rounded to 107.00 and then multiplied by a hundred printed
+          // 10,700.00 against a true 10,699.63, and a reader dividing the highlighted gross by the
+          // invoice count found the difference.
+          avg_invoice: (Number(r.summary.gross_sales) * 100 / Number(r.summary.invoice_count || 1)).toFixed(2),
         },
         by_payment_method: r.by_payment_method.map(
           (m: { method: string; count: number; total: string }) => ({ ...m, total: x100(m.total) }),

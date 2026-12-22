@@ -419,7 +419,45 @@ export default function CashierPage() {
                 });
                 return (
                   <div className="space-y-2">
-                    <p className="text-xs text-ink-muted">{t('cashier.drawer_rule')}</p>
+                    {/* THE SENTENCE IS BUILT FROM THE TERMS THE FIGURE IS BUILT FROM, and it is laid
+                        out term by term because one string cannot survive bidi: the rule printed as a
+                        single line of Arabic with + and − inside it reorders, and a reader checking the
+                        drawer saw «− المودع + المسحوب» while the arithmetic and the tiles both said
+                        + deposited and − withdrawn. A pharmacist who follows the printed rule got 1,510
+                        against a printed expected of 1,610 and concluded 100.00 was missing.
+                        Each operator is its own LTR span, the items are in reading order, and the
+                        container is RTL, so the expression reads right to left as
+                        «المتوقعة = البداية + الصافي − المصروفات + المُودَع − المسحوب». */}
+                    <p className="flex flex-wrap items-center gap-x-1 text-xs text-ink-muted" dir="rtl">
+                      {/* TOKENS IN READING ORDER, NOT PAIRS. In an RTL flex container the first token is
+                          the rightmost, so the sequence below reads right to left exactly as the
+                          arithmetic runs: «المتوقعة = البداية + الصافي − المصروفات + المُودَع −
+                          المسحوب». An operator rendered after its own label lands to the label's left
+                          and appears to belong to the next term - which is how the first attempt
+                          produced «+ المصروفات ... − المسحوب» on a screen whose tiles said the
+                          opposite. */}
+                      {[
+                        { text: t('cashier.expected'), op: false },
+                        { text: '=', op: true },
+                        { text: t('cashier.opening_float'), op: false },
+                        { text: '+', op: true },
+                        { text: t('cashier.cash_sales_net'), op: false },
+                        { text: '−', op: true },
+                        { text: t('cashier.cash_expenses'), op: false },
+                        { text: '+', op: true },
+                        { text: t('cashier.cash_in'), op: false },
+                        { text: '−', op: true },
+                        { text: t('cashier.cash_out'), op: false },
+                      ].map((token, index) => (
+                        <span
+                          key={`${token.text}-${index}`}
+                          dir={token.op ? 'ltr' : undefined}
+                          className={`whitespace-nowrap${token.op ? ' tabular-nums font-medium' : ''}`}
+                        >
+                          {token.text}
+                        </span>
+                      ))}
+                    </p>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                       {/* THE ANSWER COMES FIRST. In RTL the first tile is the rightmost one, and
                           this row used to end with «النقدية المتوقعة» - so the figure the whole

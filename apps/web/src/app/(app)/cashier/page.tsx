@@ -34,6 +34,7 @@ import { drawerIdentity } from '@/lib/cashier-drawer';
 import { currencySymbol, formatAmount, formatDateTime, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { TillZReport, useTillPostClose } from '@/components/till-z-report';
+import { BranchReadFailed } from '@/components/branch-read-failed';
 import { NoBranchState } from '@/components/no-branch-state';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { toast } from '@/lib/toast-store';
@@ -139,15 +140,15 @@ export default function CashierPage() {
     // as the prescriptions page: the heading stays, the failure sits under it.
     return (
       <div className="mx-auto max-w-content space-y-6">
-        <h1 className="text-2xl font-bold text-ink">{t('cashier.title')}</h1>
-        <div className="mx-auto max-w-md space-y-4 py-12 text-center">
-          <p role="alert" className="font-medium text-danger">
-            {formatApiErrorMessage(branchesQuery.error)}
-          </p>
-          <Button variant="outline" onClick={() => void branchesQuery.refetch()}>
-            {t('common.retry')}
-          </Button>
-        </div>
+        {/* THE SAME SHAPE AS THE OTHER FAILED READ ON THIS PAGE. A bare sentence with a retry says
+            that something failed without saying what it was or what it means; the subject and the
+            guidance are what a reader can act on, and one plant deserves one register. */}
+        <BranchReadFailed
+          error={branchesQuery.error}
+          onRetry={() => void branchesQuery.refetch()}
+          title={t('cashier.title')}
+          className="mx-auto max-w-md"
+        />
       </div>
     );
   }
@@ -258,15 +259,29 @@ export default function CashierPage() {
             }
           : null,
         Number(summary.store_credit_refunded) > 0
-          ? { label: t('cashier.store_credit_refunded'), money: summary.store_credit_refunded, sub: undefined }
+          ? {
+              label: t('cashier.store_credit_refunded'),
+              money: summary.store_credit_refunded,
+              sub: undefined,
+            }
           : null,
         Number(summary.cash_collections) > 0
-          ? { label: t('cashier.cash_collections'), money: summary.cash_collections, sub: undefined }
+          ? {
+              label: t('cashier.cash_collections'),
+              money: summary.cash_collections,
+              sub: undefined,
+            }
           : null,
         Number(summary.card_collections) > 0
-          ? { label: t('cashier.card_collections'), money: summary.card_collections, sub: undefined }
+          ? {
+              label: t('cashier.card_collections'),
+              money: summary.card_collections,
+              sub: undefined,
+            }
           : null,
-      ].filter((tile): tile is { label: string; money: string; sub: string | undefined } => tile !== null)
+      ].filter(
+        (tile): tile is { label: string; money: string; sub: string | undefined } => tile !== null,
+      )
     : [];
 
   // How many cells the last tile of a grid must take so the row it ends is not left short.
@@ -304,11 +319,20 @@ export default function CashierPage() {
               <Spinner />
             </div>
           ) : shiftFailed ? (
-            <div className="space-y-3 py-6 text-center">
+            // AN ERROR IS THE MOMENT A PERSON MOST NEEDS TO BE TOLD WHERE TO LOOK. This was a small red
+            // line pinned near the top of an otherwise empty page - measured on the frame: the block sat
+            // at y238-345 in a 1000px viewport with nothing under it, which is the empty-state defect the
+            // standards programme names, reproduced in the state that matters most. The block now names
+            // the subject, says what the failure means for the drawer, and says what to do about it.
+            <div className="space-y-2 py-6">
+              <h2 className="text-sm font-semibold text-ink">{t('cashier.session_load_failed')}</h2>
               <p role="alert" className="text-sm font-medium text-danger">
                 {currentQuery.error
                   ? formatApiErrorMessage(currentQuery.error)
                   : t('common.unexpected_response')}
+              </p>
+              <p className="max-w-prose text-sm text-ink-muted">
+                {t('cashier.session_load_failed_hint')}
               </p>
               <Button variant="outline" onClick={() => void currentQuery.refetch()}>
                 {t('common.retry')}
@@ -867,7 +891,15 @@ type StatProps = {
   | { money: string | number; currency: string; value?: never }
 );
 
-function Stat({ label, highlight = false, sub, span = false, spanClass = '', fill, ...rest }: StatProps) {
+function Stat({
+  label,
+  highlight = false,
+  sub,
+  span = false,
+  spanClass = '',
+  fill,
+  ...rest
+}: StatProps) {
   const shown =
     'money' in rest && rest.money !== undefined
       ? formatMoney(rest.money, rest.currency)

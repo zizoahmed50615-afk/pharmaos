@@ -35,7 +35,12 @@ export function ExportLink({
         // reports export at 90x40 on a 1440px viewport with a coarse pointer - the size the class was supposed
         // to prevent, in the configuration it never considered. `pointer-fine` says what the rule meant: the
         // minimum drops when the thing pressing is a mouse.
-        'text-sm font-medium text-primary-600 hover:bg-primary-50 precise:min-h-0 ' +
+        // THE INK TOKEN, NOT THE FILL TOKEN. `primary-600` is a FILL in the dark theme - #2563eb, chosen
+        // so a white label on it measures 5.17:1 - and the same number used as ink on the dark surface
+        // measures 3.43:1, below the floor and inconsistent with every other accent on the screen, which
+        // is lightened to #93c5fd. `primary-700` is the ink in dark (7.4:1 on the badge it was tuned for)
+        // and a darker blue than the fill in light, so one token is right in both themes.
+        'text-sm font-medium text-primary-700 hover:bg-primary-50 precise:min-h-0 ' +
         (className ?? '')
       }
     >

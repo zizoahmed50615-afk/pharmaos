@@ -134,7 +134,9 @@ export function TillZReport({
   // figure is the difference. The old line printed `expected_cash` under a label that says "before
   // anything moved after", which was the live number twice.
   const atClose =
-    report && Number.isFinite(Number(report.expected_cash)) && Number.isFinite(Number(report.post_close_cash))
+    report &&
+    Number.isFinite(Number(report.expected_cash)) &&
+    Number.isFinite(Number(report.post_close_cash))
       ? (Number(report.expected_cash) - Number(report.post_close_cash)).toFixed(2)
       : null;
   const drawer = report
@@ -164,7 +166,18 @@ export function TillZReport({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('cashier.till_z_title')}</CardTitle>
+        {/* THE CARD SAYS WHICH DAY IT IS ABOUT. Every tile under it is qualified «اليوم», and the shift
+            card above prints the session's opening date - so on a single-shift day the reader saw the
+            same 1,610.00 called "today" in one card and "the session that opened on the 16th" in the
+            other, with nothing tying the two together. The day travels in the title now, and the tiles'
+            «اليوم» means that day. */}
+        <CardTitle>
+          {report?.day
+            ? t('cashier.till_z_title_day', {
+                day: formatDateTime(report.day).split(',')[0] ?? report.day,
+              })
+            : t('cashier.till_z_title')}
+        </CardTitle>
       </CardHeader>
       {/* THE VIEWPORT EDGE MUST NOT FALL INSIDE A VALUE. At 1024x768 the Z card begins just
           above the fold, and with the content starting straight under its title the frame ended

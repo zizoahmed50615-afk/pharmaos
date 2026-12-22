@@ -2870,7 +2870,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'settings.software_license.fail_unclassified':
       'تعذر التحقق من ترخيص البرنامج. تواصل مع الدعم الفني',
     'settings.software_license.fail_unknown_kid_version':
-      'ملف الترخيص سليم: موقّع بمفتاح {kid} لا تعرفه هذه النسخة بعد. النسخة {version} أو أحدث تقرأه. ثبّت التحديث ثم افتح نفس الملف، لا حاجة لملف جديد.',
+      'ملف الترخيص سليم: موقّع بمفتاح {kid} لا تعرفه هذه النسخة بعد. النسخة {version} أو أحدث تقرأه. ثبّت التحديث ثم افتح نفس الملف، لا يلزم ملف جديد.',
     'settings.software_license.fail_unknown_kid_latest':
       'ملف الترخيص سليم: موقّع بمفتاح {kid} لا تعرفه هذه النسخة بعد. الملف صدر بعد إصدار هذه النسخة، فالمطلوب تحديث البرنامج وليس ملفاً جديداً: ثبّت آخر تحديث ثم افتح نفس الملف. وإن لم يظهر تحديث فاذكر المفتاح {kid} للدعم.',
     'settings.software_license.fail_incident': 'رقم الحادث: {id}',
@@ -3347,7 +3347,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_day_difference': 'الفرق: المعدود − المتوقعة (اليوم)',
     'cashier.session_variances': 'فروق الجلسات المقفلة',
     'cashier.session_variances_count': '{differing} من {total} جلسة',
-    'cashier.till_z_no_seal': 'مفيش ختم لسه. الختم بيتكتب وقت إغلاق الدرج',
+    'cashier.till_z_no_seal': 'لا يوجد ختم بعد. يُكتب الختم عند إغلاق الدرج.',
     'cashier.post_close_none': 'لا حركة بعد الإغلاق، آخر حركة حتى {at}',
     'cashier.details_toggle': 'تفاصيل المبيعات والمرتجعات',
     'cashier.post_close_alert':

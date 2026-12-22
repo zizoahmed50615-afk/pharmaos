@@ -311,7 +311,7 @@ export const cashierFixtures: Record<string, unknown> = {
       settlement_method: 'cash',
       currency_code: 'EGP',
       customer_id: null,
-      cash_session_id: 'cs-2026-12-16-01',
+      cash_session_id: 's1',
     },
   },
   // The cashier's open shift, with money on it. A cashier screen captured with no session
@@ -332,7 +332,10 @@ export const cashierFixtures: Record<string, unknown> = {
     success: true,
     data: {
       session: {
-        id: 'cs-2026-12-16-01',
+        // ONE ID FOR ONE SESSION. The day report's row, the header and the seal's endpoint all key on
+        // this id; while the current-session fixture used a different one, the seal request went to a
+        // path no fixture answered and the Z card printed «no seal yet» for a drawer that had closed.
+        id: 's1',
         branch_id: 'b1',
         cashier_id: 'u1',
         till_id: 'till-1',

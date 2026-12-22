@@ -132,6 +132,27 @@ try {
   process.exit(2);
 }
 
+// REGISTER BELONGS TO A BLOCK, NOT TO A KEY. Rule 1 catches one string mixing the two voices; it cannot
+// catch two strings in different registers inside one card, which is how «لا يوجد ختم بعد» and
+// «مفيش ختم لسه» end up four lines apart. A namespace is the closest thing the dictionary has to a block:
+// when most of a screen's strings are formal, the colloquial ones in it are the outliers and fail by name.
+const namespaces = new Map();
+for (const [key, value] of strings) {
+  const ns = key.split('.')[0];
+  const entry = namespaces.get(ns) ?? { formal: 0, colloquial: 0 };
+  if (hits(value, COLLOQUIAL).length) entry.colloquial += 1;
+  else if (hits(value, FORMAL).length) entry.formal += 1;
+  namespaces.set(ns, entry);
+}
+const outliers = [];
+for (const [key, value] of strings) {
+  const ns = namespaces.get(key.split('.')[0]);
+  const total = ns.formal + ns.colloquial;
+  if (total >= 5 && ns.formal / total >= 0.8 && hits(value, COLLOQUIAL).length && !hits(value, FORMAL).length) {
+    outliers.push({ key, markers: hits(value, COLLOQUIAL) });
+  }
+}
+
 const added = colloquial.filter((c) => !(c.key in recorded));
 const changed = colloquial.filter((c) => c.key in recorded && recorded[c.key] !== c.text);
 const paid = Object.keys(recorded).filter((key) => !colloquial.some((c) => c.key === key));
@@ -146,6 +167,12 @@ if (mixed.length)
   );
 if (twice.length)
   failures.push(...twice.map((t) => `${t.key}: gives the retry instruction ${t.count} times in one string`));
+if (outliers.length)
+  failures.push(
+    ...outliers.map(
+      (o) => `${o.key}: colloquial in a block that is otherwise formal (${o.markers.join(', ')}) - the block sets the register`,
+    ),
+  );
 if (added.length)
   failures.push(...added.map((a) => `${a.key}: new colloquial string (${a.markers.join(', ')}) - write it in فصحى`));
 if (changed.length)

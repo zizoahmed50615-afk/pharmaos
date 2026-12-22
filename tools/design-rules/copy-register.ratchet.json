@@ -1,6 +1,6 @@
 {
   "note": "Colloquial strings recorded 2026-12-22, to be converted as their screens come under review. A key not in this file that is colloquial fails; a recorded key whose text changed fails, because the text is the fingerprint of what was accepted.",
-  "count": 69,
+  "count": 67,
   "strings": {
     "audit.actor_missing": "المستخدم مش مسجّل",
     "audit.branch_missing": "الفرع مش مسجّل",
@@ -62,10 +62,8 @@
     "opening.state_locked_detail": "بعد الاعتماد الفرع عمل حركة على الحساب، فالرصيد بقى أول رقم في رصيد جاري. التصحيح بقى بقيد بتاريخ النهارده، مش بإعادة كتابة يوم التشغيل.",
     "opening.state_reversed_detail": "القيد الأصلي والقيد العكسي الاتنين لسه في الحساب وصافي بعض صفر. ينفع تعمل مسوّدة جديدة بالرقم الصح.",
     "opening.self_approved": "اللي عمل المسوّدة هو اللي اعتمدها",
-    "settings.software_license.fail_unknown_kid_version": "ملف الترخيص سليم: موقّع بمفتاح {kid} لا تعرفه هذه النسخة بعد. النسخة {version} أو أحدث تقرأه. ثبّت التحديث ثم افتح نفس الملف، لا حاجة لملف جديد.",
     "returns.disposition_held_for_inspection": "محتجز للمعاينة، مش للبيع",
     "pos.rx_ref_hint": "الرقم المطبوع على الوصفة الورقية، من غير حاجة لفتح سجلات الوصفات.",
-    "cashier.till_z_no_seal": "مفيش ختم لسه. الختم بيتكتب وقت إغلاق الدرج",
     "cashier.till_z_unattributed": "فيه {n} على الفرع مش مرتبطة بنقطة بيع، ومش بتتحسب هنا",
     "cashier.till_z_no_tills": "مفيش نقاط بيع مسجّلة على الفرع ده لسه",
     "cashier.day_chain_mismatch": "أرقام اليوم مش متطابقة: مجموع البنود {gross} والصافي {net}، والشاشة بتعرض {shownGross} و{shownNet}. فيه رقم واحد على الأقل مش من نفس الحسبة.",

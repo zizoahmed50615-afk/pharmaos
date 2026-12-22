@@ -281,12 +281,21 @@ async def test_a_sale_can_still_be_corrected_by_a_reversing_entry(
         )
     ).scalar_one()
 
+    # The reversal NAMES the payment it reverses (20261223000200): an unexplained negative row is a
+    # drift from the invoice's total, and the tenders check refuses that at COMMIT - correctly.
+    payment_id = (
+        await db_session.execute(
+            text("SELECT id FROM payments WHERE invoice_id = :i AND NOT is_deleted"),
+            {"i": invoice_id},
+        )
+    ).scalar_one()
     await db_session.execute(
         text(
-            "INSERT INTO payments (branch_id, invoice_id, amount, method, reference) "
-            "VALUES (:b, :i, (- CAST(:a AS numeric)), 'cash', 'reversal')"
+            "INSERT INTO payments (branch_id, invoice_id, amount, method, reference, "
+            "reverses_payment_id) "
+            "VALUES (:b, :i, (- CAST(:a AS numeric)), 'cash', 'reversal', :p)"
         ),
-        {"b": branch.id, "i": invoice_id, "a": before},
+        {"b": branch.id, "i": invoice_id, "a": before, "p": payment_id},
     )
     await db_session.commit()
 

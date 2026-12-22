@@ -161,14 +161,23 @@ async def test_a_sale_can_still_be_corrected_by_a_reversing_entry(
         )
     ).scalar_one()
 
-    # The correction: a negative payment on the same invoice (a refund in the
-    # ledger's own terms), which is what a reversal is.
+    # The correction: a negative payment on the same invoice that NAMES the payment it reverses
+    # (20261223000200), which is what a reversal is. Without the name the row would be an
+    # unexplained drift from the invoice's total, and the tenders check refuses that at COMMIT.
+    payment_id = (
+        await db_session.execute(
+            text("SELECT id FROM payments WHERE invoice_id = :i AND NOT is_deleted"),
+            {"i": invoice_id},
+        )
+    ).scalar_one()
     await db_session.execute(
         text("""
-            INSERT INTO payments (branch_id, invoice_id, method, amount, created_by, updated_by)
-            VALUES (:b, :i, 'cash', -10.00, :u, :u)
+            INSERT INTO payments
+                (branch_id, invoice_id, method, amount, created_by, updated_by,
+                 reverses_payment_id)
+            VALUES (:b, :i, 'cash', -10.00, :u, :u, :p)
             """),
-        {"b": branch.id, "i": invoice_id, "u": owner.id},
+        {"b": branch.id, "i": invoice_id, "u": owner.id, "p": payment_id},
     )
     await db_session.commit()
 
@@ -242,3 +251,28 @@ async def test_the_application_role_has_no_truncate_privilege(
             )
         ).scalar_one()
         assert granted is False, f"app_user still holds TRUNCATE on {table}"
+
+
+async def test_a_tender_drift_with_no_reversal_is_still_refused(
+    db_session: AsyncSession, branch: Branch, owner: User
+) -> None:
+    """The amendment did not widen the hole.
+
+    20261223000200 let a reversal be accounted against the payment it names. Money that lands on an
+    invoice with nothing saying what it answers must still be refused at COMMIT, with the same
+    message, or the change would have been a relaxation dressed as a correction.
+    """
+    invoice_id = await _sale(db_session, branch, owner)
+
+    with pytest.raises(DBAPIError) as refused:
+        await db_session.execute(
+            text(
+                "INSERT INTO payments "
+                "(branch_id, invoice_id, method, amount, created_by, updated_by) "
+                "VALUES (:b, :i, 'cash', 5.00, :u, :u)"
+            ),
+            {"b": branch.id, "i": invoice_id, "u": owner.id},
+        )
+        await db_session.commit()
+    assert "tender rows sum to 15.00" in str(refused.value), str(refused.value)
+    await db_session.rollback()

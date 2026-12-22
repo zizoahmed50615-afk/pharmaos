@@ -61,11 +61,11 @@ Write-Output ('installing the till gateway helper into ' + $helperDir)
 New-Item -ItemType Directory -Force -Path $helperDir | Out-Null
 # The folder is admin-owned and read-only for everyone else: the app account reads
 # and executes the helper, and cannot add, replace or delete anything in here.
-icacls $helperDir /inheritance:r /grant "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
+icacls $helperDir /inheritance:r /grant:r "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
 
 $ps1Target = Join-Path $helperDir 'pharmaos-till-gateway.ps1'
 Copy-Item -LiteralPath $source -Destination $ps1Target -Force
-icacls $ps1Target /inheritance:r /grant "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
+icacls $ps1Target /inheritance:r /grant:r "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
 
 # The wrapper is what the API runs: one fixed file, one fixed argv, no shell of the
 # caller's choosing. `%*` only forwards `reload <caddyfile>`, and the helper checks
@@ -80,7 +80,7 @@ $cmd = @(
     'exit /b %ERRORLEVEL%'
 ) -join "`r`n"
 Set-Content -LiteralPath $cmdTarget -Value $cmd -Encoding Ascii
-icacls $cmdTarget /inheritance:r /grant "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
+icacls $cmdTarget /inheritance:r /grant:r "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
 
 # Now check what was written, rather than trusting the commands above.
 $failed = $false

@@ -185,7 +185,7 @@ describe('DataTable', () => {
         expect(container.querySelector('[data-card-on-phone]')).not.toBeNull();
         expect(container.querySelector('table')).toBeNull();
         // Every fact the table would show is still on the card, as a label and a value.
-        expect(container.textContent).toContain(rows[0].name);
+        expect(container.textContent).toContain(rows[0]!.name);
         expect(container.textContent).toContain('السعر');
       } finally {
         window.matchMedia = original;
@@ -323,7 +323,7 @@ describe('DataTable', () => {
         // A card arrangement that quietly drops a fact is the same defect as a squeezed table:
         // the reader cannot tell what they were not shown.
         expect(container.textContent).toContain('السعر');
-        expect(container.textContent).toContain(rows[0].price);
+        expect(container.textContent).toContain(rows[0]!.price);
       } finally {
         restore();
       }

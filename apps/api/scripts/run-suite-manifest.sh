@@ -126,6 +126,82 @@ if ! flock -n 9; then
   exit 75
 fi
 
+# A CERTIFICATION REQUIRES A FRESH DATABASE, AND THIS IS WHERE SOMEONE MEETS IT.
+#
+# The suite was not re-runnable against a database it had already run against, and nothing said
+# so: on 22 Dec chunk 1 passed 112 of 112 on a fresh database and, run a second time against the
+# same one, failed three tests - test_alerts_f06's chain-broken alert and test_anchor_log's two
+# sealing tests - on state the first pass had left behind. Each of those has since been made to
+# clean up after itself, but the constraint did not go away with them: any test that writes to a
+# shared database can be the next one to leave a row that changes what a later run measures, and
+# a suite that has to be run on a fresh database to be believed is a suite whose green has to be
+# read together with the database it was measured on.
+#
+# So the database is asked, in words, before any chunk runs, and the answer is printed either
+# way. A run that starts on a database already carrying rows the tests write REFUSES, because
+# nothing else in this harness can tell a green measured on a used database from one measured on
+# a fresh one. ALLOW_USED_DATABASE=1 is the way to say "this run is not a certification" out
+# loud - it announces the same counts and continues.
+#
+# A RESUME IS NOT A REUSE. The state file is the run's own record of the chunks it has already
+# measured, so a run whose state file has rows is continuing the run that wrote them, on the
+# database it has been using all along. Only a run that starts from nothing (no state rows) is
+# asked to prove it starts from a database with nothing in it.
+USED_COUNTS=""
+export RUN_DB_NAME="$DB_NAME"
+export RUN_DB_FRESH="unknown"
+if [ "$REPORT_ONLY" -eq 0 ]; then
+  # The columns are the things a migrated-but-untouched database has none of and the tests fill:
+  # the append-only ledger, the users seeded_user invents, the alerts and notifications the alert
+  # rules fan out, drawer sessions and branches. Nothing here reads a test's own table, so a fresh
+  # database answers zero for every one of them whatever the migrations seeded.
+  USED_COUNTS="$(psql "$DSN" -AtF'|' -c "SELECT
+      (SELECT count(*) FROM audit_logs),
+      (SELECT count(*) FROM users WHERE username LIKE 'admin\\_%'),
+      (SELECT count(*) FROM alerts),
+      (SELECT count(*) FROM notifications),
+      (SELECT count(*) FROM cash_sessions),
+      (SELECT count(*) FROM branches)" 2>/dev/null || echo UNREADABLE)"
+  IFS='|' read -r C_AUDIT C_TESTUSERS C_ALERTS C_NOTIFS C_SESSIONS C_BRANCHES <<<"$USED_COUNTS"
+  case "$USED_COUNTS" in
+    UNREADABLE|'')
+      echo "runner: could not read $DB_NAME to tell whether it is fresh." >&2
+      echo "runner: a certification requires a fresh database, and this run cannot say it has one." >&2
+      echo "runner: the connection string is the one TEST_DATABASE_URL names; the run continues and" >&2
+      echo "runner: pytest will say what is wrong with it." >&2
+      ;;
+    *)
+      USED_TOTAL=$((C_AUDIT + C_TESTUSERS + C_ALERTS + C_NOTIFS + C_SESSIONS + C_BRANCHES))
+      WHAT="$C_AUDIT audit row(s), $C_TESTUSERS user(s) the tests created, $C_ALERTS alert(s), $C_NOTIFS notification(s), $C_SESSIONS cash session(s), $C_BRANCHES branch(es)"
+      if [ "$USED_TOTAL" -eq 0 ]; then
+        RUN_DB_FRESH="true"
+        echo "runner: $DB_NAME is FRESH - none of the rows the tests write is in it."
+      elif [ -s "$STATE" ]; then
+        RUN_DB_FRESH="false"
+        echo "runner: $DB_NAME is in use by the run recorded in $STATE ($WHAT)."
+        echo "runner: this invocation continues that run, so those rows are its own."
+      elif [ "${ALLOW_USED_DATABASE:-0}" = "1" ]; then
+        RUN_DB_FRESH="false"
+        echo "runner: $DB_NAME HAS ALREADY BEEN USED and this run is not a certification (ALLOW_USED_DATABASE=1)."
+        echo "runner:   in it: $WHAT"
+        echo "runner: a green here is a green on a used database; do not quote it as a certification."
+      else
+        echo "REFUSING TO RUN: $DB_NAME has already been used by a test run." >&2
+        echo "  What is in it: $WHAT." >&2
+        echo "  A certification requires a fresh database. A test that leaves rows behind changes what" >&2
+        echo "  a later run measures - on 22 Dec chunk 1 passed 112 of 112 on a fresh database and" >&2
+        echo "  failed three tests on a second pass over the same one - so a green measured here does" >&2
+        echo "  not mean what a green measured on a fresh database means." >&2
+        echo "  Rebuild it first:   packages/db/scripts/rebuild-qa-db.sh $DB_NAME 55445" >&2
+        echo "  ALLOW_USED_DATABASE=1 does not make it a certification: it prints the same counts, runs" >&2
+        echo "  anyway, and the result is then a used-database result that cannot be quoted as one." >&2
+        echo "  Or say this run is not a certification:   ALLOW_USED_DATABASE=1 $0 $DSN" >&2
+        exit 76
+      fi
+      ;;
+  esac
+fi
+
 # THE STATE FILE MUST PROVE IT MEASURED THIS TREE. Its rows are keyed on chunk number and carried
 # no sha and no manifest hash, so a state file left by another tree was indistinguishable from this
 # tree's own progress: on 22 Dec the a7d18baf rows were still in place when a run started on
@@ -165,11 +241,13 @@ PY
   [ $? -ne 0 ] && exit 2
 else
   python3 - "$STATE" "$HEAD_SHA" "$MANIFEST_HASH" <<'PY'
-import json, sys
+import json, os, sys
 from datetime import datetime, timezone
 state, sha, mhash = sys.argv[1], sys.argv[2], sys.argv[3]
 with open(state, 'a', encoding='utf-8') as fh:
     fh.write(json.dumps({"header": {"sha": sha, "manifest_sha256": mhash,
+                                    "database": os.environ.get('RUN_DB_NAME'),
+                                    "fresh_at_start": os.environ.get('RUN_DB_FRESH'),
                                     "created": datetime.now(timezone.utc).isoformat()}}) + "\n")
 print(f"state header: sha {sha[:8]}, manifest {mhash[:16]}")
 PY

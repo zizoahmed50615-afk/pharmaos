@@ -30,8 +30,17 @@ async def _leave_no_rows_behind(db_session: AsyncSession) -> AsyncIterator[None]
 
     Left behind, they make a later file's count read 5 where 1 is true: on a database built
     by rebuild-qa-db.sh, test_notifications_m7 failed four tests in one process when this
-    file ran before it, and passed alone. Soft-deleted the way the product deletes, so the
-    row stays for anyone reading history; the count queries already filter `NOT is_deleted`.
+    file ran before it, and passed alone.
+
+    DELETED, NOT SOFT-DELETED (2026-12-22). Soft-deleting was the wrong cleanup, and it made
+    this file un-rerunnable against a database it had already run against: the row stayed,
+    and `uq_alerts_dedup_active` is partial on `status <> 'resolved'` and does not look at
+    `is_deleted`, so the next run's upsert matched its own invisible row, counted it as a
+    "refresh" and left it deleted - no live alert where the rule says one is true. That is
+    how test_a_broken_ledger_raises_one_device_wide_alert read 0 alerts on a second pass and
+    1 on the first, on the same database and the same code. The rows are removed outright,
+    notifications before the alerts they point at (the FK), so a second run starts from the
+    state the first one did.
     """
     alerts_before = {
         row[0] for row in (await db_session.execute(text("SELECT id FROM alerts"))).all()
@@ -44,15 +53,13 @@ async def _leave_no_rows_behind(db_session: AsyncSession) -> AsyncIterator[None]
     finally:
         await db_session.execute(
             text(
-                "UPDATE alerts SET is_deleted = TRUE "
-                "WHERE NOT is_deleted AND NOT (id = ANY(CAST(:keep AS uuid[])))"
-            ).bindparams(keep=list(alerts_before))
+                "DELETE FROM notifications WHERE NOT (id = ANY(CAST(:keep AS uuid[])))"
+            ).bindparams(keep=list(notifications_before))
         )
         await db_session.execute(
-            text(
-                "UPDATE notifications SET is_deleted = TRUE "
-                "WHERE NOT is_deleted AND NOT (id = ANY(CAST(:keep AS uuid[])))"
-            ).bindparams(keep=list(notifications_before))
+            text("DELETE FROM alerts WHERE NOT (id = ANY(CAST(:keep AS uuid[])))").bindparams(
+                keep=list(alerts_before)
+            )
         )
         await db_session.commit()
 
@@ -242,21 +249,39 @@ async def test_a_permission_matrix_change_is_reported(
 
     await alerts_service.evaluate_security(db_session)
     created = await _new_ids(db_session, "role_permissions_changed", before)
-    assert len(created) == 1
-    alert = next(
-        a for a in await _live(db_session, "role_permissions_changed") if a["id"] in created
-    )
-    assert alert["params"]["role_name"] == "cashier"
-    assert alert["params"]["action"] == "role.permissions_changed"
+    # SCOPED TO THIS ROLE, NOT COUNTED GLOBALLY (2026-12-22). The ledger only grows, so a
+    # `role.permissions_changed` row an earlier run wrote is still inside the 24-hour window
+    # and raises its own alert on this process's first evaluation. `len(created) == 1` was true
+    # only on a database that had never run this test; what the rule promises is one alert for
+    # one role change, so the alert for THIS role is what is asserted - and that it is new,
+    # not a refresh of a row that was already there. The interim fix settled the history with
+    # an evaluate_security call before taking the baseline, which works but depends on nothing
+    # else being in flight; narrowing to the subject does not.
+    mine = [
+        alert
+        for alert in await _live(db_session, "role_permissions_changed")
+        if alert["entity_id"] == role_id
+    ]
+    assert len(mine) == 1, created
+    assert mine[0]["id"] in created, "the alert for this role must be the one this run created"
+    assert mine[0]["params"]["role_name"] == "cashier"
+    assert mine[0]["params"]["action"] == "role.permissions_changed"
 
 
 async def test_a_restore_raises_one_alert_per_restore(
     db_session: AsyncSession, seeded_user: dict[str, str]
 ) -> None:
     backup_name = f"nightly-{uuid.uuid4().hex[:8]}.pharmaos-backup"
+    # SCOPED TO THIS RESTORE, NOT COUNTED GLOBALLY (2026-12-22), for the same reason as the
+    # permission-matrix test above: the restores an earlier run made are still inside the
+    # 24-hour window and each raises its own alert on this process's first evaluation, so a
+    # global count of new alerts measures the database's history as much as this rule. The
+    # backup name is fresh every run, so it is the handle that says "this is mine".
+    # The interim fix settled the history first and then took the baseline; narrowing to the
+    # subject is what the docstring of `_live` above asks for, and it does not care what else
+    # is in flight.
     before = {alert["id"] for alert in await _live(db_session, "backup_restored")}
-    await alerts_service.evaluate_security(db_session)
-    assert await _new_ids(db_session, "backup_restored", before) == set()
+    assert _mine(await _live(db_session, "backup_restored"), backup_name=backup_name) == []
 
     for _ in range(2):
         await db_session.execute(
@@ -268,7 +293,7 @@ async def test_a_restore_raises_one_alert_per_restore(
     await db_session.commit()
 
     await alerts_service.evaluate_security(db_session)
+    mine = _mine(await _live(db_session, "backup_restored"), backup_name=backup_name)
+    assert len(mine) == 2, "one alert per restore, not one per evaluation"
     created = await _new_ids(db_session, "backup_restored", before)
-    assert len(created) == 2, "one alert per restore, not one per evaluation"
-    alerts = [a for a in await _live(db_session, "backup_restored") if a["id"] in created]
-    assert all(a["params"]["backup_name"] == backup_name for a in alerts)
+    assert all(alert["id"] in created for alert in mine), "both are this run's, not a refresh"

@@ -101,10 +101,9 @@ _TEST_DB = _qa_guard_test_db()
 os.environ["DATABASE_URL"] = _TEST_DB
 
 import uuid  # noqa: E402
-from collections.abc import AsyncIterator, Iterator  # noqa: E402
+from collections.abc import AsyncIterator  # noqa: E402
 from urllib.parse import urlsplit  # noqa: E402
 
-import pytest  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
 
@@ -268,7 +267,8 @@ async def _no_pending_task_left_behind(request: pytest.FixtureRequest) -> AsyncI
     # "the guard looked at the wrong loop", the next time it happens.
     here = id(asyncio.get_running_loop())
     assert not pending, (
-        f"{len(pending)} task(s) were still pending when {request.node.nodeid} finished (loop {here}), so "
+        f"{len(pending)} task(s) were still pending when {request.node.nodeid} finished "
+        f"(loop {here}), so "
         "the loop will close under them and the next test will inherit the wreckage: "
         + "; ".join(
             f"{t.get_name()} coro={getattr(t.get_coro(), '__qualname__', '?')} "
@@ -454,17 +454,15 @@ _SHIM_TRIGGERS = (
 # would leave the previous run's triggers in place and report "strict" while every
 # user still had every branch - a measurement that depends on the previous run
 # having been polite is not a measurement.
-# STRICT IS THE DEFAULT, HERE AND IN gate-api.sh. Measured on 22 Dec: nothing set this switch, so all
-# 2496 test functions ran in a world where every user (and every customer) held every branch, and
-# branch isolation was measured only where a test opted in. One world everywhere: a bare local pytest
-# run and the gate must agree, or a developer sees green on their machine and red in CI and the first
-# thing they ask for is the permissive switch back. The permissive world stays available as a visible
-# opt-out, and it says which world it is in when it starts.
+# STRICT IS THE DEFAULT, HERE AND IN gate-api.sh. Measured on 22 Dec: nothing set this switch,
+# so all 2496 test functions ran in a world where every user (and every customer) held every
+# branch, and branch isolation was measured only where a test opted in. One world everywhere: a
+# bare local pytest run and the gate must agree, or a developer sees green on their machine and
+# red in CI and the first thing they ask for is the permissive switch back. The permissive world
+# stays available as a visible opt-out, and it says which world it is in when it starts.
 _RAW_STRICT = os.environ.get("PHARMAOS_QA_STRICT_BRANCHES")
 _STRICT_BRANCH_MODE = (
-    True
-    if _RAW_STRICT is None
-    else _RAW_STRICT.strip().lower() in {"1", "true", "yes", "on"}
+    True if _RAW_STRICT is None else _RAW_STRICT.strip().lower() in {"1", "true", "yes", "on"}
 )
 
 
@@ -497,12 +495,15 @@ def pytest_report_header(config) -> str:
     instrumentation displacing the measurement it was added to make visible. The header is printed
     before any test and cannot stand where a result should.
     """
-    if _STRICT_BRANCH_MODE:
-        return "branch world: STRICT (the real rule)"
-    return (
-        "branch world: PERMISSIVE (QA shim on - branch isolation NOT measured; "
-        "PHARMAOS_QA_STRICT_BRANCHES=1 asks for strict)"
+    world = (
+        "branch world: STRICT (the real rule)"
+        if _STRICT_BRANCH_MODE
+        else (
+            "branch world: PERMISSIVE (QA shim on - branch isolation NOT measured; "
+            "PHARMAOS_QA_STRICT_BRANCHES=1 asks for strict)"
+        )
     )
+    return f"{world}\n{_timeout_header_line()}"
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -516,7 +517,8 @@ def _qa_branch_membership_shim() -> None:
         return
     _run_sql(_QA_SHIM_SQL)
     print(
-        "branch world: PERMISSIVE - the QA shim is on; every user and every customer holds every live "
+        "branch world: PERMISSIVE - the QA shim is on; every user and every customer "
+        "holds every live "
         "branch, so branch isolation is NOT being measured. Ask for strict with "
         "PHARMAOS_QA_STRICT_BRANCHES=1"
     )
@@ -595,12 +597,12 @@ _TEST_TIMEOUT_SECONDS = float(os.environ.get("PHARMAOS_TEST_TIMEOUT", "150"))
 _TIMEOUT_ARMED = hasattr(signal, "SIGALRM") and _TEST_TIMEOUT_SECONDS > 0
 
 
-class TestTimeout(Exception):
+class TestTimeoutError(Exception):
     """Raised inside a test that exceeded PHARMAOS_TEST_TIMEOUT seconds."""
 
 
 def _timeout_handler(signum: int, frame: object) -> None:  # noqa: ARG001
-    raise TestTimeout(f"the test ran longer than {_TEST_TIMEOUT_SECONDS:g}s and was stopped")
+    raise TestTimeoutError(f"the test ran longer than {_TEST_TIMEOUT_SECONDS:g}s and was stopped")
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -617,7 +619,14 @@ def pytest_runtest_call(item: pytest.Item) -> Iterator[None]:
         signal.signal(signal.SIGALRM, previous)
 
 
-def pytest_report_header(config: pytest.Config) -> str:
+def _timeout_header_line() -> str:
+    """The per-test timeout, as one line for the header.
+
+    WHY THIS IS A HELPER AND NOT A SECOND HOOK. pytest calls every `pytest_report_header` it can
+    see, but Python binds only the last definition of a name, so the second hook silently replaced
+    the first and the branch world stopped being printed - a header that had been added precisely
+    because a -qq run prints no counts line. One hook, two lines, and neither can shadow the other.
+    """
     if _TIMEOUT_ARMED:
         return f"per-test timeout: {_TEST_TIMEOUT_SECONDS:g}s (PHARMAOS_TEST_TIMEOUT)"
     if not hasattr(signal, "SIGALRM"):
@@ -704,7 +713,8 @@ def pytest_sessionstart(session):  # noqa: ANN001, ARG001
             "WHERE datname = current_database() AND pid <> pg_backend_pid() "
             # %% because psycopg2 reads a bare % as a placeholder once parameters are
             # passed; without it this sweep raised, was suppressed, and terminated nothing.
-            "AND state LIKE 'idle in transaction%%' " "AND extract(epoch FROM backend_start) < %s",
+            "AND state LIKE 'idle in transaction%%' "
+            "AND extract(epoch FROM backend_start) < %s",
             (_SESSION_STARTED_AT[0],),
         )
 

@@ -58,6 +58,7 @@ from pharmaos_api.services.customer_service import (
     NATIONAL_ID_CONTEXT,
     _safe_decrypt,
 )
+from pharmaos_api.timeutil import pharmacy_today
 
 # A person with a long history can have thousands of invoices. The export is bounded per
 # section, and every bound is reported in `row_counts` so a truncated answer never looks
@@ -208,7 +209,7 @@ async def erase_subject(
             message="This person's identity has already been erased.",
         )
 
-    today = dt.date.today()
+    today = pharmacy_today()
     rules = {rule.code: rule for rule in await retention_rules(session)}
     customer_ids = await subject_customer_ids(session, subject.id)
     retained_counts = await _count_retained(session, customer_ids=customer_ids)
@@ -612,7 +613,7 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
     to "what do you hold about me", and it goes to the person it describes.
     """
     customer_ids = await subject_customer_ids(session, subject.id)
-    today = dt.date.today()
+    today = pharmacy_today()
     counts: dict[str, object] = {}
 
     accounts = (
@@ -931,7 +932,7 @@ async def record_export(
 async def retention_status(session: AsyncSession) -> dict[str, object]:
     """Every rule, what is due now, and when each last ran."""
     rules = await retention_rules(session)
-    today = dt.date.today()
+    today = pharmacy_today()
     out: list[dict[str, object]] = []
     for rule in rules:
         due = 0

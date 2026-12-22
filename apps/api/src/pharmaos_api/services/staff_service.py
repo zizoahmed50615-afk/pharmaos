@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, CashSession, Invoice, Return, User, UserBranch
 from pharmaos_api.services.user_service import safe_get_user_phone
+from pharmaos_api.timeutil import pharmacy_today
 
 #: How many of each document the page carries. A manager scanning a person's day needs the recent
 #: ones, not every one: the totals above them are the aggregate, and a thousand-row list is a
@@ -67,7 +68,7 @@ def _window(
     Defaults to the last ninety days ending today. `date_to` is inclusive: a manager asking for
     "today" means the day that is still running, and an exclusive end would answer with nothing.
     """
-    today = dt.date.today()
+    today = pharmacy_today()
     end = date_to or today
     start = date_from or (end - dt.timedelta(days=DEFAULT_WINDOW_DAYS - 1))
     if start > end:

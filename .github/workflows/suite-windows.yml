@@ -58,8 +58,16 @@ jobs:
     # killed a healthy run at the wire (49393185323 was still going at 45 minutes).
     timeout-minutes: 180
     env:
-      # The suite asserts local-day semantics against a device in Cairo.
-      TZ: Africa/Cairo
+      # NO TZ HERE, and the absence is deliberate. This job carried `TZ: Africa/Cairo` with the note
+      # "the suite asserts local-day semantics against a device in Cairo" until 2026-12-23, and it did
+      # nothing: on Windows, Python's `date.today()` reads the OS zone, not the TZ environment variable,
+      # so the suite ran in whatever zone the runner happened to be in. Two runs of the same commit
+      # reported different failures because of it (run 1 crossed 22:00 UTC, where the host's day and
+      # the pharmacy's day differ, mid-run). A line that looks like it sets a fact and does not is
+      # worse than no line, because it stops the next person looking. The product's day comes from
+      # `pharmacy_today()` (timeutil) and the suite's tests are being moved onto it; the gate for that
+      # is apps/api/tests/test_no_naive_today.py plus its ratchet, and
+      # apps/api/tests/test_the_pharmacy_day_is_the_products_day.py for the five product call sites.
     steps:
       - uses: actions/checkout@v5
 

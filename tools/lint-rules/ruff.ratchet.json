@@ -1,10 +1,10 @@
 {
   "_meta": {
     "taken_at": "2026-12-23",
-    "commit": "c07ec0e4",
+    "commit": "6bbec7e6",
     "command": "python -m ruff check src tests ../../tools/catalog-egypt (cwd apps/api)",
     "ruff": "ruff 0.15.21",
-    "total": 483,
+    "total": 482,
     "note": "The count is the backlog, not the rule. It may only fall: a file above its number fails the gate, and a fix writes the new number in the same commit. F811 is counted here like any other code but it is not style - a name defined twice in one module means the second definition wins."
   },
   "files": {
@@ -41,7 +41,7 @@
     "apps/api/src/pharmaos_api/services/compliance/eta_recording.py": 1,
     "apps/api/src/pharmaos_api/services/controlled_substance_service.py": 3,
     "apps/api/src/pharmaos_api/services/ddi_service.py": 5,
-    "apps/api/src/pharmaos_api/services/inventory_service.py": 8,
+    "apps/api/src/pharmaos_api/services/inventory_service.py": 7,
     "apps/api/src/pharmaos_api/services/operational_health.py": 6,
     "apps/api/src/pharmaos_api/services/parked_sale_service.py": 1,
     "apps/api/src/pharmaos_api/services/pos_draft_service.py": 2,

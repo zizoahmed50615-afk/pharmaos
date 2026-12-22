@@ -25,8 +25,8 @@ from typing import Any, Literal, cast
 from sqlalchemy import bindparam, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.db import settle
 from pharmaos_api.audit import AuditAction
+from pharmaos_api.db import settle
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import (
     Branch,
@@ -875,7 +875,7 @@ async def write_off_expired(
     if batch is None or batch.is_deleted:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Batch not found.")
     expired = batch.status == "expired" or (
-        batch.expiry_date is not None and batch.expiry_date < dt.date.today()
+        batch.expiry_date is not None and batch.expiry_date < pharmacy_today()
     )
     if not expired:
         raise ApiError(

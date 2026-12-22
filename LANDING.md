@@ -361,3 +361,33 @@ Measured by ink against box, from a Range over the label's text node in the same
 **Still owed:** four or more tabs (the strip's shrink and scroll steps under a real limit), a collision
 where two names differ only by case or spacing, and the dark active chip's fill against the strip surface
 (1.02:1), which predates this change and is its own item.
+
+## Round 3: the three findings the second council left, and the baseline's own defects
+
+**The family name survives the cut.** End truncation on an Arabic name keeps the given names and drops the
+only token that tells two people apart, so the label is three parts now: first token and family name whole,
+middle cut («أحمد محمد عبد الرحمن عبد الله ا… الششتاوي»). The middle gives way first, then the family name
+- at 768 with four tabs it does, and that frame is in set 4.
+
+**The full name is one tap away.** Tapping the tab you are already on used to do nothing; it now opens the
+full label when it is cut, and closes it again. The held press stays as a second route, and neither is the
+long-press context menu.
+
+**The hint is keyed on the record, not on a shared number.** A household shares a phone, so a father and a
+son with the same name and number produced identical tabs; a record with no phone had no key at all. The
+hint is the record's own reference - the last four of its id - which is unique and is printed on the
+record's screen («المرجع #9d0e» in the profile header). Collisions are detected on the full published name
+after trimming, collapsing spaces and folding case, and the hint is drawn in brackets because a bare
+separator beside digits in RTL lands on the wrong side of them.
+
+Two of these were caught by the frames rather than by the tests: the hint inside the label vanished at 768,
+and the three-part label made the row's own overflow a dead signal, so both routes to the full name
+answered no until the cut was measured on the name part.
+
+**The baseline's own defects are corrected in BASELINE-4:** no row describes a frame that is not attached,
+every row states chip width and row box (the 186 that looked impossible is right for a 264px chip with no
+hint, 147 with one, 55 at 768 with four tabs), and the apparent 186-vs-100 contradiction is two different
+chips, said out loud.
+
+**Not shot, and named:** the held press as its own frame (it calls the same function the tap does), the
+strip's scroll step past four tabs, and a 768 partner for the dark collision.

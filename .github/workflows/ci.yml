@@ -250,16 +250,34 @@ jobs:
           # step's annotations; on 22 Dec the API returned ten of the twelve real failures, and a
           # report written from that list disagreed with the run. The count is printed next to the
           # list so a truncated view can never again be mistaken for the population.
+          measured=$(( ${#ran[@]} - ${#failed[@]} - ${#abstained[@]} ))
           {
             echo "### Static register gates"
             echo ""
-            echo "ran ${#ran[@]}, failed ${#failed[@]}, abstained ${#abstained[@]}"
+            echo "| measured | failed | not measured |"
+            echo "| --- | --- | --- |"
+            echo "| $measured | ${#failed[@]} | ${#abstained[@]} |"
+            echo ""
+            echo "ran ${#ran[@]} of the workflow's list"
             if [ ${#failed[@]} -gt 0 ]; then echo ""; echo "**Failed (${#failed[@]}):** ${failed[*]}"; fi
-            if [ ${#abstained[@]} -gt 0 ]; then echo ""; echo "**Abstained, not measured (${#abstained[@]}):** ${abstained[*]}"; fi
+            if [ ${#abstained[@]} -gt 0 ]; then echo ""; echo "**Not measured (${#abstained[@]}):** ${abstained[*]}"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [ ${#failed[@]} -gt 0 ]; then
             echo ""
             echo "FAILED GATES (${#failed[@]}): ${failed[*]}"
+            exit 1
+          fi
+          # AN ABSTENTION COUNT IS A PROMISE, NOT A FOOTNOTE. The three gates this job cannot decide
+          # (check:api-contract, check:api-types, check:coarse-frames) are excluded from the list by
+          # name, so in this loop the declared number of gates that may abstain is ZERO. A run where
+          # anything abstains is not a green run: it is a green run about fewer gates than it names,
+          # and the summary above says which. Measured 22 Dec 2026: the job was green about twenty
+          # gates and silent about two.
+          DECLARED_ABSTENTIONS=0
+          if [ ${#abstained[@]} -ne "$DECLARED_ABSTENTIONS" ]; then
+            echo "::error title=abstentions::${#abstained[@]} gate(s) did not measure: ${abstained[*]}"
+            echo "NOT A GREEN RUN: ${#abstained[@]} gate(s) abstained, and this loop declares $DECLARED_ABSTENTIONS"
+            echo "abstention(s). Move the gate to a job that can answer it, or declare it here by name."
             exit 1
           fi
           # A GATE MAY NOT WRITE INTO THE CHECKOUT. A file left behind is cached state that survives

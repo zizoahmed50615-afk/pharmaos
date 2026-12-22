@@ -77,7 +77,14 @@ env:
   TZ: Africa/Cairo
 
 concurrency:
-  group: installer-${{ github.ref }}
+  # THE GROUP IS PER COMMIT, BECAUSE A RUN THAT CAN NEVER START WAS HOLDING IT FOR EVER. On 22 Dec a
+  # dispatch at db355b65 queued a rehearsal job asking for labels this repository does not have; it
+  # was never picked up, GitHub accepted a cancel and did not complete it, and the fixed dispatch at
+  # 7ba9a4fd sat "pending" with zero jobs created for the rest of the hour. A per-ref group cannot
+  # distinguish a run that is working from one that is dead, so it treats both as "busy". Per-commit
+  # keeps the useful half - two dispatches of the same commit still queue behind each other - and
+  # removes the half that deadlocks.
+  group: installer-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:

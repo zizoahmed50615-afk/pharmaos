@@ -196,6 +196,8 @@ export default function StaffPersonPage() {
   if (summaryQuery.isError || !data) {
     return (
       <div className="mx-auto max-w-content space-y-3 py-16 text-center">
+        {/* THE MEMBER'S SCREEN KEEPS THE SECTION'S NAME when their record does not load. */}
+        <h1 className="text-2xl font-bold text-ink">{t('staff.title')}</h1>
         <p role="alert" className="text-sm font-medium text-danger">
           {formatLoadErrorMessage(summaryQuery.error, t('staff.title'), t('common.load_failed'))}
         </p>

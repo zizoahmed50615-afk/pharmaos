@@ -173,9 +173,11 @@ function selfTest() {
       null,
     ],
   ];
-  // A RETURN IN A TAB IS NOT THE PAGE'S RETURN. The page's default export renders a shell that carries the h1, and
-  // the branch return lives in a child component: scoping must clear it, and a bare return in the default export
-  // must still be found.
+  // A RETURN IN A TAB IS THE PAGE'S RETURN TOO. This used to be cleared on the theory that the page's shell
+  // carries the h1 and the tab renders under it. The shell guarantees nothing about headings: it may render the
+  // tab as a sibling of its own heading, in another route's tree, or with no heading at all, and then the tab's
+  // error return is the whole screen with no title. So every error return is measured, wherever in the file it
+  // lives, and a tab's bare return is a finding.
   const scopedFile = [
     'export default function PurchasesPage() { return <PurchasesShell />; }',
     'function PurchasesShell() { return (<main><h1>المشتريات</h1><OrdersTab/></main>); }',
@@ -192,27 +194,22 @@ function selfTest() {
     if (got !== expected)
       failures.push(`${name}: expected ${expected ?? 'no finding'}, got ${got ?? 'no finding'}`);
   }
-  const span = defaultComponentSpan(scopedFile);
-  const scopedHits = returnsIn(scopedFile)
-    .filter((r) => r.index >= span.start && r.index <= span.end)
+  const tabHits = returnsIn(scopedFile)
     .map((r) => bareErrorReturn(r.jsx))
     .filter(Boolean);
-  if (!span) failures.push('a default-exported component was not found');
-  else if (scopedHits.length !== 0)
-    failures.push('a return inside a tab component was scoped to the page');
-  const bareSpan = defaultComponentSpan(barePage);
+  if (tabHits.length !== 1)
+    failures.push('a bare return inside a tab component was not found - the shell does not cover it');
   const bareHits = returnsIn(barePage)
-    .filter((r) => r.index >= bareSpan.start && r.index <= bareSpan.end)
     .map((r) => bareErrorReturn(r.jsx))
     .filter(Boolean);
-  if (!bareSpan || bareHits.length !== 1)
-    failures.push('a bare return in the default export was lost by scoping');
+  if (bareHits.length !== 1)
+    failures.push('a bare return in the default export was not found');
   if (failures.length) {
     console.error(`✖ self-test: ${failures.join('; ')}`);
     process.exit(1);
   }
   console.log(
-    `✓ self-test: ${cases.length} cases plus 2 scoping cases - a bare error return and a wrapped one are found, one that keeps the heading and an inline branch are not, a return in a tab component is cleared, and a bare return in the default export is still found`,
+    `✓ self-test: ${cases.length} cases plus 2 placement cases - a bare error return and a wrapped one are found, one that keeps the heading and an inline branch are not, and a bare return is found whether it sits in the default export or in a tab component under it`,
   );
 }
 
@@ -227,21 +224,15 @@ export function plant() {
       'NoBranchState',
     ],
     [
-      'a return inside a tab component, which the page header survives',
+      'a return inside a tab component, which the shell does not cover',
       'export default function Page() {\n  return <main><h1>t</h1><Tab/></main>;\n}\nfunction Tab() {\n  if (!branch) return <NoBranchState />;\n  return <div/>;\n}\n',
-      null,
+      'NoBranchState',
     ],
   ];
   const failures = [];
   for (const [name, source, expected] of cases) {
-    const span = defaultComponentSpan(source);
-    if (!span) {
-      failures.push(`${name}: no default-exported component found`);
-      continue;
-    }
     const got =
       returnsIn(source)
-        .filter((r) => r.index >= span.start && r.index <= span.end)
         .map((r) => bareErrorReturn(r.jsx))
         .filter(Boolean)[0] ?? null;
     if (got !== expected)
@@ -280,13 +271,9 @@ function main(argv) {
     const rel = relative(ROOT, abs);
     if (rel === SELF) continue;
     const text = readFileSync(abs, 'utf8');
-    const span = defaultComponentSpan(text);
-    if (!span) {
-      unscopable.push(rel);
-      continue;
-    }
+    // NO SCOPING TO THE DEFAULT EXPORT. The shell guarantees nothing about headings, so a return inside
+    // a tab component is not covered by the page's header - it is a return that has to carry its own.
     for (const r of returnsIn(text)) {
-      if (r.index < span.start || r.index > span.end) continue;
       const element = bareErrorReturn(r.jsx);
       if (!element) continue;
       branches += 1;

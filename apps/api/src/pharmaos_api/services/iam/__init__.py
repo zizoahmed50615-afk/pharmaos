@@ -1,7 +1,35 @@
-"""IAM v2: the authorization engine and its anti-escalation guards.
+"""IAM: the one authorization decision and the anti-escalation rules around it."""
 
-Landed by the rescue patch from the closed repository. `deps.effective_permission_codes` remains
-the single definition every route already uses; this package is where a DENY, a per-permission
-explanation and the escalation rules live, so the two cannot answer differently once wired (see
-docs/IAM-wiring.md).
-"""
+from pharmaos_api.services.iam.authorization_service import (
+    AuthorizationService,
+    PermissionAccess,
+    account_is_active,
+    explain_authorization,
+    get_effective_permissions,
+    has_all_permissions,
+    has_any_permission,
+    has_permission,
+)
+from pharmaos_api.services.iam.iam_guard import (
+    assert_can_assign_role,
+    assert_can_grant,
+    assert_can_manage,
+    assert_can_set_branches,
+    can_manage,
+)
+
+__all__ = [
+    "AuthorizationService",
+    "PermissionAccess",
+    "account_is_active",
+    "assert_can_assign_role",
+    "assert_can_grant",
+    "assert_can_manage",
+    "assert_can_set_branches",
+    "can_manage",
+    "explain_authorization",
+    "get_effective_permissions",
+    "has_all_permissions",
+    "has_any_permission",
+    "has_permission",
+]

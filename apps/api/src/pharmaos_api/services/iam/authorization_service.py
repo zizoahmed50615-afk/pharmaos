@@ -1,17 +1,13 @@
-"""Central authorization decisions for RBAC plus per-user grants and denies.
+"""Central authorization decisions: role grants plus per-person ALLOW/DENY grants.
 
-ONE DEFINITION. `deps.effective_permission_codes` asks this module, and every guard path asks
-`deps`, so a permission cannot have two answers in one request.
+Every path that asks "may this person do X" answers here, so one permission cannot have
+two answers in two places. The rule is the one the pre-rewrite tree wrote down and this
+one now implements:
 
-    granted = (role permissions ∪ active ALLOW grants) − active DENY grants
+    (role permissions  ∪  live ALLOW grants)  −  live DENY grants
 
-A grant stops counting when it is revoked, soft-deleted or past its expiry; NULL expiry is no
-expiry, which is a different fact from expired. A DENY wins over the role, because a deny that a
-role can outvote is not a deny.
-
-Adapted from the closed repository's `services/authorization_service.py`: the override table here
-is `user_permission_grants` (reason, expiry and revocation already existed) with an `effect`
-column added by 20261222100000, and `account_status` replaces the old is_active-only test.
+A live grant is not revoked, not soft-deleted, and not past its expiry. NULL expiry is no
+expiry - a different fact from expired - and both stay in the table as history.
 """
 
 from __future__ import annotations
@@ -28,8 +24,11 @@ from pharmaos_api.models import Permission, RolePermission, User, UserPermission
 
 @dataclass(frozen=True)
 class PermissionAccess:
+    """One permission, and where the answer came from."""
+
     code: str
     granted: bool
+    #: role | user_allow | user_deny | none | unknown
     source: str
     role_granted: bool = False
     effect: str | None = None
@@ -65,10 +64,16 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def account_active(user: User) -> bool:
-    """An account is usable only while it is not deleted, not deactivated and not suspended."""
-    status = getattr(user, "account_status", "active")
-    return bool(user.is_active) and not user.is_deleted and status == "active"
+def account_is_active(user: User) -> bool:
+    """The account may act at all: not deleted, switched on, and in the 'active' state.
+
+    `account_status` is read through a fallback because a User just added to a session has
+    not been refreshed and its server default has not been read back yet; treating that
+    moment as 'active' matches what the database will store, and refusing there would make
+    a brand-new account unable to do anything until it was re-read.
+    """
+    status = user.account_status or "active"
+    return bool(user.is_active) and status == "active" and not user.is_deleted
 
 
 async def _catalog(session: AsyncSession) -> dict[str, Permission]:
@@ -78,8 +83,7 @@ async def _catalog(session: AsyncSession) -> dict[str, Permission]:
     return {permission.code: permission for permission in rows.scalars()}
 
 
-async def role_codes(session: AsyncSession, user: User) -> set[str]:
-    """The codes the user's role confers, whether or not the account can use them."""
+async def _role_codes(session: AsyncSession, user: User) -> set[str]:
     if user.role_id is None:
         return set()
     rows = await session.execute(
@@ -94,10 +98,8 @@ async def role_codes(session: AsyncSession, user: User) -> set[str]:
     return set(rows.scalars())
 
 
-async def active_grants(
-    session: AsyncSession, user_id: uuid.UUID
-) -> dict[str, UserPermissionGrant]:
-    """Live grants by code: neither revoked, nor deleted, nor expired."""
+async def _live_grants(session: AsyncSession, user_id: uuid.UUID) -> dict[str, UserPermissionGrant]:
+    """This person's live grants, keyed by permission code. Expiry is decided by the clock."""
     rows = await session.execute(
         select(UserPermissionGrant, Permission.code)
         .join(Permission, Permission.id == UserPermissionGrant.permission_id)
@@ -116,22 +118,22 @@ async def active_grants(
 
 
 async def get_effective_permissions(session: AsyncSession, user: User) -> list[PermissionAccess]:
-    """The complete catalog with the effective source for each code."""
+    """The complete catalog with the effective answer and its source for each code."""
     catalog = await _catalog(session)
-    from_role = await role_codes(session, user)
-    grants = await active_grants(session, user.id)
-    usable = account_active(user)
+    role_codes = await _role_codes(session, user)
+    grants = await _live_grants(session, user.id)
+    active = account_is_active(user)
     result: list[PermissionAccess] = []
     for code, permission in catalog.items():
         grant = grants.get(code)
-        role_granted = code in from_role
+        in_role = code in role_codes
         if grant is not None:
-            effect = getattr(grant, "effect", "allow")
-            granted = usable and effect == "allow"
-            source = "user_allow" if effect == "allow" else "user_deny"
+            granted = active and grant.effect == "allow"
+            source = "user_allow" if grant.effect == "allow" else "user_deny"
+            effect: str | None = grant.effect
             expires_at = grant.expires_at
         else:
-            granted = usable and role_granted
+            granted = active and in_role
             source = "role" if granted else "none"
             effect = None
             expires_at = None
@@ -140,52 +142,50 @@ async def get_effective_permissions(session: AsyncSession, user: User) -> list[P
                 code=code,
                 granted=granted,
                 source=source,
-                role_granted=role_granted,
+                role_granted=in_role,
                 effect=effect,
                 expires_at=expires_at,
-                risk_level=getattr(permission, "risk_level", "low"),
-                requires_step_up=bool(getattr(permission, "requires_step_up", False)),
-                scope=getattr(permission, "scope", "branch"),
+                risk_level=permission.risk_level,
+                requires_step_up=permission.requires_step_up,
+                scope=permission.scope,
             )
         )
     return result
 
 
-async def effective_permission_codes(session: AsyncSession, user: User) -> list[str]:
-    """The codes this user can exercise, sorted - the shape `deps` already returns."""
-    return sorted(item.code for item in await get_effective_permissions(session, user) if item.granted)
-
-
 async def has_permission(session: AsyncSession, user: User, permission_code: str) -> bool:
-    if not account_active(user):
+    if not account_is_active(user):
         return False
     catalog = await _catalog(session)
     if permission_code not in catalog:
         return False
-    grant = (await active_grants(session, user.id)).get(permission_code)
+    grant = (await _live_grants(session, user.id)).get(permission_code)
     if grant is not None:
-        return getattr(grant, "effect", "allow") == "allow"
-    return permission_code in await role_codes(session, user)
+        return grant.effect == "allow"
+    return permission_code in await _role_codes(session, user)
 
 
 async def has_any_permission(
     session: AsyncSession, user: User, permission_codes: tuple[str, ...]
 ) -> bool:
-    effective = set(await effective_permission_codes(session, user))
+    effective = {
+        item.code for item in await get_effective_permissions(session, user) if item.granted
+    }
     return bool(effective.intersection(permission_codes))
 
 
 async def has_all_permissions(
     session: AsyncSession, user: User, permission_codes: tuple[str, ...]
 ) -> bool:
-    effective = set(await effective_permission_codes(session, user))
+    effective = {
+        item.code for item in await get_effective_permissions(session, user) if item.granted
+    }
     return set(permission_codes).issubset(effective)
 
 
 async def explain_authorization(
     session: AsyncSession, user: User, permission_code: str
 ) -> PermissionAccess:
-    """WHY a code is granted or not: the role, an allow, a deny, or nothing at all."""
     for item in await get_effective_permissions(session, user):
         if item.code == permission_code:
             return item

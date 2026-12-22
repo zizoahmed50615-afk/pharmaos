@@ -1,12 +1,9 @@
 """Anti-escalation rules for delegated IAM administration.
 
-A super_admin is unrestricted. Anyone else may only hand out what they hold, may only manage
-accounts whose access does not exceed their own, and may only add or remove branches they belong
-to. Every check runs BEFORE the caller mutates anything: a refusal commits its audit row.
-
-Adapted from the closed repository's `services/iam_guard.py`. Two changes: the effective set comes
-from `authorization_service` (so a DENY counts as not holding), and the audit action is recorded
-through this tree's `audit_service.record`, which writes inside the caller's transaction.
+A super_admin is unrestricted. Anyone else may only hand out what they hold, and may only
+manage accounts whose access does not exceed their own. Every check runs BEFORE the caller
+mutates anything, and a refusal writes its own audit row in its own transaction - the
+refusal raises, the request's transaction rolls back, and the record has to outlive it.
 """
 
 from __future__ import annotations
@@ -23,13 +20,13 @@ from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Role, User, UserBranch
 from pharmaos_api.services import audit_service
 from pharmaos_api.services.iam.authorization_service import (
-    active_grants,
-    effective_permission_codes,
-    role_codes,
+    _live_grants,
+    _role_codes,
+    get_effective_permissions,
 )
 
 
-async def is_super_admin(session: AsyncSession, user: User) -> bool:
+async def _is_super_admin(session: AsyncSession, user: User) -> bool:
     """Query the role: `user.role` may be unloaded after a commit (async lazy load)."""
     if user.role_id is None:
         return False
@@ -38,53 +35,81 @@ async def is_super_admin(session: AsyncSession, user: User) -> bool:
 
 
 async def _deny(session: AsyncSession, actor: User, detail: dict[str, object]) -> None:
-    await audit_service.record(
-        session,
+    await audit_service.record_independent(
         AuditAction.PRIVILEGE_ESCALATION_DENIED,
         actor=actor,
-        entity_type="user",
-        entity_id=actor.id,
         metadata=detail,
     )
-    await session.commit()
     raise ApiError(ErrorCode.PERMISSION_DENIED, 403)
 
 
 async def assert_can_grant(session: AsyncSession, actor: User, codes: Iterable[str]) -> None:
-    """Nobody hands out a permission they do not hold."""
-    if await is_super_admin(session, actor):
+    """A delegate may only hand out permissions it holds itself."""
+    if await _is_super_admin(session, actor):
         return
-    held = set(await effective_permission_codes(session, actor))
+    held = {p.code for p in await get_effective_permissions(session, actor) if p.granted}
     excess = sorted(set(codes) - held)
     if excess:
         await _deny(session, actor, {"reason": "grant_not_held", "codes": excess})
 
 
 async def assert_can_assign_role(session: AsyncSession, actor: User, role: Role) -> None:
-    """A role's whole grant set must be inside the actor's own."""
-    if await is_super_admin(session, actor):
+    if await _is_super_admin(session, actor):
         return
     if role.code == SUPER_ADMIN_ROLE_CODE:
-        await _deny(session, actor, {"reason": "assign_super_admin"})
+        await _deny(session, actor, {"reason": "assign_super_admin", "role": role.code})
     probe = User(role_id=role.id)
-    await assert_can_grant(session, actor, await role_codes(session, probe))
+    await assert_can_grant(session, actor, await _role_codes(session, probe))
+
+
+async def _manage_refusal(
+    session: AsyncSession, actor: User, target: User
+) -> dict[str, object] | None:
+    """Why this actor may not manage this target, or None. THE rule; both names below call it.
+
+    THIS IS THE TAKEOVER PATH. Resetting somebody's password is signing in as them: a
+    manager who may reset a super_admin's password does not need any permission the
+    super_admin holds, it only needs that one call. The same is true of changing their
+    role, suspending them or deleting them.
+
+    Target access is its POTENTIAL one - role plus live ALLOW grants - so an account that is
+    suspended, or whose DENY rows currently hold it back, is not treated as powerless: the
+    next thing an attacker does is re-enable it.
+    """
+    if actor.id == target.id or await _is_super_admin(session, actor):
+        return None
+    if await _is_super_admin(session, target):
+        return {"reason": "manage_super_admin", "target": str(target.id)}
+    grants = await _live_grants(session, target.id)
+    potential = await _role_codes(session, target) | {
+        code for code, grant in grants.items() if grant.effect == "allow"
+    }
+    held = {p.code for p in await get_effective_permissions(session, actor) if p.granted}
+    excess = sorted(potential - held)
+    if excess:
+        return {"reason": "grant_not_held", "codes": excess}
+    return None
+
+
+async def can_manage(session: AsyncSession, actor: User, target: User) -> bool:
+    """The same rule, as a question instead of a refusal.
+
+    A SCREEN THAT RENDERS A CONTROL NEEDS THE ANSWER WITHOUT AN EXCEPTION, and a screen that
+    answers it with its own copy of the rule is a second implementation that drifts the first
+    time this one changes. This is the definition; assert_can_manage raises from it.
+    """
+    return await _manage_refusal(session, actor, target) is None
 
 
 async def assert_can_manage(session: AsyncSession, actor: User, target: User) -> None:
-    """Refuse to touch a more privileged account (a password reset is a takeover).
+    """Refuse to touch a more privileged account, and record the refusal.
 
-    Target access is its POTENTIAL one - role plus ALLOW grants - so a suspended or partly denied
-    account is not treated as powerless.
+    The check runs BEFORE the caller mutates anything; a refusal is audited in its own
+    transaction so it outlives the request it aborted.
     """
-    if actor.id == target.id or await is_super_admin(session, actor):
-        return
-    if await is_super_admin(session, target):
-        await _deny(session, actor, {"reason": "manage_super_admin", "target": str(target.id)})
-    grants = await active_grants(session, target.id)
-    potential = await role_codes(session, target) | {
-        code for code, row in grants.items() if getattr(row, "effect", "allow") == "allow"
-    }
-    await assert_can_grant(session, actor, potential)
+    detail = await _manage_refusal(session, actor, target)
+    if detail is not None:
+        await _deny(session, actor, detail)
 
 
 async def assert_can_set_branches(
@@ -93,8 +118,8 @@ async def assert_can_set_branches(
     current: Iterable[uuid.UUID],
     wanted: Iterable[uuid.UUID],
 ) -> None:
-    """A delegate may only add or remove branches they belong to."""
-    if await is_super_admin(session, actor):
+    """A delegate may only add or remove branches it belongs to."""
+    if await _is_super_admin(session, actor):
         return
     rows = await session.execute(
         select(UserBranch.branch_id).where(

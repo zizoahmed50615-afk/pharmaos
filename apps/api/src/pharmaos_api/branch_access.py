@@ -17,7 +17,7 @@ id is not covered by this module.
 """
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 
 from fastapi import Depends, Request
 from sqlalchemy import select, text
@@ -273,6 +273,36 @@ async def _form_branch_id(request: Request) -> object | None:
     return form.get("branch_id")
 
 
+def _route_permission_guards(request: Request) -> list[Callable[..., Awaitable[None]]]:
+    """The permission guards the matched route declares, in dependency order.
+
+    WHY THIS EXISTS: PERMISSION ANSWERS FIRST, BRANCH SECOND. This guard is an app-level
+    dependency, so FastAPI runs it before any route dependency - including the route's own
+    `require_permission`. A caller with neither a branch nor the permission was therefore told
+    "nobody has assigned you a branch" (E-AUTH-006), which is a fact about the account's setup
+    disclosed to somebody who was never allowed to ask about it. The permission verdict is the
+    one that belongs first: it is a fact about their role, and it is the same answer they would
+    get on any other route.
+
+    The guards are found by the attribute `deps.require_permission` sets on the callable it
+    returns (`__pharmaos_permission_guard__`), walked out of the route's dependency tree, so no
+    route has to declare its permissions twice.
+    """
+    dependant = getattr(request.scope.get("route"), "dependant", None)
+    found: list[Callable[..., Awaitable[None]]] = []
+
+    def walk(dep: object) -> None:
+        for sub in getattr(dep, "dependencies", ()):  # type: ignore[attr-defined]
+            call = getattr(sub, "call", None)
+            if getattr(call, "__pharmaos_permission_guard__", False):
+                found.append(call)
+            walk(sub)
+
+    if dependant is not None:
+        walk(dependant)
+    return found
+
+
 async def branch_scope_guard(
     request: Request, session: AsyncSession = Depends(get_session, scope="function")
 ) -> None:
@@ -324,6 +354,14 @@ async def branch_scope_guard(
 
     cached = getattr(request.state, "current_user", None)
     user = cached if cached is not None else await get_current_user(request, session)
+
+    # PERMISSION FIRST, BRANCH SECOND. This runs before any branch or entity decision, so a
+    # caller who lacks the permission is refused for that and is never told anything about the
+    # account's branch setup. A caller who holds it falls through to the branch rules below,
+    # which is where "you have no branch yet" belongs.
+    for guard in _route_permission_guards(request):
+        await guard(request=request, current_user=user, session=session)
+
     allowed = await accessible_branch_ids(session, user)
     request.state.branch_scope = allowed
     if allowed is None:

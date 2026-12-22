@@ -28,6 +28,7 @@ from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password, validate_password_policy
 from pharmaos_api.services import audit_service
+from pharmaos_api.services.iam import iam_guard
 from pharmaos_api.services.mobile_pairing import audit as mobile_audit
 from pharmaos_api.services.user_service import encrypt_phone
 
@@ -210,6 +211,11 @@ async def create_user(
     if existing is not None:
         raise ApiError(ErrorCode.USERNAME_TAKEN, 409)
 
+    # Creating an account IS assigning a role, and creating a super_admin as a delegate is the
+    # same escalation as promoting somebody to one - the takeover only needs one step instead of
+    # two. The guard asks whether the actor holds everything the role grants.
+    await iam_guard.assert_can_assign_role(session, actor, role)
+
     user = User(
         username=username,
         full_name=full_name,
@@ -286,6 +292,12 @@ async def change_user_role(
     if user.role_id == role.id:
         return user  # no-op, no audit churn
 
+    # BEFORE the change, not after: a refusal must leave the account as it was. Managing a more
+    # privileged account is refused outright, and a role is only assignable if the actor holds
+    # everything it grants.
+    await iam_guard.assert_can_manage(session, actor, user)
+    await iam_guard.assert_can_assign_role(session, actor, role)
+
     await _assert_super_admin_survives(
         session,
         user=user,
@@ -314,6 +326,9 @@ async def set_user_active(session: AsyncSession, *, actor: User, user: User, act
         raise ApiError(
             ErrorCode.VALIDATION_FAILED, 422, message="You cannot deactivate your own account."
         )
+    # A suspend is a lockout somebody else performs; on a more privileged account it is a denial
+    # of service the delegate could not otherwise cause.
+    await iam_guard.assert_can_manage(session, actor, user)
     if user.is_active == active:
         return user  # no-op
 
@@ -322,6 +337,10 @@ async def set_user_active(session: AsyncSession, *, actor: User, user: User, act
     )
 
     user.is_active = active
+    # The lifecycle column and the switch are two facts and must not disagree: authorization
+    # reads account_status, and an account suspended here with 'active' left in that column would
+    # keep every permission it had.
+    user.account_status = "active" if active else "suspended"
     user.updated_by = actor.id
     if not active:
         # Log the user out everywhere; user.deactivated is an audited operation.
@@ -342,12 +361,21 @@ async def set_user_active(session: AsyncSession, *, actor: User, user: User, act
 async def reset_user_password(
     session: AsyncSession, *, actor: User, user: User, new_password: str
 ) -> None:
+    # THE TAKEOVER PATH, AND THE ONE CHECK THAT CLOSES IT. Resetting a password is signing in as
+    # that person: a delegate does not need any permission they hold, only this one call. A
+    # delegate may reset a peer's password and may not reset one belonging to an account whose
+    # access exceeds its own - and never a super_admin's.
+    await iam_guard.assert_can_manage(session, actor, user)
     violations = validate_password_policy(new_password)
     if violations:
         raise ApiError(
             ErrorCode.VALIDATION_FAILED, 422, message="Password policy.", details=violations
         )
     user.password_hash = hash_password(new_password)
+    # A password an administrator typed is a password an administrator has seen. The account must
+    # replace it before it can do anything else (deps.get_current_user answers E-AUTH-007 until
+    # then); otherwise the reset leaves a standing credential in somebody else's hands.
+    user.password_change_required = True
     user.updated_by = actor.id
     # An admin reset is an account-takeover capability: it belongs in the
     # append-only trail, not only in the mobile device audit table.
@@ -380,6 +408,7 @@ async def delete_user(session: AsyncSession, *, actor: User, user: User) -> None
             422,
             message="You cannot delete your own account.",
         )
+    await iam_guard.assert_can_manage(session, actor, user)
     await _assert_super_admin_survives(
         session, user=user, removes_super_admin=user.is_active and _is_super_admin(user)
     )

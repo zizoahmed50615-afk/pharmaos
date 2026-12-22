@@ -9,13 +9,12 @@ import uuid
 from collections.abc import Awaitable, Callable
 
 from fastapi import Depends, Request
-from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.config import get_settings
 from pharmaos_api.db import get_session
 from pharmaos_api.errors import ApiError, ErrorCode
-from pharmaos_api.models import Permission, RolePermission, User, UserPermissionGrant
+from pharmaos_api.models import User
 from pharmaos_api.security.jwt import decode_token
 from pharmaos_api.services.auth_service import get_active_user_by_id
 
@@ -38,6 +37,19 @@ PREAUTH_MODES = frozenset(
     }
 )
 MOBILE_AUDIENCE = "pharmaos-mobile"
+
+#: The only routes an account holding a temporary password may call.
+#:
+#: A password somebody else chose is a credential somebody else has seen. Until it is replaced
+#: the account may read who it is, replace the password, and sign out - nothing else. The list
+#: is paths, not prefixes: a prefix match would let /api/v1/auth/me-anything through.
+_PASSWORD_CHANGE_ALLOWED = frozenset(
+    {
+        "/api/v1/auth/me",
+        "/api/v1/auth/logout",
+        "/api/v1/auth/password/change",
+    }
+)
 
 
 def declare_auth_mode(mode: str) -> Callable[..., Awaitable[None]]:
@@ -123,6 +135,11 @@ async def get_current_user(
         web_user = await get_active_user_by_id(session, uuid.UUID(payload["sub"]))
         if web_user is None or payload.get("token_version") != web_user.token_version:
             raise ApiError(ErrorCode.UNAUTHORIZED, 401)
+        # A temporary password cannot stay the owner's indefinitely: until it is replaced the
+        # account can only replace it (plus read who it is and sign out). Enforced here rather
+        # than per route, so a route added tomorrow is covered without remembering to guard it.
+        if web_user.password_change_required and request.url.path not in _PASSWORD_CHANGE_ALLOWED:
+            raise ApiError(ErrorCode.PASSWORD_CHANGE_REQUIRED, 403)
         mobile_user = web_user
     request.state.current_user = mobile_user
     request.state.current_user_mode = mode
@@ -142,45 +159,23 @@ async def user_has_permission(session: AsyncSession, user: User, permission_code
 
 async def effective_permission_codes(session: AsyncSession, user: User) -> list[str]:
     """Every permission code this user can exercise: their role's grants plus any granted to them
-    personally, resolved once.
+    personally, minus any denied to them personally.
 
-    THE SAME QUERY user_has_permission makes, asked for the whole set instead of one code - and
-    since user_permission_grants existed it is the ONLY definition: that function now asks this one
-    rather than repeating the query, because a grant the API allows and the client refuses is the
-    silent failure this product has already been burned by once (the static role table that answered
-    false for a custom role with every permission).
+    ONE DEFINITION, MANY CALL SITES. This used to be its own query - role_permissions joined to
+    permissions, plus the live rows in user_permission_grants - and a second copy of the same
+    idea lived in user_has_permission. Two copies is how a personal grant came to widen one path
+    and not the other, so the query now lives in the IAM authorization service and this function
+    is the API-facing name for it. The service is also where a DENY row subtracts: grants alone
+    could only add, so a permission a role gave could not be taken from one person without
+    editing the role every other holder depends on.
 
-    A personal grant stops counting when it is revoked, soft-deleted, or past its expiry. NULL expiry
-    is no expiry, which is a different fact from expired.
+    A personal grant stops counting when it is revoked, soft-deleted, or past its expiry, and a
+    DENY stops subtracting the same way. NULL expiry is no expiry, which is a different fact
+    from expired. An account that is not active answers with nothing at all.
     """
-    codes: set[str] = set()
-    if user.role_id is not None:
-        stmt = (
-            select(Permission.code)
-            .join(RolePermission, RolePermission.permission_id == Permission.id)
-            .where(
-                RolePermission.role_id == user.role_id,
-                RolePermission.is_deleted.is_(False),
-                Permission.is_deleted.is_(False),
-            )
-        )
-        codes.update((await session.execute(stmt)).scalars().all())
-    extra = (
-        select(Permission.code)
-        .join(UserPermissionGrant, UserPermissionGrant.permission_id == Permission.id)
-        .where(
-            UserPermissionGrant.user_id == user.id,
-            UserPermissionGrant.revoked_at.is_(None),
-            UserPermissionGrant.is_deleted.is_(False),
-            or_(
-                UserPermissionGrant.expires_at.is_(None),
-                UserPermissionGrant.expires_at > func.now(),
-            ),
-            Permission.is_deleted.is_(False),
-        )
-    )
-    codes.update((await session.execute(extra)).scalars().all())
-    return sorted(codes)
+    from pharmaos_api.services.iam.authorization_service import get_effective_permissions
+
+    return sorted(p.code for p in await get_effective_permissions(session, user) if p.granted)
 
 
 async def _audit_permission_denied(
@@ -233,8 +228,23 @@ def require_permission(
     ) -> None:
         if not await user_has_permission(session, current_user, permission_code):
             await _audit_permission_denied(request, current_user, (permission_code,))
-            raise ApiError(code or ErrorCode.PERMISSION_DENIED, 403, message=message)
+            # THE REFUSAL NAMES WHAT WAS MISSING. "Permission denied." is the same sentence for a
+            # wrong screen, a wrong user and a missing grant, so the person at the counter cannot
+            # ask for the right thing and the manager reading it cannot grant it. The code goes in
+            # the message AND in details, so a support call can be answered from either.
+            raise ApiError(
+                code or ErrorCode.PERMISSION_DENIED,
+                403,
+                message=message or f"Permission denied: {permission_code}.",
+                details={"required_permissions": [permission_code]},
+            )
 
+    # THE MARK THE BRANCH GUARD READS. The app-level branch guard runs before any route
+    # dependency, so without a way to find the route's permission guard it answers first - and a
+    # caller who was never allowed to ask is told about the account's branch setup (E-AUTH-006)
+    # instead of being refused for the permission (E-AUTH-002). branch_access walks the route's
+    # dependency tree for this attribute and runs the permission check first.
+    _check.__pharmaos_permission_guard__ = True  # type: ignore[attr-defined]
     return _check
 
 
@@ -254,6 +264,7 @@ def require_mobile_access() -> Callable[..., Awaitable[None]]:
             await _audit_permission_denied(request, current_user, ("mobile.access",))
             raise ApiError(ErrorCode.MOB_NO_ACCESS, 403)
 
+    _check.__pharmaos_permission_guard__ = True  # type: ignore[attr-defined]
     return _check
 
 
@@ -267,22 +278,19 @@ def require_any_permission(*permission_codes: str) -> Callable[..., Awaitable[No
         current_user: User = Depends(get_current_user),
         session: AsyncSession = Depends(get_session, scope="function"),
     ) -> None:
-        if current_user.role_id is None:
+        # THE SAME ANSWER AS require_permission, one code at a time. This used to query
+        # role_permissions directly, which meant a DENY row subtracted on every route except the
+        # ones that accept alternatives - so a permission taken from a person still worked wherever
+        # the route offered a choice. Asking the one definition is what makes the two agree.
+        held = set(await effective_permission_codes(session, current_user))
+        if not held.intersection(permission_codes):
             await _audit_permission_denied(request, current_user, permission_codes)
-            raise ApiError(ErrorCode.PERMISSION_DENIED, 403)
-        stmt = (
-            select(RolePermission.id)
-            .join(Permission, Permission.id == RolePermission.permission_id)
-            .where(
-                RolePermission.role_id == current_user.role_id,
-                RolePermission.is_deleted.is_(False),
-                Permission.code.in_(permission_codes),
-                Permission.is_deleted.is_(False),
+            raise ApiError(
+                ErrorCode.PERMISSION_DENIED,
+                403,
+                message="Permission denied: one of " + ", ".join(permission_codes) + ".",
+                details={"required_permissions": list(permission_codes)},
             )
-            .limit(1)
-        )
-        if (await session.execute(stmt)).scalar_one_or_none() is None:
-            await _audit_permission_denied(request, current_user, permission_codes)
-            raise ApiError(ErrorCode.PERMISSION_DENIED, 403)
 
+    _check.__pharmaos_permission_guard__ = True  # type: ignore[attr-defined]
     return _check

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
+import { ChangePasswordScreen } from '@/components/change-password-screen';
 import { CommandPaletteMount } from '@/components/command-palette-mount';
 import { IconRail } from '@/components/icon-rail';
 import { PageBoundary } from '@/components/page-boundary';
@@ -184,6 +185,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // API unreachable, 5xx, or any other boot failure — actionable error with
     // a retry button (CLAUDE.md UX rules: clear errors with resolution steps).
     return <BootErrorScreen failure={failureOf(error)} onRetry={() => void refetch()} />;
+  }
+
+  // A TEMPORARY PASSWORD REPLACES THE SHELL, IT DOES NOT SIT INSIDE IT.
+  // The API refuses every route except /auth/me, the password change and logout while
+  // `password_change_required` is set (deps.get_current_user, E-AUTH-007), so mounting the shell
+  // would draw a full application in which every control fails. The form is the only thing that
+  // works, so it is the only thing shown; onDone re-reads /me, and the flag the server just
+  // cleared is what lets the shell through.
+  if (data.user.password_change_required) {
+    return <ChangePasswordScreen onDone={() => void refetch()} />;
   }
 
   return (

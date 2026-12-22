@@ -61,6 +61,12 @@ class ErrorCode:
     # the truth was "nobody has assigned you a branch". One code for two problems sends whoever
     # reads it to the wrong place, so this one names the missing assignment and the remedy.
     NO_BRANCH_ASSIGNED = "E-AUTH-006"
+    # A TEMPORARY PASSWORD IS NOT A SESSION. The account holds a password somebody else chose
+    # (an administrator's reset, or a first-run account); until the person replaces it the API
+    # refuses everything except reading who they are, changing it, and signing out. Its own code
+    # because the screen's answer is a different screen, not "you may not": the client sends them
+    # to the password form instead of showing a refusal.
+    PASSWORD_CHANGE_REQUIRED = "E-AUTH-007"  # noqa: S105
     # Subject rights (PDPL). Each one is a state a pharmacist can hit at the counter, so each
     # one says which state it is rather than falling back to "invalid data".
     SUBJECT_NOT_FOUND = "E-PRV-001"
@@ -233,6 +239,9 @@ _FALLBACK_MESSAGES: dict[str, str] = {
     ),
     ErrorCode.NO_BRANCH_ASSIGNED: (
         "This account has no branch assigned yet. Ask an administrator to assign one, then try again."
+    ),
+    ErrorCode.PASSWORD_CHANGE_REQUIRED: (
+        "This account is still using a password an administrator set. Change it before continuing."
     ),
     ErrorCode.STOCK_INSUFFICIENT: "Insufficient stock.",
     ErrorCode.STOCK_RECORDS_DISAGREE: (

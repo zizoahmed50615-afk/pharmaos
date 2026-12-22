@@ -151,11 +151,13 @@ async def test_which_refusal_comes_first_permission_or_branch(
 
       role without the permission, member of a branch  -> the permission verdict
       role WITH the permission, no branch              -> the no-branch verdict
-      neither                                          -> whichever the guard answers first
+      neither                                          -> the permission verdict
 
-    The third case decides whether the branch guard runs before the permission check. It is
-    asserted as it behaves, with the reason, so a change of precedence is a change of this test
-    rather than a silent drift.
+    THE THIRD CASE IS THE ORDER. The branch guard is an app-level dependency, so FastAPI runs it
+    before the route's own permission check; left alone it answers "nobody has assigned you a
+    branch" to a caller who was never allowed to ask about the account's setup. Permission
+    answers first (branch_access.branch_scope_guard runs the route's permission guard before any
+    branch decision), which is why the third case reads E-AUTH-002 and not E-AUTH-006.
     """
     no_permission = await _user(db_session, "cashier", [world.branch_a])
     neither = await _user(db_session, "cashier", [])
@@ -176,11 +178,11 @@ async def test_which_refusal_comes_first_permission_or_branch(
     await _login(client, neither)  # has neither
     r = await client.get("/api/v1/alerts/summary", params=params)
     assert r.status_code == 403, r.text
-    assert r.json()["error"]["code"] == ErrorCode.NO_BRANCH_ASSIGNED, (
-        "OBSERVED PRECEDENCE: the branch guard answers before the permission check, so a caller "
-        "who was never allowed to ask is told about the account's branch setup. If the intended "
-        "precedence is permission-first, this assertion is the defect and this line is the one "
-        "that has to change."
+    assert r.json()["error"]["code"] == ErrorCode.PERMISSION_DENIED, (
+        "PERMISSION ANSWERS FIRST: a caller with neither the permission nor a branch is refused "
+        "for the permission. Telling them about the account's branch setup would disclose state "
+        "they were never allowed to ask about - and it is the same answer every other route gives "
+        "them, so the screen has one thing to say."
     )
 
 

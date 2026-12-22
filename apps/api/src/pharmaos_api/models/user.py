@@ -40,6 +40,22 @@ class User(MandatoryColumnsMixin, Base):
     )
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
+    #: The account's lifecycle state (20261222100000). is_active and this column answer two
+    #: different questions - is_active is the switch an administrator flips, account_status is
+    #: why - and authorization reads both: 'suspended' with is_active TRUE is still refused.
+    account_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'active'")
+    )
+    status_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: TRUE while the account holds a password somebody else chose. Until it is replaced the
+    #: account may only read /auth/me, change it, or sign out (deps.get_current_user).
+    password_change_required: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("FALSE")
+    )
+    #: Bumped by every access change, so a batch of permission edits made against a stale read
+    #: is refused instead of silently overwriting somebody else's change.
+    access_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     role_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("roles.id"), nullable=True
     )

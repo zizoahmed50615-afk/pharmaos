@@ -198,6 +198,12 @@ export interface SessionUser {
   role: string | null;
   /** THE EFFECTIVE PERMISSION CODES, resolved by the server from role_permissions by role_id. */
   permissions?: string[];
+  /**
+   * TRUE WHILE THE ACCOUNT HOLDS A TEMPORARY PASSWORD (an administrator's reset, a first-run
+   * account). The server refuses every route except /auth/me, the password change and logout
+   * with E-AUTH-007, so the shell renders the password form instead of the app.
+   */
+  password_change_required?: boolean;
 }
 
 /** F-08c: an enrolled account's password step returns a challenge, not a session. */

@@ -1438,6 +1438,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'account.totp.disabled': 'التحقق بخطوتين غير مفعّل.',
     'account.totp.password': 'كلمة السر للتأكيد',
     'account.totp.disable': 'اقفل العامل التاني',
+    'password.change_required.title': 'غيّر كلمة المرور المؤقتة',
+    'password.change_required.body':
+      'كلمة المرور الحالية وضعها لك المسؤول. اختر كلمة مرور خاصة بك للمتابعة، فلن يعمل أي شيء آخر قبل ذلك.',
+    'password.change_required.failed':
+      'تعذر تغيير كلمة المرور. تحقق من كلمة المرور الحالية وحاول مرة أخرى.',
+    'password.change_required.sign_out': 'تسجيل الخروج',
     'account.password.title': 'كلمة المرور',
     'account.password.hint':
       '{n} على الأقل. لا شروط لحروف كبيرة أو رموز: الطول هو المهم، وكلمة المرور الشائعة تُرفض.',
@@ -5754,6 +5760,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'account.totp.disabled': 'Two-factor sign-in is off.',
     'account.totp.password': 'Password to confirm',
     'account.totp.disable': 'Turn two-factor off',
+    'password.change_required.title': 'Change the temporary password',
+    'password.change_required.body':
+      'An administrator set the current password for you. Choose one of your own to continue, because nothing else works until you do.',
+    'password.change_required.failed':
+      'The password could not be changed. Check the current password and try again.',
+    'password.change_required.sign_out': 'Sign out',
     'account.password.title': 'Password',
     'account.password.hint':
       'At least {n} characters. No uppercase, digit or symbol rules — length is what matters, and a common password is refused.',

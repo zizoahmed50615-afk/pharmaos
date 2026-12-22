@@ -120,10 +120,28 @@ async def authenticate(session: AsyncSession, username: str, password: str) -> U
         )
 
     # Success — reset counters.
+    #
+    # NOT LAST LOGIN, DELIBERATELY. This function ends the PASSWORD step, and on an account with a
+    # second factor a correct password only mints a five-minute challenge: writing the time here
+    # would record an abandoned challenge as a successful sign-in, and tell a manager that a
+    # stolen password which never passed the second factor was a login. The time is recorded by
+    # record_login(), called where a token pair is actually issued.
     user.failed_login_attempts = 0
     user.locked_until = None
     await session.flush()
     return user
+
+
+async def record_login(session: AsyncSession, user: User) -> None:
+    """Record a COMPLETED sign-in: the moment a token pair is issued, never before.
+
+    Two callers, both in routers/auth.py: the password-only login and the completed second
+    factor. The column was absent from this schema entirely (20261222100000 adds it), so an
+    administrator asking "has this account ever been used" had no answer that was not a scan of
+    every login row in the audit trail.
+    """
+    user.last_login_at = datetime.now(UTC)
+    await session.flush()
 
 
 async def _record_refusal(
@@ -360,6 +378,8 @@ async def change_password(
         )
 
     user.password_hash = hash_password(new_password)
+    # The temporary password is spent: the account may use the app again.
+    user.password_change_required = False
     user.token_version = user.token_version + 1
     user.failed_login_attempts = 0
     user.locked_until = None

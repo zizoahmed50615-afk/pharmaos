@@ -94,6 +94,10 @@ def _user_payload(user: User, permissions: list[str] | None = None) -> dict[str,
         "full_name": user.full_name,
         "role": user.role.code if user.role is not None else None,
         "permissions": list(permissions or []),
+        # THE CLIENT'S GATE, and the server's too: while this is true the account may only read
+        # this answer, change the password, or sign out. The shell renders the password form
+        # instead of the app rather than letting every screen fail with E-AUTH-007 one at a time.
+        "password_change_required": bool(user.password_change_required),
     }
 
 
@@ -112,6 +116,9 @@ class AuthUserData(BaseModel):
     # THE EFFECTIVE PERMISSION CODES. Always present, possibly empty; an empty list means this account's role
     # grants nothing, which is a real answer and not the same as a failed load.
     permissions: list[str] = []
+    #: True while the account still holds a password an administrator set. The shell shows the
+    #: password form and nothing else; the API refuses every other route with E-AUTH-007.
+    password_change_required: bool = False
 
 
 class MeUserData(AuthUserData):
@@ -331,6 +338,8 @@ async def login(
         return success_envelope({"totp_required": True, "challenge": challenge})
     access, refresh = auth_service.issue_token_pair(user)
     await auth_service.remember_refresh_jti(session, refresh, user)
+    # A session is being issued, so this IS a login - recorded here and not at the password step.
+    await auth_service.record_login(session, user)
     await session.flush()
     csrf = _set_session_cookies(response, get_settings(), access, refresh)
     return success_envelope(
@@ -494,6 +503,8 @@ async def totp_verify(
     method = await totp_service.verify(session, user, code=body.code)
     access, refresh = auth_service.issue_token_pair(user)
     await auth_service.remember_refresh_jti(session, refresh, user)
+    # The login completes HERE for an enrolled account: the password step only opened a challenge.
+    await auth_service.record_login(session, user)
     await session.flush()
     csrf = _set_session_cookies(response, get_settings(), access, refresh)
     return success_envelope(

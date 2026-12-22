@@ -142,6 +142,11 @@ class AuditAction:
     AUTH_TOTP_FAILED = "auth.totp_failed"
     AUTH_RECOVERY_CODE_USED = "auth.recovery_code_used"
     AUTHZ_DENIED = "authz.denied"
+    # A delegated administrator tried to hand out authority it does not hold, or to manage an
+    # account more privileged than its own (a password reset on that account is a takeover).
+    # Written in its own transaction by services/iam/iam_guard before the refusal is raised, so
+    # the attempt survives the request's rollback. Read back by GET /audit/access-events.
+    PRIVILEGE_ESCALATION_DENIED = "privilege_escalation.denied"
     # F-13: who shaped the permission matrix, and how.
     ROLE_CREATED = "role.created"
     ROLE_PERMISSIONS_CHANGED = "role.permissions_changed"

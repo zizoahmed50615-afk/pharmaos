@@ -34,6 +34,7 @@ from pharmaos_api.middleware import (
 )
 from pharmaos_api.models import User
 from pharmaos_api.routers import (
+    access_audit,
     alerts,
     analytics,
     audit,
@@ -75,6 +76,7 @@ from pharmaos_api.routers import (
     till_printers,
     tills,
     users,
+    staff,
 )
 from pharmaos_api.routers import (
     health as health_router,
@@ -844,6 +846,7 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
     app.include_router(pos_draft.router)
     app.include_router(exchanges.router)
     app.include_router(users.router)
+    app.include_router(staff.router)
     app.include_router(roles.router)
     app.include_router(config.router)
     app.include_router(till_printers.router)
@@ -860,6 +863,7 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
     app.include_router(counters.router)
     app.include_router(alerts.router)
     app.include_router(audit.router)
+    app.include_router(access_audit.router)
     app.include_router(notifications.router)
     app.include_router(cashier.router)
     app.include_router(purchases.router)

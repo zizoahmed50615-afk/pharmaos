@@ -129,7 +129,13 @@ catch {
     $failed = $true
     $dirAcl = $null
 }
-$dirWritable = @(if ($dirAcl) { $dirAcl.Access } else { @() } | Where-Object {
+# AN `if` INSIDE `@()` CANNOT CARRY A PIPELINE: `@(if (...) {...} else {...} | Where-Object {...})` is a
+# parse error in Windows PowerShell, and it failed the install at this line on 22 Dec (run 50971902458,
+# step 10, "At ...Install-TillGatewayHelper.ps1:132 char:63"). The entries are collected first and the
+# pipeline runs over the collection.
+$dirEntries = @()
+if ($dirAcl) { $dirEntries = @($dirAcl.Access) }
+$dirWritable = @($dirEntries | Where-Object {
         $sid = $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
         ($sid -eq $usersSid) -and ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Write)
     })

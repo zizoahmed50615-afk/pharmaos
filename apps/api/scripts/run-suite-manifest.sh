@@ -10,7 +10,7 @@
 # manifest has a result.
 #
 # Usage:
-#   scripts/run-suite-manifest.sh --write        # (re)write tests/suite-manifest.json
+#   scripts/run-suite-manifest.sh --write        # REFUSES: it cannot measure, so it will not write a partition
 #   scripts/run-suite-manifest.sh <database-url> # run every chunk not yet recorded
 #   scripts/run-suite-manifest.sh --report <db>  # print the aggregate from what is recorded
 #
@@ -31,6 +31,28 @@ MANIFEST="$API_DIR/tests/suite-manifest.json"
 SIZE="${CHUNK_SIZE:-12}"
 
 if [ "${1:-}" = "--write" ]; then
+  # THIS CANNOT TIME THE SUITE, SO IT WILL NOT WRITE A PARTITION.
+  #
+  # It used to slice the sorted file list into chunks of a fixed size, which produced a smaller number of
+  # chunks and looked like a tidier partition - measured 22 Dec 2026: 407 files at size 12 became 34 equal
+  # chunks, replacing a 39-chunk manifest whose header says "packed_by": "measured-time". Every chunk in that
+  # new partition was a file count, and the files that had never been timed were placed as though they had.
+  #
+  # So the file is what it is: HAND-MAINTAINED, with a measured budget, guarded by
+  # tests/test_suite_manifest_matches_the_tree.py, which names any test file on disk that the manifest does
+  # not list. Replacing it needs a writer that times each file and then packs to the budget; until that
+  # exists, nothing here will pretend to have measured anything.
+  cat >&2 <<'REFUSAL'
+run-suite-manifest.sh --write cannot time the suite, so it will not write a partition.
+  A manifest is a measured budget, not a file count: slicing the sorted file list into fixed-size chunks
+  produces a tidier-looking number and no measurement behind it.
+  What to do instead: add the file to tests/suite-manifest.json by hand (the chunk that holds files of
+  similar cost), and let tests/test_suite_manifest_matches_the_tree.py prove the manifest still lists the
+  whole suite. A real writer has to time each file and then pack to the budget.
+REFUSAL
+  exit 78
+fi
+if false; then
   # A manifest packed from measurements is not replaced by a file count: that
   # would silently drop the measurements the partition was built from.
   if [ -f "$MANIFEST" ] && grep -q '"packed_by": "measured-time"' "$MANIFEST" && [ "${2:-}" != "--force" ]; then

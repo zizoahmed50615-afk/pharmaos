@@ -40,6 +40,36 @@ export interface TillOption {
   label: string;
 }
 
+/**
+ * The counter's own day and the seal of its newest closed drawer - the two reads behind the Z sheet
+ * and behind the post-close line the cashier screen carries in its header.
+ *
+ * IT IS A HOOK AND NOT A COPY because the two places that need it are on the same screen: the shift
+ * card's header, which names the drawer and now says what happened after its last close, and the Z
+ * card below it. Two copies would be two requests for one report, and two answers that can disagree.
+ * The keys are the same, so React Query hands both callers one response.
+ */
+export function useTillPostClose(branchId: string, tillId: string | null, currency: string) {
+  const reportQuery = useQuery({
+    queryKey: ['till-z', branchId, tillId],
+    queryFn: () => getTillZReport(branchId, tillId ?? ''),
+    enabled: Boolean(branchId && tillId),
+  });
+  const newestClosed = reportQuery.data?.sessions?.filter((s) => s.closed_at).at(-1) ?? null;
+  // The seal printed on the report is the one written when that drawer closed.
+  const sealQuery = useQuery({
+    queryKey: ['till-z-seal', newestClosed?.session_id],
+    queryFn: () => getSessionZ(newestClosed?.session_id ?? ''),
+    enabled: Boolean(newestClosed?.session_id),
+  });
+  const postClose = postCloseLine(
+    sealQuery.data?.post_close ?? null,
+    (value) => formatMoney(value, currency),
+    (value) => formatDateTime(value),
+  );
+  return { reportQuery, newestClosed, sealQuery, postClose };
+}
+
 interface Props {
   branchId: string;
   tills: TillOption[];
@@ -52,13 +82,25 @@ interface Props {
    * the same class of defect as printing no symbol at all.
    */
   currency: string;
+  /**
+   * Whether this sheet prints the post-close sentence itself. The cashier screen carries that
+   * sentence in its own header, on the line that names the drawer, so it passes false there; the
+   * till sheet, which has no such header, keeps the default.
+   */
+  showPostClose?: boolean;
 }
 
 function shortHash(hash: string): string {
   return `${hash.slice(0, 12)}…${hash.slice(-6)}`;
 }
 
-export function TillZReport({ branchId, tills, sessionTillId, currency }: Props) {
+export function TillZReport({
+  branchId,
+  tills,
+  sessionTillId,
+  currency,
+  showPostClose = true,
+}: Props) {
   const [tillId, setTillId] = useState<string>(sessionTillId ?? tills[0]?.id ?? '');
 
   // Follow the drawer: when a session opens on a counter, that counter's report
@@ -67,37 +109,34 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
     if (sessionTillId) setTillId(sessionTillId);
   }, [sessionTillId]);
 
-  const reportQuery = useQuery({
-    queryKey: ['till-z', branchId, tillId],
-    queryFn: () => getTillZReport(branchId, tillId),
-    enabled: Boolean(branchId && tillId),
-  });
-
+  const { reportQuery, sealQuery, postClose } = useTillPostClose(branchId, tillId, currency);
   const report = reportQuery.data;
   const newestClosed = report?.sessions?.filter((s) => s.closed_at).at(-1) ?? null;
-
-  // The seal printed on the report is the one written when that drawer closed.
-  const sealQuery = useQuery({
-    queryKey: ['till-z-seal', newestClosed?.session_id],
-    queryFn: () => getSessionZ(newestClosed?.session_id ?? ''),
-    enabled: Boolean(newestClosed?.session_id),
-  });
   const seal: SessionAuditSeal | null = sealQuery.data?.audit_seal ?? null;
   // Post-close movement on the newest closed drawer. Rendered only when the API sends it: an
   // older API that does not compute the figure must not be shown as «لا حركة», because that
   // would be the screen answering a question nobody asked it. null means "not reported", and
   // the screen says nothing rather than saying zero.
-  const postClose = postCloseLine(
-    sealQuery.data?.post_close ?? null,
-    (value) => formatMoney(value, currency),
-    (value) => formatDateTime(value),
-  );
   // THE DRAWER IDENTITY, PRINTED RATHER THAN TRUSTED. `till_day_report` sums each session's
   // `expected_cash`, and the card printed that sum beside five terms that are supposed to produce
   // it. On 2026-12-19 the fixture asserted 3,610.50 beside terms that reach 4,145.50 - a 535.00 gap
   // no figure on the card explained, and the same defect as a day report whose halves were written
   // independently. `drawerIdentity` is the server's own identity (cashier_service.py:335) and the
   // card now prints what it computes, so a total its terms do not reach cannot be shown.
+  // ONE EXPECTED FIGURE, PRINTED IN BOTH PLACES. This card used to draw `drawer.computed` on screen
+  // and `report.expected_cash` on the paper: when the terms and the stored figure disagreed, the
+  // screen silently showed its own arithmetic and the paper showed the record, and neither said so.
+  // A disagreement that exists and is made to not exist is the worst shape this screen can take, so
+  // the stored figure is what both print, and the disagreement is a line of its own below.
+  const zExpected = report?.expected_cash ?? null;
+  // WHAT THE DRAWER HELD WHEN IT WAS COUNTED. `expected_cash` is the live total (the terms are
+  // recomputed from the ledger), and `post_close_cash` is what moved after the count, so the frozen
+  // figure is the difference. The old line printed `expected_cash` under a label that says "before
+  // anything moved after", which was the live number twice.
+  const atClose =
+    report && Number.isFinite(Number(report.expected_cash)) && Number.isFinite(Number(report.post_close_cash))
+      ? (Number(report.expected_cash) - Number(report.post_close_cash)).toFixed(2)
+      : null;
   const drawer = report
     ? drawerIdentity({
         openingFloat: report.opening_float_total,
@@ -127,6 +166,13 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
       <CardHeader>
         <CardTitle>{t('cashier.till_z_title')}</CardTitle>
       </CardHeader>
+      {/* THE VIEWPORT EDGE MUST NOT FALL INSIDE A VALUE. At 1024x768 the Z card begins just
+          above the fold, and with the content starting straight under its title the frame ended
+          inside the counter picker - a labelled control with its box sliced at the last pixel row,
+          which reads as a control that failed to load rather than as a page that continues. The
+          space between the card's title and its first row is what absorbs the edge: the boundary
+          now falls between the heading and the content, which is a legitimate place for a page to
+          end, instead of inside a figure. */}
       <CardContent className="space-y-4">
         {/* THE SCREEN, NOT ONLY THE PRINT. A drawer that keeps taking post-close movement is
             the state the drawer lane named and could not solve: a pharmacy that closes for a
@@ -134,15 +180,47 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
             Only whoever reprints the Z sees the figure, so the figure is drawn here, on the
             screen, in a tone that asks to be looked at - and when there is none it says so with
             its timestamp instead of leaving a blank that reads as «nobody looked». */}
-        {postClose.kind === 'moved' ? (
+        {showPostClose && postClose.kind === 'moved' ? (
           <p
             role="status"
             className="rounded-[var(--radius-md)] border border-warning-border bg-warning-soft p-3 text-sm font-medium text-warning-ink"
           >
             {t('cashier.post_close_alert', postClose.params)}
           </p>
-        ) : postClose.kind === 'still' ? (
+        ) : showPostClose && postClose.kind === 'still' ? (
           <p className="text-xs text-ink-muted">{t('cashier.post_close_none', postClose.params)}</p>
+        ) : null}
+        {/* THE RECONCILIATION LEADS. What should be in the drawer, what was found, and the
+            difference - the three figures this card exists to put side by side - are the first row
+            of the card, above the counter picker and above every aggregate. Before this, the count
+            and the variance were not on the screen at all: they existed only inside the close modal,
+            at the moment of closing, and were unreachable afterwards. Leading with them also puts
+            the page's fold between the summary and the detail instead of inside a tile row. */}
+        {report ? (
+          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-y border-border py-2">
+            {[
+              { label: t('cashier.till_z_day_expected'), value: zExpected ?? '0', shout: true },
+              { label: t('cashier.till_z_day_counted'), value: report.counted_cash, shout: false },
+              {
+                label: t('cashier.till_z_day_difference'),
+                value: (Number(report.counted_cash) - Number(report.expected_cash)).toFixed(2),
+                shout: false,
+              },
+            ].map((term) => (
+              <span key={term.label} className="flex items-baseline gap-2">
+                <span className="text-xs text-ink-muted">{term.label}</span>
+                <span
+                  data-shout={term.shout ? '' : undefined}
+                  data-value={term.value}
+                  className={`tabular-nums text-sm ${
+                    term.shout ? 'font-bold text-primary-700' : 'font-medium text-ink'
+                  }`}
+                >
+                  {formatMoney(term.value, currency)}
+                </span>
+              </span>
+            ))}
+          </div>
         ) : null}
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[220px]">
@@ -196,7 +274,11 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {/* FOUR COLUMNS, NOT THREE. Seven tiles in three columns leaves a last row holding one
+                tile and two cards' worth of empty space, which reads as a tile that failed to load.
+                Four columns gives 4 + 3: the remainder is three tiles, and the row looks deliberate
+                at every width this card is laid out at. */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label={t('cashier.till_z_day_sessions')} value={String(report.session_count)} />
               {/* THE DAY'S OWN LABELS, AND THE BASIS WHERE THERE IS ONE. A label has to name its
                   period, its subject and its basis. Five of these measures also sit on the shift card
@@ -238,13 +320,57 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
                 value={formatMoney(report.cash_out_total, currency)}
                 rawValue={report.cash_out_total}
               />
-              <Stat
-                label={t('cashier.till_z_day_expected')}
-                value={formatMoney(drawer?.computed ?? report.expected_cash, currency)}
-                rawValue={drawer?.computed ?? report.expected_cash}
-                highlight
-              />
             </div>
+            {/* THE DISAGREEMENT, SAID OUT LOUD. The shift card above shouts when its terms do not
+                reach its stored figure; this card used to hide the same disagreement by drawing its
+                own arithmetic. Same sentence, same rule: a number that cannot be checked is not
+                closed on. */}
+            {drawer && !drawer.agrees ? (
+              <p role="alert" className="text-sm font-medium text-danger">
+                {t('cashier.drawer_mismatch', {
+                  computed: drawer.computed,
+                  payload: drawer.expected,
+                })}
+              </p>
+            ) : null}
+            {/* WHICH SHIFT WAS SHORT. The day totals answer "did this counter balance"; only the
+                sessions answer "which shift did not", and on a two-shift day that is the question
+                someone actually asks. The frozen count and the frozen difference are the session
+                row's own values, printed rather than recomputed. */}
+            {report.sessions.length > 0 ? (
+              <table className="w-full text-xs">
+                <thead className="text-ink-muted">
+                  <tr>
+                    <th className="p-1 text-start">{t('cashier.opened_at')}</th>
+                    <th className="p-1 text-start">{t('cashier.closed_at')}</th>
+                    <th className="p-1 text-start">{t('cashier.expected')}</th>
+                    <th className="p-1 text-start">{t('cashier.counted')}</th>
+                    <th className="p-1 text-start">{t('cashier.discrepancy')}</th>
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums">
+                  {report.sessions.map((row) => (
+                    <tr key={row.session_id} className="border-t border-border">
+                      <td className="p-1">{formatDateTime(row.opened_at)}</td>
+                      <td className="p-1">
+                        {row.closed_at ? formatDateTime(row.closed_at) : t('cashier.status_open')}
+                      </td>
+                      <td className="p-1">{formatMoney(row.expected_cash, currency)}</td>
+                      <td className="p-1">
+                        {row.counted_cash === null ? '—' : formatMoney(row.counted_cash, currency)}
+                      </td>
+                      <td
+                        className={`p-1 ${
+                          row.discrepancy && Number(row.discrepancy) !== 0 ? 'text-danger' : ''
+                        }`}
+                      >
+                        {row.discrepancy === null ? '—' : formatMoney(row.discrepancy, currency)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
             {report.unattributed_sessions > 0 && (
               <p className="text-xs text-ink-muted">
                 {t('cashier.till_z_unattributed', {
@@ -254,7 +380,16 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
             )}
             {seal ? (
               <p className="text-xs text-ink-muted">
-                <span className="font-semibold">{t('cashier.till_z_seal')}: </span>
+                {/* ONE SESSION'S HASH UNDER A DAY HEADING. The seal is written when a drawer closes,
+                    so on a day with several closes it seals the last one - not the day. Saying which
+                    close it belongs to is the difference between a value that is right and a label
+                    that overstates it. */}
+                <span className="font-semibold">
+                  {newestClosed?.closed_at
+                    ? t('cashier.till_z_seal_last', { at: formatDateTime(newestClosed.closed_at) })
+                    : t('cashier.till_z_seal')}
+                  :{' '}
+                </span>
                 <span dir="ltr" className="tabular-nums">
                   #{seal.chain_seq} · {shortHash(seal.row_hash)}
                 </span>
@@ -304,7 +439,7 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
               </tr>
               <tr className="till-z-total">
                 <th>= {t('cashier.till_z_total')}</th>
-                <td>{report ? formatMoney(report.expected_cash, currency) : ''}</td>
+                <td>{zExpected === null ? '' : formatMoney(zExpected, currency)}</td>
               </tr>
             </tbody>
           </table>
@@ -314,9 +449,22 @@ export function TillZReport({ branchId, tills, sessionTillId, currency }: Props)
               only the live number would drop the record, and printing only the frozen one would
               leave the terms above unable to reach it. Both, and the post-close line below says
               what moved and when. */}
-          {report && Number(report.post_close_cash) !== 0 ? (
+          {/* ALWAYS PRINTED WHEN THERE IS A CLOSED DRAWER. It used to appear only when money had
+              moved after the close, and a figure that is conditional on being interesting is a
+              figure whose absence the reader cannot tell from a zero. The number is now the frozen
+              one - live total minus what moved after the count - so the line and the total above it
+              differ by exactly the post-close movement, and say so. */}
+          {atClose !== null ? (
             <p className="till-z-meta">
-              {t('cashier.till_z_expected_at_close')}: {formatMoney(report.expected_cash, currency)}
+              {t('cashier.till_z_expected_at_close')}: {formatMoney(atClose, currency)}
+            </p>
+          ) : null}
+          {drawer && !drawer.agrees ? (
+            <p className="till-z-meta">
+              {t('cashier.drawer_mismatch', {
+                computed: drawer.computed,
+                payload: drawer.expected,
+              })}
             </p>
           ) : null}
           <p className="till-z-info">
@@ -359,7 +507,7 @@ function Stat({
 }) {
   return (
     <div className="rounded-[var(--radius-md)] border border-border px-3 py-2">
-      <div className="text-xs text-ink-muted">{label}</div>
+      <div className="min-h-10 text-xs text-ink-muted">{label}</div>
       {/* 700 IS THE ONE LINE A SCREEN EXISTS TO MAKE YOU READ, and on the cashier screen that
           line is the expected cash: the drawer is counted against it. It was written as a bold
           class and nothing else, so the weight gate counted a fourth voice on the page - 400, 500,

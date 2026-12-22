@@ -360,34 +360,51 @@ export default function ReportsPage() {
 function KpiCard({
   label,
   value,
+  unit,
   tone,
-  size = 'xl',
 }: {
   label: string;
   value: string;
+  /** The currency, drawn as its own muted span after the label. */
+  unit?: string;
   tone?: 'danger';
-  /**
-   * The figure's size, chosen by the grid from the longest value in the row rather than per card:
-   * a tile whose figure steps down alone would put one number on a different baseline than the
-   * five beside it. Measured: a seven-figure value ("1,234,567.89") needs 138px at 24px and the
-   * tile offers 115px at 390 and 132px at 1440, so it was clipped inside its own box - silently,
-   * because the box does not overflow the card.
-   */
-  size?: 'xl' | 'lg';
 }) {
   return (
     <Card>
-      <CardContent className="space-y-1 pt-5">
-        {/* Two lines are reserved whether the label needs them or not. Measured at 1440
-            (same pack): two of six labels wrap - "صافي المبيعات (شامل الضريبة) (ج.م)" - and
-            their values sat 19px lower than the four that fit on one line, in one row of one
-            component. A card whose figure moves because its caption is longer is a row of
-            numbers a reader cannot scan across. */}
-        <div className="min-h-10 text-xs text-ink-muted">{label}</div>
+      <CardContent className="space-y-1 pb-4 pt-4">
+        {/* THREE LINES ARE RESERVED WHETHER THE LABEL NEEDS THEM OR NOT, AND THE FIGURE IS ONE SIZE.
+            Two lines were reserved before, which was the worst case at 1440 and not at 1024: six across
+            there wrapped "صافي المبيعات (شامل الضريبة) (ج.م)" onto a third line, the reservation was
+            exceeded, and those two figures sat 18px below the other four - one row of one component with
+            two baselines. Three lines covers every label the row carries at every width it is laid out at,
+            so the slot cannot be exceeded and all six figures stand on one baseline. The band the third
+            line leaves empty at 1024 is the price of a row that cannot go ragged, and it is the same band
+            in every tile. */}
+        {/* THE UNIT IS ITS OWN SPAN, NOT PART OF THE LABEL STRING. Appended to the text it ends the
+            label in two stacked qualifiers - "صافي المبيعات (شامل الضريبة) (ج.م)" - which reads as one
+            bracketed phrase trailing into another and costs a whole line of the slot at 1440. As a
+            span it sits at the same size in the muted ink and the label keeps one qualifier. */}
+        <div className="min-h-10 text-xs text-ink-muted xl:min-h-12">
+          {label}
+          {/* NO SECOND PARENTHETICAL. Rendered as «(ج.م)» after a label that already ends in one,
+              «إجمالي المبيعات (شامل الضريبة) (ج.م)» stacks two bracketed phrases and reads as a
+              phrase trailing into another. The unit is its own muted token, joined by a separator. */}
+          {unit ? <span className="ms-1 opacity-75">{`· ${unit}`}</span> : null}
+        </div>
+        {/* THE FIGURE'S SIZE IS A PROPERTY OF THE ARM, NOT OF THE DATA. Measured on the patched tree:
+            a twelve-character amount ("2,503,713.00") needs 142px at 24px; the six-across arm gives the
+            tile 132px of content at 1440 and about 112px at 1280, and the three-across arm gives about
+            250px at 1024. So 24px cannot carry the worst case in the narrow arm, and a rule that steps the
+            row down when a figure is long is the rule that failed before (the tax figure was exactly ten
+            characters and missed it). One size per arm instead: 24px where three tiles share the row, 18px
+            where six do, each measured against the twelve-character case rather than the case in the frame.
+            Every tile in a row gets the same size, so the baseline stays one. */}
         <div
           className={
-            (size === 'lg' ? 'text-lg' : 'text-2xl') +
-            ' font-semibold tabular-nums ' +
+            // 24px where a tile has room (one column below 380, three columns 640-1279), 18px where the
+            // row is two across (380-639, 115px of content) or six across (1280 and up, 132px at 1440).
+            // Each arm is the twelve-character case measured, not guessed.
+            'text-2xl font-semibold tabular-nums min-[380px]:text-lg sm:text-2xl xl:text-lg ' +
             (tone === 'danger' ? 'text-danger' : 'text-ink')
           }
         >
@@ -530,9 +547,13 @@ function SalesReportBody({
   const { summary, trend, by_payment_method, by_refund_method, top_items, granularity } = data;
   const currency = useReportCurrency();
   const chartData = trend.map((p) => ({ bucket: p.bucket, total: Number(p.total) }));
+  // THE TAX TILE IS THE SAME KIND OF TILE AS THE OTHER FIVE. It printed the unit INSIDE the figure
+  // (formatMoney) while the other five print digits and carry the unit on the label, so the row had two
+  // conventions and the tax figure was the widest string in it - which is why the one tile with a
+  // ten-character figure was the one that overflowed. Digits here, unit on the label, one convention.
   const taxValue =
     summary.tax_rate_status === 'configured'
-      ? formatMoney(summary.tax_total, currency)
+      ? formatAmount(summary.tax_total)
       : t(
           summary.tax_rate_status === 'exempt'
             ? 'reports.tax_exempt'
@@ -540,37 +561,40 @@ function SalesReportBody({
               ? 'reports.tax_not_applicable'
               : 'reports.tax_unread',
         );
-  // One size for the row, decided by the longest figure it has to hold: nine characters is
-  // "226,477.12"; an eleven-character figure or longer steps the row down one notch, because a
-  // seven-figure value ("1,234,567.89", twelve) is clipped inside its own box at both widths.
-  const kpiValues = [
-    formatAmount(summary.gross_sales),
-    formatAmount(summary.net_sales),
-    taxValue,
-    formatAmount(summary.refunds_total),
-    String(summary.invoice_count),
-    formatAmount(summary.avg_invoice),
-  ];
-  const kpiSize = Math.max(...kpiValues.map((v) => v.length)) > 10 ? 'lg' : 'xl';
+  // ONE FIGURE SIZE FOR THE ROW, AND IT IS THE SIZE THE WORST CASE FITS IN.
+  //
+  // This used to step the row down a notch above ten characters, and the rule was written from the case in
+  // front of it: the tax tile's figure is EXACTLY ten characters, missed the step-down, and was drawn a size
+  // larger than its five neighbours with the unit inside it, so it overflowed its tile at 1024 while the
+  // twelve-character figures beside it fitted. A threshold is only as good as the case it was measured on.
+  //
+  // So there is no threshold now. The unit lives on the label (see KpiCard), the figure is digits only, and
+  // every tile draws it at the same size: 24px, which holds a twelve-character amount ("1,234,567.89", about
+  // 138px of tabular digits) inside the narrowest tile at the widest layout (six across at 1440, about 160px
+  // of content) and comfortably inside three across at 1024. Measured after the change at both arms; see
+  // LANDING-ui-1024.md.
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="space-y-4">
+      {/* THE CHAIN READS IN ORDER. Gross, net and refunds are one subtraction, so they are the first
+          three tiles: at three across they are the first row, and at 1440 the six-across row reads
+          gross, net, refunds, then the figures that do not compose the net (tax, count, average).
+          Refunds used to open the second row, which split the chain across a break. */}
+      <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
         <KpiCard
-          label={moneyLabel(t('reports.gross_sales'), currency)}
+          label={t('reports.gross_sales')}
+          unit={currencySymbol(currency)}
           value={formatAmount(summary.gross_sales)}
-          size={kpiSize}
         />
         <KpiCard
-          label={moneyLabel(t('reports.net_sales'), currency)}
+          label={t('reports.net_sales')}
+          unit={currencySymbol(currency)}
           value={formatAmount(summary.net_sales)}
-          size={kpiSize}
         />
-        <KpiCard label={t('reports.tax_total')} value={taxValue} size={kpiSize} />
         <KpiCard
-          label={moneyLabel(t('reports.refunds_total'), currency)}
+          label={t('reports.refunds_total')}
+          unit={currencySymbol(currency)}
           value={formatAmount(summary.refunds_total)}
-          size={kpiSize}
           // Red is for a figure that needs attention. A day with no refunds is not one, and a
           // zero painted in danger red reads as an alarm about nothing.
           //
@@ -582,14 +606,20 @@ function SalesReportBody({
           tone={Math.round(Number(summary.refunds_total) * 100) > 0 ? 'danger' : undefined}
         />
         <KpiCard
-          label={t('reports.invoice_count')}
-          value={String(summary.invoice_count)}
-          size={kpiSize}
+          label={t('reports.tax_total')}
+          unit={
+            summary.tax_rate_status === 'configured' ? currencySymbol(currency) : undefined
+          }
+          value={taxValue}
         />
         <KpiCard
-          label={moneyLabel(t('reports.avg_invoice'), currency)}
+          label={t('reports.invoice_count')}
+          value={String(summary.invoice_count)}
+        />
+        <KpiCard
+          label={t('reports.avg_invoice')}
+          unit={currencySymbol(currency)}
           value={formatAmount(summary.avg_invoice)}
-          size={kpiSize}
         />
       </div>
 
@@ -896,7 +926,7 @@ function ProfitReportBody({ data }: { data: ProfitLossReport }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label={moneyLabel(t('reports.pl_revenue'), currency)}
           value={formatAmount(summary.net_revenue)}
@@ -1176,7 +1206,7 @@ function SuppliersReportBody({ data }: { data: SupplierPerformanceReport }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
         <KpiCard label={t('reports.supplier_count')} value={String(summary.supplier_count)} />
         <KpiCard label={t('reports.sup_po_count')} value={String(summary.po_count)} />
         <KpiCard

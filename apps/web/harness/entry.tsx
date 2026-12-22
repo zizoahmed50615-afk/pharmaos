@@ -309,10 +309,16 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       status: 'closed',
       opened_at: '2026-12-16T08:00:00+02:00',
       closed_at: '2026-12-16T16:05:00+02:00',
-      cash_total: '2845.50',
-      card_total: '1290.00',
-      expected_cash: '4145.50',
-      counted_cash: '3600.00',
+      // ONE DAY, ONE SET OF FIGURES. These rows were the counter fixture's own invention and did not
+      // agree with the session summary the shift card reads (expected 1,610.00, counted 1,600.00) or
+      // with the branch day report. A frame then showed three cards quoting two different expected
+      // figures for the same drawer on the same day, and a reader cannot tell a fixture bug from a
+      // product bug. The row now carries the session's own numbers: float 500 + cash 1,240 - expenses
+      // 180 + in 100 - out 50 = 1,610, counted 1,600, so the difference is a 10.00 shortage.
+      cash_total: '1240.00',
+      card_total: '3860.00',
+      expected_cash: '1610.00',
+      counted_cash: '1600.00',
     },
   ].map((row) => ({
     ...row,
@@ -1330,17 +1336,19 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           session_count: DAY_SESSION_ROWS.length,
           cash_total: sumMoney('cash_total'),
           card_total: sumMoney('card_total'),
-          cash_in_total: '1100.00',
-          cash_out_total: '150.00',
+          cash_in_total: '100.00',
+          cash_out_total: '50.00',
           opening_float_total: '500.00',
-          cash_expenses_total: '150.00',
+          cash_expenses_total: '180.00',
           // THE IDENTITY'S OWN RESULT, not a typed total: 500.00 + 2,845.50 - 150.00 + 1,100.00
           // - 150.00 = 4,145.50. It carried 3,610.50 beside terms that reach 4,145.50, and a
           // fixture that asserts a total its own components do not produce is a fixture a card
           // cannot be checked against. `drawerIdentity` prints the computed figure now, so the two
           // agree by construction; this value is what the server would send for these terms.
-          expected_cash: '4145.50',
-          counted_cash: '3600.00',
+          // 500.00 + 1,240.00 - 180.00 + 100.00 - 50.00 = 1,610.00, which is the session summary's
+          // own figure and the row's. Derived from the terms, never typed beside them.
+          expected_cash: '1610.00',
+          counted_cash: '1600.00',
           unattributed_sessions: 0,
         },
       }),

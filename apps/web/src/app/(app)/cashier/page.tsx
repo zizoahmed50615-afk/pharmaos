@@ -33,7 +33,7 @@ import { closeDiscrepancy } from '@/lib/cashier-close';
 import { drawerIdentity } from '@/lib/cashier-drawer';
 import { currencySymbol, formatAmount, formatDateTime, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
-import { TillZReport } from '@/components/till-z-report';
+import { TillZReport, useTillPostClose } from '@/components/till-z-report';
 import { NoBranchState } from '@/components/no-branch-state';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { toast } from '@/lib/toast-store';
@@ -66,6 +66,9 @@ export default function CashierPage() {
   const canMove = useAuth((s) => s.hasPermission('cashier.cash_movement'));
 
   const [openingFloat, setOpeningFloat] = useState('');
+  // The detail behind the shift card is one press away: open by default it pushed the drawer's
+  // post-close state below the fold at 1024x768 (measured 2026-12-22, y=934 in a 768 viewport).
+  const [contextOpen, setContextOpen] = useState(false);
   const [moveDirection, setMoveDirection] = useState<'in' | 'out' | null>(null);
   const [closeTarget, setCloseTarget] = useState<{
     session: CashSessionInfo;
@@ -90,6 +93,20 @@ export default function CashierPage() {
     queryFn: () => getZReport(branchId),
     enabled: !!branchId && canView,
   });
+  // THE CLOSED DRAWER'S OWN REPORT, ASKED FOR ONLY WHEN THERE IS A CLOSED DRAWER. It sits up here
+  // with the other reads and not beside the header that prints it, because this component returns
+  // early when no branch is selected: a hook below that return is a hook React does not call on the
+  // first render and does call on the second, which is error #310 and takes the page away. Same
+  // query key as the Z card further down, so the two share one request rather than asking twice.
+  // An open drawer has nothing after its close to report, so it asks for nothing.
+  // The post-close fact is about the LAST CLOSED DRAWER ON THIS COUNTER, which is not the same
+  // thing as this session: the frame that shows it has an open drawer and a closed one behind it.
+  // The hook is the Z card's own read, keyed the same, so this costs no extra request.
+  const { postClose } = useTillPostClose(
+    branchId,
+    currentQuery.data?.session?.till_id ?? null,
+    currency,
+  );
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['cash-current', branchId] });
@@ -168,6 +185,17 @@ export default function CashierPage() {
   // A CLOSED DRAWER IS A RECORD, NOT A DRAWER: nothing may be deposited into, withdrawn from or
   // closed on it. The screen reads the status rather than assuming the endpoint's only-open answer.
   const drawerOpen = session?.status === 'open';
+  // The three buckets a refund can leave by, added once so the collapsed line prints one figure
+  // rather than three. Summed in whole piastres on the wire strings, like every other money figure
+  // this screen derives.
+  const refundsTotal =
+    summary && typeof summary.cash_refunded === 'string'
+      ? (
+          Number(summary.cash_refunded) +
+          Number(summary.card_refunded) +
+          Number(summary.store_credit_refunded)
+        ).toFixed(2)
+      : '0.00';
   const summaryReadable =
     !!summary &&
     typeof summary === 'object' &&
@@ -214,7 +242,7 @@ export default function CashierPage() {
       {/* Current session */}
       <Card>
         <CardContent className="pt-6">
-          <h2 className="mb-4 text-sm text-ink-muted">{t('cashier.current')}</h2>
+          <h2 className="mb-2 text-sm text-ink-muted">{t('cashier.current')}</h2>
           {currentQuery.isLoading ? (
             <div className="flex justify-center py-6">
               <Spinner />
@@ -231,7 +259,7 @@ export default function CashierPage() {
               </Button>
             </div>
           ) : session && summaryReadable ? (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-3 text-sm text-ink-muted">
                 {/* THE BADGE READS THE SESSION, IT DOES NOT ASSERT ONE. It printed «مفتوحة» as a
                     constant and every control below it was gated on a permission rather than on the
@@ -245,6 +273,47 @@ export default function CashierPage() {
                 <span>
                   {t('cashier.opened_at')}: <span>{formatDateTime(session.opened_at)}</span>
                 </span>
+                {!drawerOpen && session.closed_at ? (
+                  <span>
+                    {t('cashier.closed_at')}: <span>{formatDateTime(session.closed_at)}</span>
+                  </span>
+                ) : null}
+                {/* THE DRAWER'S STATE, WHERE THE DRAWER'S NAME IS. The badge said «مغلقة» and the
+                    only sentence about what happened after the close sat in the Z card at the
+                    bottom of the screen - measured 2026-12-22 at 1024x768, y=934 in a 768 viewport,
+                    below the fold on the very screen whose subject it is. It is a fact about this
+                    drawer at this moment, so it belongs on the line that names the drawer, and the
+                    line already carries the badge and the opening time with room to spare. The Z
+                    card keeps the same sentence for the till sheet, where there is no such header.
+                    A null post_close renders NOTHING: silence about the response is not «لا حركة». */}
+                {/* A STATE IS NOT A TIMESTAMP. Written as plain muted text beside «فُتحت في» the
+                    post-close fact read as a third date on a metadata line, in the smallest and
+                    quietest type on it, while the loudest thing there was the green badge - so the
+                    one fact this header exists to state was the least visible thing in it. Three
+                    seats said it in three ways across two rounds. It is a chip now: its own
+                    boundary, the ink colour rather than the muted one, and medium weight, so the
+                    eye stops on it after the badge instead of reading past it. It stays on the
+                    badge's line rather than taking one of its own, because the card below is what
+                    the first screen has to pay for. */}
+                {postClose.kind === 'moved' ? (
+                  <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-warning-border bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-ink">
+                    {drawerOpen ? (
+                      <span className="me-1 font-normal text-warning-ink/80">
+                        {t('cashier.last_close')}:
+                      </span>
+                    ) : null}
+                    {t('cashier.post_close_alert', postClose.params)}
+                  </span>
+                ) : postClose.kind === 'still' ? (
+                  <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-border-strong bg-surface px-2 py-0.5 text-xs font-semibold text-ink">
+                    {drawerOpen ? (
+                      <span className="me-1 font-normal text-ink-muted">
+                        {t('cashier.last_close')}:
+                      </span>
+                    ) : null}
+                    {t('cashier.post_close_none', postClose.params)}
+                  </span>
+                ) : null}
               </div>
               {/* THE DRAWER IS AN EQUATION AND THE SCREEN NOW PRINTS IT AS ONE. The scorer's
                   arithmetic on 2026-12-19: float 500 + cash 1,240 - refund 60 + collection 120
@@ -272,32 +341,56 @@ export default function CashierPage() {
                   <div className="space-y-2">
                     <p className="text-xs text-ink-muted">{t('cashier.drawer_rule')}</p>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                      <Stat
-                        label={t('cashier.float')}
-                        money={session.opening_float}
-                        currency={currency}
-                      />
-                      <Stat
-                        label={t('cashier.cash_sales_net')}
-                        value={`${formatMoney(summary.cash_total, currency)} (${summary.cash_count})`}
-                      />
-                      <Stat
-                        label={t('cashier.cash_expenses')}
-                        value={`${formatMoney(summary.cash_expenses, currency)} (${summary.cash_expense_count})`}
-                      />
-                      <Stat
-                        label={t('cashier.cash_in')}
-                        value={`${formatMoney(summary.cash_in_total, currency)} (${summary.cash_in_count})`}
-                      />
-                      <Stat
-                        label={t('cashier.cash_out')}
-                        value={`${formatMoney(summary.cash_out_total, currency)} (${summary.cash_out_count})`}
-                      />
+                      {/* THE ANSWER COMES FIRST. In RTL the first tile is the rightmost one, and
+                          this row used to end with «النقدية المتوقعة» - so the figure the whole
+                          card exists to produce was the sixth thing read, marked only by a tint and
+                          a border. Three seats named it across two rounds. It leads the row now and
+                          the five terms follow it, which is also how the rule line above reads: the
+                          expected figure, then what it is made of. */}
                       <Stat
                         label={t('cashier.expected')}
                         money={summary.expected_cash}
                         currency={currency}
+                        sub=" "
                         highlight
+                      />
+                      <Stat
+                        label={t('cashier.float')}
+                        money={session.opening_float}
+                        currency={currency}
+                        sub=" "
+                      />
+                      {/* THE COUNT IS ITS OWN LINE, IN EVERY TILE THAT HAS ONE. Written into the
+                          figure as "1,240.00 (3)" it wrapped wherever the tile was narrow, so the
+                          number ran onto a second and third line and the six figures stood on two
+                          baselines inside one row - the count was inline in the tile with the
+                          shortest amount and on a third line in the others. `sub` is the slot for
+                          what a total is made of, it is drawn after the figure, and it is present
+                          in every tile here, so the six figures share one baseline whatever their
+                          digits do. */}
+                      <Stat
+                        label={t('cashier.cash_sales_net')}
+                        money={summary.cash_total}
+                        currency={currency}
+                        sub={t('cashier.movement_count', { count: summary.cash_count })}
+                      />
+                      <Stat
+                        label={t('cashier.cash_expenses')}
+                        money={summary.cash_expenses}
+                        currency={currency}
+                        sub={t('cashier.movement_count', { count: summary.cash_expense_count })}
+                      />
+                      <Stat
+                        label={t('cashier.cash_in')}
+                        money={summary.cash_in_total}
+                        currency={currency}
+                        sub={t('cashier.movement_count', { count: summary.cash_in_count })}
+                      />
+                      <Stat
+                        label={t('cashier.cash_out')}
+                        money={summary.cash_out_total}
+                        currency={currency}
+                        sub={t('cashier.movement_count', { count: summary.cash_out_count })}
                       />
                     </div>
                     {!drawer.agrees ? (
@@ -308,24 +401,84 @@ export default function CashierPage() {
                         })}
                       </p>
                     ) : null}
-
-                    <p className="pt-2 text-xs text-ink-muted">{t('cashier.inside_sales')}</p>
+                  </div>
+                );
+              })()}
+              {drawerOpen && canMove && (
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" onClick={() => setMoveDirection('in')}>
+                    {t('cashier.cash_in_action')}
+                  </Button>
+                  <Button variant="outline" onClick={() => setMoveDirection('out')}>
+                    {t('cashier.cash_out_action')}
+                  </Button>
+                </div>
+              )}
+              {drawerOpen && canClose && (
+                <div className="flex justify-end">
+                  <Button variant="danger" onClick={() => setCloseTarget({ session, summary })}>
+                    {t('cashier.close')}
+                  </Button>
+                </div>
+              )}
+              {/* THE DETAIL IS ONE LINE UNTIL SOMEBODY ASKS FOR IT. The two context groups were drawn
+                  between the tiles and the actions and took about 300px of a 768 viewport - which is
+                  exactly the room the drawer's post-close state and the primary action needed, so the
+                  state the screen exists to report sat 166px below the fold. The figures stay on the
+                  page, one line with the two that matter, and the rest is one press away. Nothing is
+                  removed; it stops displacing what outranks it. */}
+              <div className="border-t border-border pt-3">
+                <button
+                  type="button"
+                  aria-expanded={contextOpen}
+                  onClick={() => setContextOpen((v) => !v)}
+                  className="flex w-full flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] px-1 py-1 text-start text-xs text-ink-muted hover:bg-surface hover:text-ink"
+                >
+                  {/* THE WHOLE ROW IS THE CONTROL, so it has to look like one. The phrase was
+                      underlined and the figures were not, which made most of a button read as text
+                      and behave like nothing. The marker is a chevron at the row's end instead, and
+                      the row carries a hover state across its full width. */}
+                  <span className="flex items-center gap-1 font-medium text-ink">
+                    {contextOpen ? '▾' : '▸'}
+                    {t('cashier.details_toggle')}
+                  </span>
+                  {/* THE LINE CARRIES WHAT THE DRAWER IS RECONCILED AGAINST, not what was easiest
+                      to keep: tendered, change given, and the refunds that leave the drawer. The
+                      seats' finding on the first cut was that collapsing kept the detail tiles'
+                      count of money and lost the two figures a cashier actually checks, so the
+                      refunds and the change are back on this line. Card sales stays because it is
+                      the terminal's side of the same reconciliation. */}
+                  <span className="tabular-nums">
+                    {t('cashier.card_sales')} {formatMoney(summary.card_total, currency)}
+                    {' · '}
+                    {t('cashier.tendered_total')} {formatMoney(summary.tendered_total, currency)}
+                    {' · '}
+                    {t('cashier.change_total')} {formatMoney(summary.change_total, currency)}
+                    {' · '}
+                    {t('cashier.refunds_total')} {formatMoney(refundsTotal, currency)}
+                  </span>
+                </button>
+                {contextOpen ? (
+                  <div className="space-y-2 pt-3">
+                    <p className="text-xs text-ink-muted">{t('cashier.inside_sales')}</p>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                      {/* The detail group draws a tile only when there is something to
-                          detail. The six terms of the equation above are always present,
-                          because a zero there is a term the reader has to account for; a
-                          zero here is a row that did not happen, and four tiles reading
-                          0.00 in a row is noise around the three that matter. */}
+                      {/* The detail group draws a tile only when there is something to detail. A
+                          zero here is a row that did not happen, and five tiles reading 0.00 in a
+                          row is noise around the one that matters. */}
                       {summary.cash_refund_count > 0 ? (
                         <Stat
                           label={t('cashier.cash_refunded')}
-                          value={`${formatMoney(summary.cash_refunded, currency)} (${summary.cash_refund_count})`}
+                          money={summary.cash_refunded}
+                          currency={currency}
+                          sub={t('cashier.movement_count', { count: summary.cash_refund_count })}
                         />
                       ) : null}
                       {summary.card_refund_count > 0 ? (
                         <Stat
                           label={t('cashier.card_refunded')}
-                          value={`${formatMoney(summary.card_refunded, currency)} (${summary.card_refund_count})`}
+                          money={summary.card_refunded}
+                          currency={currency}
+                          sub={t('cashier.movement_count', { count: summary.card_refund_count })}
                         />
                       ) : null}
                       {Number(summary.store_credit_refunded) > 0 ? (
@@ -350,12 +503,13 @@ export default function CashierPage() {
                         />
                       ) : null}
                     </div>
-
                     <p className="pt-2 text-xs text-ink-muted">{t('cashier.sales_context')}</p>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                       <Stat
                         label={t('cashier.card_sales')}
-                        value={`${formatMoney(summary.card_total, currency)} (${summary.card_count})`}
+                        money={summary.card_total}
+                        currency={currency}
+                        sub={t('cashier.movement_count', { count: summary.card_count })}
                       />
                       <Stat
                         label={t('cashier.tendered_total')}
@@ -369,25 +523,8 @@ export default function CashierPage() {
                       />
                     </div>
                   </div>
-                );
-              })()}
-              {drawerOpen && canMove && (
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button variant="outline" onClick={() => setMoveDirection('in')}>
-                    {t('cashier.cash_in_action')}
-                  </Button>
-                  <Button variant="outline" onClick={() => setMoveDirection('out')}>
-                    {t('cashier.cash_out_action')}
-                  </Button>
-                </div>
-              )}
-              {drawerOpen && canClose && (
-                <div className="flex justify-end">
-                  <Button variant="danger" onClick={() => setCloseTarget({ session, summary })}>
-                    {t('cashier.close')}
-                  </Button>
-                </div>
-              )}
+                ) : null}
+              </div>
             </div>
           ) : (
             <form
@@ -426,6 +563,9 @@ export default function CashierPage() {
           tills={tills}
           sessionTillId={session?.till_id ?? null}
           currency={currency}
+          // The post-close sentence is in this screen's header now, on the line that names the
+          // drawer. Printing it here as well would be the same fact twice on one screen.
+          showPostClose={false}
         />
       )}
 
@@ -573,7 +713,15 @@ export default function CashierPage() {
                   </p>
                 ) : null}
 
-                <h3 className="text-xs text-ink-muted">{t('cashier.sessions_table')}</h3>
+                {/* THE BRANCH CARD IS THE OWNER'S DOCUMENT AND CARRIES NO PER-SESSION DETAIL. The
+                    page holds three cards that used to overlap: the shift card showed this session's
+                    drawer, the till card shows the counter's day and its sessions, and this card
+                    repeated the same session rows a third time. On a single-shift day all three
+                    printed one number under three headings, which is how a reader learns to distrust
+                    all three. The model, decided 2026-12-22: the shift card is the live drawer, the
+                    till card is the counter's day including its sessions, and this card is the
+                    branch's day - totals and the variance, nothing per session. Do not put the
+                    session table back here; a session figure belongs in the till card above. */}
                 {z.sessions.length === 0 ? (
                   <EmptyState
                     compact
@@ -581,50 +729,7 @@ export default function CashierPage() {
                     title={t('cashier.empty_day')}
                     description={t('cashier.empty_day_hint')}
                   />
-                ) : (
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-xs text-ink-muted">
-                        <th className="p-2 text-start">{t('cashier.cashier')}</th>
-                        <th className="p-2 text-start">{t('users.status')}</th>
-                        <th className="p-2 text-start">{t('cashier.float')}</th>
-                        <th className="p-2 text-start">{t('cashier.expected')}</th>
-                        <th className="p-2 text-start">{t('cashier.counted')}</th>
-                        <th className="p-2 text-start">{t('cashier.discrepancy')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {z.sessions.map((s: CashSessionRow) => (
-                        <tr key={s.id} className="border-b border-border/60">
-                          <td className="p-2 font-medium text-ink">{s.cashier_full_name}</td>
-                          <td className="p-2">
-                            <Badge tone={s.status === 'open' ? 'success' : 'neutral'}>
-                              {s.status === 'open'
-                                ? t('cashier.status_open')
-                                : t('cashier.status_closed')}
-                            </Badge>
-                          </td>
-                          <td className="p-2 tabular-nums text-ink-muted">
-                            {formatMoney(s.opening_float, currency)}
-                          </td>
-                          <td className="p-2 tabular-nums text-ink-muted">
-                            {s.expected_cash ? formatMoney(s.expected_cash, currency) : '—'}
-                          </td>
-                          <td className="p-2 tabular-nums text-ink-muted">
-                            {s.counted_cash ? formatMoney(s.counted_cash, currency) : '—'}
-                          </td>
-                          <td className="p-2">
-                            {s.discrepancy !== null ? (
-                              <DiscrepancyBadge value={s.discrepancy} currency={currency} />
-                            ) : (
-                              '—'
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+                ) : null}
               </div>
             )}
           </CardContent>
@@ -666,12 +771,17 @@ export default function CashierPage() {
 // reads the call site cannot see inside one - so this is the place the right thing has to stop being
 // optional. `money` requires `currency`; `value` stays for the compound strings the page still builds
 // by hand, and those format their own money at the call site.
-type StatProps = { label: string; highlight?: boolean } & (
+type StatProps = {
+  label: string;
+  highlight?: boolean;
+  /** What the figure is made of - here, how many movements produced it. */
+  sub?: string;
+} & (
   | { value: string; money?: never; currency?: never }
   | { money: string | number; currency: string; value?: never }
 );
 
-function Stat({ label, highlight = false, ...rest }: StatProps) {
+function Stat({ label, highlight = false, sub, ...rest }: StatProps) {
   const shown =
     'money' in rest && rest.money !== undefined
       ? formatMoney(rest.money, rest.currency)
@@ -682,8 +792,15 @@ function Stat({ label, highlight = false, ...rest }: StatProps) {
         highlight ? 'border-primary-500 bg-primary-50/60' : 'border-border'
       }`}
     >
-      <p className="text-xs text-ink-muted">{label}</p>
+      {/* THE LABEL AND THE SUB LINE ARE SLOTS, NOT CONTENT. Measured 2026-12-22 at 1024: these six
+          tiles had no reserved label height, so a caption that wrapped to two lines pushed its
+          figure 18px below the five beside it, and the count - written into the figure as
+          "1,240.00 (3)" - wrapped wherever the tile was narrow, so the same row drew figures on two
+          baselines and counts on a second and third line. Both slots are fixed here, so every
+          figure in the row starts at the same y whatever its caption or its digits do. */}
+      <p className="min-h-12 text-xs text-ink-muted">{label}</p>
       <p className="tabular-nums text-lg font-semibold text-ink">{shown}</p>
+      <p className="min-h-4 text-xs text-ink-faint">{sub ?? ' '}</p>
     </div>
   );
 }

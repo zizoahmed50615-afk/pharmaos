@@ -19,12 +19,16 @@ The proofs are of two shapes and each says which it is:
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api.config import get_settings
 from pharmaos_api.services import privacy_service, staff_service
 from pharmaos_api.timeutil import pharmacy_today
 
@@ -64,3 +68,59 @@ def test_the_module_never_reads_the_host_clock(module: str) -> None:
         "this module computes a calendar date from the host clock; use pharmacy_today(): "
         + ", ".join(offenders)
     )
+
+
+# ---------------------------------------------------------------------------------------------
+# THE DATABASE'S OWN IDEA OF TODAY. The Python side is one population; SQL is a second and
+# independent one. A query that filters on CURRENT_DATE, or casts a timestamp to a date, resolves
+# the day from the session's TimeZone - which the application pins to the pharmacy's zone on both of
+# its engines (db.py, server_settings) and which a bare `asyncpg.connect` does not pin at all. These
+# assertions say that the session the tests use resolves the pharmacy's day, and that an instant on
+# either side of pharmacy midnight lands on the same day in SQL and in the service.
+async def test_the_session_resolves_the_pharmacy_day(db_session: AsyncSession) -> None:
+    zone = await db_session.scalar(text("SHOW TimeZone"))
+    assert zone == get_settings().device_timezone, (
+        f"the session runs in {zone!r}, not the pharmacy's "
+        f"{get_settings().device_timezone!r}: every CURRENT_DATE in this session is a different "
+        "day from the one the product means"
+    )
+    assert await db_session.scalar(text("SELECT CURRENT_DATE")) == pharmacy_today()
+
+
+async def test_an_instant_either_side_of_midnight_is_one_day_in_sql_and_in_the_service(
+    db_session: AsyncSession,
+) -> None:
+    """The boundary itself: 23:30 and 00:30 pharmacy time are two days, in both places."""
+    zone = ZoneInfo(get_settings().device_timezone)
+    cases = (
+        (dt.datetime(2026, 12, 22, 23, 30, tzinfo=zone), dt.date(2026, 12, 22)),
+        (dt.datetime(2026, 12, 23, 0, 30, tzinfo=zone), dt.date(2026, 12, 23)),
+    )
+    for moment, expected in cases:
+        in_sql = await db_session.scalar(
+            text("SELECT CAST(:m AS timestamptz)::date"), {"m": moment}
+        )
+        assert in_sql == expected, (
+            f"{moment.isoformat()} is {in_sql} in SQL, expected {expected}"
+        )
+        assert pharmacy_today(moment) == expected, (
+            f"{moment.isoformat()} is {pharmacy_today(moment)} in the service, expected {expected}"
+        )
+
+
+async def test_the_sql_day_follows_the_session_zone_not_a_hard_coded_one(
+    db_session: AsyncSession,
+) -> None:
+    """A session in another zone must move the day with it, or "Cairo" is hard-coded somewhere."""
+    try:
+        await db_session.execute(text("SET LOCAL TIME ZONE 'Pacific/Auckland'"))
+        # 22:00 UTC on 22 Dec is 11:00 on 23 Dec in Auckland (UTC+13 in December).
+        in_sql = await db_session.scalar(
+            text("SELECT CAST('2026-12-22T22:00:00Z' AS timestamptz)::date")
+        )
+        assert in_sql == dt.date(2026, 12, 23), (
+            f"a session in Pacific/Auckland read 22:00Z as {in_sql}: the SQL day is not following "
+            "the session zone"
+        )
+    finally:
+        await db_session.rollback()

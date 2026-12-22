@@ -319,3 +319,45 @@ delete control on the profile page is a records-retention decision, not a UI one
 review list - the function now says so in `api.ts` so the next reader does not read the gap as an
 oversight. The tab behaviour for a record that disappears is built and tested; it is simply not reachable
 yet.
+
+## Round 2: the two defects the council found in the tab
+
+Both come from the same change: the tab now holds a record's name, and a record's name can be long and
+need not be unique.
+
+**The cut is visible, and the full name is reachable without hover.** The label ellipsises; a press held
+on the chip for 450ms reveals the whole label in a bubble, and the bubble appears only when the label is
+actually cut (measured at the press). A tap under the hold still navigates. The tab button also carries
+the full name as its accessible name. This reverses his 17 Dec ruling that the label be cut hard - that
+ruling was right when a label could never overflow; a label that can overflow has to say so, and the
+`title` it relied on does not exist on a tablet. `tab-strip.overflow.test.tsx` now asserts the ellipsis
+and records the reversal and its reason.
+
+**Two open tabs with one name stay apart.** A page publishes a short hint with the name (last four digits
+of a phone, a username); the strip adds it only when another open tab resolves to the same words, so a
+lone tab is never cluttered. The hint is drawn OUTSIDE the truncating label as a `shrink-0` span: the
+first version put it inside, and at 768 the ellipsis ate the digits first, so the disambiguator vanished
+exactly where the strip is tightest and the two tabs became identical again. The composed form still
+reaches the title and the accessible name.
+
+Proven: `tab-bar.full-name.test.tsx` (4: held press reveals a cut name, a name that fits gets no bubble,
+a tap reveals nothing, the accessible name is whole) and 7 new cases in `tab-title-sources.test.ts` (the
+hint on a collision, none on a lone tab, no bare separator, the hint travelling with the name and going
+with it). 45 tests pass across the four suites; `tsc --noEmit` exit 0.
+
+### The population, shot on one build (`93649fadaa1226e9`, commit `93cd9aa2`)
+
+| state | widths | themes | what it proves |
+| ----- | ------ | ------ | -------------- |
+| three tabs, a name over the box | 1440, 768 | light, dark | a strip under pressure; ink 203.5 in a 186 box (1440) and in a 100 box (768); ellipsis |
+| two records, one name | 1440, 768 | light, dark | `· 4567` and `· 4445` on the two tabs, surviving a 63px label box at 768 |
+| a name at the ceiling | 1440, 768 | light | ink 177.5 in 186, no ellipsis painted |
+| the pre-read placeholder | 1440 | light | `عميل` before the record's name arrives |
+| a route nobody named | 1440 | light | `شاشة`, never the path (bare frame: the design route's duplicate renderings are refused by the pack guard; the same claim is a test) |
+
+Measured by ink against box, from a Range over the label's text node in the same render as the frame.
+`scrollWidth`/`clientWidth` is not used as a fit claim: set 1's use of it is withdrawn in BASELINE-2.
+
+**Still owed:** four or more tabs (the strip's shrink and scroll steps under a real limit), a collision
+where two names differ only by case or spacing, and the dark active chip's fill against the strip surface
+(1.02:1), which predates this change and is its own item.

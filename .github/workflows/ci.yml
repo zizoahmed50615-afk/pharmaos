@@ -86,8 +86,20 @@ jobs:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
+      # A GATE THAT READS GIT HISTORY CANNOT ANSWER IN A SHALLOW CHECKOUT, AND IT FAILS OPEN.
+      # actions/checkout is shallow by default (depth 1). check:migration-immutability compares every
+      # migration with the commit that created it, so in a shallow clone it found no history, saw no
+      # edits, and PASSED - on the one gate whose job is to catch an edit that never runs. Measured
+      # 22 Dec 2026: it passed here while failing on the same commit in a full clone, and the edit it
+      # missed was that day's licence fix. fetch-depth: 0 gives every history-reading gate its subject.
       - uses: actions/checkout@v5
-      # The toolchain the repository names, installed from the repository's own files:
+        with:
+          fetch-depth: 0
+      # The release ref BY NAME, because a default branch that changes must not silently change what
+      # check:rehearsal-key reads. It reads origin/main to compare the production trust set; a shallow
+      # checkout has no such ref and the gate fails asking for something the runner never fetched.
+      - name: The release ref the trust-set gate reads, fetched by name
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
       # .nvmrc asks for Node 22 and package.json pins pnpm@10.34.3. The hand-rolled
       # tool-cache resolution that stood here existed because this link could not fetch
       # the setup actions' archives (2.0 and 2.2 MB against a 100-second timeout at
@@ -168,6 +180,7 @@ jobs:
           set -uo pipefail
           failed=()
           ran=()
+          abstained=()
           for gate in check:announced-errors \
                       check:arabic-units \
                       check:bidi-isolation \
@@ -192,7 +205,6 @@ jobs:
                       check:manifest \
                       check:migration-immutability \
                       check:migration-versions \
-                      check:models-match-migrations \
                       check:option-labels \
                       check:perm-coverage \
                       check:permission-strings \
@@ -217,7 +229,15 @@ jobs:
                       check:use-before-define; do
             echo "== $gate"
             ran+=("$gate")
-            if ! pnpm run "$gate"; then
+            pnpm run "$gate"
+            rc=$?
+            if [ "$rc" = 78 ]; then
+              # AN ABSTENTION IS NOT A PASS AND NOT A FAILURE. Exit 78 means the gate could not measure
+              # (no interpreter, no ref, no artifact) and said so. Counting it as a pass is how a gate
+              # that checks nothing reads as coverage; counting it as red makes an honest abstention
+              # indistinguishable from a defect. It is recorded, named, and reported.
+              abstained+=("$gate")
+            elif [ "$rc" != 0 ]; then
               failed+=("$gate")
               # One annotation per failing gate, because the job log needs a token to
               # read and a list nobody can read is the same as no list. Measured 21 Dec:
@@ -226,11 +246,34 @@ jobs:
               echo "::error title=$gate::$gate failed - its own output is in the job log under '$gate'"
             fi
           done
+          # THE SUMMARY CARRIES THE WHOLE LIST, BECAUSE THE ANNOTATIONS DO NOT. GitHub truncates a
+          # step's annotations; on 22 Dec the API returned ten of the twelve real failures, and a
+          # report written from that list disagreed with the run. The count is printed next to the
+          # list so a truncated view can never again be mistaken for the population.
+          {
+            echo "### Static register gates"
+            echo ""
+            echo "ran ${#ran[@]}, failed ${#failed[@]}, abstained ${#abstained[@]}"
+            if [ ${#failed[@]} -gt 0 ]; then echo ""; echo "**Failed (${#failed[@]}):** ${failed[*]}"; fi
+            if [ ${#abstained[@]} -gt 0 ]; then echo ""; echo "**Abstained, not measured (${#abstained[@]}):** ${abstained[*]}"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
           if [ ${#failed[@]} -gt 0 ]; then
             echo ""
             echo "FAILED GATES (${#failed[@]}): ${failed[*]}"
             exit 1
           fi
+          # A GATE MAY NOT WRITE INTO THE CHECKOUT. A file left behind is cached state that survives
+          # between runs and between gates - a mechanism for order-dependence in a job whose whole
+          # point is that each gate decides on its own. Measured 22 Dec: check:register left
+          # apps/web/.register-progress.<sha>.json in the tree. The tree must be clean at the end.
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error title=tree-dirty::a gate wrote into the checkout: $dirty"
+            echo "FAIL  a gate wrote into the checkout, so the next gate is measuring a different tree:"
+            echo "$dirty"
+            exit 1
+          fi
+          echo "tree clean after ${#ran[@]} gates (${#abstained[@]} abstained)"
           # THE PASS LINE COUNTS WHAT RAN. The first version of this step said "all 50" as a
           # constant while three of the fifty abstained, so the number was a claim about the
           # list rather than about this run.
@@ -446,6 +489,14 @@ jobs:
       # cluster this script creates on a free port and deletes, using the binaries above.
       # The script already branches on $IsWindows for the .exe suffix and falls back to
       # PATH's bash on POSIX; the PATH separator is the one place it assumed Windows.
+      # A GATE IN THE JOB THAT CAN ANSWER IT. check:models-match-migrations reads the SQLAlchemy models
+      # and needs an interpreter with sqlalchemy; in the JS job it could only fail with "no interpreter
+      # with sqlalchemy (tried python3.12, python3, python)" - a red that says nothing about the product.
+      # Measured 22 Dec 2026. This job has Python and Postgres, which is the population that gate needs.
+      - name: Models match migrations (the JS job cannot run this - it needs Python)
+        working-directory: apps/web
+        run: pnpm run check:models-match-migrations
+
       - name: Migration gates (up/down/re-up, seed freshness, double apply)
         # THE REASON IS ANNOTATED, LIKE THE LINT COUNT. The first run of this job failed
         # with "Process completed with exit code 1" and nothing else, so the one question

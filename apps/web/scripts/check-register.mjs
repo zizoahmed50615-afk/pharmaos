@@ -21,7 +21,8 @@
  */
 import { spawnSync } from 'node:child_process';
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -66,7 +67,13 @@ const sha = (() => {
     process.exit(78);
   }
 })();
-const progressPath = resolve(arg('--progress', join(WEB, `.register-progress.${sha}.json`)));
+// A GATE MAY NOT WRITE INTO THE CHECKOUT. This file used to default into apps/web, which left
+// cached state in the tree between runs and between gates - measured 22 Dec 2026, and the reason
+// the CI job now fails on a dirty tree. The default is the runner's temp directory, keyed by commit;
+// --progress still overrides it for a lane that wants the file somewhere it can read.
+const progressDir = join(tmpdir(), 'pharmaos-register');
+mkdirSync(progressDir, { recursive: true });
+const progressPath = resolve(arg('--progress', join(progressDir, `progress-${sha}.json`)));
 const from = arg('--from');
 const start = from ? Math.max(0, steps.indexOf(from)) : 0;
 if (from && start === 0 && steps[0] !== from) {

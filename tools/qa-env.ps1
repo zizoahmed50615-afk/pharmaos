@@ -299,7 +299,7 @@ function Initialize-QaEnv {
 
     if (-not (Test-Path -LiteralPath $venvPython)) {
         Write-Host "  creating the virtualenv (this dependency set is new on this machine)"
-        & $Python -m venv $venv
+        & $Python -m venv $venv | Out-Host
         if ($LASTEXITCODE -ne 0) { throw 'could not create the virtualenv' }
     }
 
@@ -323,7 +323,7 @@ function Initialize-QaEnv {
             @('-m', 'pip', 'download', '--dest', $wheelhouse, 'cryptography==49.0.0', 'pydantic==2.13.4')
         )
         foreach ($step in $steps) {
-            & $Python @step
+            & $Python @step | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "priming failed: python $($step -join ' ')" }
         }
         Write-Host "  wheelhouse now holds $(Get-QaWheelhouseReport -Wheelhouse $wheelhouse)" -ForegroundColor Green
@@ -332,12 +332,12 @@ function Initialize-QaEnv {
     # From here on: no index, no network. A missing wheel fails loudly and says how to
     # get it, which is the point - a silent fetch is what this replaces.
     $offline = @('--no-index', '--find-links', $wheelhouse)
-    & $venvPython -m pip install --quiet --no-build-isolation @offline setuptools wheel
+    & $venvPython -m pip install --quiet --no-build-isolation @offline setuptools wheel | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "the wheelhouse at $wheelhouse is missing setuptools/wheel - run with -Prime once" }
     $apiWithExtras = "$(Join-Path $RepoRoot 'apps\api')[dev]"
-    & $venvPython -m pip install --quiet --no-build-isolation @offline -e $apiWithExtras
+    & $venvPython -m pip install --quiet --no-build-isolation @offline -e $apiWithExtras | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "the wheelhouse at $wheelhouse cannot satisfy apps/api[dev] - run with -Prime once" }
-    & $venvPython -m pip install --quiet --no-build-isolation @offline -e (Join-Path $RepoRoot 'tools\license-cli')
+    & $venvPython -m pip install --quiet --no-build-isolation @offline -e (Join-Path $RepoRoot 'tools\license-cli') | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "the wheelhouse at $wheelhouse cannot satisfy tools/license-cli - run with -Prime once" }
 
     Set-Content -LiteralPath $marker -Value $key -Encoding ascii

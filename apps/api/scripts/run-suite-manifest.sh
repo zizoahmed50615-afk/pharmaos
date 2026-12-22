@@ -126,6 +126,55 @@ if ! flock -n 9; then
   exit 75
 fi
 
+# THE STATE FILE MUST PROVE IT MEASURED THIS TREE. Its rows are keyed on chunk number and carried
+# no sha and no manifest hash, so a state file left by another tree was indistinguishable from this
+# tree's own progress: on 22 Dec the a7d18baf rows were still in place when a run started on
+# 5622fd55, and the loop would have exited in seconds reporting COMPLETE on a tree it never touched.
+# A stale file is REFUSED, loudly, in words - never reset silently, because a silent reset is the
+# same bug with better manners.
+REPO_ROOT="$(cd "$API_DIR/../.." && pwd)"
+HEAD_SHA="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+MANIFEST_HASH="$(python3 -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$MANIFEST")"
+if [ -s "$STATE" ]; then
+  python3 - "$STATE" "$HEAD_SHA" "$MANIFEST_HASH" <<'PY'
+import json, sys
+state, sha, mhash = sys.argv[1], sys.argv[2], sys.argv[3]
+first = open(state, encoding='utf-8').readline().strip()
+try:
+    row = json.loads(first)
+except json.JSONDecodeError:
+    row = {}
+h = row.get('header') if isinstance(row, dict) else None
+if not h:
+    print(f"REFUSING TO CONTINUE: {state} carries rows but no header.", file=sys.stderr)
+    print("  It cannot say which tree or which manifest produced those rows, so a resumed run", file=sys.stderr)
+    print("  cannot know whether the chunks it would skip were measured on this tree. Archive it", file=sys.stderr)
+    print("  (mv it aside) and start a fresh state file, or check out the tree it belongs to.", file=sys.stderr)
+    sys.exit(2)
+if h.get('sha') != sha:
+    print(f"REFUSING TO CONTINUE: {state} was recorded on {h.get('sha')}, and HEAD is {sha}.", file=sys.stderr)
+    print("  Its chunk rows are measurements of another tree. Archive the file and start again:", file=sys.stderr)
+    print(f"  mv {state} {state}.{h.get('sha')[:8]}.jsonl", file=sys.stderr)
+    sys.exit(2)
+if h.get('manifest_sha256') != mhash:
+    print(f"REFUSING TO CONTINUE: {state} was recorded against manifest {h.get('manifest_sha256')[:16]}", file=sys.stderr)
+    print(f"  and this run would use {mhash[:16]}. The chunks are not the same population, so the", file=sys.stderr)
+    print("  totals would not be comparable. Archive the file and start again.", file=sys.stderr)
+    sys.exit(2)
+PY
+  [ $? -ne 0 ] && exit 2
+else
+  python3 - "$STATE" "$HEAD_SHA" "$MANIFEST_HASH" <<'PY'
+import json, sys
+from datetime import datetime, timezone
+state, sha, mhash = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(state, 'a', encoding='utf-8') as fh:
+    fh.write(json.dumps({"header": {"sha": sha, "manifest_sha256": mhash,
+                                    "created": datetime.now(timezone.utc).isoformat()}}) + "\n")
+print(f"state header: sha {sha[:8]}, manifest {mhash[:16]}")
+PY
+fi
+
 # One chunk per invocation by default: the shell ceiling here is two minutes and a
 # single chunk can exceed it. Making each call do a bounded amount of work is what
 # lets a resumed run still be a fixed-order run - the manifest decides the order, not
@@ -141,28 +190,118 @@ for i in $TODO; do
   files="$(python3 -c "import json;m=json.load(open('$MANIFEST'));print(' '.join('tests/'+f for f in m['chunks'][$i]))")"
   entries="$(python3 -c "import json;m=json.load(open('$MANIFEST'));c=m['chunks'][$i];print(len(c))")"
   log="$OUT/chunk-$(printf '%02d' "$i").log"
-  echo "chunk $i: $entries entry(ies) -> $log"
   xml="$OUT/chunk-$(printf '%02d' "$i").xml"
-  # The terminal summary line is suppressed in this environment, so the counts come
-  # from pytest's own junit xml rather than from scraping a summary that is not
-  # printed. A count taken from a log that never had the line would be zero.
-  ( cd "$API_DIR" && python -m pytest $files --junit-xml="$xml" ) > "$log" 2>&1
+  prog="$OUT/chunk-$(printf '%02d' "$i").progress.jsonl"
+  meta="$OUT/chunk-$(printf '%02d' "$i").meta.json"
+  echo "chunk $i: $entries entry(ies) -> $log"
+
+  # A CHUNK IS WALKED IN PIECES, AND THE MANIFEST NEVER CHANGES. The shell ceiling here is two
+  # minutes and a chunk can exceed it, so a step does as many tests as fit and records each one as
+  # it finishes; the next step deselects what is already recorded and carries on. The alternative -
+  # splitting the manifest into smaller chunks - would change the manifest hash, and that hash is
+  # what makes these totals comparable with the run before them.
+  #
+  # IT ALSO FIXES A ROW THAT WAS A LIE. A chunk killed by the ceiling used to be recorded as a
+  # measurement: on 22 Dec chunk 4 was cut short and written as `failed 44` with a 134-byte log,
+  # because the row's `completed` was "a junit file exists" and the junit from an earlier attempt
+  # was still there. Now the xml is removed first, and a row is written only when every test the
+  # chunk collects has a recorded result.
+  touch "$prog"
+  deselects="$(python3 - "$prog" <<'PY'
+import json, sys
+seen, out = set(), []
+for line in open(sys.argv[1], encoding='utf-8'):
+    try:
+        r = json.loads(line)
+    except json.JSONDecodeError:
+        continue
+    n = r.get("nodeid")
+    if n and n not in seen:
+        seen.add(n)
+        out.append(n)
+print(" ".join(f'--deselect "{n}"' for n in out))
+PY
+)"
+  started=$(date +%s)
+  rm -f "$xml"
+  # shellcheck disable=SC2086
+  ( cd "$API_DIR" && SUITE_PROGRESS="$prog" PYTHONPATH="scripts${PYTHONPATH:+:$PYTHONPATH}" \
+      python -m pytest -p suite_progress $files $deselects --junit-xml="$xml" ) > "$log" 2>&1
   rc=$?
-  python3 - "$STATE" "$i" "$rc" "$log" "$xml" <<'PY'
+  ended=$(date +%s)
+  elapsed=$((ended - started))
+  python3 - "$meta" "$elapsed" <<'PY'
 import json, os, sys
-import xml.etree.ElementTree as ET
-state, chunk, rc, log, xml = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5]
-p = f = 0
-completed = os.path.exists(xml)
-if completed:
-    root = ET.parse(xml).getroot()
-    suites = [root] if root.tag == "testsuite" else list(root)
-    for suite in suites:
-        p += int(suite.get("tests", 0)) - int(suite.get("failures", 0)) - int(suite.get("errors", 0)) - int(suite.get("skipped", 0))
-        f += int(suite.get("failures", 0)) + int(suite.get("errors", 0))
-with open(state, "a") as fh:
-    fh.write(json.dumps({"chunk": chunk, "rc": rc, "passed": p, "failed": f, "completed": completed, "log": log}) + "\n")
-print(f"  rc={rc} passed={p} failed={f}")
+meta, secs = sys.argv[1], int(sys.argv[2])
+d = {"seconds": 0, "steps": 0}
+if os.path.exists(meta):
+    try:
+        d = json.load(open(meta, encoding='utf-8'))
+    except json.JSONDecodeError:
+        pass
+d["seconds"] = d.get("seconds", 0) + secs
+d["steps"] = d.get("steps", 0) + 1
+json.dump(d, open(meta, 'w', encoding='utf-8'))
+PY
+  # THE ROW IS WRITTEN ONLY WHEN THE CHUNK IS WHOLE. Collected node ids come from pytest itself, so
+  # "complete" is every test in the chunk has a recorded result - not "the runner stopped waiting".
+  python3 - "$STATE" "$i" "$rc" "$log" "$xml" "$prog" "$meta" "$files" "$API_DIR" <<'PY'
+import json, os, subprocess, sys
+state, chunk, rc, log, xml, prog, meta, files, api_dir = (
+    sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5],
+    sys.argv[6], sys.argv[7], sys.argv[8], sys.argv[9])
+records = []
+for line in open(prog, encoding='utf-8'):
+    try:
+        records.append(json.loads(line))
+    except json.JSONDecodeError:
+        continue
+outcome = {}
+for r in records:
+    n = r.get("nodeid")
+    if not n:
+        continue
+    # A test's verdict is its call phase; a setup or teardown failure is a failure of that test.
+    if r.get("when") == "call" or r.get("outcome") in ("failed", "error"):
+        if n not in outcome or r.get("outcome") in ("failed", "error"):
+            outcome[n] = r.get("outcome")
+collected = subprocess.run(
+    [sys.executable, "-m", "pytest", *files.split(), "--collect-only", "-q", "--no-header"],
+    cwd=api_dir, capture_output=True, text=True)
+ids = [line.strip() for line in collected.stdout.splitlines()
+       if "::" in line and not line.startswith(" ")]
+ids = sorted(set(ids))
+# A CHUNK THAT COLLECTS NOTHING IS NOT A MEASUREMENT. On 22 Dec a run whose pytest refused to start -
+# "TEST_DATABASE_URL port must be 55444" - collected zero tests, recorded zero failures and would have
+# written a row that said `completed: true` over an empty population. Every test in an empty chunk has
+# a result, which is exactly how a vacuous truth gets into a record. Measured 22 Dec on chunk 4.
+if not ids:
+    print(f"  chunk {chunk}: NOT MEASURED - pytest collected no test (rc={rc}). Nothing written to the state file.")
+    print(f"  its own log says why: {log}")
+    sys.exit(0)
+# A RUN THAT DID NOT FINISH IS NOT A RESULT EITHER. 0 and 1 are pytest's own verdicts (clean, and
+# tests failed); anything else is an interruption, a usage error or a refusal, and the tests that did
+# run are still in the progress file for the next step to build on.
+if rc not in (0, 1):
+    print(f"  chunk {chunk}: INTERRUPTED at rc={rc} - {len(outcome)} test(s) recorded, nothing written to the state file")
+    sys.exit(0)
+missing = [n for n in ids if n not in outcome]
+passed = sum(1 for v in outcome.values() if v == "passed")
+failed = sum(1 for v in outcome.values() if v in ("failed", "error"))
+skipped = sum(1 for v in outcome.values() if v == "skipped")
+m = json.load(open(meta, encoding='utf-8')) if os.path.exists(meta) else {"seconds": 0, "steps": 0}
+if missing:
+    print(f"  chunk {chunk}: NOT FINISHED in this step - {len(outcome)} of {len(ids)} test(s) recorded, "
+          f"{len(missing)} to go; nothing written to the state file")
+    print(f"  this step: rc={rc}, {m['seconds']}s over {m['steps']} step(s)")
+    sys.exit(0)
+row = {"chunk": chunk, "rc": rc, "passed": passed, "failed": failed, "skipped": skipped,
+       "completed": True, "seconds": m["seconds"], "steps": m["steps"],
+       "collected": len(ids), "log": log, "junit": os.path.exists(xml)}
+with open(state, "a", encoding='utf-8') as fh:
+    fh.write(json.dumps(row) + "\n")
+print(f"  chunk {chunk}: COMPLETE rc={rc} passed={passed} failed={failed} skipped={skipped} "
+      f"of {len(ids)} collected in {m['seconds']}s over {m['steps']} step(s)")
 PY
 done
 
@@ -172,11 +311,13 @@ state, plan, manifest = sys.argv[1], json.load(open(sys.argv[2])), json.load(ope
 rows = [json.loads(l) for l in open(state) if l.strip()]
 by_chunk = {}
 for r in rows:
-    if r.get("completed"):
+    if r.get("completed") and r.get("chunk") is not None:
         by_chunk[r["chunk"]] = r
 total, done = len(manifest["chunks"]), len(by_chunk)
 passed = sum(r["passed"] for r in by_chunk.values())
 failed = sum(r["failed"] for r in by_chunk.values())
+skipped = sum(r.get("skipped", 0) for r in by_chunk.values())
+seconds = sum(r.get("seconds", 0) for r in by_chunk.values())
 # A MANIFEST HAS TWO SHAPES AND THE REPORT MUST READ BOTH. The file-count one carries
 # "size" (files per chunk); the measured-time one packs by seconds and has no fixed size,
 # so reading manifest['size'] unconditionally raised KeyError: 'size' and killed the run
@@ -187,7 +328,8 @@ if "size" in manifest:
 else:
     packing = "packed by measured time"
 print(f"\nmanifest: {total} chunk(s), {len(manifest['files'])} file(s) total ({packing})")
-print(f"recorded: {done}/{total} chunk(s), {passed} test(s) passed, {failed} test(s) failed")
+print(f"recorded: {done}/{total} chunk(s), {passed} test(s) passed, {failed} test(s) failed, "
+      f"{skipped} skipped, {seconds}s measured")
 if done < total:
     print(f"INCOMPLETE: chunks still to run: {sorted(set(range(total)) - set(by_chunk))}")
     sys.exit(2)

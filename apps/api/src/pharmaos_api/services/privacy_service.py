@@ -34,6 +34,7 @@ from pharmaos_api.models import (
     ControlledSubstanceLog,
     Customer,
     CustomerBranch,
+    CustomerClinicalFlag,
     CustomerLedgerEntry,
     CustomerStoreCreditEntry,
     DataSubject,
@@ -265,10 +266,25 @@ async def erase_subject(
         "notes": subject.notes is not None,
         "restock_contact_rows": restock_blanked,
     }
+    # 3b. Health facts recorded against the account. These have no legal retention of their
+    #     own - an allergy is not an invoice - and they are the most identifying rows in the
+    #     customer's file. DELETED, not soft-deleted: a soft row still holds the words.
+    clinical_removed = (
+        await session.execute(
+            delete(CustomerClinicalFlag).where(
+                CustomerClinicalFlag.customer_id.in_(customer_ids)
+            )
+        )
+    ).rowcount or 0
+    scrubbed["clinical_flags"] = int(clinical_removed)
     subject.full_name = None
     subject.phone = None
     subject.address_line = None
     subject.national_id_encrypted = None
+    # THE DIGEST GOES WITH THE CIPHERTEXT. Leaving it behind would keep the number findable
+    # by search - the exact lookup the profile page uses - after the person asked to be
+    # unfindable, and it would block nobody: the hash is a keyed digest, not the number.
+    subject.national_id_lookup_hash = None
     subject.insurance_number_encrypted = None
     subject.notes = None
     subject.status = "anonymised"

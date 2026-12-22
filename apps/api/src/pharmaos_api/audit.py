@@ -32,6 +32,21 @@ class AuditAction:
     DISCOUNT_APPROVAL_ISSUED = "discount.approval_issued"
     CASH_MOVEMENT_RECORDED = "cash_session.movement"
     CUSTOMER_CREDIT_LIMIT_CHANGED = "customer.credit_limit_changed"
+    # The clinical record (allergies, chronic conditions) is a health fact about a person:
+    # adding or removing one is auditable for the same reason a dispensing is, and it is the
+    # only place the record's history survives, because the flag row itself is deleted.
+    CUSTOMER_CREATED = "customer.created"
+    # A person was created over a duplicate warning. The row names the candidates that were shown
+    # and the key that matched; the creation row says the account exists, this one says somebody
+    # was told it probably already did.
+    CUSTOMER_DUPLICATE_OVERRIDDEN = "customer.duplicate_overridden"
+    CUSTOMER_UPDATED = "customer.updated"
+    CUSTOMER_DELETED = "customer.deleted"
+    # The national ID and the insurance number were decrypted for a person. The row names who,
+    # which customer, when and from which address - never the number.
+    CUSTOMER_IDENTIFIERS_REVEALED = "customer.identifiers_revealed"
+    CUSTOMER_CLINICAL_FLAG_ADDED = "customer.clinical_flag_added"
+    CUSTOMER_CLINICAL_FLAG_REMOVED = "customer.clinical_flag_removed"
     # Licensing: a person cleared a tamper flag, with their password and their reason
     LICENSE_TAMPER_CLEARED = "license.tamper_cleared"
     # A permission granted to one person, or taken away again. Both carry the reason.

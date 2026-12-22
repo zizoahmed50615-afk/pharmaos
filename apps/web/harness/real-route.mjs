@@ -180,6 +180,8 @@ async function auditPage(send, assertExpr) {
   return audit;
 }
 
+const clippedFrames = [];
+
 async function frame({ w, h, name }, theme, scrollEnd) {
   const profile = `/tmp/chrome-real-${name}-${theme}-${scrollEnd ? 'end' : 'top'}`;
   rmSync(profile, { recursive: true, force: true });
@@ -399,6 +401,24 @@ async function frame({ w, h, name }, theme, scrollEnd) {
       dir: document.documentElement.getAttribute('dir'),
       scrollHeight: document.documentElement.scrollHeight,
       clientHeight: document.documentElement.clientHeight,
+      // THE DOCUMENT IS NOT THE SCROLL PORT. The app shell keeps its own scroll container, so
+      // documentElement.scrollHeight equals the viewport even when the page runs on for another
+      // screen: a frame shot too short reports documentHeight === viewportHeight and clipped: 0,
+      // and the last card is simply gone. This probe finds the port the finger actually scrolls
+      // (the same one the scroll-end path uses) so the run can tell "the page ends here" from
+      // "the frame ends here".
+      port: (() => {
+        const scrollable = (el) => el && /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 2;
+        let el = document.querySelector('main') ?? document.body;
+        while (el && !scrollable(el) && el !== document.documentElement) el = el.parentElement;
+        if (!el) return null;
+        if (el === document.documentElement) {
+          const sh = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+          if (sh <= document.documentElement.clientHeight + 2) return null;
+          return { tag: 'html', scrollHeight: sh, clientHeight: document.documentElement.clientHeight };
+        }
+        return { tag: el.tagName.toLowerCase(), scrollHeight: el.scrollHeight, clientHeight: el.clientHeight };
+      })(),
       path: location.pathname,
       title: (document.querySelector('h1')?.textContent ?? '').trim().slice(0, 60),
     })`,
@@ -587,6 +607,13 @@ async function frame({ w, h, name }, theme, scrollEnd) {
     path: doc.path,
     documentHeight: doc.scrollHeight,
     viewportHeight: doc.clientHeight,
+    // A FRAME THAT FILLS ITS OWN WINDOW MAY BE CUTTING THE PAGE OFF. This is the fact that hid a
+    // missing row at 390x2600 and a missing whole section at 1440x2200: the sidecar said
+    // documentHeight === viewportHeight and clipped: 0, and the page simply continued past the
+    // frame. `scrollPort` names the element that scrolls and how much taller it is than the
+    // window it was shot in; `frameClipped` is the verdict.
+    scrollPort: doc.port ?? null,
+    frameClipped: Boolean(doc.port && doc.port.scrollHeight > doc.port.clientHeight + 2),
     scrolledToEnd: Boolean(scrollEnd),
     h1: doc.title,
     // PROVENANCE. A frame that cannot name the commit it was built from, the port that served
@@ -613,6 +640,21 @@ async function frame({ w, h, name }, theme, scrollEnd) {
   // terminal scrollback is a pack that cannot be scanned later; the seat reads files.
   writeFileSync(file.replace(/\.png$/, '.json'), JSON.stringify(sidecar, null, 1));
   console.log(JSON.stringify(sidecar));
+
+  // A CHECK, NOT A REMINDER. Documenting this trap in a README only protects whoever reads the
+  // README; the frame that gets shipped is the one nobody re-measured. A full-page frame whose
+  // scroll port is taller than the window it was shot in is not a full-page frame, and the run
+  // fails rather than leaving a file that looks complete.
+  if (sidecar.frameClipped && !scrollEnd) {
+    clippedFrames.push(
+      `${file} - the ${sidecar.scrollPort.tag} scroll port is ${sidecar.scrollPort.scrollHeight}px ` +
+        `tall in a ${sidecar.scrollPort.clientHeight}px window, so the frame may be clipped, shoot taller`,
+    );
+    console.error(
+      `frame may be clipped, shoot taller: ${sidecar.scrollPort.scrollHeight}px of page in a ` +
+        `${sidecar.scrollPort.clientHeight}px frame (${file})`,
+    );
+  }
 }
 
 for (const theme of THEMES) {
@@ -622,3 +664,16 @@ for (const theme of THEMES) {
   }
 }
 killAll();
+
+// THE VERDICT IS READ AFTER THE FRAMES, NOT BEFORE THEM. Placed above the loop it ran against an
+// empty list and every clipped run exited 0 - the check existed and proved nothing.
+if (clippedFrames.length) {
+  console.error(
+    `\n${clippedFrames.length} frame(s) may be clipped. Re-shoot at the height the scroll port reports, ` +
+      `then read the frame: a full-page capture is only full when the page ends before the window does.`,
+  );
+  for (const one of clippedFrames) console.error(`  - ${one}`);
+  // The frames are written and closed; exiting here is what makes the failure a failure. Setting
+  // exitCode alone left the process alive on a lingering handle and the run never reported its verdict.
+  process.exit(3);
+}

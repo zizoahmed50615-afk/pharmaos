@@ -15,14 +15,14 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api import branch_access
 from pharmaos_api.branch_access import request_scope
 from pharmaos_api.db import get_session
-from pharmaos_api.deps import get_current_user, require_permission
+from pharmaos_api.deps import get_current_user, require_permission, user_has_permission
 from pharmaos_api.egypt_ids import national_id_problem, normalise_phone, phone_problem
 from pharmaos_api.errors import success_envelope
 from pharmaos_api.models import Branch, User
@@ -44,6 +44,10 @@ class CustomerIn(BaseModel):
     national_id: str | None = Field(default=None, max_length=32)
     insurance_number: str | None = Field(default=None, max_length=64)
     notes: str | None = Field(default=None, max_length=2000)
+    #: The pharmacist saw the candidates and said "this is a different person". Without it a
+    #: create that matches an existing phone or national ID answers 409 with the candidates
+    #: instead of silently splitting the loyalty balance and the medicine history in two.
+    acknowledge_duplicate: bool = False
 
     # The two identifiers are checked where they are typed, not at the insurance
     # desk weeks later. Both stay optional: a child, a visitor or a walk-in has
@@ -73,6 +77,9 @@ class CustomerUpdateIn(BaseModel):
     insurance_number: str | None = Field(default=None, max_length=64)
     notes: str | None = Field(default=None, max_length=2000)
     is_active: bool | None = None
+    #: The `sync_version` the form was opened with. Omit to keep last-write-wins for callers
+    #: that do not hold a record (a script, a migration); a screen always sends it.
+    expected_sync_version: int | None = None
 
     # The two identifiers are checked where they are typed, not at the insurance
     # desk weeks later. Both stay optional: a child, a visitor or a walk-in has
@@ -143,6 +150,13 @@ class CustomerDetailData(CustomerSummaryData):
 
     national_id: str | None
     insurance_number: str | None
+    #: True when the caller does not hold `customers.identifiers.view`. The two values above
+    #: are then omitted from the response (response_model_exclude_none) and the screen says
+    #: which permission is missing instead of drawing a blank field.
+    identifiers_withheld: bool
+    #: The version this read saw; the edit form sends it back so a second save cannot silently
+    #: overwrite the first (E-CUS-003).
+    sync_version: int
     notes: str | None
     created_at: str
 
@@ -220,6 +234,193 @@ class CustomerHistoryOut(BaseModel):
     data: list[CustomerHistoryRowData]
 
 
+# ----------------------------- the profile page -----------------------------
+#
+# The list answers "who is this" in one line. The profile answers "what happened to this
+# person": every invoice with its lines, every prescription with what was dispensed against
+# it, the returns, the clinical record, the balance. It is ONE route because it is one page:
+# a screen that fires eight requests shows eight loading states and eight failure states, and
+# the pharmacist reads whichever one lands last.
+
+
+class ProfileLineData(BaseModel):
+    name: str
+    name_en: str | None
+    strength: str | None
+    unit: str
+    quantity: str
+    unit_price: str
+    line_total: str
+
+
+class ProfileInvoiceData(BaseModel):
+    id: str
+    invoice_number: str
+    created_at: str
+    total: str
+    currency_code: str
+    status: str
+    payment_method: str
+    lines: list[ProfileLineData]
+
+
+class ProfileRxItemData(BaseModel):
+    name: str
+    name_en: str | None
+    prescribed: str
+    prescribed_smallest: str
+    dispensed_smallest: str
+    is_dispensed: bool
+
+
+class ProfilePrescriptionData(BaseModel):
+    id: str
+    reference: str
+    prescription_date: str
+    valid_until: str
+    status: str
+    doctor_name: str
+    created_at: str
+    items: list[ProfileRxItemData]
+
+
+class ProfileReturnLineData(BaseModel):
+    name: str
+    name_en: str | None
+    quantity: str
+    line_total: str
+
+
+class ProfileReturnData(BaseModel):
+    id: str
+    return_number: str
+    created_at: str
+    total: str
+    currency_code: str
+    reason: str | None
+    refund_method: str
+    invoice_number: str
+    lines: list[ProfileReturnLineData]
+
+
+class ProfileLedgerData(BaseModel):
+    entry_type: str
+    amount: str
+    business_day: str
+    created_at: str
+    note: str | None
+    method: str | None
+
+
+class ProfileStoreCreditData(BaseModel):
+    entry_type: str
+    amount: str
+    created_at: str
+
+
+class ProfileAccountData(BaseModel):
+    credit_limit: str | None
+    balance: str
+    available_credit: str | None
+    store_credit_balance: str
+    is_active: bool
+
+
+class ClinicalFlagData(BaseModel):
+    id: str
+    kind: str
+    label: str
+    severity: str | None
+    note: str | None
+    created_at: str
+
+
+class ClinicalRecordData(BaseModel):
+    allergies: list[ClinicalFlagData]
+    conditions: list[ClinicalFlagData]
+
+
+class CustomerProfileData(BaseModel):
+    """One person, everything the pharmacy knows, in one read.
+
+    `is_anonymised` is not a display detail: when it is true every list below is empty and
+    `erased_at` says when. A screen must render the erasure notice rather than an empty
+    profile, because "we hold nothing" and "this person asked us to hold nothing" are
+    different facts and only one of them is a state the pharmacy chose.
+    """
+
+    customer: CustomerDetailData
+    is_anonymised: bool
+    erased_at: str | None
+    account: ProfileAccountData
+    clinical: ClinicalRecordData
+    invoices: list[ProfileInvoiceData]
+    prescriptions: list[ProfilePrescriptionData]
+    returns: list[ProfileReturnData]
+    loyalty: CustomerLoyaltyData
+    ledger: list[ProfileLedgerData]
+    store_credit: list[ProfileStoreCreditData]
+    last_interaction_at: str | None
+
+
+class CustomerProfileOut(BaseModel):
+    success: Literal[True]
+    data: CustomerProfileData
+
+
+class DuplicateCandidateData(CustomerSummaryData):
+    matched_on: list[str]
+
+
+class CustomerDuplicatesOut(BaseModel):
+    success: Literal[True]
+    data: list[DuplicateCandidateData]
+
+
+class ClinicalFlagIn(BaseModel):
+    kind: Literal["allergy", "condition"]
+    label: str = Field(min_length=1, max_length=160)
+    severity: Literal["mild", "moderate", "severe"] | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _severity_belongs_to_allergies(self) -> "ClinicalFlagIn":
+        """A CONDITION HAS NO SEVERITY, and a client that sends one has a bug.
+
+        Dropping it silently would leave the caller believing the severity was stored, and
+        the next screen would have to guess whether "asthma, severe" meant anything. The
+        refusal names the field, which is the only way the person who wrote the client can
+        fix it.
+        """
+        if self.kind == "condition" and self.severity is not None:
+            raise ValueError("severity belongs to an allergy, not a chronic condition")
+        return self
+
+
+class ClinicalFlagOut(BaseModel):
+    success: Literal[True]
+    data: ClinicalFlagData
+
+
+class DeletedFlagOut(BaseModel):
+    success: Literal[True]
+    data: CustomerDeletedData
+
+
+
+IDENTIFIERS_PERMISSION = "customers.identifiers.view"
+
+
+async def _may_reveal_identifiers(session: AsyncSession, actor: User) -> bool:
+    """Whether this caller may decrypt the national ID and the insurance number.
+
+    The record itself is device-wide on purpose (a patient walks into whichever branch is
+    open); these two fields are a separate permission because they are what turns a name into
+    a person. See services/customer_service.detail for what the response does either way.
+    """
+    return await user_has_permission(session, actor, IDENTIFIERS_PERMISSION)
+
+
 @router.get("/customers", response_model=CustomerSummaryListOut)
 async def list_customers(
     search: str | None = Query(default=None, max_length=120),
@@ -279,19 +480,56 @@ async def create_customer(
         insurance_number=body.insurance_number,
         notes=body.notes,
         branch_ids=branch_ids,
+        acknowledge_duplicate=body.acknowledge_duplicate,
     )
     return success_envelope(svc.detail(customer))
 
 
-@router.get("/customers/{customer_id}", response_model=CustomerDetailOut)
+@router.get("/customers/duplicates", response_model=CustomerDuplicatesOut)
+async def find_duplicate_customers(
+    phone: str | None = Query(default=None, max_length=32),
+    national_id: str | None = Query(default=None, max_length=32),
+    exclude: uuid.UUID | None = Query(default=None),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    _: None = _create,
+) -> dict[str, object]:
+    """The same person, already on file - asked before the form is submitted.
+
+    A route of its own rather than a side effect of POST: the screen needs to warn while the
+    pharmacist is still typing, and a create that answers 409 after the fact makes them fill
+    the form twice.
+    """
+    rows = await svc.find_duplicates(
+        session, phone=phone, national_id=national_id, exclude_customer_id=exclude
+    )
+    return success_envelope(rows)
+
+
+@router.get(
+    "/customers/{customer_id}",
+    response_model=CustomerDetailOut,
+    response_model_exclude_none=True,
+)
 async def get_customer(
     customer_id: uuid.UUID,
+    request: Request,
     session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
     _: None = _view,
 ) -> dict[str, object]:
-    """Single-customer authorized read — includes decrypted PII."""
+    """Single-customer read. The identifiers need `customers.identifiers.view`, and a reveal is
+    audited with the actor, the customer, the time and the address it came from."""
     customer = await svc.get_customer(session, customer_id)
-    return success_envelope(svc.detail(customer))
+    reveal = await _may_reveal_identifiers(session, actor)
+    if reveal and not customer.subject.is_anonymised:
+        await svc.record_identifier_reveal(
+            session,
+            actor=actor,
+            customer=customer,
+            ip_address=request.client.host if request.client else None,
+            surface="customer_detail",
+        )
+    return success_envelope(svc.detail(customer, reveal_pii=reveal))
 
 
 @router.get("/customers/{customer_id}/branches", response_model=CustomerBranchesOut)
@@ -400,3 +638,94 @@ async def customer_history(
         session, customer_id=customer.id, limit=limit, allowed_branch_ids=scope
     )
     return success_envelope(history)
+
+
+@router.get(
+    "/customers/{customer_id}/profile",
+    response_model=CustomerProfileOut,
+    response_model_exclude_none=True,
+)
+async def customer_profile(
+    customer_id: uuid.UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    scope: frozenset[uuid.UUID] | None = Depends(request_scope),
+    _: None = _view,
+) -> dict[str, object]:
+    """Everything about one customer, in one read. See the service for the erasure rule."""
+    customer = await svc.get_customer(session, customer_id)
+    reveal = await _may_reveal_identifiers(session, actor)
+    if reveal and not customer.subject.is_anonymised:
+        await svc.record_identifier_reveal(
+            session,
+            actor=actor,
+            customer=customer,
+            ip_address=request.client.host if request.client else None,
+            surface="customer_profile",
+        )
+    return success_envelope(
+        await svc.profile(
+            session, customer, allowed_branch_ids=scope, reveal_pii=reveal
+        )
+    )
+
+
+@router.post("/customers/{customer_id}/clinical", response_model=ClinicalFlagOut)
+async def add_clinical_flag(
+    customer_id: uuid.UUID,
+    body: ClinicalFlagIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    scope: frozenset[uuid.UUID] | None = Depends(request_scope),
+    _: None = _edit,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    customer = await svc.get_customer(session, customer_id)
+    # A GLOBAL USER HAS NO SCOPE, NOT AN EMPTY ONE. `request_scope` answers None for the owner
+    # and for a super_admin, and treating that as "no branch" refused the owner a write on a
+    # device that has exactly one branch. The flag is branch-scoped data, so it needs a branch:
+    # the owner's own scope is every active branch, and the first one is where a counter
+    # records it. A user with no membership at all still gets the named refusal.
+    if scope is None:
+        branch_id = (
+            await session.execute(
+                select(Branch.id)
+                .where(Branch.is_deleted.is_(False), Branch.is_active.is_(True))
+                .order_by(Branch.created_at)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if branch_id is None:
+            raise branch_access.no_branch_error(actor)
+    else:
+        if not scope:
+            raise branch_access.no_branch_error(actor)
+        branch_id = sorted(scope)[0]
+    flag = await svc.add_clinical_flag(
+        session,
+        actor=actor,
+        customer=customer,
+        branch_id=branch_id,
+        kind=body.kind,
+        label=body.label,
+        severity=body.severity,
+        note=body.note,
+    )
+    return success_envelope(flag)
+
+
+@router.delete("/customers/{customer_id}/clinical/{flag_id}", response_model=DeletedFlagOut)
+async def delete_clinical_flag(
+    customer_id: uuid.UUID,
+    flag_id: uuid.UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _edit,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    customer = await svc.get_customer(session, customer_id)
+    await svc.delete_clinical_flag(session, actor=actor, customer=customer, flag_id=flag_id)
+    return success_envelope({"deleted": True})

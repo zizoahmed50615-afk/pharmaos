@@ -96,6 +96,12 @@ export const PERMISSIONS: Record<string, readonly SystemRoleCode[]> = {
   'customers.create': ['super_admin', 'branch_manager', 'pharmacist', 'cashier'],
   'customers.edit': ['super_admin', 'branch_manager', 'pharmacist'],
   'customers.delete': ['super_admin'],
+  // THE IDENTIFIERS ARE THEIR OWN DECISION. A customer record is device-wide (a patient walks
+  // into whichever branch is open), but the national ID and the insurance number are the two
+  // fields that turn a name into a person, and a cashier serving a queue has no reason to hold
+  // them. Without this permission the profile response omits both fields entirely rather than
+  // blanking them, and every reveal is audited (who, which customer, when, from which device).
+  'customers.identifiers.view': ['super_admin', 'branch_manager', 'pharmacist'],
 
   // =================== الخصوصية وحقوق أصحاب البيانات (PDPL) ===================
   // What we hold, why, and for how long. view is the read every pharmacist may make, because

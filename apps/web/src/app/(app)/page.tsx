@@ -473,7 +473,7 @@ export default function DashboardHome() {
       {branchesQuery.isError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] bg-danger-soft px-4 py-3 text-sm text-danger-ink"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-danger-border bg-danger-soft px-4 py-3 text-sm text-danger-ink"
         >
           <span>{formatApiErrorMessage(branchesQuery.error)}</span>
           <Button variant="outline" size="sm" onClick={() => void branchesQuery.refetch()}>

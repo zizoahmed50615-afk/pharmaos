@@ -123,3 +123,31 @@ class CustomerStoreCreditEntry(MandatoryColumnsMixin, Base):
     return_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("returns.id"), nullable=True
     )
+
+
+class CustomerClinicalFlag(MandatoryColumnsMixin, Base):
+    """One allergy or chronic condition recorded against a customer account.
+
+    THE FLAG IS ABOUT A PERSON, SO IT DIES WITH THE PERSON. Everything else on this page -
+    invoices, returns, the loyalty ledger - survives an erasure because a tax or dispensing
+    record is kept on a legal basis of its own. A free-text "penicillin, severe" does not:
+    the pharmacy keeps no obligation to it once the subject is gone, and leaving it behind
+    would be exactly the identifying health history the erasure was asked to remove. The
+    privacy service deletes these rows in the same transaction as the scrub.
+
+    `severity` belongs to allergies only. A chronic condition has a name and a note; giving
+    it a "severe" is a field that means nothing and that a screen would then have to render.
+    """
+
+    __tablename__ = "customer_clinical_flags"
+
+    branch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("branches.id"), nullable=False
+    )
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customers.id"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    label: Mapped[str] = mapped_column(String(160), nullable=False)
+    severity: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)

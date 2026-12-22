@@ -276,6 +276,19 @@ def ensure_jwt_keypair() -> tuple[str, str]:
     return private_pem, public_pem
 
 
+def get_encryption_key() -> bytes | None:
+    """The field-encryption key if this device already holds one, else None.
+
+    A READ PATH MUST NEVER CREATE A SECRET. `ensure_encryption_key` generates on a device
+    that has none, which is right on the write path of a first run and wrong on a lookup: a
+    device that lost its key would silently start a second digest space, every national ID
+    already stored would stop being findable, and the search meant to prevent a duplicate
+    would be the thing that creates one. Callers that only look something up use this.
+    """
+    stored = get_secret(ENCRYPTION_KEY_NAME)
+    return bytes.fromhex(stored) if stored else None
+
+
 def ensure_encryption_key() -> bytes:
     """Return the 32-byte AES-256 field-encryption key, generating on first run."""
     stored = get_secret(ENCRYPTION_KEY_NAME)

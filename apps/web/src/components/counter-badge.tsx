@@ -57,7 +57,7 @@ export function CounterBadge({
   // colour is for a count above zero; at zero the chip is neutral ink and still shows a real 0.
   const isZero = display.kind === 'value' && display.text === '0';
   const tone = isZero
-    ? 'border border-[var(--border)] bg-transparent text-[var(--text-muted)]'
+    ? 'bg-transparent text-[var(--text-muted)]'
     : counter.tone === 'red'
       ? 'bg-danger-soft text-danger-ink'
       : counter.tone === 'blue'
@@ -96,7 +96,10 @@ export function CounterBadge({
       data-counter={counter.key}
       data-counter-state="value"
       className={cn(
-        'inline-flex min-w-6 items-center justify-center rounded-full px-1.5 text-2xs font-semibold',
+        // THE SAME SHAPE CARRIES THE SAME BOUNDARY. This chip is a Badge in all but name, and the
+        // Badge primitive's ring is what keeps a soft fill legible on a card in both themes. A fill
+        // that separates from its panel by 1.20:1 cannot also be the only thing saying "state".
+        'inline-flex min-w-6 items-center justify-center rounded-full border-2 border-[var(--border-control)] px-1.5 text-2xs font-semibold',
         tone,
       )}
     >

@@ -469,7 +469,14 @@ html {
   --warning-soft: #2a2007;
   --warning-ink: #fcd34d;
   --warning-border: #78350f;
-  --danger-soft: #2a1214;
+  /* A DANGER FILL THAT IS NOT THERE IS NOT A DANGER FILL. #2a1214 measured 1.01:1 against the
+     panel it sits on (#111827) - the fill was, for practical purposes, the card. The tone read as
+     brown-gold at badge size and a severe allergy was the least legible state on the health card.
+     #451a1f measures 1.20:1 against the panel and 1.27:1 against the page (#0b1220), against the
+     light theme's 1.09:1 fill on white, and keeps the label at 10.22:1 on the fill (#fecaca) where
+     the light theme's is 7.60:1 (#991b1b on #fef2f2). The page and panel tones are untouched: the
+     fill was the thing that was wrong. */
+  --danger-soft: #451a1f;
   --danger-ink: #fecaca;
   --danger-border: #7f1d1d;
   --success-soft: #0c2417;

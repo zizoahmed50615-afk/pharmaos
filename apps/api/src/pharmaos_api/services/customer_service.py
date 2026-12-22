@@ -9,13 +9,15 @@ CLAUDE.md rules:
   as each ledger row (same discipline as batches vs branch_inventory).
 """
 
+import hashlib
+import hmac
 import logging
 import uuid
 from collections.abc import Collection
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,11 +27,13 @@ from pharmaos_api.models import (
     Branch,
     Customer,
     CustomerBranch,
+    CustomerClinicalFlag,
     DataSubject,
     Invoice,
     LoyaltyTransaction,
     User,
 )
+from pharmaos_api.security import keystore
 from pharmaos_api.security.crypto import DecryptionError, decrypt_field, encrypt_field
 from pharmaos_api.services import audit_service
 
@@ -38,6 +42,15 @@ logger = logging.getLogger(__name__)
 MAX_PAGE_SIZE = 100
 NATIONAL_ID_CONTEXT = "customers.national_id"
 INSURANCE_CONTEXT = "customers.insurance_number"
+#: Domain separation for the lookup digest: a value hashed under this label can never collide
+#: with the same value hashed for another purpose, and the digest cannot be reversed into the
+#: number without the device key.
+NATIONAL_ID_LOOKUP_LABEL = b"customers.national_id.lookup.v1"
+#: How much of a customer's history the profile page asks for in one read. The page is a
+#: glance, not an archive: the invoice screen and the reports carry the full record, and a
+#: response that grows with a ten-year customer is a response that eventually times out at
+#: the counter.
+PROFILE_SECTION_LIMIT = 100
 # Minimal loyalty scheme. EARN: 1 point per whole currency unit of the invoice total.
 LOYALTY_POINTS_PER_UNIT = 1
 # REDEEM: this many points are worth 1 currency unit of discount (10 pts = 1 EGP).
@@ -104,18 +117,63 @@ def summary(c: Customer) -> dict[str, object]:
     }
 
 
-def detail(c: Customer) -> dict[str, object]:
-    """Single-customer authorized read — decrypts PII from the subject."""
+def detail(c: Customer, *, reveal_pii: bool = False) -> dict[str, object]:
+    """Single-customer read. The two identifiers are decrypted ONLY when asked.
+
+    THE RECORD IS DEVICE-WIDE; THE IDENTIFIERS ARE NOT. A patient walks into whichever branch
+    is open, so the account and its history are readable across branches - that is the product
+    rule and the list route already follows it. A national ID and an insurance number are the
+    two fields that turn a name into a person, and a cashier serving a queue has no reason to
+    hold them. When the caller does not hold `customers.identifiers.view` the values are not
+    decrypted at all, and the response says so with `identifiers_withheld` rather than leaving
+    a blank that reads as missing data.
+    """
     subject = c.subject
-    return {
+    out: dict[str, object] = {
         **summary(c),
-        "national_id": _safe_decrypt(subject.national_id_encrypted, context=NATIONAL_ID_CONTEXT),
-        "insurance_number": _safe_decrypt(
-            subject.insurance_number_encrypted, context=INSURANCE_CONTEXT
-        ),
+        "national_id": None,
+        "insurance_number": None,
+        "identifiers_withheld": not reveal_pii,
         "notes": subject.notes,
         "created_at": c.created_at.isoformat(),
+        # The version this read saw, so the form can say which copy it edited (see
+        # update_customer). A record that changes under two people is the failure this prevents.
+        "sync_version": int(c.sync_version),
     }
+    if reveal_pii:
+        out["national_id"] = _safe_decrypt(
+            subject.national_id_encrypted, context=NATIONAL_ID_CONTEXT
+        )
+        out["insurance_number"] = _safe_decrypt(
+            subject.insurance_number_encrypted, context=INSURANCE_CONTEXT
+        )
+    return out
+
+
+async def record_identifier_reveal(
+    session: AsyncSession,
+    *,
+    actor: User,
+    customer: Customer,
+    ip_address: str | None,
+    surface: str,
+) -> None:
+    """Who looked at this person's identifiers, when, and from where.
+
+    A reveal that leaves no trace is indistinguishable from a reveal that never happened, and
+    the two identifiers are the ones a support call or a complaint will ask about. The audit row
+    records the surface (which route) and the device address, never the number itself.
+    """
+    await audit_service.record(
+        session,
+        AuditAction.CUSTOMER_IDENTIFIERS_REVEALED,
+        actor=actor,
+        branch_id=None,
+        entity_type="customer",
+        entity_id=customer.id,
+        ip_address=ip_address,
+        metadata={"surface": surface},
+    )
 
 
 # ------------------------------- CRUD --------------------------------
@@ -142,16 +200,35 @@ async def create_customer(
     insurance_number: str | None = None,
     notes: str | None = None,
     branch_ids: Collection[uuid.UUID] | None = None,
+    acknowledge_duplicate: bool = False,
 ) -> Customer:
     clean_name = name.strip()
     if not clean_name:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Customer name is required.")
+    # A WRITE MAY PROVISION THE KEY; A READ MAY NOT. This is the one place a customer record
+    # is created, so it is the one place a device with no field key is allowed to make one -
+    # before the duplicate check below, which reads the digest space and must never create it.
+    keystore.ensure_encryption_key()
+    # THE SAME PERSON TWICE IS A LEDGER SPLIT IN HALF. The loyalty balance, the credit
+    # position and the medicine history all hang off one account; a second account for the
+    # same phone number quietly halves every one of them. The check runs before the write,
+    # and the screen asks the person at the counter rather than the database refusing a
+    # walk-in whose number a sibling already used.
+    duplicates = await find_duplicates(session, phone=phone, national_id=national_id)
+    if duplicates and not acknowledge_duplicate:
+        raise ApiError(
+            ErrorCode.CUSTOMER_DUPLICATE,
+            409,
+            message="A customer with this phone or national ID already exists.",
+            details={"candidates": duplicates},
+        )
     # The person first, then the account that points at them. Two rows in one transaction:
     # a customer without a subject is a row the database now refuses (subject_id NOT NULL).
     subject = DataSubject(
         full_name=clean_name,
         phone=(phone.strip() or None) if phone else None,
         national_id_encrypted=_encrypt(national_id, context=NATIONAL_ID_CONTEXT),
+        national_id_lookup_hash=national_id_lookup_hash(national_id),
         insurance_number_encrypted=_encrypt(insurance_number, context=INSURANCE_CONTEXT),
         notes=(notes.strip() or None) if notes else None,
         created_by=actor.id,
@@ -182,6 +259,34 @@ async def create_customer(
     await session.flush()
     await session.refresh(customer)
     customer.subject = subject
+    # A CUSTOMER RECORD IS A PDPL RECORD. "Who added this person, and when" has to be answerable
+    # without reading the audit of some other action, so the creation writes its own row.
+    await audit_service.record(
+        session,
+        AuditAction.CUSTOMER_CREATED,
+        actor=actor,
+        entity_type="customer",
+        entity_id=customer.id,
+        metadata={"has_phone": bool(subject.phone), "has_national_id": bool(national_id)},
+    )
+    if duplicates and acknowledge_duplicate:
+        # THE DECISION IS THE RECORD. A duplicate that costs a pharmacy money costs it because
+        # nobody can tell afterwards whether the second account was deliberate or careless.
+        # Creating over a warning writes its own auditable row, naming the candidates the person
+        # chose to overrule and which key matched - so a manager can answer "who split this
+        # patient in two, and did they see the warning" without reading a JSON blob out of the
+        # creation row.
+        await audit_service.record(
+            session,
+            AuditAction.CUSTOMER_DUPLICATE_OVERRIDDEN,
+            actor=actor,
+            entity_type="customer",
+            entity_id=customer.id,
+            metadata={
+                "candidate_ids": [str(d["id"]) for d in duplicates],
+                "matched_on": sorted({m for d in duplicates for m in d.get("matched_on", [])}),
+            },
+        )
     return customer
 
 
@@ -191,6 +296,22 @@ async def update_customer(
     """Apply only the fields present in `updates` (PATCH semantics). PII fields
     are re-encrypted; an empty/None value clears the field."""
     subject = customer.subject
+    # OPTIMISTIC CONCURRENCY. Two people at one counter editing the same record used to resolve
+    # last-write-wins, silently: the second save wins and the first person's correction is gone
+    # with no sign it ever existed. The caller states the version it read; if the row has moved
+    # on, the write is refused and the screen reloads rather than overwriting.
+    expected = updates.pop("expected_sync_version", None)
+    if expected is not None and int(expected) != int(customer.sync_version):
+        raise ApiError(
+            ErrorCode.CUSTOMER_STALE,
+            409,
+            message=(
+                "This customer was changed by someone else while this form was open. "
+                "Reload the record and re-apply your change."
+            ),
+            details={"sync_version": int(customer.sync_version)},
+        )
+    changed: set[str] = set()
     # AN ERASED PERSON IS NOT EDITED BACK INTO EXISTENCE. Writing a name onto an anonymised
     # subject would either fail the database's own constraint or, worse, half-succeed and
     # leave an "anonymised" row that holds a name. Refused here with a reason the screen can
@@ -204,28 +325,62 @@ async def update_customer(
             message="This person's identity was erased; it cannot be edited back.",
         )
     if "name" in updates:
+        changed.add("name")
         clean = str(updates["name"] or "").strip()
         if not clean:
             raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Customer name is required.")
         subject.full_name = clean
     if "phone" in updates:
+        changed.add("phone")
         phone = updates["phone"]
         subject.phone = str(phone).strip() or None if phone else None
     if "national_id" in updates:
+        changed.add("national_id")
+        # THE DIGEST MOVES WITH THE CIPHERTEXT, in the same write. A digest left behind by
+        # a corrected typo makes the old number findable and the new one invisible.
         subject.national_id_encrypted = _encrypt(
             updates["national_id"], context=NATIONAL_ID_CONTEXT
         )
+        subject.national_id_lookup_hash = national_id_lookup_hash(updates["national_id"])
+        clash = await find_duplicates(
+            session, national_id=updates["national_id"], exclude_customer_id=customer.id
+        )
+        if clash:
+            raise ApiError(
+                ErrorCode.CUSTOMER_DUPLICATE,
+                409,
+                message="Another customer already has this national ID.",
+                details={"candidates": clash},
+            )
     if "insurance_number" in updates:
+        changed.add("insurance_number")
         subject.insurance_number_encrypted = _encrypt(
             updates["insurance_number"], context=INSURANCE_CONTEXT
         )
     if "notes" in updates:
+        changed.add("notes")
         notes = updates["notes"]
         subject.notes = str(notes).strip() or None if notes else None
     if "is_active" in updates:
+        changed.add("is_active")
         customer.is_active = bool(updates["is_active"])
     subject.updated_by = actor.id
     customer.updated_by = actor.id
+    # THE VERSION MOVES ON EVERY WRITE, which is what makes the stale-form check mean anything:
+    # a row whose version never changes cannot tell a second save that the first one happened.
+    subject.sync_version = int(subject.sync_version) + 1
+    customer.sync_version = int(customer.sync_version) + 1
+    # WHAT CHANGED, BY NAME AND NEVER BY VALUE. A phone number in an audit row is the PII the
+    # erasure is supposed to remove; the field name is what answers "who changed this".
+    if changed:
+        await audit_service.record(
+            session,
+            AuditAction.CUSTOMER_UPDATED,
+            actor=actor,
+            entity_type="customer",
+            entity_id=customer.id,
+            metadata={"fields": sorted(changed)},
+        )
     await session.flush()
     await session.refresh(customer)
     return customer
@@ -236,6 +391,13 @@ async def delete_customer(session: AsyncSession, *, actor: User, customer: Custo
     customer.is_deleted = True
     customer.is_active = False
     customer.updated_by = actor.id
+    await audit_service.record(
+        session,
+        AuditAction.CUSTOMER_DELETED,
+        actor=actor,
+        entity_type="customer",
+        entity_id=customer.id,
+    )
     await session.flush()
 
 
@@ -268,12 +430,20 @@ async def list_customers(
         conditions.append(Customer.is_active.is_(True))
     if search and search.strip():
         # The name and the phone live on the subject now; the search follows them there.
+        # The national ID is encrypted, so it is matched through its keyed digest - exact
+        # equality only, which is what a counter needs: the person hands over a card and the
+        # pharmacist types fourteen digits. A partial national ID would need the plaintext,
+        # and storing one to make that possible would undo the encryption.
+        term = search.strip()
+        digest = national_id_lookup_hash(term) if term.isdigit() and len(term) == 14 else None
         conditions.append(
             text(
                 "(normalize_arabic(data_subjects.full_name) % normalize_arabic(:q) "
                 "OR data_subjects.full_name ILIKE '%' || :q || '%' "
-                "OR data_subjects.phone ILIKE '%' || :q || '%')"
-            ).bindparams(q=search.strip())
+                "OR data_subjects.phone ILIKE '%' || :q || '%'"
+                + (" OR data_subjects.national_id_lookup_hash = :q_digest" if digest else "")
+                + ")"
+            ).bindparams(**({"q": term, "q_digest": digest} if digest else {"q": term}))
         )
     total = (
         await session.execute(select(func.count(Customer.id)).join(DataSubject).where(*conditions))
@@ -514,7 +684,10 @@ async def reverse_for_return(
         customer=customer,
         points_delta=-reverse,
         txn_type="adjust",
-        reason="return reversal",
+        # THE REASON IS READ AT THE COUNTER, so it is written in the product's language. It used
+        # to be "return reversal", which the customer's points screen printed verbatim inside an
+        # Arabic row - a system label in English in the middle of a pharmacist's record.
+        reason="عكس نقاط مرتجع",
         reference_type="return",
         reference_id=return_id,
     )
@@ -712,3 +885,565 @@ async def customer_history(
         }
         for i in rows
     ]
+
+
+# ------------------------- the lookup digest -------------------------
+
+
+def national_id_lookup_hash(value: str | None) -> str | None:
+    """The equality-search digest for a national ID, or None when there is none.
+
+    Two HMACs: the field key derives a purpose-specific key from the label, and that key
+    hashes the number. Binding the label means a digest from this column can never be
+    mistaken for one computed elsewhere, and a database copy alone cannot be turned back
+    into the fourteen digits without the device's key.
+    """
+    clean = (value or "").strip()
+    if not clean:
+        return None
+    field_key = keystore.get_encryption_key()
+    if field_key is None:
+        # REFUSED, NOT RE-KEYED. Without the device's key there is no digest space that
+        # matches the rows already stored, so answering "no match" would read as "this
+        # person is not on file" and the counter would create the duplicate. The refusal
+        # names what is missing and what to do about it.
+        raise ApiError(
+            ErrorCode.CUSTOMER_KEY_UNAVAILABLE,
+            503,
+            message=(
+                "The device's field-encryption key is missing, so national IDs cannot be "
+                "stored or searched on this device. Restore the key from the backup before "
+                "using the customer record."
+            ),
+        )
+    purpose_key = hmac.new(field_key, NATIONAL_ID_LOOKUP_LABEL, hashlib.sha256).digest()
+    return hmac.new(purpose_key, clean.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+# --------------------------- duplicate detection ---------------------------
+
+
+async def find_duplicates(
+    session: AsyncSession,
+    *,
+    phone: str | None = None,
+    national_id: str | None = None,
+    exclude_customer_id: uuid.UUID | None = None,
+) -> list[dict[str, object]]:
+    """Accounts that look like the same person, with what matched.
+
+    TWO KEYS, TWO MEANINGS. A shared phone is a WARNING: families share a landline, a
+    parent registers a child on their own number, and refusing outright would make the
+    pharmacy invent a fake number to get past the screen. A shared national ID is the same
+    person by definition, so the database refuses it outright
+    (uq_data_subjects_national_id_hash) and this returns it as a candidate so the screen
+    can say who already exists.
+
+    An erased subject is never a candidate: it has no identifiers left to match, and the
+    one thing the erasure promised was that it would stop being findable.
+    """
+    clauses = []
+    clean_phone = (phone or "").strip() or None
+    if clean_phone:
+        clauses.append(DataSubject.phone == clean_phone)
+    digest = national_id_lookup_hash(national_id)
+    if digest:
+        clauses.append(DataSubject.national_id_lookup_hash == digest)
+    if not clauses:
+        return []
+    stmt = (
+        select(Customer)
+        .join(DataSubject)
+        .where(
+            Customer.is_deleted.is_(False),
+            DataSubject.is_deleted.is_(False),
+            DataSubject.status != "anonymised",
+            or_(*clauses),
+        )
+        .order_by(DataSubject.full_name.nulls_last(), Customer.id)
+        .limit(10)
+    )
+    if exclude_customer_id is not None:
+        stmt = stmt.where(Customer.id != exclude_customer_id)
+    rows = (await session.execute(stmt)).scalars().all()
+    # WHEN WERE THEY LAST HERE. A candidate list of names and phone numbers asks the person at
+    # the counter to recognise a stranger from a string; the last visit is the fact that turns
+    # "same number" into "that is the man who came in on Thursday". One extra grouped query for
+    # at most ten ids, not one query per candidate.
+    last_visit: dict[uuid.UUID, object] = {}
+    if rows:
+        visits = await session.execute(
+            select(Invoice.customer_id, func.max(Invoice.created_at))
+            .where(
+                Invoice.customer_id.in_([c.id for c in rows]),
+                Invoice.is_deleted.is_(False),
+            )
+            .group_by(Invoice.customer_id)
+        )
+        last_visit = {customer_id: ts for customer_id, ts in visits.all()}
+    out: list[dict[str, object]] = []
+    for customer in rows:
+        matched = []
+        if clean_phone and customer.subject.phone == clean_phone:
+            matched.append("phone")
+        if digest and customer.subject.national_id_lookup_hash == digest:
+            matched.append("national_id")
+        seen = last_visit.get(customer.id)
+        out.append(
+            {
+                **summary(customer),
+                "matched_on": matched,
+                "last_visit_at": seen.isoformat() if seen is not None else None,
+            }
+        )
+    return out
+
+
+# ---------------------------- clinical flags ----------------------------
+
+
+def _clinical_json(flag: CustomerClinicalFlag) -> dict[str, object]:
+    return {
+        "id": str(flag.id),
+        "kind": flag.kind,
+        "label": flag.label,
+        "severity": flag.severity,
+        "note": flag.note,
+        "created_at": flag.created_at.isoformat(),
+    }
+
+
+async def list_clinical_flags(
+    session: AsyncSession, *, customer_id: uuid.UUID
+) -> list[dict[str, object]]:
+    rows = (
+        (
+            await session.execute(
+                select(CustomerClinicalFlag)
+                .where(
+                    CustomerClinicalFlag.customer_id == customer_id,
+                    CustomerClinicalFlag.is_deleted.is_(False),
+                )
+                .order_by(CustomerClinicalFlag.kind, CustomerClinicalFlag.created_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [_clinical_json(flag) for flag in rows]
+
+
+async def add_clinical_flag(
+    session: AsyncSession,
+    *,
+    actor: User,
+    customer: Customer,
+    branch_id: uuid.UUID,
+    kind: str,
+    label: str,
+    severity: str | None = None,
+    note: str | None = None,
+) -> dict[str, object]:
+    if customer.subject.is_anonymised:
+        raise ApiError(
+            ErrorCode.SUBJECT_ALREADY_ERASED,
+            409,
+            message="This person's identity was erased; no new health data can be attached.",
+        )
+    clean_label = label.strip()
+    if not clean_label:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="The label is required.")
+    flag = CustomerClinicalFlag(
+        branch_id=branch_id,
+        customer_id=customer.id,
+        kind=kind,
+        label=clean_label[:160],
+        severity=severity if kind == "allergy" else None,
+        note=(note.strip()[:500] or None) if note else None,
+        created_by=actor.id,
+    )
+    session.add(flag)
+    await session.flush()
+    await audit_service.record(
+        session,
+        AuditAction.CUSTOMER_CLINICAL_FLAG_ADDED,
+        actor=actor,
+        entity_type="customer",
+        entity_id=customer.id,
+        metadata={"clinical_flag": kind, "flag_id": str(flag.id)},
+    )
+    return _clinical_json(flag)
+
+
+async def delete_clinical_flag(
+    session: AsyncSession, *, actor: User, customer: Customer, flag_id: uuid.UUID
+) -> None:
+    flag = (
+        await session.execute(
+            select(CustomerClinicalFlag).where(
+                CustomerClinicalFlag.id == flag_id,
+                CustomerClinicalFlag.customer_id == customer.id,
+                CustomerClinicalFlag.is_deleted.is_(False),
+            )
+        )
+    ).scalar_one_or_none()
+    if flag is None:
+        raise ApiError(ErrorCode.NOT_FOUND, 404, message="This record is not on this customer.")
+    flag.is_deleted = True
+    flag.updated_by = actor.id
+    await session.flush()
+    await audit_service.record(
+        session,
+        AuditAction.CUSTOMER_CLINICAL_FLAG_REMOVED,
+        actor=actor,
+        entity_type="customer",
+        entity_id=customer.id,
+        metadata={"clinical_flag": flag.kind, "flag_id": str(flag.id)},
+    )
+
+
+# ------------------------------- the profile -------------------------------
+
+
+def _scope_clause(
+    column: str, allowed_branch_ids: Collection[uuid.UUID] | None
+) -> tuple[str, dict[str, Any]]:
+    """A branch filter for raw SQL: absent means every branch the caller may see."""
+    if allowed_branch_ids is None:
+        return "", {}
+    ids = [str(b) for b in allowed_branch_ids]
+    if not ids:
+        return " AND FALSE", {}
+    return f" AND {column} = ANY(CAST(:scope_branches AS uuid[]))", {"scope_branches": ids}
+
+
+async def profile(
+    session: AsyncSession,
+    customer: Customer,
+    *,
+    allowed_branch_ids: Collection[uuid.UUID] | None = None,
+    limit: int = PROFILE_SECTION_LIMIT,
+    reveal_pii: bool = False,
+) -> dict[str, object]:
+    """Everything one screen needs to say what happened to this person.
+
+    THE ERASED SUBJECT IS THE FIRST BRANCH, NOT AN AFTERTHOUGHT. Everything below reads
+    rows that still exist after an erasure - invoices, returns, prescriptions - and each
+    of them names a medicine this person took. Returning them for an anonymised account
+    would rebuild, one line at a time, exactly the history the erasure removed, so the
+    response stops at the fact of the erasure and the account's non-identifying state.
+
+    Six reads, each capped: the page is a glance at a counter, not an export. Sections the
+    schema cannot fill (there is no diagnosis table, no appointment log) are absent rather
+    than invented.
+    """
+    subject = customer.subject
+    base = detail(customer, reveal_pii=reveal_pii)
+    account = {
+        "credit_limit": str(customer.credit_limit) if customer.credit_limit is not None else None,
+        "balance": "0.00",
+        "available_credit": None,
+        "store_credit_balance": "0.00",
+        "is_active": bool(customer.is_active),
+    }
+
+    if subject.is_anonymised:
+        erased_at = subject.anonymised_at.isoformat() if subject.anonymised_at else None
+        return {
+            "customer": {
+                **base,
+                "name": None,
+                "phone": None,
+                "national_id": None,
+                "insurance_number": None,
+                "notes": None,
+            },
+            "is_anonymised": True,
+            "erased_at": erased_at,
+            "account": account,
+            "clinical": {"allergies": [], "conditions": []},
+            "invoices": [],
+            "prescriptions": [],
+            "returns": [],
+            "loyalty": {"balance": 0, "transactions": []},
+            "ledger": [],
+            "store_credit": [],
+            "last_interaction_at": None,
+        }
+
+    cid = str(customer.id)
+    capped = min(max(limit, 1), MAX_PAGE_SIZE)
+
+    inv_scope, inv_params = _scope_clause("i.branch_id", allowed_branch_ids)
+    invoices = (
+        (
+            await session.execute(
+                text(
+                    "SELECT i.id, i.invoice_number, i.created_at, i.total, i.currency_code, "
+                    "       i.status, i.payment_method "
+                    "FROM invoices i "
+                    "WHERE i.customer_id = :cid AND i.is_deleted = FALSE" + inv_scope + " "
+                    "ORDER BY i.created_at DESC, i.id DESC LIMIT :lim"
+                ),
+                {"cid": cid, "lim": capped, **inv_params},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    invoice_ids = [str(row["id"]) for row in invoices]
+    invoice_lines: dict[str, list[dict[str, object]]] = {}
+    if invoice_ids:
+        for line in (
+            await session.execute(
+                text(
+                    "SELECT ii.invoice_id, COALESCE(m.trade_name_ar, m.trade_name) AS name, "
+                    "       m.trade_name AS name_en, m.strength, "
+                    "       COALESCE(p.name_ar, '') AS unit, ii.quantity, ii.unit_price, "
+                    "       ii.line_total "
+                    "FROM invoice_items ii "
+                    "JOIN medications m ON m.id = ii.medication_id "
+                    "LEFT JOIN medication_packaging p ON p.id = ii.packaging_id "
+                    "WHERE ii.invoice_id = ANY(CAST(:ids AS uuid[])) AND ii.is_deleted = FALSE "
+                    "ORDER BY ii.line_no NULLS LAST, ii.created_at"
+                ),
+                {"ids": invoice_ids},
+            )
+        ).mappings():
+            invoice_lines.setdefault(str(line["invoice_id"]), []).append(
+                {
+                    "name": line["name"],
+                    "name_en": line["name_en"],
+                    "strength": line["strength"],
+                    "unit": line["unit"],
+                    "quantity": str(line["quantity"]),
+                    "unit_price": str(line["unit_price"]),
+                    "line_total": str(line["line_total"]),
+                }
+            )
+
+    rx_scope, rx_params = _scope_clause("p.branch_id", allowed_branch_ids)
+    prescriptions = (
+        (
+            await session.execute(
+                text(
+                    "SELECT p.id, p.reference, p.prescription_date, p.valid_until, p.status, "
+                    "       p.doctor_name, p.created_at "
+                    "FROM prescriptions p "
+                    "WHERE p.customer_id = :cid AND p.is_deleted = FALSE" + rx_scope + " "
+                    "ORDER BY p.created_at DESC, p.id DESC LIMIT :lim"
+                ),
+                {"cid": cid, "lim": capped, **rx_params},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    rx_ids = [str(row["id"]) for row in prescriptions]
+    rx_items: dict[str, list[dict[str, object]]] = {}
+    if rx_ids:
+        for item in (
+            await session.execute(
+                text(
+                    "SELECT pi.prescription_id, COALESCE(m.trade_name_ar, m.trade_name) AS name, "
+                    "       m.trade_name AS name_en, pi.prescribed_qty, pi.prescribed_qty_smallest, "
+                    "       pi.dispensed_qty_smallest "
+                    "FROM prescription_items pi "
+                    "JOIN medications m ON m.id = pi.medication_id "
+                    "WHERE pi.prescription_id = ANY(CAST(:ids AS uuid[])) AND pi.is_deleted = FALSE "
+                    "ORDER BY pi.created_at"
+                ),
+                {"ids": rx_ids},
+            )
+        ).mappings():
+            rx_items.setdefault(str(item["prescription_id"]), []).append(
+                {
+                    "name": item["name"],
+                    "name_en": item["name_en"],
+                    "prescribed": str(item["prescribed_qty"]),
+                    "prescribed_smallest": str(item["prescribed_qty_smallest"]),
+                    "dispensed_smallest": str(item["dispensed_qty_smallest"]),
+                    "is_dispensed": Decimal(item["dispensed_qty_smallest"]) > 0,
+                }
+            )
+
+    ret_scope, ret_params = _scope_clause("r.branch_id", allowed_branch_ids)
+    returns = (
+        (
+            await session.execute(
+                # TWO INDEX-FRIENDLY HALVES, NOT ONE OR. A credit note reaches a customer
+                # either directly (returns.customer_id, newer rows) or through the invoice it
+                # credits. Written as one OR the planner cannot use either index and reads
+                # every return the pharmacy ever issued: measured at 20,006 invoices and 2,000
+                # returns, the OR form was a sequential scan plus a hash join (3.97 ms), and
+                # it grows with the table rather than with the customer. The UNION of two
+                # indexed reads is the same answer in the shape the indexes can serve.
+                text(
+                    "SELECT * FROM ("
+                    "  SELECT r.id, r.return_number, r.created_at, r.total, r.currency_code, "
+                    "         r.reason, r.refund_method, i.invoice_number "
+                    "  FROM returns r JOIN invoices i ON i.id = r.original_invoice_id "
+                    "  WHERE r.customer_id = :cid AND r.is_deleted = FALSE" + ret_scope + " "
+                    "  UNION "
+                    "  SELECT r.id, r.return_number, r.created_at, r.total, r.currency_code, "
+                    "         r.reason, r.refund_method, i.invoice_number "
+                    "  FROM returns r JOIN invoices i ON i.id = r.original_invoice_id "
+                    "  WHERE i.customer_id = :cid AND r.is_deleted = FALSE" + ret_scope + " "
+                    ") x ORDER BY x.created_at DESC, x.id DESC LIMIT :lim"
+                ),
+                {"cid": cid, "lim": capped, **ret_params},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return_ids = [str(row["id"]) for row in returns]
+    return_lines: dict[str, list[dict[str, object]]] = {}
+    if return_ids:
+        for line in (
+            await session.execute(
+                text(
+                    "SELECT ri.return_id, COALESCE(m.trade_name_ar, m.trade_name) AS name, "
+                    "       m.trade_name AS name_en, ri.quantity, ri.line_total "
+                    "FROM return_items ri JOIN medications m ON m.id = ri.medication_id "
+                    "WHERE ri.return_id = ANY(CAST(:ids AS uuid[])) AND ri.is_deleted = FALSE"
+                ),
+                {"ids": return_ids},
+            )
+        ).mappings():
+            return_lines.setdefault(str(line["return_id"]), []).append(
+                {
+                    "name": line["name"],
+                    "name_en": line["name_en"],
+                    "quantity": str(line["quantity"]),
+                    "line_total": str(line["line_total"]),
+                }
+            )
+
+    loyalty_rows, _ = await list_loyalty(session, customer_id=customer.id, limit=capped)
+
+    ledger = (
+        (
+            await session.execute(
+                text(
+                    "SELECT entry_type, amount, business_day, created_at, note, method "
+                    "FROM customer_ledger_entries "
+                    "WHERE customer_id = :cid AND is_deleted = FALSE "
+                    "ORDER BY created_at DESC LIMIT :lim"
+                ),
+                {"cid": cid, "lim": capped},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    balance = Decimal("0.00")
+    for row in ledger:
+        balance += Decimal(row["amount"])
+    if customer.credit_limit is not None:
+        account["available_credit"] = str(
+            (Decimal(customer.credit_limit) - balance).quantize(Decimal("0.01"))
+        )
+
+    store_credit = (
+        (
+            await session.execute(
+                text(
+                    "SELECT entry_type, amount, created_at FROM customer_store_credit_entries "
+                    "WHERE customer_id = :cid AND is_deleted = FALSE "
+                    "ORDER BY created_at DESC LIMIT :lim"
+                ),
+                {"cid": cid, "lim": capped},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    store_balance = Decimal("0.00")
+    for row in store_credit:
+        store_balance += Decimal(row["amount"])
+
+    flags = await list_clinical_flags(session, customer_id=customer.id)
+
+    stamps = [
+        row["created_at"]
+        for row in (*invoices, *prescriptions, *returns, *ledger)
+        if row.get("created_at") is not None
+    ]
+    last_interaction = max(stamps).isoformat() if stamps else None
+
+    return {
+        "customer": base,
+        "is_anonymised": False,
+        "erased_at": None,
+        "account": {
+            **account,
+            "balance": str(balance.quantize(Decimal("0.01"))),
+            "store_credit_balance": str(store_balance.quantize(Decimal("0.01"))),
+        },
+        "clinical": {
+            "allergies": [f for f in flags if f["kind"] == "allergy"],
+            "conditions": [f for f in flags if f["kind"] == "condition"],
+        },
+        "invoices": [
+            {
+                "id": str(row["id"]),
+                "invoice_number": row["invoice_number"],
+                "created_at": row["created_at"].isoformat(),
+                "total": str(row["total"]),
+                "currency_code": row["currency_code"],
+                "status": row["status"],
+                "payment_method": row["payment_method"],
+                "lines": invoice_lines.get(str(row["id"]), []),
+            }
+            for row in invoices
+        ],
+        "prescriptions": [
+            {
+                "id": str(row["id"]),
+                "reference": row["reference"],
+                "prescription_date": row["prescription_date"].isoformat(),
+                "valid_until": row["valid_until"].isoformat(),
+                "status": row["status"],
+                "doctor_name": row["doctor_name"],
+                "created_at": row["created_at"].isoformat(),
+                "items": rx_items.get(str(row["id"]), []),
+            }
+            for row in prescriptions
+        ],
+        "returns": [
+            {
+                "id": str(row["id"]),
+                "return_number": row["return_number"],
+                "created_at": row["created_at"].isoformat(),
+                "total": str(row["total"]),
+                "currency_code": row["currency_code"],
+                "reason": row["reason"],
+                "refund_method": row["refund_method"],
+                "invoice_number": row["invoice_number"],
+                "lines": return_lines.get(str(row["id"]), []),
+            }
+            for row in returns
+        ],
+        "loyalty": {"balance": int(customer.loyalty_points), "transactions": loyalty_rows},
+        "ledger": [
+            {
+                "entry_type": row["entry_type"],
+                "amount": str(row["amount"]),
+                "business_day": row["business_day"].isoformat(),
+                "created_at": row["created_at"].isoformat(),
+                "note": row["note"],
+                "method": row["method"],
+            }
+            for row in ledger
+        ],
+        "store_credit": [
+            {
+                "entry_type": row["entry_type"],
+                "amount": str(row["amount"]),
+                "created_at": row["created_at"].isoformat(),
+            }
+            for row in store_credit
+        ],
+        "last_interaction_at": last_interaction,
+    }

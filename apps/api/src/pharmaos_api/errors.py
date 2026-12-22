@@ -130,6 +130,17 @@ class ErrorCode:
     # WAVE 2 / B18 — parked / held sale (تعليق البيع)
     PARKED_SALE_NOT_OPEN = "E-PRK-001"
     PARKED_SALE_EMPTY = "E-PRK-002"
+    # THE SAME PERSON, A SECOND ACCOUNT. Not a validation failure: both rows are valid and
+    # the pharmacist is the only one who can tell whether this is a sibling on a shared
+    # number or a duplicate that would split the loyalty balance. 409 with the candidates.
+    CUSTOMER_DUPLICATE = "E-CUS-001"
+    # The field-encryption key is missing, so a national ID cannot be stored or matched.
+    # Distinct from a validation failure: nothing the pharmacist typed is wrong, and the
+    # remedy is a restore, not a correction.
+    CUSTOMER_KEY_UNAVAILABLE = "E-CUS-002"
+    # Somebody else saved this customer while the form was open. A conflict, not a validation
+    # failure: the request was well formed and the answer is "reload and re-apply".
+    CUSTOMER_STALE = "E-CUS-003"
     PRESCRIPTION_REQUIRED = "E-RX-001"
     PRESCRIPTION_EXCEEDED = "E-RX-002"
     PRESCRIPTION_INVALID = "E-RX-003"

@@ -15,12 +15,15 @@ import {
 } from '@pharmaos/ui';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import {
   adjustLoyalty,
+  ApiRequestError,
   createCustomer,
   type CustomerSummary,
+  type DuplicateCandidate,
   customerHistory,
   deleteCustomer,
   getCustomer,
@@ -29,6 +32,7 @@ import {
   updateCustomer,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
+import { QueryError } from '@/components/query-error';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { SEARCH_PAUSE_MS, useDebouncedValue } from '@/lib/use-debounced-value';
 import { toast } from '@/lib/toast-store';
@@ -42,6 +46,7 @@ const TXN_TONE: Record<string, 'success' | 'warning' | 'neutral'> = {
 };
 
 export default function CustomersPage() {
+  const router = useRouter();
   const canCreate = useAuth((s) => s.hasPermission('customers.create'));
   const canEdit = useAuth((s) => s.hasPermission('customers.edit'));
   const canDelete = useAuth((s) => s.hasPermission('customers.delete'));
@@ -176,7 +181,14 @@ export default function CustomersPage() {
                         decision rather than a squeeze: both words stay readable, the column is only as
                         wide as its wider button, and from sm up nothing changes. */}
                     <td className="flex flex-col items-end gap-1 p-2 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-2">
-                      <Button size="sm" variant="ghost" onClick={() => setDetailId(c.id)}>
+                      {/* THE RECORD OPENS AS A PAGE, NOT A MODAL. A customer now has an
+                          address, so it can own a tab and be linked from a prescription; the
+                          modal that used to open here could not. */}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => router.push(`/customers/${c.id}`)}
+                      >
                         {t('customers.view')}
                       </Button>
                       {canEdit && (
@@ -243,14 +255,22 @@ function CustomerFormModal({
     }
   }, [prefilled, detailQuery.data]);
 
+  // THE CANDIDATES, NOT A CONFIRMATION. A dialog that asks "are you sure" gets dismissed by the
+  // second customer of the morning; a panel that names the person already on file - their name,
+  // their number, and the last time they stood at this counter - is a fact the cashier can act on.
+  const [duplicates, setDuplicates] = useState<DuplicateCandidate[] | null>(null);
   const mut = useMutation({
-    mutationFn: () => {
+    // The flag is the argument, not component state: `setState` then `mutate()` in one tick
+    // would send the previous value, which is the difference between a deliberate override and
+    // an accidental one.
+    mutationFn: (acknowledge: boolean) => {
       const body = {
         name: name.trim(),
         phone: phone.trim() || null,
         national_id: nationalId.trim() || null,
         insurance_number: insurance.trim() || null,
         notes: notes.trim() || null,
+        ...(acknowledge ? { acknowledge_duplicate: true } : {}),
       };
       return isNew ? createCustomer(body) : updateCustomer(existingId as string, body);
     },
@@ -260,7 +280,14 @@ function CustomerFormModal({
       toast.success(t(isNew ? 'customers.created_ok' : 'customers.updated_ok'));
       onClose();
     },
-    onError: onErr,
+    onError: (e: unknown) => {
+      if (e instanceof ApiRequestError && e.code === 'E-CUS-001') {
+        const details = e.details as { candidates?: DuplicateCandidate[] } | undefined;
+        setDuplicates(details?.candidates ?? []);
+        return;
+      }
+      onErr(e);
+    },
   });
 
   return (
@@ -274,7 +301,7 @@ function CustomerFormModal({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim()) mut.mutate();
+          if (name.trim()) mut.mutate(false);
         }}
       >
         <Field label={t('customers.name')}>
@@ -333,11 +360,69 @@ function CustomerFormModal({
           )}
         </Field>
         <p className="text-xs text-ink-muted">{t('customers.pii_hint')}</p>
+        {duplicates && duplicates.length > 0 ? (
+          <div
+            role="alert"
+            className="rounded-[var(--radius-md)] border border-warning-border bg-warning-soft p-3"
+          >
+            <p className="text-sm font-medium text-warning-ink">{t('customers.duplicate_title')}</p>
+            <p className="mt-1 text-xs text-ink-muted">{t('customers.duplicate_body')}</p>
+            <ul className="mt-2 space-y-2">
+              {duplicates.map((candidate) => (
+                <li
+                  key={candidate.id}
+                  className="rounded border border-border bg-panel px-2 py-1.5 text-xs text-ink"
+                >
+                  <span className="font-medium">{candidate.name ?? t('customers.duplicate_no_name')}</span>
+                  {candidate.phone ? (
+                    <span className="ms-2 font-mono text-ink-muted">{candidate.phone}</span>
+                  ) : null}
+                  <span className="ms-2 text-ink-muted">
+                    {candidate.matched_on.includes('national_id')
+                      ? t('customers.duplicate_matched_national_id')
+                      : t('customers.duplicate_matched_phone')}
+                  </span>
+                  <span className="block text-ink-faint">
+                    {t('customers.duplicate_last_visit')}:{' '}
+                    {candidate.last_visit_at
+                      ? formatDate(candidate.last_visit_at)
+                      : t('customers.duplicate_never_visited')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {/* THE SAFE WAY OUT IS THE PRIMARY, THE OVERRIDE IS NOT. These two used to be the
+                other way round: a filled salmon "create anyway" beside a quiet outline "go back",
+                which makes the action that creates a permanent second patient record look like
+                the default and the safe one look like the alternative. On this panel only one of
+                the two can be undone. So «رجوع للتعديل» takes the fill, and the override keeps its
+                size and its danger ink but not the fill - easy to hit, impossible to hit by habit. */}
+            <div className="mt-3 flex flex-wrap justify-end gap-2">
+              <Button type="button" size="sm" onClick={() => setDuplicates(null)}>
+                {t('customers.duplicate_back')}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="border-danger-border text-danger-ink hover:bg-danger-soft hover:text-danger-ink"
+                disabled={mut.isPending}
+                onClick={() => mut.mutate(true)}
+              >
+                {t('customers.duplicate_create_anyway')}
+              </Button>
+            </div>
+          </div>
+        ) : null}
         <div className="flex justify-end gap-2 border-t border-border pt-4">
           <Button type="button" variant="outline" onClick={onClose}>
             {t('users.cancel')}
           </Button>
-          <Button type="submit" disabled={!name.trim() || mut.isPending}>
+          {/* WHILE THE CANDIDATES ARE ON SCREEN THERE IS NO PLAIN SAVE. Leaving the submit live
+              next to the warning makes "save" a second click on the same intent, and the whole
+              point of the panel is that the second account is a decision somebody took on
+              purpose. The only ways forward are the two buttons above. */}
+          <Button type="submit" disabled={!name.trim() || mut.isPending || duplicates !== null}>
             {t('customers.save')}
           </Button>
         </div>
@@ -415,7 +500,15 @@ function CustomerDetailModal({
       title={c ? c.name : t('customers.detail')}
       className="sheet-max-h max-w-2xl overflow-y-auto"
     >
-      {detailQuery.isLoading || !c ? (
+      {/* A SPINNER THAT NEVER ENDS IS THE WORST FAILURE STATE: it looks like the software is
+          thinking. A failed read gets its own branch, with the reason and a retry. */}
+      {detailQuery.isError ? (
+        <QueryError
+          subject={t('customers.detail')}
+          error={detailQuery.error}
+          onRetry={() => void detailQuery.refetch()}
+        />
+      ) : detailQuery.isLoading || !c ? (
         <div className="flex justify-center py-8">
           <Spinner />
         </div>

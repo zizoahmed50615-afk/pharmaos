@@ -1685,6 +1685,8 @@ export interface NewCustomer {
   national_id?: string | null;
   insurance_number?: string | null;
   notes?: string | null;
+  /** "I saw the candidates and this is a different person." Without it the API answers 409. */
+  acknowledge_duplicate?: boolean;
 }
 
 export interface LoyaltyTxn {
@@ -1715,6 +1717,21 @@ export function listCustomers(opts: { search?: string; activeOnly?: boolean } = 
 
 export function getCustomer(id: string) {
   return apiFetch<CustomerDetail>(`/api/v1/customers/${id}`);
+}
+
+/**
+ * A customer that looks like the one being created. The API answers 409 E-CUS-001 with these
+ * before it writes anything, and the screen shows them rather than an "are you sure" box: a rule
+ * gets dismissed, a name and a phone number and the last time they were here does not.
+ */
+export interface DuplicateCandidate {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  /** Which keys matched: 'phone' and/or 'national_id'. */
+  matched_on: string[];
+  /** The last invoice this person bought, or null if they never have. */
+  last_visit_at: string | null;
 }
 
 export function createCustomer(body: NewCustomer) {
@@ -1750,6 +1767,132 @@ export function adjustLoyalty(id: string, pointsDelta: number, reason: string) {
 
 export function customerHistory(id: string) {
   return apiFetch<CustomerHistoryRow[]>(`/api/v1/customers/${id}/history`);
+}
+
+// ---- Customer profile (22 Dec) — one read for one page -------------------------------
+//
+// The list answers "who is this". The profile answers "what happened to this person", and it
+// is ONE request because it is one page: eight requests would be eight loading states and
+// eight failure states, and the pharmacist would read whichever landed last.
+
+export interface CustomerProfileLine {
+  name: string;
+  name_en: string | null;
+  strength: string | null;
+  unit: string;
+  quantity: string;
+  unit_price: string;
+  line_total: string;
+}
+
+export interface CustomerProfileInvoice {
+  id: string;
+  invoice_number: string;
+  created_at: string;
+  total: string;
+  currency_code: string;
+  status: string;
+  payment_method: string;
+  lines: CustomerProfileLine[];
+}
+
+export interface CustomerProfileRxItem {
+  name: string;
+  name_en: string | null;
+  prescribed: string;
+  prescribed_smallest: string;
+  dispensed_smallest: string;
+  is_dispensed: boolean;
+}
+
+export interface CustomerProfilePrescription {
+  id: string;
+  reference: string;
+  prescription_date: string;
+  valid_until: string;
+  status: string;
+  doctor_name: string;
+  created_at: string;
+  items: CustomerProfileRxItem[];
+}
+
+export interface CustomerProfileReturn {
+  id: string;
+  return_number: string;
+  created_at: string;
+  total: string;
+  currency_code: string;
+  reason: string | null;
+  refund_method: string;
+  invoice_number: string;
+  lines: Array<{ name: string; name_en: string | null; quantity: string; line_total: string }>;
+}
+
+export interface CustomerClinicalFlag {
+  id: string;
+  kind: 'allergy' | 'condition';
+  label: string;
+  severity: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export interface CustomerProfile {
+  customer: CustomerDetail;
+  is_anonymised: boolean;
+  erased_at: string | null;
+  account: {
+    credit_limit: string | null;
+    balance: string;
+    available_credit: string | null;
+    store_credit_balance: string;
+    is_active: boolean;
+  };
+  clinical: { allergies: CustomerClinicalFlag[]; conditions: CustomerClinicalFlag[] };
+  invoices: CustomerProfileInvoice[];
+  prescriptions: CustomerProfilePrescription[];
+  returns: CustomerProfileReturn[];
+  loyalty: { balance: number; transactions: LoyaltyTxn[] };
+  ledger: Array<{
+    entry_type: string;
+    amount: string;
+    business_day: string;
+    created_at: string;
+    note: string | null;
+    method: string | null;
+  }>;
+  store_credit: Array<{ entry_type: string; amount: string; created_at: string }>;
+  last_interaction_at: string | null;
+}
+
+export function getCustomerProfile(id: string) {
+  return apiFetch<CustomerProfile>(`/api/v1/customers/${id}/profile`);
+}
+
+/** The same person, already on file. Asked before the form is submitted, not after. */
+export function findDuplicateCustomers(opts: { phone?: string; nationalId?: string }) {
+  const params = new URLSearchParams();
+  if (opts.phone) params.set('phone', opts.phone);
+  if (opts.nationalId) params.set('national_id', opts.nationalId);
+  return apiFetch<Array<CustomerSummary & { matched_on: string[] }>>(
+    `/api/v1/customers/duplicates?${params.toString()}`,
+  );
+}
+
+export function addClinicalFlag(
+  id: string,
+  body: { kind: 'allergy' | 'condition'; label: string; severity?: string | null; note?: string | null },
+) {
+  return apiFetch<CustomerClinicalFlag>(`/api/v1/customers/${id}/clinical`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function removeClinicalFlag(id: string, flagId: string) {
+  return apiFetch<{ deleted: boolean }>(`/api/v1/customers/${id}/clinical/${flagId}`, {
+    method: 'DELETE',
+  });
 }
 
 // ---- Cash sessions (P1-M10) ----

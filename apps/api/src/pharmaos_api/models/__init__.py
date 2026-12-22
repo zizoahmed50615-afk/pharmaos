@@ -30,6 +30,7 @@ from pharmaos_api.models.compliance import EReceiptQueue, TtEvent
 from pharmaos_api.models.customer import (
     Customer,
     CustomerBranch,
+    CustomerClinicalFlag,
     CustomerLedgerEntry,
     CustomerStoreCreditEntry,
     LoyaltyTransaction,

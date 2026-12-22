@@ -53,6 +53,12 @@ class DataSubject(MandatoryColumnsMixin, Base):
     phone: Mapped[str | None] = mapped_column(Text, nullable=True)
     address_line: Mapped[str | None] = mapped_column(Text, nullable=True)
     national_id_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    #: Keyed digest of the national ID, written beside the ciphertext. The ciphertext cannot be
+    #: searched (a random nonce per row means the same number encrypts differently every time),
+    #: and decrypting every row on every keystroke is not a search. The digest answers equality
+    #: only: "is this the same person", never "who is this". Cleared with the ciphertext on
+    #: erasure, so a forgotten person leaves nothing to match against.
+    national_id_lookup_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     insurance_number_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(12), nullable=False, server_default=text("'active'"))

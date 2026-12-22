@@ -56,8 +56,17 @@ async def stage_source(
     note: str | None = None,
     batch_code: str | None = None,
     commit: bool = True,
+    source_checksum: str | None = None,
+    row_count_total: int | None = None,
 ) -> CatalogBatch:
-    """Create a staged batch from the rows exactly as they arrived."""
+    """Create a staged batch from the rows exactly as they arrived.
+
+    `source_checksum` and `row_count_total` exist for the CHECKPOINTED import (20261222130000):
+    the caller stages the file in committed chunks, so the batch is created with the first chunk
+    but has to declare the checksum and the size of the WHOLE file. Left as None, the batch is
+    described entirely by the rows it was given, which is what every other caller wants and what
+    this function did before.
+    """
     if source_kind not in SOURCE_KINDS:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown catalog source kind.")
     if not rows:
@@ -75,7 +84,7 @@ async def stage_source(
         clean = {str(key): value for key, value in row.items()}
         normalized_rows.append(clean)
 
-    digest = checksum(normalized_rows)
+    digest = source_checksum or checksum(normalized_rows)
     existing = (
         await session.execute(
             select(CatalogBatch.batch_code)
@@ -113,7 +122,7 @@ async def stage_source(
         source_ref=source_ref,
         source_checksum=digest,
         status="staged",
-        row_count=len(normalized_rows),
+        row_count=row_count_total if row_count_total is not None else len(normalized_rows),
         note=note,
         created_by=actor.id if actor is not None else None,
         updated_by=actor.id if actor is not None else None,
@@ -162,6 +171,36 @@ async def stage_source(
         await session.flush()
         await session.refresh(batch)
     return batch
+
+
+async def append_rows(
+    session: AsyncSession,
+    *,
+    batch: CatalogBatch,
+    rows: list[dict[str, Any]],
+    start_row_number: int,
+    actor: User | None = None,
+) -> int:
+    """Write the next chunk of a batch's rows, numbered from `start_row_number`.
+
+    The checkpointed import calls this after the first chunk has been staged. Numbering continues
+    from where the batch stopped, and uq_catalog_batch_rows (batch_id, row_number) makes a chunk
+    that is written twice a database error rather than a silent duplicate - which is what lets a
+    resume trust its high-water mark instead of re-reading every row to check.
+    """
+    for offset, payload in enumerate(rows):
+        session.add(
+            CatalogBatchRow(
+                batch_id=batch.id,
+                row_number=start_row_number + offset,
+                raw_payload=payload,
+                row_checksum=hashlib.sha256(_canonical(payload).encode("utf-8")).hexdigest(),
+                created_by=actor.id if actor is not None else None,
+                updated_by=actor.id if actor is not None else None,
+            )
+        )
+    await session.flush()
+    return start_row_number + len(rows) - 1 if rows else start_row_number - 1
 
 
 def batch_id_or_none(value: Any) -> uuid.UUID | None:

@@ -318,7 +318,12 @@ async def run(job_id: uuid.UUID) -> None:
                 )
                 return
             counts = await import_workbook(
-                session, actor=actor, path=stored, source_ref=source_name
+                session,
+                actor=actor,
+                path=stored,
+                source_ref=source_name,
+                checkpoint=_checkpoint(job_id),
+                resume=True,
             )
     except ApiError as error:
         logger.warning("workbook import job %s failed: %s", job_id, error.code)
@@ -338,6 +343,20 @@ async def run(job_id: uuid.UUID) -> None:
         batch_code=(counts.batches[0] if counts.batches else None),
         finished_at=dt.datetime.now(dt.UTC),
     )
+
+
+def _checkpoint(job_id: uuid.UUID) -> Any:
+    """What the import calls after each committed chunk, so the job says where it got to.
+
+    Its own session and its own commit, because the import's session is the one being committed
+    between chunks; writing the progress inside it would make the record of a chunk and the chunk
+    itself the same transaction, which is exactly the coupling the checkpoint exists to break.
+    """
+
+    async def _record(batch_id: uuid.UUID, staged_rows: int) -> None:
+        await _update(job_id, staging_batch_id=batch_id, staged_rows=staged_rows)
+
+    return _record
 
 
 async def _fail(job_id: uuid.UUID, code: str, detail: str) -> None:

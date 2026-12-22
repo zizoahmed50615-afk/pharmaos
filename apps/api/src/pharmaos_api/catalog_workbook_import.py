@@ -29,6 +29,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -82,6 +83,10 @@ class ImportCounts:
     abandoned_batches: list[str] = field(default_factory=list)
     conflicts_by_field: dict[str, int] = field(default_factory=dict)
     already_imported: bool = False
+    # The run continued a batch an earlier attempt had already started (20261222130000). The
+    # screen says so, because "imported" and "finished the import you interrupted" are different
+    # things to have happened.
+    resumed: bool = False
     batches: list[str] = field(default_factory=list)
     quarantine_by_reason: dict[str, int] = field(default_factory=dict)
 
@@ -100,6 +105,7 @@ class ImportCounts:
             "abandoned_batches": self.abandoned_batches,
             "conflicts_by_field": self.conflicts_by_field,
             "already_imported": self.already_imported,
+            "resumed": self.resumed,
             "facts_ready": self.facts_ready,
             "facts_absent": self.facts_absent,
             "facts_invalid": self.facts_invalid,
@@ -465,6 +471,51 @@ async def _abandon_interrupted(session: AsyncSession, *, checksum: str, actor: U
     return codes
 
 
+#: Rows written between checkpoints. 500 keeps each committed chunk small enough that a kill loses
+#: at most one chunk of work, and large enough that the commit overhead is not the import's cost.
+STAGE_CHUNK_ROWS = 500
+
+
+async def _in_flight_batch(session: AsyncSession, checksum: str) -> Any:
+    """The batch a previous attempt left mid-flight for this exact source, if there is one.
+
+    "Mid-flight" is everything that has not released and has not been abandoned. A released batch
+    is a finished import (the caller has already answered that case) and an abandoned one was
+    explicitly discarded, so neither is resumed.
+    """
+    batch_id = (
+        await session.execute(
+            text(
+                "SELECT id FROM catalog_batches"
+                " WHERE source_checksum = :c AND NOT is_deleted"
+                "   AND status NOT IN ('released', 'abandoned')"
+                " ORDER BY created_at DESC, id DESC LIMIT 1"
+            ).bindparams(c=checksum)
+        )
+    ).scalar_one_or_none()
+    if batch_id is None:
+        return None
+    return await pipeline_support.get_batch(session, batch_id)
+
+
+async def _rows_staged(session: AsyncSession, batch_id: uuid.UUID) -> int:
+    """How many rows of the source this batch already holds, from the rows themselves.
+
+    The rows are the record, not a counter: a counter can be lost or written before the rows it
+    counts, and a resume that trusted one would skip rows that were never written.
+    """
+    return int(
+        (
+            await session.execute(
+                text(
+                    "SELECT COALESCE(MAX(row_number), 0) FROM catalog_batch_rows"
+                    " WHERE batch_id = :b"
+                ).bindparams(b=batch_id)
+            )
+        ).scalar_one()
+    )
+
+
 async def import_workbook(
     session: AsyncSession,
     *,
@@ -474,6 +525,9 @@ async def import_workbook(
     limit: int | None = None,
     offset: int = 0,
     source_ref: str | None = None,
+    checkpoint: Callable[[uuid.UUID, int], Awaitable[None]] | None = None,
+    resume: bool = False,
+    chunk_rows: int = STAGE_CHUNK_ROWS,
 ) -> ImportCounts:
     """Run the workbook through the pipeline.
 
@@ -515,7 +569,12 @@ async def import_workbook(
     # (the process died between stages, and every stage commits its own advance).
     # It applies nothing, but its quarantine rows would double-count the same rows,
     # so they are discarded and the batch is marked abandoned before this run.
-    counts.abandoned_batches = await _abandon_interrupted(session, checksum=digest, actor=actor)
+    # A resume is not a new attempt: the batch it continues is the one an interrupted run left
+    # behind, and abandoning it here would throw away exactly the work being resumed.
+    if not resume:
+        counts.abandoned_batches = await _abandon_interrupted(
+            session, checksum=digest, actor=actor
+        )
     if released_batch is not None:
         # Commit, do not roll back: the only writes in this path are the abandonment
         # of an interrupted twin attempt, and that cleanup has to survive.
@@ -524,16 +583,28 @@ async def import_workbook(
         counts.accepted = len(accepted_rows)
         counts.batches.append(str(released_batch))
         return counts
+    # STAGING IS CHECKPOINTED (20261222130000). The batch is created with the first chunk and
+    # declares the checksum and size of the WHOLE file; the rest is written in committed chunks,
+    # so a kill costs one chunk instead of the entire import. A resume continues the batch an
+    # earlier attempt left behind, from the row after its last one.
+    chunk = max(1, chunk_rows)
+    in_flight = await _in_flight_batch(session, digest) if resume else None
     try:
-        batch = await pipeline.stage_source(
-            session,
-            actor=actor,
-            source_kind="file",
-            rows=accepted_rows,
-            source_ref=reference,
-            note="Workbook import: catalog data only; demo stock separated.",
-            commit=False,
-        )
+        if in_flight is not None:
+            batch = in_flight
+            counts.resumed = True
+        else:
+            batch = await pipeline.stage_source(
+                session,
+                actor=actor,
+                source_kind="file",
+                rows=accepted_rows[:chunk],
+                source_ref=reference,
+                note="Workbook import: catalog data only; demo stock separated.",
+                commit=False,
+                source_checksum=digest,
+                row_count_total=len(accepted_rows),
+            )
     except ApiError as error:
         if error.code != ErrorCode.CATALOG_BATCH_DUPLICATE_SOURCE:
             raise
@@ -544,9 +615,46 @@ async def import_workbook(
         counts.accepted = len(accepted_rows)
         return counts
     counts.batches.append(batch.batch_code)
-    for stage in (pipeline.stage_normalize, pipeline.stage_dedupe, pipeline.stage_validate):
+
+    staged = await _rows_staged(session, batch.id)
+    if checkpoint is not None and not dry_run and staged:
+        # The first chunk is the one stage_source wrote, and it is checkpointed like every other:
+        # a run killed during chunk two should not lose chunk one.
+        await session.commit()
+        await checkpoint(batch.id, staged)
+    while staged < len(accepted_rows):
+        upper = min(staged + chunk, len(accepted_rows))
+        await pipeline.source.append_rows(
+            session,
+            actor=actor,
+            batch=batch,
+            rows=accepted_rows[staged:upper],
+            start_row_number=staged + 1,
+        )
+        staged = upper
+        if checkpoint is not None and not dry_run:
+            # The boundary the checkpoint exists for: the rows are durable, then the job records
+            # where it got to. A dry run never commits, so it never checkpoints either.
+            await session.commit()
+            await checkpoint(batch.id, staged)
+        else:
+            await session.flush()
+
+    # THE BATCH'S STATUS IS THE RECORD OF WHERE THE PIPELINE GOT TO. Each stage refuses to run on
+    # a batch that has already passed it, so a resume skips the stages an earlier attempt finished
+    # instead of being told "this batch is 'normalized'; this action needs 'staged'".
+    for required, stage in (
+        ("staged", pipeline.stage_normalize),
+        ("normalized", pipeline.stage_dedupe),
+        ("deduped", pipeline.stage_validate),
+    ):
         batch = await pipeline_support.get_batch(session, batch.id)
+        if batch.status != required:
+            continue
         await stage(session, actor=actor, batch=batch, commit=False)
+        if checkpoint is not None and not dry_run:
+            await session.commit()
+            await checkpoint(batch.id, staged)
 
     for source_row, row, reason in quarantined:
         await _record_quarantine(
@@ -599,14 +707,19 @@ async def import_workbook(
         return counts
 
     batch = await pipeline_support.get_batch(session, batch.id)
-    conflicts, by_field, invalid = await _accept_everything(session, actor=actor, batch=batch)
-    counts.facts_conflicting = conflicts
-    counts.conflicts_by_field = by_field
-    counts.facts_invalid_rejected = invalid
-    batch = await pipeline_support.get_batch(session, batch.id)
-    await pipeline.stage_approve(session, actor=actor, batch=batch, commit=False)
-    batch = await pipeline_support.get_batch(session, batch.id)
-    await pipeline.stage_release(session, actor=actor, batch=batch, commit=False)
+    if batch.status in ("validated", "deduped", "normalized", "staged"):
+        conflicts, by_field, invalid = await _accept_everything(
+            session, actor=actor, batch=batch
+        )
+        counts.facts_conflicting = conflicts
+        counts.conflicts_by_field = by_field
+        counts.facts_invalid_rejected = invalid
+        batch = await pipeline_support.get_batch(session, batch.id)
+    if batch.status == "reviewed":
+        await pipeline.stage_approve(session, actor=actor, batch=batch, commit=False)
+        batch = await pipeline_support.get_batch(session, batch.id)
+    if batch.status == "approved":
+        await pipeline.stage_release(session, actor=actor, batch=batch, commit=False)
 
     # Demo stock: one row per released product, in the table nothing else reads.
     released = (

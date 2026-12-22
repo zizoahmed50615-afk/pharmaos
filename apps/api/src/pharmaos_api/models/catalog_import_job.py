@@ -11,7 +11,7 @@ import datetime as dt
 import uuid
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, text
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -43,5 +43,13 @@ class CatalogImportJob(MandatoryColumnsMixin, Base):
     signed_off_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # 20261222130000 — the checkpoint. `staging_batch_id` is the batch this job is filling, so a
+    # resume continues it instead of staging the same file twice; `staged_rows` is the figure the
+    # job last wrote down, for the screen and as a cross-check (the resume itself continues from
+    # MAX(catalog_batch_rows.row_number), which the rows prove).
+    staging_batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("catalog_batches.id"), nullable=True
+    )
+    staged_rows: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

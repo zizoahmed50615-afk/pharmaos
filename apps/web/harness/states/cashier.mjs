@@ -45,15 +45,31 @@ return { ok: drawer && expected && open && tiles >= 5, drawer, expected, open, t
   // maintenance gate's 503 with a Retry-After, so the till's in-flight state has a frame: a cashier
   // watching a patient wait needs the product to say it is still trying, and a screen that says
   // nothing is indistinguishable from one that has stopped.
+  // THE CASHIER'S OWN IN-FLIGHT MOMENT, WHICH IS THE OPEN-SESSION POST AND NOT A SALE.
+  // This state hung `/api/v1/pos/sale` - an endpoint the cashier page never calls - so the 503 never
+  // fired, nothing was pending, and the assertion failed with the busy sentence absent and no control
+  // disabled. Measured 22 Dec 2026 on the frame: `{says:false, disabled:0}`. A state whose selector
+  // addresses another screen's request is a state that photographs the resting page and calls it busy.
+  // The page's own pending control is the open-session submit: `openMut.isPending` disables the button
+  // and swaps its label to «جارٍ الفتح…», so the frame is taken with that request hanging and the
+  // button pressed.
   ACCcBusy: {
     page: 'cashier',
-    busy: '/api/v1/pos/sale',
+    // NO OPEN SHIFT, so the page renders the form whose button is the pending control.
+    drawer: 'closed',
+    hang: '/api/v1/cashier/sessions/open',
+    clicks: 'css=[data-open-session]',
     assert: `(() => {
       const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
-      const body = document.body.innerText;
-      const says = /جارٍ|إعادة المحاولة/.test(body);
-      const disabled = Array.from(document.querySelectorAll('button')).filter((b) => vis(b) && b.disabled).length;
-      return { ok: says || disabled > 0, says, disabled };
+      const buttons = Array.from(document.querySelectorAll('button')).filter(vis);
+      const busy = buttons.filter((b) => b.disabled && (b.textContent || '').includes(window.say('cashier.opening')));
+      const idle = buttons.filter((b) => (b.textContent || '').trim() === window.say('cashier.open'));
+      return {
+        ok: busy.length > 0 && idle.length === 0,
+        busy: busy.length,
+        idle: idle.length,
+        disabled: buttons.filter((b) => b.disabled).length,
+      };
     })()`,
   },
 

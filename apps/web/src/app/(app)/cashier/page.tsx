@@ -587,7 +587,10 @@ export default function CashierPage() {
                   autoFocus
                 />
               </div>
-              <Button type="submit" disabled={openMut.isPending}>
+              {/* THE PENDING CONTROL IS NAMED FOR THE STATE THAT PHOTOGRAPHS IT. ACCcBusy hangs this
+                  request and presses this button; without a selector the state could only guess at
+                  which button it had, and it guessed another screen's endpoint instead. */}
+              <Button type="submit" data-open-session disabled={openMut.isPending}>
                 {openMut.isPending ? t('cashier.opening') : t('cashier.open')}
               </Button>
             </form>

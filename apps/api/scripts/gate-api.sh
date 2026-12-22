@@ -702,7 +702,21 @@ PYEOF
     # one, and which is why the 77-to-133 stretch on 17 Dec could not be diagnosed for hours. The
     # tail goes under the header every time, so that sentence can never stand alone.
     if ! echo "$out" | grep -q '^FAILED'; then
-      echo "api gate: chunk $index produced no FAILED line; its last 40 lines:"
+      # THE FIRST ERROR IS THE ONE THAT MATTERS, AND THIS USED TO PRINT ONLY THE LAST 40 LINES. A guard
+      # that fires at setup of every test after a leak turns one real defect into a page of identical
+      # errors, so the tail showed the last four victims and none of them was the cause: chunk 76 at
+      # defffda2 printed four "a session was opened and not closed" errors and the test that opened the
+      # session was above the cut. The first error block and the test ids around it are printed here, and
+      # the last block after them, because a tail answers "did it end badly" and not "who did it".
+      first_err=$(echo "$out" | grep -n -m1 -E '^_{5,}.*(ERROR|FAILED)|^E   ' | cut -d: -f1)
+      if [ -n "$first_err" ]; then
+        from=$(( first_err > 6 ? first_err - 6 : 1 ))
+        echo "api gate: chunk $index produced no FAILED line; first error at line $first_err, with the tests around it:"
+        echo "$out" | sed -n "${from},$(( first_err + 12 ))p" | sed 's/^/    /'
+      else
+        echo "api gate: chunk $index produced no FAILED line and no error block; its last 40 lines:"
+      fi
+      echo "api gate: chunk $index, its last 40 lines:"
       echo "$out" | tail -40 | sed 's/^/    /'
     fi
     FAILED_CHUNKS=$((FAILED_CHUNKS + 1))

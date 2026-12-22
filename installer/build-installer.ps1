@@ -14,8 +14,14 @@
 #         (run from an ELEVATED shell is NOT required; the first-run wizard
 #          on the device handles everything user-scoped)
 
+param(
+    # Build an artifact with no vendor trust set on purpose. The EXE will refuse to start in a
+    # production process; it exists for rehearsals of everything before activation.
+    [switch]$AllowNoVendorKey
+)
 $ErrorActionPreference = "Continue"
 $RepoRoot = (Resolve-Path "$PSScriptRoot\..").Path
+$PythonExe = if ($env:PHARMAOS_PYTHON) { $env:PHARMAOS_PYTHON } else { "python" }
 $steps = @(
     "fetch-binaries.ps1",
     "check-vcredist.ps1",
@@ -113,6 +119,41 @@ if ($DdiManifest.release_status -eq "CLINICALLY_APPROVED" -and
     throw "CLINICALLY_APPROVED dataset missing pharmacist_reviewer_id: $($DdiManifest.dataset_version)"
 }
 Write-Host "DDI dataset gate: version=$($DdiManifest.dataset_version) status=$($DdiManifest.release_status)" -ForegroundColor Cyan
+
+# THE VENDOR TRUST SET IS A BUILD-TIME FACT, NOT A STARTUP SURPRISE.
+# Run 51058650293 shipped an installer whose API refused to start ninety seconds into a pharmacy's
+# first launch: "the vendor trust set carries 0 key(s) (none) in a production process"
+# (pharmaos_api/licensing/vendor_key.py:99). The product's own guard was right; the discovery point
+# was wrong. A build with no vendor key produces an artifact that cannot start, so it is refused
+# HERE, before an EXE exists, unless the caller says out loud that they are building a marked
+# non-production artifact.
+#
+# The probe runs the product's own module rather than grepping this tree for identifiers: a regex
+# over vendor_key.py would go green the day the constant moves, which is the defect a check coupled
+# to a location always has. If the probe cannot run at all, this FAILS - a check that cannot run is
+# not a check that passed.
+if (-not $AllowNoVendorKey) {
+    Write-Host "==== vendor trust set gate ====" -ForegroundColor Cyan
+    $probe = @'
+import sys
+sys.path.insert(0, "apps/api/src")
+from pharmaos_api.licensing.vendor_key import VENDOR_KID, VENDOR_LICENSE_PUBLIC_KEYS
+live = [k for k, v in VENDOR_LICENSE_PUBLIC_KEYS.items() if v]
+print(VENDOR_KID or "<no-kid>")
+print(len(live))
+'@
+    $probeOut = & $PythonExe -c $probe 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "the vendor trust set could not be read at all, so this build cannot say whether it will start: $($probeOut -join ' ')"
+    }
+    $probeLines = @($probeOut | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    $vendorKid = $probeLines[0]
+    $vendorCount = [int]$probeLines[1]
+    if ($vendorCount -lt 1) {
+        throw "this artifact carries NO vendor trust set (kid: $vendorKid, keys: $vendorCount) and will not start in production - the API refuses at startup with 'the vendor trust set carries 0 key(s)'. Bake the vendor public key (VENDOR_KID + VENDOR_LICENSE_PUBLIC_KEYS) or pass -AllowNoVendorKey to build a marked non-production artifact."
+    }
+    Write-Host "vendor trust set gate: kid=$vendorKid, $vendorCount key(s) baked" -ForegroundColor Cyan
+}
 foreach ($tool in @("postgres.exe", "initdb.exe", "pg_ctl.exe", "pg_dump.exe", "pg_restore.exe", "psql.exe", "pg_isready.exe")) {
     if (-not (Test-Path (Join-Path $PgBin $tool))) { throw "required PostgreSQL runtime missing from package: $tool" }
 }

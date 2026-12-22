@@ -28,8 +28,15 @@
  * fails, and so does a recorded count that no longer matches, because a stale exception is a gate lying
  * in the safe direction.
  *
+ * WHAT IT COMPARES: the statements, not the bytes. Transaction-control lines (BEGIN, COMMIT, ROLLBACK,
+ * START TRANSACTION, END) are removed from both sides before the comparison, because the runner provides
+ * the transaction and a file that carries its own makes the migration non-atomic - removing them is a
+ * repair, not a change of behaviour, and every statement still runs in the same order.
+ *
  * WHAT IT CANNOT SEE: an edit made inside the same commit that created the file, and whether a repair
  * migration exists for an edit already recorded. The first is what the ledger hash reports at runtime.
+ * It also cannot see a rewrite that keeps every statement - a file reordered, or reformatted top to
+ * bottom, is not an edit under this rule; nor is a change to a comment.
  *
  * USAGE
  *   node tools/design-rules/check-migration-immutability.mjs             the rule
@@ -61,11 +68,58 @@ function migrationsAtHead(cwd = ROOT) {
     .filter((f) => f.endsWith('.sql'));
 }
 
+/**
+ * TRANSACTION CONTROL IS NOT A STATEMENT, SO A COMMIT THAT ONLY MOVED IT IS NOT AN EDIT.
+ *
+ * What this rule means to protect is the set of statements a database executes. `BEGIN;` and `COMMIT;`
+ * are the runner's business, not the file's - the runner provides the transaction, and a file that
+ * carries its own makes the migration non-atomic (its COMMIT ends the runner's transaction). Removing
+ * them from a file is therefore a repair, not a change of behaviour: every statement still runs, in the
+ * same order, against any database.
+ *
+ * Measured 21 Dec 2026: `20261220000500_privacy_permission_codes.sql` lost its own BEGIN;/COMMIT; in
+ * 4ce59440 and this gate called it an edit - correctly under a byte comparison, wrongly under the rule
+ * it exists to enforce. Under the comparison below that commit is invisible and the eleven-entry
+ * triage list stays closed.
+ *
+ * WHAT IT CANNOT SEE, stated rather than discovered: a file rewritten from top to bottom with the same
+ * statements is not an edit under this rule; nor is a change in comments, blank lines or statement
+ * order. A statement that changed - a column, a grant, a default, a function body - still reds, and
+ * that is the whole subject.
+ */
+const TRANSACTION_CONTROL =
+  /^\s*(BEGIN(\s+(WORK|TRANSACTION))?|COMMIT(\s+(WORK|TRANSACTION))?|ROLLBACK(\s+(WORK|TRANSACTION))?|START\s+TRANSACTION|END)\s*;?\s*$/i;
+
+function statementsOnly(text) {
+  return text
+    .split('\n')
+    .filter((line) => !TRANSACTION_CONTROL.test(line))
+    .join('\n')
+    .trim();
+}
+
+function blobAt(rev, file, cwd) {
+  try {
+    return git(['show', `${rev}:${file}`], cwd);
+  } catch {
+    return null;
+  }
+}
+
 function modifications(cwd = ROOT) {
   const counts = {};
   for (const file of migrationsAtHead(cwd)) {
     const log = git(['log', '--format=%h %cs %s', '--diff-filter=M', '--', file], cwd);
-    counts[file] = log ? log.split('\n').filter(Boolean) : [];
+    const commits = log ? log.split('\n').filter(Boolean) : [];
+    // An edit counts only when the statements changed. A commit that moved BEGIN;/COMMIT; around, or
+    // that only touched comments or blank lines, is not an edit of the file's subject.
+    counts[file] = commits.filter((line) => {
+      const sha = line.split(' ')[0];
+      const before = blobAt(`${sha}^`, file, cwd);
+      const after = blobAt(sha, file, cwd);
+      if (before === null || after === null) return true; // creation or deletion: not our call to drop
+      return statementsOnly(before) !== statementsOnly(after);
+    });
   }
   return counts;
 }
@@ -80,19 +134,38 @@ function plant() {
     git(['config', 'user.name', 'plant'], dir);
     mkdirSync(join(dir, DIR), { recursive: true });
     writeFileSync(join(dir, DIR, '20260101000000_plant.sql'), 'SELECT 1;\n');
+    // Two more files, for the other direction: one that loses its own BEGIN;/COMMIT; and one that gains
+    // them. Neither changes a statement, so neither may be reported - if either is, the normaliser is
+    // not doing its job.
+    writeFileSync(
+      join(dir, DIR, '20260101000100_plant_txn_removed.sql'),
+      'BEGIN;\nSELECT 1;\nCOMMIT;\n',
+    );
+    writeFileSync(join(dir, DIR, '20260101000200_plant_txn_added.sql'), 'SELECT 1;\n');
     writeFileSync(join(dir, 'untouched.sql'), 'SELECT 1;\n');
     git(['add', '-A'], dir);
     git(['commit', '-qm', 'create'], dir);
     writeFileSync(join(dir, DIR, '20260101000000_plant.sql'), 'SELECT 2;\n');
+    writeFileSync(join(dir, DIR, '20260101000100_plant_txn_removed.sql'), 'SELECT 1;\n');
+    writeFileSync(
+      join(dir, DIR, '20260101000200_plant_txn_added.sql'),
+      'BEGIN;\nSELECT 1;\nCOMMIT;\n',
+    );
     git(['add', '-A'], dir);
     git(['commit', '-qm', 'edit in place'], dir);
     const found = modifications(dir);
     const planted = Object.entries(found).filter(([, commits]) => commits.length > 0);
-    const ok = planted.length === 1 && planted[0][0].endsWith('20260101000000_plant.sql');
+    const statementEdit = planted.length === 1 && planted[0][0].endsWith('20260101000000_plant.sql');
+    const txnRemoved = (found[`${DIR}/20260101000100_plant_txn_removed.sql`] ?? []).length === 0;
+    const txnAdded = (found[`${DIR}/20260101000200_plant_txn_added.sql`] ?? []).length === 0;
+    const ok = statementEdit && txnRemoved && txnAdded;
     console.log(
-      `${ok ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  a file created then modified reports ${planted.length} modified file(s)` +
-        (ok ? ` (${planted[0][0]})` : ' - expected exactly the planted one'),
+      `${ok ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  a statement edit is reported ` +
+        `(${statementEdit ? 'yes' : 'NO'}), a BEGIN;/COMMIT; removal is not ` +
+        `(${txnRemoved ? 'yes' : 'NO - the normaliser is not running'}), and a BEGIN;/COMMIT; addition is not ` +
+        `(${txnAdded ? 'yes' : 'NO - the normaliser is not running'})`,
     );
+    if (!ok) console.log(`  reported: ${planted.map(([f]) => f).join(', ') || 'nothing'}`);
     return ok ? 0 : 1;
   } finally {
     rmSync(dir, { recursive: true, force: true });

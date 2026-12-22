@@ -312,6 +312,16 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const contradictions: string[] = ((window as unknown as { __fixtureContradictions?: string[] })
     .__fixtureContradictions ??= []);
   const sameMoney = (a: string, b: string) => Math.round(Number(a) * 100) === Math.round(Number(b) * 100);
+  /**
+   * ANY TWO SURFACES THAT STATE THE SAME QUANTITY FOR THE SAME SCOPE MUST AGREE. This is the rule, not a
+   * list of pairs: on one screen, for one day and one till, a quantity is one number however many cards
+   * print it. It was written after the third instance in one day of two surfaces disagreeing - a
+   * substituted total, a live figure under a frozen label, and a branch card whose cash-in-sessions was
+   * another card's card sales - and the first two were found by people reading frames, not by a check.
+   */
+  const sameQuantity = (what: string, a: string, b: string) => {
+    if (!sameMoney(a, b)) contradictions.push(`${what}: ${a} on one surface, ${b} on another`);
+  };
 
   const DAY_SESSION_ROWS = [
     {
@@ -367,6 +377,8 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // The open session's expected cash, named once: the shift card prints it, and the counter's day checks
   // itself against it. Two literals here is how the two figures drifted apart in the first place.
   const SESSION_SUMMARY_EXPECTED = '1610.00';
+  // The day's refunds, named once: the branch card's gross and net both depend on it.
+  const BRANCH_REFUNDS = '84.50';
   const sumMoney = (
     key: 'cash_total' | 'card_total' | 'opening_float' | 'cash_in' | 'cash_out' | 'cash_expenses' | 'expected_cash' | 'counted_cash',
   ): string => DAY_SESSION_ROWS.reduce((total, row) => total + Number(row[key]), 0).toFixed(2);
@@ -390,10 +402,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       status: 200,
       planted: true,
     });
-    return new Response(
-      JSON.stringify({
-        success: true,
-        data: {
+      const branchDay = {
           date: '2026-12-16',
           sessions: [
             {
@@ -409,13 +418,19 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
               discrepancy: '-10.00',
             },
           ],
-          cash_in_session: { count: 4, total: '3120.00' },
-          card_in_session: { count: 2, total: '1290.00' },
+          // THE BRANCH'S OWN CARD STATES THE SAME QUANTITIES AS THE COUNTER'S CARD ON THE SAME SCREEN.
+          // This payload typed 3,120.00 cash and 1,290.00 card in sessions beside a row that says
+          // 1,240.00 and 3,860.00 - one till, one session, one day, and the two cards had swapped which
+          // figure was larger. Every aggregate here is now the row's, so the two cards cannot disagree.
+          cash_in_session: { count: 1, total: sumMoney('cash_total') },
+          card_in_session: { count: 1, total: sumMoney('card_total') },
           cash_outside_sessions: zero,
           card_outside_sessions: zero,
           invoice_count: 6,
-          total_sales: '4410.00',
-          refunds_cash: { count: 1, total: '84.50' },
+          total_sales: (
+            Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))
+          ).toFixed(2),
+          refunds_cash: { count: 1, total: BRANCH_REFUNDS },
           refunds_card: zero,
           refunds_store_credit: zero,
           refunds_debt_relief: zero,
@@ -427,18 +442,29 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           exchange_sales: zero,
           collections_cash: zero,
           collections_card: zero,
-          total_refunds: '84.50',
-          net_total_sales: '4325.50',
-          expenses_cash: { count: 1, total: '150.00' },
+          total_refunds: BRANCH_REFUNDS,
+          net_total_sales: (
+            Number(sumMoney('cash_total')) +
+            Number(sumMoney('card_total')) -
+            Number(BRANCH_REFUNDS)
+          ).toFixed(2),
+          expenses_cash: { count: 1, total: sumMoney('cash_expenses') },
           expenses_card: zero,
           expenses_bank_transfer: zero,
-          total_expenses: '150.00',
-          drawer_cash_in: { count: 1, total: '1100.00' },
-          drawer_cash_out: { count: 0, total: '0.00' },
-        },
-      }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } },
-    );
+          total_expenses: sumMoney('cash_expenses'),
+          drawer_cash_in: { count: 1, total: sumMoney('cash_in') },
+          drawer_cash_out: { count: 1, total: sumMoney('cash_out') },
+      };
+      // THE RULE, APPLIED WHERE THE BRANCH CARD IS BUILT. Each of these is a quantity the counter's
+      // card also prints for the same day, so each is checked against the rows both cards read.
+      sameQuantity('cash sales in sessions', branchDay.cash_in_session.total, sumMoney('cash_total'));
+      sameQuantity('card sales in sessions', branchDay.card_in_session.total, sumMoney('card_total'));
+      sameQuantity('gross sales', branchDay.total_sales, (Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))).toFixed(2));
+      sameQuantity('expenses', branchDay.total_expenses, sumMoney('cash_expenses'));
+      return new Response(JSON.stringify({ success: true, data: branchDay }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
   }
   if (
     path === '/api/v1/cashier/sessions/s1/report' &&

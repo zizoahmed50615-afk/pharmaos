@@ -493,9 +493,16 @@ jobs:
       # and needs an interpreter with sqlalchemy; in the JS job it could only fail with "no interpreter
       # with sqlalchemy (tried python3.12, python3, python)" - a red that says nothing about the product.
       # Measured 22 Dec 2026. This job has Python and Postgres, which is the population that gate needs.
+      - name: Python deps the model/migration comparison imports
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet -e apps/api
       - name: Models match migrations (the JS job cannot run this - it needs Python)
         working-directory: apps/web
-        run: pnpm run check:models-match-migrations
+        # node, not pnpm: this job never installs pnpm, and a gate that fails on "pnpm: command not
+        # found" is a red about the runner (measured 22 Dec 2026, first attempt at this step).
+        run: node ../../tools/design-rules/check-models-match-migrations.mjs
 
       - name: Migration gates (up/down/re-up, seed freshness, double apply)
         # THE REASON IS ANNOTATED, LIKE THE LINT COUNT. The first run of this job failed

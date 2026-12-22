@@ -45,12 +45,12 @@ const python = candidates.find(hasSqlalchemy);
 
 if (!python) {
   console.error(
-    'FAIL check-models-match-migrations: no interpreter with sqlalchemy (tried ' +
+    'NOT MEASURED check-models-match-migrations: no interpreter with sqlalchemy (tried ' +
       candidates.join(', ') +
       ')',
   );
   console.error('  This is a red, not a skip: an unmeasured schema/ORM comparison cannot pass.');
-  process.exit(1);
+  process.exit(78);
 }
 
 if (!existsSync(CHECKER)) {

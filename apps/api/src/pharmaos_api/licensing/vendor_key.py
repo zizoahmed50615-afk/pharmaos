@@ -34,7 +34,10 @@ VENDOR_LICENSE_PUBLIC_KEYS: dict[str, str | None] = {
     # verify a real customer licence because there was no vendor key at all. The absence is the point; the
     # fallback is the bug.
     #
-    # The packaging gate (P5-M5) refuses to ship a build whose map is empty.
+    # The packaging gate (P5-M5) refuses to ship a build whose map is empty. It is
+    # tools/check-packaged-trust.mjs, added 22 Dec 2026 because until then this sentence described a
+    # mechanism that did not exist - and check-rehearsal-key.mjs next door, which judges the SOURCE
+    # tree and rightly accepts an empty map as the pre-launch state, would have been cited as it.
 }
 
 # THE VENDOR KID, NAMED. The assertion does not merely count entries: a one-entry ring holding a key we can

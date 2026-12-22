@@ -112,11 +112,16 @@ foreach ($file in @($ps1Target, $cmdTarget)) {
             # check called the correct ACL writable on 22 Dec - "FAIL helper-not-writable-by-users ...
             # (ReadAndExecute, Synchronize)" on both helper files, which is exactly what icacls granted.
             # Only the bits that actually change a file are tested, and generic write with them.
+            # WriteDAC AND WriteOWNER ARE NOT MEMBERS OF THIS ENUM. `[FileSystemRights]::WriteDac` throws
+            # "The property 'WriteDac' cannot be found on this object" - which is what failed the install
+            # on 22 Dec (run 50992542835) the moment the Modify test above was corrected. It never fired
+            # before because `-or` short-circuits and Modify matched everything first: two bugs, one
+            # hiding the other. The rights that actually grant change are these, and the DAC pair is
+            # spelled ChangePermissions and TakeOwnership.
             $canChange = ($rights -band [System.Security.AccessControl.FileSystemRights]::Write) -or
                          ($rights -band [System.Security.AccessControl.FileSystemRights]::CreateFiles) -or
                          ($rights -band [System.Security.AccessControl.FileSystemRights]::Delete) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::WriteDac) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::WriteOwner) -or
+                         ($rights -band [System.Security.AccessControl.FileSystemRights]::ChangePermissions) -or
                          ($rights -band [System.Security.AccessControl.FileSystemRights]::TakeOwnership)
             $byAnyone -and $canChange
         })

@@ -55,6 +55,13 @@ const WIDTHS = value('--widths', '1440,390').split(',').map(Number);
 // The list is still hand-written, so every run now prints the registry pages this list does not sweep, and a
 // page that appears in that line is a screen no raw key has ever been checked on. That line is a gap in the
 // population, not a pass: it is printed with the count so a reader sees the denominator move.
+//
+// WHAT A SWEPT PAGE STILL DOES NOT COVER, EVEN WHEN IT IS ON THE LIST: this sweep renders each page in its
+// DEFAULT state, so a fact behind a disclosure is not in the document and cannot be read here. The audit log
+// is the case that taught it - the row was clean and the expanded details block printed a stored metadata key
+// in a label position - so the block is measured by the state that opens it (states/audit.mjs, A8details),
+// which sweeps the block's own text and the sheet with the block open. A page on this list is a page whose
+// default view has been swept, and that is a narrower sentence than "this page is clean".
 const PAGES = value(
   '--pages',
   'home,pos,catalog,settings,roles,audit,design,cashier,returns,inventory,reports,receipt,exchange,finance,tills,receivables,setup',

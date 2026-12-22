@@ -26,6 +26,42 @@ import { renderedNode } from '../rendered-node.mjs';
 export const visibleAssertion = (assertion) =>
   `(${assertion.toString()})(${renderedNode.toString()})`;
 
+/**
+ * ONE DEFINITION OF "A RAW IDENTIFIER", FOR EVERY FRAME THAT SWEEPS FOR ONE.
+ *
+ * The audit sheet's assertion caught `discount_amount` in a row's reference column, and the panel
+ * printed the same key in the details block - a second <tr> with one colSpan cell, which is not a
+ * row, so the row's cells were the wrong population. Two frames now sweep with this one function
+ * instead of two regexes that drift: A1pop over the sheet with the block closed, A8details over the
+ * block cell and over the sheet with it open. It returns the number of text nodes it read beside
+ * its hits, because a sweep that prints only its findings cannot be checked for having looked.
+ *
+ * A LITERAL ISLAND IS NOT A RAW KEY. A stored code the product cannot name is printed inside
+ * <code> or a [data-i18n-code] element - the product saying "this is a stored name", the same skip
+ * check-raw-keys.mjs makes - so those nodes are not read. Everything else in the population is.
+ */
+export const rawIdentifierSweep = (root) => {
+  // Two shapes, one cause: a snake_case fragment (`discount_amount`, `opening_approve`) and an
+  // `audit.` namespace key are both the product printing a stored name where a person reads words.
+  const SNAKE = /[a-z][a-z0-9]*(?:_[a-z0-9]+)+/g;
+  const NAMESPACE = /audit\./;
+  const hits = [];
+  let nodes = 0;
+  if (!root) return { nodes, hits };
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || parent.closest('code, [data-i18n-code]')) continue;
+    const value = (node.textContent || '').trim();
+    if (!value) continue;
+    nodes += 1;
+    const snake = value.match(SNAKE);
+    if (snake) hits.push(...snake);
+    else if (NAMESPACE.test(value)) hits.push(value.slice(0, 40));
+  }
+  return { nodes, hits };
+};
+
 export const OV_DUPLICATES = {
   text: [
     {

@@ -1,3 +1,5 @@
+import { rawIdentifierSweep } from './_shared.mjs';
+
 // NO STATE HERE DECLARES A DUPLICATE REPETITION ANY MORE. Five were declared when the screen was a
 // composed list - one person named on five rows, the newest-entry tile reading the same number as
 // the first row's position. The grid groups a repetition by the unit it repeats in and this page
@@ -43,18 +45,15 @@ export const auditStates = {
       // inside the code element with data-i18n-code, which is the product saying "this is a stored name, not a
       // translation that failed"; the sweep skips those nodes for the same reason check-raw-keys
       // does, and still refuses a key that reached a label or a cell as text.
-      const sheet = document.querySelector('[data-audit-grid]');
-      const sheetText = [];
-      if (sheet) {
-        const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          const parent = node.parentElement;
-          if (!parent || parent.closest('code, [data-i18n-code]')) continue;
-          const value = (node.textContent || '').trim();
-          if (value) sheetText.push(value);
-        }
-      }
-      const rawKeys = sheetText.filter((t) => /[a-z][a-z0-9]*_[a-z0-9_]+/.test(t) || /audit\\./.test(t));
+      // THE SWEEP IS ONE FUNCTION, NOT THIS STATE'S OWN REGEX. It lives in states/_shared.mjs so the
+      // frame that opens the block sweeps with the same rule; a second copy is how the row's cells
+      // came to be the population while the block sat outside it. WHAT THIS FRAME CANNOT SEE: the
+      // block, because A1pop is the everyday frame and the disclosure is closed here. A8details runs
+      // the same sweep over the block cell and over this sheet with the block open, and that is the
+      // frame a raw key in the expansion has to fail.
+      const sweepOf = ${rawIdentifierSweep.toString()};
+      const sheetSweep = sweepOf(document.querySelector('[data-audit-grid]'));
+      const rawKeys = sheetSweep.hits;
       const named = branches.filter((b) => !/مسجّل/.test(b));
       const branchless = branches.length - named.length;
       // THE HEIGHT IS MEASURED, NOT ARGUED: a frame that carries the row's own box turns the
@@ -76,7 +75,7 @@ export const auditStates = {
           && moneyCells.length === 6 && moneyWithUnitAll.length === moneyCells.length
           && !printedTwice
           && arabicIndic.length === 0,
-        rows: rows.length, rawKeys, sheetTextNodes: sheetText.length, amounts: amounts.length, moneyWithUnit: moneyWithUnit.length,
+        rows: rows.length, rawKeys, sheetTextNodes: sheetSweep.nodes, amounts: amounts.length, moneyWithUnit: moneyWithUnit.length,
         glosses: glosses.length, actors: actors.length, branches: branches.length,
         branchless, namedBranches: named.length, rowHeight, rowsFitting,
         times: times.length, arabicIndic,
@@ -361,21 +360,26 @@ export const auditStates = {
       if (!dl) {
         return { ok: false, reason: 'the details block did not open', detailsOpen: false, clickMissed: document.body.hasAttribute('data-open-missing') };
       }
-      const SNAKE = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
-      const DOTTED = /^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9_]*)+$/;
-      const raw = [];
-      const walker = document.createTreeWalker(dl, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const parent = node.parentElement;
-        if (!parent || parent.closest('code, [data-i18n-code]')) continue;
-        const value = (node.textContent || '').trim();
-        if (!value) continue;
-        for (const token of value.split(/\\s+/)) {
-          if (SNAKE.test(token) || DOTTED.test(token)) raw.push(token);
-        }
-      }
+      // THE POPULATION IS THE BLOCK, NOT THE DEFINITION LIST INSIDE IT. The sentence above the dl and
+      // the whole recorded reason below it are siblings in the same colSpan cell, so reading the dl
+      // alone left part of the block unread: a stored key printed in the sentence passed this
+      // assertion on 2026-12-22 (planted, green - which is what a widening without a plant proves).
+      //
+      // THE SENTENCE TO CARRY FORWARD IS NOT "this check was scoped wrong". It is: THE CHECK AND THE
+      // DEFECT WERE IN DIFFERENT ELEMENTS OF ONE CELL. The block is one td; the assert read the element
+      // inside it that looked like the block (the definition list) and the defect lived in its siblings.
+      // So the next person widening this reads the CELL - the element the reader sees as the block - and
+      // not the element the previous assertion happened to start from. The same shape is waiting in every
+      // other panel built as a dl beside a sentence.
+      const sweepOf = ${rawIdentifierSweep.toString()};
+      const block = dl.closest('td') || dl;
+      const raw = sweepOf(block).hits;
+      // AND THE SHEET, ON THE ONE FRAME WHERE THE EXPANSION IS OPEN. The sheet sweep lives in A1pop,
+      // whose frame has the disclosure closed, so a raw key in the expansion was outside both
+      // populations. Here the block is in the document, so the sheet population reaches it.
+      const rawSheet = sweepOf(document.querySelector('[data-audit-grid]')).hits;
       const labels = Array.from(dl.querySelectorAll('dt')).map((el) => (el.textContent || '').trim());
-      const rawLabels = labels.filter((label) => SNAKE.test(label));
+      const rawLabels = labels.filter((label) => /[a-z][a-z0-9]*(?:_[a-z0-9]+)+/.test(label));
       // A CURRENCY CODE WHERE THE PRODUCT HAS A SYMBOL IS THE SAME DEFECT AS A STORED KEY IN A
       // LABEL. The panel printed «العملة EGP» beside two amounts reading «37.50 ج.م»: one
       // currency, two languages, and the reader shown the stored code. The codes below are the
@@ -398,12 +402,12 @@ export const auditStates = {
       // THE BLOCK IS THE EXPANSION, NOT THE DEFINITION LIST. The sentence and the whole reason are
       // siblings of the dl inside the same colSpan cell, so reading the dl alone missed the very
       // quotation this assertion exists to protect and failed a panel that was correct.
-      const blockText = (dl.closest('td') || dl).innerText || '';
+      const blockText = block.innerText || '';
       // THE ROW ABOVE, IN WHICHEVER SLOT THIS ARM USES: the amount has its own column above sm and
       // rides in the pinned time cell at 390. One of the two is visible at each width.
       const rowAmount = (vis('[data-audit-row] [data-audit-amount], [data-audit-row] [data-audit-amount-pinned]')[0] || { textContent: '' }).textContent.trim();
       return {
-        ok: raw.length === 0 && rawLabels.length === 0
+        ok: raw.length === 0 && rawSheet.length === 0 && rawLabels.length === 0
           && labels.includes('الخصم') && labels.includes(window.say('audit.entity_type'))
           && !!totalLabel && totalLabel !== window.say('reports.total')
           && blockText.includes('إجمالي 375')
@@ -414,7 +418,7 @@ export const auditStates = {
           && bareCodes.length === 0 && values.includes('ج.م')
           && !document.body.hasAttribute('data-open-missing'),
         detailsOpen: true,
-        raw, rawLabels, labels, money, moneyWithUnit: moneyWithUnit.length, rowAmount,
+        raw, rawSheet, rawLabels, labels, money, moneyWithUnit: moneyWithUnit.length, rowAmount,
         bareCodes, currencyShown: values.includes('ج.م'), totalLabel,
         quotationIntact: blockText.includes('إجمالي 375'),
         clickMissed: document.body.hasAttribute('data-open-missing'),

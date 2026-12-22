@@ -116,8 +116,8 @@
     "plant": "HARNESS_PLANT_TEXT=1 injects a leaked English sentence into the page and the gate reports it: \"Latin sentences on an Arabic page: 1\". PROVEN - it existed and the audit did not know, the same as icons."
   },
   "check:rawkeys": {
-    "script": "",
-    "plant": "--self-test"
+    "script": "node harness/check-raw-keys.mjs --widths 1440,390",
+    "plant": "PROVEN 2026-12-22 on 042f222, on the audit page the row was missing until the same day. `node harness/check-raw-keys.mjs --widths 1440 --plant --plant-page audit` injects a raw i18n key into the page body and the gate exits 1 with 'audit at 1440px: plant injected, 1 key-shaped tokens visible' and 'PLANT CAUGHT: a raw i18n key rendered on screen is reported, so the check can fail'; without --plant the same page reports 'audit at 1440px: 187 text nodes, 0 key-shaped tokens' and exits 0, so the row measures a population rather than passing on an empty one. THE ROW SAID '--self-test' AND THIS FILE HAS NO SUCH MODE: the audit counted a string as a plant (see check-gate-manifest), so the entry described a run nobody could perform. What the row still cannot see is written in the file: a page is swept in its default state, so a fact behind a disclosure is measured by the state that opens it (states/audit.mjs A8details), not here."
   },
   "lint": {
     "script": "",

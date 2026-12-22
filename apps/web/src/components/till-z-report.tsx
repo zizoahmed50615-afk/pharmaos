@@ -336,8 +336,12 @@ export function TillZReport({
             {/* WHICH SHIFT WAS SHORT. The day totals answer "did this counter balance"; only the
                 sessions answer "which shift did not", and on a two-shift day that is the question
                 someone actually asks. The frozen count and the frozen difference are the session
-                row's own values, printed rather than recomputed. */}
-            {report.sessions.length > 0 ? (
+                row's own values, printed rather than recomputed.
+                ONE SESSION IS NOT A TABLE. With a single shift the table has one row whose three
+                figures are the three figures already printed at the top of this card, and a seat
+                reading the frame called that what it is: the same reconciliation twice, forty pixels
+                apart. The table earns its place only when there are two sessions to tell apart. */}
+            {report.sessions.length > 1 ? (
               <table className="w-full text-xs">
                 <thead className="text-ink-muted">
                   <tr>

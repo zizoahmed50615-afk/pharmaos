@@ -659,6 +659,7 @@ export default function CashierPage() {
                       label={t('cashier.session_variances')}
                       money={sessionVariance.toFixed(2)}
                       currency={currency}
+                      span
                       sub={t('cashier.session_variances_count', {
                         differing: differingSessions,
                         total: closedSessions.length,
@@ -812,12 +813,21 @@ type StatProps = {
   highlight?: boolean;
   /** What the figure is made of - here, how many movements produced it. */
   sub?: string;
+  /**
+   * Two grid cells instead of one.
+   *
+   * For the tile that carries a second line and a figure that says something is wrong. Eleven tiles
+   * in six columns leave one cell empty, and a bordered empty cell beside ten bordered figures reads
+   * as a tile that failed to load - the same impression a centred count gave on the reports row.
+   * Spanning two closes the grid at twelve cells without inventing a twelfth number.
+   */
+  span?: boolean;
 } & (
   | { value: string; money?: never; currency?: never }
   | { money: string | number; currency: string; value?: never }
 );
 
-function Stat({ label, highlight = false, sub, ...rest }: StatProps) {
+function Stat({ label, highlight = false, sub, span = false, ...rest }: StatProps) {
   const shown =
     'money' in rest && rest.money !== undefined
       ? formatMoney(rest.money, rest.currency)
@@ -826,7 +836,7 @@ function Stat({ label, highlight = false, sub, ...rest }: StatProps) {
     <div
       className={`rounded-[var(--radius-md)] border p-3 ${
         highlight ? 'border-primary-500 bg-primary-50/60' : 'border-border'
-      }`}
+      }${span ? ' col-span-2' : ''}`}
     >
       {/* THE LABEL AND THE SUB LINE ARE SLOTS, NOT CONTENT. Measured 2026-12-22 at 1024: these six
           tiles had no reserved label height, so a caption that wrapped to two lines pushed its

@@ -3422,7 +3422,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // footer. The second clause says what the count IS a count of, because once the expenses joined it, the
     // split-payment reason alone no longer explained the excess.
     'cashier.cash_movement_parts':
-      'حركات النقد: {total} = {payments} دفعة بيع + {expenses} مصروفات نقدية + {deposits} إيداع + {withdrawals} سحب. الفاتورة الواحدة قد تُدفع بأكثر من طريقة، والعدد يشمل كل ما دخل الدرج وخرج منه، فيزيد على عدد الفواتير.',
+      'حركات النقد: {total} = {payments} دفعة بيع + {expenses} مصروفات نقدية + {deposits} إيداع + {withdrawals} سحب. الفاتورة الواحدة قد تُدفع بأكثر من طريقة، والعدد يشمل كل حركة دخلت الدرج أو خرجت منه، بعد خصم المرتجعات.',
     'cashier.movement_count': '{count} حركة',
     'cashier.refunds_total': 'المرتجعات',
     'cashier.cash_sales': 'مبيعات نقدية',
@@ -7878,7 +7878,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.closed_at': 'Closed at',
     'cashier.last_close': 'Last close',
     'cashier.cash_movement_parts':
-      'Cash movements: {total} = {payments} sale payments + {expenses} cash expenses + {deposits} deposit + {withdrawals} withdrawal. One invoice can be paid more than one way, and the count covers everything that entered or left the drawer, so it is higher than the number of invoices.',
+      'Cash movements: {total} = {payments} sale payments + {expenses} cash expenses + {deposits} deposit + {withdrawals} withdrawal. One invoice can be paid more than one way, and the count covers every movement that entered or left the drawer, net of refunds.',
     'cashier.movement_count': '{count} movements',
     'cashier.refunds_total': 'Refunds',
     'cashier.cash_sales': 'Cash sales',

@@ -2022,6 +2022,23 @@ async function captureViaCdp(size, url, png, label) {
     // are identical, so that pair is the point rather than a slip. Declaring it here rather than
     // in ten states keeps the reason in one place; a state can still declare its own.
     const PAGE_DUPLICATES = {
+      // THE CASHIER SCREEN STATES ONE DRAWER'S FACTS TWICE, AND THAT IS THE DESIGN. The point card's six
+      // labels lost their «(اليوم، هذه النقطة)» suffix on 22 Dec - the suffix forced every one onto two
+      // lines in a 194px tile - and the card titles carry the scope instead: «آخر وردية» against «تقرير Z
+      // ليوم … — هذه النقطة». The cost is that the opening float, the deposit and the withdrawal read the
+      // same on both cards, which is one fact shown in two places rather than two statements of one fact.
+      // Declared here rather than in each state because it is a property of the screen, not of a state.
+      cashier: {
+        text: [
+          { text: 'رصيد البداية', unit: 'page', reason: 'the opening float, stated by the shift card and again by the point card; the titles name the scope' },
+          { text: '500.00 ج.م', unit: 'page', reason: 'the opening float, drawn once per card' },
+          { text: 'نقد مُودَع في الدرج', unit: 'page', reason: 'the deposit movement, drawn once per card' },
+          { text: '100.00 ج.م', unit: 'page', reason: 'the deposited amount, drawn once per card' },
+          { text: '1 حركة', unit: 'page', reason: 'a movement count of one, under two different movement labels' },
+          { text: 'نقد مسحوب من الدرج', unit: 'page', reason: 'the withdrawal movement, drawn once per card' },
+          { text: '50.00 ج.م', unit: 'page', reason: 'the withdrawn amount, drawn once per card' },
+        ],
+      },
       catalog: {
         text: [
           {

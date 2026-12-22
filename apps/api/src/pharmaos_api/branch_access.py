@@ -404,9 +404,18 @@ async def branch_scope_guard(
     if allowed is None:
         return
     if not allowed:
-        # No membership at all: the request may name a branch (or not), and either way the answer
-        # is the missing assignment, not a permission verdict.
-        raise no_branch_error(user, next(iter(branch_refs)) if branch_refs else None)
+        # No membership at all. A DEVICE-WIDE ENTITY IS STILL REACHABLE: an alert or an entry with
+        # a NULL branch belongs to the device rather than to a branch, the permission layer is the
+        # control for acting on it, and refusing the caller here on account setup would make every
+        # device-wide row unreachable to anyone who has not been assigned a branch - which is what
+        # `_authorize_entities` already refuses to do for NULL rows. So the entity rule runs first,
+        # and the missing assignment is the answer only when the request actually needs a branch:
+        # a branch id, or no entity to defer to.
+        for table, ids in entity_refs:
+            await _authorize_entities(session, allowed, table, ids)
+        if branch_refs or not entity_refs:
+            raise no_branch_error(user, next(iter(branch_refs)) if branch_refs else None)
+        return
     if branch_refs:
         # A branch id that does not exist at all is left to the handler's own
         # validation error; an EXISTING branch the caller is not a member of is 403.

@@ -19,6 +19,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+
+import { useTabTitle } from '@/lib/use-tab-title';
 import { useMemo, useState } from 'react';
 
 import { changeUserRole, getStaffSummary, listRoles, type StaffSummary } from '@/lib/api';
@@ -61,6 +63,8 @@ export default function StaffPersonPage() {
   });
   const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: listRoles });
   const data = summaryQuery.data;
+  // The tab reads the employee's name once the read lands; «موظف» until then (tab-titles.ts).
+  useTabTitle(data?.profile.full_name ?? null);
 
   const roleChange = useMutation({
     mutationFn: () => changeUserRole(id, roleCode),

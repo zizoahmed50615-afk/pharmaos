@@ -39,6 +39,12 @@ class Settings(MandatoryColumnsMixin, Base):
     max_discount_percent: Mapped[Decimal] = mapped_column(
         Numeric(5, 2), nullable=False, server_default=text("0")
     )
+    # 20261222120000: the owner's answer to "may we sell below cost?". FALSE (the default) warns
+    # the till and records the acknowledgement; TRUE refuses the sale outright, whatever the
+    # cashier says. Read by sales_service.create_sale, set from the settings screen.
+    refuse_sales_below_cost: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("FALSE")
+    )
     # P2 review C6 / plan D3: returned stock is quarantined by default (safe);
     # a branch may opt in to sending returned stock straight back to sellable.
     returned_stock_to_active: Mapped[bool] = mapped_column(

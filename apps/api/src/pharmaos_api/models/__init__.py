@@ -49,6 +49,7 @@ from pharmaos_api.models.finance import Expense, ExpenseCategory
 from pharmaos_api.models.license import LicenseState
 from pharmaos_api.models.operations import (
     Alert,
+    BelowCostAcknowledgement,
     CashMovement,
     CashSession,
     DiscountApproval,
@@ -142,6 +143,7 @@ __all__ = [
     "Invoice",
     "InvoiceItem",
     "OversellVariance",
+    "BelowCostAcknowledgement",
     "LicenseState",
     "LoyaltyTransaction",
     "MaintenanceRun",

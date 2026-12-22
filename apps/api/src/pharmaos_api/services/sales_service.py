@@ -35,6 +35,7 @@ from pharmaos_api.config import get_settings as get_app_settings
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.gs1 import Gs1ParseError, parse_gs1
 from pharmaos_api.models import (
+    BelowCostAcknowledgement,
     Branch,
     Customer,
     CustomerBranch,
@@ -57,6 +58,7 @@ from pharmaos_api.services import (
     customer_service,
     ddi_service,
     discount_service,
+    financial_redaction,
     numbering,
     pack_serial_service,
     payment_service,
@@ -116,6 +118,11 @@ class SaleLine:
     # till believed it saw, recorded for the audit beside the server's own figure.
     acknowledge_oversell: bool = False
     quantity_on_hand: Decimal | None = None
+    # A line whose price is below what its stock cost, acknowledged by the person at the counter.
+    # Same shape and same reason as acknowledge_oversell: the server decides the figures from its
+    # own locked rows, and the flag is explicit so a client cannot trip the rule by omitting it -
+    # only by saying so. See `_BelowCostLine` for what happens when it is absent.
+    acknowledge_below_cost: bool = False
 
 
 @dataclass(frozen=True)
@@ -152,6 +159,87 @@ LEGACY_PAYMENT_METHODS = ("cash", "card")  # the single `payment_method` field
 MIXED_PAYMENT_METHOD = "mixed"
 _MAX_PAYMENT_LINES = len(SALE_PAYMENT_METHODS)
 _CENT = Decimal("0.01")
+
+
+@dataclass(frozen=True)
+class _BelowCostLine:
+    """One sale slice whose revenue was below the cost that slice carried.
+
+    The comparison is made per SLICE and in money, not per unit: a line can be sold at a packaging
+    level whose price and whose batch cost are stated in different units, and dividing one by the
+    other to compare them introduces a rounding nobody can audit. `revenue` is what the customer
+    paid for exactly the units `item.qty_smallest` covers, and `cost_amount` is those same units at
+    the batch's cost - so the difference is the loss, with no conversion in between.
+    """
+
+    item: InvoiceItem
+    trade_name: str
+    unit_cost: Decimal
+    revenue: Decimal
+    acknowledged: bool
+
+    @property
+    def cost_amount(self) -> Decimal:
+        return (self.item.qty_smallest * self.unit_cost).quantize(_CENT, rounding=ROUND_HALF_UP)
+
+    @property
+    def loss(self) -> Decimal:
+        return (self.cost_amount - self.revenue).quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
+def _below_cost_details(
+    lines: list[_BelowCostLine], *, can_see_cost: bool
+) -> list[dict[str, str]]:
+    """What the till is told about each below-cost line.
+
+    The price is always named - it is on the shelf and on the customer's receipt, and a cashier
+    cannot fix a price they cannot see. The COST is not: `reports.financial` is the one rule that
+    decides who may see cost (services/financial_redaction.py), and a warning that leaks the
+    landed cost of every product to every cashier is a disclosure, not a warning. Deny by
+    default: the figures are added only when the caller holds the permission.
+    """
+    out: list[dict[str, str]] = []
+    for line in lines:
+        entry = {
+            "medication_id": str(line.item.medication_id),
+            "trade_name": line.trade_name,
+            "quantity_smallest": str(line.item.qty_smallest),
+            "price": str(line.revenue),
+            "acknowledged": "true" if line.acknowledged else "false",
+        }
+        if can_see_cost:
+            entry["unit_cost"] = str(line.unit_cost)
+            entry["cost"] = str(line.cost_amount)
+            entry["loss"] = str(line.loss)
+        out.append(entry)
+    return out
+
+
+def _refuse_below_cost(
+    lines: list[_BelowCostLine], *, refuse_by_policy: bool, can_see_cost: bool
+) -> None:
+    """Stop the sale if the branch refuses below-cost sales, or a line is unacknowledged.
+
+    Called AFTER every line has been priced and picked, and BEFORE the invoice exists: nothing
+    has been written that a rollback would have to undo, and the caller gets every offending line
+    in one answer rather than one per attempt. The policy refusal is checked first and cannot be
+    cleared by an acknowledgement - that is what "the owner said no" means.
+    """
+    if not lines:
+        return
+    if refuse_by_policy:
+        raise ApiError(
+            ErrorCode.SALE_BELOW_COST_REFUSED,
+            409,
+            details=_below_cost_details(lines, can_see_cost=can_see_cost),
+        )
+    unacknowledged = [line for line in lines if not line.acknowledged]
+    if unacknowledged:
+        raise ApiError(
+            ErrorCode.SALE_BELOW_COST_ACK_REQUIRED,
+            409,
+            details=_below_cost_details(unacknowledged, can_see_cost=can_see_cost),
+        )
 
 
 def _validate_payment_lines(payments: list[PaymentLine], total: Decimal) -> list[ResolvedPayment]:
@@ -800,6 +888,9 @@ async def create_sale(
         tuple[InvoiceItem, Decimal, Decimal, Decimal, Decimal, str, uuid.UUID | None]
     ] = []
     pending_movements: list[StockMovement] = []
+    # Slices sold below the cost they carried (20261222120000). Collected as the lines are
+    # priced, refused after the last line, recorded with the invoice once its items have ids.
+    pending_below_cost: list[_BelowCostLine] = []
     # P2-M8 — controlled-substance log entries (one per batch slice, written
     # after invoice_item ids resolve) and the set of prescriptions touched this
     # sale (status is recomputed once per prescription, after all lines).
@@ -1046,6 +1137,22 @@ async def create_sale(
                 )
             )
             next_line_no += 1
+            # BELOW COST, per slice: this slice's revenue against these same units at the
+            # batch's own cost. Both figures are money for exactly qty_smallest units, so the
+            # comparison needs no unit conversion and the difference is the loss.
+            slice_cost = (slice_qty * batch.purchase_price).quantize(
+                _CENT, rounding=ROUND_HALF_UP
+            )
+            if slice_total < slice_cost:
+                pending_below_cost.append(
+                    _BelowCostLine(
+                        item=pending_items[-1],
+                        trade_name=scan.trade_name,
+                        unit_cost=batch.purchase_price,
+                        revenue=slice_total,
+                        acknowledged=line.acknowledge_below_cost,
+                    )
+                )
             # P2-M8 — one controlled-substance register row per batch slice
             # (mirrors the existing per-slice stock_movements granularity);
             # written after invoice_item ids resolve, below.
@@ -1097,6 +1204,21 @@ async def create_sale(
             )
             pending_items.append(unbatched_item)
             next_line_no += 1
+            # The unbatched slice carries the last known cost, the same figure the item does, so
+            # it is judged by the same rule as a real slice.
+            unbatched_cost = (oversell_shortfall * last_cost).quantize(
+                _CENT, rounding=ROUND_HALF_UP
+            )
+            if unbatched_total < unbatched_cost:
+                pending_below_cost.append(
+                    _BelowCostLine(
+                        item=unbatched_item,
+                        trade_name=scan.trade_name,
+                        unit_cost=last_cost,
+                        revenue=unbatched_total,
+                        acknowledged=line.acknowledge_below_cost,
+                    )
+                )
             if scan.controlled_substance:
                 pending_controlled.append((unbatched_item, line_prescription_id))
             pending_variances.append(
@@ -1110,6 +1232,17 @@ async def create_sale(
                     cost_batch_id,
                 )
             )
+
+    # BELOW COST — decided once, with every offending line in the answer. Placed here, after the
+    # last line is priced and before the invoice exists: the till gets one refusal it can act on
+    # rather than a different one per attempt, and a refusal leaves nothing behind to undo.
+    _refuse_below_cost(
+        pending_below_cost,
+        refuse_by_policy=(
+            branch_settings is not None and bool(branch_settings.refuse_sales_below_cost)
+        ),
+        can_see_cost=await financial_redaction.can_see_financial(session, cashier),
+    )
 
     # P2-M8 — re-derive each touched prescription's status now that every
     # line's dispensed_qty_smallest increment is applied (still no commit).
@@ -1403,6 +1536,31 @@ async def create_sale(
                     unit_cost_source=cost_source,
                     unit_cost_batch_id=cost_batch_id,
                     acknowledged_by=cashier.id,
+                )
+            )
+
+    if pending_below_cost:
+        # The row needs the invoice item's id, so flush first (the variance branch above may
+        # already have done it). Same transaction as the sale, always: an acknowledgement that
+        # outlives a failed sale records a decision about something that never happened, and one
+        # written afterwards can be lost while the sale stands.
+        await session.flush()
+        for fact in pending_below_cost:
+            session.add(
+                BelowCostAcknowledgement(
+                    branch_id=branch_id,
+                    invoice_id=invoice.id,
+                    invoice_item_id=fact.item.id,
+                    medication_id=fact.item.medication_id,
+                    batch_id=fact.item.batch_id,
+                    quantity_smallest=fact.item.qty_smallest,
+                    unit_cost=fact.unit_cost,
+                    cost_amount=fact.cost_amount,
+                    revenue_amount=fact.revenue,
+                    loss_amount=fact.loss,
+                    acknowledged_by=cashier.id,
+                    created_by=cashier.id,
+                    updated_by=cashier.id,
                 )
             )
 

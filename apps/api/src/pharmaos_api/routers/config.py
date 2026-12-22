@@ -71,6 +71,7 @@ def _settings(s: Settings) -> dict[str, object]:
         "show_pharmacist_signature": s.show_pharmacist_signature,
         "show_qr_code": s.show_qr_code,
         "max_discount_percent": float(s.max_discount_percent),
+        "refuse_sales_below_cost": s.refuse_sales_below_cost,
     }
 
 
@@ -125,6 +126,10 @@ class SettingsIn(BaseModel):
     show_pharmacist_signature: bool = False
     show_qr_code: bool = False
     max_discount_percent: Decimal = Field(default=Decimal(0), ge=Decimal(0), le=Decimal(100))
+    # FALSE (the default) warns the till and records the acknowledgement; TRUE refuses a
+    # below-cost sale outright. The permissive default is deliberate: a branch whose owner never
+    # touched this must still be able to serve the customer in front of them.
+    refuse_sales_below_cost: bool = False
 
     @field_validator("pharmacy_name", "license_number", "phone", "tax_registration_no")
     @classmethod
@@ -287,6 +292,7 @@ class BranchSettingsData(BaseModel):
     show_pharmacist_signature: bool
     show_qr_code: bool
     max_discount_percent: float
+    refuse_sales_below_cost: bool
 
 
 class TaxProfileData(BaseModel):

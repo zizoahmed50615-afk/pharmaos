@@ -704,6 +704,11 @@ class SaleLineIn(BaseModel):
     # quantity_on_hand is what the till believed it saw, recorded beside the server's figure.
     acknowledge_oversell: bool = False
     quantity_on_hand: Decimal | None = Field(default=None, ge=0)
+    # The line is priced below what its stock cost and the cashier chose to sell it anyway. The
+    # server compares its own figures; the flag only says a person decided. Without it the sale
+    # is refused once with the lines named (E-POS-002) unless the branch refuses outright
+    # (E-POS-003), and the acknowledgement is recorded in below_cost_acknowledgements.
+    acknowledge_below_cost: bool = False
 
 
 class PaymentLineIn(BaseModel):
@@ -1281,6 +1286,7 @@ async def create_sale(
                     prescription_item_id=x.prescription_item_id,
                     acknowledge_oversell=x.acknowledge_oversell,
                     quantity_on_hand=x.quantity_on_hand,
+                    acknowledge_below_cost=x.acknowledge_below_cost,
                 )
                 for x in body.lines
             ],

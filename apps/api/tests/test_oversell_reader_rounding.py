@@ -63,6 +63,11 @@ async def test_a_half_piastre_unit_cost_is_valued_half_up_and_the_summary_agrees
                 quantity=Decimal("2"),
                 acknowledge_oversell=True,
                 quantity_on_hand=Decimal("1"),
+                # This fixture sells 2 strips (60.00) against 4.1550 a tablet (83.10), which is
+                # below cost by design: the rounding case needs a cost with four decimals. Since
+                # 20261222120000 that is a sale the cashier has to acknowledge, and acknowledging
+                # it is what a cashier doing this on purpose would do.
+                acknowledge_below_cost=True,
             )
         ],
         cashier=cashier,

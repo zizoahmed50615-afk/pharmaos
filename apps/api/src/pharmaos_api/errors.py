@@ -92,6 +92,13 @@ class ErrorCode:
     CATALOG_QUARANTINE_ALREADY_IN_CATALOG = "E-CAT-013"
     CATALOG_QUARANTINE_NO_MATCH = "E-CAT-014"
     DISCOUNT_LIMIT_EXCEEDED = "E-POS-001"
+    # 20261222120000: a line priced below the cost the stock carried. The first is the warning the
+    # till clears by acknowledging the named lines; the second is the owner's policy refusing it
+    # outright, which no acknowledgement can clear. Two codes rather than one because the screen
+    # does something different with each: offer the override, or tell the cashier to fetch a
+    # manager / fix the price.
+    SALE_BELOW_COST_ACK_REQUIRED = "E-POS-002"
+    SALE_BELOW_COST_REFUSED = "E-POS-003"
     ERECEIPT_REJECTED = "E-ETA-001"
     ERECEIPT_REFERENCE_MISSING = "E-ETA-002"
     ERECEIPT_NOT_REISSUABLE = "E-ETA-003"
@@ -314,6 +321,14 @@ _FALLBACK_MESSAGES: dict[str, str] = {
         "Check that the gateway service is running, then try again."
     ),
     ErrorCode.DISCOUNT_LIMIT_EXCEEDED: "The discount is over your limit. Ask a manager to approve it.",
+    ErrorCode.SALE_BELOW_COST_ACK_REQUIRED: (
+        "This sale sells at least one line below what it cost. Acknowledge the line to complete "
+        "the sale, or correct the price first."
+    ),
+    ErrorCode.SALE_BELOW_COST_REFUSED: (
+        "This branch does not sell below cost. Correct the price, or ask the owner to change the "
+        "setting."
+    ),
     ErrorCode.TRADE_NAME_TAKEN: (
         "That trade name is already used by another product. Make the name distinct or use "
         "the existing product."

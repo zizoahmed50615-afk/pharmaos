@@ -15,9 +15,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tests.cost_surfaces import walk_cost_surfaces
-
 from pharmaos_api.main import app
+from tests.cost_surfaces import walk_cost_surfaces
 
 REGISTRY = Path(__file__).resolve().parent / "cost_surface_ratchet.json"
 
@@ -111,3 +110,55 @@ def _is_nullable(node: object) -> bool:
     return any(
         part.get("type") == "null" for part in node.get("anyOf", []) if isinstance(part, dict)
     )
+
+
+def _schema_with(**properties: object) -> dict:
+    """A one-route OpenAPI document whose 2xx body has exactly these properties."""
+    return {
+        "paths": {
+            "/x": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": dict(properties),
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "components": {"schemas": {}},
+    }
+
+
+def test_a_boolean_policy_named_after_cost_is_not_a_cost_surface() -> None:
+    """A switch is not a figure, and the walk judges the declared TYPE, not the name.
+
+    `refuse_sales_below_cost` matches the name pattern because the policy is about cost. It
+    carries no number, so there is nothing to hide from a caller without the financial
+    permission - and excusing it in the registry instead would be a hole any real cost field
+    could later be registered behind.
+    """
+    walked = walk_cost_surfaces(_schema_with(refuse_sales_below_cost={"type": "boolean"}))
+    assert walked == {}
+
+
+def test_a_numeric_or_string_field_named_after_cost_is_still_a_surface() -> None:
+    """The exclusion is the type, not the name: everything else keeps being reported."""
+    for kind in ({"type": "number"}, {"type": "string"}, {}):
+        walked = walk_cost_surfaces(_schema_with(unit_cost=kind))
+        assert walked == {"GET /x": ["unit_cost"]}, kind
+
+
+def test_a_nullable_number_is_still_a_surface_and_a_nullable_boolean_is_not() -> None:
+    """The tree declares nullable fields as unions; a union of boolean+null is still a switch."""
+    nullable_number = {"anyOf": [{"type": "number"}, {"type": "null"}]}
+    nullable_boolean = {"anyOf": [{"type": "boolean"}, {"type": "null"}]}
+    assert walk_cost_surfaces(_schema_with(cost=nullable_number)) == {"GET /x": ["cost"]}
+    assert walk_cost_surfaces(_schema_with(cost=nullable_boolean)) == {}

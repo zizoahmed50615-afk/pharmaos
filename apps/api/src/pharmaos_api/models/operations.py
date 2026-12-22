@@ -282,6 +282,53 @@ class OversellVariance(MandatoryColumnsMixin, Base):
     )
 
 
+class BelowCostAcknowledgement(MandatoryColumnsMixin, Base):
+    """One sale slice sold below the cost that slice carried (20261222120000).
+
+    The sale prices from the catalogue and costs from the batch, so the two can disagree without
+    anybody noticing: a stale shelf price, a promotion, an expiring line. The product refuses the
+    sale once and completes it when the till acknowledges the line; this row is that decision,
+    with its numbers frozen at the sale so a later cost correction cannot rewrite the loss.
+
+    Written inside the sale's own transaction and never in a second one: an acknowledgement about
+    a sale that never happened is worse than no record, and one that can be lost while the sale
+    stands leaves the loss unrecorded. One row per invoice item (the unique index says so),
+    because the slices of one line can carry different costs.
+    """
+
+    __tablename__ = "below_cost_acknowledgements"
+
+    branch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("branches.id"), nullable=False
+    )
+    invoice_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("invoices.id"), nullable=False
+    )
+    invoice_item_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("invoice_items.id"), nullable=False
+    )
+    medication_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medications.id"), nullable=False
+    )
+    # NULL on the unbatched slice of an acknowledged oversell: the cost is the last known one,
+    # the same figure the invoice item carries.
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medication_batches.id"), nullable=True
+    )
+    quantity_smallest: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
+    # The batch's cost per smallest unit at the sale, and the three money figures derived from it.
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+    cost_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    revenue_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    loss_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    acknowledged_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )
+    acknowledged_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("NOW()")
+    )
+
+
 class PackSerial(MandatoryColumnsMixin, Base):
     """Per-pack GS1 serial (P2-M3, EDA track & trace). Captured on receive
     (in_stock), linked to an invoice on dispense. UNIQUE(gtin, serial_number)."""

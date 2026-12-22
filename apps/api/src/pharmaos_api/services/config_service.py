@@ -281,6 +281,9 @@ _SETTINGS_FIELDS = (
     "show_pharmacist_signature",
     "show_qr_code",
     "max_discount_percent",
+    # 20261222120000: the owner's below-cost policy. In this tuple or it is accepted by the form,
+    # validated, and dropped - the failure the comment above records for seven other fields.
+    "refuse_sales_below_cost",
 )
 
 

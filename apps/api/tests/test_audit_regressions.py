@@ -373,7 +373,17 @@ async def test_full_return_of_fractional_slices_refunds_the_line_total(
     invoice = await sales_service.create_sale(
         db_session,
         branch_id=branch.id,
-        lines=[SaleLine(quantity=Decimal("3"), barcode=barcode)],
+        lines=[
+            SaleLine(
+                quantity=Decimal("3"),
+                barcode=barcode,
+                # The 0.05 case sells 0.15 of stock that cost 1.00 a unit: the rounding case
+                # needs a price small enough to lose a piastre, and since 20261222120000 a sale
+                # below cost is one the cashier acknowledges. The higher prices in this
+                # parametrisation are above cost, so the flag is simply unused for them.
+                acknowledge_below_cost=True,
+            )
+        ],
         cashier=actor,
     )
     items = (

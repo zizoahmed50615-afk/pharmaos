@@ -22,21 +22,6 @@
       "route": "POST /api/v1/returns",
       "reason": "a dict comprehension keyed at run time (`parts`), so the payload is a map rather than a fixed set of keys",
       "label": "permanent: `refund_parts` is a map keyed by refund method at run time and the model declares it as `dict[str, str]`, so there is no fixed key set to compare against and nobody should look at it again"
-    },
-    {
-      "route": "GET /api/v1/reports/analytics/executive",
-      "reason": "`figures` is a map of figure key -> FigureData, built at run time, so its keys are not a fixed set",
-      "label": "permanent: the route answers a map keyed at run time and the model declares it as a dict, so there is no fixed key set to compare against and nobody should look at it again"
-    },
-    {
-      "route": "GET /api/v1/reports/analytics/returns",
-      "reason": "`figures` is a map of figure key -> FigureData, built at run time, so its keys are not a fixed set",
-      "label": "permanent: the route answers a map keyed at run time and the model declares it as a dict, so there is no fixed key set to compare against and nobody should look at it again"
-    },
-    {
-      "route": "GET /api/v1/reports/analytics/debts",
-      "reason": "`totals.buckets` is a map of age-bucket name -> amount, built at run time",
-      "label": "permanent: the route answers a map keyed at run time and the model declares it as a dict, so there is no fixed key set to compare against and nobody should look at it again"
     }
   ],
   "drops": []

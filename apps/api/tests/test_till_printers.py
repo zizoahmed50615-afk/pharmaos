@@ -203,7 +203,7 @@ async def test_each_till_prints_on_its_own_printer(
         assert r.json()["data"]["printer_port"] == port
 
     # Till 1 — the machine's own till, nothing in front of it.
-    sale_csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    sale_csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     r1 = await client.post(
         f"/api/v1/pos/invoices/{invoice.id}/print",
         headers={"X-CSRF-Token": sale_csrf},
@@ -254,7 +254,7 @@ async def test_till_printer_survives_a_restart(
     app = create_app(license_scheduler=False)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as fresh:
-        csrf = await _login(fresh, await _seed_role_user(db_session, "cashier"))
+        csrf = await _login(fresh, await _seed_role_user(db_session, "cashier", branch.id))
         r = await fresh.post(
             f"/api/v1/pos/invoices/{invoice.id}/print",
             headers={"X-CSRF-Token": csrf, **_till_two_headers()},
@@ -278,7 +278,7 @@ async def test_unconfigured_till_prints_on_the_device_printer(
     first, second = two_printers
     invoice = await _ready_invoice(db_session, branch, cashier)
     _point_device_printer(monkeypatch, "127.0.0.1", first.port)
-    csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
 
     r = await client.post(
         f"/api/v1/pos/invoices/{invoice.id}/print",
@@ -312,7 +312,7 @@ async def test_receipt_preview_reports_thermal_ready_for_a_configured_till(
     )
     assert r.status_code == 200, r.text
 
-    await _login(client, await _seed_role_user(db_session, "viewer"))
+    await _login(client, await _seed_role_user(db_session, "viewer", branch.id))
     plain = await client.get(f"/api/v1/pos/invoices/{invoice.id}/receipt")
     assert plain.json()["data"]["thermal_ready"] is False  # device default: none
 
@@ -368,9 +368,9 @@ async def test_clearing_a_till_falls_back_to_the_device_printer(
 
 
 async def test_setting_a_till_printer_needs_settings_edit_and_csrf(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    cashier_csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    cashier_csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     refused = await client.put(
         f"/api/v1/till-printers/{TILL_TWO}",
         headers={"X-CSRF-Token": cashier_csrf},
@@ -378,7 +378,7 @@ async def test_setting_a_till_printer_needs_settings_edit_and_csrf(
     )
     assert refused.status_code == 403
 
-    await _login(client, await _seed_role_user(db_session, "super_admin"))
+    await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
     no_csrf = await client.put(
         f"/api/v1/till-printers/{TILL_TWO}", json={"printer_host": "10.0.0.20"}
     )
@@ -386,9 +386,9 @@ async def test_setting_a_till_printer_needs_settings_edit_and_csrf(
 
 
 async def test_a_till_address_is_validated(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    csrf = await _login(client, await _seed_role_user(db_session, "super_admin"))
+    csrf = await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
     for bad in ("not a host", "../../etc/passwd", "unknown"):
         r = await client.put(
             f"/api/v1/till-printers/{bad}",
@@ -493,7 +493,7 @@ async def test_a_repointed_till_keeps_its_printer_and_the_old_address_lets_go(
     assert await till_printer_service.for_address(db_session, TILL_TWO) is None
 
     # And a sale from the counter's new address prints on its own printer.
-    sale_csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    sale_csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     token = keystore.ensure_till_gateway_token()
     r = await client.post(
         f"/api/v1/pos/invoices/{invoice.id}/print",
@@ -589,22 +589,22 @@ async def test_a_printer_that_does_not_answer_is_not_green(
 
 
 async def test_testing_a_till_with_no_printer_says_so(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    csrf = await _login(client, await _seed_role_user(db_session, "super_admin"))
+    csrf = await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
     r = await client.post(f"/api/v1/till-printers/{TILL_TWO}/test", headers={"X-CSRF-Token": csrf})
     assert r.status_code == 422, r.text
 
 
 async def test_testing_a_till_printer_needs_settings_edit_and_csrf(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    cashier_csrf = await _login(client, await _seed_role_user(db_session, "cashier"))
+    cashier_csrf = await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     refused = await client.post(
         f"/api/v1/till-printers/{TILL_TWO}/test", headers={"X-CSRF-Token": cashier_csrf}
     )
     assert refused.status_code == 403
 
-    await _login(client, await _seed_role_user(db_session, "super_admin"))
+    await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
     no_csrf = await client.post(f"/api/v1/till-printers/{TILL_TWO}/test")
     assert no_csrf.status_code == 403

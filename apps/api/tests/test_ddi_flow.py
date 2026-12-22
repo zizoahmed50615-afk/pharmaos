@@ -24,6 +24,8 @@ from pharmaos_api.models import (
     MedicationPackaging,
     Role,
     User,
+
+    UserBranch,
 )
 from pharmaos_api.security.passwords import hash_password
 
@@ -31,7 +33,9 @@ FUTURE = (dt.date.today() + dt.timedelta(days=365)).isoformat()
 DATASET_DIR = str(Path(__file__).resolve().parent / "fixtures" / "ddi_runtime")
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> tuple[User, str]:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+) -> tuple[User, str]:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
     password = "T3st@user!"
@@ -42,6 +46,12 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> tuple[User, st
         role_id=role.id,
     )
     db_session.add(user)
+    await db_session.flush()
+    if branch_id is not None:
+        # THE MEMBERSHIP IS THE POINT. Under the strict branch world a user holds exactly the branches a
+        # test grants, so a seed that creates the user and no membership measures E-AUTH-006 rather than
+        # the thing the test is about.
+        db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return user, password
 
@@ -143,7 +153,7 @@ async def test_ddi_sale_requires_ack_and_consumes_token_once(
     monkeypatch.setattr(get_settings(), "ddi_dataset_dir", DATASET_DIR)
     monkeypatch.setattr(get_settings(), "ddi_test_mode", False)
 
-    user, password = await _seed_user(db_session, "pharmacist")
+    user, password = await _seed_user(db_session, "pharmacist", branch.id)
     csrf = await _login(client, user.username, password)
     # A sale belongs to an open drawer (17 Dec); this user's, on this branch.
     from tests.drawer_support import open_drawer
@@ -278,7 +288,7 @@ async def test_ddi_high_severity_requires_reauth_and_writes_audit(
     monkeypatch.setattr(get_settings(), "ddi_dataset_dir", DATASET_DIR)
     monkeypatch.setattr(get_settings(), "ddi_test_mode", False)
 
-    user, password = await _seed_user(db_session, "pharmacist")
+    user, password = await _seed_user(db_session, "pharmacist", branch.id)
     csrf = await _login(client, user.username, password)
     # A sale belongs to an open drawer (17 Dec); this user's, on this branch.
     from tests.drawer_support import open_drawer
@@ -415,7 +425,7 @@ async def test_import_backfill_and_manual_ingredient_linking_resolve_ddi(
     monkeypatch.setattr(get_settings(), "ddi_dataset_dir", DATASET_DIR)
     monkeypatch.setattr(get_settings(), "ddi_test_mode", False)
 
-    admin, password = await _seed_user(db_session, "super_admin")
+    admin, password = await _seed_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, admin.username, password)
     # A sale belongs to an open drawer (17 Dec); this user's, on this branch.
     from tests.drawer_support import open_drawer
@@ -597,7 +607,7 @@ async def test_a_sale_completes_against_a_manifest_with_a_bom(
     monkeypatch.setattr(get_settings(), "ddi_dataset_dir", str(dataset))
     monkeypatch.setattr(get_settings(), "ddi_test_mode", False)
 
-    user, password = await _seed_user(db_session, "pharmacist")
+    user, password = await _seed_user(db_session, "pharmacist", branch.id)
     csrf = await _login(client, user.username, password)
     # A sale belongs to an open drawer (17 Dec); this user's, on this branch.
     from tests.drawer_support import open_drawer
@@ -643,7 +653,7 @@ async def test_an_unhandled_error_carries_an_id_that_is_in_the_log(
     adds - an incident id - is the same string the log line carries, so the counter
     and the log can be joined.
     """
-    user, password = await _seed_user(db_session, "pharmacist")
+    user, password = await _seed_user(db_session, "pharmacist", branch.id)
 
     med, pkg = await _seed_med_with_ingredient(
         db_session,

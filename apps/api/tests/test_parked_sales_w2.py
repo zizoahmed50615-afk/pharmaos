@@ -260,7 +260,7 @@ async def test_park_permission_tier(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     """sales.create parks; sales.view lists. A viewer can look but not hold a cart."""
-    viewer = await _seed_role_user(db_session, "viewer")
+    viewer = await _seed_role_user(db_session, "viewer", branch.id)
     csrf = await _login(client, viewer)
     denied = await client.post(
         "/api/v1/pos/parked",
@@ -274,7 +274,7 @@ async def test_park_permission_tier(
     assert listed.status_code == 200
 
     # A cashier holds sales.create: parking is part of running the counter.
-    cashier = await _seed_role_user(db_session, "cashier")
+    cashier = await _seed_role_user(db_session, "cashier", branch.id)
     cashier_csrf = await _login(client, cashier)
     allowed = await client.post(
         "/api/v1/pos/parked",
@@ -344,7 +344,7 @@ async def test_two_tills_resuming_at_once_claim_the_cart_once(
     """
     env = await _env(client, db_session, branch)
     parked = (await _park(client, env, branch, _cart(env))).json()["data"]
-    other_username = await _seed_role_user(db_session, "cashier")
+    other_username = await _seed_role_user(db_session, "cashier", branch.id)
 
     async with _second_client() as other:
         other_csrf = await _login(other, other_username)
@@ -406,7 +406,7 @@ async def test_another_till_cannot_take_a_cart_someone_else_claimed(
     assert (await _resume(client, env.csrf, branch.id, parked["id"])).status_code == 200
 
     async with _second_client() as other:
-        other_csrf = await _login(other, await _seed_role_user(db_session, "cashier"))
+        other_csrf = await _login(other, await _seed_role_user(db_session, "cashier", branch.id))
         stolen = await _resume(other, other_csrf, branch.id, parked["id"])
     assert stolen.status_code == 409, stolen.text
     assert stolen.json()["error"]["code"] == "E-PRK-001"
@@ -427,7 +427,7 @@ async def test_a_requeued_cart_can_be_resumed_by_another_till(
     assert data["resumed_at"] is None and data["resumed_by"] is None
 
     async with _second_client() as other:
-        other_csrf = await _login(other, await _seed_role_user(db_session, "cashier"))
+        other_csrf = await _login(other, await _seed_role_user(db_session, "cashier", branch.id))
         taken = await _resume(other, other_csrf, branch.id, parked["id"])
     assert taken.status_code == 200, taken.text
     assert taken.json()["data"]["status"] == "resumed"
@@ -453,11 +453,11 @@ async def test_a_manager_can_requeue_a_cart_another_till_claimed(
     parked = (await _park(client, env, branch, _cart(env))).json()["data"]
 
     async with _second_client() as till:
-        till_csrf = await _login(till, await _seed_role_user(db_session, "cashier"))
+        till_csrf = await _login(till, await _seed_role_user(db_session, "cashier", branch.id))
         assert (await _resume(till, till_csrf, branch.id, parked["id"])).status_code == 200
         # A different plain cashier is neither the claimant nor a manager.
         async with _second_client() as stranger:
-            stranger_csrf = await _login(stranger, await _seed_role_user(db_session, "cashier"))
+            stranger_csrf = await _login(stranger, await _seed_role_user(db_session, "cashier", branch.id))
             denied = await _requeue(stranger, stranger_csrf, branch.id, parked["id"])
         assert denied.status_code == 403, denied.text
         assert denied.json()["error"]["code"] == "E-AUTH-002"

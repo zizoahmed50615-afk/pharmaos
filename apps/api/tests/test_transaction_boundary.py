@@ -120,7 +120,7 @@ async def test_a_failure_after_a_write_leaves_nothing_behind(
     """
     from pharmaos_api.services import receipt_service
 
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     await open_drawer_for_username(db_session, seller, branch.id)
     ids = await _make_pos_med(db_session)
     await _stock_tablets(db_session, branch.id, ids["med_id"], 100)
@@ -182,7 +182,7 @@ async def test_a_service_that_commits_inside_a_request_is_refused(
     """
     from pharmaos_api.services import receipt_service
 
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     await open_drawer_for_username(db_session, seller, branch.id)
     ids = await _make_pos_med(db_session)
     await _stock_tablets(db_session, branch.id, ids["med_id"], 100)

@@ -247,18 +247,24 @@ export default function ReportsPage() {
     );
   }
   if (branchesQuery.isError) {
+    // THE SCREEN KEEPS ITS NAME WHEN THE BRANCH READ FAILS. `QueryState` renders the sentence and the
+    // retry and nothing else, so without this the failed screen has no title - the state
+    // RepBranchError caught it, and the gate's element list did not know `QueryState` was one of these.
     return (
-      <QueryState
-        isLoading={false}
-        isError
-        isEmpty={false}
-        emptyText={t('inventory.no_branch')}
-        errorText={t('reports.branch_read_error')}
-        retryLabel={t('common.retry')}
-        onRetry={() => void branchesQuery.refetch()}
-      >
-        {null}
-      </QueryState>
+      <div className="mx-auto max-w-6xl space-y-6">
+        <h1 className="text-2xl font-bold text-ink">{t('reports.title')}</h1>
+        <QueryState
+          isLoading={false}
+          isError
+          isEmpty={false}
+          emptyText={t('inventory.no_branch')}
+          errorText={t('reports.branch_read_error')}
+          retryLabel={t('common.retry')}
+          onRetry={() => void branchesQuery.refetch()}
+        >
+          {null}
+        </QueryState>
+      </div>
     );
   }
   if (branches.length === 0) {
@@ -384,9 +390,7 @@ function KpiCard({
             label in two stacked qualifiers - "صافي المبيعات (شامل الضريبة) (ج.م)" - which reads as one
             bracketed phrase trailing into another and costs a whole line of the slot at 1440. As a
             span it sits at the same size in the muted ink and the label keeps one qualifier. */}
-        <div
-          className="min-h-10 text-xs text-ink-muted xl:min-h-12"
-        >
+        <div className="min-h-10 text-xs text-ink-muted xl:min-h-12">
           {label}
           {/* NO SECOND PARENTHETICAL. Rendered as «(ج.م)» after a label that already ends in one,
               «إجمالي المبيعات (شامل الضريبة) (ج.م)» stacks two bracketed phrases and reads as a
@@ -609,9 +613,7 @@ function SalesReportBody({
         />
         <KpiCard
           label={t('reports.tax_total')}
-          unit={
-            summary.tax_rate_status === 'configured' ? currencySymbol(currency) : undefined
-          }
+          unit={summary.tax_rate_status === 'configured' ? currencySymbol(currency) : undefined}
           value={taxValue}
         />
         {/* ON THE ROW'S AXIS, WITH THE OTHER FIVE. The count used to be centred on the theory that a
@@ -619,10 +621,7 @@ function SalesReportBody({
             read as the one tile that belonged to a different row: five figures on one edge and one in
             the middle is a broken axis, and an axis is what a reader scans. A short figure at the start
             edge is a short figure; a figure in the middle of the tile is a layout that changed its mind. */}
-        <KpiCard
-          label={t('reports.invoice_count')}
-          value={String(summary.invoice_count)}
-        />
+        <KpiCard label={t('reports.invoice_count')} value={String(summary.invoice_count)} />
         <KpiCard
           label={t('reports.avg_invoice')}
           unit={currencySymbol(currency)}

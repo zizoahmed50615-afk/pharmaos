@@ -207,12 +207,11 @@ function OrdersTab() {
     // list's empty state and told the pharmacy it had no branch - over a database that did not
     // answer - and offered to create one. Only a successful empty read may say that.
     return (
-      <div className="space-y-4">
-        {/* THE PAGE KEEPS ITS NAME. The shell renders this route's tree and guarantees nothing about
-            headings; a failed read is exactly when a reader needs to know which screen failed. */}
-        <h1 className="text-2xl font-bold text-ink">{t('purchases.page_title')}</h1>
-        <BranchReadFailed error={branchesQuery.error} onRetry={() => void branchesQuery.refetch()} />
-      </div>
+      <BranchReadFailed
+        error={branchesQuery.error}
+        onRetry={() => void branchesQuery.refetch()}
+        title={t('purchases.page_title')}
+      />
     );
   }
   if (branches.length === 0) {

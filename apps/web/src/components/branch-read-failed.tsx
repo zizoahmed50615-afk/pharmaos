@@ -26,14 +26,26 @@ import { t } from '@/lib/i18n';
 export function BranchReadFailed({
   error,
   onRetry,
+  title,
   className,
 }: {
   error: unknown;
   onRetry: () => void;
+  /**
+   * The page's own name, required.
+   *
+   * THIS COMPONENT REPLACES THE SCREEN, so the heading is part of what it renders or the failed
+   * screen has none: the shell guarantees nothing about headings, and eight pages were returning it
+   * bare - measured 2026-12-22, every one of them a page whose title lived only in the branch that
+   * the failure had just replaced. Required rather than optional, so a new call site cannot forget
+   * it and a page cannot pass nothing by accident.
+   */
+  title: string;
   className?: string;
 }) {
   return (
     <div className={className ?? 'mx-auto max-w-md py-12'}>
+      <h1 className="mb-4 text-2xl font-bold text-ink">{title}</h1>
       <QueryError
         error={error}
         onRetry={onRetry}

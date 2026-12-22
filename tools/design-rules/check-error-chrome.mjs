@@ -34,7 +34,11 @@ const SELF = 'tools/design-rules/check-error-chrome.mjs';
 const PAGES = 'apps/web/src/app/(app)';
 
 // The heading the reader keeps. A shared header component counts; so does a literal h1.
-const CHROME = /<h1\b|<PageHeader\b|<ScreenHeader\b|<PageTitle\b|<AppShell\b|<Screen\b/;
+// `BranchReadFailed` is here because its contract is to render the page's name: its `title` prop is
+// REQUIRED and it prints it as the h1, so a call site cannot pass it without a heading appearing.
+// That is the one shape a source gate can accept in place of a literal h1 - the guarantee is in the
+// component and enforced by the type checker, not in a list someone maintains by hand.
+const CHROME = /<h1\b|<PageHeader\b|<ScreenHeader\b|<PageTitle\b|<AppShell\b|<Screen\b|<BranchReadFailed\b/;
 
 function pages(dir, out = []) {
   for (const entry of readdirSync(dir)) {
@@ -136,11 +140,16 @@ export function defaultComponentSpan(text) {
  * control) and no heading is an error branch that took the page's name away, whatever it is built from.
  * A return that renders a spinner is a loading branch and is deliberately not matched.
  */
+// `QueryState` IS DELIBERATELY NOT IN THIS LIST, and the reason is measured rather than assumed: adding
+// it surfaced thirteen returns, every one of them inside a TAB component (`ProfitTab`, `SalesTab`, ...) that
+// the page renders under its own h1. A heading there would give one route two, which the duplicate scan
+// refuses. The tab's failure is covered by the page's header; what is NOT covered is a shell that mounts a
+// tab outside that header, and that is a question about the shell rather than about these files.
 export function bareErrorReturn(jsx) {
   const stripped = withoutExpressions(jsx);
   if (CHROME.test(stripped)) return null;
   const named =
-    /<(NoBranchState|QueryErrorState|QueryError|ErrorState|BranchErrorState|FailedState)\b/.exec(
+    /<(NoBranchState|QueryErrorState|QueryError|ErrorState|BranchErrorState|BranchReadFailed|BranchReadFailedInline|FailedState)\b/.exec(
       stripped,
     );
   if (named) return named[1];

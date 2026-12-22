@@ -1782,6 +1782,10 @@ def build_parser() -> argparse.ArgumentParser:
     ddi_att.add_argument("--evidence", required=True, help="Where the review is recorded.")
 
     sub.add_parser("skeleton-demo-data", help="Seed one demo medication for the M12 hardware test.")
+    # THE DEVICE'S OWN ACCOUNT OF ITSELF, for the rehearsal step and for a support call: the
+    # resolved
+    # device zone, where its zone data came from, and whether the fallback was taken. Safe to paste.
+    sub.add_parser("doctor", help="Print the device's timezone resolution as JSON (safe to share).")
 
     b_sale = sub.add_parser("skeleton-sale", help="M12 slice: scan -> sale -> ESC/POS receipt.")
     b_sale.add_argument("--barcode", required=True)
@@ -1972,6 +1976,55 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _doctor_report() -> dict[str, object]:
+    """What the device can say about itself in one JSON object.
+
+    The frozen build has to resolve Africa/Cairo through zoneinfo rather than falling back to the
+    OS clock, and nothing could ask it: a frozen exe cannot run arbitrary code, and the CLI had
+    no command that reported the zone. A pharmacist on the phone during a pilot needs the same
+    answer more than the rehearsal does - "run doctor and send me what it prints" is the
+    difference between a support call and a guess.
+
+    It prints four facts and nothing else: the resolved zone, where the zone data came from (the
+    system's own tz database, the bundled tzdata package, or nothing), the tzdata version, and
+    whether the fallback was taken. No paths, no licence state, no database URL.
+    """
+    import importlib.util
+    from zoneinfo import TZPATH, ZoneInfo, ZoneInfoNotFoundError
+
+    from pharmaos_api.config import get_settings
+
+    key = get_settings().device_timezone
+    fallback = False
+    try:
+        ZoneInfo(key)
+    except (ZoneInfoNotFoundError, ValueError):
+        fallback = True
+    on_system = any(os.path.exists(os.path.join(root, key)) for root in TZPATH)
+    bundled = importlib.util.find_spec("tzdata") is not None
+    source = "system" if on_system else ("bundled" if bundled else "missing")
+    version = "absent"
+    if bundled:
+        try:
+            import tzdata  # type: ignore[import-not-found]
+
+            version = str(
+                getattr(tzdata, "IANA_VERSION", None)
+                or getattr(tzdata, "IERS_VERSION", None)
+                or "unknown"
+            )
+        except (
+            Exception
+        ):  # noqa: BLE001 - a doctor that crashes is worse than one that says "unknown"
+            version = "unknown"
+    return {
+        "device_timezone": key,
+        "zoneinfo_source": source,
+        "tzdata_version": version,
+        "fallback_taken": fallback,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -2022,6 +2075,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _dispatch(args: argparse.Namespace) -> int:  # noqa: C901 (flat CLI dispatch)
+    if args.command == "doctor":
+        print(_json.dumps(_doctor_report(), indent=2, default=str))
+        return 0
     if args.command == "bootstrap-admin":
         password = os.environ.get("PHARMAOS_ADMIN_PASSWORD") or getpass.getpass(
             "super_admin password: "

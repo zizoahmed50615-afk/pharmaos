@@ -351,3 +351,83 @@ async def test_cash_expense_racing_a_payout_cannot_overdraw_the_drawer(
     loser = payout if payout.status_code == 409 else spent
     assert _code(loser) == "E-CSH-003"
     assert after == Decimal("0.00"), after
+
+
+async def test_both_outflows_wait_on_the_drawer_row_before_one_is_refused(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:
+    """C5. The existing race test fires two requests together, which a system with NO lock
+    also passes whenever they happen to run one after the other: the second simply reads
+    the updated balance and is refused for the honest reason.
+
+    This proves the two outflows are serialised on the DRAWER ROW itself: a third
+    connection holds that row, both requests must be waiting, and only when it is released
+    does exactly one of them fit. If either path stopped taking the row lock, it would
+    complete while the row is held and the first assertion below would fail."""
+    env = await _env(client, db_session, branch)
+    sale = await _post(client, env, _sale(branch, env, [{"method": "cash"}]))
+    assert sale.status_code == 200, sale.text
+    invoice_id = sale.json()["data"]["invoice_id"]
+    item_id = await _item_id(db_session, invoice_id)
+    before = Decimal(
+        (
+            await client.get(
+                "/api/v1/cashier/sessions/current", params={"branch_id": str(branch.id)}
+            )
+        ).json()["data"]["summary"]["expected_cash"]
+    )
+    assert before == Decimal("160.00"), before
+
+    async def pay_out() -> httpx.Response:
+        return await _move(client, env, "out", str(before), "safe_drop")
+
+    async def refund() -> httpx.Response:
+        return await client.post(
+            "/api/v1/returns",
+            headers={"X-CSRF-Token": env.csrf},
+            json={
+                "original_invoice_id": invoice_id,
+                "lines": [{"invoice_item_id": str(item_id), "quantity": "1", "condition": "sound"}],
+                "reason": "drawer race",
+                "refund_method": "cash",
+                "idempotency_key": f"ret-{uuid.uuid4().hex[:10]}",
+            },
+        )
+
+    # A third connection holds the drawer row, so the question is not "who wins" but
+    # "does either of them take the row at all".
+    from sqlalchemy import text as _text
+    from sqlalchemy.ext.asyncio import AsyncSession as _OtherSession
+
+    from pharmaos_api.db import get_engine
+
+    holder = _OtherSession(get_engine())
+    drawer_id = env.drawer.id
+    try:
+        await holder.execute(
+            _text("SELECT id FROM cash_sessions WHERE id = :s FOR UPDATE").bindparams(s=drawer_id)
+        )
+        payout_task = asyncio.create_task(pay_out())
+        refund_task = asyncio.create_task(refund())
+        await asyncio.sleep(0.5)
+        assert not payout_task.done(), "the pay-out did not wait on the drawer row"
+        assert not refund_task.done(), "the cash refund did not wait on the drawer row"
+        await holder.rollback()  # release the row; both may now proceed
+        payout, refunded = await asyncio.gather(payout_task, refund_task)
+    finally:
+        await holder.close()
+
+    assert sorted([payout.status_code, refunded.status_code]) == [200, 409], (
+        payout.text,
+        refunded.text,
+    )
+    loser = payout if payout.status_code == 409 else refunded
+    assert _code(loser) == "E-CSH-003"
+    after = Decimal(
+        (
+            await client.get(
+                "/api/v1/cashier/sessions/current", params={"branch_id": str(branch.id)}
+            )
+        ).json()["data"]["summary"]["expected_cash"]
+    )
+    assert after >= 0, f"drawer went negative: {after}"

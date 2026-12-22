@@ -477,3 +477,21 @@ async def test_pro_rata_refund_rounding_is_trimmed_to_the_amount_paid(
                 )
             ],
         )
+
+
+async def test_redeeming_points_spends_them_and_the_paid_total_earns(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """M7. The existing test reads the invoice: 6.00 off, 54.00 paid. The customer's own
+    ledger is where a wrong rate shows up as a balance the pharmacy owes, and nothing
+    asserts it: 60 earned, 60 spent, 54 earned on the money actually paid."""
+    _, _, second = await _discounted_scenario(db_session, actor, branch)
+    customer_id = second.customer_id
+    assert customer_id is not None
+
+    txns, total = await customer_service.list_loyalty(db_session, customer_id=customer_id)
+    assert total == 3, [(t["txn_type"], t["points_delta"]) for t in txns]
+    deltas = sorted(int(t["points_delta"]) for t in txns)
+    assert deltas == [-60, 54, 60], deltas
+    points = await customer_service.recompute_points(db_session, customer_id)
+    assert points == 54, f"the customer holds {points} points, not 60 - 60 + 54"

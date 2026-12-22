@@ -589,9 +589,20 @@ async def test_the_count_the_screen_prints_is_the_count_the_route_returns(
 
     # With no narrowing filter the two numbers are the same one, and the screen prints one.
     plain_params = {"date_from": written_rows["date_from"], "date_to": written_rows["date_to"]}
+    plain = await client.get(LOG_URL, params=plain_params)
+    assert plain.status_code == 200, plain.text
+    plain_data = plain.json()["data"]
+
+    # THE PAGE BOUND COMES FROM THE NUMBER THE ROUTE JUST REPORTED, not from a fixed cap.
+    # It used to be `for _ in range(200)`, which is 10,000 rows at 50 a page: a ceiling
+    # about the database's size, not about the route. A long-lived database outgrew it
+    # (12,372 rows) and this test went red on a working product. A test that fails when
+    # the database has more rows than the test anticipated fails the same way in
+    # production, so the bound is derived from `total` and the assertion stays the same.
+    pages = -(-int(plain_data["total"]) // 50) + 1
     plain_rows: list[dict] = []
     plain_cursor: int | None = None
-    for _ in range(200):
+    for _ in range(pages):
         params = {**plain_params, "limit": 50}
         if plain_cursor is not None:
             params["cursor"] = plain_cursor
@@ -602,10 +613,6 @@ async def test_the_count_the_screen_prints_is_the_count_the_route_returns(
         plain_cursor = body["next_cursor"]
         if plain_cursor is None:
             break
-
-    plain = await client.get(LOG_URL, params=plain_params)
-    assert plain.status_code == 200, plain.text
-    plain_data = plain.json()["data"]
     assert plain_data["summary"]["window_entries"] == plain_data["total"]
     # A ROUTE HANDS BACK A PAGE, NOT THE WINDOW. `total` is how many rows there are; `rows` is how
     # many fit in one page. This used to compare the two, which held only while the whole window

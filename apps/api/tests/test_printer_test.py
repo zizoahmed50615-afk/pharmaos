@@ -321,3 +321,38 @@ async def test_a_failed_test_print_leaves_the_row_that_says_it_failed(
     rows = await _audit_after(seal, "printer.test_printed")
     assert len(rows) == 1, "the failed test print left no audit row behind its 503"
     assert rows[0]["ok"] is False and rows[0]["port"] == 1
+
+
+
+async def test_a_reachable_printer_records_a_verified_test(
+    client: httpx.AsyncClient, db_session: AsyncSession, seeded_user: dict[str, str]
+) -> None:
+    """F7. The existing test proves an unreachable printer is recorded as a failure. That
+    passes just as well if the endpoint recorded failure for every printer, so this proves
+    the other side: a printer that answers is recorded as verified."""
+    csrf = await _admin_login(client, seeded_user)
+    received = bytearray()
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        received.extend(await reader.read(-1))
+        writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        await _configure(client, csrf, port)
+        r = await client.post("/api/v1/printer/test", headers={"X-CSRF-Token": csrf})
+        assert r.status_code == 200, r.text
+    finally:
+        server.close()
+        await server.wait_closed()
+
+    assert received, "the test print reached no printer"
+    state = await client.get("/api/v1/printer")
+    assert state.status_code == 200, state.text
+    stored = state.json()["data"]["test"]
+    # `verified` is a human confirming the paper, not the socket succeeding, so the
+    # success case stores "not_confirmed". What matters here is that a send that WORKED
+    # does not leave the failure reason behind for the next person to read.
+    assert stored["reason"] == "not_confirmed", stored
+    assert stored["verified"] is False

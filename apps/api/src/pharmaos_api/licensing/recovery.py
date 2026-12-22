@@ -524,6 +524,124 @@ async def accept_damaged_history(
     }
 
 
+async def accept_restored_mirror(
+    session: AsyncSession,
+    *,
+    actor: User,
+    password: str,
+    reason: str,
+    confirm_mirror_mark: str,
+    confirm_database_mark: str | None = None,
+    commit: bool = True,
+) -> dict[str, Any]:
+    """Accept a restore the high-water mirror detected, without a new licence file.
+
+    THE ORDINARY CAUSE IS A RESTORE, AND IT IS NOT AN ACCUSATION. The mirror survives a
+    restore by design (it exists so a restore cannot un-expire a lapsed licence) and the
+    database's mark goes back with the backup, so after restoring an older backup the
+    mirror is ahead. The boot already treats that as `restore_detected` rather than tamper;
+    this is the act that puts it on the record: the pharmacy's own password, a written
+    reason, and both marks typed back from the screen that showed them.
+
+    WHAT IS NOT ACCEPTED HERE: a forged mirror. The file is signed with the clock key, and
+    a MAC mismatch is not proof on its own (an older backup, or a rotated key, restores a
+    key the file was not written under) - so the boot decides by direction and this act
+    refuses anything that is not a readable, signed-or-unsigned file. A file whose MAC does
+    not match in the dangerous direction stays a vendor matter, like a corrupt store.
+    """
+    from pharmaos_api.licensing import highwater
+    from pharmaos_api.security.keystore import get_clock_hmac_key
+
+    clean_reason = reason.strip()
+    if not clean_reason:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="Accepting a restore needs a written reason; it goes on the record.",
+        )
+    if not password or not verify_password(actor.password_hash, password):
+        raise ApiError(
+            ErrorCode.PERMISSION_DENIED,
+            403,
+            message="That password is not correct. Accepting a restore needs your own password.",
+        )
+    row = await _singleton(session)
+    if row is None:
+        raise ApiError(
+            ErrorCode.LICENSE_STATE_ERROR, 409, message="There is no licence state to act on."
+        )
+    key = get_clock_hmac_key()
+    if key is None:
+        raise _cause_refusal(
+            "key_unavailable",
+            "This device cannot reach its licence clock key, so the mirror cannot be read."
+            " Nothing was changed.",
+        )
+    from pharmaos_api.licensing import state as state_mod
+
+    mirror_mark, mirror_status = highwater.read_checked(state_mod._highwater_dir(), key)
+    if mirror_mark is None or mirror_status in ("absent", "unreadable"):
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            409,
+            message="There is no readable high-water mirror on this device; there is nothing"
+            " to accept.",
+        )
+    if mirror_status == "forged":
+        raise _cause_refusal(
+            "mirror_forged",
+            "The high-water mirror does not carry this device's signature. That is not a"
+            " restore this screen can accept; it needs a recovery licence. Nothing was"
+            " changed.",
+        )
+    database_mark = row.high_water_utc
+    if confirm_mirror_mark.strip() != mirror_mark.isoformat():
+        raise _cause_refusal(
+            "confirmation_mismatch",
+            "The mirror mark you confirmed is not the one this device holds. Nothing was"
+            " changed.",
+            mirror_mark=mirror_mark.isoformat(),
+            database_mark=database_mark.isoformat() if database_mark is not None else None,
+        )
+    if confirm_database_mark is not None and database_mark is not None:
+        if confirm_database_mark.strip() != database_mark.isoformat():
+            raise _cause_refusal(
+                "confirmation_mismatch",
+                "The database mark you confirmed is not the one this device holds. Nothing"
+                " was changed.",
+                mirror_mark=mirror_mark.isoformat(),
+                database_mark=database_mark.isoformat(),
+            )
+    # The effective mark is the LATER of the two, and the mirror is never lowered: the
+    # acceptance raises the database's mark to the mirror's and re-signs the file, so the
+    # next boot reads the same thing this act recorded.
+    effective = max([t for t in (mirror_mark, database_mark) if t is not None])
+    row.high_water_utc = effective
+    row.updated_by = actor.id
+    await audit_service.record(
+        session,
+        AuditAction.LICENSE_RESTORED_MIRROR_ACCEPTED,
+        actor=actor,
+        entity_type="license_state",
+        entity_id=row.id,
+        metadata={
+            "reason": clean_reason,
+            "mirror_mark": mirror_mark.isoformat(),
+            "database_mark": database_mark.isoformat() if database_mark is not None else None,
+            "effective_mark": effective.isoformat(),
+            "mirror_status": mirror_status,
+        },
+    )
+    if commit:
+        await settle(session)
+    highwater.record_signed(state_mod._highwater_dir(), effective, key)
+    return {
+        "mirror_mark": mirror_mark.isoformat(),
+        "database_mark": database_mark.isoformat() if database_mark is not None else None,
+        "effective_mark": effective.isoformat(),
+    }
+
+
 async def accept_restored_history(
     session: AsyncSession,
     *,

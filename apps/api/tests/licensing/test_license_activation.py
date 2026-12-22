@@ -394,3 +394,30 @@ def test_the_read_back_guard_refuses_success_when_a_field_is_missing() -> None:
 
     with pytest.raises(LicensingError):
         _require_persisted(None)
+
+
+async def test_an_expired_file_installs_nothing_and_an_in_date_one_activates(
+    licensing_fresh, keystore_per_test
+) -> None:  # type: ignore[no-untyped-def]
+    """L2. The existing test asserts E-LIC-005 and stops, which a trust set that rejects
+    everything would also satisfy. This proves the refusal left no licence installed and
+    that the file which SHOULD activate does."""
+    factory = licensing_fresh
+    now = _now()
+    expired = make_license(
+        VENDOR,
+        license_id="LIC-2026-000020",
+        issued_at=now - timedelta(days=40),
+        valid_until=now - timedelta(days=10),
+    )
+    with pytest.raises(LicensingError) as refused:
+        await _activate(factory, expired, now=now)
+    assert refused.value.code == "E-LIC-005"
+
+    # The refusal installed nothing: the next good file is still a FIRST activation.
+    good = make_license(
+        VENDOR, license_id="LIC-2026-000021", issued_at=now - timedelta(minutes=1)
+    )
+    result = await _activate(factory, good, now=now)
+    assert result.status == "active"
+    assert result.new_activation is True, "the refused file left a licence behind"

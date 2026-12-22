@@ -1599,3 +1599,48 @@ async def test_the_import_answer_is_named_not_inferred(admin, branch, db_session
     ).json()["data"]
     assert aborted["outcome"] == "aborted"
     assert aborted["created"] == 0
+
+
+async def test_a_shared_barcode_leaves_no_product_and_no_barcode_behind(admin, branch) -> None:
+    """T2. The existing test reads the report: aborted, created 0, two named rejections.
+    That is the report's word for it. This asks the database, which is what the next scan
+    of that barcode will actually meet."""
+    client, csrf = admin
+    gtin = f"0000000{uuid.uuid4().int % 100000:05d}"
+    names = [f"Shared A {uuid.uuid4().hex[:6]}", f"Shared B {uuid.uuid4().hex[:6]}"]
+    payload = _xlsx(
+        [
+            _row(names[0], gtin=gtin, price_egp="5.00", quantity="1", batch_number="SHR-1"),
+            _row(names[1], gtin=gtin, price_egp="6.00", quantity="1", batch_number="SHR-2"),
+        ]
+    )
+    resp = await _post_import(client, csrf, branch.id, payload, dry_run=False)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["data"]["aborted"] is True
+
+    from sqlalchemy import text
+
+    from pharmaos_api.db import get_engine
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    session = AsyncSession(get_engine())
+    try:
+        for name in names:
+            count = (
+                await session.execute(
+                    text("SELECT COUNT(*) FROM medications WHERE trade_name = :n").bindparams(
+                        n=name
+                    )
+                )
+            ).scalar_one()
+            assert count == 0, f"{name} reached the catalogue from a rejected import"
+        barcodes = (
+            await session.execute(
+                text("SELECT COUNT(*) FROM medication_barcodes WHERE barcode = :b").bindparams(
+                    b=gtin
+                )
+            )
+        ).scalar_one()
+        assert barcodes == 0, "the shared barcode was stored on one of the two products"
+    finally:
+        await session.close()

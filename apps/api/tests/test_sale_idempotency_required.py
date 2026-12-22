@@ -178,3 +178,50 @@ async def test_a_reused_key_with_a_different_basket_is_a_conflict(
     assert second.status_code == 409, second.text
     assert second.json()["error"]["code"] == "E-SYN-001"
     assert await _invoices(key) == 1
+
+
+async def test_the_same_key_twice_is_one_invoice_and_a_new_key_is_a_second(
+    client: httpx.AsyncClient, sale_ready
+) -> None:
+    """C3, the owner's case: the double press, then a genuinely new sale.
+
+    The existing test fires three requests with ONE key and proves one invoice. That passes
+    just as well if the server deduplicated every sale, so this proves the other side: the
+    same basket under a DIFFERENT key is a second sale, with a second invoice and a second
+    stock movement. If that second key produced one invoice, that would be a defect to pin,
+    not a test to weaken."""
+    ids = sale_ready["ids"]
+    branch_id = sale_ready["branch_id"]
+    csrf = sale_ready["csrf"]
+    before = await _stock(ids["med_id"])
+
+    key = f"press-{uuid.uuid4().hex}"
+    first = await client.post(
+        "/api/v1/pos/sale",
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": key},
+        json=_body(branch_id, ids),
+    )
+    second = await client.post(
+        "/api/v1/pos/sale",
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": key},
+        json=_body(branch_id, ids),
+    )
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert first.json()["data"]["invoice_id"] == second.json()["data"]["invoice_id"]
+    assert await _invoices(key) == 1
+    assert await _stock(ids["med_id"]) == before - 1
+
+    other_key = f"press-{uuid.uuid4().hex}"
+    third = await client.post(
+        "/api/v1/pos/sale",
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": other_key},
+        json=_body(branch_id, ids),
+    )
+    assert third.status_code == 200, third.text
+    assert third.json()["data"]["invoice_id"] != first.json()["data"]["invoice_id"], (
+        "a different idempotency key returned the FIRST invoice, so the key is not what"
+        " separates a retry from a new sale"
+    )
+    assert await _invoices(other_key) == 1
+    assert await _stock(ids["med_id"]) == before - 2

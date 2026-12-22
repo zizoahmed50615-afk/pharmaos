@@ -61,6 +61,9 @@ class AuditAction:
     AUDIT_EXPORTED = "audit.exported"
     LICENSE_DAMAGED_HISTORY_ACCEPTED = "license.damaged_history_accepted"
     LICENSE_RESTORED_HISTORY_ACCEPTED = "license.restored_history_accepted"
+    # A restore detected from the high-water mirror, accepted by the pharmacy without a
+    # new licence file: the mirror's mark and the database's mark are both on the record.
+    LICENSE_RESTORED_MIRROR_ACCEPTED = "license.restored_mirror_accepted"
     # Inventory
     STOCK_ADJUSTED = "stock.adjusted"
     MEDICATION_DELETED = "medication.deleted"

@@ -19,6 +19,8 @@ else should need to.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -37,8 +39,13 @@ def read(pgdata_dir: Path) -> datetime | None:
         return None
     if not raw:
         return None
+    # A SIGNED LINE IS "value mac". `read` is the value-only reader the rest of the
+    # tree uses, so it must understand both formats: a bare timestamp from an older
+    # build, and a signed one from this one. `read_checked` is what decides whether
+    # the line's integrity holds.
+    value_part = raw.split(" ", 1)[0]
     try:
-        value = datetime.fromisoformat(raw)
+        value = datetime.fromisoformat(value_part)
     except ValueError:
         return None
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
@@ -56,3 +63,77 @@ def record(pgdata_dir: Path, value: datetime | None) -> None:
     target = path(pgdata_dir)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(value.isoformat(), encoding="utf-8")
+
+
+# --- SIGNED MIRROR (the file has no integrity of its own) -------------------
+#
+# A bare ISO timestamp cannot be told apart from an edited one, so the mirror
+# could not answer the only question that matters: was this file rewritten? It is
+# signed with the device's clock key - the same key that signs the external stores
+# - and the MAC travels on the same line as the value.
+#
+# WHY THIS DOES NOT RE-CREATE THE FALSE ACCUSATION IT EXISTS TO STOP. The clock
+# key rides the backup envelope (backup_service._LIVE_SECRETS / clock_hmac_key_hex),
+# so a restore brings back the key the mirror was written under. It does not always:
+# a backup older than the clock key restores none, and a rotated key restores the
+# old one. So a MAC mismatch is NOT proof of forgery, and the caller decides by
+# DIRECTION: a file that reads AHEAD can only expire a licence early and is re-signed
+# at the next boot; a file that reads BEHIND is the attack direction and is a finding.
+#
+# The four states a caller has to handle, and what each means:
+#   valid      - the file was written by this installation's key
+#   unsigned   - written before this build; re-sign it, do not accuse the upgrade
+#   forged     - parseable, but the MAC does not match
+#   unreadable - present and not parseable (an I/O error or a truncated write: the
+#                only case where "we do not know" is the honest answer)
+#   absent     - no file at all (an upgrade, or a deleted file: indistinguishable)
+
+
+def _mac(key: bytes, value: str) -> str:
+    return hmac.new(key, value.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def read_checked(pgdata_dir: Path, key: bytes) -> tuple[datetime | None, str]:
+    """The durable high-water and what the file's own integrity says about it."""
+    try:
+        raw = path(pgdata_dir).read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None, "absent"
+    except OSError:
+        return None, "unreadable"
+    if not raw:
+        return None, "absent"
+    value_part, _, mac_part = raw.partition(" ")
+    try:
+        value = datetime.fromisoformat(value_part)
+    except ValueError:
+        return None, "unreadable"
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    if not mac_part:
+        return value, "unsigned"
+    return (value, "valid") if hmac.compare_digest(mac_part, _mac(key, value_part)) else (
+        value,
+        "forged",
+    )
+
+
+def record_signed(pgdata_dir: Path, value: datetime | None, key: bytes) -> None:
+    """Advance the durable high-water, signed. Never lowers."""
+    if value is None:
+        return
+    current, _ = read_checked(pgdata_dir, key)
+    if current is not None and current >= value:
+        # Re-sign an unsigned or unreadable-but-parseable file in place, without
+        # lowering it: the upgrade path writes its signature on the first boot.
+        existing, status = read_checked(pgdata_dir, key)
+        if existing is not None and status != "valid":
+            target = path(pgdata_dir)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(f"{existing.isoformat()} {_mac(key, existing.isoformat())}",
+                              encoding="utf-8")
+        return
+    target = path(pgdata_dir)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    body = value.isoformat()
+    target.write_text(f"{body} {_mac(key, body)}", encoding="utf-8")

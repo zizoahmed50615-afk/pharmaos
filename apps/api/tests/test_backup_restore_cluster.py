@@ -694,3 +694,173 @@ def test_restore_rollback_on_post_promotion_failure(
         assert not (live_dir / backup_service._INPLACE_PREVIOUS_NAME).exists()
     finally:
         backup_service._stop_cluster(live_dir, tolerate_not_running=True)
+
+
+async def _schema_facts(dsn: str) -> dict[str, list[str]]:
+    """The schema's SHAPE: functions, triggers and foreign keys, by name."""
+    conn = await asyncpg.connect(dsn)
+    try:
+        functions = await conn.fetch(
+            "SELECT n.nspname || '.' || p.proname AS name FROM pg_proc p"
+            " JOIN pg_namespace n ON n.oid = p.pronamespace"
+            " WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1"
+        )
+        triggers = await conn.fetch(
+            "SELECT tgname AS name FROM pg_trigger WHERE NOT tgisinternal ORDER BY 1"
+        )
+        foreign_keys = await conn.fetch(
+            "SELECT conname AS name FROM pg_constraint WHERE contype = 'f' ORDER BY 1"
+        )
+        return {
+            "functions": [r["name"] for r in functions],
+            "triggers": [r["name"] for r in triggers],
+            "foreign_keys": [r["name"] for r in foreign_keys],
+        }
+    finally:
+        await conn.close()
+
+
+async def _invoice_counter(dsn: str) -> int | None:
+    conn = await asyncpg.connect(dsn)
+    try:
+        return await conn.fetchval(
+            "SELECT last_value FROM document_number_counters WHERE doc_type = 'invoice'"
+        )
+    finally:
+        await conn.close()
+
+
+async def _free_the_generated_name(dsn: str) -> None:
+    """`_seed_sale` creates a medication with a fixed name; free it for the second sale."""
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute(
+            "UPDATE medications SET trade_name = trade_name || '-restored',"
+            " name_key = name_key || '-restored' WHERE name_key = 'gen-test-restore'"
+        )
+        # The barcode is fixed too, and it is unique across the whole install.
+        await conn.execute("DELETE FROM medication_barcodes WHERE barcode = '6229900000999'")
+    finally:
+        await conn.close()
+
+
+def test_a_restored_cluster_is_usable_not_only_countable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What comes back OUT: the schema's shape, the counters, and a sale on the result.
+
+    The row counts are already pinned by test_restore_preserves_all_record_counts. Counts
+    cannot see the failures this product has actually had: a restore that left 22 of 59
+    functions behind, and a restore whose role provisioning needed a human. So this asserts
+    the shape (every function, trigger and foreign key by name), the invoice counter (so the
+    next sale does not reissue a number the pharmacy already gave a customer), and finally
+    that a NEW sale completes on the restored database - which is the only assertion that
+    proves the restored cluster is a working product rather than a readable dump.
+
+    The sale runs through the app's own session factory but connects as the cluster's owning
+    user, so a GRANT dropped by --no-acl is invisible to this test: adding --no-acl to the
+    pg_restore call left it green, which means the wrong mutation (ACL fidelity) was checked
+    first and the counter mutation is what actually proves the assertion. ACL fidelity rests
+    elsewhere - the restore fails outright when the roles are absent, which removing the role
+    provisioning turns red.
+    """
+    from pharmaos_api.config import get_settings
+    from pharmaos_api.services.backup_service import (
+        _init_staging,
+        _pg_ctl,
+        _pg_ctl_start,
+        _wait_ready,
+    )
+
+    monkeypatch.setattr(keystore, "get_db_password", lambda: _DB_PASSWORD)
+    live_dir = tmp_path / "pgdata"
+    live_dir.mkdir()
+    try:
+        _init_staging(live_dir, db_user="pharmaos", db_password=_DB_PASSWORD, port=_LIVE_PORT)
+        _pg_ctl_start(live_dir, tmp_path / "pg-live.log")
+        _wait_ready(_LIVE_PORT)
+
+        async def _create_live_db() -> None:
+            conn = await asyncpg.connect(_dsn("postgres"))
+            try:
+                await conn.execute('CREATE DATABASE "pharmaos"')
+            finally:
+                await conn.close()
+
+        _run(_create_live_db())
+        run_migrations(_dsn("pharmaos"))
+        _run(_seed_live(_dsn("pharmaos")))
+
+        import pharmaos_api.db as db_mod
+
+        monkeypatch.setenv("DATABASE_URL", _dsn("pharmaos"))
+        monkeypatch.setattr(db_mod, "_engine", None)
+        monkeypatch.setattr(db_mod, "_session_factory", None)
+        get_settings.cache_clear()
+        try:
+            _run(_seed_sale(_dsn("pharmaos")))
+        finally:
+            get_settings.cache_clear()
+
+        shape_before = _run(_schema_facts(_dsn("pharmaos")))
+        counter_before = _run(_invoice_counter(_dsn("pharmaos")))
+        counts_before = _run(_count_all(_dsn("pharmaos")))
+        assert shape_before["functions"], "no functions were created by the migrations"
+        assert counter_before is not None, "the invoice counter was never created"
+
+        backup_file = backup_service.create_backup(tmp_path, database_url=_dsn("pharmaos"))
+        exported_key = keystore.get_backup_key()
+        assert exported_key is not None
+        for name in (
+            keystore.BACKUP_KEY_NAME,
+            keystore.BACKUP_KEY_IMPORTED_FLAG,
+            keystore.BACKUP_KEY_EXPORTED_FLAG,
+            keystore.DB_PASSWORD_NAME,
+            keystore.JWT_PRIVATE_KEY_NAME,
+            keystore.JWT_PUBLIC_KEY_NAME,
+            keystore.ENCRYPTION_KEY_NAME,
+            keystore.CLOCK_HMAC_KEY_NAME,
+        ):
+            keystore.delete_secret(name)
+        backup_service.import_backup_key(exported_key.hex())
+
+        _pg_ctl(live_dir, "stop", "-m", "fast")
+        shutil.rmtree(live_dir)
+        live_dir.mkdir()
+        backup_service.restore_to_cluster(backup_file, pgdata_dir=live_dir, live_port=_LIVE_PORT)
+
+        # 1. The shape came back whole - this is the 22-of-59-functions failure.
+        shape_after = _run(_schema_facts(_dsn("pharmaos")))
+        assert shape_after["functions"] == shape_before["functions"], (
+            "functions missing after restore:"
+            f" {sorted(set(shape_before['functions']) - set(shape_after['functions']))}"
+        )
+        assert shape_after["triggers"] == shape_before["triggers"], (
+            "triggers missing after restore:"
+            f" {sorted(set(shape_before['triggers']) - set(shape_after['triggers']))}"
+        )
+        assert shape_after["foreign_keys"] == shape_before["foreign_keys"], (
+            "foreign keys missing after restore:"
+            f" {sorted(set(shape_before['foreign_keys']) - set(shape_after['foreign_keys']))}"
+        )
+
+        # 2. The counter came back at its value: the next sale continues the sequence.
+        assert _run(_invoice_counter(_dsn("pharmaos"))) == counter_before
+
+        # 3. The restored cluster can SELL. A dump you can read is not a pharmacy.
+        monkeypatch.setattr(db_mod, "_engine", None)
+        monkeypatch.setattr(db_mod, "_session_factory", None)
+        get_settings.cache_clear()
+        try:
+            _run(_free_the_generated_name(_dsn("pharmaos")))
+            _run(_seed_sale(_dsn("pharmaos")))
+        finally:
+            get_settings.cache_clear()
+        counts_after = _run(_count_all(_dsn("pharmaos")))
+        assert counts_after["invoices"] == counts_before["invoices"] + 1, (
+            f"a sale on the restored cluster did not book: {counts_before['invoices']} ->"
+            f" {counts_after['invoices']}"
+        )
+    finally:
+        backup_service._stop_cluster(live_dir, tolerate_not_running=True)
+        get_settings.cache_clear()

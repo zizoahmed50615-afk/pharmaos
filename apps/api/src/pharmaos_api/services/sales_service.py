@@ -978,6 +978,8 @@ async def create_sale(
                 MedicationBatch.quantity > MedicationBatch.held_quantity,
             )
             .order_by(MedicationBatch.expiry_date, MedicationBatch.received_at, MedicationBatch.id)
+            # Row lock held to the end of this transaction. C7's race test does not isolate it:
+            # see its docstring.
             .with_for_update()
         )
         batches = list((await session.execute(stmt)).scalars())

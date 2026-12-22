@@ -836,3 +836,37 @@ async def test_a_restocked_line_names_its_lot_and_a_line_with_no_batch_says_so(
     assert bare["batch_id"] is None
     assert bare["lot"] is None
     assert bare["expiry"] is None
+
+
+async def test_a_write_off_exactly_at_the_damaged_count_succeeds(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """S9. The existing test refuses 3 against 2 damaged and checks the count survived. It
+    never proves the write-off that SHOULD go through, so a rule refusing every write-off
+    would pass it."""
+    med_id, barcode = await _make_med(db_session)
+    batch = await _receive(db_session, actor, branch, med_id, qty="10")
+    invoice = await _sell(db_session, actor, branch, barcode, "2")
+    await return_service.create_return(
+        db_session,
+        actor=actor,
+        original_invoice_id=invoice.id,
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=(await _first_item(db_session, invoice.id)).id,
+                quantity=Decimal("2"),
+                condition="damaged",
+            )
+        ],
+        refund_method="cash",
+    )
+    await db_session.refresh(batch)
+    assert batch.damaged_quantity == Decimal("2")
+
+    await inventory_service.write_off_damaged(
+        db_session, actor=actor, batch_id=batch.id, quantity=Decimal("2"), reason="تالف"
+    )
+    await db_session.refresh(batch)
+    assert batch.damaged_quantity == Decimal("0"), (
+        "writing off exactly what was damaged did not clear the damaged count"
+    )

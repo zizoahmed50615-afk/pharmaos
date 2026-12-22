@@ -452,10 +452,63 @@ async def _evaluate(
         # high_water now-2d with the mirror saying now, and the next activation was
         # accepted as a new activation. The key file is what tells the two apart.
         virgin_install = row is None and head_row is None and not clock_key_preexisting
-        durable_high_water = None if virgin_install else highwater.read(_highwater_dir())
+        # THE MIRROR IS READ WITH ITS OWN INTEGRITY CHECK, because the file is the only
+        # thing that survives a restore and a bare timestamp cannot be told apart from an
+        # edited one. `mirror_status` is what the file's MAC says about it, and it decides
+        # which reading is available:
+        #   valid / unsigned - usable. `unsigned` is every file written before this build:
+        #                      re-signed at the next boot, never an accusation.
+        #   forged           - parseable and the MAC does not match. THAT ALONE IS NOT
+        #                      PROOF: the clock key rides the backup envelope, so an older
+        #                      backup or a rotated key brings back a key the file was not
+        #                      written under. The DIRECTION decides, below.
+        #   unreadable       - present and not parseable (I/O error, truncated write): the
+        #                      only honest "we do not know", and not an accusation here.
+        #   absent           - no file: indistinguishable from an upgrade, so a log line.
+        durable_high_water: datetime | None = None
+        mirror_status = "absent"
+        if not virgin_install:
+            durable_high_water, mirror_status = highwater.read_checked(
+                _highwater_dir(), resolved_key
+            )
+        # THE TWO DIRECTIONS ARE NOT SYMMETRICAL, AND ONLY ONE OF THEM IS AN ATTACK.
+        #
+        # AHEAD can only expire a licence EARLY: the effective mark rises, the device is
+        # stricter than its data, and the worst outcome is a support call. That is what a
+        # restore of an older backup leaves behind by design - the restore deliberately
+        # keeps this file, because the file exists so a restore cannot UN-expire a lapsed
+        # licence. So "ahead" is a DETECTED RESTORE, recorded and surfaced, not an
+        # accusation. It used to be `rollback_detected`, a hard incident, `tamper`: every
+        # legitimate restore of an older backup put the pharmacy on E-LIC-006.
+        #
+        # BEHIND cannot be evidence on its own: the database's mark legitimately runs ahead
+        # of the file between a mark being committed and the file being advanced (measured:
+        # a store sync and a boot that does not reach the write both do it). What can be
+        # evidence is a file that is behind AND was rewritten - a forged one.
+        #
+        # AHEAD IS ONLY A RESTORE WHEN THERE IS A RESTORE TO READ. A database whose chain
+        # is empty or fails verification is not a restore of an older backup, it is data
+        # loss or an attack, and the mirror is the witness that the device has been here
+        # before - so it is not a virgin install either. That case stays tamper.
         if durable_high_water is not None and durable_high_water > high_water:
-            incidents.append(("rollback_detected", "restore:high_water"))
+            chain_is_intact = verification.ok and verification.head_seq is not None
+            already_flagged = bool(row.tamper_flag) if row is not None else False
+            if chain_is_intact and not already_flagged:
+                incidents.append(("restore_detected", "restore:high_water"))
+            else:
+                incidents.append(("rollback_detected", "restore:high_water"))
             high_water = durable_high_water
+        elif mirror_status == "forged":
+            # Behind (or equal) and rewritten: the attack direction, and the one thing the
+            # file's own integrity can prove that a bare timestamp could not.
+            incidents.append(("rollback_detected", "mirror:forged"))
+        elif mirror_status == "unreadable":
+            logger.warning(
+                "licensing boot: the high-water mirror is present and unreadable; the "
+                "database mark is being used and the file will be rewritten"
+            )
+        elif mirror_status == "absent" and not virgin_install:
+            logger.info("licensing boot: no high-water mirror on a device with a database mark")
 
         # --- per-source regression vs its own last-synced snapshot ------------
         anomaly_count = row.anomaly_count if row is not None else 0
@@ -598,7 +651,7 @@ async def _evaluate(
         # Only after the commit: the durable file follows committed state, and it
         # never moves backwards, so a restore that rolls the row back leaves the
         # file where it was.
-        highwater.record(_highwater_dir(), persisted_high_water)
+        highwater.record_signed(_highwater_dir(), persisted_high_water, resolved_key)
 
         # --- chain events (incidents always; boot_seen throttled; P4 §1) ------
         if verification.ok:
@@ -726,7 +779,12 @@ async def _evaluate(
             else (
                 "tamper:" + "; ".join(f"{kind}:{ref}" for kind, ref in hard_incidents)
                 if hard_incidents
-                else None
+                else (
+                    "restore:"
+                    + "; ".join(ref for kind, ref in incidents if kind == "restore_detected")
+                    if any(kind == "restore_detected" for kind, _ in incidents)
+                    else None
+                )
             )
         ),
     )

@@ -233,3 +233,43 @@ async def test_loyalty_redemption_reduces_the_vat_base_too(
     assert invoice.subtotal == Decimal("94.74")
     assert invoice.subtotal + invoice.tax_amount == invoice.total
     assert sales_service.LOYALTY_REDEMPTION_IS_A_DISCOUNT is True
+
+
+async def test_a_discount_exactly_at_the_branch_cap_is_allowed_and_a_piastre_above_is_not(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """M3. The existing test refuses 11.40 against a 5% cap and checks no invoice. It never
+    tests the boundary, so a cap that refused everything at or near the limit would pass."""
+    med_id, barcode = await _make_med(db_session, is_medicine=False, price="114.00")
+    await _receive(db_session, actor, branch, med_id, qty="10")
+    await _set_cap(db_session, actor, branch, "5")  # 5% of 114.00 is 5.70
+    # Commit the delivery and the policy BEFORE the refusal below: the rollback that follows
+    # a refusal would otherwise take the received stock with it, and the sale that should
+    # succeed would then be refused for never having been received.
+    await db_session.commit()
+    branch_id, actor_id = branch.id, actor.id
+
+    with pytest.raises(ApiError) as refused:
+        await sales_service.create_sale(
+            db_session,
+            branch_id=branch.id,
+            lines=[SaleLine(quantity=Decimal(1), barcode=barcode)],
+            cashier=actor,
+            manual_discount=Decimal("5.71"),
+        )
+    assert refused.value.code == ErrorCode.DISCOUNT_LIMIT_EXCEEDED, refused.value.code
+    await db_session.rollback()
+
+    # Re-read after the rollback: the refusal aborts the transaction and expires the
+    # instances, and an expired instance cannot be used from inside the next call.
+    actor = (await db_session.execute(select(User).where(User.id == actor_id))).scalar_one()
+    invoice = await sales_service.create_sale(
+        db_session,
+        branch_id=branch_id,
+        lines=[SaleLine(quantity=Decimal(1), barcode=barcode)],
+        cashier=actor,
+        manual_discount=Decimal("5.70"),
+    )
+    total = invoice.total
+    await db_session.commit()
+    assert total == Decimal("108.30"), "114.00 less the 5.70 the policy allows"

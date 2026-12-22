@@ -380,6 +380,28 @@ class RestoredHistoryAcceptedData(BaseModel):
     entries_not_in_database: int
 
 
+class AcceptRestoredMirrorIn(BaseModel):
+    password: str = Field(min_length=1, max_length=200)
+    reason: str = Field(min_length=1, max_length=500)
+    # the two marks the screen showed, typed back
+    confirm_mirror_mark: str = Field(min_length=1, max_length=64)
+    confirm_database_mark: str | None = Field(default=None, max_length=64)
+
+
+class RestoredMirrorAcceptedData(BaseModel):
+    """The restore, as accepted: the mark the file held, the mark the database held, and
+    the effective mark both now agree on."""
+
+    mirror_mark: str
+    database_mark: str | None
+    effective_mark: str
+
+
+class RestoredMirrorAcceptedOut(BaseModel):
+    success: Literal[True]
+    data: RestoredMirrorAcceptedData
+
+
 class RestoredHistoryAcceptedOut(BaseModel):
     success: Literal[True]
     data: RestoredHistoryAcceptedData
@@ -446,6 +468,32 @@ async def accept_restored_history(
         )
     )
 
+
+@router.post("/tamper/accept-restored-mirror", response_model=RestoredMirrorAcceptedOut)
+async def accept_restored_mirror(
+    body: AcceptRestoredMirrorIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _licence_admin,
+) -> dict[str, object]:
+    """Accept a restore the high-water mirror detected, without a new licence file.
+
+    The mirror survives a restore by design, so after restoring an older backup it is ahead
+    of the database and the boot reports a detected restore. This is the act that puts it
+    on the record - the caller's own password, a written reason, and both marks typed back.
+    """
+    enforce_csrf(request)
+    return success_envelope(
+        await recovery.accept_restored_mirror(
+            session,
+            actor=actor,
+            password=body.password,
+            reason=body.reason,
+            confirm_mirror_mark=body.confirm_mirror_mark,
+            confirm_database_mark=body.confirm_database_mark,
+        )
+    )
 
 @router.post("/tamper/clear", response_model=TamperClearedOut)
 async def clear_tamper(

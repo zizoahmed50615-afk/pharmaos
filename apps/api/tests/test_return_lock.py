@@ -71,7 +71,11 @@ async def test_return_waits_for_the_invoice_row_lock(
 async def test_concurrent_full_returns_refund_once(
     db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811
 ) -> None:
-    """Two simultaneous full returns of the same invoice: exactly one succeeds,
+    """WHY THIS ONE DEPENDS ON ITS LOCK (measured 22 Dec, the only concurrency row that does):
+    it asserts the STATE on both sides of the refusal - one return row, one `return_in`
+    movement, the refunded total at 150.00 once - not merely the refusal code. Remove the
+    lock and two returns both write state, and those assertions see it.
+
     the other is refused as an over-return, and stock comes back once."""
     med_id, bc = await _make_med(db_session, is_medicine=True, price="50.00")
     await _receive(db_session, actor, branch, med_id, qty="100")

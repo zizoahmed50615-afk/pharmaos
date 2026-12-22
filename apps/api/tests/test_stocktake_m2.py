@@ -9,6 +9,12 @@ wiring (the real deadlock itself is non-deterministic in which side PG
 picks as victim, so both angles are covered).
 """
 
+# WHAT THIS PROVES ABOUT ITS LOCK (measured 22 Dec): the ordering rule holds, but the
+# test does NOT depend on the stocktake line lock it names - it passes with that lock
+# removed. Read it as "the two orders do not deadlock or lose the sale", not as proof
+# of the lock.
+
+
 import asyncio
 import datetime as dt
 import uuid

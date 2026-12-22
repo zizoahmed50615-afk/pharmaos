@@ -13,6 +13,13 @@ serialise them with its row lock - that is the point of the lock - so the assert
 the outcome, not on which one wins.
 """
 
+# WHAT THIS PROVES ABOUT ITS LOCK (measured 22 Dec): the outcome holds, but the test
+# does NOT depend on the drawer row lock it names - it passes with that lock removed,
+# because the close path and the sale both write the same cash_sessions row and the
+# write serialises them. Read it as "a sale never lands on a closed drawer", not as
+# "the FOR UPDATE is what prevents it".
+
+
 import asyncio
 import datetime as dt
 import uuid

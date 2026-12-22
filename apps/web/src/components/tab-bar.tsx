@@ -338,6 +338,22 @@ export function TabStrip({
     }
     return ink;
   };
+  /**
+   * THE TEXT'S OWN WIDTH, WITHOUT THE BOX. scrollWidth is the right answer for "is this cut" and the
+   * wrong one for "how wide does this need to be": a part that GROWS to fill its row - a one-token name
+   * is one span with flex-1 - reports its box, so a floor computed from it chases its own layout. The
+   * first version of this floor read 178 at 1440, which was simply the label's own width. The rects of
+   * the text are the text, wherever the box has been stretched to.
+   */
+  const partTextInk = (part: Element): number => {
+    const doc = part.ownerDocument;
+    const range = doc?.createRange?.();
+    if (!range || typeof range.getClientRects !== 'function') return 0;
+    range.selectNodeContents(part);
+    let ink = 0;
+    for (const rect of Array.from(range.getClientRects())) ink = Math.max(ink, rect.width);
+    return ink;
+  };
   const partBox = (part: Element): number =>
     Math.max(part.clientWidth, part.getBoundingClientRect().width);
 
@@ -410,9 +426,12 @@ export function TabStrip({
       // The family name is the token that must survive; the middle is what gives way, so it is not
       // part of the need. A one-token name has nothing else to keep, so its first token is the need.
       const family = last ?? middle;
+      // The family name's own CONTENT width - its leading nbsp included - is what has to fit; the first
+      // token's TEXT width is what it costs. A one-token name has no family name to keep, so its own
+      // text is the whole need.
       const need = family
-        ? partInk(first) + ELLIPSIS_WIDTH + partInk(family)
-        : partInk(first);
+        ? partTextInk(first) + ELLIPSIS_WIDTH + (last ? last.scrollWidth : partTextInk(family))
+        : partTextInk(first);
       if (need <= 0) continue;
       widest = Math.max(widest, need + (hintFor(tab) ? HINT_WIDTH : 0));
     }

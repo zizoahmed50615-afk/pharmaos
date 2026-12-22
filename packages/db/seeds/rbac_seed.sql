@@ -110,7 +110,6 @@ INSERT INTO _rbac_matrix (role_code, permission_code) VALUES
     ('branch_manager', 'controlled_substances.view'),
     ('branch_manager', 'customers.create'),
     ('branch_manager', 'customers.edit'),
-    ('branch_manager', 'customers.identifiers.view'),
     ('branch_manager', 'customers.view'),
     ('branch_manager', 'ddi.acknowledge'),
     ('branch_manager', 'finance.expenses'),

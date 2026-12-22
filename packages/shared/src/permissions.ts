@@ -104,7 +104,9 @@ export const PERMISSIONS: Record<string, readonly SystemRoleCode[]> = {
   // fields that turn a name into a person, and a cashier serving a queue has no reason to hold
   // them. Without this permission the profile response omits both fields entirely rather than
   // blanking them, and every reveal is audited (who, which customer, when, from which device).
-  'customers.identifiers.view': ['super_admin', 'branch_manager', 'pharmacist'],
+  // WHO: the owner and the pharmacist, and no one else. Opening a customer page is not a reveal,
+  // and a branch manager is not a revealer - decided 2026-12-22 and recorded in the customer lane.
+  'customers.identifiers.view': ['super_admin', 'pharmacist'],
 
   // =================== الخصوصية وحقوق أصحاب البيانات (PDPL) ===================
   // What we hold, why, and for how long. view is the read every pharmacist may make, because

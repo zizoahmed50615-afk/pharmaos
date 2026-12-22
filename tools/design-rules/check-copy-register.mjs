@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+/**
+ * THE COPY'S REGISTER, AS A RULE.
+ *
+ * The product's voice is فصحى: a Z report, a licence screen and a drawer's reconciliation are formal
+ * documents, and the same sentence has to read the same way on all of them. Two things are wrong under
+ * ANY policy about dialect and are checked here without one:
+ *
+ *   1. A STRING THAT MIXES THE TWO. One key holding both «تعذر» and «مش» is two voices in one sentence.
+ *   2. A STRING THAT GIVES ONE INSTRUCTION TWICE. Two retry imperatives in one key is a note someone
+ *      left for themselves and shipped - measured on the cashier's failed-shift block, which said
+ *      «أعد المحاولة» in the red line and «جرّب تاني» in the hint below it.
+ *
+ * And one thing that is wrong only by decision, which the ratchet holds: strings that are colloquial
+ * throughout. There are 64 of them and the decision (2026-12-22) is to stop the bleeding now and
+ * convert them as their screens come under review, rather than rewrite screens nobody is looking at.
+ * The ratchet records each key with its text, so a NEW colloquial string fails and a CHANGED one fails
+ * too - the recorded text is the fingerprint.
+ *
+ * USAGE
+ *   node tools/design-rules/check-copy-register.mjs
+ *   node tools/design-rules/check-copy-register.mjs --write-ratchet   record the current population
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const DICT = `${ROOT}apps/web/src/lib/i18n.ts`;
+const RATCHET = `${ROOT}tools/design-rules/copy-register.ratchet.json`;
+
+const COLLOQUIAL = [
+  'مش', 'هت', 'عشان', 'كده', 'اللي', 'اللى', 'بتاع', 'تاني', 'ايه', 'فين',
+  'لسه', 'بقى', 'خلاص', 'دلوقتي', 'حاجة', 'مفيش', 'عايز', 'عاوز',
+];
+const FORMAL = ['تعذر', 'يجب', 'يمكن', 'يرجى', 'إذا', 'فإن', 'الذي', 'التي', 'لا توجد', 'أعد المحاولة'];
+const RETRY_IMPERATIVES = ['أعد المحاولة', 'جرّب تاني', 'جرب تاني', 'حاول مرة أخرى'];
+
+/** Every `'key': 'value'` in the Arabic dictionary, first occurrence per key, concatenations joined. */
+function arabicStrings(text) {
+  const out = new Map();
+  const re = /'([a-z][a-zA-Z0-9_.]*)':\s*\n?\s*((?:'(?:[^'\\]|\\.)*'\s*\+?\s*)+),/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const key = m[1];
+    const value = (m[2].match(/'(?:[^'\\]|\\.)*'/g) ?? []).map((s) => s.slice(1, -1)).join('');
+    if (!/[\u0600-\u06FF]/.test(value)) continue;
+    if (!out.has(key)) out.set(key, value.replace(/\s+/g, ' ').trim());
+  }
+  return out;
+}
+
+const strings = arabicStrings(readFileSync(DICT, 'utf8'));
+if (strings.size === 0) {
+  console.error('✖ read no Arabic strings from the dictionary - a pass would mean nothing');
+  process.exit(2);
+}
+
+/**
+ * WHOLE WORDS, NOT SUBSTRINGS.
+ *
+ * «مش» is colloquial as a word and part of «مشكلتين» and «مشتريات» as a substring; «بقى» is
+ * colloquial and part of «تبقى». Matching substrings reported seven mixed-voice strings on the first
+ * run and every one of them was a formal sentence containing a shorter colloquial word inside a
+ * longer formal one - a detector that finds its own text inside other words is a detector nobody
+ * will trust twice.
+ */
+const tokens = (value) => new Set(value.split(/[^\u0600-\u06FF]+/).filter(Boolean));
+const hits = (value, markers) => {
+  const words = tokens(value);
+  return markers.filter((marker) => (marker.includes(' ') ? value.includes(marker) : words.has(marker)));
+};
+
+const mixed = [];
+const twice = [];
+const colloquial = [];
+for (const [key, value] of strings) {
+  const c = hits(value, COLLOQUIAL);
+  const f = hits(value, FORMAL);
+  if (c.length && f.length) mixed.push({ key, colloquial: c, formal: f });
+  const retries = RETRY_IMPERATIVES.reduce((n, phrase) => n + value.split(phrase).length - 1, 0);
+  if (retries > 1) twice.push({ key, count: retries });
+  if (c.length && !f.length) colloquial.push({ key, markers: c, text: value });
+}
+
+const write = process.argv.includes('--write-ratchet');
+if (write) {
+  const record = Object.fromEntries(colloquial.map((c) => [c.key, c.text]));
+  writeFileSync(
+    RATCHET,
+    `${JSON.stringify(
+      {
+        note:
+          'Colloquial strings recorded 2026-12-22, to be converted as their screens come under review. A key not in this file that is colloquial fails; a recorded key whose text changed fails, because the text is the fingerprint of what was accepted.',
+        count: colloquial.length,
+        strings: record,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  console.log(`recorded ${colloquial.length} colloquial string(s) in ${RATCHET}`);
+  process.exit(0);
+}
+
+let recorded = {};
+try {
+  recorded = JSON.parse(readFileSync(RATCHET, 'utf8')).strings ?? {};
+} catch {
+  console.error(`✖ no ratchet at ${RATCHET} - run with --write-ratchet to record the current population`);
+  process.exit(2);
+}
+
+const added = colloquial.filter((c) => !(c.key in recorded));
+const changed = colloquial.filter((c) => c.key in recorded && recorded[c.key] !== c.text);
+const paid = Object.keys(recorded).filter((key) => !colloquial.some((c) => c.key === key));
+
+const failures = [];
+if (mixed.length)
+  failures.push(
+    ...mixed.map(
+      (m) =>
+        `${m.key}: mixes the two voices - colloquial ${m.colloquial.join(', ')} beside formal ${m.formal.join(', ')}`,
+    ),
+  );
+if (twice.length)
+  failures.push(...twice.map((t) => `${t.key}: gives the retry instruction ${t.count} times in one string`));
+if (added.length)
+  failures.push(...added.map((a) => `${a.key}: new colloquial string (${a.markers.join(', ')}) - write it in فصحى`));
+if (changed.length)
+  failures.push(
+    ...changed.map((c) => `${c.key}: colloquial text changed since it was recorded - the new text needs a decision`),
+  );
+
+if (failures.length) {
+  console.error(`✖ copy register: ${failures.length} finding(s)\n  ${failures.join('\n  ')}`);
+  process.exit(1);
+}
+
+console.log(
+  `✓ copy register: ${strings.size} Arabic strings, none mixing voices, none giving an instruction twice. ` +
+    `${colloquial.length} colloquial string(s) recorded and waiting for their screen's review` +
+    (paid.length ? `, ${paid.length} converted since they were recorded` : '') +
+    '.',
+);

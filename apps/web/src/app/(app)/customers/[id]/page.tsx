@@ -50,6 +50,7 @@ import { useAuth } from '@/lib/auth-store';
 import { formatDate, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
+import { useTabTitle } from '@/lib/use-tab-title';
 
 export default function CustomerProfilePage() {
   return (
@@ -68,6 +69,13 @@ function ProfileView() {
     queryFn: () => getCustomerProfile(id),
     enabled: id !== '',
   });
+
+  // THE TAB IS NAMED AFTER THE PERSON, NOT AFTER THE ID IN THE ADDRESS.
+  // Until this read lands the tab reads «عميل» (the kind, from tab-titles.ts); the moment it lands it
+  // reads the name, and it follows a rename because the name published is the one on screen. An erased
+  // customer publishes null, so the tab goes back to the kind instead of naming someone who asked to
+  // be forgotten.
+  useTabTitle(query.data && !query.data.is_anonymised ? query.data.customer.name : null);
 
   const back = (
     <Button variant="outline" onClick={() => router.push('/customers')}>

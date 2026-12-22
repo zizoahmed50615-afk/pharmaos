@@ -35,6 +35,7 @@ import { useAuth } from '@/lib/auth-store';
 import { QueryError } from '@/components/query-error';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { SEARCH_PAUSE_MS, useDebouncedValue } from '@/lib/use-debounced-value';
+import { useTabs } from '@/lib/tabs-store';
 import { toast } from '@/lib/toast-store';
 
 const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
@@ -187,7 +188,14 @@ export default function CustomersPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => router.push(`/customers/${c.id}`)}
+                        onClick={() => {
+                          // SEEDED AT THE CLICK. The list already knows the name of the row it is
+                          // opening, so the tab is born named instead of reading «عميل» for the length
+                          // of a fetch. General: any list that opens a record can do this, and the
+                          // page's own publish (useTabTitle) corrects it if the record has moved on.
+                          useTabs.getState().setTabName(`/customers/${c.id}`, c.name);
+                          router.push(`/customers/${c.id}`);
+                        }}
                       >
                         {t('customers.view')}
                       </Button>

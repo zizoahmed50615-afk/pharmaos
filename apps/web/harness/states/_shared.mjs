@@ -48,7 +48,7 @@ export const rawIdentifierSweep = (root) => {
   const hits = [];
   let nodes = 0;
   if (!root) return { nodes, hits };
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(root, window.NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
     if (!parent || parent.closest('code, [data-i18n-code]')) continue;

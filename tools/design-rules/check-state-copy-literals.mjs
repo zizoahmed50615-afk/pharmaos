@@ -145,7 +145,7 @@ const arabicDominant = (value) => {
 };
 // A REGEX IS A LOOKUP TOO. Only a pattern carrying Arabic can be keyed on this product's copy; the line has to
 // read rendered text, which is what keeps a division sign or a URL out of the population.
-const REGEX_LITERAL = /\/((?:[^\/\\\n\[]|\\.|\[(?:[^\]\\]|\\.)*\])+)\/[gimsuy]*/g;
+const REGEX_LITERAL = /\/((?:[^/\\\n[|\\.|\[(?:[^\]\\]|\\.)*\])+)\/[gimsuy]*/g;
 
 /**
  * EVERY KEY THAT CARRIES A VALUE, not the last one read. Two entries with the same sentence are one sentence to
@@ -268,7 +268,7 @@ function check(directory = STATES, dictPath = DICT) {
       if (arabicDominant(literal) && entry.compared) {
         const contains = byLength.find(([value]) => literal.includes(value));
         if (contains) {
-          const [value, key] = contains;
+          const [value] = contains;
           const composedPart = literal.replace(value, '').replace(/\s+/g, ' ').trim();
           composed.push({
             file: file.slice(ROOT.length + 1),

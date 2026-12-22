@@ -6516,6 +6516,12 @@ export function PaymentModal({
   const [approvalOpen, setApprovalOpen] = useState(false);
 
 
+  // What the editor prints and what it will send, from one function: the remainder on screen is
+  // `clientTotal - lines`, and the payload is the same list. The screen never sends a figure it
+  // computed for the balance - the API owns that - so a disagreement shows up as a refusal at the
+  // counter rather than as a sale that reconciles on screen and not in the books.
+  const splitSummary = tenderSummary({ clientTotal, lines: tenders });
+
   const saleMut = useMutation({
     mutationFn: (approvalToken?: string) => {
       const token = approvalToken ?? discountApproval?.token;
@@ -6657,11 +6663,6 @@ export function PaymentModal({
     scRemainder,
     scRest,
   });
-  // What the editor prints and what it will send, from one function: the remainder on screen is
-  // `clientTotal - lines`, and the payload is the same list. The screen never sends a figure it
-  // computed for the balance - the API owns that - so a disagreement shows up as a refusal at the
-  // counter rather than as a sale that reconciles on screen and not in the books.
-  const splitSummary = tenderSummary({ clientTotal, lines: tenders });
   // A PRE-FILLED «المستلم» IS AN ASSERTION THAT THE CUSTOMER HANDED OVER THAT MUCH. It used to be
   // filled with the sale total the moment the dialog opened, so a split with 9.00 of cash already
   // claimed 30.00 received and printed 21.00 of change before anyone touched it. It now carries

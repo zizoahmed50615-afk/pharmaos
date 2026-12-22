@@ -3341,10 +3341,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CSH-002': 'الوردية ليست مفتوحة',
     'cashier.title': 'ورديات الكاشير',
     'cashier.till_z_title': 'تقرير Z — هذه النقطة',
-    'cashier.till_z_title_unknown_day': 'تقرير Z — اليوم غير معروف لأن الوردية لم تُحمّل',
+    'cashier.till_z_title_unknown_day': 'تقرير Z، اليوم غير معروف لأن الوردية لم تُحمّل',
     'cashier.page_partly_stale':
       'أرقام هذه البطاقة وصلت كاملة، لكن وردية الكاشير أعلاه لم تُحمّل، فالصفحة ناقصة: لا تُقارَن هذه الأرقام بوردية. أعد تحميل الوردية من زر المحاولة في أعلى الصفحة.',
-    'cashier.till_z_title_day': 'تقرير Z ليوم {day} — هذه النقطة',
+    'cashier.till_z_title_day': 'تقرير Z ليوم {day}، هذه النقطة',
     'cashier.till_z_pick': 'نقطة البيع',
     'cashier.till_z_print': 'طباعة التقرير',
     // A Z REPORT IS A CLOSED DRAWER'S DOCUMENT: the print action says why it is unavailable while the
@@ -3491,8 +3491,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.shortage': 'عجز',
     'cashier.overage': 'زيادة',
     'cashier.close_hint': 'الإغلاق يجمّد المتوقع/المعدود/الفرق ويسجَّل في التدقيق',
-    'cashier.day_title': 'تقرير Z — الفرع',
-    'cashier.day_title_day': 'تقرير Z ليوم {day} — الفرع',
+    'cashier.day_title': 'تقرير Z، الفرع',
+    'cashier.day_title_day': 'تقرير Z ليوم {day}، الفرع',
     'cashier.total_sales': 'إجمالي المبيعات',
     'cashier.invoices': 'عدد الفواتير',
     'cashier.in_session': 'داخل الجلسات',

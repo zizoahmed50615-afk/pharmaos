@@ -273,7 +273,6 @@ function main(argv) {
     process.exit(2);
   }
   const findings = [];
-  const unscopable = [];
   let branches = 0;
   const rows = [];
   for (const abs of files) {

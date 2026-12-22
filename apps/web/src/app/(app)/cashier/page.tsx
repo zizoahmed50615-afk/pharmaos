@@ -18,7 +18,6 @@ import { useRef, useState } from 'react';
 
 import {
   type CashSessionInfo,
-  type CashSessionRow,
   type CashSessionSummary,
   closeCashSession,
   getCurrentCashSession,
@@ -40,20 +39,6 @@ import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { toast } from '@/lib/toast-store';
 
 const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
-
-// A DISCREPANCY IS MONEY, so it carries its currency like the three columns beside it. It used
-// `formatAmount`, which is the exemption for a cell whose header states the currency once - and this
-// column's header is «الفرق», which does not. The gate cannot read a header, so this one is the
-// page's obligation under packages/ui/src/money-render.md, found by checking that claim by eye.
-function DiscrepancyBadge({ value, currency }: { value: string; currency: string }) {
-  const n = Number(value);
-  if (n === 0) return <Badge tone="success">{t('cashier.balanced')}</Badge>;
-  return (
-    <Badge tone={n < 0 ? 'danger' : 'warning'}>
-      {n < 0 ? t('cashier.shortage') : t('cashier.overage')} {formatMoney(Math.abs(n), currency)}
-    </Badge>
-  );
-}
 
 /**
  * Cash sessions (P1-M10). The cashier opens their drawer and watches its live
@@ -1089,7 +1074,7 @@ function Stat({
           the card's two rows were 118 and 121 - three pixels of a card disagreeing with itself that no
           cross-card comparison would ever have found (seat 1, round 12). text-xs sets a 19px line box, so
           the empty slot is 19px too and every tile is one height whether it has a count or not. */}
-      <p className="min-h-[19px] text-xs text-ink-faint">{sub ?? ' '}</p>
+      <p className="text-xs text-ink-faint">{sub ?? ' '}</p>
     </div>
   );
 }

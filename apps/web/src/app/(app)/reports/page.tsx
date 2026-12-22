@@ -893,8 +893,8 @@ function MethodTable({
       <table className="hidden w-full table-fixed text-sm sm:table">
         <colgroup>
           <col />
-          <col className="w-[3.5rem]" />
-          <col className="w-[7.25rem]" />
+          <col className="w-14" />
+          <col className="w-28" />
         </colgroup>
         <thead>
           <tr className="border-b border-border text-xs text-ink-muted">

@@ -636,7 +636,7 @@ function Stat({
           count under the figure and these did not, so the point card's tiles were 96px against the other
           two cards' 121 and the page ran three tile heights (seat 3, round 12). Same slot, same reserved
           height, so all three cards are one height - and a tile with no count still leaves the line. */}
-      <div className="min-h-[19px] text-xs text-ink-faint">{' '}</div>
+      <div className="text-xs text-ink-faint">{' '}</div>
       {/* 700 IS THE ONE LINE A SCREEN EXISTS TO MAKE YOU READ, and on the cashier screen that
           line is the expected cash: the drawer is counted against it. It was written as a bold
           class and nothing else, so the weight gate counted a fourth voice on the page - 400, 500,

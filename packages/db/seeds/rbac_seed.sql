@@ -110,6 +110,7 @@ INSERT INTO _rbac_matrix (role_code, permission_code) VALUES
     ('branch_manager', 'controlled_substances.view'),
     ('branch_manager', 'customers.create'),
     ('branch_manager', 'customers.edit'),
+    ('branch_manager', 'customers.identifiers.view'),
     ('branch_manager', 'customers.view'),
     ('branch_manager', 'ddi.acknowledge'),
     ('branch_manager', 'finance.expenses'),
@@ -173,10 +174,6 @@ INSERT INTO _rbac_matrix (role_code, permission_code) VALUES
     ('pharmacist', 'controlled_substances.view'),
     ('pharmacist', 'customers.create'),
     ('pharmacist', 'customers.edit'),
-    -- THE TWO WHO MAY SEE A NATIONAL ID: the pharmacist at the counter checking an identity
-    -- against a claim, and the owner who is accountable for the record. Not the cashier, not
-    -- data entry, not the branch manager, not the viewer - a permission nobody holds is a
-    -- feature that does not exist, and a permission everybody holds is not a permission.
     ('pharmacist', 'customers.identifiers.view'),
     ('pharmacist', 'customers.view'),
     ('pharmacist', 'ddi.acknowledge'),

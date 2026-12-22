@@ -4,14 +4,20 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 224,
-      "list": 38,
+      "object": 245,
+      "list": 39,
       "map-of-records": 1
     }
   },
   "note": "Generated from the API's OpenAPI document. Do not edit: run the exporter. apps/web/src/lib/fixture-contract.test.ts holds the harness fixtures to it.",
   "routes": {
     "/api/v1/customers/{customer_id}": {
+      "kind": "object",
+      "properties": [
+        "deleted"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/clinical/{flag_id}": {
       "kind": "object",
       "properties": [
         "deleted"
@@ -616,10 +622,38 @@
         "subject_id"
       ]
     },
+    "/api/v1/customers/duplicates": {
+      "kind": "list",
+      "properties": [
+        "has_insurance_number",
+        "has_national_id",
+        "id",
+        "is_active",
+        "is_anonymised",
+        "loyalty_points",
+        "matched_on",
+        "name",
+        "phone",
+        "subject_id"
+      ]
+    },
     "/api/v1/customers/{customer_id}/branches": {
       "kind": "object",
       "properties": [
         "branch_ids"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/debt": {
+      "kind": "object",
+      "properties": [
+        "allocation",
+        "as_of",
+        "balance",
+        "customer_id",
+        "documents",
+        "name",
+        "outstanding_total",
+        "unapplied_credit"
       ]
     },
     "/api/v1/customers/{customer_id}/history": {
@@ -652,6 +686,23 @@
       "properties": [
         "balance",
         "transactions"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/profile": {
+      "kind": "object",
+      "properties": [
+        "account",
+        "clinical",
+        "customer",
+        "erased_at",
+        "invoices",
+        "is_anonymised",
+        "last_interaction_at",
+        "ledger",
+        "loyalty",
+        "prescriptions",
+        "returns",
+        "store_credit"
       ]
     },
     "/api/v1/customers/{customer_id}/store-credit": {
@@ -1106,11 +1157,17 @@
     "/api/v1/pos/invoices": {
       "kind": "list",
       "properties": [
+        "business_day",
         "created_at",
         "currency_code",
+        "customer_id",
         "customer_name",
         "id",
         "invoice_number",
+        "payment_method",
+        "payments",
+        "seller_id",
+        "seller_name",
         "status",
         "total"
       ]
@@ -1140,6 +1197,7 @@
         "phone",
         "qr_content",
         "return_policy",
+        "seller_name",
         "show_pharmacist_signature",
         "show_qr_code",
         "subtotal",
@@ -1441,6 +1499,104 @@
         "total_outstanding"
       ]
     },
+    "/api/v1/reports/analytics/debts": {
+      "kind": "object",
+      "properties": [
+        "allocation",
+        "as_of",
+        "collections_by_method",
+        "customers",
+        "date_from",
+        "date_to",
+        "totals"
+      ]
+    },
+    "/api/v1/reports/analytics/employees": {
+      "kind": "object",
+      "properties": [
+        "date_from",
+        "date_to",
+        "employees",
+        "totals"
+      ]
+    },
+    "/api/v1/reports/analytics/executive": {
+      "kind": "object",
+      "properties": [
+        "basis",
+        "branch_id",
+        "collections_by_method",
+        "customers",
+        "date_from",
+        "date_to",
+        "employees",
+        "figures",
+        "inventory",
+        "tender_mix"
+      ]
+    },
+    "/api/v1/reports/analytics/invoices/{invoice_id}": {
+      "kind": "object",
+      "properties": [
+        "business_day",
+        "cash_session_id",
+        "created_at",
+        "customer",
+        "discount_amount",
+        "employee",
+        "id",
+        "invoice_number",
+        "lines",
+        "payment_method",
+        "returns",
+        "status",
+        "subtotal",
+        "tax_amount",
+        "tenders",
+        "total"
+      ]
+    },
+    "/api/v1/reports/analytics/operations/invoices": {
+      "kind": "object",
+      "properties": [
+        "date_from",
+        "date_to",
+        "filters",
+        "operations",
+        "pagination",
+        "totals"
+      ]
+    },
+    "/api/v1/reports/analytics/operations/ledger": {
+      "kind": "object",
+      "properties": [
+        "operations",
+        "pagination",
+        "totals"
+      ]
+    },
+    "/api/v1/reports/analytics/operations/returns": {
+      "kind": "object",
+      "properties": [
+        "operations",
+        "pagination",
+        "totals"
+      ]
+    },
+    "/api/v1/reports/analytics/returns": {
+      "kind": "object",
+      "properties": [
+        "by_condition",
+        "by_employee",
+        "by_reason",
+        "by_refund_method",
+        "date_from",
+        "date_to",
+        "figures",
+        "summary",
+        "top_products"
+      ]
+    },
     "/api/v1/reports/customers/analytics": {
       "kind": "object",
       "properties": [
@@ -1472,6 +1628,7 @@
         "date_from",
         "date_to",
         "fast_movers",
+        "in_transit",
         "slow_movers",
         "total_movements"
       ]
@@ -1551,6 +1708,7 @@
         "date_from",
         "date_to",
         "granularity",
+        "mixed_invoice_count",
         "summary",
         "top_items",
         "trend"
@@ -1804,6 +1962,36 @@
         "tills"
       ]
     },
+    "/api/v1/transfers": {
+      "kind": "object",
+      "properties": [
+        "direction",
+        "items"
+      ]
+    },
+    "/api/v1/transfers/in-transit": {
+      "kind": "object",
+      "properties": [
+        "incoming",
+        "outgoing"
+      ]
+    },
+    "/api/v1/transfers/{transfer_id}": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "business_day",
+        "cancelled_at",
+        "id",
+        "lines",
+        "note",
+        "received_at",
+        "sent_at",
+        "status",
+        "to_branch_id",
+        "transfer_number"
+      ]
+    },
     "/api/v1/users": {
       "kind": "list",
       "properties": [
@@ -1811,6 +1999,7 @@
         "full_name",
         "id",
         "is_active",
+        "last_login_at",
         "permissions",
         "phone",
         "role",
@@ -2400,6 +2589,17 @@
         "imported"
       ]
     },
+    "/api/v1/customers/{customer_id}/clinical": {
+      "kind": "object",
+      "properties": [
+        "created_at",
+        "id",
+        "kind",
+        "label",
+        "note",
+        "severity"
+      ]
+    },
     "/api/v1/customers/{customer_id}/collections": {
       "kind": "object",
       "properties": [
@@ -2409,6 +2609,13 @@
         "customer_id",
         "entry_id",
         "method"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/identifiers/reveal": {
+      "kind": "object",
+      "properties": [
+        "insurance_number",
+        "national_id"
       ]
     },
     "/api/v1/devices/pairing/start": {
@@ -2693,6 +2900,14 @@
         "database_head_seq",
         "entries_not_in_database",
         "stores"
+      ]
+    },
+    "/api/v1/license/tamper/accept-restored-mirror": {
+      "kind": "object",
+      "properties": [
+        "database_mark",
+        "effective_mark",
+        "mirror_mark"
       ]
     },
     "/api/v1/license/tamper/clear": {
@@ -3079,6 +3294,18 @@
         "supplier_id"
       ]
     },
+    "/api/v1/receivables/collections/{collection_id}/reversal": {
+      "kind": "object",
+      "properties": [
+        "amount",
+        "balance",
+        "cash_session_id",
+        "customer_id",
+        "entry_id",
+        "method",
+        "reverses"
+      ]
+    },
     "/api/v1/setup/finish": {
       "kind": "object",
       "properties": [
@@ -3272,6 +3499,54 @@
         "unsupported_chars"
       ]
     },
+    "/api/v1/transfers/{transfer_id}/cancel": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "business_day",
+        "cancelled_at",
+        "id",
+        "lines",
+        "note",
+        "received_at",
+        "sent_at",
+        "status",
+        "to_branch_id",
+        "transfer_number"
+      ]
+    },
+    "/api/v1/transfers/{transfer_id}/receive": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "business_day",
+        "cancelled_at",
+        "id",
+        "lines",
+        "note",
+        "received_at",
+        "sent_at",
+        "status",
+        "to_branch_id",
+        "transfer_number"
+      ]
+    },
+    "/api/v1/transfers/{transfer_id}/send": {
+      "kind": "object",
+      "properties": [
+        "branch_id",
+        "business_day",
+        "cancelled_at",
+        "id",
+        "lines",
+        "note",
+        "received_at",
+        "sent_at",
+        "status",
+        "to_branch_id",
+        "transfer_number"
+      ]
+    },
     "/api/v1/users/{user_id}/active": {
       "kind": "object",
       "properties": [
@@ -3279,6 +3554,7 @@
         "full_name",
         "id",
         "is_active",
+        "last_login_at",
         "permissions",
         "phone",
         "role",
@@ -3298,6 +3574,7 @@
         "full_name",
         "id",
         "is_active",
+        "last_login_at",
         "permissions",
         "phone",
         "role",
@@ -3364,6 +3641,7 @@
     "GET /api/v1/pos/draft": "duplicate-path",
     "GET /api/v1/privacy/notices": "list-of-object",
     "GET /api/v1/privacy/retention": "map",
+    "GET /api/v1/staff/{user_id}": "map",
     "GET /api/v1/subjects/{subject_id}/consents": "list-of-object",
     "GET /api/v1/users/{user_id}": "duplicate-path",
     "GET /api/v1/users/{user_id}/permissions": "map",
@@ -3405,6 +3683,7 @@
     "POST /api/v1/subjects/{subject_id}/erasure": "duplicate-path",
     "POST /api/v1/tills": "duplicate-path",
     "POST /api/v1/tills/lan-access": "duplicate-path",
+    "POST /api/v1/transfers": "duplicate-path",
     "POST /api/v1/users": "duplicate-path",
     "POST /api/v1/users/{user_id}/permissions": "map",
     "PUT /api/v1/branches/{branch_id}/settings": "union",

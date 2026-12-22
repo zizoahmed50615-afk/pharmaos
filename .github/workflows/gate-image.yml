@@ -65,4 +65,14 @@ jobs:
         # directory" and the job went red for the right reason with the wrong message: a path,
         # not a test. The image's CMD is `bash scripts/gate-api.sh` from that workdir, so the
         # workflow asks the image to do what it was built to do and cannot drift from it again.
-        run: docker run --rm pharmaos-gate
+        # THE CONTAINER HAS NO OS KEYRING, AND THE MIGRATIONS REQUIRE ONE PASSWORD. Run 50971101393
+        # (22 Dec) failed in this step with "role provisioning failed... KeystoreUnavailableError:
+        # keystore read failed for DB_APP" - the runner reads DB_APP_PASSWORD from the keyring when it
+        # is not in the environment, and a container has none. These are passwords for a database
+        # this job creates and throws away, so they are generated per run rather than kept as
+        # secrets: a secret here would be a value with no owner and a rotation nobody performs.
+        run: |
+          docker run --rm \
+            -e DB_APP_PASSWORD="$(openssl rand -hex 16)" \
+            -e CHAIN_WRITER_PASSWORD="$(openssl rand -hex 16)" \
+            pharmaos-gate

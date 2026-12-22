@@ -351,10 +351,11 @@ async def closed_by_display(
 ) -> dict[uuid.UUID, str]:
     """The name for each `closed_by` id, in ONE query.
 
-    A read payload that carries `closed_at` has to carry who closed it, and a screen that has to make a second
-    request to learn a name will one day print the id. One query for the set, so a hundred-row list costs one
-    lookup rather than a hundred - and the fallback is the username, because a full name is optional on a user
-    row and an empty string beside "closed by" reads as "nobody".
+    A read payload that carries `closed_at` has to carry who closed it, and a screen that has to
+    make a second request to learn a name will one day print the id. One query for the set, so a
+    hundred-row list costs one lookup rather than a hundred - and the fallback is the username,
+    because a full name is optional on a user row and an empty string beside "closed by" reads as
+    "nobody".
     """
     wanted = {i for i in ids if i is not None}
     if not wanted:
@@ -442,18 +443,14 @@ async def session_summary(session: AsyncSession, cash_session: CashSession) -> d
                   AND tendered_amount IS NOT NULL
                 """).bindparams(s=cash_session.id))).one()
 
-    # THE COUNT IS THE SUM OF THE FOUR BADGES THE CARD PRINTS: payments + cash expenses + deposits +
-    # withdrawals. Refunds are excluded and the exclusion is the point: a refund's METHOD decides whether it
-    # ever touched the drawer - a card refund is money that never entered and never leaves - so a refund is
-    # counted by cash_refund_count alone and carried on the screen in money (the sales tile's net figure and
-    # the footer's refunds total), not in this count. Cash expenses are included for the same reason in the
-    # other direction: cash leaving the drawer for an expense is a movement by any reading, and the card
-    # prints two of them on the same row as the sentence that used to ignore them.
-    # THE COUNT IS THE SUM OF THE CARD'S OWN BADGES: payments + cash expenses + deposits + withdrawals. The
-    # refund left it on 22 Dec, and the fixture is why: 100.00 was refunded and only 60 of that in cash, so a
-    # refund is not necessarily a drawer movement at all - counting it counted money the drawer never saw, in
-    # the direction that overstates. The refund stays where the card already carries it, in money: the sales
-    # tile's net figure and the footer's refunds total.
+    # THE COUNT IS THE SUM OF THE CARD'S OWN BADGES: payments + cash expenses + deposits +
+    # withdrawals. Cash expenses are in it because cash leaving the drawer for an expense is a
+    # movement by any reading, and the card prints two of them on the same row as the sentence that
+    # used to ignore them. THE REFUND IS NOT IN IT, and the fixture is why it left on 22 Dec: 100.00
+    # was refunded and only 60 of that in cash, so a refund is not necessarily a drawer movement at
+    # all - counting it counted money the drawer never saw, in the direction that overstates. The
+    # refund stays where the card already carries it, in money: the sales tile's net figure and the
+    # footer's refunds total, beside cash_refund_count.
     cash_payment_count = int(cash_pay[2]) if cash_pay else 0
     cash_refund_count = int(cash_pay[3]) if cash_pay else 0
     return {

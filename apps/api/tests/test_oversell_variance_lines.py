@@ -60,7 +60,7 @@ async def _oversell(
 
 
 async def test_the_reader_returns_the_sale_the_medicine_and_the_three_quantities(
-    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object
+    db_session: AsyncSession, branch: Branch, cashier: User
 ) -> None:
     """One row per oversold line, carrying what the count needs and nothing it must infer.
 
@@ -113,7 +113,7 @@ async def test_the_reader_returns_the_sale_the_medicine_and_the_three_quantities
 
 
 async def test_the_drug_filter_narrows_the_totals_and_the_rows_together(
-    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object
+    db_session: AsyncSession, branch: Branch, cashier: User
 ) -> None:
     """The summary must describe the list under it, which means one filter and one join.
 

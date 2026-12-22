@@ -159,8 +159,12 @@ async def test_a_return_cannot_exceed_what_was_sold_and_the_failed_attempt_consu
     ).scalar_one()
 
     repeated = [
-        return_service.ReturnLine(invoice_item_id=item_id, quantity=Decimal("2"), condition="sound"),
-        return_service.ReturnLine(invoice_item_id=item_id, quantity=Decimal("2"), condition="sound"),
+        return_service.ReturnLine(
+            invoice_item_id=item_id, quantity=Decimal("2"), condition="sound"
+        ),
+        return_service.ReturnLine(
+            invoice_item_id=item_id, quantity=Decimal("2"), condition="sound"
+        ),
     ]
     with pytest.raises(ApiError) as refused:
         await return_service.create_return(
@@ -216,8 +220,12 @@ def test_the_rotation_ring_trusts_exactly_the_two_kids_it_names() -> None:
     old, new = _pair()
     ring = _rotating_ring(old, new)
 
-    from_old = parse_license_file(make_license(old, license_id="LIC-2026-000010", kid=OLD_KID), keys=ring)
-    from_new = parse_license_file(make_license(new, license_id="LIC-2026-000011", kid=NEW_KID), keys=ring)
+    from_old = parse_license_file(
+        make_license(old, license_id="LIC-2026-000010", kid=OLD_KID), keys=ring
+    )
+    from_new = parse_license_file(
+        make_license(new, license_id="LIC-2026-000011", kid=NEW_KID), keys=ring
+    )
     assert from_old.kid == OLD_KID
     assert from_new.kid == NEW_KID
 

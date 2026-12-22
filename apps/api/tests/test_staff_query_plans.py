@@ -12,8 +12,9 @@ created_at would not serve a day range.
 
 Two levels of proof, because they fail differently:
 
-* on the real tables, with `enable_seqscan = off` (the repo's existing idiom, tests/test_query_plans.py):
-  the planner must reveal the index-backed path for the exact predicate the page issues;
+* on the real tables, with `enable_seqscan = off` (the repo's existing idiom,
+  tests/test_query_plans.py): the planner must reveal the index-backed path for the exact
+  predicate the page issues;
 * at 50,000 rows in a scratch table with the same shape, planner free to choose: the shape still
   wins when it has statistics. This is the "chosen on an empty table" failure the first level
   cannot see.
@@ -31,7 +32,9 @@ PER_EMPLOYEE_READS = [
 ]
 
 
-async def _index_for(db_session: AsyncSession, table: str, person_column: str) -> tuple[str, list[str]]:
+async def _index_for(
+    db_session: AsyncSession, table: str, person_column: str
+) -> tuple[str, list[str]]:
     """The index on `table` that leads with `person_column`, and its column order.
 
     Resolved from the catalogue rather than by name: the name belongs to whichever migration owns
@@ -61,7 +64,8 @@ async def _index_for(db_session: AsyncSession, table: str, person_column: str) -
     ).first()
     if row is None:
         pytest.fail(
-            f"no index leads with {table}.{person_column}: the per-employee read is a sequential scan"
+            f"no index leads with {table}.{person_column}: "
+            "the per-employee read is a sequential scan"
         )
     return row[0], list(row[1])
 
@@ -79,22 +83,36 @@ async def test_per_employee_read_is_index_backed(
     """The read the employee page issues is served by an index that leads with the person."""
     index_name, columns = await _index_for(db_session, table, person_column)
     assert columns[0] == person_column, f"{index_name} must lead with {person_column}: {columns}"
-    assert day_column in columns, f"{index_name} must carry {day_column} for the day range: {columns}"
+    assert day_column in columns, (
+        f"{index_name} must carry {day_column} for the day range: {columns}"
+    )
 
     # THE PLAN IS MEASURED ON A POPULATION THIS TEST OWNS.
     #
-    # On the QA database `returns` holds a few dozen rows, so the planner's choice there is a guess: measured
-    # 22 Dec 2026, for a `created_by` filter it used idx_returns_branch - a BRANCH index - and filtered the
-    # rows afterwards, with an estimate of one row. The assertion then failed against a table with no
-    # statistics rather than against the schema, which is a test describing the database it ran in.
+    # On the QA database `returns` holds a few dozen rows, so the planner's choice there is a
+    # guess: measured 22 Dec 2026, for a `created_by` filter it used idx_returns_branch - a BRANCH
+    # index - and filtered the rows afterwards, with an estimate of one row. The assertion then
+    # failed against a table with no statistics rather than against the schema, which is a test
+    # describing the database it ran in.
     #
-    # So the real index's own definition is copied onto a seeded temporary table - same columns, same order,
-    # same predicate, 50k rows with the person column selective - and the plan is read there. The real index is
-    # still the subject: the temp index is built from pg_get_indexdef of it, so a change to its columns or its
-    # predicate changes what this test measures.
-    live_rows = (await db_session.execute(text(f"SELECT count(*) FROM {table}"))).scalar_one()
+    # So the real index's own definition is copied onto a seeded temporary table - same columns,
+    # same order, same predicate, 50k rows with the person column selective - and the plan is read
+    # there. The real index is still the subject: the temp index is built from pg_get_indexdef of
+    # it, so a change to its columns or its predicate changes what this test measures.
+    # THE TABLE NAME IN THE SQL BELOW IS ONE OF THIS MODULE'S OWN. It arrives as a parametrize
+    # argument, so it is asserted against the list it comes from before it is put in a statement -
+    # a name from anywhere else would be an injection, and this line is what makes the suppression
+    # on the next line a statement about a closed set rather than a promise.
+    assert table in {name for name, _, _ in PER_EMPLOYEE_READS}, table
+    live_rows = (
+        await db_session.execute(
+            text(f"SELECT count(*) FROM {table}")  # noqa: S608 - asserted above
+        )
+    ).scalar_one()
     definition = (
-        await db_session.execute(text("SELECT pg_get_indexdef(to_regclass(:name))"), {"name": index_name})
+        await db_session.execute(
+            text("SELECT pg_get_indexdef(to_regclass(:name))"), {"name": index_name}
+        )
     ).scalar_one()
     probe = "staff_read_probe"
     await db_session.execute(
@@ -125,7 +143,9 @@ async def test_per_employee_read_is_index_backed(
 
     plan = await _plan(
         db_session,
-        f"EXPLAIN SELECT id FROM {probe} "
+        # The probe table, the person column and the day column are all built by this module: the
+        # probe name is a literal two lines up and the two columns come from PER_EMPLOYEE_READS.
+        f"EXPLAIN SELECT id FROM {probe} "  # noqa: S608 - module-built names, fixed statement
         f"WHERE {person_column} = '00000000-0000-0000-0000-000000000001' "
         f"AND NOT is_deleted ORDER BY {day_column} DESC LIMIT 50",
     )

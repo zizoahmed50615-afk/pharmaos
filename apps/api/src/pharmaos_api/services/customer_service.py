@@ -1018,7 +1018,7 @@ async def find_duplicates(
             )
             .group_by(Invoice.customer_id)
         )
-        last_visit = {customer_id: ts for customer_id, ts in visits.all()}
+        last_visit = dict(visits.all())
     out: list[dict[str, object]] = []
     for customer in rows:
         matched = []
@@ -1285,11 +1285,13 @@ async def profile(
             await session.execute(
                 text(
                     "SELECT pi.prescription_id, COALESCE(m.trade_name_ar, m.trade_name) AS name, "
-                    "       m.trade_name AS name_en, pi.prescribed_qty, pi.prescribed_qty_smallest, "
+                    "       m.trade_name AS name_en, pi.prescribed_qty, "
+                    "       pi.prescribed_qty_smallest, "
                     "       pi.dispensed_qty_smallest "
                     "FROM prescription_items pi "
                     "JOIN medications m ON m.id = pi.medication_id "
-                    "WHERE pi.prescription_id = ANY(CAST(:ids AS uuid[])) AND pi.is_deleted = FALSE "
+                    "WHERE pi.prescription_id = ANY(CAST(:ids AS uuid[])) "
+                    "AND pi.is_deleted = FALSE "
                     "ORDER BY pi.created_at"
                 ),
                 {"ids": rx_ids},

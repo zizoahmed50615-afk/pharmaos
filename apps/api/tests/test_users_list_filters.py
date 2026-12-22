@@ -30,7 +30,9 @@ async def _login(client: httpx.AsyncClient, user: dict) -> str:
     return response.json()["data"]["csrf_token"]
 
 
-async def _make(client: httpx.AsyncClient, csrf: str, username: str, full_name: str, role: str) -> dict:
+async def _make(
+    client: httpx.AsyncClient, csrf: str, username: str, full_name: str, role: str
+) -> dict:
     response = await client.post(
         USERS_URL,
         headers={"X-CSRF-Token": csrf},
@@ -80,7 +82,9 @@ async def test_search_narrows_on_username(client: httpx.AsyncClient, staffed: di
     assert body["meta"]["total"] == 1
 
 
-async def test_search_narrows_on_an_arabic_full_name(client: httpx.AsyncClient, staffed: dict) -> None:
+async def test_search_narrows_on_an_arabic_full_name(
+    client: httpx.AsyncClient, staffed: dict
+) -> None:
     """A manager types the name they know, not the username they do not."""
     response = await client.get(USERS_URL, params={"q": "منى"})
     assert response.status_code == 200, response.text
@@ -95,7 +99,8 @@ async def test_search_matches_a_prefix_shared_by_two_people(
     response = await client.get(USERS_URL, params={"q": "سارة"})
     assert response.status_code == 200, response.text
     usernames = _mine(response.json()["data"], staffed["suffix"])
-    assert usernames == [f"sara_list_{staffed['suffix']}", f"sara_two_{staffed['suffix']}"], usernames
+    expected = [f"sara_list_{staffed['suffix']}", f"sara_two_{staffed['suffix']}"]
+    assert usernames == expected, usernames
 
 
 async def test_role_filter_returns_only_that_role(client: httpx.AsyncClient, staffed: dict) -> None:
@@ -130,8 +135,9 @@ async def test_active_filter_separates_switched_off_accounts(
 
 async def test_pages_do_not_repeat_each_other(client: httpx.AsyncClient, staffed: dict) -> None:
     """Page 2 must hold different people from page 1, with the same filters and the same total."""
-    first = await client.get(USERS_URL, params={"limit": 2, "skip": 0, "sort": "username", "direction": "asc"})
-    second = await client.get(USERS_URL, params={"limit": 2, "skip": 2, "sort": "username", "direction": "asc"})
+    page = {"limit": 2, "sort": "username", "direction": "asc"}
+    first = await client.get(USERS_URL, params={**page, "skip": 0})
+    second = await client.get(USERS_URL, params={**page, "skip": 2})
     assert first.status_code == second.status_code == 200
     page_one = [row["username"] for row in first.json()["data"]]
     page_two = [row["username"] for row in second.json()["data"]]

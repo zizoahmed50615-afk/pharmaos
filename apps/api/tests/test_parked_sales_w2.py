@@ -457,7 +457,9 @@ async def test_a_manager_can_requeue_a_cart_another_till_claimed(
         assert (await _resume(till, till_csrf, branch.id, parked["id"])).status_code == 200
         # A different plain cashier is neither the claimant nor a manager.
         async with _second_client() as stranger:
-            stranger_csrf = await _login(stranger, await _seed_role_user(db_session, "cashier", branch.id))
+            stranger_csrf = await _login(
+                stranger, await _seed_role_user(db_session, "cashier", branch.id)
+            )
             denied = await _requeue(stranger, stranger_csrf, branch.id, parked["id"])
         assert denied.status_code == 403, denied.text
         assert denied.json()["error"]["code"] == "E-AUTH-002"
@@ -608,10 +610,10 @@ async def test_the_payload_names_the_parker_and_the_holder(
 ) -> None:
     """WHO, not only which uuid.
 
-    A till cannot resolve a user id: /api/v1/users needs settings.users, which a cashier does not hold.
-    So the row that says «علقها …» was undrawable at any width, and a cashier standing at a customer's
-    held cart had no way to know which colleague to ask. The name travels with the row, resolved where
-    the session that may read the users table already exists.
+    A till cannot resolve a user id: /api/v1/users needs settings.users, which a cashier does
+    not hold. So the row that says «علقها …» was undrawable at any width, and a cashier
+    standing at a customer's held cart had no way to know which colleague to ask. The name
+    travels with the row, resolved where the session that may read the users table exists.
     """
     env = await _env(client, db_session, branch)
     branch_id = branch.id
@@ -653,11 +655,11 @@ async def test_a_price_that_moves_under_a_held_cart_is_on_the_panel_before_it_is
 ) -> None:
     """THE NUMBER ON THE PANEL IS THE NUMBER ON THE INVOICE.
 
-    A parked cart is a snapshot, not a price reservation: the sale prices from the catalogue when it
-    is rung. So a shelf price that moves under a held cart can make the panel read one figure and the
-    invoice charge another - the cashier reads 60.00 to a customer and the till charges 70.00. The
-    panel could not see today's price at all; the payload now carries `current_total` and
-    `current_lines`, and this pins all three facts:
+    A parked cart is a snapshot, not a price reservation: the sale prices from the catalogue
+    when it is rung. So a shelf price that moves under a held cart can make the panel read one
+    figure and the invoice charge another - the cashier reads 60.00 to a customer and the till
+    charges 70.00. The panel could not see today's price at all; the payload now carries
+    `current_total` and `current_lines`, and this pins all three facts:
 
       - the parked total stays the parked total (`expected_total` is history, not a live price);
       - the panel is told what the cart costs TODAY;

@@ -129,14 +129,20 @@ class InvoiceFilters:
 
 def _drill(kind: str, params: dict[str, object]) -> dict[str, object]:
     """How to open a figure: the endpoint and the filters, ready to put in a query string."""
-    clean = {k: (v.isoformat() if isinstance(v, dt.date) else str(v)) for k, v in params.items() if v}
+    clean = {
+        k: (v.isoformat() if isinstance(v, dt.date) else str(v)) for k, v in params.items() if v
+    }
     path = {
         "invoice": "invoices",
         "return": "returns",
         "collection": "ledger",
         "ledger": "ledger",
     }.get(kind, "invoices")
-    return {"kind": kind, "endpoint": f"/api/v1/reports/analytics/operations/{path}", "params": clean}
+    return {
+        "kind": kind,
+        "endpoint": f"/api/v1/reports/analytics/operations/{path}",
+        "params": clean,
+    }
 
 
 def _figure(value: object, kind: str, params: dict[str, object]) -> dict[str, object]:
@@ -534,7 +540,11 @@ async def executive_summary(
         )
     ).one()
 
-    base = {"branch_id": str(branch_id), "date_from": date_from.isoformat(), "date_to": date_to.isoformat()}
+    base = {
+        "branch_id": str(branch_id),
+        "date_from": date_from.isoformat(),
+        "date_to": date_to.isoformat(),
+    }
     drill_params = {"branch_id": branch_id, "date_from": date_from, "date_to": date_to}
     return {
         **base,
@@ -543,7 +553,9 @@ async def executive_summary(
             "gross_sales": _figure(str(_q2(gross)), "invoice", drill_params),
             "invoice_count": _figure(invoice_count, "invoice", drill_params),
             "average_invoice": _figure(
-                str(_q2(gross / invoice_count)) if invoice_count else "0.00", "invoice", drill_params
+                str(_q2(gross / invoice_count)) if invoice_count else "0.00",
+                "invoice",
+                drill_params,
             ),
             "discount_total": _figure(str(_q2(sales_row[2])), "invoice", drill_params),
             "refunds_total": _figure(
@@ -673,7 +685,10 @@ async def employee_performance(
     def _by(rows: list[tuple]) -> dict[object, tuple[int, Decimal]]:
         return {r[0]: (int(r[1]), Decimal(str(r[2]))) for r in rows}
 
-    by_sales = {r[0]: (int(r[1]), Decimal(str(r[2])), Decimal(str(r[3])), Decimal(str(r[4]))) for r in sales}
+    by_sales = {
+        r[0]: (int(r[1]), Decimal(str(r[2])), Decimal(str(r[3])), Decimal(str(r[4])))
+        for r in sales
+    }
     by_refunds = _by(refunds)
     by_collections = _by(collections)
     by_cancelled = _by(cancelled)
@@ -814,10 +829,16 @@ async def returns_report(
         "date_from": date_from.isoformat(),
         "date_to": date_to.isoformat(),
         "figures": {
-            "return_count": _figure(int(summary[0]), "return",
-                                    {"branch_id": branch_id, "date_from": date_from, "date_to": date_to}),
-            "return_value": _figure(str(_q2(summary[1])), "return",
-                                    {"branch_id": branch_id, "date_from": date_from, "date_to": date_to}),
+            "return_count": _figure(
+                int(summary[0]),
+                "return",
+                {"branch_id": branch_id, "date_from": date_from, "date_to": date_to},
+            ),
+            "return_value": _figure(
+                str(_q2(summary[1])),
+                "return",
+                {"branch_id": branch_id, "date_from": date_from, "date_to": date_to},
+            ),
         },
         "summary": {
             "return_count": int(summary[0]),
@@ -849,7 +870,9 @@ async def returns_report(
             }
             for r in top_products
         ],
-        "by_reason": [{"reason": r[0], "count": int(r[1]), "total": str(_q2(r[2]))} for r in by_reason],
+        "by_reason": [
+            {"reason": r[0], "count": int(r[1]), "total": str(_q2(r[2]))} for r in by_reason
+        ],
         "by_condition": [
             {"condition": r[0], "count": int(r[1]), "qty_smallest": str(r[2])} for r in by_condition
         ],
@@ -958,7 +981,6 @@ async def debt_report(
     credit sale. Both reduce what the customer owes, so both settle.
     """
     _validate(date_from, date_to)
-    params: dict[str, object] = {"b": branch_id, "f": date_from, "t": date_to, "as_of": as_of}
 
     rows = (
         await session.execute(
@@ -1037,7 +1059,12 @@ async def debt_report(
         credit_total = _q2(r[3])
         if outstanding <= 0 and credit_total <= 0:
             continue
-        status = "settled" if outstanding <= 0 else ("partial" if outstanding < credit_total else "open")
+        if outstanding <= 0:
+            status = "settled"
+        elif outstanding < credit_total:
+            status = "partial"
+        else:
+            status = "open"
         buckets = {
             name: str(_q2(r[6 + i])) for i, (_, name) in enumerate(_AGE_BUCKETS)
         }
@@ -1063,7 +1090,10 @@ async def debt_report(
         "as_of": as_of.isoformat(),
         "date_from": date_from.isoformat(),
         "date_to": date_to.isoformat(),
-        "allocation": "collections settle credit sales oldest-document-first (the ledger records no invoice on a collection)",
+        "allocation": (
+            "collections settle credit sales oldest-document-first "
+            "(the ledger records no invoice on a collection)"
+        ),
         "totals": {
             "outstanding": str(_q2(outstanding_total)),
             "overdue": str(_q2(totals["31_60"] + totals["61_90"] + totals["90_plus"])),

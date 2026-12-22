@@ -62,7 +62,11 @@ async def _person(session: AsyncSession, role_code: str = "cashier") -> User:
 
 
 async def _branch(session: AsyncSession) -> Branch:
-    found = (await session.execute(select(Branch).where(Branch.is_deleted.is_(False)))).scalars().first()
+    found = (
+        (await session.execute(select(Branch).where(Branch.is_deleted.is_(False))))
+        .scalars()
+        .first()
+    )
     if found is not None:
         return found
     branch = Branch(name=f"فرع {uuid.uuid4().hex[:4]}", country_code="EG", currency_code="EGP")
@@ -166,7 +170,13 @@ async def test_the_window_is_inclusive_at_both_ends(
 
     # Today is inside a window that starts today - inclusive at the start.
     inside = (
-        await client.get(url, params={"date_from": shop["today"].isoformat(), "date_to": shop["today"].isoformat()})
+        await client.get(
+            url,
+            params={
+                "date_from": shop["today"].isoformat(),
+                "date_to": shop["today"].isoformat(),
+            },
+        )
     ).json()["data"]["sales"]
     assert inside["count"] == 2, inside
 
@@ -234,7 +244,11 @@ async def test_returns_are_the_ones_they_processed(
         db_session,
         actor=shop["seller"],
         original_invoice_id=original.id,
-        lines=[return_service.ReturnLine(invoice_item_id=item.id, quantity=Decimal("1"), condition="sound")],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id, quantity=Decimal("1"), condition="sound"
+            )
+        ],
         reason="customer changed their mind",
     )
     await db_session.commit()
@@ -266,15 +280,16 @@ async def test_the_route_is_gated_and_the_refusal_names_the_permission(
     response = await client.get(f"{STAFF_URL}/{shop['seller'].id}")
     assert response.status_code in (403, 401), response.text
 
-    # THE REFUSAL NAMES THE PERMISSION. `deps.require_permission` answers E-AUTH-002 with the code in
-    # its message AND in `details.required_permissions`; the field is asserted rather than the words,
-    # because the words can be reworded and the field cannot. This test is RED on a tree that predates
-    # the IAM lane's deps.py change (where the body was a bare «Permission denied.»), and that red is
-    # a documented contract rather than a regression: the screen has to be able to tell a manager
-    # which permission to ask for.
+    # THE REFUSAL NAMES THE PERMISSION. `deps.require_permission` answers E-AUTH-002 with the
+    # code in its message AND in `details.required_permissions`; the field is asserted rather
+    # than the words, because the words can be reworded and the field cannot. This test is RED on
+    # a tree that predates the IAM lane's deps.py change (where the body was a bare
+    # «Permission denied.»), and that red is a documented contract rather than a regression: the
+    # screen has to be able to tell a manager which permission to ask for.
     body = response.json()
     assert body["error"]["code"] == "E-AUTH-002", response.text
-    assert "settings.users" in body["error"].get("details", {}).get("required_permissions", []), body
+    required = body["error"].get("details", {}).get("required_permissions", [])
+    assert "settings.users" in required, body
 
 
 async def test_the_iam_sections_are_declared_absent_rather_than_faked(

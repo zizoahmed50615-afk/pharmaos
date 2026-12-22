@@ -165,7 +165,11 @@ async def test_the_profile_returns_the_invoice_lines_not_only_the_invoice_header
             "INSERT INTO medications (id, trade_name, trade_name_ar) "
             "VALUES (:id, :name, :name_ar)"
         ),
-        {"id": medication_id, "name": f"Amoxicillin 500mg {_RUN}", "name_ar": f"أموكسيسيلين {_RUN}"},
+        {
+            "id": medication_id,
+            "name": f"Amoxicillin 500mg {_RUN}",
+            "name_ar": f"أموكسيسيلين {_RUN}",
+        },
     )
     await db_session.execute(
         text(
@@ -235,7 +239,6 @@ async def test_the_profile_reports_the_credit_position_from_the_ledger(
     client, csrf = admin
     customer = await _make_customer(client, csrf, phone=_p(12))
     branch = await _branch_id(db_session)
-    seller_id = await _seller_id(db_session)
     response = await client.put(
         f"/api/v1/customers/{customer['id']}/credit-limit",
         json={"credit_limit": "500.00"},
@@ -406,7 +409,9 @@ async def test_a_shared_phone_can_be_acknowledged_by_the_person_at_the_counter(
         )
     ).mappings().all()
     override = next((r for r in rows if r["action"] == "customer.duplicate_overridden"), None)
-    assert override is not None, f"an acknowledged duplicate left no trail: {[r['action'] for r in rows]}"
+    assert override is not None, (
+        f"an acknowledged duplicate left no trail: {[r['action'] for r in rows]}"
+    )
     assert str(mother["id"]) in override["metadata"]["candidate_ids"]
     assert "phone" in override["metadata"]["matched_on"]
     # and the plain create row is there too: the override is a second fact, not a replacement
@@ -667,7 +672,9 @@ async def test_a_cashier_serves_the_customer_without_holding_their_identifiers(
 
     cashier_name, cashier_password = await _user_with_role(db_session, "cashier")
     transport = httpx.ASGITransport(app=create_app(license_scheduler=False))
-    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as cashier_client:
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://testserver"
+    ) as cashier_client:
         login = await cashier_client.post(
             "/api/v1/auth/login", json={"username": cashier_name, "password": cashier_password}
         )
@@ -723,7 +730,9 @@ async def test_a_page_view_is_not_a_reveal_and_the_reveal_is_audited(
 
     await client.get(f"/api/v1/customers/{created['id']}/profile")
     await client.get(f"/api/v1/customers/{created['id']}")
-    assert await _reveal_rows() == [], "a read wrote a reveal row; the trail no longer means anything"
+    assert await _reveal_rows() == [], (
+        "a read wrote a reveal row; the trail no longer means anything"
+    )
 
     revealed = await client.post(
         f"/api/v1/customers/{created['id']}/identifiers/reveal", headers=_h(csrf)

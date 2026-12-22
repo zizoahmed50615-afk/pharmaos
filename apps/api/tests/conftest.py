@@ -15,6 +15,7 @@ applied (TEST_DATABASE_URL). Unit tests (passwords/JWT/CSRF) need no DB.
 Keys use the non-production dev-store fallback in a temp directory.
 """
 
+import asyncio
 import contextlib
 import os
 import signal
@@ -224,6 +225,40 @@ async def _no_leaked_transaction() -> AsyncIterator[None]:
     assert engine.pool.checkedout() == 0, (
         f"{engine.pool.checkedout()} connection(s) checked out after this test: a "
         "session was opened and not closed"
+    )
+
+
+@pytest.fixture(autouse=True)
+async def _no_pending_task_left_behind(request: pytest.FixtureRequest) -> AsyncIterator[None]:
+    """No test may leave a task pending when it finishes.
+
+    THE GUARD ABOVE WATCHES CONNECTIONS, AND THIS LEAK WAS NOT A CONNECTION. Chunk 76 at 3a954335 died with
+    "RuntimeError: Task <Task pending ... coro=<AsyncSession.close() ...>" raised while asyncpg was closing
+    a connection, and every test after it errored at setup with "a session was opened and not closed".
+    Nothing was checked out, so the pool guard had nothing to see: the leak was a close() that was
+    scheduled and never awaited, and it died when the loop closed.
+
+    That is the same defect as a gate whose population does not contain its subject. The population here is
+    TASKS CREATED BY THIS TEST AND STILL PENDING WHEN IT ENDS, and the message names the test, so the next
+    leak of this shape names its own owner in the run that creates it instead of costing a night of
+    reading the test that inherited it.
+
+    Why teardown and not loop close: a pytest-asyncio fixture tears down inside the test's own loop, so the
+    task can still be inspected and named. By the time the loop closes the traceback has already lost the
+    test that made it.
+    """
+    before = {t for t in asyncio.all_tasks() if not t.done()}
+    yield
+    current = asyncio.current_task()
+    pending = [
+        t for t in asyncio.all_tasks() if not t.done() and t is not current and t not in before
+    ]
+    assert not pending, (
+        f"{len(pending)} task(s) were still pending when {request.node.nodeid} finished, so the loop will "
+        "close under them and the next test will inherit the wreckage: "
+        + "; ".join(
+            f"{t.get_name()} coro={getattr(t.get_coro(), '__qualname__', '?')}" for t in pending
+        )
     )
 
 

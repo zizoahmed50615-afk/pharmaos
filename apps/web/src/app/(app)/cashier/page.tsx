@@ -600,27 +600,27 @@ export default function CashierPage() {
                       underlined and the figures were not, which made most of a button read as text
                       and behave like nothing. The marker is a chevron at the row's end instead, and
                       the row carries a hover state across its full width. */}
-                  <span className="flex items-center gap-1 font-medium text-ink">
-                    {/* THE MARKER POINTS THE WAY THE CONTENT OPENS. In a right-to-left row the detail
-                        opens to the LEFT, so a right-pointing chevron pointed at the content already
-                        shown and away from the panel it opens (seat 3, filed since round 5). */}
-                    {contextOpen ? '▾' : '◂'}
-                    {t('cashier.details_toggle')}
-                  </span>
-                  {/* THE LINE CARRIES WHAT THE DRAWER IS RECONCILED AGAINST, not what was easiest
-                      to keep: tendered, change given, and the refunds that leave the drawer. The
-                      seats' finding on the first cut was that collapsing kept the detail tiles'
-                      count of money and lost the two figures a cashier actually checks, so the
-                      refunds and the change are back on this line. Card sales stays because it is
-                      the terminal's side of the same reconciliation. */}
+                  {/* THE FIGURES START AT THE RIGHT AND THE LINK ENDS AT THE LEFT. In a right-to-left
+                      line the reader starts at the right, and the link sat there - so the one element that
+                      leaves the screen was met first and the four figures that justify the drawer total
+                      were read afterwards, to its left (seat 3, filed rounds 5 to 10). The ends are
+                      swapped: money at the right edge, the link at the left. The marker keeps its
+                      direction, which seat 3 confirmed is the correct RTL convention. */}
+                  {/* HANDED AND CHANGE SIT TOGETHER, because their difference is the pair a reader checks
+                      against the drawer: handed minus change is what the till actually kept. Card sales
+                      then follows rather than splitting the two. */}
                   <span className="tabular-nums">
-                    {t('cashier.card_sales')} {formatMoney(summary.card_total, currency)}
-                    {' · '}
                     {t('cashier.tendered_total')} {formatMoney(summary.tendered_total, currency)}
                     {' · '}
                     {t('cashier.change_total')} {formatMoney(summary.change_total, currency)}
                     {' · '}
+                    {t('cashier.card_sales')} {formatMoney(summary.card_total, currency)}
+                    {' · '}
                     {t('cashier.refunds_total')} {formatMoney(refundsTotal, currency)}
+                  </span>
+                  <span className="flex items-center gap-1 font-medium text-ink">
+                    {contextOpen ? '▾' : '◂'}
+                    {t('cashier.details_toggle')}
                   </span>
                 </button>
                 {contextOpen ? (

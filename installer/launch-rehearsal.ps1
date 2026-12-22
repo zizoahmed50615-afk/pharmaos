@@ -1027,8 +1027,16 @@ try {
         Where-Object { $_.Name -ne 'LICENSE_CLOCK_HMAC_KEY' })
     $missingProvisioned = @($provisionedSecrets |
         Where-Object { -not $_.Value } | ForEach-Object { $_.Name })
-    Assert ($missingProvisioned.Count -eq 0) `
-        "PROVISIONING secret missing from the keystore (device-init's job, not the licensing path): $($missingProvisioned -join ', ')"
+    # A PASSING LINE MUST NOT READ LIKE A FAILURE. Assert prints "OK   <message>" when the condition
+    # holds, so the message has to be a statement of what passed; the run on 51058650293 printed
+    # "OK   PROVISIONING secret missing from the keystore...", which is a true verdict in words that
+    # say the opposite. The category is named either way, because that is what tells the next reader
+    # whether device-init or the licensing path is at fault.
+    if ($missingProvisioned.Count -eq 0) {
+        Write-Host "  OK   every PROVISIONING secret is present in the keystore (device-init's job, not the licensing path)"
+    } else {
+        Assert $false "PROVISIONING secret missing from the keystore (device-init's job, not the licensing path): $($missingProvisioned -join ', ')"
+    }
     # The schema exists, so the server can start. The orchestrator does this for
     # a pharmacy (pg_ctl start, API child, health wait); here the rehearsal does
     # it, and the wait is part of it: step 2 is the first call that needs the
@@ -1044,8 +1052,9 @@ try {
         -Operation 'device-health' -TimeoutSeconds 60
     Assert ($afterBootRun.ExitCode -eq 0) "the keystore still answers after the first boot"
     $afterBoot = $afterBootRun.Stdout | ConvertFrom-Json
-    Assert ($afterBoot.keystore.LICENSE_CLOCK_HMAC_KEY) `
-        "LICENSING secret missing after the first boot (the licence boot's job, not device-init's): LICENSE_CLOCK_HMAC_KEY - get_or_create_clock_hmac_key() mints it in the virgin branch, so a red here means the licensing path did not run or refused"
+    if (-not $afterBoot.keystore.LICENSE_CLOCK_HMAC_KEY) {
+        Assert $false "LICENSING secret missing after the first boot (the licence boot's job, not device-init's): LICENSE_CLOCK_HMAC_KEY - get_or_create_clock_hmac_key() mints it in the virgin branch, so a red here means the licensing path did not run or refused"
+    }
     Write-Host "  OK   the licence-clock key exists after the first boot (minted by the licensing path)"
     # The durable file is the last link of the key chain, and the product names it: data_dir /
     # licence-clock.key. Its presence is reported rather than asserted - the data dir on an installed

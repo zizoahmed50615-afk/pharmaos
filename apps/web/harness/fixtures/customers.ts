@@ -13,6 +13,15 @@
 export const CUSTOMER_ID = '0b6a1f3e-8c2d-4976-4920-b2b069752673';
 export const CUSTOMER_NAME = 'منى فتحي عبد الرحمن السيد';
 
+/**
+ * A NAME THAT DOES NOT FIT, on purpose. The name above measures 186px in a 186px label box - it fits
+ * with nothing to spare, so a frame of it cannot show what the chip does with a name that overruns.
+ * This one is a real Arabic name at the length a family clinic's register will hold, and at 768 it is
+ * the population where the hard cut becomes visible and measurable.
+ */
+export const LONG_CUSTOMER_ID = '9c1e7a52-3b4d-4f60-8e21-5d6a7b8c9d0e';
+export const LONG_CUSTOMER_NAME = 'أحمد محمد عبد الرحمن عبد الله السيد الششتاوي';
+
 export const customersFixtures: Record<string, unknown> = {
   '/api/v1/customers': {
     success: true,
@@ -45,6 +54,42 @@ export const customersFixtures: Record<string, unknown> = {
         has_insurance_number: true,
       },
     ],
+  },
+  [`/api/v1/customers/${LONG_CUSTOMER_ID}/profile`]: {
+    success: true,
+    data: {
+      customer: {
+        id: LONG_CUSTOMER_ID,
+        name: LONG_CUSTOMER_NAME,
+        phone: '01223334445',
+        loyalty_points: 40,
+        is_active: true,
+        has_national_id: false,
+        has_insurance_number: false,
+        national_id: null,
+        insurance_number: null,
+        identifiers_withheld: false,
+        notes: null,
+        created_at: '2026-06-11T11:30:00Z',
+      },
+      is_anonymised: false,
+      erased_at: null,
+      account: {
+        credit_limit: null,
+        balance: '0.00',
+        available_credit: null,
+        store_credit_balance: '0.00',
+        is_active: true,
+      },
+      clinical: { allergies: [], conditions: [] },
+      invoices: [],
+      prescriptions: [],
+      returns: [],
+      loyalty: { balance: 40, transactions: [] },
+      ledger: [],
+      store_credit: [],
+      last_interaction_at: '2026-12-20T10:05:00Z',
+    },
   },
   [`/api/v1/customers/${CUSTOMER_ID}/profile`]: {
     success: true,

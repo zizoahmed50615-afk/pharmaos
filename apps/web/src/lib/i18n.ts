@@ -3351,11 +3351,15 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_cash_out': 'نقد مسحوب من الدرج',
     'cashier.till_z_seal': 'ختم التدقيق',
     'cashier.till_z_seal_last': 'ختم آخر إغلاق، وقت إغلاق الدرج {at}',
-    'cashier.till_z_day_counted': 'المعدود نقداً (اليوم، هذه النقطة)',
+    'cashier.till_z_day_counted': 'المعدود نقداً',
     // THE COUNT AND THE DIFFERENCE ARE WORDS UNTIL A DRAWER IS COUNTED: «0.00» states a fact nobody established, and «الفرق 0.00» tells a cashier an open drawer balances.
     'cashier.not_counted_yet': 'لم يُعد بعد',
-    'cashier.no_difference_before_count': 'لا فرق قبل العد',
-    'cashier.till_z_day_difference': 'الفرق: المعدود − المتوقعة (اليوم)',
+    // THE SLOT SAYS WHEN THE FIGURE ARRIVES, NOT WHAT IT IS. «لا فرق قبل العد» asserts the absence of a
+    // difference when what is absent is the comparison, and on a money screen a glance stops at «لا فرق»
+    // and reads "balanced" - the misread this round exists to remove.
+    'cashier.no_difference_before_count': 'يُحسب بعد العد',
+    'cashier.variance_after_close': 'يُحسب بعد الإغلاق',
+    'cashier.till_z_day_difference': 'الفرق: المعدود − المتوقعة',
     'cashier.session_variances': 'فروق الجلسات المقفلة',
     'cashier.session_variances_what': 'فرق المعدود عن المتوقعة في الجلسات المقفلة',
     'cashier.session_variances_count': '{differing} من {total} جلسة',
@@ -3380,7 +3384,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_day_cash': 'مبيعات نقدية صافي (اليوم، هذه النقطة)',
     'cashier.till_z_day_expenses': 'مصروفات نقدية من الدرج (اليوم، هذه النقطة)',
     'cashier.till_z_day_card': 'مبيعات بطاقة صافي (اليوم، هذه النقطة)',
-    'cashier.till_z_day_expected': 'النقدية المتوقعة بالدرج (اليوم، هذه النقطة)',
+    'cashier.till_z_day_expected': 'النقدية المتوقعة بالدرج',
+    'cashier.till_z_strip_scope': 'اليوم، هذه النقطة',
     // THE THREE CELLS THAT STOOD BESIDE THE SCOPED ONES WITH NO SCOPE OF THEIR OWN. On a card
     // whose whole subject is "this counter, today", a reader of «نقد داخل الدرج» beside
     // «مبيعات نقدية صافي (اليوم، هذا الكاشير)» has to infer the same basis; the print receipt
@@ -7814,10 +7819,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_cash_out': 'Cash taken out of the drawer',
     'cashier.till_z_seal': 'Audit seal',
     'cashier.till_z_seal_last': 'Seal of the last close, the drawer closed at {at}',
-    'cashier.till_z_day_counted': 'Counted cash (day, this till)',
+    'cashier.till_z_day_counted': 'Counted cash',
     'cashier.not_counted_yet': 'not counted yet',
-    'cashier.no_difference_before_count': 'no difference before a count',
-    'cashier.till_z_day_difference': 'Difference: counted − expected (day)',
+    'cashier.no_difference_before_count': 'computed after the count',
+    'cashier.variance_after_close': 'computed after the close',
+    'cashier.till_z_day_difference': 'Difference: counted − expected',
     'cashier.session_variances': 'Closed sessions with a difference',
     'cashier.session_variances_what': 'Counted less expected, across closed sessions',
     'cashier.session_variances_count': '{differing} of {total} sessions',
@@ -7840,7 +7846,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_day_cash': 'Cash sales, net (day, this till)',
     'cashier.till_z_day_expenses': 'Cash expenses from drawer (day, this till)',
     'cashier.till_z_day_card': 'Card sales, net (day, this till)',
-    'cashier.till_z_day_expected': 'Expected cash in drawer (day, this till)',
+    'cashier.till_z_day_expected': 'Expected in the drawer',
+    'cashier.till_z_strip_scope': 'today, this counter',
     'cashier.till_z_day_sessions': 'Sessions (today)',
     'cashier.till_z_day_cash_in': 'Cash deposited into the drawer (day, this till)',
     'cashier.till_z_day_cash_out': 'Cash taken out of the drawer (day, this till)',

@@ -242,6 +242,9 @@ export function TillZReport({
             the page's fold between the summary and the detail instead of inside a tile row. */}
         {report ? (
           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-y border-border py-2">
+            {/* THE SCOPE IS STATED ONCE. All three figures carried «(اليوم، هذه النقطة)» in one line, and the
+                card's title already names the day and the counter (seat 2, round 12). */}
+            <span className="text-xs text-ink-faint">{t('cashier.till_z_strip_scope')}</span>
             {[
               { label: t('cashier.till_z_day_expected'), value: zExpected ?? '0', shout: true },
               // A COUNT THAT HAS NOT HAPPENED IS NOT A COUNT OF ZERO, AND A DIFFERENCE FROM IT IS A LIE.
@@ -621,7 +624,7 @@ function Stat({
 }) {
   return (
     <div
-      className={`rounded-[var(--radius-md)] border border-border p-3${span ? ' col-span-2' : ''}`}
+      className={`min-h-[var(--tile-height)] rounded-[var(--radius-md)] border border-border p-3${span ? ' col-span-2' : ''}`}
     >
       {/* THE LABEL SLOT IS TWO LINES AT SIX ACROSS. Measured on the six-tile row: «مبيعات بطاقة صافي
           (اليوم، هذه النقطة)» wraps at 1440, and with a one-line slot it pushed its figure 18px below the
@@ -629,6 +632,11 @@ function Stat({
           reserved, every figure on one baseline, and a label that needs one line simply leaves the
           second empty in every tile. */}
       <div className="min-h-12 text-xs text-ink-muted">{label}</div>
+      {/* THE COUNT LINE IS RESERVED EVEN WHEN THERE IS NO COUNT. The shift card's tiles carry a «حركة»
+          count under the figure and these did not, so the point card's tiles were 96px against the other
+          two cards' 121 and the page ran three tile heights (seat 3, round 12). Same slot, same reserved
+          height, so all three cards are one height - and a tile with no count still leaves the line. */}
+      <div className="min-h-[19px] text-xs text-ink-faint">{' '}</div>
       {/* 700 IS THE ONE LINE A SCREEN EXISTS TO MAKE YOU READ, and on the cashier screen that
           line is the expected cash: the drawer is counted against it. It was written as a bold
           class and nothing else, so the weight gate counted a fourth voice on the page - 400, 500,

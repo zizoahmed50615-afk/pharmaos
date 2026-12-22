@@ -228,6 +228,13 @@
      each side and read as a panel that had escaped the frame. */
   --page-margin: 24px;
   --radius-md: 10px;
+  /* ONE TILE HEIGHT FOR THE CASHIER'S THREE CARDS. Declared once, because three cards drawing three
+     heights on one page was a rhythm defect nobody could name and every attempt to match them pairwise
+     left a fourth case: the shift card 121, the point card 96 (its figure was smaller and it had no count
+     line), the branch card 118 in one row and 121 in the other (a tile with a count against a tile
+     without). The tiles carry min-height from this value, so content decides where a line sits, not how
+     tall the card is. */
+  --tile-height: 121px;
   /* The height of a control that lives in the tab strip. It is a token because three controls
      share it - the chip, the +, and the strip's refresh and text size - and the gallery measured
      that a 29px box is what puts the +'s ink on the chip's centre line. Per-control px would be

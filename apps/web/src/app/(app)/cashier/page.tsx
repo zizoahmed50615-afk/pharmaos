@@ -824,7 +824,7 @@ export default function CashierPage() {
                           tone:
                             Math.round(sessionVariance * 100) !== 0 ? ('danger' as const) : undefined,
                         }
-                      : { value: t('cashier.no_difference_before_count') })}
+                      : { value: t('cashier.variance_after_close') })}
                     sub={t('cashier.session_variances_count', {
                       differing: differingSessions,
                       total: closedSessions.length,
@@ -1042,7 +1042,7 @@ function Stat({
       : rest.value;
   return (
     <div
-      className={`rounded-[var(--radius-md)] border p-3 ${
+      className={`min-h-[var(--tile-height)] rounded-[var(--radius-md)] border p-3 ${
         highlight ? 'border-primary-500 bg-primary-50/60' : 'border-border'
       }${span ? ' col-span-2' : ''} ${spanClass}${fill ? ' tile-fill' : ''}`}
       style={
@@ -1069,7 +1069,12 @@ function Stat({
       >
         {shown}
       </p>
-      <p className="min-h-4 text-xs text-ink-faint">{sub ?? ' '}</p>
+      {/* THE SUB SLOT IS RESERVED AT THE HEIGHT A SUB ACTUALLY TAKES, not at a round 16px. Measured on
+          the branch card: a tile with a «1 حركة» count came out 121px and a tile with no count 118px, so
+          the card's two rows were 118 and 121 - three pixels of a card disagreeing with itself that no
+          cross-card comparison would ever have found (seat 1, round 12). text-xs sets a 19px line box, so
+          the empty slot is 19px too and every tile is one height whether it has a count or not. */}
+      <p className="min-h-[19px] text-xs text-ink-faint">{sub ?? ' '}</p>
     </div>
   );
 }

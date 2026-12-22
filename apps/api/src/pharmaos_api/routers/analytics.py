@@ -27,13 +27,12 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.db import get_session
-from pharmaos_api.deps import get_current_user
+from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import success_envelope
-from pharmaos_api.responses import CsvResponse
 from pharmaos_api.models import User
+from pharmaos_api.responses import CsvResponse
 from pharmaos_api.services import analytics_service as svc
 from pharmaos_api.services.financial_redaction import can_see_financial, redact_fields
-from pharmaos_api.deps import require_permission
 
 router = APIRouter(prefix="/api/v1", tags=["analytics"])
 

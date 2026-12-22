@@ -20,15 +20,14 @@ them would prove only that the stub works.
 import datetime as dt
 import uuid
 from decimal import Decimal
+from decimal import Decimal as _Decimal  # noqa: F401  (kept for readers of the assertions below)
 
 import httpx
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from decimal import Decimal as _Decimal  # noqa: F401  (kept for readers of the assertions below)
-
-from pharmaos_api.models import Branch, CashSession, Invoice, InvoiceItem, Return, Role, User
+from pharmaos_api.models import Branch, CashSession, Invoice, InvoiceItem, Role, User
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import return_service, sales_service
 from tests.drawer_support import open_drawer

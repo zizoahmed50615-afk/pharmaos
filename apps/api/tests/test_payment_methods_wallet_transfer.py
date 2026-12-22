@@ -26,8 +26,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch, User
 from pharmaos_api.services import (
     cashier_service,
-    receivables_service,
     receipt_service,
+    receivables_service,
     reporting_service,
     return_service,
     sales_service,

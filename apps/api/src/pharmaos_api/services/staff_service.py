@@ -37,8 +37,8 @@ RECENT_LIMIT = 20
 DEFAULT_WINDOW_DAYS = 90
 
 try:  # pragma: no cover - the branch that runs depends on which tree this is
-    from pharmaos_api.services.iam import can_manage as iam_can_manage
     from pharmaos_api.services.iam import authorization_service as iam_authorization
+    from pharmaos_api.services.iam import can_manage as iam_can_manage
 
     IAM_AVAILABLE = True
 except ImportError:  # the IAM patch (834d67e5) is not in this tree

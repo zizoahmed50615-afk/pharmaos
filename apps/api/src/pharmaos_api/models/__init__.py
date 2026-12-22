@@ -36,7 +36,6 @@ from pharmaos_api.models.customer import (
     CustomerStoreCreditEntry,
     LoyaltyTransaction,
 )
-from pharmaos_api.models.maintenance import MaintenanceRun
 from pharmaos_api.models.ddi import (
     DdiAckToken,
     DdiAuditLog,
@@ -48,18 +47,21 @@ from pharmaos_api.models.ddi import (
 )
 from pharmaos_api.models.finance import Expense, ExpenseCategory
 from pharmaos_api.models.license import LicenseState
+from pharmaos_api.models.maintenance import MaintenanceRun
 from pharmaos_api.models.operations import (
     Alert,
     BelowCostAcknowledgement,
+    BranchTransfer,
+    BranchTransferLine,
     CashMovement,
     CashSession,
     DiscountApproval,
     Exchange,
     Invoice,
     InvoiceItem,
-    OversellVariance,
     MedicationBatch,
     Notification,
+    OversellVariance,
     PackSerial,
     ParkedSale,
     Payment,
@@ -71,9 +73,8 @@ from pharmaos_api.models.operations import (
     StocktakeLine,
     StocktakeSession,
     StocktakeSettings,
-    BranchTransfer,
-    BranchTransferLine,
 )
+from pharmaos_api.models.pos_draft import PosDraftInvoice
 from pharmaos_api.models.prescription import ControlledSubstanceLog, Prescription, PrescriptionItem
 from pharmaos_api.models.privacy import (
     DataSubject,
@@ -97,7 +98,6 @@ from pharmaos_api.models.rbac import (
     RolePermission,
     UserPermissionGrant,
 )
-from pharmaos_api.models.pos_draft import PosDraftInvoice
 from pharmaos_api.models.reference import Country, Currency, TaxProfile
 from pharmaos_api.models.settings import Settings
 from pharmaos_api.models.till import Till

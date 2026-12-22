@@ -15,7 +15,6 @@ The fifth row of this batch (T10, the switch-over import) is appended to
 tests/test_cutover_import.py, where its workbook fixture lives.
 """
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -40,7 +39,6 @@ from tests.licensing.test_license_rotation import (
     _rotating_ring,
 )
 from tests.scenario_support import make_med, new_branch, stock, user_with_role
-
 
 # -------------------------------------------------------------------------- D10
 

@@ -11,8 +11,6 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
-from pharmaos_api.services.analytics_service import _q2
-
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,9 +25,9 @@ from pharmaos_api.models import (
     User,
 )
 from pharmaos_api.services import analytics_service, sales_service
+from pharmaos_api.services.analytics_service import _q2
 from pharmaos_api.services.sales_service import PaymentLine, SaleLine
 from pharmaos_api.timeutil import pharmacy_today
-from tests.business_day_support import issued_on
 from tests.customer_support import new_customer
 
 

@@ -1619,9 +1619,9 @@ async def test_a_shared_barcode_leaves_no_product_and_no_barcode_behind(admin, b
     assert resp.json()["data"]["aborted"] is True
 
     from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import AsyncSession
 
     from pharmaos_api.db import get_engine
-    from sqlalchemy.ext.asyncio import AsyncSession
 
     session = AsyncSession(get_engine())
     try:

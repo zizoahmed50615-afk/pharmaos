@@ -18,7 +18,6 @@ These tests are the contract for the 22 Dec customer module:
 Every test states its own data. Nothing here depends on another test's rows.
 """
 
-import datetime as dt
 import uuid
 
 import httpx

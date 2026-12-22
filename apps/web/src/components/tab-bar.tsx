@@ -211,9 +211,23 @@ export function TabStrip({
     if (seen.has(label)) collisions.add(label);
     seen.add(label);
   }
-  const labelFor = (tab: TabState): string => {
+  // THE NAME AND THE DISAMBIGUATOR ARE DRAWN SEPARATELY, and that is the point: the name is the
+  // part that may be cut, the hint is the part that must survive the cut. In one span the hint sat
+  // after the name and was the first thing the ellipsis ate - at 768 with three tabs the box is 100px
+  // and two same-named customers became identical again, which is the defect the hint exists for.
+  const nameFor = (tab: TabState): string => {
     const base = labels.get(tab.id) ?? tabLabel(tab, names[tab.href] ?? null);
-    return tabLabel(tab, names[tab.href] ?? null, hints[tab.href] ?? null, collisions.has(base));
+    return collisions.has(base)
+      ? tabLabel(tab, names[tab.href] ?? null, null, false)
+      : tabLabel(tab, names[tab.href] ?? null);
+  };
+  const hintFor = (tab: TabState): string | null => {
+    const base = labels.get(tab.id) ?? tabLabel(tab, names[tab.href] ?? null);
+    return collisions.has(base) ? (hints[tab.href] ?? null) : null;
+  };
+  const labelFor = (tab: TabState): string => {
+    const hint = hintFor(tab);
+    return hint ? `${nameFor(tab)} · ${hint}` : nameFor(tab);
   };
 
   // THE FULL NAME, WITHOUT HOVER. The cut is an ellipsis now, which says "there is more" - and on a
@@ -605,8 +619,18 @@ export function TabStrip({
                           : 'min-w-0 flex-1 overflow-hidden whitespace-nowrap text-ellipsis text-start'
                       }
                     >
-                      {labelFor(tab)}
+                      {nameFor(tab)}
                     </span>
+                    {hintFor(tab) && !labelHidden && (
+                      <span
+                        data-tab-hint=""
+                        // shrink-0 and outside the truncating span: the one part of a collided label
+                        // that is useless when cut is the part that tells the two apart.
+                        className="shrink-0 text-2xs text-[var(--text-muted)] tabular-nums"
+                      >
+                        · {hintFor(tab)}
+                      </span>
+                    )}
                   </button>
                   {(() => {
                     // EVERY chip carries a close, the active one included, at every width

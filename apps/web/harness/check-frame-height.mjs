@@ -173,7 +173,12 @@ if (!result.ok) {
 const frame = Math.max(result.viewport, result.documentHeight);
 const label = `${PAGE} ${WIDTH}x${frame}: worst margin in state ${result.state} - ${result.cards} card(s), last card ends at y${result.bottom} of ${frame} (document ${result.documentHeight}, viewport ${result.viewport})`;
 for (const m of measured) {
-  console.log(`  ${String(m.name).padEnd(18)} last card ends at y${m.bottom}, ${m.gap}px inside`);
+  // THE VIEWPORT EACH MARGIN WAS MEASURED IN, NOT ONLY THE DOCUMENT. "document 2400, viewport 2400" proves the
+  // page ends inside a frame the captures already show; it says nothing about 768 or 1024, which is where a
+  // clip would live. A gate that reports the easy dimension is the thing this lane keeps finding.
+  console.log(
+    `  ${String(m.name).padEnd(18)} viewport ${WIDTH}x${m.viewport}, document ${m.documentHeight}: last card ends at y${m.bottom}, ${m.gap}px inside`,
+  );
 }
 if (plant) {
   // The plant must be caught: a frame whose last card ends outside the viewport is the state this gate

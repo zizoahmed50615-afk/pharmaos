@@ -1074,7 +1074,7 @@ function Stat({
       : rest.value;
   return (
     <div
-      className={`min-h-[var(--tile-height)] rounded-[var(--radius-md)] border p-3 ${
+      className={`flex min-h-[var(--tile-height)] flex-col rounded-[var(--radius-md)] border p-3 ${
         highlight ? 'border-primary-500 bg-primary-50/60' : 'border-border'
       }${span ? ' col-span-2' : ''} ${spanClass}${fill ? ' tile-fill' : ''}`}
       style={
@@ -1094,19 +1094,29 @@ function Stat({
           baselines and counts on a second and third line. Both slots are fixed here, so every
           figure in the row starts at the same y whatever its caption or its digits do. */}
       <p className="min-h-12 text-xs text-ink-muted">{label}</p>
-      <p
-        className={`tabular-nums text-lg font-semibold ${
-          tone === 'danger' ? 'text-danger' : 'text-ink'
-        }`}
-      >
-        {shown}
-      </p>
+      {/* THE FIGURE BLOCK SITS AT THE FOOT OF THE TILE, SO THE LABEL'S LINE COUNT CANNOT MOVE IT.
+          Measured 2026-12-22 at 1024 on the branch card's six-tile row: three labels wrapped to three
+          lines, and a reserved slot of two lines cannot hold three - the three tiles' figures fell to
+          y1287-1305 while the two single-line labels kept theirs at y1277-1295, so six figures meant to
+          read as one row read as two. The label slot above still reserves its two lines, but a slot is
+          a floor, not a ceiling: this block takes the slack instead, so whatever the label does the
+          figure stays where the row agreed it would be. The sub slot below is fixed at 19px, which is
+          why the figure's own y is constant and not merely close. */}
+      <div className="mt-auto">
+        <p
+          className={`tabular-nums text-lg font-semibold ${
+            tone === 'danger' ? 'text-danger' : 'text-ink'
+          }`}
+        >
+          {shown}
+        </p>
       {/* THE SUB SLOT IS RESERVED AT THE HEIGHT A SUB ACTUALLY TAKES, not at a round 16px. Measured on
           the branch card: a tile with a «1 حركة» count came out 121px and a tile with no count 118px, so
           the card's two rows were 118 and 121 - three pixels of a card disagreeing with itself that no
           cross-card comparison would ever have found (seat 1, round 12). text-xs sets a 19px line box, so
           the empty slot is 19px too and every tile is one height whether it has a count or not. */}
-      <p className="min-h-[19px] text-xs text-ink-faint">{sub ?? ' '}</p>
+        <p className="min-h-[19px] text-xs text-ink-faint">{sub ?? ' '}</p>
+      </div>
     </div>
   );
 }

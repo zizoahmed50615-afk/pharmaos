@@ -55,12 +55,45 @@ function dictionaryValues(path = DICT) {
   return values;
 }
 
+// A PIN IS A LITERAL THE HARNESS WILL COMPARE TO WHAT THE SCREEN RENDERS. That is a fact about the
+// descriptor's kind, not about the shape of the line, and this gate used to have no way to ask it: it
+// counted every 8+ character literal that equalled a dictionary value, so a permission group id called
+// "notifications" and an aria-label selector built out of a whole sentence counted as pinned copy.
+//
+// The first attempt at this asked the line instead - a literal is a pin when its own line compares it -
+// and it was measured and rejected before it shipped: whole sentences fell from 201 to 93 against 192
+// recorded, because a `pattern:` value is asserted by the harness on a line of its own with no
+// comparison on it, and 99 real pins would have gone quiet. A quieter gate is the defect this gate
+// exists to catch, so the rule now reads the position, in this order:
+//
+//   1. SELECTOR  the literal is handed to something that looks an element up, or it is written in a
+//                selector syntax itself (querySelector, getByLabel, [aria-label=, css=, type=, text=).
+//                A selector is not copy: it finds a control, it is not compared to what is drawn.
+//   2. ID        a bare token - no whitespace, ASCII only - is a key or an identifier, never a
+//                sentence. Product copy that happens to be one ASCII word is not pinned here; the
+//                dictionary's Arabic sentences are the population this gate exists for.
+//   3. PIN       everything else that equals or sits inside a dictionary sentence.
+//
+// A literal that lands in none of them is counted as neither, and the three counts still add up to
+// the file's literals, so nothing is dropped silently.
+const SELECTOR_CALL = /(querySelector|querySelectorAll|getByLabel|getByRole|getByText|locator|elementFromPoint)\s*\([^)]*$/;
+const SELECTOR_SYNTAX = /\[aria-|aria-label=|css=|type=input|type=select|select=|text=\S|data-tab=|data-testid=/;
+const IDENTIFIER = /^[\x20-\x7E]+$/;
+
 function literalsIn(file) {
   const text = readFileSync(file, 'utf8');
   const out = [];
   for (const m of text.matchAll(/(['"`])((?:[^'"`\\\n]|\\.)*)\1/g)) {
-    const value = m[2].replace(/\\'/g, "'").replace(/\\"/g, '"');
-    if (value.trim().length >= 8) out.push(value.trim());
+    const value = m[2].replace(/\\'/g, "'").replace(/\\"/g, '"').trim();
+    if (value.length < 8) continue;
+    const lineStart = text.lastIndexOf('\n', m.index) + 1;
+    const lineEnd = text.indexOf('\n', m.index);
+    const before = text.slice(lineStart, m.index);
+    const line = text.slice(lineStart, lineEnd === -1 ? text.length : lineEnd);
+    let kind = 'pin';
+    if (SELECTOR_CALL.test(before) || SELECTOR_SYNTAX.test(value) || SELECTOR_SYNTAX.test(line)) kind = 'selector';
+    else if (IDENTIFIER.test(value) && !/\s/.test(value)) kind = 'id';
+    out.push({ value, kind, line: line.trim().slice(0, 120) });
   }
   return out;
 }
@@ -75,8 +108,16 @@ function check(directory = STATES, dictPath = DICT) {
   let literals = 0;
   let neither = 0;
   for (const file of files) {
-    for (const literal of literalsIn(file)) {
+    for (const entry of literalsIn(file)) {
+      const literal = entry.value;
       literals += 1;
+      if (entry.kind !== 'pin') {
+        // A selector or an identifier: it is not compared to what the screen renders, so it cannot go
+        // red on a copy change. Counted as neither and, with --kinds, printed with the class it landed in.
+        if (flag('--kinds')) console.log(`  ${entry.kind}\t${file.slice(ROOT.length + 1)}\t${literal.slice(0, 70)}`);
+        neither += 1;
+        continue;
+      }
       if (values.has(literal)) {
         findings.push({ file: file.slice(ROOT.length + 1), literal, key: values.get(literal) });
         continue;
@@ -95,8 +136,12 @@ function check(directory = STATES, dictPath = DICT) {
   // the code - a moved path, a wrong root, a checkout without the app - and a zero here would be the most
   // reassuring number in the register. The floor is the count on the commit this gate landed on, minus room
   // for a real deletion; below it the gate refuses rather than passes.
+  // THE FLOOR BELONGS TO THE TREE, NOT TO A FIXTURE. It was applied to every directory, so --plant -
+  // which writes one file into a temporary directory to prove the gate catches a pin - hit the floor and
+  // exited 78 instead of running. The self-test had not run since the floor landed: a guard that stops the
+  // instrument's own proof is worse than the silence it was added for.
   const FLOOR = 15;
-  if (files.length === 0 || files.length < FLOOR) {
+  if (directory === STATES && (files.length === 0 || files.length < FLOOR)) {
     console.error(
       `state copy literals: ${files.length} module(s) under ${directory}, floor is ${FLOOR} - refusing to report a clean tree, because a walk that finds nothing is a scan that did not reach the code`,
     );
@@ -213,6 +258,23 @@ function main() {
   };
   const whole = compare(measuredWhole, recordedWhole);
   const frag = compare(measuredFrag, recordedFrag);
+
+  // RE-RECORDING IS A REVIEWED ACT, NOT A FLAG THAT MAKES RED GO AWAY. --record writes the measured map
+  // and prints every pin it adds, so a re-record after a change of population (the kind rule below) leaves
+  // a list in the transcript instead of a number that moved. A run without it never writes.
+  if (flag('--record')) {
+    const map = (m) => Object.fromEntries([...m.entries()].sort(([a], [b]) => a.localeCompare(b)));
+    writeFileSync(
+      ratchetPath,
+      `${JSON.stringify({ measured_at: new Date().toISOString().slice(0, 10), whole: map(measuredWhole), fragments: map(measuredFrag) }, null, 2)}\n`,
+    );
+    console.log(
+      `RECORDED  ${total(measuredWhole)} whole sentence(s), ${total(measuredFrag)} fragment(s) - ` +
+        `${whole.added.length} added, ${whole.removed.length} gone, ${frag.added.length} fragment(s) added, ${frag.removed.length} gone`,
+    );
+    if (whole.added.length || frag.added.length) show(whole.added.concat(frag.added), 'new', 40);
+    return 0;
+  }
 
   // A GATE THAT REPORTS ITS OWN COVERAGE IS A GATE WHOSE SILENCE CAN BE TRUSTED, and the fragment
   // population is reported beside the whole one for the reason it always was: a lane that pinned

@@ -1866,6 +1866,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.new_selling_price': 'سعر البيع',
     'catalog.new_unit': 'وحدة البيع',
     'catalog.new_unit_choose': 'اختر الوحدة',
+    // A UNIT READ THAT FAILED IS NOT A PHARMACY WITH NO UNITS. The picker would render empty and
+    // the only instruction on screen would be to choose one, so the failure says itself and the
+    // picker is disabled rather than offering an empty list as a fact.
+    'catalog.units_read_failed': 'تعذر قراءة قائمة الوحدات. أعد المحاولة قبل إنشاء الصنف.',
     'catalog.status_controlled': 'مراقب',
     'catalog.status_prescription': 'وصفة',
     'catalog.status_inactive': 'موقوف',
@@ -6128,6 +6132,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'catalog.new_selling_price': 'Selling price',
     'catalog.new_unit': 'Selling unit',
     'catalog.new_unit_choose': 'Choose the unit',
+    'catalog.units_read_failed': 'The unit list could not be read. Retry before creating the item.',
     'catalog.status_controlled': 'Controlled',
     'catalog.status_prescription': 'Prescription',
     'catalog.status_inactive': 'Inactive',

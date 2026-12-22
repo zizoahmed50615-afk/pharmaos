@@ -549,6 +549,7 @@ export default function CatalogPage() {
                 <Select
                   aria-label={t('catalog.new_unit')}
                   value={form.unit_id}
+                  disabled={unitsQuery.isError}
                   onChange={(e) => setForm({ ...form, unit_id: e.target.value })}
                 >
                   <option value="">{t('catalog.new_unit_choose')}</option>
@@ -558,6 +559,15 @@ export default function CatalogPage() {
                     </option>
                   ))}
                 </Select>
+                {/* THE FAILURE BRANCH THIS FIELD DID NOT HAVE. Without it a failed units read
+                    renders an empty picker with «اختر الوحدة» above it - a failed read wearing the
+                    empty state's instruction, on the one field a new item cannot be saved without.
+                    The sentence is the live region, so a screen reader hears the fact. */}
+                {unitsQuery.isError && (
+                  <p role="alert" className="text-xs text-danger">
+                    {t('catalog.units_read_failed')}
+                  </p>
+                )}
               </div>
               <div className="flex items-end">
                 <Button

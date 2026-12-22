@@ -107,8 +107,12 @@ foreach ($file in @($ps1Target, $cmdTarget)) {
             $sid = $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
             $byAnyone = ($sid -eq $usersSid) -or ($sid -eq 'S-1-1-0') -or ($sid -eq 'S-1-5-11')
             $rights = $_.FileSystemRights
+            # MODIFY IS NOT A WRITE TEST: it is a READ PLUS WRITE bundle, so `$rights -band Modify` is
+            # non-zero for a read-and-execute grant (they share ReadPermissions and ReadData), and this
+            # check called the correct ACL writable on 22 Dec - "FAIL helper-not-writable-by-users ...
+            # (ReadAndExecute, Synchronize)" on both helper files, which is exactly what icacls granted.
+            # Only the bits that actually change a file are tested, and generic write with them.
             $canChange = ($rights -band [System.Security.AccessControl.FileSystemRights]::Write) -or
-                         ($rights -band [System.Security.AccessControl.FileSystemRights]::Modify) -or
                          ($rights -band [System.Security.AccessControl.FileSystemRights]::CreateFiles) -or
                          ($rights -band [System.Security.AccessControl.FileSystemRights]::Delete) -or
                          ($rights -band [System.Security.AccessControl.FileSystemRights]::WriteDac) -or

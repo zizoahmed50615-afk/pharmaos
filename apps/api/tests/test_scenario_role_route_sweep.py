@@ -16,23 +16,26 @@ The route walker and the guard reader are imported from the cashier's sweep on
 purpose: two copies of "what a guard is" would drift, and the second copy is the one
 that would quietly pass.
 
-TWO PRODUCT DEFECTS the sweep found on its first run, each pinned by its own strict
-xfail below rather than absorbed into a looser assertion:
+TWO PRODUCT DEFECTS the sweep found on its first run. The first is FIXED and is now an
+ordinary assertion; the second is still open and is pinned by a strict xfail rather than
+absorbed into a looser assertion.
 
-  1. GET /api/v1/audit/entry/{entry_id} refuses every non-global role with E-AUTH-002
-     even when the role holds reports.audit. `branch_access.ENTITY_PATH_PARAMS`
-     registers `entry_id -> audit_logs` (added 2026-12-20 so a manager could not read
-     another branch's position), but `_BRANCH_OF_SQL` has no `audit_logs` statement,
-     so `_authorize_entities` takes its "unregistered table" branch and raises
-     PERMISSION_DENIED. super_admin passes only because it returns before that check.
-     The branch manager's audit screen answers "you are not allowed" to a request the
-     matrix allows.
-  2. POST /api/v1/system/backup/create raises an unhandled ResponseValidationError
-     ('secondary_verified' is None) for super_admin, the only role that can reach it.
+  1. FIXED (mapping added to `_BRANCH_OF_SQL`, marker removed 2026-12-23). GET
+     /api/v1/audit/entry/{entry_id} refused every non-global role with E-AUTH-002 even
+     when the role held reports.audit: `branch_access.ENTITY_PATH_PARAMS` registered
+     `entry_id -> audit_logs` (2026-12-20, so a manager could not read another branch's
+     position) but `_BRANCH_OF_SQL` had no `audit_logs` statement, so `_authorize_entities`
+     took its "unregistered table" branch and raised PERMISSION_DENIED. super_admin passed
+     only because it returns before that check. The test below now asserts the read
+     directly - and a strict xfail left in place after the fix is a suite that fails for
+     a defect that no longer exists, which is why the marker is gone rather than kept.
+  2. STILL OPEN, pinned by the strict xfail below. POST /api/v1/system/backup/create
+     raises an unhandled ResponseValidationError ('secondary_verified' is None) for
+     super_admin, the only role that can reach it.
 
 The sweep itself measures permissions: its client does not re-raise server exceptions,
-so a route's own 500 is a status code here, not a crash, and the defects above are
-named by the two xfail tests instead of being swallowed.
+so a route's own 500 is a status code here, not a crash, and the open defect above is
+named by its xfail test instead of being swallowed.
 """
 
 import re
@@ -212,17 +215,9 @@ async def test_the_six_sweeps_together_cover_every_guarded_route(
     assert swept == SWEPT
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "PRODUCT DEFECT (found 2026-12-22 by this sweep): branch_access.ENTITY_PATH_PARAMS"
-        " registers entry_id -> audit_logs but _BRANCH_OF_SQL has no audit_logs statement,"
-        " so _authorize_entities denies every non-global caller with E-AUTH-002 and a branch"
-        " manager holding reports.audit cannot read an audit entry's position. Remove this"
-        " marker when the mapping is added."
-    ),
-)
 async def test_a_branch_manager_holding_reports_audit_can_read_an_audit_entry(db_session) -> None:
+    """The defect this pinned is fixed: `_BRANCH_OF_SQL` now maps audit_logs, so a manager
+    holding reports.audit reaches the row instead of E-AUTH-002."""
     username, branch_id, grants = await _role_user(db_session, "branch_manager")
     assert "reports.audit" in grants
     async with _sweep_client() as client:

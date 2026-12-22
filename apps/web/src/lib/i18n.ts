@@ -3412,6 +3412,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.opened_at': 'فُتحت في',
     'cashier.closed_at': 'أُغلقت في',
     'cashier.last_close': 'آخر إغلاق',
+    // THE MOVEMENTS, NAMED AND SUMMED. 18 movements beside 6 invoices is not a contradiction - a
+    // movement is any cash in or out of the drawer, an invoice is a sale document, and a split payment
+    // is two movements of one invoice - but the screen printed both with nothing saying so.
+    'cashier.cash_movement_parts':
+      'حركات النقد: {total} = {payments} دفعة بيع + {refunds} مرتجع + {deposits} إيداع + {withdrawals} سحب. الفاتورة الواحدة قد تُدفع بأكثر من طريقة، فعدد الحركات يزيد على عدد الفواتير.',
     'cashier.movement_count': '{count} حركة',
     'cashier.refunds_total': 'المرتجعات',
     'cashier.cash_sales': 'مبيعات نقدية',
@@ -7866,6 +7871,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.opened_at': 'Opened at',
     'cashier.closed_at': 'Closed at',
     'cashier.last_close': 'Last close',
+    'cashier.cash_movement_parts':
+      'Cash movements: {total} = {payments} sale payments + {refunds} refund + {deposits} deposit + {withdrawals} withdrawal. One invoice can be paid more than one way, so there are more movements than invoices.',
     'cashier.movement_count': '{count} movements',
     'cashier.refunds_total': 'Refunds',
     'cashier.cash_sales': 'Cash sales',

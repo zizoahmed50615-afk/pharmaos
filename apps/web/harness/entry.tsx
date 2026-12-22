@@ -2618,6 +2618,10 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
                 closing_notes: null,
               },
               summary: {
+                // THE PARTS OF THE CASH MOVEMENT COUNT. 15 sale payments + 1 refund + 1 deposit +
+                // 1 withdrawal is the 18 the tile prints, so the composition the screen shows is the
+                // arithmetic the fixture holds rather than a sentence typed beside a number.
+                cash_payment_count: 15,
                 cash_count: 18,
                 cash_total: '1240.00',
                 cash_refund_count: 1,
@@ -2643,9 +2647,29 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
                 expected_cash: '1610.00',
               },
             },
+
           }
         : (fixtures[path] ?? { success: true, data: null })
   ) as Record<string, unknown>;
+  // THE PARTS MUST SUM TO THE MOVEMENT COUNT. The shift card prints «18 حركة نقدية = 15 دفعة بيع + 1
+  // مرتجع + 1 إيداع + 1 سحب» from these fields, and a composition that does not add up is a sentence
+  // arguing with its own total. If the fixture is edited, this refuses the frame rather than
+  // photographing the disagreement.
+  if (path === '/api/v1/cashier/sessions/current') {
+    const summary = (entry as { data?: { summary?: Record<string, number> } }).data?.summary;
+    if (summary && typeof summary.cash_payment_count === 'number') {
+      const parts =
+        summary.cash_payment_count +
+        Number(summary.cash_refund_count) +
+        Number(summary.cash_in_count) +
+        Number(summary.cash_out_count);
+      if (parts !== Number(summary.cash_count)) {
+        contradictions.push(
+          `cash movement parts ${parts} against cash_count ${summary.cash_count} - the composition the screen prints would not add up`,
+        );
+      }
+    }
+  }
   const status = typeof entry.__status === 'number' ? entry.__status : 200;
   let body = entry;
   if (status !== 200) {

@@ -2066,6 +2066,15 @@ export interface CashSessionInfo {
 }
 
 export interface CashSessionSummary {
+  /**
+   * THE PARTS OF `cash_count`, SO THE TOTAL CAN BE CHECKED RATHER THAN TRUSTED. A cash movement is any
+   * cash in or out of the drawer - a sale payment, an instalment of a split payment, a refund, a deposit,
+   * a withdrawal - and an invoice is a sale document, so the two counts are different populations and the
+   * screen printed 18 movements beside 6 invoices with nothing reconciling them (seat 3, round 12).
+   * `cash_payment_count + cash_refund_count + cash_in_count + cash_out_count === cash_count`, and the
+   * fixture asserts it.
+   */
+  cash_payment_count: number;
   cash_count: number;
   cash_total: string;
   cash_refund_count: number;

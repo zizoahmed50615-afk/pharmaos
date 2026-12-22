@@ -31,7 +31,7 @@ import {
 import { useAuth } from '@/lib/auth-store';
 import { closeDiscrepancy } from '@/lib/cashier-close';
 import { drawerIdentity } from '@/lib/cashier-drawer';
-import { currencySymbol, formatAmount, formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { currencySymbol, formatAmount, formatCount, formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { TillZReport, useTillPostClose } from '@/components/till-z-report';
 import { BranchReadFailed } from '@/components/branch-read-failed';
@@ -555,6 +555,21 @@ export default function CashierPage() {
                         }
                       />
                     </div>
+                    {/* THE MOVEMENTS, NAMED AND SUMMED. The card printed «18 حركة» beside a day card that
+                        says six invoices, and nothing said they are different populations - a movement is
+                        any cash in or out of the drawer, an invoice is a sale document, and a split payment
+                        is two movements of one invoice (seat 3, round 12). The parts come from the response
+                        and the fixture asserts they add up to the total, so the sentence cannot drift from
+                        the number it explains. */}
+                    <p className="text-xs text-ink-muted">
+                      {t('cashier.cash_movement_parts', {
+                        total: formatCount(summary.cash_count),
+                        payments: formatCount(summary.cash_payment_count),
+                        refunds: formatCount(summary.cash_refund_count),
+                        deposits: formatCount(summary.cash_in_count),
+                        withdrawals: formatCount(summary.cash_out_count),
+                      })}
+                    </p>
                     {!drawer.agrees ? (
                       <p role="alert" className="text-sm font-medium text-danger">
                         {t('cashier.drawer_mismatch', {

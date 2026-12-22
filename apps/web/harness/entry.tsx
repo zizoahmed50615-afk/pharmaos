@@ -4100,7 +4100,7 @@ if (params.get('open') === 'scanfail') {
 // close - can be exercised in a browser instead of only in a DOM test.
 if (
   params.get('tabs') === '1' ||
-  ['tabs=1', 'tabs=record', 'tabs=three', 'tabs=pair'].includes(params.get('query') ?? '')
+  ['tabs=1', 'tabs=record', 'tabs=three', 'tabs=four', 'tabs=pair', 'tabs=case'].includes(params.get('query') ?? '')
 ) {
   // After the layout has mounted and opened its own tab for the route it thinks it
   // is on, add the sale tab beside it and mark it as holding work, which is the
@@ -4116,6 +4116,23 @@ if (
     // or the frame shows a strip whose selected tab is not the screen behind it.
     // THREE TABS, and a same-named pair: the populations a strip is judged on and the ones a
     // single settled tab cannot show.
+    if (params.get('query') === 'tabs=four') {
+      const store = useTabs.getState();
+      store.openTab({ href: '/catalog', titleKey: 'nav.catalog' });
+      store.openTab({ href: '/reports', titleKey: 'nav.reports' });
+      const record = store.tabs.find((tab) => tab.href.startsWith('/customers/'));
+      if (record) store.activateTab(record.id);
+    }
+    if (params.get('query') === 'tabs=case') {
+      // Two records whose names differ only by case: the collision a reader cannot tell apart, and the
+      // one a case-sensitive comparison would miss.
+      const store = useTabs.getState();
+      const second = '/customers/bb22cc33-dd44-4e55-8f66-001122334455';
+      store.setTabName(second, 'ahmed mohamed', '4455');
+      store.openTab({ href: second, titleKey: 'nav.customers' });
+      const first = store.tabs.find((tab) => tab.href === '/customers/aa11bb22-cc33-4d44-9e55-ff6677889900');
+      if (first) store.activateTab(first.id);
+    }
     if (params.get('query') === 'tabs=three') {
       const store = useTabs.getState();
       store.openTab({ href: '/catalog', titleKey: 'nav.catalog' });
@@ -4130,7 +4147,7 @@ if (
       const first = store.tabs.find((tab) => tab.href === '/customers/0b6a1f3e-8c2d-4976-4920-b2b069752673');
       if (first) store.activateTab(first.id);
     }
-    if (['tabs=record', 'tabs=three', 'tabs=pair'].includes(params.get('query') ?? '')) {
+    if (['tabs=record', 'tabs=three', 'tabs=four', 'tabs=pair', 'tabs=case'].includes(params.get('query') ?? '')) {
       const record = useTabs.getState().tabs.find((tab) => tab.href !== '/pos');
       if (record) useTabs.getState().activateTab(record.id);
     } else {

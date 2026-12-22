@@ -25,6 +25,12 @@ export const CUSTOMER_NAME = 'منى فتحي عبد الرحمن السيد';
  * 121.9px under and 203.5px over - and this one is the case in between, which is where a cut rule that
  * fires too early would show.
  */
+/** Two records whose names differ only by case: the collision a reader sees as identical. */
+export const CASE_A_ID = 'aa11bb22-cc33-4d44-9e55-ff6677889900';
+export const CASE_A_NAME = 'Ahmed Mohamed';
+export const CASE_B_ID = 'bb22cc33-dd44-4e55-8f66-001122334455';
+export const CASE_B_NAME = 'ahmed mohamed';
+
 export const CEILING_CUSTOMER_ID = '5d2f8a11-77c4-4e39-b1a0-6c9d2e3f4a5b';
 export const CEILING_CUSTOMER_NAME = 'أحمد محمد عبد الرحمن عبد الله الششتاوي';
 
@@ -63,6 +69,34 @@ export const customersFixtures: Record<string, unknown> = {
         has_insurance_number: true,
       },
     ],
+  },
+  [`/api/v1/customers/aa11bb22-cc33-4d44-9e55-ff6677889900/profile`]: {
+    success: true,
+    data: {
+      customer: { id: 'aa11bb22-cc33-4d44-9e55-ff6677889900', name: 'Ahmed Mohamed', phone: null, loyalty_points: 0, is_active: true, has_national_id: false, has_insurance_number: false, national_id: null, insurance_number: null, identifiers_withheld: false, notes: null, created_at: '2026-11-01T09:00:00Z' },
+      is_anonymised: false,
+      erased_at: null,
+      account: { credit_limit: null, balance: '0.00', available_credit: null, store_credit_balance: '0.00', is_active: true },
+      clinical: { allergies: [], conditions: [] },
+      invoices: [], prescriptions: [], returns: [],
+      loyalty: { balance: 0, transactions: [] },
+      ledger: [], store_credit: [],
+      last_interaction_at: null,
+    },
+  },
+  [`/api/v1/customers/bb22cc33-dd44-4e55-8f66-001122334455/profile`]: {
+    success: true,
+    data: {
+      customer: { id: 'bb22cc33-dd44-4e55-8f66-001122334455', name: 'ahmed mohamed', phone: null, loyalty_points: 0, is_active: true, has_national_id: false, has_insurance_number: false, national_id: null, insurance_number: null, identifiers_withheld: false, notes: null, created_at: '2026-11-01T09:00:00Z' },
+      is_anonymised: false,
+      erased_at: null,
+      account: { credit_limit: null, balance: '0.00', available_credit: null, store_credit_balance: '0.00', is_active: true },
+      clinical: { allergies: [], conditions: [] },
+      invoices: [], prescriptions: [], returns: [],
+      loyalty: { balance: 0, transactions: [] },
+      ledger: [], store_credit: [],
+      last_interaction_at: null,
+    },
   },
   [`/api/v1/customers/${CEILING_CUSTOMER_ID}/profile`]: {
     success: true,

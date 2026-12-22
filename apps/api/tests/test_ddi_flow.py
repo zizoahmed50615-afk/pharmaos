@@ -24,7 +24,6 @@ from pharmaos_api.models import (
     MedicationPackaging,
     Role,
     User,
-
     UserBranch,
 )
 from pharmaos_api.security.passwords import hash_password

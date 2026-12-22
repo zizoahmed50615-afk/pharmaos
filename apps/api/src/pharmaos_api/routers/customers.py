@@ -12,14 +12,13 @@ insurance_number) is never decrypted by a read: it comes back only from
 POST /customers/{id}/identifiers/reveal, which audits the reveal.
 """
 
+import time
 import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
-import time
-
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api import branch_access

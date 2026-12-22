@@ -19,8 +19,8 @@ from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.models import User
 from pharmaos_api.security.csrf import enforce_csrf
-from pharmaos_api.services import users_admin_service as svc
 from pharmaos_api.services import user_permissions_service as ups
+from pharmaos_api.services import users_admin_service as svc
 from pharmaos_api.services.user_service import safe_get_user_phone
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])

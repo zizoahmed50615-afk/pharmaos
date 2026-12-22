@@ -11,6 +11,8 @@ sale and a real return. A test that compiled against a stub would prove nothing 
 from __future__ import annotations
 
 import datetime as dt
+import pathlib
+import sys
 from decimal import Decimal
 
 import pytest
@@ -22,13 +24,10 @@ from pharmaos_api.services import inventory_service, return_service, sales_servi
 from pharmaos_api.services.return_service import ReturnLine
 from pharmaos_api.services.sales_service import SaleLine
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 # The sale fixtures and the medication builder live in the skeleton-sale suite, which is the
 # file that exercises the same sale path. Importing them keeps one builder rather than two that
 # drift; pytest collects the two fixtures from this module's namespace by name.
-import pathlib
-import sys
-
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_skeleton_sale import _drawer, _make_medication, branch, cashier  # noqa: E402,F401
 
 pytestmark = pytest.mark.asyncio

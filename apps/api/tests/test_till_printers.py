@@ -29,6 +29,8 @@ from pharmaos_api.models import Branch, Invoice, User
 from pharmaos_api.printing.escpos import INIT, QR_PREFIX
 from pharmaos_api.security import client_identity, keystore
 from pharmaos_api.services import till_printer_service, till_service
+from tests.device_state_support import clear_tills
+from tests.drawer_support import open_drawer
 from tests.test_printing_m9 import (  # noqa: F401  (fixtures used by name)
     _full_settings,
     _login,
@@ -38,8 +40,6 @@ from tests.test_printing_m9 import (  # noqa: F401  (fixtures used by name)
     branch,
     cashier,
 )
-from tests.device_state_support import clear_tills
-from tests.drawer_support import open_drawer
 
 # pytest resolves these by name, so a test signature may take `branch` or
 # `cashier` as a parameter; naming them here keeps that from reading as a

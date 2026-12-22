@@ -55,9 +55,28 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
   // The phone drawer and the strip name an open screen from the tab's own record: the title key is
   // chosen when the tab is opened (useTabs.openTab({ titleKey })), so the call site carries no
   // literal. The namespace is still checked in both dictionaries.
+  //
+  // The call site moved to components/tab-bar.tsx when one resolver took over naming a tab
+  // (2026-12-22); the declaration follows the call, which is why it names the file.
   {
-    file: 'components/top-menus.tsx',
+    file: 'components/tab-bar.tsx',
     expr: 'tab.titleKey',
+    namespace: 'nav',
+  },
+  // The strip names a record by the KIND of record the route shows while the page is still
+  // fetching, and goes back to it when the record is gone. The kind comes from the per-route
+  // registration in lib/tab-titles.ts (TAB_TITLE_SOURCES), so the call site carries no literal -
+  // and a path segment is deliberately not in that table, because the shell must never print an id.
+  {
+    file: 'components/tab-bar.tsx',
+    expr: 'source.kindKey',
+    namespace: 'tabs.kind',
+  },
+  // The page name from the navigation entry for the route: `tabTitleKey(href)` answers a `nav.*`
+  // key (pinned by lib/tab-titles.test.ts), so the namespace is the navigation table's.
+  {
+    file: 'components/tab-bar.tsx',
+    expr: 'key',
     namespace: 'nav',
   },
   // The POS interaction row: the short claim is chosen by a helper in lib/ddi-claim.ts, so the key

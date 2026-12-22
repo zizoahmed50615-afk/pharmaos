@@ -474,11 +474,16 @@ export function TabStrip({
       // TEXT, NOT BOX, ON BOTH ENDS: a part that grows reports its box in scrollWidth, so measuring the
       // family name that way made the floor chase the layout - it read 142 at 768 for a name that needs
       // 73, and the chip clamped to the top of the band for no reason.
+      // THE REFERENCE IS MEASURED, NOT ASSUMED. It was the constant 45, and on the pair frame that was
+      // half a pixel short: the family name came out 0.5px under its ink and painted a mark over a word
+      // that fitted. The hint's own box is the number.
+      const hintEl = label.querySelector('[data-tab-hint]') as HTMLElement | null;
+      const hintWidth = hintEl ? Math.ceil(hintEl.getBoundingClientRect().width) + 6 : 0;
       const need = family
-        ? partTextInk(first) + ELLIPSIS_WIDTH + partTextInk(family) + SHAPING_SLACK
-        : partTextInk(first);
+        ? partTextInk(first) + ELLIPSIS_WIDTH + partTextInk(family) + SHAPING_SLACK + hintWidth
+        : partTextInk(first) + hintWidth;
       if (need <= 0) continue;
-      widest = Math.max(widest, need + (hintFor(tab) ? HINT_WIDTH : 0));
+      widest = Math.max(widest, need);
     }
     setLabelNeed((current) => (Math.abs(current - widest) < 1 ? current : widest));
   }, [tabs, names, hints]);

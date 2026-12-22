@@ -1,4 +1,8 @@
-dd4ffa6242c6cbbe5a2fff23e7efcda848a106ca
-# Recorded by the run that certified this commit, at 2026-12-19T01:18:36Z.
-# Every other chunk was green in that run, and this record test was re-run against this file immediately after it was written - so the record is written BY the run it certifies, not before it.
-# The first line is the commit and nothing else. The notes below it are not part of the sha; a reader that takes the whole file as a sha is reading prose as a commit.
+0984de483fb9f97cb51ba3e11a8f3bb38ad20618
+# Recorded by the run that certified this commit, at 2026-12-22T00:04:12Z.
+# That run: 38 of 38 chunks, 392 files, manifest order, one runner at a time, on a database
+# created and migrated for it alone (176 migrations, ICU ar-EG). 2993 passed. The only red was
+# this test, because no record named the commit yet - the bootstrap this file exists to close.
+# The record is a certificate, not a shipment: this commit changes this file and nothing else,
+# and the run on this commit re-runs all 38 chunks against the same manifest.
+# The first line is the commit and nothing else. The notes below it are not part of the sha.

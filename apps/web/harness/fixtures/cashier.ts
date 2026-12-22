@@ -30,7 +30,7 @@ export const cashierFixtures: Record<string, unknown> = {
         {
           id: 't1',
           code: 'T1',
-          label: 'كاشير ١',
+          label: 'كاشير 1',
           branch_id: 'b1',
           client_address: '192.168.1.31',
           is_active: true,
@@ -40,7 +40,7 @@ export const cashierFixtures: Record<string, unknown> = {
         {
           id: 't2',
           code: 'T2',
-          label: 'كاشير ٢',
+          label: 'كاشير 2',
           branch_id: 'b1',
           client_address: '192.168.1.32',
           is_active: true,

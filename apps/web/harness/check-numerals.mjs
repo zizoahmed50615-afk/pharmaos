@@ -30,6 +30,8 @@ const value = (flag, fallback) => {
 };
 const WIDTHS = value('--widths', '1440,390').split(',').map(Number);
 const plant = argv.includes('--plant');
+const plantSelect = argv.includes('--plant-select');
+let plantedNote = '';
 
 // The two screens of this round, in the states that carry the most numbers: the closed drawer with the
 // Z cards, and the reports sales tab over a month at the seven-figure fixture.
@@ -119,6 +121,26 @@ const SCAN = `(() => {
       tag: el.tagName.toLowerCase(),
     });
   }
+  // A CLOSED SELECT'S TEXT IS ITS OPTIONS. The scan above walks text nodes with a box, and an <option>
+  // inside a closed <select> has none - so the till picker that reads «كاشير ١ (T1)» on the screen was
+  // invisible to this gate, and it passed the very control it was written for (found by the parent at 1:1
+  // after the gate had called the frame clean). A select's visible text is its chosen option, and the rest
+  // of its options are one press away, so they are all read here.
+  for (const select of document.querySelectorAll('select')) {
+    const rect = select.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    const style = getComputedStyle(select);
+    if (style.visibility === 'hidden' || style.display === 'none') continue;
+    for (const option of select.options) {
+      const text = option.textContent || '';
+      if (!/[\u0660-\u0669\u06F0-\u06F9]/.test(text)) continue;
+      seen.push({
+        text: text.trim().slice(0, 80),
+        context: 'select#' + (select.id || '(no id)') + ': ' + text.trim().slice(0, 60),
+        tag: 'option',
+      });
+    }
+  }
   return JSON.stringify({ ok: true, hits: seen, sample: document.body.innerText.trim().slice(0, 40) });
 })()`;
 
@@ -146,15 +168,40 @@ for (const [name, query] of PAGES) {
         })()`);
         await sleep(200);
       }
+      // THE SELECT PATH HAS ITS OWN PLANT. The heading plant is caught by the text-node walk, so it cannot
+      // show that a closed select is read at all - and a closed select is exactly what this gate missed
+      // while calling the till picker clean. This corrupts the option's own text and nothing else.
+      if (plantSelect) {
+        const plantedSelect = await evaluate(`(() => {
+          // THE FIRST SELECT WITH A DIGIT IN IT, not the first select on the page: the branch picker is
+          // first and holds no figure, so planting there changed nothing and the gate "failed to catch"
+          // a digit it was never given.
+          const select = [...document.querySelectorAll('select')].find((s) =>
+            [...s.options].some((o) => /[0-9]/.test(o.textContent || '')),
+          );
+          if (!select) return 'no select with a digit';
+          const option = [...select.options].find((o) => /[0-9]/.test(o.textContent || ''));
+          option.textContent = option.textContent.replace(/[0-9]/, '١');
+          return option.textContent;
+        })()`);
+        await sleep(200);
+        plantedNote = String(plantedSelect);
+      }
       const result = JSON.parse(await evaluate(SCAN));
       measured += 1;
       const hits = result.hits ?? [];
-      const bad = plant ? hits.length === 0 : hits.length > 0;
+      // A SCREEN WITH NO DIGIT-BEARING SELECT IS NOT A FAILED PLANT. The reports page has no such control,
+      // and counting it as "not caught" would make the plant look broken on a screen where it cannot apply.
+      if (plantSelect && plantedNote === 'no select with a digit') {
+        console.log(`${name}/${theme}/${width}: no select with a digit on this screen - plant not applicable`);
+        continue;
+      }
+      const bad = plant || plantSelect ? hits.length === 0 : hits.length > 0;
       if (bad) failures += 1;
       console.log(
         `${name}/${theme}/${width}: ${
           bad
-            ? plant
+            ? plant || plantSelect
               ? 'NOT CAUGHT - the planted digit was not seen'
               : `FAIL - ${hits.length} Arabic-Indic digit(s) visible`
             : plant

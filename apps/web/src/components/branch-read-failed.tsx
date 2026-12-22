@@ -44,14 +44,21 @@ export function BranchReadFailed({
   className?: string;
 }) {
   return (
-    <div className={className ?? 'mx-auto max-w-md py-12'}>
-      <h1 className="mb-4 text-2xl font-bold text-ink">{title}</h1>
-      <QueryError
-        error={error}
-        onRetry={onRetry}
-        subject={t('common.subject.branches')}
-        size="md"
-      />
+    // THE TITLE STAYS WHERE THE PAGE PUTS IT. Rendering it inside the centred error block moved it:
+    // measured on the cashier's failed state, the page title sat at x784-919 where the working page
+    // has it ending at x1271 - a title that jumps when the page fails reads as a different page. The
+    // heading is a full-width line above the block now, so it lands on the page's own axis and the
+    // block below keeps its centred column.
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-ink">{title}</h1>
+      <div className={className ?? 'mx-auto max-w-md py-12'}>
+        <QueryError
+          error={error}
+          onRetry={onRetry}
+          subject={t('common.subject.branches')}
+          size="md"
+        />
+      </div>
     </div>
   );
 }

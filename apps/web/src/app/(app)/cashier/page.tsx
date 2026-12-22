@@ -31,7 +31,7 @@ import {
 import { useAuth } from '@/lib/auth-store';
 import { closeDiscrepancy } from '@/lib/cashier-close';
 import { drawerIdentity } from '@/lib/cashier-drawer';
-import { currencySymbol, formatAmount, formatDateTime, formatMoney } from '@/lib/format';
+import { currencySymbol, formatAmount, formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { TillZReport, useTillPostClose } from '@/components/till-z-report';
 import { BranchReadFailed } from '@/components/branch-read-failed';
@@ -644,9 +644,7 @@ export default function CashierPage() {
                 was named. */}
             <h2 className="mb-4 text-sm text-ink-muted">
               {z?.date
-                ? t('cashier.day_title_day', {
-                    day: formatDateTime(z.date).split(',')[0] ?? z.date,
-                  })
+                ? t('cashier.day_title_day', { day: formatDate(z.date) })
                 : t('cashier.day_title')}
             </h2>
             {zFailed ? (

@@ -28,7 +28,7 @@ import { useEffect, useState } from 'react';
 
 import { getSessionZ, getTillZReport, type SessionAuditSeal } from '@/lib/api';
 import { counted, SHIFTS } from '@/lib/arabic-count';
-import { formatDateTime, formatMoney } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { drawerIdentity } from '@/lib/cashier-drawer';
 import { postCloseLine } from '@/lib/post-close';
@@ -173,9 +173,7 @@ export function TillZReport({
             «اليوم» means that day. */}
         <CardTitle>
           {report?.day
-            ? t('cashier.till_z_title_day', {
-                day: formatDateTime(report.day).split(',')[0] ?? report.day,
-              })
+            ? t('cashier.till_z_title_day', { day: formatDate(report.day) })
             : t('cashier.till_z_title')}
         </CardTitle>
       </CardHeader>

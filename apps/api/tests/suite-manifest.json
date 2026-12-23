@@ -361,6 +361,7 @@
     "test_route_query_budget.py",
     "test_runtime_role.py",
     "test_runtime_role_visibility.py",
+    "test_sale_attempt_api.py",
     "test_sale_discount_floor_m12.py",
     "test_sale_idempotency_required.py",
     "test_sale_line_sold_name.py",
@@ -970,7 +971,8 @@
       "test_customer_purchase_history.py",
       "test_customer_timeline.py",
       "test_customer_merge.py",
-      "test_customer_profile_privacy.py"
+      "test_customer_profile_privacy.py",
+      "test_sale_attempt_api.py"
     ]
   ],
   "meta": {

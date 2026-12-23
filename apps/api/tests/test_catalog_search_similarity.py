@@ -95,8 +95,26 @@ def test_a_strength_on_its_own_is_not_name_evidence():
 async def test_a_query_that_names_no_medicine_returns_nothing(db_session):  # type: ignore[no-untyped-def]
     # The wrong-drug case, end to end: the layer built to forgive a typo must not
     # answer a query whose only overlap with the catalog is a strength.
+    #
+    # The assertion that makes this a proof rather than a coincidence: the
+    # nearest-neighbour candidate set (the KNN scan the layer now uses) is checked to
+    # CONTAIN the wrong medicine, and the search is still empty. Without that check the
+    # test would pass just as well if the candidate set had never offered it - and a test
+    # that passes because the input got safer is not a test. The guard is what must reject
+    # the row, so the row has to be handed to it first, on purpose, in the test.
     other = await _add(db_session, "املوديبين 500 مجم")
     await db_session.commit()
+    nearest = (
+        await db_session.execute(
+            text(
+                "SELECT id FROM medications "
+                "WHERE NOT is_deleted AND is_active "
+                "ORDER BY name_ar_key <-> pharmaos_search_key(:q) LIMIT 200"
+            ),
+            {"q": "زززززز 500 مجم"},
+        )
+    ).scalars().all()
+    assert other in nearest, "the candidate set must hand the guard the wrong medicine"
     hits = await search_medication_ids(db_session, query="زززززز 500 مجم", limit=5)
     assert other not in [hit.medication_id for hit in hits]
 

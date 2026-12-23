@@ -362,51 +362,44 @@ WITH keyed AS (
     FROM medications m
     WHERE NOT m.is_deleted
       AND (NOT :active_only OR m.is_active)
-      -- `%` is what the GIN index on name_ar_key answers, and it is the whole
-      -- candidate predicate: one indexed subquery, nothing ORed into it that no
-      -- index can serve. Matching on the ASCII key rather than the folded Arabic
-      -- is what makes this work on a database whose ctype is C, where show_trgm
-      -- of Arabic text is empty and every similarity is 0.
-      AND m.name_ar_key % :key
-      AND (similarity(m.name_ar_key, :key) >= :threshold
-           OR word_similarity(:key, m.name_ar_key) >= :word_threshold)
-    ORDER BY greatest(
-                 similarity(m.name_ar_key, :key),
-                 word_similarity(:key, m.name_ar_key)
-             ) DESC,
-             m.trade_name
-    LIMIT :cand
-), latin AS (
-    SELECT m.id,
-           coalesce(m.trade_name_ar, '') AS name_ar,
-           m.trade_name,
-           m.name_ar_key
-    FROM medications m
-    WHERE NOT m.is_deleted
-      AND (NOT :active_only OR m.is_active)
-      -- The Latin trade name, which the fold never rewrites, has its own trigram
-      -- index (idx_medications_trade_name_trgm on lower(trade_name)). Its own
-      -- subquery rather than another OR: one unindexable arm in a predicate costs
-      -- the whole predicate its index, which is what this layer used to pay.
-      AND lower(m.trade_name) % lower(:q)
-      AND similarity(lower(m.trade_name), lower(:q)) >= :threshold
-    ORDER BY similarity(lower(m.trade_name), lower(:q)) DESC, m.trade_name
-    LIMIT :cand
-), candidates AS (
-    SELECT id, name_ar, trade_name, name_ar_key FROM keyed
-    UNION
-    SELECT id, name_ar, trade_name, name_ar_key FROM latin
+      -- `<->` is what the GiST index on name_ar_key answers (20261223001800), and it
+      -- answers "which rows are nearest" instead of "which rows are similar enough":
+      -- the scan walks index order and stops at :cand. `%` asks the second question,
+      -- and to answer it the GIN index walks the posting list of every trigram in the
+      -- query - 12,255 rows for a ten-letter Arabic key, 24,314 for a mixed one - which
+      -- is the 73-166 ms this layer used to cost whatever the predicate shape.
+      --
+      -- Matching on the ASCII key rather than the folded Arabic is what makes any of it
+      -- work on a database whose ctype is C, where show_trgm of Arabic text is empty
+      -- and every similarity is 0. The threshold is still applied below, on the
+      -- candidates, because "nearest 200" is how they are FOUND, not what is offered.
+      ORDER BY m.name_ar_key <-> :key
+      LIMIT :cand
 )
 SELECT id, name_ar, trade_name
-FROM candidates
+FROM keyed
+WHERE similarity(name_ar_key, :key) >= :threshold
+   OR word_similarity(:key, name_ar_key) >= :word_threshold
 ORDER BY greatest(
-             greatest(
-                 similarity(name_ar_key, :key),
-                 word_similarity(:key, name_ar_key)
-             ),
-             similarity(lower(trade_name), lower(:q))
+             similarity(name_ar_key, :key),
+             word_similarity(:key, name_ar_key)
          ) DESC,
          trade_name
+LIMIT :lim
+"""
+
+# The Latin trade name, which the fold never rewrites, on its own trigram index. Its own
+# statement, and only run when the query has Latin letters in it: for an Arabic query the
+# predicate compares an ASCII column with Arabic text, matches nothing, and the planner
+# pays a 32 ms sequential scan to discover it.
+_SIMILAR_LATIN_SQL = """
+SELECT m.id, coalesce(m.trade_name_ar, ''), m.trade_name
+FROM medications m
+WHERE NOT m.is_deleted
+  AND (NOT :active_only OR m.is_active)
+  AND lower(m.trade_name) % lower(:q)
+  AND similarity(lower(m.trade_name), lower(:q)) >= :threshold
+ORDER BY similarity(lower(m.trade_name), lower(:q)) DESC, m.trade_name
 LIMIT :lim
 """
 
@@ -560,7 +553,10 @@ async def search_medication_ids(
         await _layer(_SUBSTRING_LATIN_SQL, MATCH_SUBSTRING, guard_name=False)
     if len(out) == found_before_substring and len(out) < limit:
         await _layer(_SUBSTRING_FLOOR_SQL, MATCH_SUBSTRING, guard_name=False)
-    # 4) similarity, and the name-evidence guard with it.
+    # 4) similarity, and the name-evidence guard with it. The Latin arm only runs when
+    #    the query has Latin letters in it.
     if len(out) < limit and _evidence_text(folded):
         await _layer(_SIMILAR_SQL, MATCH_SIMILAR, guard_name=True)
+        if len(out) < limit and any("a" <= char <= "z" for char in folded):
+            await _layer(_SIMILAR_LATIN_SQL, MATCH_SIMILAR, guard_name=True)
     return out

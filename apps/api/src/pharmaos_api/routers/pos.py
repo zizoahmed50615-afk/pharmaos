@@ -50,6 +50,7 @@ from pharmaos_api.services import (
     discount_service,
     idempotency,
     inventory_service,
+    receivables_service,
     receipt_service,
     sales_service,
     till_service,
@@ -1490,6 +1491,22 @@ class InvoiceSummaryOut(BaseModel):
     seller_name: str | None
     payment_method: str
     payments: list[TenderLineOut]
+    #: WHAT IS SETTLED AND WHAT IS STILL OWED ON THIS SALE.
+    #:
+    #: `remaining` is the debt still attributable to this invoice: the `credit` tender
+    #: less any relief a return cancelled on it, less the collections allocated to it
+    #: (receivables_service.outstanding_by_invoice, the same walk the receivables page
+    #: uses, so the two screens cannot disagree). Zero on every sale paid at the till.
+    #:
+    #: `paid` is total - remaining: what the sale is settled for, whether the money came
+    #: in at the counter or the debt was cancelled by a return. It is NOT the sum of the
+    #: tender rows, because a credit tender is a promise and not money.
+    #:
+    #: `payment_status` is the one word a list column can show: "paid" (nothing owed),
+    #: "partial" (some owed, some settled), "unpaid" (nothing settled at all).
+    paid: str
+    remaining: str
+    payment_status: str
 
 
 class InvoicePageMetaData(BaseModel):
@@ -1516,6 +1533,14 @@ async def list_invoices(
         default=None,
         pattern="^(cash|card|wallet|bank_transfer|credit|store_credit|mixed|exchange)$",
     ),
+    status: str | None = Query(default=None, pattern="^(completed|cancelled)$"),
+    #: One product, by id: every sale that carried a line for it. This is the filter that
+    #: answers "what did we sell of this medicine", and it reads the LINE, not a summary.
+    medication_id: uuid.UUID | None = Query(default=None),
+    #: A fragment of the name a line was SOLD under (invoice_items.sold_name), which is what
+    #: the receipt printed. Searching the catalogue's current name instead would find a
+    #: renamed medicine under a name no sale of it was ever made under.
+    product: str | None = Query(default=None, max_length=120),
     offset: int = Query(default=0, ge=0, le=1_000_000),
     limit: int = Query(default=20, ge=1, le=50),
     session: AsyncSession = Depends(get_session, scope="function"),
@@ -1568,6 +1593,29 @@ async def list_invoices(
         filters.append(Invoice.customer_id == customer_id)
     if payment_method is not None:
         filters.append(Invoice.payment_method == payment_method)
+    if status is not None:
+        # A voided sale is listed rather than hidden when no status is asked for: "it
+        # exists and it is void" is the answer to a question about it, not silence. When
+        # the reader DOES ask for one status, that is the whole answer.
+        filters.append(Invoice.status == status)
+    if medication_id is not None:
+        filters.append(
+            Invoice.id.in_(
+                select(InvoiceItem.invoice_id).where(
+                    InvoiceItem.medication_id == medication_id,
+                    InvoiceItem.is_deleted.is_(False),
+                )
+            )
+        )
+    if product and product.strip():
+        filters.append(
+            Invoice.id.in_(
+                select(InvoiceItem.invoice_id).where(
+                    InvoiceItem.sold_name.ilike(f"%{product.strip()}%"),
+                    InvoiceItem.is_deleted.is_(False),
+                )
+            )
+        )
 
     total = int(
         (
@@ -1634,6 +1682,29 @@ async def list_invoices(
                 {"method": str(method), "amount": f"{Decimal(amount):.2f}"}
             )
 
+    # What each of these sales still owes. One read for the page, and none at all when
+    # every row is a walk-in sale (an invoice with no customer cannot carry a debt).
+    owed = await receivables_service.outstanding_by_invoice(session, [r.id for r in rows])
+
+    def _settlement(row: Invoice) -> dict[str, str]:
+        remaining = owed.get(row.id, Decimal("0.00"))
+        if remaining < 0:  # a credit balance on one invoice is not a debt
+            remaining = Decimal("0.00")
+        settled = row.total - remaining
+        if settled < 0:
+            settled = Decimal("0.00")
+        if remaining <= 0:
+            word = "paid"
+        elif settled <= 0:
+            word = "unpaid"
+        else:
+            word = "partial"
+        return {
+            "paid": f"{settled:.2f}",
+            "remaining": f"{remaining:.2f}",
+            "payment_status": word,
+        }
+
     return success_envelope(
         [
             {
@@ -1650,6 +1721,7 @@ async def list_invoices(
                 "seller_name": seller_names.get(r.created_by) if r.created_by else None,
                 "payment_method": r.payment_method,
                 "payments": tenders.get(r.id, []),
+                **_settlement(r),
             }
             for r in rows
         ],

@@ -232,6 +232,42 @@ async def credit_charged_on_invoice(session: AsyncSession, invoice_id: uuid.UUID
     return max(_ZERO, _q2(Decimal(total)))
 
 
+async def outstanding_by_invoice(
+    session: AsyncSession, invoice_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, Decimal]:
+    """What is still owed on each of these invoices, by the rule the ageing read uses.
+
+    The sales list has to say, per row, how much of THIS sale the customer still owes.
+    That figure already exists for the receivables page, and a second formula would be a
+    second answer: two screens disagreeing about one invoice is the defect this codebase
+    keeps writing tests against. So the walk is the same walk (`_walk_ledger`, which
+    places a return relief on its own invoice first and a collection where it says it
+    went), run for the customers the requested rows belong to.
+
+    Cost: one ledger read per customer on the page, not one per row, and no read at all
+    for a page of walk-in sales - an invoice with no customer can owe nothing.
+    """
+    if not invoice_ids:
+        return {}
+    owners = (
+        await session.execute(
+            select(Invoice.id, Invoice.customer_id).where(Invoice.id.in_(invoice_ids))
+        )
+    ).all()
+    customers = {customer_id for _invoice_id, customer_id in owners if customer_id is not None}
+    if not customers:
+        return {}
+    outstanding: dict[uuid.UUID, Decimal] = {}
+    for customer_id in customers:
+        entries = await _ledger_rows(session, customer_id)
+        recorded = await _recorded_allocations(session, customer_id)
+        documents, _unapplied, _by_rule = _walk_ledger(entries, recorded)
+        for doc in documents:
+            if doc["invoice_id"] is not None and doc["outstanding"] > 0:
+                outstanding[doc["invoice_id"]] = _q2(doc["outstanding"])
+    return {iid: outstanding[iid] for iid in invoice_ids if iid in outstanding}
+
+
 async def relief_for_return(
     session: AsyncSession,
     *,
@@ -1006,6 +1042,7 @@ __all__ = [
     "credit_position",
     "debtors",
     "lock_customer",
+    "outstanding_by_invoice",
     "relief_for_return",
     "reverse_collection",
     "set_credit_limit",

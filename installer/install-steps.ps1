@@ -128,6 +128,7 @@ try {
     # (licensing/external_stores.py write_store), and the directory is what needs to exist first.
     $step = 'create-license-store'
     Write-Status "step=$step"
+    $licenseStore = Join-Path $data 'license-store.json'
     $licenseStoreDir = $data
     if (-not (Test-Path $licenseStoreDir)) {
         New-Item -ItemType Directory -Force -Path $licenseStoreDir | Out-Null
@@ -250,8 +251,19 @@ try {
     $step = 'grant-license-store-acls'
     Write-Status "step=$step"
     $installerUserFileModify = "*$installerUserSid`:(M)"
-    icacls $licenseStore /inheritance:r /grant '*S-1-5-18:F' '*S-1-5-32-544:F' '*S-1-5-32-545:(M)' $installerUserFileModify | Out-Null
-    Assert-Exit 'icacls license-store'
+    # THE STORE MAY NOT EXIST YET. The step above creates the directory and leaves the file to the
+    # product, which writes it when it has a record to put in it - so this grant has to land on the
+    # directory and be inherited by the file, or on the file when it is already there. The first
+    # version of this change kept the icacls call on the file and the install died at this step with
+    # "icacls license-store exited 87" (invalid parameter, because the path was empty), which is the
+    # installer refusing to install the product over a file it had stopped creating.
+    if (Test-Path $licenseStore) {
+        icacls $licenseStore /inheritance:r /grant '*S-1-5-18:F' '*S-1-5-32-544:F' '*S-1-5-32-545:(M)' $installerUserFileModify | Out-Null
+        Assert-Exit 'icacls license-store'
+    } else {
+        icacls $data /grant '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)M' "*$installerUserSid`:(OI)(CI)M" | Out-Null
+        Assert-Exit 'icacls license-store directory'
+    }
 
     # Licence state that must outlive a database restore - the high-water mark,
     # the revocation mirror and the restore-review marker - used to live inside

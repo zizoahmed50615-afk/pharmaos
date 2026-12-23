@@ -177,7 +177,13 @@ for (let i = start; i < steps.length; i += 1) {
     // If there is none, the register says so itself, names the exit code or the signal that killed it, and
     // quotes the last line the gate managed to print - so the next reader starts where the gate stopped
     // rather than at the word "STOPPED".
-    const verdict = /(^|\n)\s*(FAIL|✖)\b/.test(said);
+    // \b AFTER A NON-WORD CHARACTER NEVER MATCHES: ✖ is not a word character, so the boundary
+    // between it and the space after it is not a boundary, and a gate whose verdict line begins
+    // with ✖ was read as having said nothing. Measured 24 Dec 2026 on the aggregate job: it printed
+    //   FAIL "check:dialog-reach" exited 1 ... WITHOUT A REASON - it printed no FAIL line.
+    // Last line it printed: ✖ 73 undeclared call site(s), baseline allows 69. 4 new
+    // The verdict was in the line it quoted.
+    const verdict = /(^|\n)\s*(FAIL|✖)(\s|:|$)/.test(said);
     if (!verdict) {
       const last = said.trimEnd().split('\n').filter(Boolean).at(-1) ?? '(it printed nothing)';
       const how = run.signal ? `was killed by ${run.signal}` : `exited ${code}`;

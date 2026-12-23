@@ -7,16 +7,18 @@
  * the key's semantics (same content, same key; new content, new key; cleared on
  * success) and the fact that apiFetch actually puts it on the wire for every
  * mutating request, including the ones whose callers know nothing about keys.
+ *
+ * THE SECOND DEFECT, AND THE EXPECTATION THAT ENCODED IT. This file used to assert that a key
+ * older than two minutes is replaced. That assertion was the bug written down: an attempt whose
+ * outcome is unknown is not "abandoned" because time passed, and a new key for the same movement
+ * is a request the server has never seen - so a lost response plus a retry posted the movement
+ * twice. The key is now retired by a RESULT (a success, or a refusal) and by nothing else, and the
+ * test below says so in that direction.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiFetch } from './api';
-import {
-  clearAllIdempotencyKeys,
-  clearIdempotencyKey,
-  IDEMPOTENCY_KEY_TTL_MS,
-  idempotencyKeyFor,
-} from './idempotency';
+import { clearAllIdempotencyKeys, clearIdempotencyKey, idempotencyKeyFor } from './idempotency';
 
 const newId = () => crypto.randomUUID();
 
@@ -31,42 +33,51 @@ afterEach(() => {
 
 describe('idempotencyKeyFor', () => {
   it('returns the same key for the same content, so a retry replays instead of repeating', () => {
-    const first = idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', 1_000, newId);
-    const retry = idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', 5_000, newId);
+    const first = idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', newId);
+    const retry = idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', newId);
     expect(retry).toBe(first);
   });
 
   it('returns a new key when the content changes', () => {
-    const first = idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', 1_000, newId);
-    const second = idempotencyKeyFor('POST /api/v1/returns', '{"a":2}', 2_000, newId);
+    const first = idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', newId);
+    const second = idempotencyKeyFor('POST /api/v1/returns', '{"a":2}', newId);
     expect(second).not.toBe(first);
   });
 
   it('keeps one key per scope, so two different routes never share a retry key', () => {
-    const sale = idempotencyKeyFor('POST /api/v1/pos/sale', '{"a":1}', 1_000, newId);
-    const parked = idempotencyKeyFor('POST /api/v1/pos/parked', '{"a":1}', 1_000, newId);
+    const sale = idempotencyKeyFor('POST /api/v1/pos/sale', '{"a":1}', newId);
+    const parked = idempotencyKeyFor('POST /api/v1/pos/parked', '{"a":1}', newId);
     expect(parked).not.toBe(sale);
   });
 
   it('returns a new key once the held one is cleared (a successful attempt)', () => {
-    const first = idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', 1_000, newId);
+    const first = idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', newId);
     clearIdempotencyKey('POST /api/v1/returns');
-    expect(idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', 2_000, newId)).not.toBe(first);
+    expect(idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', newId)).not.toBe(first);
   });
 
-  it('returns a new key after the TTL, so an abandoned attempt cannot swallow a real one', () => {
-    const first = idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', 1_000, newId);
-    expect(
-      idempotencyKeyFor(
-        'POST /api/v1/returns',
-        '{"a":1}',
-        1_000 + IDEMPOTENCY_KEY_TTL_MS - 1,
-        newId,
-      ),
-    ).toBe(first);
-    expect(
-      idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', 1_000 + IDEMPOTENCY_KEY_TTL_MS, newId),
-    ).not.toBe(first);
+  /**
+   * THE OLD EXPECTATION HERE WAS THE DEFECT, WRITTEN DOWN.
+   *
+   * It asserted that a key older than two minutes is replaced by a new one, and read as a safety
+   * rule: "an abandoned attempt cannot swallow a later real sale". It was the opposite. An
+   * attempt is not abandoned because time passed. If the server committed the movement and the
+   * response was lost - a timeout, a restart, a tab that died - the client's attempt is still
+   * open, and a NEW key is a request the server has never seen: two credit notes, two invoices,
+   * the stock and the money counted twice. The server protects on the key, so rotating the key on
+   * a clock switched that protection off.
+   *
+   * What makes an attempt over is a RESULT, and the client clears the key on both kinds: success
+   * (apiFetch) and refusal (a 4xx posted nothing). Nothing else may retire it. So the expectation
+   * is inverted - the same request keeps its key for as long as the outcome is unknown, and only
+   * different content mints a new one.
+   */
+  it('keeps the key for the same request however much time passes, because time is not a result', () => {
+    const first = idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', newId);
+    expect(idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', newId)).toBe(first);
+    // Two minutes, a day, a month: the attempt is still the same attempt.
+    expect(idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', newId)).toBe(first);
+    expect(idempotencyKeyFor('POST /api/v1/returns', '{"a":1}', newId)).toBe(first);
   });
 });
 
@@ -124,7 +135,7 @@ describe('apiFetch', () => {
     expect(headerOf(calls[1]!)).not.toBe(headerOf(calls[0]!));
   });
 
-  it('keeps a key the caller set itself', async () => {
+  it('keeps a key the caller set itself, which is how a sale carries its persisted attempt key', async () => {
     const calls = stubFetch();
     await apiFetch('/api/v1/returns', {
       method: 'POST',

@@ -1760,11 +1760,58 @@ export function createPosSale(input: {
   // single-use token (requestDiscountApproval) goes in `discount_approval_token`.
   discount_percent?: string;
   discount_approval_token?: string;
+  /**
+   * THE TOTAL THE CUSTOMER WAS TOLD, in the currency's own decimals ("128.50").
+   *
+   * The request carries no prices - the server prices the cart at submit - so a medicine whose
+   * price moved between the scan and the pay press used to post at the new figure, silently, and
+   * the gap surfaced at the drawer count. The server compares this to the total it computed and
+   * answers 409 E-PRC-001 with both figures when they differ (sales_service.create_sale).
+   *
+   * Omitted, the sale posts at whatever the server computes. That is the defect: the guard is in
+   * the server either way, and a client that does not send the figure never reaches it.
+   */
+  expected_total?: string;
+}, options?: {
+  /**
+   * THE ATTEMPT'S OWN KEY (lib/sale-attempt.ts).
+   *
+   * apiFetch mints a key from the request content for every mutating call, and for a sale that is
+   * not enough: that key lives in module state, so a reload loses it and the retry after a lost
+   * response becomes a second invoice. The till persists the attempt and passes its key here, and
+   * apiFetch keeps a header a caller has set.
+   */
+  idempotencyKey?: string;
 }) {
   return apiFetch<PosSaleResult>('/api/v1/pos/sale', {
     method: 'POST',
     body: JSON.stringify(input),
+    ...(options?.idempotencyKey
+      ? { headers: { 'Idempotency-Key': options.idempotencyKey } }
+      : {}),
   });
+}
+
+/** What the server says about a sale attempt, read back by its key. */
+export interface SaleAttemptLookup {
+  found: boolean;
+  invoice_id: string | null;
+  invoice_number: string | null;
+  total: string | null;
+  currency_code: string | null;
+  payment_method: string | null;
+  created_at: string | null;
+}
+
+/**
+ * DID THIS ATTEMPT POST? The read behind the till's reconciliation.
+ *
+ * The invoice is written in the same transaction as the stock and the money and carries the
+ * client's key, so `found: false` is a sale that never happened, not a missing answer.
+ */
+export function getSaleAttempt(branchId: string, idempotencyKey: string) {
+  const params = new URLSearchParams({ branch_id: branchId, idempotency_key: idempotencyKey });
+  return apiFetch<SaleAttemptLookup>(`/api/v1/pos/sale/attempt?${params.toString()}`);
 }
 
 export interface DiscountApproval {

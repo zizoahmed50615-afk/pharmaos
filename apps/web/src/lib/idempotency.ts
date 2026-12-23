@@ -20,16 +20,22 @@
  *     server answers with the document it already created;
  *   - content changed (another payment method, an edited cart) -> new key;
  *   - the request succeeded -> cleared, so a genuinely new identical request is a
- *     new request and never a replay;
- *   - older than TTL_MS -> new key, so an abandoned ambiguous attempt cannot swallow
- *     a later real one.
+ *     new request and never a replay.
+ *
+ * THERE IS NO TIME LIMIT, AND THE ONE THAT WAS HERE WAS A DEFECT. The key used to expire after
+ * two minutes, "so an abandoned ambiguous attempt cannot swallow a later real one". It cannot: a
+ * key is only reused for the SAME request content, and a request that succeeded is cleared. What
+ * the clock actually did was retire the key of an attempt whose outcome was still unknown - a
+ * slow server, a lost response - so the retry went out under a new key, the server saw a
+ * different request, and the movement posted twice. Age is not evidence that an attempt is over;
+ * only a result, or a reconciliation with the server, is. (A sale carries its key on the
+ * persisted attempt instead - lib/sale-attempt.ts - because a reload loses module state too.)
  */
-
-export const IDEMPOTENCY_KEY_TTL_MS = 120_000;
 
 interface Held {
   signature: string;
   key: string;
+  /** When it was minted. Read by nothing today; kept so a screen could say how old an attempt is. */
   at: number;
 }
 
@@ -43,15 +49,13 @@ const held = new Map<string, Held>();
 export function idempotencyKeyFor(
   scope: string,
   signature: string,
-  now: number = Date.now(),
   newId: () => string = () => crypto.randomUUID(),
+  now: number = Date.now(),
 ): string {
   const previous = held.get(scope);
-  if (
-    previous !== undefined &&
-    previous.signature === signature &&
-    now - previous.at < IDEMPOTENCY_KEY_TTL_MS
-  ) {
+  // THE SAME REQUEST IS THE SAME ATTEMPT, however long ago it was sent. A server that already
+  // created the document answers with it; one that never saw the request creates it once.
+  if (previous !== undefined && previous.signature === signature) {
     return previous.key;
   }
   const key = newId();

@@ -2298,6 +2298,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CAT-001': 'الباركود مسجّل بالفعل',
     'errors.E-TT-002': 'رقم تسلسلي مكرر للعبوة (GTIN + التسلسل). منتج غير ممتثل',
     'errors.E-SYN-001': 'تعارض في رقم الفاتورة. أعد إتمام البيع',
+    // A SALE'S TOTAL MOVED, which is not the invoice-number conflict above: the advice is to
+    // re-quote the customer, never to retry the sale.
+    'errors.E-PRC-001':
+      'الإجمالي اتغير بعد ما السلة اتحسبت. راجع السعر مع العميل قبل ما تستلم الفلوس.',
     'pos.expiry_days_left': 'الأيام المتبقية: {days}',
     'pos.expiry_date': 'تاريخ الانتهاء',
     'pos.expiry_warning_banner':
@@ -2332,6 +2336,28 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.draft_unavailable': 'أصناف لم تعد تُباع:',
     'pos.empty_cart': 'السلة فارغة. امسح أول صنف',
     'pos.pay_blocked_empty': 'السلة فارغة',
+    'pos.pay_blocked_unresolved':
+      'فيه محاولة بيع سابقة لسه نتيجتها مش معروفة، لازم تتحقق منها الأول قبل أي بيع جديد',
+    // THE PRICE MOVED UNDER THE CART (409 E-PRC-001). Every sentence here is about a figure the
+    // customer has already been told, so each one says what changed and what happens next.
+    'pos.price_changed_title': 'السعر اتغير قبل الدفع',
+    'pos.price_changed_body':
+      'سعر صنف في السلة اتغير بعد ما الإجمالي اتحسب. مش هيتخصم أي مبلغ قبل ما تراجع الفرق وتأكده.',
+    'pos.price_changed_was': 'الإجمالي اللي قلته للعميل',
+    'pos.price_changed_now': 'الإجمالي دلوقتي',
+    'pos.price_changed_no_line': 'الإجمالي اتغير من غير ما سعر أي صنف يتغير (خصم أو ضريبة).',
+    'pos.price_changed_review': 'راجع وادفع بالإجمالي الجديد',
+    'pos.unresolved_title': 'محاولة بيع نتيجتها مش معروفة',
+    'pos.unresolved_body':
+      'آخر محاولة بيع خرجت من الجهاز ومش معروف وصلت للسيرفر ولا لأ. مفيش بيع جديد هيبدأ قبل ما نتحقق، عشان مايتسجلش فاتورتين لنفس البيع.',
+    'pos.unresolved_checking': 'بنسأل السيرفر...',
+    'pos.unresolved_check_failed':
+      'السؤال نفسه مارجعش بجواب. النتيجة لسه مش معروفة، جرّب تتحقق تاني.',
+    'pos.unresolved_found': 'البيع اتسجل فعلاً، ودي الفاتورة:',
+    'pos.unresolved_not_found': 'البيع ماسجلش. السلة زي ما هي، وتقدر تحاسب تاني.',
+    'pos.unresolved_check': 'تحقق من السيرفر',
+    'pos.unresolved_new_sale': 'ابدأ بيع جديد',
+    'pos.unresolved_charge_again': 'احاسب تاني',
     'pos.empty_cart_hint': 'امسح باركود صنف أو ابحث عنه لإضافته إلى السلة.',
     'pos.unit': 'الوحدة',
     'pos.qty': 'الكمية',
@@ -6835,6 +6861,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CAT-001': 'Barcode is already registered',
     'errors.E-TT-002': 'Duplicate pack serial (GTIN + serial) — non-compliant product',
     'errors.E-SYN-001': 'Invoice number conflict — retry the sale',
+    'errors.E-PRC-001':
+      'The total changed since the cart was priced. Re-check it with the customer before taking the money.',
     'pos.expiry_days_left': '{days} days left',
     'pos.expiry_date': 'Expiry date',
     'pos.expiry_warning_banner':
@@ -6870,6 +6898,26 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.draft_unavailable': 'Lines that are no longer sold:',
     'pos.empty_cart': 'Cart is empty — scan the first item',
     'pos.pay_blocked_empty': 'Cart is empty',
+    'pos.pay_blocked_unresolved':
+      'A previous sale attempt has no known outcome - check it before selling again',
+    'pos.price_changed_title': 'The price changed before payment',
+    'pos.price_changed_body':
+      'A price in the cart moved after the total was worked out. Nothing is charged until you review the difference and confirm it.',
+    'pos.price_changed_was': 'Total you quoted the customer',
+    'pos.price_changed_now': 'Total now',
+    'pos.price_changed_no_line': 'The total moved without any line price changing (a discount or tax).',
+    'pos.price_changed_review': 'Review and pay the new total',
+    'pos.unresolved_title': 'A sale attempt with no known outcome',
+    'pos.unresolved_body':
+      'The last sale left this device and we do not know whether the server received it. No new sale can start until that is settled, or the same sale could be invoiced twice.',
+    'pos.unresolved_checking': 'Asking the server...',
+    'pos.unresolved_check_failed':
+      'The check itself got no answer, so the outcome is still unknown - try it again.',
+    'pos.unresolved_found': 'The sale did go through. This is the invoice:',
+    'pos.unresolved_not_found': 'The sale did not post. The cart is unchanged and can be charged again.',
+    'pos.unresolved_check': 'Check with the server',
+    'pos.unresolved_new_sale': 'Start a new sale',
+    'pos.unresolved_charge_again': 'Charge again',
     'pos.empty_cart_hint': 'Scan an item or search for it to add it to the cart.',
     'pos.unit': 'Unit',
     'pos.qty': 'Qty',

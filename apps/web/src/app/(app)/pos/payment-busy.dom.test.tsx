@@ -136,6 +136,12 @@ function Screen({ onDone, onClose }: { onDone: () => void; onClose: () => void }
         ddiAckToken={null}
         busy={busy}
         onBusy={setBusy}
+        // The page's three new props, at their quiet values: this test is about the busy notice,
+        // and a sale that is refused for its total is a different screen's subject.
+        expectedTotal="24.00"
+        saleCartKey="pos"
+        onPriceChanged={() => {}}
+        onUnresolved={() => {}}
         onClose={onClose}
         onDone={onDone}
         onStockError={() => {}}

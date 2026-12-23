@@ -241,6 +241,7 @@ export function ddiOutcome(i: {
  * the cashier should be told, most actionable first.
  */
 export type CartBlockReason =
+  | 'unresolved_attempt'
   | 'empty'
   | 'checking'
   | 'invalid_qty'
@@ -254,7 +255,18 @@ export function cartPayBlocker(i: {
   hasInvalidQty: boolean;
   hasUnlinkedRx: boolean;
   hasExpiredLine: boolean;
+  /**
+   * A PREVIOUS ATTEMPT'S OUTCOME IS UNKNOWN (lib/sale-attempt.ts).
+   *
+   * This is first, ahead of every other reason, because it is the only one the cart itself cannot
+   * fix: the lines may be perfect and the shelf full, and the sale still must not start. If the
+   * earlier attempt posted, a second one is a second invoice for the same box; if it did not, the
+   * cashier has to be told that before charging again. Both answers come from the server, so the
+   * control that ends a sale waits for one.
+   */
+  hasUnresolvedAttempt: boolean;
 }): CartBlockReason {
+  if (i.hasUnresolvedAttempt) return 'unresolved_attempt';
   if (i.lineCount === 0) return 'empty';
   if (i.checking) return 'checking';
   if (i.hasInvalidQty) return 'invalid_qty';

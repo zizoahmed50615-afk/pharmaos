@@ -92,6 +92,7 @@ describe('cartPayBlocker', () => {
     hasInvalidQty: false,
     hasUnlinkedRx: false,
     hasExpiredLine: false,
+    hasUnresolvedAttempt: false,
   };
 
   it('lets a clean cart through', () => {
@@ -120,6 +121,15 @@ describe('cartPayBlocker', () => {
 
   it('an empty cart is empty before it is anything else', () => {
     expect(cartPayBlocker({ ...clean, lineCount: 0, hasExpiredLine: true })).toBe('empty');
+  });
+
+  it('an unresolved attempt outranks every other reason, even a clean cart', () => {
+    // A cart with nothing wrong in it still must not start a second sale on top of an attempt
+    // whose outcome is unknown: if that one posted, this is a second invoice for the same box.
+    expect(cartPayBlocker({ ...clean, hasUnresolvedAttempt: true })).toBe('unresolved_attempt');
+    expect(
+      cartPayBlocker({ ...clean, lineCount: 0, hasUnresolvedAttempt: true, hasExpiredLine: true }),
+    ).toBe('unresolved_attempt');
   });
 });
 

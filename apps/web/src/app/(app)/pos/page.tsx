@@ -57,7 +57,17 @@ import {
   stockKey,
   unusableKeys,
 } from './stock-issues';
-import { amountOf, lineCents, percentOfCents, sumCents } from './money';
+import { amountOf, lineCents, percentOfCents, sumCents, wireAmount } from './money';
+import { applyPriceChange, priceChangeFromError, type AppliedPriceChange, type PriceChange } from '@/lib/price-change';
+import {
+  beginSaleAttempt,
+  isDefiniteRefusal,
+  markSaleAttemptUnknown,
+  readSaleAttempt,
+  settleSaleAttempt,
+  SaleAttemptUnresolved,
+  type SaleAttempt,
+} from '@/lib/sale-attempt';
 import {
   ddiAlertsLabelKey,
   ddiReviewBasisKey,
@@ -104,6 +114,8 @@ import {
   openCashSession,
   printInvoice,
   type InvoiceSummary,
+  getSaleAttempt,
+  type SaleAttemptLookup,
 } from '@/lib/api';
 import { EreceiptSetupNotice } from '@/components/ereceipt-setup-notice';
 import { ExpiryWarningBanner } from '@/components/expiry-warning-banner';
@@ -147,6 +159,8 @@ import { useFullscreenToggle } from '@/lib/use-fullscreen';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { toast } from '@/lib/toast-store';
 import { NoBranchState } from '@/components/no-branch-state';
+import { PosPriceChangedDialog } from '@/components/pos-price-changed';
+import { PosSaleUnresolvedDialog } from '@/components/pos-sale-unresolved';
 
 const errCode = (e: unknown) => (e instanceof ApiRequestError ? e.code : 'E-SYS-001');
 
@@ -364,6 +378,31 @@ export default function PosPage() {
    * when the state ends), never by a timer.
    */
   const [saleBusy, setSaleBusy] = useState<BusyNoticeState | null>(null);
+  /**
+   * THE LAST SALE ATTEMPT WHOSE OUTCOME IS UNKNOWN (lib/sale-attempt.ts).
+   *
+   * Read from the device on mount, because the case it exists for starts with a reload: the
+   * request left, the server may have committed, and the tab that sent it is gone. While this is
+   * set the pay control is blocked (`cartPayBlocker`) and the dialog below is the only exit - it
+   * asks the server, by key, whether that attempt produced an invoice.
+   */
+  const [unresolvedAttempt, setUnresolvedAttempt] = useState<SaleAttempt | null>(null);
+  const [attemptCheck, setAttemptCheck] = useState<{
+    busy: boolean;
+    result: SaleAttemptLookup | null;
+    error: boolean;
+  }>({ busy: false, result: null, error: false });
+  /**
+   * THE PRICE MOVED BETWEEN THE QUOTE AND THE PAY PRESS (409 E-PRC-001).
+   *
+   * `applied` is the cart after re-pricing from the numbers the refusal carried, and it is what
+   * the dialog prints. Nothing is re-sent from here: the dialog's one action re-opens the payment
+   * sheet on the new figure so the cashier charges it deliberately, or not at all.
+   */
+  const [priceChange, setPriceChange] = useState<{
+    change: PriceChange;
+    applied: AppliedPriceChange;
+  } | null>(null);
 
   const [rxPickerFor, setRxPickerFor] = useState<number | null>(null);
   const [customer, setCustomer] = useState<CustomerSummary | null>(null);
@@ -1372,10 +1411,78 @@ export default function PosPage() {
   // zero, and asked the cashier to notice an expired batch by hand. A batch past its date is not a
   // warning to read, it is stock that cannot be sold.
   const hasExpiredLine = lineReasons.includes('expired');
+
+  // ---- the sale attempt that outlives the tab (lib/sale-attempt.ts) -------------------------
+
+  /**
+   * WHAT THE DEVICE REMEMBERS ABOUT THE LAST ATTEMPT.
+   *
+   * Read on mount and on a branch change, because the state it recovers is created by the tab
+   * dying: the request left, the answer never arrived, and the module that minted the key is
+   * gone. Until this is resolved the pay control is blocked - `cartPayBlocker` says so - and this
+   * dialog is the only way past it.
+   */
+  useEffect(() => {
+    setUnresolvedAttempt(readSaleAttempt(draftStorage(), POS_HREF));
+  }, [branchId]);
+
+  const checkSaleAttempt = () => {
+    const attempt = unresolvedAttempt;
+    if (!attempt || attemptCheck.busy) return;
+    setAttemptCheck({ busy: true, result: null, error: false });
+    getSaleAttempt(attempt.branchId, attempt.key)
+      .then((result) => {
+        setAttemptCheck({ busy: false, result, error: false });
+      })
+      .catch(() => {
+        // THE CHECK ITSELF FAILED, so the outcome is STILL unknown. Nothing is settled and the
+        // dialog stays: a failed read is not evidence that the sale did not happen.
+        setAttemptCheck({ busy: false, result: null, error: true });
+      });
+  };
+
+  /**
+   * Close an attempt, with the answer that closed it.
+   *
+   * `sold` means the server found the invoice: the cart is cleared exactly as a completed sale
+   * clears it, because that is what it was. `not_sold` means the key produced nothing - the sale
+   * never posted - and the cart stays for the cashier to charge again.
+   */
+  const settleAttempt = (outcome: 'sold' | 'not_sold') => {
+    if (!unresolvedAttempt) return;
+    settleSaleAttempt(draftStorage(), POS_HREF);
+    setUnresolvedAttempt(null);
+    setAttemptCheck({ busy: false, result: null, error: false });
+    if (outcome === 'sold') {
+      stopAutosave();
+      setCart([]);
+      clearStoredDraft(draftStorage());
+      draftEvaluated.current = 'sold';
+      setDraftBanner(null);
+      qc.invalidateQueries({ queryKey: ['cash-current', branchId] });
+    }
+    focusScan();
+  };
+
+  /**
+   * THE REFUSAL IS NOT THE RECOVERY. Re-price the cart from the numbers the refusal carried, put
+   * the difference in front of the cashier, and charge nothing. The payment sheet is closed so
+   * that nothing can be re-sent from under the dialog; it re-opens on the new figure only when the
+   * cashier asks for it.
+   */
+  const onPriceChanged = (change: PriceChange) => {
+    const applied = applyPriceChange(cart, change);
+    if (applied.moved.length > 0) setCart(applied.lines);
+    setPayOpen(false);
+    setPriceChange({ change, applied });
+  };
+
   const payBlocker = !branchId
     ? t('pos.pay_blocked_branch')
-    : drawerClosed
-      ? t('pos.pay_blocked_drawer')
+    : unresolvedAttempt !== null
+      ? t('pos.pay_blocked_unresolved')
+      : drawerClosed
+        ? t('pos.pay_blocked_drawer')
       : hasExpiredLine
         ? t('pos.pay_blocked_expired')
         : hasUnlinkedRx
@@ -1505,7 +1612,12 @@ export default function PosPage() {
   const effectiveRedeem = Math.max(0, Math.min(redeemPoints, maxRedeem));
   const redeemDiscountCents = Math.round((effectiveRedeem * 100) / POINTS_PER_CURRENCY);
   const redeemDiscount = amountOf(redeemDiscountCents);
-  const netTotal = amountOf(clientTotalCents - manualDiscountCents - redeemDiscountCents);
+  // THE FIGURE THE CUSTOMER IS TOLD, IN ONE PLACE. Everything below reads `netTotalCents`: the
+  // number on the bar, the number in the payment sheet, and `expected_total` on the wire - so the
+  // figure the server is asked to confirm is the same integer the screen printed, not a second
+  // computation that could be a piastre away from it.
+  const netTotalCents = clientTotalCents - manualDiscountCents - redeemDiscountCents;
+  const netTotal = amountOf(netTotalCents);
 
   const runDdiCheck = async (opts: { openModalIfAlerts?: boolean } = {}) => {
     // NO BRANCH, NO CHECK, AND NO TOKEN. The check is answered for a branch; without one the call
@@ -5026,6 +5138,7 @@ export default function PosPage() {
                             hasInvalidQty,
                             hasUnlinkedRx,
                             hasExpiredLine,
+                            hasUnresolvedAttempt: unresolvedAttempt !== null,
                           }) !== null)
                       }
                       onClick={() => (drawerClosed ? setGateOpen(true) : void openPay())}
@@ -5611,6 +5724,15 @@ export default function PosPage() {
           ddiAckToken={ddiAckToken}
           busy={saleBusy}
           onBusy={setSaleBusy}
+          /* THE FIGURE THE CUSTOMER WAS TOLD, in the form the server compares against. Built from
+             the same integer cents the bar and this sheet print, so the assertion cannot drift
+             from the number on the screen. */
+          expectedTotal={wireAmount(netTotalCents)}
+          /* THE CART THIS ATTEMPT BELONGS TO. The key is persisted under it, so a reload finds the
+             same attempt instead of minting a second one. */
+          saleCartKey={POS_HREF}
+          onPriceChanged={onPriceChanged}
+          onUnresolved={setUnresolvedAttempt}
           onClose={() => {
             setPayOpen(false);
             focusScan();
@@ -5663,6 +5785,37 @@ export default function PosPage() {
                 })
                 .catch(() => {});
             }
+            focusScan();
+          }}
+        />
+      )}
+
+      {unresolvedAttempt && (
+        <PosSaleUnresolvedDialog
+          attempt={unresolvedAttempt}
+          checking={attemptCheck.busy}
+          result={attemptCheck.result}
+          error={attemptCheck.error}
+          currency={currency}
+          onCheck={checkSaleAttempt}
+          onSettled={settleAttempt}
+        />
+      )}
+
+      {priceChange && (
+        <PosPriceChangedDialog
+          change={priceChange.change}
+          applied={priceChange.applied}
+          currency={currency}
+          onReview={() => {
+            // THE FRESH CONFIRMATION IS THE PAY PRESS, NOT THIS BUTTON. The sheet re-opens on the
+            // new figure with the tender fields cleared, so the cashier reads the new total and
+            // charges it deliberately - or tells the customer and cancels. Nothing is sent here.
+            setPriceChange(null);
+            setPayOpen(true);
+          }}
+          onClose={() => {
+            setPriceChange(null);
             focusScan();
           }}
         />
@@ -6399,6 +6552,10 @@ export function PaymentModal({
   ddiAckToken,
   busy,
   onBusy,
+  expectedTotal,
+  saleCartKey,
+  onPriceChanged,
+  onUnresolved,
   onClose,
   onDone,
   onStockError,
@@ -6418,6 +6575,14 @@ export function PaymentModal({
   /** The busy state, owned by the screen so it survives this dialog being closed. */
   busy: BusyNoticeState | null;
   onBusy: (state: BusyNoticeState | null) => void;
+  /** The total this sheet is showing the customer, as the wire carries it ("128.50"). */
+  expectedTotal: string;
+  /** The cart whose persisted attempt holds this sale's retry key. */
+  saleCartKey: string;
+  /** The server refused the total: re-price, show the difference, charge nothing yet. */
+  onPriceChanged: (change: PriceChange) => void;
+  /** An earlier attempt is still unresolved, so this one must not start. */
+  onUnresolved: (attempt: SaleAttempt) => void;
   onClose: () => void;
   onDone: (info: DoneInfo) => void;
   onStockError: () => void;
@@ -6573,20 +6738,50 @@ export function PaymentModal({
         // WAVE 2 / D-05 — manual discount (+ the manager's single-use token, if any).
         ...(discountPercent ? { discount_percent: discountPercent } : {}),
         ...(discountPercent && token ? { discount_approval_token: token } : {}),
+        // THE FIGURE ON THIS SCREEN, ASSERTED TO THE SERVER. The request carries no prices - the
+        // server prices the cart at submit - so without this a medicine whose price moved since
+        // the scan posts at the new total, silently, and the gap surfaces at the drawer count.
+        // With it, that sale is refused (409 E-PRC-001) and the cashier re-quotes the customer.
+        expected_total: expectedTotal,
       };
       // WAVE 1 (R-04): same sale re-submitted (timeout / double click) reuses the key,
       // so the server returns the invoice it already created instead of a duplicate.
-      // The key itself is apiFetch's job now (lib/idempotency.ts): every mutating
-      // request carries one, minted from the request content and cleared on success.
+      //
+      // THE KEY IS THE ATTEMPT'S, AND THE ATTEMPT IS ON THE DEVICE. It used to come from
+      // apiFetch's module-level map, which dies with the tab: a reload after a lost response sent
+      // the same basket under a new key, and the server - correctly - made a second invoice. Now
+      // the attempt is written to the device BEFORE the request leaves (lib/sale-attempt.ts) and
+      // its key goes on the wire, so a reload finds the same attempt and the retry lands on the
+      // invoice the server already holds. Nothing here retires it by time: only a result does.
       //
       // A BUSY SERVER GETS ONE MORE ATTEMPT, AND IT IS THE SAME ATTEMPT. `sale` is built once
       // above and the retry closes over it, so the second request has the first one's body and
-      // therefore the first one's Idempotency-Key: a server that had already committed this sale
-      // answers with that invoice, not a second one. Nothing is re-read from the cart between the
-      // two calls - a retry that rebuilt the body could mint a new key and sell the box twice.
-      return submitSaleWithOneRetry(() => createPosSale(sale), { onBusy });
+      // the first one's key: a server that had already committed this sale answers with that
+      // invoice, not a second one. Nothing is re-read from the cart between the two calls.
+      const signature = JSON.stringify(sale);
+      const begun = beginSaleAttempt(draftStorage(), {
+        cartKey: saleCartKey,
+        branchId,
+        signature,
+      });
+      if (!begun.ok) {
+        // THE PREVIOUS ATTEMPT IS UNRESOLVED, so this sale does not start. Thrown rather than
+        // sent: the screen opens the reconciliation, and `onError` must not read this as a
+        // server refusal and settle the attempt it was told to keep.
+        onUnresolved(begun.unresolved);
+        throw new SaleAttemptUnresolved(begun.unresolved);
+      }
+      return submitSaleWithOneRetry(
+        () => createPosSale(sale, { idempotencyKey: begun.attempt.key }),
+        { onBusy },
+      );
     },
     onSuccess: (result: PosSaleResult) => {
+      // THE ATTEMPT IS OVER, AND IT SUCCEEDED. Dropped here and on a refusal (below) and nowhere
+      // else: kept after a completed sale it would replay this invoice for the next identical
+      // basket, and dropped before the answer arrived it is the second invoice this exists to
+      // prevent.
+      settleSaleAttempt(draftStorage(), saleCartKey);
       // Server change_amount is authoritative (M10); fall back to local math.
       const change =
         method === 'cash'
@@ -6608,6 +6803,35 @@ export function PaymentModal({
       });
     },
     onError: (e) => {
+      // THE ATTEMPT'S OUTCOME COMES FIRST, BEFORE ANY SENTENCE.
+      //
+      // A refusal (4xx) is the server saying no: nothing was posted, so the attempt is over and
+      // the next press gets a fresh key. Anything else - no status at all, a 5xx, a body that
+      // could not be read - leaves the outcome UNKNOWN, and the key must survive so a retry can
+      // land on the invoice the server may already hold. This runs before the busy branch below
+      // because that branch returns early, and a 503 is exactly one of the unknown cases.
+      if (e instanceof SaleAttemptUnresolved) {
+        // Not a failure of this request: the screen has already opened the reconciliation for the
+        // earlier attempt, and settling it here would throw away the key that resolves it.
+        return;
+      }
+      const change = priceChangeFromError(e);
+      if (change !== null) {
+        // The total moved: the server refused this sale outright, so the attempt is over and the
+        // cart is re-priced. NOTHING IS RE-SENT - the dialog asks the cashier for the new figure.
+        settleSaleAttempt(draftStorage(), saleCartKey);
+        onPriceChanged(change);
+        return;
+      }
+      if (isDefiniteRefusal(e)) {
+        settleSaleAttempt(draftStorage(), saleCartKey);
+      } else {
+        // KEPT, AND THE SCREEN SAYS SO. The cashier may press again (same key: a replay), and a
+        // reload finds the same attempt instead of minting a second one.
+        markSaleAttemptUnknown(draftStorage(), saleCartKey);
+        const stillOpen = readSaleAttempt(draftStorage(), saleCartKey);
+        if (stillOpen !== null) onUnresolved(stillOpen);
+      }
       // A BUSY SERVER IS NOT A FAILED SALE, and it does not get the generic sentence. The notice
       // above the buttons already says what happened, when the server answers and what the screen
       // did about it; a toast would put the same fact in a place that disappears three seconds

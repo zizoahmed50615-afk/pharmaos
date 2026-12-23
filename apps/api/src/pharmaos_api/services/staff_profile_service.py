@@ -36,6 +36,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
+from pharmaos_api.money import to_piastre
 
 #: How many rows a list section carries. The totals above them are the aggregate; a thousand-row
 #: list is a report with an export, not a page.
@@ -611,7 +612,7 @@ async def analytics(
     ).scalar_one_or_none()
 
     average = (
-        (Decimal(totals.total) / int(totals.n)).quantize(Decimal("0.01")) if int(totals.n) else None
+        to_piastre(Decimal(totals.total) / int(totals.n)) if int(totals.n) else None
     )
 
     return {

@@ -151,12 +151,23 @@ async def test_a_four_way_sale_books_four_movements_and_counts_the_total_once(
         db_session, branch_id=branch.id, date_from=pharmacy_today(), date_to=pharmacy_today()
     )
     by_method = {r["method"]: Decimal(str(r["total"])) for r in report["by_payment_method"]}
-    assert by_method == {
+    # The report gives every method in TENDER_METHODS a row of its own, zero when the period used
+    # none of it, so the page's shape does not move with the data. This assertion used to pin the
+    # exact dict, which made it a statement about which tender methods EXIST rather than about
+    # splitting one sale: the money lane added bank_transfer, store_credit and exchange, and a test
+    # whose subject is this invoice's four tenders went red for it. The four are still asserted to
+    # the piastre, and every other method is asserted to be zero, so a dropped tender or one
+    # bucketed under the wrong method still fails here.
+    assert {k: v for k, v in by_method.items() if v} == {
         "cash": Decimal("300.00"),
         "card": Decimal("400.00"),
         "wallet": Decimal("100.00"),
         "credit": Decimal("200.00"),
     }, f"the sales report does not split the four tenders: {by_method}"
+    used = {"cash", "card", "wallet", "credit"}
+    assert all(by_method[m] == 0 for m in by_method if m not in used), (
+        f"a tender this sale did not use carries a total: {by_method}"
+    )
     assert sum(by_method.values()) == Decimal(str(report["summary"]["gross_sales"]))
     assert report["summary"]["invoice_count"] == 1, "one sale, four tenders"
     assert report["mixed_invoice_count"] == 1

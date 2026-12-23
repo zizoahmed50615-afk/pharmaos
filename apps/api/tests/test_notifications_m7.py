@@ -241,7 +241,7 @@ async def test_visibility_scoping_blocks_foreign_rows(
     )
     # Re-point the private row to a DIFFERENT REAL user (notify binds to actor
     # only via explicit user_id; simulate a row owned by someone else).
-    other_username = await _seed_role_user(db_session, "pharmacist")
+    other_username = await _seed_role_user(db_session, "pharmacist", branch.id)
     someone_else = (
         await db_session.execute(select(User).where(User.username == other_username))
     ).scalar_one()
@@ -497,19 +497,25 @@ async def test_boot_email_drain_invokes_dispatch(monkeypatch: pytest.MonkeyPatch
 # ------------------------------ HTTP layer ------------------------------
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
+) -> str:
+    from pharmaos_api.models import UserBranch
     from pharmaos_api.security.passwords import hash_password
 
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
@@ -539,12 +545,12 @@ async def test_notifications_http_matrix_csrf_and_flow(
     )
     params = {"branch_id": str(branch.id)}
 
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     assert (await client.get("/api/v1/notifications", params=params)).status_code == 403
     no_csrf = await client.post("/api/v1/notifications/read-all", params=params)
     assert no_csrf.status_code == 403
 
-    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     ok = await client.get("/api/v1/notifications", params=params)
     assert ok.status_code == 200, ok.text
     data = ok.json()["data"]

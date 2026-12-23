@@ -14,7 +14,7 @@ import uuid
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import and_, case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
@@ -43,6 +43,49 @@ _OPEN_STATUSES = ("pending", "partially_fulfilled")
 #: is a document a patient is holding, and a policy change must not expire or resurrect one that
 #: was written under the old rule.
 PRESCRIPTION_VALIDITY_DAYS = 30
+
+#: THE SEARCH A PHARMACIST ACTUALLY MAKES: patient name, patient phone, doctor name.
+#:
+#: THE FOLDING IS THE TREE'S SHARED PAIR - `arabic_search_fold()`, and the character-gram pair
+#: `arabic_char_phrase()` / `arabic_char_vector()` / `arabic_char_query()` that one migration owns
+#: for the whole product (catalog, customers, and this register). Not `normalize_arabic()`, which
+#: disagrees with the fold pair (it keeps a bare hamza and does not map ؤ/ئ), and not a second
+#: folding of this module's own: a second convention for the same question is worse than none.
+#:
+#: TWO PASSES, NOT ONE DISJUNCTION, and the reason is the planner. The character-gram phrase
+#: predicate is indexable (GIN on a generated column); the folded ILIKE is not. An unindexed arm
+#: inside an OR forces a sequential scan of the whole disjunction, so the floor cannot ride along
+#: as `OR` - it would cost the index it is there to use. So the register asks the INDEXED question
+#: first, and only when that answers nothing does it ask the FLOOR question: the same substring
+#: test without an index, which is slower and still correct. A cluster where the character-gram
+#: index cannot serve therefore answers with the right rows slowly rather than with none.
+#:
+#: THE PHONE IS NOT IN THE INDEXED PASS. A phone number is digits, a character-gram index over
+#: names has nothing to say about it, and putting an unindexed phone arm in the first pass would
+#: reintroduce the scan. A phone search is therefore answered by the floor pass every time, over
+#: one branch's prescriptions, which is the right trade: names are the common search, numbers the
+#: rare one.
+#:
+#: A LEADING «ال» IS NOT STRIPPED. The fold is orthographic, not morphological, so a query that
+#: carries the article does not find a name stored without it («السيد» does not find «سيد»). The
+#: common direction is free - a query SHORTER than the stored name is a substring, so «شرق» finds
+#: «الشرقاوي» - and this is the narrow direction only. Stripping it belongs in the shared fold, with
+#: a minimum-length guard («الله» must not become «له») and a measurement across the twelve cases
+#: the shared lane ran; it is not a change to make at the end of a launch push.
+#:
+#: THE TERMS ARE BOUND, NOT BUILT. `:q` travels as a parameter and these sentences are module
+#: constants, so no caller input reaches the statement text (test_hardening_m8's A03 scan).
+_SEARCH_INDEX_SQL = (
+    "(data_subjects.full_name_char_vector @@ arabic_char_query(:q)"
+    " OR prescriptions.doctor_name_char_vector @@ arabic_char_query(:q))"
+)
+_SEARCH_FLOOR_SQL = (
+    "(arabic_search_fold(data_subjects.full_name) ILIKE '%' || arabic_search_fold(:q) || '%'"
+    " OR data_subjects.full_name ILIKE '%' || :q || '%'"
+    " OR data_subjects.phone ILIKE '%' || :q || '%'"
+    " OR arabic_search_fold(prescriptions.doctor_name) ILIKE '%' || arabic_search_fold(:q) || '%'"
+    " OR prescriptions.doctor_name ILIKE '%' || :q || '%')"
+)
 
 #: Why a prescription that is not open cannot be dispensed against, in the words the till shows.
 _CLOSED_REASON = {
@@ -314,30 +357,27 @@ async def update_prescription(
     return prescription
 
 
-async def list_prescriptions(
+async def _register_page(
     session: AsyncSession,
+    conditions: list[Any],
     *,
-    branch_id: uuid.UUID,
-    customer_id: uuid.UUID | None = None,
-    status: str | None = None,
-    skip: int = 0,
-    limit: int = 50,
+    skip: int,
+    capped: int,
 ) -> tuple[list[dict[str, object]], int]:
-    capped = min(max(limit, 1), MAX_PAGE_SIZE)
-    today = pharmacy_today()
-    effective = _effective_status_column(today)
-    conditions = [Prescription.branch_id == branch_id, Prescription.is_deleted.is_(False)]
-    if customer_id is not None:
-        conditions.append(Prescription.customer_id == customer_id)
-    if status is not None:
-        # THE FILTER IS THE DERIVED STATUS, NOT THE COLUMN. 'expired' is a value no write produces
-        # - a prescription lapses because its date passed - so filtering the column returned an
-        # empty list forever while the register showed a September prescription as pending. The
-        # same expression decides the filter and the row, so 'pending' also stops listing what has
-        # lapsed, and the two can never disagree about which state a prescription is in.
-        conditions.append(effective == status)
+    """One page of the register for a set of conditions, and the count of the whole filtered set.
+
+    The count carries the same joins as the rows. A search condition names `data_subjects`, so a
+    count that did not join it would refuse the query instead of counting the filtered set - and a
+    count over a different FROM clause is the bug this comment exists to prevent.
+    """
     total = (
-        await session.execute(select(func.count(Prescription.id)).where(*conditions))
+        await session.execute(
+            select(func.count(Prescription.id))
+            .select_from(Prescription)
+            .outerjoin(Customer, Customer.id == Prescription.customer_id)
+            .outerjoin(DataSubject, DataSubject.id == Customer.subject_id)
+            .where(*conditions)
+        )
     ).scalar_one()
     # WHOSE PRESCRIPTION IT IS, AND WHETHER ANYTHING IS LEFT ON IT. The register row carried the
     # doctor, the date and the status and nothing that names the patient - a customer id is not a
@@ -353,6 +393,8 @@ async def list_prescriptions(
         )
         .scalar_subquery()
     )
+    today = pharmacy_today()
+    effective = _effective_status_column(today)
     rows = (
         await session.execute(
             select(Prescription, DataSubject.full_name, remaining_lines, effective)
@@ -380,6 +422,57 @@ async def list_prescriptions(
         }
         for p, customer_name, remaining, row_status in rows
     ], int(total)
+
+
+async def list_prescriptions(
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    customer_id: uuid.UUID | None = None,
+    search: str | None = None,
+    status: str | None = None,
+    skip: int = 0,
+    limit: int = 50,
+) -> tuple[list[dict[str, object]], int]:
+    """The register, narrowed by the filters a pharmacist has in front of them.
+
+    `search` matches the patient's name, the patient's phone and the doctor's name, in the folding
+    the whole product shares (see _SEARCH_INDEX_SQL / _SEARCH_FLOOR_SQL). It NARROWS: every other
+    condition, including the branch this register belongs to, still applies, so a search can never
+    reach past the branch the caller asked for.
+
+    `total` is the count of prescriptions matching the same filters as the rows, so a pager built
+    from it pages the filtered register rather than the whole one.
+    """
+    capped = min(max(limit, 1), MAX_PAGE_SIZE)
+    today = pharmacy_today()
+    effective = _effective_status_column(today)
+    conditions = [Prescription.branch_id == branch_id, Prescription.is_deleted.is_(False)]
+    if customer_id is not None:
+        conditions.append(Prescription.customer_id == customer_id)
+    if status is not None:
+        # THE FILTER IS THE DERIVED STATUS, NOT THE COLUMN. 'expired' is a value no write produces
+        # - a prescription lapses because its date passed - so filtering the column returned an
+        # empty list forever while the register showed a September prescription as pending. The
+        # same expression decides the filter and the row, so 'pending' also stops listing what has
+        # lapsed, and the two can never disagree about which state a prescription is in.
+        conditions.append(effective == status)
+    term = (search or "").strip()
+    if not term:
+        # A blank or whitespace-only search is not a filter. The register answers whole, which is
+        # what the screen showed before the box existed.
+        return await _register_page(session, conditions, skip=skip, capped=capped)
+
+    # PASS 1: the indexed question.
+    indexed = [*conditions, text(_SEARCH_INDEX_SQL).bindparams(q=term)]
+    rows, total = await _register_page(session, indexed, skip=skip, capped=capped)
+    if total:
+        return rows, total
+
+    # PASS 2: the floor. Only reached when the index found nothing, so the scan is paid for by a
+    # search that would otherwise answer "nothing here" about a row that exists.
+    floor = [*conditions, text(_SEARCH_FLOOR_SQL).bindparams(q=term)]
+    return await _register_page(session, floor, skip=skip, capped=capped)
 
 
 # ------------------------- resolving a prescription at the till -------------------------

@@ -161,14 +161,35 @@ class PrescriptionListOut(BaseModel):
 async def list_prescriptions(
     branch_id: uuid.UUID = Query(),
     customer_id: uuid.UUID | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=120),
     status: str | None = Query(default=None, max_length=20),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
     session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
+    """The register for one branch, and the register narrowed to a person or a doctor.
+
+    `search` is the question a pharmacist has at the counter when the paper is not in their
+    hand: "which prescriptions are for أحمد محمود", "whose number is 01000000001", "what did
+    د. سمير write". It matches the patient's name, the patient's phone and the doctor's name in
+    the Arabic folding the whole product shares (services/prescription_service._SEARCH_INDEX_SQL),
+    and it NARROWS the branch the caller asked for rather than widening it: branch_access has
+    already refused a branch the caller does not belong to, and every row still has to pass that
+    same branch predicate.
+
+    IT IS THE PHARMACIST'S LIST, NOT THE TILL'S. This route is gated on `prescriptions.view`, so
+    a cashier's `prescriptions.dispense` still opens no listing and no search - the till keeps
+    resolving one printed reference for one named medication, which is the grant it was given.
+    """
     rows, total = await svc.list_prescriptions(
-        session, branch_id=branch_id, customer_id=customer_id, status=status, skip=skip, limit=limit
+        session,
+        branch_id=branch_id,
+        customer_id=customer_id,
+        search=search,
+        status=status,
+        skip=skip,
+        limit=limit,
     )
     return success_envelope(
         rows, meta={"page": skip // limit + 1, "total": total, "per_page": limit}

@@ -667,5 +667,10 @@ async def test_routes_erase_export_and_refuse_the_wrong_role(
     # The customer read still resolves, and says plainly that the person is gone.
     detail = await client.get(f"/api/v1/customers/{customer_id}")
     assert detail.status_code == 200
-    assert detail.json()["data"]["name"] is None
+    # ABSENT, NOT NULL. The route answers with response_model_exclude_none, the same way it omits
+    # the identifiers a caller may not see, so an erased person's name is a missing key rather than
+    # a null one. The read still says the person is gone, which is what this asserts - `is_anonymised`
+    # is the fact and the missing name is how the schema renders a legal absence.
+    assert "name" not in detail.json()["data"]
+    assert detail.json()["data"]["is_anonymised"] is True
     assert detail.json()["data"]["is_anonymised"] is True

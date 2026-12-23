@@ -118,14 +118,26 @@ for (const suite of SUITES) {
     env: { ...process.env, CI: '1' },
   });
   const text = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
-  const keys = keysOf(text);
+  // A SUITE THAT DID NOT RUN IS NOT A SUITE WITH NO FINDINGS. This shells out to node with each suite's
+  // script; if the script is missing, the package is not installed, or the process is killed by the
+  // 180-second cap, spawnSync answers with an empty stdout and a null status - and everything below reads
+  // that as "no findings", which is a pass. That is the same defect as a gate walking a missing
+  // directory: the instrument could not look and reported success. So a suite that did not run is
+  // recorded as NOT RUN, it is printed with its reason, and it fails the gate rather than passing it.
+  const notRun =
+    run.error !== undefined && run.error !== null
+      ? `spawn failed: ${run.error.code ?? run.error.message}`
+      : run.status === null
+        ? `no exit status (killed by ${run.signal ?? 'a signal'}, or never started)`
+        : null;
+  const keys = notRun ? new Map() : keysOf(text);
   const countMatch = text.match(COUNT);
-  const count = countMatch ? Number(countMatch[1]) : keys.size;
+  const count = notRun ? 0 : countMatch ? Number(countMatch[1]) : keys.size;
   // SEEN AGAINST NAMED. `count` is what the suite says it found; `keys.size` is how many of those the
   // wrapper could actually name. When the suite truncates its own output the two disagree, and the
   // baseline then covers a smaller population than its name suggests. Reporting both is the condition
   // for trusting the number: 480 findings that mean 480 PRINTED findings is a different claim.
-  results.push({ suite, status: run.status, keys, count, text, named: keys.size });
+  results.push({ suite, status: run.status, keys, count, text, named: keys.size, notRun });
 
 }
 
@@ -140,7 +152,13 @@ let namedTotal = 0;
 const narrowSuites = [];
 const lines = [];
 
-for (const { suite, status, keys, count } of results) {
+const notRunSuites = [];
+for (const { suite, status, keys, count, notRun } of results) {
+  if (notRun) {
+    notRunSuites.push(`${suite.id} (${notRun})`);
+    lines.push(`  NOT RUN ${suite.id.padEnd(18)} ${notRun} - nothing in this run says anything about it`);
+    continue;
+  }
   const prior = baseline.suites[suite.id] ?? { keys: [], count: 0 };
   const known = new Set(prior.keys);
   const fresh = [...keys].filter((key) => !known.has(key));
@@ -197,6 +215,18 @@ console.log(
 if (!agrees) {
   console.log(`  truncated by: ${narrowSuites.join(', ')}`);
   console.log('  The baseline covers what was printed. Fix: the suites emit their full list or a machine-readable one.');
+}
+// NOT MEASURED IS ITS OWN VERDICT, and it is not a pass. A suite the wrapper could not run leaves the
+// baseline covering a population smaller than its name, which is the same lie the truncation line exists
+// to prevent - so it fails here, and it says which suites and why rather than printing a count of zero.
+if (notRunSuites.length > 0) {
+  console.error(
+    `\nNOT RUN (${notRunSuites.length}): ${notRunSuites.join(', ')}`,
+  );
+  console.error(
+    'A suite this wrapper could not run is not a suite with no findings. Fix the suite or the environment; do not run --update, which would record an empty population as clean.',
+  );
+  process.exit(1);
 }
 if (newFindings > 0) {
   console.error(

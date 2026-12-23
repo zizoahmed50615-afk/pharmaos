@@ -70,7 +70,11 @@ def _declared_branch_free(path: pathlib.Path, node: ast.AST) -> bool:
         line = lines[index].strip()
         if line.lower().startswith("# no-branch seed:"):
             return True
-        # the declaration is a block: walk up through its comment lines, stop at code or a blank.
+        # the declaration is a block above the DEF, so walk up through its comment lines and through
+        # any decorators in between (a fixture's @pytest.fixture sits between comment and def).
+        if line.startswith("@"):
+            index -= 1
+            continue
         if not line.startswith("#"):
             return False
         index -= 1

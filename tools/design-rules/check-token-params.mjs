@@ -538,7 +538,36 @@ function resolveKeys(node, dict, depth = 0) {
       return { reason: 'template key covers an entry whose text is not a literal' };
     return { keys: matches, family: true };
   }
+  if (node.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(node) && node.text === 'undefined'))
+    return { keys: [] };
   if (ts.isCallExpression(node)) {
+    // CLOSEDNESS, NOT SIMULATION. A call site is readable when every value the callee can return is drawn
+    // from a literal set this gate can already read. It does not work out WHICH entry the callee picks -
+    // that would be a simulation of the callee, and a simulation drifts from the thing it simulates. It
+    // establishes what the expression CAN return, which is a fact about the source.
+    //
+    // metaLabelKey(name) is `return META_LABEL_KEYS[name] ?? null`: a table of literals declared in the
+    // same file as the callee, plus a null that names no key. Every entry it can produce is visible, so a
+    // call site needs no params whatever the argument turns out to be. chainProblemKey is the arm that
+    // stays unreadable: it returns `entry.key` from an array of objects, which is a value this gate cannot
+    // see, so the rule refuses rather than guesses - the honest refusal is the point.
+    const callee = ts.isIdentifier(node.expression) ? node.expression.text : null;
+    const returns = callee && depth < 4 ? calleeReturns(callee) : null;
+    if (returns) {
+      const keys = [];
+      let refused = null;
+      for (const expression of returns) {
+        const resolved = resolveKeys(expression, dict, depth + 1);
+        if (resolved.keys) keys.push(...resolved.keys);
+        else {
+          refused = resolved.reason;
+          break;
+        }
+      }
+      if (!refused && keys.length > 0) return { keys: [...new Set(keys)] };
+      if (refused)
+        return { reason: `key from a call whose returns are not all readable (${callee}(): ${refused})` };
+    }
     return {
       reason: `key from a call this gate cannot read (${node.expression.getText().slice(0, 40)}())`,
     };
@@ -669,6 +698,51 @@ function walk(dir, out = []) {
     }
   }
   return out;
+}
+
+// THE CALLEE'S RETURNS, READ FROM THE FILE THAT DECLARES IT. Built once, on the first call site that needs
+// it. Only a function declaration or a const bound to a function expression/arrow is indexed, and only the
+// returns of its own body - a return inside a nested function belongs to that function, not to this one.
+let calleeIndex = null;
+function buildCalleeIndex() {
+  const index = new Map();
+  for (const file of walk(join(ROOT, 'apps/web/src'))) {
+    const sf = parseFile(file);
+    const add = (name, body) => {
+      if (!index.has(name)) index.set(name, { file, body });
+    };
+    const visit = (node) => {
+      if (ts.isFunctionDeclaration(node) && node.name && node.body) add(node.name.text, node.body);
+      else if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer &&
+        (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
+      )
+        add(node.name.text, node.initializer.body);
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+  return index;
+}
+function calleeReturns(name) {
+  if (!calleeIndex) calleeIndex = buildCalleeIndex();
+  const entry = calleeIndex.get(name);
+  if (!entry) return null;
+  const returns = [];
+  if (!ts.isBlock(entry.body)) returns.push(entry.body);
+  else {
+    const collect = (node) => {
+      if (ts.isReturnStatement(node) && node.expression) returns.push(node.expression);
+      ts.forEachChild(node, (child) => {
+        if (ts.isFunctionLike(child)) return;
+        collect(child);
+      });
+    };
+    collect(entry.body);
+  }
+  return returns.length > 0 ? returns : null;
 }
 
 /** The names this file calls the dictionary through, and whether it declares the function itself. */

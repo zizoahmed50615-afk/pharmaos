@@ -5,13 +5,13 @@
   "byArea": {},
   "pinned": [],
   "unreadable": {
-    "ceiling": 53,
-    "occurrences": 69,
+    "ceiling": 45,
+    "occurrences": 60,
     "byReason": {
-      "key from a call this gate cannot read (…))": 12,
       "key from an element access this gate cannot read": 2,
+      "key from a call whose returns are not all readable (…): key is a property of a value this gate cannot read (…))": 3,
       "conditional key, one branch unreadable (…)": 1,
-      "`…` key, one side unreadable (…)))": 1,
+      "`…` key, one side unreadable (…))": 1,
       "params from `…`": 5,
       "key is a property of a value this gate cannot read (…)": 33,
       "template key `…` covers 7 entries that do not agree on their tokens": 1,
@@ -28,22 +28,10 @@
     },
     "pinned": [
       {
-        "id": "apps/web/src/app/(app)/audit/page.tsx|unreadable|t(familyLabelKey(family))",
-        "area": "audit",
-        "where": "apps/web/src/app/(app)/audit/page.tsx:278",
-        "reason": "key from a call this gate cannot read (familyLabelKey())"
-      },
-      {
         "id": "apps/web/src/app/(app)/audit/page.tsx|unreadable|t(key)",
         "area": "audit",
         "where": "apps/web/src/app/(app)/audit/page.tsx:687",
-        "reason": "key from a call this gate cannot read (chainProblemKey())"
-      },
-      {
-        "id": "apps/web/src/app/(app)/audit/page.tsx|unreadable|t(familyLabelKey(key))",
-        "area": "audit",
-        "where": "apps/web/src/app/(app)/audit/page.tsx:464",
-        "reason": "key from a call this gate cannot read (familyLabelKey())"
+        "reason": "key from a call whose returns are not all readable (chainProblemKey(): key is a property of a value this gate cannot read (entry.key))"
       },
       {
         "id": "apps/web/src/app/(app)/audit/page.tsx|unreadable|t(labelKey)",
@@ -58,51 +46,39 @@
         "reason": "key from an element access this gate cannot read"
       },
       {
-        "id": "apps/web/src/app/(app)/audit/page.tsx|unreadable|t(familyLabelKey(row.family))",
-        "area": "audit",
-        "where": "apps/web/src/app/(app)/audit/page.tsx:1116",
-        "reason": "key from a call this gate cannot read (familyLabelKey())"
-      },
-      {
         "id": "apps/web/src/app/(app)/audit/page.tsx|unreadable|t(labelKey ?? META_UNKNOWN_LABEL_KEY)",
         "area": "audit",
         "where": "apps/web/src/app/(app)/audit/page.tsx:1262",
-        "reason": "`??` key, one side unreadable (key from a call this gate cannot read (metaLabelKey()))"
+        "reason": "`??` key, one side unreadable (key from a variable this gate cannot bind (META_UNKNOWN_LABEL_KEY))"
       },
       {
         "id": "apps/web/src/app/(app)/cashier/page.tsx|unreadable|t('cashier.post_close_alert')",
         "area": "cashier",
-        "where": "apps/web/src/app/(app)/cashier/page.tsx:384",
+        "where": "apps/web/src/app/(app)/cashier/page.tsx:391",
         "reason": "params from `postClose.params`"
       },
       {
         "id": "apps/web/src/app/(app)/cashier/page.tsx|unreadable|t('cashier.post_close_none')",
         "area": "cashier",
-        "where": "apps/web/src/app/(app)/cashier/page.tsx:393",
+        "where": "apps/web/src/app/(app)/cashier/page.tsx:400",
         "reason": "params from `postClose.params`"
-      },
-      {
-        "id": "apps/web/src/app/(app)/devices/page.tsx|unreadable|t(stateKey(device.state))",
-        "area": "devices",
-        "where": "apps/web/src/app/(app)/devices/page.tsx:275",
-        "reason": "key from a call this gate cannot read (stateKey())"
       },
       {
         "id": "apps/web/src/app/(app)/inventory/opening/page.tsx|unreadable|t(copy.headlineKey)",
         "area": "inventory",
-        "where": "apps/web/src/app/(app)/inventory/opening/page.tsx:227",
+        "where": "apps/web/src/app/(app)/inventory/opening/page.tsx:233",
         "reason": "key is a property of a value this gate cannot read (copy.headlineKey)"
       },
       {
         "id": "apps/web/src/app/(app)/inventory/opening/page.tsx|unreadable|t(copy.detailKey)",
         "area": "inventory",
-        "where": "apps/web/src/app/(app)/inventory/opening/page.tsx:230",
+        "where": "apps/web/src/app/(app)/inventory/opening/page.tsx:236",
         "reason": "key is a property of a value this gate cannot read (copy.detailKey)"
       },
       {
         "id": "apps/web/src/app/(app)/inventory/opening/page.tsx|unreadable|t(copy.approverKey)",
         "area": "inventory",
-        "where": "apps/web/src/app/(app)/inventory/opening/page.tsx:248",
+        "where": "apps/web/src/app/(app)/inventory/opening/page.tsx:254",
         "reason": "key is a property of a value this gate cannot read (copy.approverKey)"
       },
       {
@@ -138,55 +114,37 @@
       {
         "id": "apps/web/src/app/(app)/pos/page.tsx|unreadable|t(unusableKeys(issue.entry.unusable.reason).chip)",
         "area": "pos",
-        "where": "apps/web/src/app/(app)/pos/page.tsx:2894",
+        "where": "apps/web/src/app/(app)/pos/page.tsx:2899",
         "reason": "key is a property of a value this gate cannot read (unusableKeys(issue.entry.unusable.reason).chip)"
       },
       {
         "id": "apps/web/src/app/(app)/pos/page.tsx|unreadable|t(unusableKeys(issue.entry.unusable.reason).sentence)",
         "area": "pos",
-        "where": "apps/web/src/app/(app)/pos/page.tsx:3207",
+        "where": "apps/web/src/app/(app)/pos/page.tsx:3212",
         "reason": "key is a property of a value this gate cannot read (unusableKeys(issue.entry.unusable.reason).sentence)"
       },
       {
         "id": "apps/web/src/app/(app)/pos/page.tsx|unreadable|t(unusableKeys(stockIssue.entry.unusable.reason).chip)",
         "area": "pos",
-        "where": "apps/web/src/app/(app)/pos/page.tsx:3569",
+        "where": "apps/web/src/app/(app)/pos/page.tsx:3574",
         "reason": "key is a property of a value this gate cannot read (unusableKeys(stockIssue.entry.unusable.reason).chi)"
       },
       {
         "id": "apps/web/src/app/(app)/pos/page.tsx|unreadable|t(unusableKeys(stockIssue.entry.unusable.reason) .sentence)",
         "area": "pos",
-        "where": "apps/web/src/app/(app)/pos/page.tsx:3936",
+        "where": "apps/web/src/app/(app)/pos/page.tsx:3941",
         "reason": "key is a property of a value this gate cannot read (unusableKeys(stockIssue.entry.unusable.reason) .se)"
-      },
-      {
-        "id": "apps/web/src/app/(app)/pos/page.tsx|unreadable|t(ddiStatusShortKey(ddiResult.status, ddiResult.review_verified))",
-        "area": "pos",
-        "where": "apps/web/src/app/(app)/pos/page.tsx:4618",
-        "reason": "key from a call this gate cannot read (ddiStatusShortKey())"
       },
       {
         "id": "apps/web/src/app/(app)/pos/page.tsx|unreadable|t(ddiStatusClaim(ddiResult.status, ddiResult.review_verified).key)",
         "area": "pos",
-        "where": "apps/web/src/app/(app)/pos/page.tsx:5343",
+        "where": "apps/web/src/app/(app)/pos/page.tsx:5348",
         "reason": "key is a property of a value this gate cannot read (ddiStatusClaim(ddiResult.status, ddiResult.review_)"
-      },
-      {
-        "id": "apps/web/src/app/(app)/pos/page.tsx|unreadable|t(ddiAlertsLabelKey(ddiResult.review_verified))",
-        "area": "pos",
-        "where": "apps/web/src/app/(app)/pos/page.tsx:5349",
-        "reason": "key from a call this gate cannot read (ddiAlertsLabelKey())"
-      },
-      {
-        "id": "apps/web/src/app/(app)/pos/page.tsx|unreadable|t(ddiReviewBasisKey(ddiResult.review_basis))",
-        "area": "pos",
-        "where": "apps/web/src/app/(app)/pos/page.tsx:5362",
-        "reason": "key from a call this gate cannot read (ddiReviewBasisKey())"
       },
       {
         "id": "apps/web/src/app/(app)/pos/page.tsx|unreadable|t(`pos.${m}`)",
         "area": "pos",
-        "where": "apps/web/src/app/(app)/pos/page.tsx:7282",
+        "where": "apps/web/src/app/(app)/pos/page.tsx:7297",
         "reason": "template key `pos.${…}` covers 387 entries that do not agree on their tokens"
       },
       {
@@ -204,7 +162,7 @@
       {
         "id": "apps/web/src/app/(app)/shortages/page.tsx|unreadable|t(s.reason_key)",
         "area": "shortages",
-        "where": "apps/web/src/app/(app)/shortages/page.tsx:674",
+        "where": "apps/web/src/app/(app)/shortages/page.tsx:676",
         "reason": "key is a property of a value this gate cannot read (s.reason_key)"
       },
       {
@@ -262,12 +220,6 @@
         "reason": "key is a property of a value this gate cannot read (claim.key)"
       },
       {
-        "id": "apps/web/src/components/medication-editor.tsx|unreadable|t(lvlErr)",
-        "area": "components",
-        "where": "apps/web/src/components/medication-editor.tsx:532",
-        "reason": "key from a call this gate cannot read (levelsError())"
-      },
-      {
         "id": "apps/web/src/components/tab-bar.tsx|unreadable|t(source.kindKey)",
         "area": "components",
         "where": "apps/web/src/components/tab-bar.tsx:87",
@@ -280,10 +232,10 @@
         "reason": "key is a property of a value this gate cannot read (tab.titleKey)"
       },
       {
-        "id": "apps/web/src/components/tab-bar.tsx|unreadable|t(key)",
+        "id": "apps/web/src/components/tab-bar.tsx|unreadable|textForKey(key)",
         "area": "components",
-        "where": "apps/web/src/components/tab-bar.tsx:90",
-        "reason": "key from a call this gate cannot read (tabTitleKey())"
+        "where": "apps/web/src/components/tab-bar.tsx:94",
+        "reason": "key from a call whose returns are not all readable (tabTitleKey(): key is a property of a value this gate cannot read (exact.labelKey))"
       },
       {
         "id": "apps/web/src/components/till-z-report.tsx|unreadable|t('cashier.post_close_alert')",
@@ -300,7 +252,7 @@
       {
         "id": "apps/web/src/components/till-z-report.tsx|unreadable|t(postClose.kind === 'moved' ? 'cashier.post_close_alert' : 'cashier.post_close_no)",
         "area": "components",
-        "where": "apps/web/src/components/till-z-report.tsx:590",
+        "where": "apps/web/src/components/till-z-report.tsx:602",
         "reason": "params from `postClose.params`"
       },
       {
@@ -342,7 +294,7 @@
       {
         "id": "apps/web/src/lib/i18n.ts|unreadable|t(fallbackKey)",
         "area": "lib",
-        "where": "apps/web/src/lib/i18n.ts:9460",
+        "where": "apps/web/src/lib/i18n.ts:9629",
         "reason": "key from a variable this gate cannot bind (fallbackKey)"
       }
     ]

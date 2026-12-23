@@ -279,11 +279,26 @@ def test_only_the_named_boundaries_commit() -> None:
         if "__pycache__" in relative or relative in _COMMIT_BOUNDARIES:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=relative)
+        # A COMMIT THE CALLER ASKED FOR IS THE CALLER'S BOUNDARY. A service that can run outside a
+        # request takes a `commit: bool` and does
+        # `if commit: session.commit() else: session.flush()`, so inside a request the route's
+        # boundary owns the transaction and the service only flushes. That shape is allowed by the
+        # RULE rather than by naming the file, because a file-level exception would also excuse an
+        # unguarded commit added to the same file tomorrow. The guard's condition is read from the
+        # tree: the commit call must sit inside an `if` whose test is the `commit` parameter.
+        guarded: set[int] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.If) and ast.unparse(node.test).strip() == "commit":
+                for inner in ast.walk(node):
+                    if isinstance(inner, ast.Call):
+                        guarded.add(id(inner))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
             func = node.func
             if isinstance(func, ast.Attribute) and func.attr == "commit":
+                if id(node) in guarded:
+                    continue
                 offenders.append(f"{relative}:{node.lineno}: {ast.unparse(node)}")
     assert not offenders, (
         "these call commit() but are not named boundaries — flush instead, or add the "

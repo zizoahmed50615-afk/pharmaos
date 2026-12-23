@@ -66,10 +66,18 @@ async def test_profit_reproduces_from_the_documents_across_a_price_change(
     )
     await db_session.commit()
 
+    # BOTH SALES IN THIS FILE ARE BELOW COST, by construction: the lots cost 5.00 and 9.00 and the
+    # shelf price does not move. That is the arithmetic the test needs - profit reproduced from the
+    # documents across a cost change - and the below-cost guard, which arrived after it, refuses the
+    # sale before the arithmetic runs. Each line is acknowledged, which is what a cashier would tap.
     first = await sales_service.create_sale(
         db_session,
         branch_id=branch.id,
-        lines=[SaleLine(quantity=Decimal(2), barcode=ids["barcode"])],
+        lines=[
+            SaleLine(
+                quantity=Decimal(2), barcode=ids["barcode"], acknowledge_below_cost=True
+            )
+        ],
         cashier=actor,
     )
     # AND THE LOT THE FIRST SALE CAME FROM IS REPRICED AFTER THE FACT - a cost
@@ -98,10 +106,20 @@ async def test_profit_reproduces_from_the_documents_across_a_price_change(
         purchase_price=Decimal("9.0000"),
     )
     await db_session.commit()
+    # THE SECOND SALE IS BELOW COST, DELIBERATELY. The shelf price did not move when the new
+    # delivery arrived at 9.00, so this line sells for less than its stock cost - which is exactly
+    # the case the below-cost guard names, and the guard fires here because the test predates it.
+    # The acknowledgement is what a cashier would tap: this test is about profit reproducing from
+    # the documents across a price change, not about the guard, and without the flag it never
+    # reaches the arithmetic it is named for.
     second = await sales_service.create_sale(
         db_session,
         branch_id=branch.id,
-        lines=[SaleLine(quantity=Decimal(2), barcode=ids["barcode"])],
+        lines=[
+            SaleLine(
+                quantity=Decimal(2), barcode=ids["barcode"], acknowledge_below_cost=True
+            )
+        ],
         cashier=actor,
     )
     # and one unit of the FIRST sale comes back

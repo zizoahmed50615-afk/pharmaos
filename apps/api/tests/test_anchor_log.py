@@ -95,11 +95,32 @@ async def test_the_file_catches_a_tail_cut_and_re_seal(
             await owner_session.execute(
                 text("ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_immutable")
             )
+            # The links go first. audit_event_links references audit_logs (20261223000300), so a
+            # tail cut on the ledger alone is refused by the foreign key before the immutable
+            # trigger is ever reached - and an attacker with the database would hit the same wall.
+            # The simulation has to be an attack that can actually run, or it proves nothing about
+            # what the file notices afterwards.
+            # audit_event_links is append-only in its own right (20261223000300), so the attacker
+            # has to take that trigger down as well - the same move the test already makes on the
+            # ledger. Both locks off is what "an attacker with the database" means here.
+            await owner_session.execute(
+                text("ALTER TABLE audit_event_links DISABLE TRIGGER trg_event_links_immutable")
+            )
+            await owner_session.execute(
+                text(
+                    "DELETE FROM audit_event_links WHERE audit_id IN "
+                    "(SELECT id FROM audit_logs WHERE chain_seq >= :s)"
+                ),
+                {"s": sealed_seq},
+            )
             await owner_session.execute(
                 text("DELETE FROM audit_logs WHERE chain_seq >= :s"), {"s": sealed_seq}
             )
             await owner_session.execute(
                 text("ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_immutable")
+            )
+            await owner_session.execute(
+                text("ALTER TABLE audit_event_links ENABLE TRIGGER trg_event_links_immutable")
             )
             await owner_session.execute(
                 text("ALTER TABLE audit_chain_anchors DISABLE TRIGGER trg_audit_anchors_immutable")

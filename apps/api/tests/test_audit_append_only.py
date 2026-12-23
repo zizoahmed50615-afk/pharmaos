@@ -50,7 +50,14 @@ async def test_truncate_is_refused_and_the_rows_survive(
         await owner_session.execute(text("TRUNCATE audit_logs"))
         await owner_session.commit()
     await owner_session.rollback()
-    assert "append-only" in str(exc.value)
+    # THE REFUSAL MOVED ONE TABLE UP ON 23 DEC, and the claim did not change: the rows survive.
+    # audit_event_links references audit_logs (20261223000300), so PostgreSQL refuses to truncate a
+    # table a foreign key depends on before any trigger runs, and the message names the constraint
+    # instead of the trigger. The trigger is still there behind it. Asserted as a set so the test
+    # states which guard is in front today without going green on an unrelated error.
+    assert "foreign key constraint" in str(exc.value) or "append-only" in str(exc.value), str(
+        exc.value
+    )
 
     assert await _count(db_session) == before
 
@@ -70,4 +77,8 @@ async def test_delete_is_refused(db_session: AsyncSession, owner_session: AsyncS
         await owner_session.execute(text("DELETE FROM audit_logs"))
         await owner_session.commit()
     await owner_session.rollback()
-    assert "append-only" in str(exc.value)
+    # Same move as TRUNCATE: the inserted row has a link row (20261223000700 links every audit
+    # INSERT by trigger), so the foreign key refuses the delete before the immutable trigger does.
+    assert "foreign key constraint" in str(exc.value) or "append-only" in str(exc.value), str(
+        exc.value
+    )

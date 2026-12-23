@@ -81,11 +81,20 @@ def _declared_branch_free(path: pathlib.Path, node: ast.AST) -> bool:
     return False
 
 
-def seed_helpers(path: pathlib.Path) -> tuple[list[tuple[str, int, str]], list[str]]:
-    """(function, line, reason) for every seed helper that constructs a User in this file."""
+def seed_helpers(
+    path: pathlib.Path,
+) -> tuple[list[tuple[str, int, str]], list[str], int]:
+    """(offenders as function/line/reason, declared branch-free, seed helpers considered).
+
+    The third value is the POPULATION and it is counted separately from the offenders. The first
+    version counted only offenders, so a tree where every seed helper requires a branch looked
+    exactly like a tree with no seed helpers in it, and the check refused - correctly refusing to
+    pass on an empty population, but unable to tell an empty population from a fully adopted rule.
+    """
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     found: list[tuple[str, int, str]] = []
     declared: list[str] = []
+    considered = 0
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -109,6 +118,7 @@ def seed_helpers(path: pathlib.Path) -> tuple[list[tuple[str, int, str]], list[s
         }
         if "User" not in calls:
             continue
+        considered += 1
         # A SEED THAT MAKES ITS OWN BRANCH AND GRANTS IT is not the defect: the membership is
         # written in the same function that creates both rows, so no caller can omit it. That is
         # the shape
@@ -125,7 +135,7 @@ def seed_helpers(path: pathlib.Path) -> tuple[list[tuple[str, int, str]], list[s
         default = defaults.get("branch_id")
         if default is not None and isinstance(default, ast.Constant) and default.value is None:
             found.append((node.name, node.lineno, "branch_id defaults to None"))
-    return found, declared
+    return found, declared, considered
 
 
 def main() -> int:
@@ -144,10 +154,10 @@ def main() -> int:
     offenders: dict[str, str] = {}
     declared: list[str] = []
     for path in files:
-        found, declared_here = seed_helpers(path)
+        found, declared_here, considered = seed_helpers(path)
         declared.extend(declared_here)
+        helpers += considered
         for fn_name, line, reason in found:
-            helpers += 1
             offenders[f"{path.name}::{fn_name}"] = f"line {line}: {reason}"
 
     if helpers == 0:

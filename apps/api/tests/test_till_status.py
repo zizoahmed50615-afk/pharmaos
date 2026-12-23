@@ -577,7 +577,10 @@ async def test_a_cashier_cannot_read_the_till_screen(
     seeded_user: dict[str, str],
 ) -> None:
     await _admin_login(client, seeded_user)
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    branch = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(branch)
+    await db_session.commit()
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
 
     r = await client.get("/api/v1/tills/status")
     assert r.status_code == 403

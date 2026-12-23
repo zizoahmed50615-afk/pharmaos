@@ -890,9 +890,9 @@ async def test_day_report_refunds_and_net_total(
 
 
 async def _seed_role_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
 ) -> str:
-    """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
+    """A user with `role_code` and a REAL membership of `branch_id`."""
     from pharmaos_api.security.passwords import hash_password
 
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
@@ -905,16 +905,15 @@ async def _seed_role_user(
             role_id=role.id,
         )
     )
-    if branch_id is not None:
-        await db_session.flush()
-        await db_session.execute(
-            text(
-                "INSERT INTO user_branches (user_id, branch_id) "
-                "SELECT id, :b FROM users WHERE username = :u "
-                "ON CONFLICT (user_id, branch_id) DO NOTHING"
-            ),
-            {"b": branch_id, "u": username},
-        )
+    await db_session.flush()
+    await db_session.execute(
+        text(
+            "INSERT INTO user_branches (user_id, branch_id) "
+            "SELECT id, :b FROM users WHERE username = :u "
+            "ON CONFLICT (user_id, branch_id) DO NOTHING"
+        ),
+        {"b": branch_id, "u": username},
+    )
     await db_session.commit()
     return username
 

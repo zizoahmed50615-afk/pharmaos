@@ -28,6 +28,7 @@ from pharmaos_api.models import (
     Role,
     Settings,
     User,
+    UserBranch,
 )
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import (
@@ -551,17 +552,20 @@ async def test_loyalty_points_reversed_on_return(
 # ------------------------------ API permissions ------------------------------
 
 
-async def _seed(db_session: AsyncSession, role_code: str) -> str:
+async def _seed(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
@@ -590,7 +594,7 @@ async def test_return_api_permissions_and_csrf(
     }
 
     # cashier holds sales.view (can see returnable) but NOT sales.return.
-    cashier_csrf = await _login(client, await _seed(db_session, "cashier"))
+    cashier_csrf = await _login(client, await _seed(db_session, "cashier", branch.id))
     assert (await client.get(f"/api/v1/invoices/{invoice.id}/returnable")).status_code == 200
     forbidden = await client.post(
         "/api/v1/returns", headers={"X-CSRF-Token": cashier_csrf}, json=body
@@ -598,7 +602,7 @@ async def test_return_api_permissions_and_csrf(
     assert forbidden.status_code == 403 and forbidden.json()["error"]["code"] == "E-AUTH-002"
 
     # pharmacist holds sales.return; CSRF is mandatory.
-    ph_csrf = await _login(client, await _seed(db_session, "pharmacist"))
+    ph_csrf = await _login(client, await _seed(db_session, "pharmacist", branch.id))
     no_csrf = await client.post("/api/v1/returns", json=body)
     assert no_csrf.status_code == 403 and no_csrf.json()["error"]["code"] == "E-AUTH-004"
     no_key = {k: v for k, v in body.items() if k != "idempotency_key"}
@@ -617,7 +621,7 @@ async def test_invoice_lookup_endpoint(
     await _receive(db_session, actor, branch, med_id, qty="10")
     invoice = await _sell(db_session, actor, branch, bc, "1")
 
-    await _login(client, await _seed(db_session, "cashier"))
+    await _login(client, await _seed(db_session, "cashier", branch.id))
     found = await client.get(
         "/api/v1/invoices/lookup",
         params={"branch_id": str(branch.id), "invoice_number": invoice.invoice_number},

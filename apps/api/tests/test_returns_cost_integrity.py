@@ -302,7 +302,7 @@ async def test_return_api_rejects_duplicate_overshoot_and_sub_milli_quantity(
     invoice = await _sell_m7(db_session, actor, branch, bc, "3")
     item = await _first_item_m7(db_session, invoice.id)
     invoice_id, item_id = invoice.id, item.id
-    csrf = await _login(client, await _seed(db_session, "pharmacist"))
+    csrf = await _login(client, await _seed(db_session, "pharmacist", branch.id))
     headers = {"X-CSRF-Token": csrf}
 
     def body(*quantities: str) -> dict[str, object]:

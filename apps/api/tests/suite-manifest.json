@@ -103,6 +103,7 @@
     "test_credit_counts_unapproved_opening.py",
     "test_critical_path_journey.py",
     "test_crypto.py",
+    "test_customer_balance_totals.py",
     "test_customer_branch_scope.py",
     "test_customer_identifiers.py",
     "test_customer_profile.py",
@@ -892,7 +893,8 @@
       "test_permission_denial_names.py",
       "test_reports_reconcile_till.py",
       "test_staff_summary.py",
-      "test_temporary_password.py"
+      "test_temporary_password.py",
+      "test_customer_balance_totals.py"
     ]
   ],
   "meta": {

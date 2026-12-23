@@ -1280,6 +1280,22 @@ async def profile(
 
     if subject.is_anonymised:
         erased_at = subject.anonymised_at.isoformat() if subject.anonymised_at else None
+        # THE DEBT SURVIVES THE ERASURE. Erasing a person removes who they are, not what they
+        # owe: the ledger rows are financial records the pharmacy keeps on a basis of their own,
+        # and this branch used to answer 0.00 for every erased account - a plausible number
+        # that told a manager an erased customer owed nothing. The balance and the store credit
+        # are sums of money, not identifiers, so they are read here like everywhere else.
+        erased_balance = await _ledger_total(session, customer_id=customer.id)
+        erased_store_credit = await _store_credit_total(session, customer_id=customer.id)
+        erased_account = {
+            **account,
+            "balance": str(erased_balance),
+            "store_credit_balance": str(erased_store_credit),
+        }
+        if customer.credit_limit is not None:
+            erased_account["available_credit"] = str(
+                to_piastre(Decimal(customer.credit_limit) - erased_balance)
+            )
         return {
             "customer": {
                 **base,
@@ -1291,7 +1307,7 @@ async def profile(
             },
             "is_anonymised": True,
             "erased_at": erased_at,
-            "account": account,
+            "account": erased_account,
             "clinical": {"allergies": [], "conditions": []},
             "invoices": [],
             "prescriptions": [],
@@ -1470,9 +1486,14 @@ async def profile(
         .mappings()
         .all()
     )
-    balance = Decimal("0.00")
-    for row in ledger:
-        balance += Decimal(row["amount"])
+    # THE BALANCE IS THE WHOLE LEDGER, NOT THE PAGE ABOVE. `ledger` is capped at
+    # PROFILE_SECTION_LIMIT so the page stays a glance, and summing it made the balance a
+    # fact about the newest hundred entries: a customer with 130 collections read 100 of
+    # them, and one with a single credit sale and 99 collections read zero. The two numbers
+    # on this page disagreed with the statement screen and with the credit-limit check, on
+    # the same customer, in the same second. The sum is asked of the database (one indexed
+    # aggregate over customer_id) and the list stays a page.
+    balance = await _ledger_total(session, customer_id=customer.id)
     if customer.credit_limit is not None:
         account["available_credit"] = str(
             to_piastre(Decimal(customer.credit_limit) - balance)
@@ -1492,9 +1513,10 @@ async def profile(
         .mappings()
         .all()
     )
-    store_balance = Decimal("0.00")
-    for row in store_credit:
-        store_balance += Decimal(row["amount"])
+    # The same rule as the ledger balance, for the same reason: the list is capped, the
+    # balance is not. Store credit is money the pharmacy holds for the customer, and a
+    # balance that drops the oldest hundred entries is money the customer cannot spend.
+    store_balance = await _store_credit_total(session, customer_id=customer.id)
 
     flags = await list_clinical_flags(session, customer_id=customer.id)
 

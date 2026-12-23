@@ -17,6 +17,7 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.audit import AuditAction
@@ -78,14 +79,45 @@ async def _head(owner_session: AsyncSession) -> tuple[int, str]:
     return int(row[0]), row[1]
 
 
+async def _delete_audit_rows(
+    session: AsyncSession, *, seq_from: int, seq_to: int | None = None, trigger: str = "USER"
+) -> None:
+    """Delete ledger rows the way an owner with the append-only trigger off would - AND their links.
+
+    Since 20261223000300 every audit row carries at least one audit_event_links row, and the foreign
+    key refuses to leave it orphaned, so a tamper that wants the row gone has to take the link too.
+    Two rows instead of one is still out of band: this is the seal's case, not a claim that somebody
+    with the database password cannot delete. What it is not is a reason to cascade - cascading
+    would let one delete destroy the evidence of what the row touched, which is the opposite of what
+    the link table is for.
+    """
+    last = seq_from if seq_to is None else seq_to
+    await session.execute(text(f"ALTER TABLE audit_logs DISABLE TRIGGER {trigger}"))
+    # The link table has its own append-only trigger (trg_event_links_immutable), so a tamper that
+    # takes the link has to get past that one too. Two guards on the row and one foreign key on the
+    # link: this is the whole reason the sloppy tamper is refused.
+    await session.execute(text("ALTER TABLE audit_event_links DISABLE TRIGGER USER"))
+    try:
+        await session.execute(
+            text(
+                "DELETE FROM audit_event_links WHERE audit_id IN ("
+                "  SELECT id FROM audit_logs WHERE chain_seq BETWEEN :a AND :b)"
+            ),
+            {"a": seq_from, "b": last},
+        )
+        await session.execute(
+            text("DELETE FROM audit_logs WHERE chain_seq BETWEEN :a AND :b"),
+            {"a": seq_from, "b": last},
+        )
+    finally:
+        await session.execute(text("ALTER TABLE audit_event_links ENABLE TRIGGER USER"))
+        await session.execute(text(f"ALTER TABLE audit_logs ENABLE TRIGGER {trigger}"))
+
+
 async def _delete_last_row(owner_session: AsyncSession) -> int:
     """Delete the newest ledger row the way an owner with the trigger off would."""
     seq, _ = await _head(owner_session)
-    await owner_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
-    await owner_session.execute(
-        text("DELETE FROM audit_logs WHERE chain_seq = :s").bindparams(s=seq)
-    )
-    await owner_session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
+    await _delete_audit_rows(owner_session, seq_from=seq)
     return seq
 
 
@@ -179,12 +211,10 @@ async def test_deleting_the_sealed_row_itself_is_detected(
     sealed = await audit_service.session_seal(owner_session, drawer.id)
     assert sealed is not None
 
-    # Truncate back to just before the sealed position.
-    await owner_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
-    await owner_session.execute(
-        text("DELETE FROM audit_logs WHERE chain_seq >= :s").bindparams(s=sealed["chain_seq"])
+    # Truncate back to just before the sealed position - links too, or the key refuses it.
+    await _delete_audit_rows(
+        owner_session, seq_from=int(sealed["chain_seq"]), seq_to=10**9
     )
-    await owner_session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
 
     problems = await audit_service.integrity(owner_session)
     mine = [a for a in problems["anchors"] if int(a["chain_seq"]) == int(sealed["chain_seq"])]
@@ -294,15 +324,10 @@ async def test_deleting_the_sealed_row_is_detected(
         async with owner_session.begin_nested():
             # What a device owner with the database password can do: disable the
             # append-only trigger, delete the sealed row, re-enable it.
-            await owner_session.execute(
-                text("ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_immutable")
-            )
-            await owner_session.execute(
-                text("DELETE FROM audit_logs WHERE chain_seq = :s"),
-                {"s": sealed["chain_seq"]},
-            )
-            await owner_session.execute(
-                text("ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_immutable")
+            await _delete_audit_rows(
+                owner_session,
+                seq_from=int(sealed["chain_seq"]),
+                trigger="trg_audit_immutable",
             )
             report = await audit_service.integrity(owner_session)
             raise _RollBackDamageError
@@ -508,3 +533,32 @@ async def test_the_unsealed_window_is_reported_not_hidden(
     sealed = await audit_service.anchor_if_due(owner_session, max_age_minutes=0)
     assert sealed is not None and sealed["chain_seq"] == head_before + 1
     assert (await audit_service.anchor_gap(owner_session))["rows_unsealed"] == 0
+
+
+async def test_a_direct_delete_of_a_linked_audit_row_is_refused(
+    owner_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """The link table is a second lock on the ledger, and nothing tested it until a tamper hit it.
+
+    With the append-only trigger off - the strongest thing a device owner can do short of dropping
+    the constraint - a delete that would orphan an audit_event_links row is still refused by the
+    foreign key. The seal is the detector of last resort; this is a lock in front of it, and the
+    difference matters: a row that cannot disappear is a row the seal never has to notice.
+
+    This behaviour arrived with 20261223000300 and was only ever observed by accident, when five
+    tests that delete a row went red because the key refused them. A guard that exists by accident
+    is one nobody knows they have.
+    """
+    await _require_verifiable_chain(owner_session)
+    drawer = await _drawer(owner_session, actor, branch)
+    await _close(owner_session, actor, drawer)
+    seq, _ = await _head(owner_session)
+    await owner_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
+    try:
+        with pytest.raises(IntegrityError):
+            await owner_session.execute(
+                text("DELETE FROM audit_logs WHERE chain_seq = :s"), {"s": seq}
+            )
+    finally:
+        # The statement aborted the transaction; rolling back also puts the trigger back.
+        await owner_session.rollback()

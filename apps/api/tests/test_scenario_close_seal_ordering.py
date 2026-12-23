@@ -177,9 +177,15 @@ async def test_deleting_the_sealed_close_entry_is_named_by_the_anchor_check(
 
     # Rolled back: this database is shared with the rest of the suite.
     await owner_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
+    await owner_session.execute(text("ALTER TABLE audit_event_links DISABLE TRIGGER USER"))
+    await owner_session.execute(
+        text("DELETE FROM audit_event_links WHERE audit_id IN ("
+             "  SELECT id FROM audit_logs WHERE chain_seq = :s)").bindparams(s=sealed_seq)
+    )
     await owner_session.execute(
         text("DELETE FROM audit_logs WHERE chain_seq = :s").bindparams(s=sealed_seq)
     )
+    await owner_session.execute(text("ALTER TABLE audit_event_links ENABLE TRIGGER USER"))
     await owner_session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
 
     problems = (

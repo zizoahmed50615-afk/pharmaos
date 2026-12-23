@@ -77,7 +77,16 @@ jobs:
     # being moved onto it; the gates for that are apps/api/tests/test_no_naive_today.py plus its ratchet,
     # and apps/api/tests/test_the_pharmacy_day_is_the_products_day.py for the five product call sites.
     steps:
+      # fetch-depth: 0, BECAUSE THREE TESTS IN THIS SUITE READ HISTORY. actions/checkout is
+      # shallow by default, and on the first run that reached pytest (51443886330, fa5be76d)
+      # three tests failed for no reason but the clone: test_gate_last_green twice ("the record
+      # names 7cd99a07252f, which is not an ancestor of HEAD and not a commit in this
+      # repository") and test_lint_ratchet once ("the ratchet was taken at 39295927, which is not
+      # a commit in this repository"). ci.yml and gate-image.yml both already carry this line and
+      # gate-image's comment names this file as the one that did not.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       # actions/setup-python is gone on purpose. On 15 Dec 2026 this runner could not
     # download its archive twice in a row - three 100-second HttpClient timeouts on

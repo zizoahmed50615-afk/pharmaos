@@ -88,7 +88,19 @@ PYTHON="${PYTHON:-python3}"
 
 api_side() {
   run "python: ruff ratchet" bash -c "cd '$ROOT' && '$PYTHON' tools/lint-rules/check_ruff.py --ratchet tools/lint-rules/ruff.ratchet.json"
-  run "python: black --check" bash -c "cd '$ROOT' && '$PYTHON' -m black --check apps/api/src apps/api/tests packages"
+  # CI'S POPULATION, NOT A NEIGHBOURING ONE. This arm used to run
+  # `black --check apps/api/src apps/api/tests packages` FROM THE ROOT, and black takes its
+  # configuration from the common ancestor of the paths it is given - so adding `packages` moved that
+  # ancestor to the repository root, where there is no pyproject.toml, and black fell back to
+  # line-length 88 and reported every API file as unformatted. The workflow's own comment beside its
+  # catalogue step documents exactly this ("measured: 375 files would be reformatted with the paths
+  # combined"). An arm that measures a population CI does not have reports a red that means nothing,
+  # which is the same defect as a gate whose population excludes its subject, one level down.
+  #
+  # So: the API tree the way queue-check.yml checks it, and the catalogue toolchain the way its own
+  # step checks it - two calls, each with the config that belongs to it.
+  run "python: black --check (apps/api)" bash -c "cd '$ROOT/apps/api' && '$PYTHON' -m black --check src tests"
+  run "python: black --check (catalogue toolchain)" bash -c "cd '$ROOT/apps/api' && '$PYTHON' -m black --check --config pyproject.toml ../../tools/catalog-egypt"
 }
 
 js_side() {

@@ -4,7 +4,7 @@
     "commit": "39295927",
     "command": "python -m ruff check src tests ../../tools/catalog-egypt (cwd apps/api)",
     "ruff": "ruff 0.15.21",
-    "total": 398,
+    "total": 397,
     "note": "The count is the backlog, not the rule. It may only fall: a file above its number fails the gate, and a fix writes the new number in the same commit. F811 is counted here like any other code but it is not style - a name defined twice in one module means the second definition wins."
   },
   "files": {

@@ -92,7 +92,12 @@ async def hold_row(relation: str, row_id: uuid.UUID) -> AsyncIterator[Held]:
     try:
         pid = int((await session.execute(text("SELECT pg_backend_pid()"))).scalar_one())
         await session.execute(
-            text(f"SELECT id FROM {relation} WHERE id = :i FOR UPDATE").bindparams(i=row_id)  # noqa: S608 - test-built probe SQL over fixed table names
+            # The noqa sits on the line ruff flags, which is the one carrying the f-string: black
+            # split this call, and a suppression that ends up on the closing paren suppresses
+            # nothing - it reads as one and the finding returns.
+            text(
+                f"SELECT id FROM {relation} WHERE id = :i FOR UPDATE"  # noqa: S608 - test-built probe SQL over fixed table names
+            ).bindparams(i=row_id)
         )
         yield Held(session, pid, relation)
     finally:
@@ -118,9 +123,7 @@ async def assert_blocked(
         if waiting:
             break
         await asyncio.sleep(0.05)
-    assert waiting, (
-        f"no backend was blocked by pid {held.pid}: {what} never waited on that row"
-    )
+    assert waiting, f"no backend was blocked by pid {held.pid}: {what} never waited on that row"
     assert not task.done(), f"{what} finished while the row was held"
     return waiting
 

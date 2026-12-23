@@ -22,7 +22,12 @@ async def _locking_read(session: AsyncSession, row_id: uuid.UUID, *, relation: s
     assert relation.isidentifier()
     return (
         await session.execute(
-            text(f"SELECT id FROM {relation} WHERE id = :i FOR UPDATE").bindparams(i=row_id)  # noqa: S608 - test-built probe SQL over fixed table names
+            # The noqa sits on the line ruff flags, which is the one carrying the f-string: black
+            # split this call, and a suppression that ends up on the closing paren suppresses
+            # nothing - it reads as one and the finding returns.
+            text(
+                f"SELECT id FROM {relation} WHERE id = :i FOR UPDATE"  # noqa: S608 - test-built probe SQL over fixed table names
+            ).bindparams(i=row_id)
         )
     ).scalar_one()
 
@@ -48,10 +53,13 @@ async def test_the_harness_names_the_pid_a_locking_read_is_blocked_by(
 
     # Negative control on the harness itself: nothing held, the same locking read finishes.
     async with waiter_session() as (waiter, _pid):
-        assert await assert_not_blocked(
-            lambda: _locking_read(waiter, branch_id, relation="branches"),
-            what="a locking read with nothing held",
-        ) == branch_id
+        assert (
+            await assert_not_blocked(
+                lambda: _locking_read(waiter, branch_id, relation="branches"),
+                what="a locking read with nothing held",
+            )
+            == branch_id
+        )
 
 
 async def test_a_pay_out_is_observed_waiting_on_the_drawer_row(

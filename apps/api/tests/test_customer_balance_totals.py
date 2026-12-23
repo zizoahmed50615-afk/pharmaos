@@ -66,7 +66,8 @@ async def _ledger_entries(
 
 
 async def test_the_balance_is_the_whole_ledger_while_the_list_stays_a_page(
-    admin, db_session: AsyncSession  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    admin,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    db_session: AsyncSession,
 ) -> None:
     """130 collections of 1.00 is a balance of -130.00, not the -100.00 the page adds up."""
     client, csrf = admin
@@ -88,7 +89,8 @@ async def test_the_balance_is_the_whole_ledger_while_the_list_stays_a_page(
 
 
 async def test_the_store_credit_balance_is_the_whole_ledger_too(
-    admin, db_session: AsyncSession  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    admin,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    db_session: AsyncSession,
 ) -> None:
     """Store credit is money the pharmacy holds: a balance of the newest 100 rows spends wrong."""
     client, csrf = admin
@@ -133,7 +135,8 @@ async def test_the_store_credit_balance_is_the_whole_ledger_too(
 
 
 async def test_an_erased_customer_still_owes_what_they_owed(
-    admin, db_session: AsyncSession  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    admin,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    db_session: AsyncSession,
 ) -> None:
     """Erasing a person removes who they are, not the money on their account.
 

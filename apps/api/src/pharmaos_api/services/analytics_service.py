@@ -184,9 +184,7 @@ async def invoice_operations(
     # of these two words, and both are constants of the SQL grammar rather than data.
     direction_sql = "DESC" if descending else "ASC"
 
-    totals_row = (
-        await session.execute(
-            text(f"""
+    totals_row = (await session.execute(text(f"""
                 SELECT COUNT(*) AS n,
                        COALESCE(SUM(i.total), 0) AS total,
                        COALESCE(SUM(i.discount_amount), 0) AS discount,
@@ -198,13 +196,9 @@ async def invoice_operations(
                        ), 0) AS refunds
                 FROM invoices i
                 WHERE {where}
-                """).bindparams(**params)  # noqa: S608 (where is built from constants)
-        )
-    ).one()
+                """).bindparams(**params))).one()  # noqa: S608 (where is built from constants)
 
-    rows = (
-        await session.execute(
-            text(f"""
+    rows = (await session.execute(text(f"""
                 SELECT i.id, i.invoice_number, i.business_day, i.created_at, i.total,
                        i.discount_amount, i.status, i.payment_method, i.customer_id,
                        ds.full_name AS customer_name,
@@ -221,9 +215,7 @@ async def invoice_operations(
                 WHERE {where}
                 ORDER BY {order} {direction_sql}, i.id
                 OFFSET :off LIMIT :lim
-                """).bindparams(**params, off=offset, lim=capped)  # noqa: S608
-        )
-    ).all()
+                """).bindparams(**params, off=offset, lim=capped))).all()  # noqa: S608
 
     return {
         "date_from": filters.date_from.isoformat(),
@@ -277,9 +269,7 @@ async def invoice_detail(session: AsyncSession, *, invoice_id: uuid.UUID) -> dic
     the tenders are the `payments` rows (so a split sale shows each method), and the returns
     are the credit notes that name this invoice.
     """
-    head = (
-        await session.execute(
-            text("""
+    head = (await session.execute(text("""
                 SELECT i.id, i.invoice_number, i.business_day, i.created_at, i.status,
                        i.subtotal, i.discount_amount, i.tax_amount, i.total, i.payment_method,
                        i.customer_id, ds.full_name, ds.phone,
@@ -289,15 +279,11 @@ async def invoice_detail(session: AsyncSession, *, invoice_id: uuid.UUID) -> dic
                 LEFT JOIN data_subjects ds ON ds.id = c.subject_id
                 LEFT JOIN users u ON u.id = i.created_by
                 WHERE i.id = :id AND NOT i.is_deleted
-                """).bindparams(id=invoice_id)
-        )
-    ).one_or_none()
+                """).bindparams(id=invoice_id))).one_or_none()
     if head is None:
         raise ApiError(ErrorCode.NOT_FOUND, 404, message="Unknown invoice.")
 
-    lines = (
-        await session.execute(
-            text("""
+    lines = (await session.execute(text("""
                 SELECT ii.id, ii.medication_id, m.trade_name, m.trade_name_ar,
                        ii.qty_smallest, ii.unit_price, ii.line_total, ii.tax_amount,
                        ii.unit_cost, ii.line_no
@@ -305,24 +291,16 @@ async def invoice_detail(session: AsyncSession, *, invoice_id: uuid.UUID) -> dic
                 JOIN medications m ON m.id = ii.medication_id
                 WHERE ii.invoice_id = :id AND NOT ii.is_deleted
                 ORDER BY ii.line_no NULLS LAST, ii.created_at, ii.id
-                """).bindparams(id=invoice_id)
-        )
-    ).all()
+                """).bindparams(id=invoice_id))).all()
 
-    tenders = (
-        await session.execute(
-            text("""
+    tenders = (await session.execute(text("""
                 SELECT p.method, p.amount, p.reference, p.cash_session_id
                 FROM payments p
                 WHERE p.invoice_id = :id AND NOT p.is_deleted
                 ORDER BY p.created_at, p.id
-                """).bindparams(id=invoice_id)
-        )
-    ).all()
+                """).bindparams(id=invoice_id))).all()
 
-    returns = (
-        await session.execute(
-            text("""
+    returns = (await session.execute(text("""
                 SELECT r.id, r.return_number, r.business_day, r.total, r.refund_method,
                        r.reason, r.created_by, u.full_name,
                        e.new_invoice_id, ni.invoice_number AS new_invoice_number
@@ -332,9 +310,7 @@ async def invoice_detail(session: AsyncSession, *, invoice_id: uuid.UUID) -> dic
                 LEFT JOIN invoices ni ON ni.id = e.new_invoice_id
                 WHERE r.original_invoice_id = :id AND NOT r.is_deleted
                 ORDER BY r.business_day, r.created_at, r.id
-                """).bindparams(id=invoice_id)
-        )
-    ).all()
+                """).bindparams(id=invoice_id))).all()
 
     return {
         "id": str(head[0]),
@@ -402,9 +378,7 @@ async def invoice_detail(session: AsyncSession, *, invoice_id: uuid.UUID) -> dic
 async def _tender_mix(session: AsyncSession, filters: InvoiceFilters) -> list[dict[str, object]]:
     """Takings by tender, from the payment lines (rule 2)."""
     where, params = filters.where()
-    rows = (
-        await session.execute(
-            text(f"""
+    rows = (await session.execute(text(f"""
                 SELECT method, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total
                 FROM (
                     SELECT i.payment_method AS method, i.total AS amount
@@ -419,9 +393,7 @@ async def _tender_mix(session: AsyncSession, filters: InvoiceFilters) -> list[di
                 ) t
                 GROUP BY method
                 ORDER BY total DESC, method
-                """).bindparams(**params)  # noqa: S608 (where is built from constants)
-        )
-    ).all()
+                """).bindparams(**params))).all()  # noqa: S608 (where is built from constants)
     return [{"method": r[0], "count": int(r[1]), "total": str(_q2(r[2]))} for r in rows]
 
 
@@ -443,51 +415,37 @@ async def executive_summary(
     filters = InvoiceFilters(branch_id=branch_id, date_from=date_from, date_to=date_to)
     where, params = filters.where()
 
-    sales_row = (
-        await session.execute(
-            text(f"""
+    sales_row = (await session.execute(text(f"""
                 SELECT COUNT(*) AS n,
                        COALESCE(SUM(i.total), 0) AS gross,
                        COALESCE(SUM(i.discount_amount), 0) AS discount,
                        COALESCE(SUM(i.tax_amount), 0) AS tax
                 FROM invoices i
                 WHERE {where}
-                """).bindparams(**params)  # noqa: S608
-        )
-    ).one()
+                """).bindparams(**params))).one()  # noqa: S608
     gross = Decimal(str(sales_row[1]))
     invoice_count = int(sales_row[0])
 
-    refunds_row = (
-        await session.execute(
-            text("""
+    refunds_row = (await session.execute(text("""
                 SELECT COUNT(*) AS n, COALESCE(SUM(r.total), 0) AS total
                 FROM returns r
                 WHERE r.branch_id = :b AND NOT r.is_deleted
                   AND r.business_day >= :f AND r.business_day <= :t
-                """).bindparams(**params)
-        )
-    ).one()
+                """).bindparams(**params))).one()
     refunds_total = Decimal(str(refunds_row[1]))
     net = gross - refunds_total
 
-    collections_rows = (
-        await session.execute(
-            text("""
+    collections_rows = (await session.execute(text("""
                 SELECT method, COUNT(*) AS n, COALESCE(-SUM(amount), 0) AS total
                 FROM customer_ledger_entries
                 WHERE branch_id = :b AND NOT is_deleted AND entry_type = 'collection'
                   AND business_day >= :f AND business_day <= :t
                 GROUP BY method
                 ORDER BY total DESC
-                """).bindparams(**params)
-        )
-    ).all()
+                """).bindparams(**params))).all()
     collections_total = sum((Decimal(str(r[2])) for r in collections_rows), _ZERO)
 
-    debt_row = (
-        await session.execute(
-            text("""
+    debt_row = (await session.execute(text("""
                 SELECT COALESCE(SUM(balance), 0), COUNT(*)
                 FROM (
                     SELECT customer_id, SUM(amount) AS balance
@@ -496,13 +454,9 @@ async def executive_summary(
                     GROUP BY customer_id
                     HAVING SUM(amount) > 0
                 ) d
-                """).bindparams(b=branch_id)
-        )
-    ).one()
+                """).bindparams(b=branch_id))).one()
 
-    stock_row = (
-        await session.execute(
-            text("""
+    stock_row = (await session.execute(text("""
                 SELECT COUNT(*) FILTER (WHERE cached_quantity <= 0) AS out_of_stock,
                        COUNT(*) FILTER (WHERE cached_quantity > 0
                                           AND min_stock_level IS NOT NULL
@@ -510,13 +464,9 @@ async def executive_summary(
                        COUNT(*) AS skus
                 FROM branch_inventory
                 WHERE branch_id = :b AND NOT is_deleted
-                """).bindparams(b=branch_id)
-        )
-    ).one()
+                """).bindparams(b=branch_id))).one()
 
-    employee_rows = (
-        await session.execute(
-            text(f"""
+    employee_rows = (await session.execute(text(f"""
                 SELECT i.created_by, u.full_name, COUNT(*) AS n,
                        COALESCE(SUM(i.total), 0) AS total
                 FROM invoices i
@@ -525,20 +475,14 @@ async def executive_summary(
                 GROUP BY i.created_by, u.full_name
                 ORDER BY total DESC
                 LIMIT 10
-                """).bindparams(**params)  # noqa: S608
-        )
-    ).all()
+                """).bindparams(**params))).all()  # noqa: S608
 
-    customers_row = (
-        await session.execute(
-            text(f"""
+    customers_row = (await session.execute(text(f"""
                 SELECT COUNT(DISTINCT i.customer_id) AS customers,
                        COALESCE(AVG(i.total), 0) AS avg_ticket
                 FROM invoices i
                 WHERE {where} AND i.customer_id IS NOT NULL
-                """).bindparams(**params)  # noqa: S608
-        )
-    ).one()
+                """).bindparams(**params))).one()  # noqa: S608
 
     base = {
         "branch_id": str(branch_id),
@@ -558,9 +502,7 @@ async def executive_summary(
                 drill_params,
             ),
             "discount_total": _figure(str(_q2(sales_row[2])), "invoice", drill_params),
-            "refunds_total": _figure(
-                str(_q2(refunds_total)), "return", {**drill_params}
-            ),
+            "refunds_total": _figure(str(_q2(refunds_total)), "return", {**drill_params}),
             "refund_count": _figure(int(refunds_row[0]), "return", {**drill_params}),
             "net_sales": _figure(str(_q2(net)), "invoice", drill_params),
             "collections_total": _figure(
@@ -621,9 +563,7 @@ async def employee_performance(
     _validate(date_from, date_to)
     params: dict[str, object] = {"b": branch_id, "f": date_from, "t": date_to}
 
-    sales = (
-        await session.execute(
-            text("""
+    sales = (await session.execute(text("""
                 SELECT created_by AS uid, COUNT(*) AS n, COALESCE(SUM(total), 0) AS gross,
                        COALESCE(SUM(discount_amount), 0) AS discount,
                        COALESCE(AVG(total), 0) AS avg_ticket
@@ -631,46 +571,35 @@ async def employee_performance(
                 WHERE branch_id = :b AND NOT is_deleted AND status = 'completed'
                   AND business_day >= :f AND business_day <= :t
                 GROUP BY created_by
-                """).bindparams(**params)
-        )
-    ).all()
-    refunds = (
-        await session.execute(
-            text("""
+                """).bindparams(**params))).all()
+    refunds = (await session.execute(text("""
                 SELECT created_by AS uid, COUNT(*) AS n, COALESCE(SUM(total), 0) AS total
                 FROM returns
                 WHERE branch_id = :b AND NOT is_deleted
                   AND business_day >= :f AND business_day <= :t
                 GROUP BY created_by
-                """).bindparams(**params)
-        )
-    ).all()
-    collections = (
-        await session.execute(
-            text("""
+                """).bindparams(**params))).all()
+    collections = (await session.execute(text("""
                 SELECT created_by AS uid, COUNT(*) AS n, COALESCE(-SUM(amount), 0) AS total
                 FROM customer_ledger_entries
                 WHERE branch_id = :b AND NOT is_deleted AND entry_type = 'collection'
                   AND business_day >= :f AND business_day <= :t
                 GROUP BY created_by
-                """).bindparams(**params)
-        )
-    ).all()
-    cancelled = (
-        await session.execute(
-            text("""
+                """).bindparams(**params))).all()
+    cancelled = (await session.execute(text("""
                 SELECT updated_by AS uid, COUNT(*) AS n, COALESCE(SUM(total), 0) AS total
                 FROM invoices
                 WHERE branch_id = :b AND NOT is_deleted AND status = 'cancelled'
                   AND business_day >= :f AND business_day <= :t
                 GROUP BY updated_by
-                """).bindparams(**params)
-        )
-    ).all()
+                """).bindparams(**params))).all()
 
-    ids = {r[0] for r in sales} | {r[0] for r in refunds} | {r[0] for r in collections} | {
-        r[0] for r in cancelled
-    }
+    ids = (
+        {r[0] for r in sales}
+        | {r[0] for r in refunds}
+        | {r[0] for r in collections}
+        | {r[0] for r in cancelled}
+    )
     names: dict[object, str] = {}
     if ids:
         name_rows = (
@@ -686,8 +615,7 @@ async def employee_performance(
         return {r[0]: (int(r[1]), Decimal(str(r[2]))) for r in rows}
 
     by_sales = {
-        r[0]: (int(r[1]), Decimal(str(r[2])), Decimal(str(r[3])), Decimal(str(r[4])))
-        for r in sales
+        r[0]: (int(r[1]), Decimal(str(r[2])), Decimal(str(r[3])), Decimal(str(r[4]))) for r in sales
     }
     by_refunds = _by(refunds)
     by_collections = _by(collections)
@@ -715,8 +643,12 @@ async def employee_performance(
                 "cancelled_total": str(_q2(cancel_total)),
                 "drill": _drill(
                     "invoice",
-                    {"branch_id": branch_id, "date_from": date_from, "date_to": date_to,
-                     "employee_id": uid},
+                    {
+                        "branch_id": branch_id,
+                        "date_from": date_from,
+                        "date_to": date_to,
+                        "employee_id": uid,
+                    },
                 ),
             }
         )
@@ -748,83 +680,56 @@ async def returns_report(
     _validate(date_from, date_to)
     params: dict[str, object] = {"b": branch_id, "f": date_from, "t": date_to}
     window = (
-        "r.branch_id = :b AND NOT r.is_deleted "
-        "AND r.business_day >= :f AND r.business_day <= :t"
+        "r.branch_id = :b AND NOT r.is_deleted " "AND r.business_day >= :f AND r.business_day <= :t"
     )
 
-    summary = (
-        await session.execute(
-            text(f"""
+    summary = (await session.execute(text(f"""
                 SELECT COUNT(*) AS n, COALESCE(SUM(r.total), 0) AS total,
                        COALESCE(SUM(r.exchange_credit), 0) AS exchange_credit
                 FROM returns r WHERE {window}
-                """).bindparams(**params)  # noqa: S608
-        )
-    ).one()
-    by_method = (
-        await session.execute(
-            text(f"""
+                """).bindparams(**params))).one()  # noqa: S608
+    by_method = (await session.execute(text(f"""
                 SELECT r.refund_method, COUNT(*) AS n, COALESCE(SUM(r.total), 0) AS total
                 FROM returns r WHERE {window} GROUP BY r.refund_method ORDER BY total DESC
-                """).bindparams(**params)  # noqa: S608
-        )
-    ).all()
+                """).bindparams(**params))).all()  # noqa: S608
     # WHO PERFORMED IT and WHO AUTHORIZED IT are two questions, and the report keeps them
     # apart instead of blending them into one "person" (20261223000600). `created_by` is the
     # performer; `approved_by` is a SEPARATE approval and is NULL when the performer acted
     # under their own `sales.return` - the normal case, not a missing approval. So the two
     # lists do not add up to the total, and the remainder is stated as its own row.
-    by_executor = (
-        await session.execute(
-            text(f"""
+    by_executor = (await session.execute(text(f"""
                 SELECT r.created_by, u.full_name, COUNT(*) AS n,
                        COALESCE(SUM(r.total), 0) AS total,
                        COALESCE(SUM(r.total - r.exchange_credit), 0) AS refund_paid
                 FROM returns r LEFT JOIN users u ON u.id = r.created_by
                 WHERE {window} GROUP BY r.created_by, u.full_name ORDER BY total DESC, n DESC
-                """).bindparams(**params)  # noqa: S608
-        )
-    ).all()
-    by_approver = (
-        await session.execute(
-            text(f"""
+                """).bindparams(**params))).all()  # noqa: S608
+    by_approver = (await session.execute(text(f"""
                 SELECT r.approved_by, u.full_name, COUNT(*) AS n,
                        COALESCE(SUM(r.total), 0) AS total,
                        COALESCE(SUM(r.total - r.exchange_credit), 0) AS refund_paid
                 FROM returns r JOIN users u ON u.id = r.approved_by
                 WHERE {window} AND r.approved_by IS NOT NULL
                 GROUP BY r.approved_by, u.full_name ORDER BY total DESC, n DESC
-                """).bindparams(**params)  # noqa: S608
-        )
-    ).all()
-    self_authorized = (
-        await session.execute(
-            text(f"""
+                """).bindparams(**params))).all()  # noqa: S608
+    self_authorized = (await session.execute(text(f"""
                 SELECT COUNT(*) AS n, COALESCE(SUM(r.total), 0) AS total,
                        COALESCE(SUM(r.total - r.exchange_credit), 0) AS refund_paid
                 FROM returns r WHERE {window} AND r.approved_by IS NULL
-                """).bindparams(**params)  # noqa: S608
-        )
-    ).one()
+                """).bindparams(**params))).one()  # noqa: S608
     # A voided credit note is a soft-deleted row, and the figures above leave it out. This is
     # what they left out, so the report says it rather than leaving it to be discovered.
-    excluded = (
-        await session.execute(
-            text("""
+    excluded = (await session.execute(text("""
                 SELECT COUNT(*) AS n, COALESCE(SUM(r.total), 0) AS total
                 FROM returns r
                 WHERE r.branch_id = :b AND r.is_deleted
                   AND r.business_day >= :f AND r.business_day <= :t
-                """).bindparams(**params)
-        )
-    ).one()
+                """).bindparams(**params))).one()
     # TWO RANKINGS, because they answer two questions. Money: which product costs the most in
     # credit notes. Stocking: which product comes back most often - and that one carries the
     # reason, because "stop stocking it" needs a why. Both aggregate the whole filtered set;
     # the LIMIT applies to the ranking, never to the aggregate.
-    top_products_by_value = (
-        await session.execute(
-            text("""
+    top_products_by_value = (await session.execute(text("""
                 SELECT ri.medication_id, m.trade_name, m.trade_name_ar,
                        COUNT(*) AS n,
                        COALESCE(SUM(ri.qty_smallest), 0) AS qty,
@@ -836,12 +741,8 @@ async def returns_report(
                   AND NOT ri.is_deleted
                 GROUP BY ri.medication_id, m.trade_name, m.trade_name_ar
                 ORDER BY value DESC, n DESC LIMIT 10
-                """).bindparams(**params)
-        )
-    ).all()
-    top_products_by_count = (
-        await session.execute(
-            text("""
+                """).bindparams(**params))).all()
+    top_products_by_count = (await session.execute(text("""
                 SELECT ri.medication_id, m.trade_name, m.trade_name_ar,
                        COUNT(*) AS n,
                        COALESCE(SUM(ri.qty_smallest), 0) AS qty,
@@ -853,9 +754,7 @@ async def returns_report(
                   AND NOT ri.is_deleted
                 GROUP BY ri.medication_id, m.trade_name, m.trade_name_ar
                 ORDER BY n DESC, value DESC LIMIT 10
-                """).bindparams(**params)
-        )
-    ).all()
+                """).bindparams(**params))).all()
     # The reason behind each of the most-returned products. Grouped in the database, reduced
     # here: the dominant STATED reason is named with how many lines carried it, and the lines
     # with no reason are counted separately rather than folded into it.
@@ -864,9 +763,7 @@ async def returns_report(
     if count_ids:
         reason_params = {**params, **{f"m{i}": mid for i, mid in enumerate(count_ids)}}
         placeholders = ", ".join(f":m{i}" for i in range(len(count_ids)))
-        reason_rows = (
-            await session.execute(
-                text(f"""
+        reason_rows = (await session.execute(text(f"""
                     SELECT ri.medication_id,
                            COALESCE(NULLIF(BTRIM(r.reason), ''), '(not stated)') AS reason,
                            COUNT(*) AS n
@@ -874,9 +771,7 @@ async def returns_report(
                     WHERE {window} AND NOT ri.is_deleted
                       AND ri.medication_id IN ({placeholders})
                     GROUP BY 1, 2 ORDER BY 1, n DESC, 2
-                    """).bindparams(**reason_params)  # noqa: S608
-            )
-        ).all()
+                    """).bindparams(**reason_params))).all()  # noqa: S608
 
     def _reason_of(medication_id: object) -> tuple[str | None, int, int]:
         rows = [row for row in reason_rows if row[0] == medication_id]
@@ -885,38 +780,27 @@ async def returns_report(
         if not stated:
             return None, 0, unstated
         return str(stated[0][1]), int(stated[0][2]), unstated
-    by_reason = (
-        await session.execute(
-            text(f"""
+
+    by_reason = (await session.execute(text(f"""
                 SELECT COALESCE(NULLIF(BTRIM(r.reason), ''), '(not stated)') AS reason,
                        COUNT(*) AS n, COALESCE(SUM(r.total), 0) AS total
                 FROM returns r WHERE {window}
                 GROUP BY 1 ORDER BY n DESC LIMIT 20
-                """).bindparams(**params)  # noqa: S608
-        )
-    ).all()
-    by_condition = (
-        await session.execute(
-            text(f"""
+                """).bindparams(**params))).all()  # noqa: S608
+    by_condition = (await session.execute(text(f"""
                 SELECT COALESCE(ri.condition, '(not recorded)') AS condition,
                        COUNT(*) AS n, COALESCE(SUM(ri.qty_smallest), 0) AS qty
                 FROM return_items ri JOIN returns r ON r.id = ri.return_id
                 WHERE {window} AND NOT ri.is_deleted
                 GROUP BY 1 ORDER BY n DESC
-                """).bindparams(**params)  # noqa: S608
-        )
-    ).all()
-    exchanges = (
-        await session.execute(
-            text("""
+                """).bindparams(**params))).all()  # noqa: S608
+    exchanges = (await session.execute(text("""
                 SELECT COUNT(*), COALESCE(SUM(e.return_total), 0), COALESCE(SUM(e.new_total), 0)
                 FROM exchanges e
                 JOIN returns r ON r.id = e.return_id
                 WHERE r.branch_id = :b AND NOT r.is_deleted AND NOT e.is_deleted
                   AND r.business_day >= :f AND r.business_day <= :t
-                """).bindparams(**params)
-        )
-    ).one()
+                """).bindparams(**params))).one()
 
     def _product(row: tuple) -> dict[str, object]:
         reason, reason_count, reason_unstated = _reason_of(row[0])
@@ -1039,8 +923,7 @@ async def return_operations(
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown returns role.")
     params: dict[str, object] = {"b": branch_id, "f": date_from, "t": date_to}
     where = (
-        "r.branch_id = :b AND NOT r.is_deleted "
-        "AND r.business_day >= :f AND r.business_day <= :t"
+        "r.branch_id = :b AND NOT r.is_deleted " "AND r.business_day >= :f AND r.business_day <= :t"
     )
     if employee_id is not None:
         where += " AND r.approved_by = :emp" if role == "approver" else " AND r.created_by = :emp"
@@ -1049,13 +932,13 @@ async def return_operations(
     offset = max(skip, 0)
     totals = (
         await session.execute(
-            text(f"SELECT COUNT(*), COALESCE(SUM(r.total), 0) FROM returns r WHERE {where}")  # noqa: S608 - fragment is an internal allowlist; every value is bound
-            .bindparams(**params)  # noqa: S608
+            text(
+                # The noqa belongs on the line with the f-string, which is the line ruff flags.
+                f"SELECT COUNT(*), COALESCE(SUM(r.total), 0) FROM returns r WHERE {where}"  # noqa: S608 - fragment is an internal allowlist; every value is bound
+            ).bindparams(**params)
         )
     ).one()
-    rows = (
-        await session.execute(
-            text(f"""
+    rows = (await session.execute(text(f"""
                 SELECT r.id, r.return_number, r.business_day, r.original_invoice_id,
                        i.invoice_number, r.total, r.refund_method, r.reason, r.created_by,
                        u.full_name, r.customer_id, ds.full_name AS customer_name,
@@ -1070,9 +953,7 @@ async def return_operations(
                 WHERE {where}
                 ORDER BY r.business_day DESC, r.created_at DESC, r.id
                 OFFSET :off LIMIT :lim
-                """).bindparams(**params, off=offset, lim=capped)  # noqa: S608
-        )
-    ).all()
+                """).bindparams(**params, off=offset, lim=capped))).all()  # noqa: S608
     return {
         "totals": {"return_count": int(totals[0]), "return_value": str(_q2(totals[1]))},
         "pagination": {"skip": offset, "limit": capped, "total": int(totals[0])},
@@ -1129,9 +1010,7 @@ async def debt_report(
     """
     _validate(date_from, date_to)
 
-    rows = (
-        await session.execute(
-            text("""
+    rows = (await session.execute(text("""
                 WITH credit AS (
                     SELECT e.customer_id, e.id, e.business_day, e.amount, e.invoice_id,
                            SUM(e.amount) OVER (
@@ -1182,21 +1061,15 @@ async def debt_report(
                 JOIN data_subjects ds ON ds.id = c.subject_id
                 GROUP BY a.customer_id, ds.full_name, ds.phone
                 ORDER BY outstanding DESC, ds.full_name
-                """).bindparams(b=branch_id, as_of=as_of)
-        )
-    ).all()
+                """).bindparams(b=branch_id, as_of=as_of))).all()
 
-    collections = (
-        await session.execute(
-            text("""
+    collections = (await session.execute(text("""
                 SELECT method, COUNT(*) AS n, COALESCE(-SUM(amount), 0) AS total
                 FROM customer_ledger_entries
                 WHERE branch_id = :b AND NOT is_deleted AND entry_type = 'collection'
                   AND business_day >= :f AND business_day <= :t
                 GROUP BY method ORDER BY total DESC
-                """).bindparams(b=branch_id, f=date_from, t=date_to)
-        )
-    ).all()
+                """).bindparams(b=branch_id, f=date_from, t=date_to))).all()
 
     customers: list[dict[str, object]] = []
     totals = {name: _ZERO for _, name in _AGE_BUCKETS}
@@ -1212,9 +1085,7 @@ async def debt_report(
             status = "partial"
         else:
             status = "open"
-        buckets = {
-            name: str(_q2(r[6 + i])) for i, (_, name) in enumerate(_AGE_BUCKETS)
-        }
+        buckets = {name: str(_q2(r[6 + i])) for i, (_, name) in enumerate(_AGE_BUCKETS)}
         for _, name in _AGE_BUCKETS:
             totals[name] += Decimal(str(_q2(r[6 + [n for _, n in _AGE_BUCKETS].index(name)])))
         outstanding_total += outstanding
@@ -1285,8 +1156,7 @@ async def ledger_operations(
         )
     params: dict[str, object] = {"b": branch_id, "f": date_from, "t": date_to}
     where = (
-        "e.branch_id = :b AND NOT e.is_deleted "
-        "AND e.business_day >= :f AND e.business_day <= :t"
+        "e.branch_id = :b AND NOT e.is_deleted " "AND e.business_day >= :f AND e.business_day <= :t"
     )
     if entry_type is not None:
         where += " AND e.entry_type = :etype"
@@ -1305,13 +1175,12 @@ async def ledger_operations(
                 "SELECT COUNT(*), COALESCE(SUM(e.amount), 0), "  # noqa: S608 - fragment is an internal allowlist; every value is bound
                 "COALESCE(-SUM(e.amount) FILTER (WHERE e.entry_type = 'collection'), 0) "
                 f"FROM customer_ledger_entries e WHERE {where}"
-            )
-            .bindparams(**params)  # noqa: S608
+            ).bindparams(
+                **params
+            )  # noqa: S608
         )
     ).one()
-    rows = (
-        await session.execute(
-            text(f"""
+    rows = (await session.execute(text(f"""
                 SELECT e.id, e.business_day, e.entry_type, e.amount, e.method,
                        e.customer_id, ds.full_name, e.invoice_id, i.invoice_number,
                        e.return_id, e.created_by, u.full_name, e.note
@@ -1324,9 +1193,7 @@ async def ledger_operations(
                 WHERE {where}
                 ORDER BY e.business_day DESC, e.created_at DESC, e.id
                 OFFSET :off LIMIT :lim
-                """).bindparams(**params, off=offset, lim=capped)  # noqa: S608
-        )
-    ).all()
+                """).bindparams(**params, off=offset, lim=capped))).all()  # noqa: S608
     return {
         "totals": {
             "entry_count": int(totals[0]),
@@ -1369,9 +1236,7 @@ async def _customer_balances(
     `outstanding_debt`, and the count behind `debtor_count`."""
     capped = min(max(limit, 1), MAX_PAGE)
     offset = max(skip, 0)
-    rows = (
-        await session.execute(
-            text("""
+    rows = (await session.execute(text("""
                 SELECT e.customer_id, ds.full_name, ds.phone, SUM(e.amount) AS bal
                 FROM customer_ledger_entries e
                 JOIN customers c ON c.id = e.customer_id
@@ -1382,12 +1247,8 @@ async def _customer_balances(
                 HAVING SUM(e.amount) > 0
                 ORDER BY bal DESC, ds.full_name
                 OFFSET :off LIMIT :lim
-                """).bindparams(b=branch_id, as_of=as_of, off=offset, lim=capped)
-        )
-    ).all()
-    totals_row = (
-        await session.execute(
-            text("""
+                """).bindparams(b=branch_id, as_of=as_of, off=offset, lim=capped))).all()
+    totals_row = (await session.execute(text("""
                 SELECT COUNT(*), COALESCE(SUM(bal), 0) FROM (
                     SELECT e.customer_id, SUM(e.amount) AS bal
                     FROM customer_ledger_entries e
@@ -1396,9 +1257,7 @@ async def _customer_balances(
                     GROUP BY e.customer_id
                     HAVING SUM(e.amount) > 0
                 ) d
-                """).bindparams(b=branch_id, as_of=as_of)
-        )
-    ).one()
+                """).bindparams(b=branch_id, as_of=as_of))).one()
     return {
         "totals": {
             "entry_count": int(totals_row[0]),

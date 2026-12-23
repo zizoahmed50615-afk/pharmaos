@@ -154,8 +154,8 @@ async def test_the_seal_covers_the_close_it_was_taken_for(
 async def test_deleting_the_sealed_close_entry_is_named_by_the_anchor_check(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,
-    owner_session: AsyncSession,  # noqa: F811 - the pytest fixture this module imports at the top
+    branch: Branch,  # noqa: F811 - the pytest fixture this module imports at the top
+    owner_session: AsyncSession,
 ) -> None:
     """The tail cut the chain alone cannot see, on a REAL close rather than a probe row.
 
@@ -211,8 +211,8 @@ async def test_deleting_the_sealed_close_entry_is_named_by_the_anchor_check(
 
 async def test_a_close_that_fails_leaves_no_seal_and_no_entry(
     db_session: AsyncSession,
-    branch: Branch,
-    monkeypatch: pytest.MonkeyPatch,  # noqa: F811 - the pytest fixture this module imports at the top
+    branch: Branch,  # noqa: F811 - the pytest fixture this module imports at the top
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The seal is inside the close's transaction, not a commit of its own.
 

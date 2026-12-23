@@ -266,9 +266,10 @@ async def test_a_deleted_invoice_never_reissues_its_number(
         )
     ).all()
     for table, column in referencing:
-        await owner_session.execute(
-            text(f"DELETE FROM {table} WHERE {column} = :i"), {"i": middle}
-        )  # noqa: S608 - test-built probe SQL over fixed table names
+        # The noqa sits on the line carrying the f-string, which is the line ruff flags. black split
+        # this call and left the suppression on the closing paren, where it suppressed nothing.
+        stmt = f"DELETE FROM {table} WHERE {column} = :i"  # noqa: S608 - probe SQL, fixed tables
+        await owner_session.execute(text(stmt), {"i": middle})
     await owner_session.execute(text("DELETE FROM invoices WHERE id=:i"), {"i": middle})
     await owner_session.execute(text("SET session_replication_role = origin"))
     await owner_session.commit()

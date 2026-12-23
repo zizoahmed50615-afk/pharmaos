@@ -44,6 +44,30 @@
       "page": "opening",
       "open": "text:عكس الرصيد",
       "why": "reversing an approved opening balance moves the stock back out. It is a Modal with a required reason, declared separately from the approve because one screen rendering two dialogs is not proof that both open."
+    },
+    {
+      "name": "staff/role-change",
+      "page": "staff-detail",
+      "open": "text:تغيير الدور",
+      "why": "changing a person's role is a permission decision on a person's record: the dialog sets the role code and, when it changes what they can reach, a required reason. Declared because the call site appeared on 2026-12-22 (a8b179fe) with no assertion behind it, and the page it lives on (staff-detail) is in this harness - the row measures whether its footer is reachable at 390 and 1440 like every other declared dialog."
+    },
+    {
+      "name": "pos/below-cost",
+      "page": "pos",
+      "open": "[data-pos-below-cost]",
+      "why": "a below-cost line is a decision: the pay call answers with a refusal and this modal asks the cashier to acknowledge it (2026-12-23, d0450726). IT OPENS ON A SERVER ANSWER, NOT A CLICK - there is no trigger to press, and no fixture produces the below-cost envelope yet, so the row is expected to read NOT RUN with this reason until one does. Declared rather than left undeclared so that gap is written down and countable."
+    },
+    {
+      "name": "pos/price-changed",
+      "page": "pos",
+      "open": "[data-pos-price-changed]",
+      "why": "when the catalogue price moved between the cart and the pay call, this modal prints the lines that actually moved before the sheet re-opens (2026-12-23, d923c519). It is rendered with `open` from the page's own state, so there is no trigger to click and no fixture that produces an applied price change yet: the row is expected to read NOT RUN with this reason, which is the record that it has never been measured."
+    },
+    {
+      "name": "pos/sale-unresolved",
+      "page": "pos",
+      "open": "[data-pos-sale-unresolved]",
+      "why": "a sale whose outcome is unknown - the check failed, nothing is settled - and this is the one dialog on the screen that cannot be dismissed with Escape, because every other exit leaves an unresolved attempt behind a disabled button (2026-12-23, d923c519). Rendered with `open` from the page's state, so no click opens it and no fixture produces an unresolved attempt yet: NOT RUN with this reason until one does."
     }
   ]
 }

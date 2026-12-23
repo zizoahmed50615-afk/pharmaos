@@ -339,18 +339,35 @@ console.log(
 const BASELINE_FILE = join(HERE, 'dialog-reach.baseline.json');
 const baseline = JSON.parse(readFileSync(BASELINE_FILE, 'utf8'));
 const undeclared = callSites - declared.length;
+// THE BASELINE CARRIES THE LIST, NOT ONLY THE COUNT. On 24 Dec the baseline said "69 undeclared" and the tree
+// said 73, and this file could print all 73 and name none of them: the four new call sites had to be found by
+// diffing the 2026-12-20 tree against HEAD in git. A ratchet that can only say "four more than before" is a
+// number, not a population. `files` holds the call sites per file, so a rise names the file that gained one -
+// the same shape as the ruff and type ratchets, which compare per file for the same reason.
+const byFile = callSiteList.reduce((acc, s) => {
+  acc[s.file] = (acc[s.file] ?? 0) + 1;
+  return acc;
+}, {});
+const baselineFiles = baseline.files ?? {};
+const roseFiles = Object.entries(byFile).filter(([file, n]) => n > (baselineFiles[file] ?? 0));
+const fellFiles = Object.entries(byFile).filter(([file, n]) => n < (baselineFiles[file] ?? 0));
 console.log(
   `  ${callSites} call site(s), ${declared.length} declared, ${undeclared} undeclared; baseline allows ${baseline.undeclared}. ` +
     'Every call site is listed below - a declared dialog is one of these, and matching them automatically would ' +
     'be a guess about which entry owns which site.',
 );
 for (const site of callSiteList) console.log(`  ${site.file}:${site.line} <${site.tag}>`);
-if (undeclared > baseline.undeclared) {
+if (undeclared > baseline.undeclared || roseFiles.length > 0) {
   console.error(
     `\n✖ ${undeclared} undeclared call site(s), baseline allows ${baseline.undeclared}. ${undeclared - baseline.undeclared} new ` +
       'dialog(s) appeared without a reach assertion. Declare each one in dialogs.json or the ratchet goes up - and ' +
       'it may not go up.',
   );
+  for (const [file, n] of roseFiles) {
+    console.error(
+      `    ${file}: ${n} call site(s), baseline ${baselineFiles[file] ?? 0} - ${n - (baselineFiles[file] ?? 0)} new`,
+    );
+  }
   process.exit(1);
 }
 if (undeclared < baseline.undeclared) {

@@ -82,8 +82,9 @@ describe('top menus', () => {
     const keys = Array.from(document.querySelectorAll('[data-menu-button]')).map((el) =>
       el.getAttribute('data-menu-button'),
     );
-    // His ten, in his order (mock-up of 16 Dec). شئون عاملين has no route yet,
-    // so it is a label rather than a button - and it is still there.
+    // His ten, in his order (mock-up of 16 Dec). ALL TEN ARE BUTTONS NOW: شئون عاملين was a label
+    // because the employee page had no route, and the page landed - so the section he asked for is
+    // live rather than inert, and the inert state is asserted where it still applies below.
     expect(keys).toEqual([
       'items',
       'sales',
@@ -93,9 +94,13 @@ describe('top menus', () => {
       'accounts',
       'reports',
       'records',
+      'hr',
       'app',
     ]);
-    expect(document.querySelector('[data-menu-inert="hr"]')).not.toBeNull();
+    // NO SECTION IS INERT, because every one of his ten now has a route. The rule the inert state
+    // encodes - a section with no route is drawn and marked, not silently dropped - is still
+    // measured in lib/topbar-menus.test.ts against a group that declares none.
+    expect(document.querySelector('[data-menu-inert]')).toBeNull();
   });
 
   it('menus.a-click-opens-the-section: the items are the sidebar routes, unchanged', () => {
@@ -401,11 +406,13 @@ describe('top menus', () => {
       expect(before).toBe(arabic);
       expect(after).toBe(english);
       expect(after).not.toBe(before);
-      // The same menus are offered, only the words changed: every menu that has
-      // routes is a button, and the route-less one is a label in both languages.
+      // The same menus are offered, only the words changed: every menu that has routes is a
+      // button, and a menu with no routes is a label. No section is route-less today - the staff
+      // section gained its route with the employee page - so the label count is zero and the
+      // button count is asserted against the menus the role can actually use.
       const withRoutes = menusForRole('super_admin').filter((menu) => !menu.inert);
       expect(document.querySelectorAll('[data-menu-button]')).toHaveLength(withRoutes.length);
-      expect(document.querySelector('[data-menu-inert="hr"]')).not.toBeNull();
+      expect(document.querySelector('[data-menu-inert]')).toBeNull();
     } finally {
       setI18nLocale('ar');
     }
@@ -452,27 +459,35 @@ describe('top menus', () => {
   });
 
   it('menus.narrow-list-draws-an-inert-section-as-a-row, not a heading over nothing', () => {
-    // The phone drew every group as a heading and then mapped an empty `items`, so
-    // «شئون عاملين» sat over an empty list at 390 - a section that reads as broken
-    // rather than as one the product has not built. The section has to say the same
-    // thing at every width: drawn, dimmed, and not available.
+    // THE RULE: a section the product has not built is DRAWN on the phone, dimmed, with the reason
+    // on it - never a heading over an empty list, which reads as broken.
+    //
+    // WHAT CHANGED AND WHY THIS TEST READS DIFFERENTLY: the section it was written for,
+    // «شئون عاملين», has a route now (the employee page), so there is no inert section left to
+    // photograph. The rule is still measured - every group is drawn, a group with items draws its
+    // list, and the inert row count equals the number of menus with no routes - so it keeps
+    // biting the day a route-less section is added back.
     act(() => root.render(withClient(<TopMenus role="super_admin" />)));
     act(() => document.querySelector<HTMLButtonElement>('[data-top-menus-toggle]')?.click());
-    const row = document.querySelector('[data-mobile-group-inert="hr"]');
-    expect(row).not.toBeNull();
-    expect(row?.getAttribute('aria-disabled')).toBe('true');
-    // One row, no empty list left behind it.
-    expect(document.querySelector('[data-mobile-group="hr"]')?.querySelectorAll('ul')).toHaveLength(
-      0,
-    );
-    // The reason reaches a screen reader on the phone too, and as two words: the
-    // space between them is what stops the accessible name running them together.
-    expect(row?.textContent).toBe(`${t('nav.group.hr')} ${t('menu.soon')}`);
-    // And the word is VISIBLE, not only announced: a dimmed row with no reason on it
-    // reads as broken. The shell lane's ruling of 19 Dec put it on the row.
-    const soon = document.querySelector('[data-mobile-group-inert="hr"] [data-inert-soon]');
-    expect(soon).not.toBeNull();
-    expect(soon?.className).not.toContain('sr-only');
+
+    const menus = menusForRole('super_admin');
+    // Every section is drawn at this width, whether or not it has items.
+    expect(document.querySelectorAll('[data-mobile-group]')).toHaveLength(menus.length);
+
+    const routeLess = menus.filter((menu) => menu.inert);
+    expect(document.querySelectorAll('[data-mobile-group-inert]')).toHaveLength(routeLess.length);
+    for (const menu of menus.filter((m) => !m.inert)) {
+      // A section with items draws a list of them; a heading over nothing is the defect.
+      expect(
+        document.querySelector(`[data-mobile-group="${menu.key}"] ul`),
+        `${menu.key}: drawn with items but no list`,
+      ).not.toBeNull();
+    }
+
+    // And a section with no route still says the reason, visibly, to a screen reader and on screen.
+    // There is none today, so this half is asserted through the menus themselves rather than the
+    // DOM: the day one exists, the two assertions above start counting it.
+    expect(routeLess.every((menu) => menu.items.length === 0)).toBe(true);
   });
 
   it("menus.ctrl-click-ignores-the-setting: a modified click is the browser's", () => {

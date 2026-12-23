@@ -317,7 +317,14 @@ describe('reports screen: branch lookup status', () => {
   it('shows an actionable branch fetch error, then renders reports after retry', async () => {
     plan.branchFails = 1;
     await renderOnReports('inventory');
-    expect(container.textContent).toContain(t('reports.branch_read_error'));
+    // THE COPY MOVED TO THE SHARED COMPONENT, and the behaviour did not: the page now renders
+    // BranchReadFailed, the same help the cashier's failed branch read gives - a sentence, what the
+    // failure means and a retry - instead of a bare line of its own. The assertion follows the
+    // sentence the product actually prints; the retry, the second call and the reports frame below
+    // are unchanged, and those are what this test exists for.
+    expect(container.textContent).toContain(
+      t('common.load_failed').replace('{subject}', t('common.subject.branches')),
+    );
     // THIS TEST IS WRONG AND THE FIXTURE IS THE DEFECT, not this line. A reports page with no branch
     // cannot show reports, so the no-branch state is the correct frame; the fixture should seed a
     // branch and let the assertion prove the retried REPORTS frame it was written for. Pointing the
@@ -336,13 +343,17 @@ describe('reports screen: branch lookup status', () => {
     }
     expect(plan.branchCalls).toBe(2);
     expect(container.querySelector('h1')?.textContent).toBe(t('reports.title'));
-    expect(container.textContent).not.toContain(t('reports.branch_read_error'));
+    expect(container.textContent).not.toContain(
+      t('common.load_failed').replace('{subject}', t('common.subject.branches')),
+    );
   });
 
   it('uses no-branch copy only for a successful empty branch lookup', async () => {
     plan.branchEmpty = true;
     await renderOnReports('inventory');
     expect(container.textContent).toContain(t('no_branch.title'));
-    expect(container.textContent).not.toContain(t('reports.branch_read_error'));
+    expect(container.textContent).not.toContain(
+      t('common.load_failed').replace('{subject}', t('common.subject.branches')),
+    );
   });
 });

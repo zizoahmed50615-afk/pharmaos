@@ -61,11 +61,20 @@ describe('top bar menus: one source, three rules', () => {
         }
       }
     }
-    // And the route-less section is present for every role, which is the point
-    // of drawing it rather than hiding it.
+    // THE STAFF SECTION IS LIVE NOW. It was drawn inert for every role because it had no route;
+    // the employee page landed, so it is a menu with items for the roles that may open it, and
+    // absent for the ones that may not - which is the same rule the empty-menu loop above states.
     for (const role of ROLES) {
       asRole(role);
-      expect(menusForRole(role).some((m) => m.key === 'hr' && m.inert)).toBe(true);
+      const hr = menusForRole(role).find((m) => m.key === 'hr');
+      if (!hr) continue; // not offered to this role at all: absent, which is the rule
+      expect(
+        hr.inert ?? false,
+        `${role}: the staff section has a route, so it cannot be inert`,
+      ).toBe(false);
+      expect(hr.items.length, `${role}: the staff section is drawn with no items`).toBeGreaterThan(
+        0,
+      );
     }
   });
 

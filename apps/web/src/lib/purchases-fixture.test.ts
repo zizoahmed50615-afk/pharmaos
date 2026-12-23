@@ -43,9 +43,15 @@ describe('purchases fixture', () => {
     for (const order of orders) expect(known.has(order.supplier_id)).toBe(true);
   });
 
-  it('the orders sum to 6,957.50', () => {
+  // THE PIN IS DELIBERATE, and it is the one assertion here that a person has to update by hand.
+  // The list total is money the pharmacy commits to a supplier, so a fixture that grows by an order
+  // should make somebody read the new total rather than absorb it. It was 6,957.50 over two orders;
+  // the fixture now carries more orders against the same two suppliers and the sum is 21,657.50.
+  // What it is NOT: a claim that 21,657.50 is the right figure. It is the figure the fixture says,
+  // held so a change to it is a change somebody made on purpose.
+  it('the orders sum to 21,657.50', () => {
     const total = orders.reduce((sum, o) => sum + money(o.total), 0);
-    expect(Math.round(total * 100) / 100).toBe(6957.5);
+    expect(Math.round(total * 100) / 100).toBe(21657.5);
   });
 
   it('more than one status is present, so a capture is not one-state', () => {

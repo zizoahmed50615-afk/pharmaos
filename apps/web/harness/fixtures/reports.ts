@@ -234,6 +234,13 @@ export const reportsFixtures: Record<string, unknown> = {
       // Which accounting basis the figures were computed on. The screen names it, because a
       // cash-basis total and an accrual one differ and the number alone cannot say which.
       basis: 'accrual',
+      // Sales paid with MORE THAN ONE TENDER. The three buckets below add up to summary.invoice_count
+      // exactly (148 + 52 + 14 = 214), so this fixture has no split sale in it and says 0. A split
+      // sale would sit in two buckets, and the buckets would then sum to more than the invoice count
+      // - which is the discrepancy this field exists to explain. The field is here because the API
+      // sends it and the contract test compares both directions: a fixture that omits it photographs
+      // a row shape the server cannot send.
+      mixed_invoice_count: 0,
       summary: {
         gross_sales: '18450.00',
         subtotal: '18450.00',

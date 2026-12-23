@@ -108,7 +108,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     labelKey: 'nav.group.reports',
     items: [
       { href: '/reports', icon: 'reports' },
-      { href: '/analytics', icon: 'reports' },
+      // A CHART, NOT THE REPORTS GLYPH. Two screens claiming one mark is two screens claiming
+      // one identity, and at the floor the glyph IS the tab's name (nav-icon-identity.test.ts).
+      { href: '/analytics', icon: 'chart' },
     ],
   },
   {
@@ -124,7 +126,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
   // شؤون العاملين was drawn inert until the product had an HR screen behind it; the employee
   // directory is that screen, so the section now navigates instead of saying «قريبًا».
-  { key: 'hr', labelKey: 'nav.group.hr', items: [{ href: '/staff', icon: 'users' }] },
+  // THE DIRECTORY TAKES THE GRID, AND THE ACCOUNT SCREEN KEEPS THE PEOPLE MARK. Two routes that
+  // share a glyph are two tabs nobody can tell apart at the floor, where the glyph IS the name.
+  // `users` has belonged to account administration since it existed, so it stays; the staff screen
+  // draws a card per person, which is what this grid is.
+  { key: 'hr', labelKey: 'nav.group.hr', items: [{ href: '/staff', icon: 'apps' }] },
   {
     key: 'app',
     labelKey: 'nav.group.app',

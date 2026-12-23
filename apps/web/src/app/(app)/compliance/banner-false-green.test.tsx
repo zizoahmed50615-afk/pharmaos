@@ -40,6 +40,7 @@ vi.mock('@tanstack/react-query', () => ({
 vi.mock('@/lib/auth-store', () => ({ useAuth: () => true }));
 
 import { setI18nLocale, t } from '@/lib/i18n';
+import { formatDate } from '@/lib/format';
 
 import { ComplianceServiceBanner } from './page';
 
@@ -145,7 +146,12 @@ describe('a dead scheduled drain is visible', () => {
     // inside an Arabic paragraph is ordered by it (design contract 9a).
     expect(markup).toContain(t('compliance.services_stalled_before'));
     expect(markup).toContain(t('compliance.services_stalled_after'));
-    expect(markup).toMatch(/dir="ltr"[^>]*whitespace-nowrap[^>]*>2026-12-16/);
+    // THE DATE IS FORMATTED, NOT RAW. The span is the same one design contract 9a asks for; what
+    // moved is the text inside it, because dates render through formatDate - long month, because
+    // ICU medium renders Arabic as "09/12/2026" and a clerk reads that as either day or month.
+    expect(markup).toMatch(
+      new RegExp(`dir="ltr"[^>]*whitespace-nowrap[^>]*>${formatDate('2026-12-16T08:05:00+02:00')}`),
+    );
     // The stalled sentence is the one the API computed and the product never showed.
     expect(markup).toContain('data-ereceipt-stalled');
   });

@@ -131,6 +131,10 @@ export const rolesFixtures: Record<string, unknown> = {
         phone: '01001234567',
         is_active: true,
         created_at: '2026-10-03T09:12:00Z',
+        // `last_login_at` is DISPLAYED by the users screen: null is "never signed in",
+        // which the list says in words. Omitting it from this fixture made the harness
+        // photograph a dash where the real screen shows a date.
+        last_login_at: '2026-12-22T18:41:00Z',
         // `permissions` is declared with `default: []` - an empty list is the API's own value.
         permissions: [],
       },
@@ -142,6 +146,10 @@ export const rolesFixtures: Record<string, unknown> = {
         phone: '01122334455',
         is_active: true,
         created_at: '2026-11-04T10:30:00Z',
+        // `last_login_at` is DISPLAYED by the users screen: null is "never signed in",
+        // which the list says in words. Omitting it from this fixture made the harness
+        // photograph a dash where the real screen shows a date.
+        last_login_at: '2026-12-21T09:05:00Z',
         permissions: [],
       },
       {
@@ -152,6 +160,10 @@ export const rolesFixtures: Record<string, unknown> = {
         phone: null,
         is_active: true,
         created_at: '2026-11-19T17:05:00Z',
+        // `last_login_at` is DISPLAYED by the users screen: null is "never signed in",
+        // which the list says in words. Omitting it from this fixture made the harness
+        // photograph a dash where the real screen shows a date.
+        last_login_at: '2026-12-16T07:58:00Z',
         permissions: [],
       },
       {
@@ -162,6 +174,10 @@ export const rolesFixtures: Record<string, unknown> = {
         phone: null,
         is_active: false,
         created_at: '2026-12-01T08:00:00Z',
+        // `last_login_at` is DISPLAYED by the users screen: null is "never signed in",
+        // which the list says in words. Omitting it from this fixture made the harness
+        // photograph a dash where the real screen shows a date.
+        last_login_at: null,
         permissions: [],
       },
       // An account with no role attached. The API allows it (`role` is nullable) and the screen used
@@ -175,6 +191,10 @@ export const rolesFixtures: Record<string, unknown> = {
         phone: null,
         is_active: true,
         created_at: '2026-12-18T11:20:00Z',
+        // `last_login_at` is DISPLAYED by the users screen: null is "never signed in",
+        // which the list says in words. Omitting it from this fixture made the harness
+        // photograph a dash where the real screen shows a date.
+        last_login_at: null,
         permissions: [],
       },
     ] satisfies ManagedUser[],

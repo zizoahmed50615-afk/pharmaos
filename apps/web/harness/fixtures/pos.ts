@@ -749,8 +749,9 @@ export const posFixtures: Record<string, unknown> = {
   },
   // ---- Purchases: supplier orders, the last of wave 1's five money routes ------------------
   //
-  // Two orders against the two suppliers already above (s1, s2), so the list shows two statuses
-  // rather than one. Every order's total is its subtotal plus its tax, and the two sum to
-  // 6,957.50 - purchases-fixture.test.ts holds both facts, because a purchase total is a number
-  // the pharmacy commits money to.
+  // Orders against the two suppliers already above (s1, s2), so the list shows more than one status.
+  // Every order's total is its subtotal plus its tax, and the orders sum to 21,657.50 -
+  // purchases-fixture.test.ts holds both facts, because a purchase total is a number the pharmacy
+  // commits money to. The sum was 6,957.50 when the fixture carried two orders; it grew with the
+  // rows and the pin in that test moved with it.
 };

@@ -117,10 +117,14 @@ describe('top bar menus', () => {
     await render();
     expect(document.querySelector('[data-top-menus]')).not.toBeNull();
     // His ten: eight buttons and two route-less menus, one of which is inert.
-    expect(document.querySelectorAll('[data-menu-button]')).toHaveLength(9);
+    // TEN, because the staff section gained its route with the employee page. His ten sections
+    // are unchanged; what changed is that the last of them is a button rather than a label.
+    expect(document.querySelectorAll('[data-menu-button]')).toHaveLength(10);
     expect(document.querySelector('[data-menu-button="items"]')).not.toBeNull();
     expect(document.querySelector('[data-menu-button="app"]')).not.toBeNull();
-    expect(document.querySelector('[data-menu-inert="hr"]')).not.toBeNull();
+    // NO SECTION IS INERT: every one of his ten has a route now, so the shell draws ten buttons
+    // and no labels. The inert rule itself is measured in lib/topbar-menus.test.ts.
+    expect(document.querySelector('[data-menu-inert]')).toBeNull();
   });
 
   it('topbar.signed-out-has-no-navigation: no role means no menu to open', async () => {

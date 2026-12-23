@@ -21,7 +21,6 @@ on the receipt.
 import uuid
 
 import httpx
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -71,7 +70,7 @@ async def _sell(client: httpx.AsyncClient, env, branch_id: uuid.UUID, customer_i
 
 
 async def test_a_renamed_medicine_does_not_rewrite_what_the_customer_bought(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     """The sold name wins over the catalogue, and the catalogue is renamed afterwards.
 
@@ -146,7 +145,7 @@ async def test_a_renamed_medicine_does_not_rewrite_what_the_customer_bought(
 
 
 async def test_the_medicine_history_answers_per_medicine_in_a_unit_that_adds_up(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     """Two strips now and one strip later is 30 tablets, not "3" of two different pack sizes."""
     env = await _env(client, db_session, branch)
@@ -173,7 +172,7 @@ async def test_the_medicine_history_answers_per_medicine_in_a_unit_that_adds_up(
 
 
 async def test_a_line_written_before_the_snapshot_says_it_is_not_as_sold(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     """The honest answer for old rows: the catalogue's name, marked as not the sold one.
 
@@ -234,7 +233,7 @@ async def test_a_line_written_before_the_snapshot_says_it_is_not_as_sold(
 
 
 async def test_a_cashier_cannot_read_the_medicine_history(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     """customers.history.view is the pharmacist's and the manager's, not the queue's."""
     from tests.test_customer_profile import _user_with_role

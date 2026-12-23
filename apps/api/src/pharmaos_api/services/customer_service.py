@@ -1259,12 +1259,15 @@ async def medication_history(
     catalogue and the row says `as_sold: false`.
     """
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
+    # `scope` is built by _scope_clause from the column name written here and a BOUND array of
+    # branch ids; no caller text reaches the SQL string. The f-string ruff flags below carries that
+    # fragment and nothing else.
     scope, params = _scope_clause("i.branch_id", allowed_branch_ids)
     rows = (
         (
             await session.execute(
                 text(
-                    "WITH sold AS ("
+                    "WITH sold AS ("  # noqa: S608 - only interpolation is _scope_clause's bound fragment
                     "  SELECT ii.medication_id, ii.qty_smallest, ii.line_total, ii.invoice_id, "
                     "         i.created_at, "
                     "         COALESCE(ii.sold_name, m.trade_name_ar, m.trade_name) AS name, "

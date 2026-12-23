@@ -30,8 +30,8 @@ from pharmaos_api.egypt_ids import national_id_problem, normalise_phone, phone_p
 from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.models import Branch, User
 from pharmaos_api.security.csrf import enforce_csrf
-from pharmaos_api.services import customer_service as svc
 from pharmaos_api.services import customer_merge_service as merge_service
+from pharmaos_api.services import customer_service as svc
 from pharmaos_api.services import customer_timeline as timeline
 
 router = APIRouter(prefix="/api/v1", tags=["customers"])

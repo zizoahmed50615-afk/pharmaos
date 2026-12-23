@@ -40,10 +40,8 @@ from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import (
     Customer,
     CustomerBranch,
-    CustomerClinicalFlag,
     CustomerLedgerEntry,
     CustomerStoreCreditEntry,
-    DataSubject,
     LoyaltyTransaction,
     User,
 )
@@ -341,7 +339,7 @@ async def merge(
         )
     # TWO NATIONAL IDS THAT DIFFER ARE TWO PEOPLE. A shared phone is the usual cause of a
     # duplicate, so this is the one field that can contradict the merge outright.
-    from pharmaos_api.services.customer_service import _safe_decrypt, NATIONAL_ID_CONTEXT
+    from pharmaos_api.services.customer_service import NATIONAL_ID_CONTEXT, _safe_decrypt
 
     source_nid = _safe_decrypt(source.subject.national_id_encrypted, context=NATIONAL_ID_CONTEXT)
     target_nid = _safe_decrypt(target.subject.national_id_encrypted, context=NATIONAL_ID_CONTEXT)

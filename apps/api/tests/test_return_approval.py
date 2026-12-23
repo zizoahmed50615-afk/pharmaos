@@ -21,7 +21,7 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Invoice, Return, Role, User
+from pharmaos_api.models import Branch, Return, Role, User
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import return_service, sales_service, timeline_service
 from tests.drawer_support import open_drawer

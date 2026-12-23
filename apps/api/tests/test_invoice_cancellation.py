@@ -17,7 +17,6 @@ Every test runs against the real PostgreSQL the suite is pointed at: the constra
 are database constraints.
 """
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -28,7 +27,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import (
     Branch,
-    CashSession,
     Invoice,
     InvoiceCancellation,
     MedicationBatch,
@@ -38,7 +36,12 @@ from pharmaos_api.models import (
     User,
 )
 from pharmaos_api.security.passwords import hash_password
-from pharmaos_api.services import cancellation_service, return_service, sales_service, timeline_service
+from pharmaos_api.services import (
+    cancellation_service,
+    return_service,
+    sales_service,
+    timeline_service,
+)
 from tests.drawer_support import open_drawer
 from tests.test_pos_api import _make_pos_med, _stock_tablets
 
@@ -277,7 +280,11 @@ async def test_an_invoice_with_a_credit_note_is_refused(
         db_session,
         actor=shop["seller"],
         original_invoice_id=invoice.id,
-        lines=[return_service.ReturnLine(invoice_item_id=item, quantity=Decimal("1"), condition="sound")],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item, quantity=Decimal("1"), condition="sound"
+            )
+        ],
         reason="مرتجع",
     )
     await db_session.commit()

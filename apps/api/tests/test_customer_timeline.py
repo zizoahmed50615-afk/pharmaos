@@ -19,7 +19,6 @@ Four claims, each its own failure:
 import uuid
 
 import httpx
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch
@@ -30,7 +29,10 @@ from tests.test_receivables_w2 import _env, branch  # noqa: F401  (fixtures + PO
 async def _customer(client: httpx.AsyncClient, csrf: str) -> dict:
     response = await client.post(
         "/api/v1/customers",
-        json={"name": f"عميل السجل {uuid.uuid4().hex[:6]}", "phone": f"017{uuid.uuid4().int % 10_000_000:08d}"},
+        json={
+            "name": f"عميل السجل {uuid.uuid4().hex[:6]}",
+            "phone": f"017{uuid.uuid4().int % 10_000_000:08d}",
+        },
         headers=_h(csrf),
     )
     assert response.status_code in (200, 201), response.text
@@ -65,7 +67,7 @@ async def _sale(
 
 
 async def test_the_timeline_reads_the_records_that_exist(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer(client, env.csrf)
@@ -135,7 +137,7 @@ async def test_the_timeline_reads_the_records_that_exist(
 
 
 async def test_the_window_and_the_action_filter_belong_to_the_database(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer(client, env.csrf)
@@ -161,7 +163,7 @@ async def test_the_window_and_the_action_filter_belong_to_the_database(
 
 
 async def test_a_cashier_cannot_read_the_timeline(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer(client, env.csrf)
@@ -178,7 +180,7 @@ async def test_a_cashier_cannot_read_the_timeline(
 
 
 async def test_an_erased_person_has_no_timeline(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     """Refused, not emptied: the erasure promise is that the history stops being readable."""
     env = await _env(client, db_session, branch)

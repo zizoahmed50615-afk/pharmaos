@@ -50,8 +50,8 @@ from pharmaos_api.services import (
     discount_service,
     idempotency,
     inventory_service,
-    receivables_service,
     receipt_service,
+    receivables_service,
     sales_service,
     till_service,
 )

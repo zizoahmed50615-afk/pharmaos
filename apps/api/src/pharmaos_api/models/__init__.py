@@ -27,8 +27,6 @@ from pharmaos_api.models.catalog_pipeline import (
     CatalogBatchRow,
 )
 from pharmaos_api.models.compliance import EReceiptQueue, TtEvent
-from pharmaos_api.models.employment import EmployeeEmployment
-from pharmaos_api.models.event_link import AuditEventLink
 from pharmaos_api.models.customer import (
     Customer,
     CustomerBranch,
@@ -47,6 +45,8 @@ from pharmaos_api.models.ddi import (
     DdiReview,
     MedicationIngredient,
 )
+from pharmaos_api.models.employment import EmployeeEmployment
+from pharmaos_api.models.event_link import AuditEventLink
 from pharmaos_api.models.finance import Expense, ExpenseCategory
 from pharmaos_api.models.license import LicenseState
 from pharmaos_api.models.maintenance import MaintenanceRun
@@ -206,4 +206,6 @@ __all__ = [
     "UserTotp",
     "BranchTransfer",
     "BranchTransferLine",
+    "CustomerClinicalFlag",
+    "InvoiceCancellation",
 ]

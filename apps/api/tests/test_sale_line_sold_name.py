@@ -151,7 +151,9 @@ async def test_the_sales_list_filters_by_the_name_the_line_was_sold_under(
     # The name the catalogue carries NOW does not exist on any sale: a rename cannot make
     # an old sale findable under the new name, and searching it finds nothing.
     adopted = f"Renamed after the sale {uuid.uuid4().hex[:6]}"
-    await _rename(db_session, barcode, name_ar=f"اسم بعد البيع {uuid.uuid4().hex[:6]}", name=adopted)
+    await _rename(
+        db_session, barcode, name_ar=f"اسم بعد البيع {uuid.uuid4().hex[:6]}", name=adopted
+    )
     missing = await client.get(
         "/api/v1/pos/invoices",
         headers={"X-CSRF-Token": csrf},

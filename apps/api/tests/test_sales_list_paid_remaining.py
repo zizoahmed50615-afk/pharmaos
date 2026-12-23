@@ -15,7 +15,6 @@ invoice's own summary word:
 so the sales list and the receivables page cannot disagree about one invoice.
 """
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 from typing import Any

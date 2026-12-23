@@ -271,7 +271,9 @@ WITH events AS (
 """
 
 
-def _scope(branch_column: str, allowed_branch_ids: Collection[uuid.UUID] | None) -> tuple[str, dict[str, Any]]:
+def _scope(
+    branch_column: str, allowed_branch_ids: Collection[uuid.UUID] | None
+) -> tuple[str, dict[str, Any]]:
     """A branch filter fragment and its bound values, for one source."""
     if allowed_branch_ids is None:
         return "", {}

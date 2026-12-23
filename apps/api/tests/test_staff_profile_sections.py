@@ -95,7 +95,11 @@ async def _customer(session: AsyncSession, name: str) -> uuid.UUID:
     ).scalar_one()
     # A customer is scoped to branches (F-001): a sale that names one the branch cannot serve is
     # refused, so the fixture grants the branch rather than the test working around the rule.
-    branch = (await session.execute(select(Branch).where(Branch.is_deleted.is_(False)))).scalars().first()
+    branch = (
+        (await session.execute(select(Branch).where(Branch.is_deleted.is_(False))))
+        .scalars()
+        .first()
+    )
     await session.execute(
         text(
             "INSERT INTO customer_branches (customer_id, branch_id) VALUES (:c, :b) "

@@ -461,6 +461,18 @@ async def _seed_sale(dsn: str) -> None:
         )
         session.add(branch)
         await session.flush()
+        # THE CASHIER BELONGS TO THE BRANCH THIS SEED CREATES. Under the strict branch world a user
+        # holds exactly what a test grants, and this helper makes both the user and the branch, so
+        # the membership is its own to write - otherwise the sale below is refused by the branch
+        # guard
+        # before it reaches the restore path the test is about.
+        await session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) VALUES (:u, :b) "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"u": cashier.id, "b": branch.id},
+        )
 
         unit_id = (
             await session.execute(

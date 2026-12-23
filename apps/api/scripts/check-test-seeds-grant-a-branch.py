@@ -109,6 +109,13 @@ def seed_helpers(path: pathlib.Path) -> tuple[list[tuple[str, int, str]], list[s
         }
         if "User" not in calls:
             continue
+        # A SEED THAT MAKES ITS OWN BRANCH AND GRANTS IT is not the defect: the membership is
+        # written in the same function that creates both rows, so no caller can omit it. That is
+        # the shape
+        # test_backup_restore_cluster's _seed_sale has - it provisions a scratch cluster's sale.
+        source = ast.unparse(node)
+        if "Branch" in calls and ("UserBranch" in calls or "user_branches" in source):
+            continue
         args = [a.arg for a in node.args.args]
         if "branch_id" not in args:
             found.append((node.name, node.lineno, "creates a user and takes no branch"))

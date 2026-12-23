@@ -256,11 +256,19 @@ function IdentitySection({ customerId, profile }: { customerId: string; profile:
       key: 'national_id',
       label: t('customers.identity.national_id'),
       value: revealed?.national_id ?? null,
+      // WHETHER IT IS ON FILE AT ALL, AND THE SHAPE OF THE FIELD. A national ID is exactly 14
+      // digits (egypt_ids.py:36), so its mask is 14 long and says what the field is; an insurance
+      // number has no contractual length, and its mask is deliberately shorter, so the two masked
+      // rows are distinguishable at a glance without either one revealing a digit.
+      present: profile.customer.has_national_id,
+      shape: 14,
     },
     {
       key: 'insurance_number',
       label: t('customers.identity.insurance'),
       value: revealed?.insurance_number ?? null,
+      present: profile.customer.has_insurance_number,
+      shape: 8,
     },
   ];
 
@@ -273,9 +281,20 @@ function IdentitySection({ customerId, profile }: { customerId: string; profile:
         <dl className="grid gap-3 sm:grid-cols-2">
           {rows.map((row) => (
             <div key={row.key}>
+              {/* THE LABEL AND THE VALUE ARE ONE UNIT AND SIT AT THE SAME EDGE. The digits keep
+                  dir="ltr" so a number reads left to right, but an ltr <dd> inside an rtl cell
+                  started at the far edge of the cell: at 1440 the label sat at the right of one
+                  column and its dots at the left of the next, so the card read as four unlabelled
+                  items and either masked number could be paired with either label. */}
               <dt className="text-xs text-ink-muted">{row.label}</dt>
-              <dd className="mt-1 font-mono text-sm" dir="ltr">
-                {revealed ? (row.value ?? t('customers.identity.none')) : '••••••••••••'}
+              <dd className="mt-1 text-start font-mono text-sm">
+                <span dir="ltr">
+                  {revealed
+                    ? (row.value ?? t('customers.identity.none'))
+                    : row.present
+                      ? '•'.repeat(row.shape)
+                      : t('customers.identity.none')}
+                </span>
               </dd>
             </div>
           ))}
@@ -321,6 +340,10 @@ function ClinicalSection({ customerId, profile }: { customerId: string; profile:
   const [kind, setKind] = useState<'allergy' | 'condition'>('allergy');
   const [label, setLabel] = useState('');
   const [severity, setSeverity] = useState('');
+  // THE FORM IS BEHIND AN AFFORDANCE, NOT UNDER THE EMPTY SENTENCE. With the form always open, a
+  // customer with nothing recorded read as "لا حساسية مسجلة لهذا العميل" followed by a row of
+  // inputs, which looks like an edit field for the thing that is not there.
+  const [adding, setAdding] = useState(false);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['customer-profile', customerId] });
@@ -372,7 +395,7 @@ function ClinicalSection({ customerId, profile }: { customerId: string; profile:
           />
         </div>
 
-        {canEdit ? (
+        {canEdit && adding ? (
           <form
             className="flex flex-wrap items-end gap-2 border-t border-border pt-4"
             onSubmit={(e) => {
@@ -425,7 +448,25 @@ function ClinicalSection({ customerId, profile }: { customerId: string; profile:
             <Button type="submit" size="sm" disabled={!label.trim() || add.isPending}>
               {t('customers.profile.add_flag')}
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setAdding(false);
+                setLabel('');
+                setSeverity('');
+              }}
+            >
+              {t('customers.profile.add_flag_cancel')}
+            </Button>
           </form>
+        ) : canEdit ? (
+          <div className="border-t border-border pt-4">
+            <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
+              {t('customers.profile.add_flag_open')}
+            </Button>
+          </div>
         ) : null}
 
         {profile.customer.notes ? (
@@ -513,7 +554,9 @@ function AccountSection({ profile }: { profile: CustomerProfile }) {
         <CardTitle>{t('customers.profile.account')}</CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {/* FOUR FIGURES IN TWO COLUMNS AT 768. At four columns a 768 viewport broke «البيع الآجل
+            غير مسموح لهذا العميل» across two lines under a heading whose value is a dash. */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Figure label={t('customers.profile.balance')} value={formatMoney(a.balance, currency)} />
           <Figure
             label={t('customers.profile.credit_limit')}

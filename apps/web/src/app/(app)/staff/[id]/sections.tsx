@@ -69,6 +69,35 @@ const METHOD_LABEL: Record<string, string> = {
   store_credit: t('staff.method_store_credit'),
 };
 
+// A STATUS CODE IS NOT A SENTENCE. The API sends the Arabic label for the CURRENT status
+// (employment_status_label_ar) but not for the from/to values inside a history row, so those are
+// named here, once, in the dictionary - a screen that prints `active` is printing the database.
+const STATUS_VALUE_LABEL: Record<string, string> = {
+  active: t('staff.status_value_active'),
+  probation: t('staff.status_value_probation'),
+  on_leave: t('staff.status_value_on_leave'),
+  suspended: t('staff.status_value_suspended'),
+  terminated: t('staff.status_value_terminated'),
+};
+
+/** An unknown status still says something true: the token, not a blank. */
+function statusValueLabel(code: string | null): string {
+  if (!code) return '—';
+  return STATUS_VALUE_LABEL[code] ?? code;
+}
+
+/**
+ * WHO DID IT, as a person rather than as an audit identifier.
+ *
+ * `OWNER` is the login handle, and printed bare it reads as a code or a shout. The API sends a
+ * full name where it has one (the timeline) and only a username where it does not (the approver
+ * columns), so: the name when there is one, and the handle marked as a handle when there is not.
+ */
+function personLabel(who: { username: string | null; full_name?: string | null } | null): string {
+  if (!who) return '—';
+  return who.full_name ?? (who.username ? `@${who.username}` : '—');
+}
+
 const STATUS_TONE: Record<string, 'success' | 'neutral' | 'danger' | 'primary'> = {
   active: 'success',
   probation: 'primary',
@@ -104,10 +133,14 @@ export function EmploymentCard({
           </span>
         </div>
 
-        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
+        {/* ONE ROW, LABEL AND VALUE TOGETHER. A two-column grid in a card this wide put the hire date
+            at the right edge and the job title at the card's midpoint, which reads as a field
+            floating in the middle of nothing - the same class as the customer identity card, and
+            here the cause is the grid's width rather than a direction mismatch. */}
+        <dl className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
+          <div className="flex items-baseline gap-2">
             <dt className="text-xs text-ink-muted">{t('staff.hire_date')}</dt>
-            <dd className="mt-1 text-sm text-ink">
+            <dd className="text-sm text-ink">
               {/* A NULL HIRE DATE IS AN ANSWER, not a blank: nobody recorded it, and inventing one
                   from the account's creation date would be a fact no payroll conversation can
                   trace back to anything. */}
@@ -116,9 +149,9 @@ export function EmploymentCard({
                 : t('staff.hire_date_missing')}
             </dd>
           </div>
-          <div>
+          <div className="flex items-baseline gap-2">
             <dt className="text-xs text-ink-muted">{t('staff.job_title')}</dt>
-            <dd className="mt-1 text-sm text-ink">
+            <dd className="text-sm text-ink">
               {employment.job_title ?? t('staff.job_title_missing')}
             </dd>
           </div>
@@ -136,19 +169,23 @@ export function EmploymentCard({
             <ul className="divide-y divide-border">
               {employment.history.map((entry, index) => (
                 <li key={`${entry.at}-${index}`} className="space-y-1 py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <span className="text-sm text-ink">
                       {Object.entries(entry.changes)
-                        .map(([field, change]) =>
-                          `${FIELD_LABEL[field] ?? field}: ${change.from ?? '—'} ← ${change.to ?? '—'}`,
-                        )
+                        .map(([field, change]) => {
+                          // A STATUS VALUE IS A WORD, NOT A TOKEN: `active` in an Arabic row is the
+                          // database showing through. Every other field is free text.
+                          const say = (value: string | null) =>
+                            field === 'employment_status' ? statusValueLabel(value) : (value ?? '—');
+                          return `${FIELD_LABEL[field] ?? field}: ${say(change.from)} ← ${say(change.to)}`;
+                        })
                         .join(' · ') || entry.action}
                     </span>
                     <span className="text-xs text-ink-muted">{formatDateTime(entry.at)}</span>
                   </div>
                   <p className="text-xs text-ink-muted">
                     {entry.reason ?? ''}
-                    {entry.actor.username ? ` — ${entry.actor.full_name ?? entry.actor.username}` : ''}
+                    {entry.actor.username ? ` — ${personLabel(entry.actor)}` : ''}
                   </p>
                 </li>
               ))}
@@ -308,24 +345,22 @@ export function FinancialActivityCard({
       key: 'performed',
       title: t('staff.fin_performed'),
       body: (
-        <ul className="space-y-1">
-          <li className="flex items-center justify-between gap-2">
-            <span className="text-sm text-ink-muted">{t('staff.fin_refunds')}</span>
+        <div className="space-y-1">
+          <FinRow label={t('staff.fin_refunds')}>
             {canSeeMoney ? (
               <Money value={activity.performed.refunds.amount} currency={currency} />
             ) : (
-              <span className="numeric text-sm">{activity.performed.refunds.count}</span>
+              <span>{activity.performed.refunds.count}</span>
             )}
-          </li>
-          <li className="flex items-center justify-between gap-2">
-            <span className="text-sm text-ink-muted">{t('staff.fin_collections')}</span>
+          </FinRow>
+          <FinRow label={t('staff.fin_collections')}>
             {canSeeMoney ? (
               <Money value={activity.performed.collections.amount} currency={currency} />
             ) : (
-              <span className="numeric text-sm">{activity.performed.collections.count}</span>
+              <span>{activity.performed.collections.count}</span>
             )}
-          </li>
-        </ul>
+          </FinRow>
+        </div>
       ),
     },
     {
@@ -339,31 +374,28 @@ export function FinancialActivityCard({
       key: 'approved',
       title: t('staff.fin_approved'),
       body: (
-        <ul className="space-y-1">
-          <li className="flex items-center justify-between gap-2">
-            <span className="text-sm text-ink-muted">{t('staff.fin_cancellations')}</span>
-            <span className="numeric text-sm">
-              {activity.approved.cancellations.count}
-              {canSeeMoney && activity.approved.cancellations.amount !== null ? (
-                <span className="text-ink-muted">
-                  {' · '}
-                  {formatMoney(
-                    activity.approved.cancellations.amount,
-                    activity.approved.cancellations.currency_code ?? currency ?? 'EGP',
-                  )}
-                </span>
-              ) : null}
-            </span>
-          </li>
-          <li className="flex items-center justify-between gap-2">
-            <span className="text-sm text-ink-muted">{t('staff.fin_returns')}</span>
-            <span className="numeric text-sm">{activity.approved.returns.count}</span>
-          </li>
-          <li className="flex items-center justify-between gap-2">
-            <span className="text-sm text-ink-muted">{t('staff.fin_discounts')}</span>
-            <span className="numeric text-sm">{activity.approved.discounts.count}</span>
-          </li>
-        </ul>
+        <div className="space-y-1">
+          {/* COUNTS ARE COUNTS. This group used to print «190.00 · 1» on one line and two bare
+              numbers under it, so the eye could not tell which rows were money and which were
+              events. The count rows now count, and the money has its own row. */}
+          <FinRow label={t('staff.fin_cancellations')}>
+            <span>{activity.approved.cancellations.count}</span>
+          </FinRow>
+          {canSeeMoney && activity.approved.cancellations.amount !== null ? (
+            <FinRow label={t('staff.fin_cancelled_value')}>
+              <Money
+                value={activity.approved.cancellations.amount}
+                currency={activity.approved.cancellations.currency_code ?? currency}
+              />
+            </FinRow>
+          ) : null}
+          <FinRow label={t('staff.fin_returns')}>
+            <span>{activity.approved.returns.count}</span>
+          </FinRow>
+          <FinRow label={t('staff.fin_discounts')}>
+            <span>{activity.approved.discounts.count}</span>
+          </FinRow>
+        </div>
       ),
     },
   ];
@@ -386,6 +418,20 @@ export function FinancialActivityCard({
   );
 }
 
+function FinRow({ label, children }: { label: string; children: React.ReactNode }) {
+  // THE VALUE COLUMN IS FIXED AND THE PAIR IS PACKED TO THE START. justify-between put each amount at
+  // the far edge of its group, so the numbers landed at four different x positions and «آجل 225.00»
+  // read as floating above its own row; a 1fr label column then left a 500px gap between a label and
+  // its own amount. A 10rem label column and a 6rem value column, packed to the start, keep the two
+  // adjacent and still line the amounts up inside a group.
+  return (
+    <div className="grid grid-cols-[10rem_6rem] items-baseline justify-start gap-x-3">
+      <span className="text-sm text-ink-muted">{label}</span>
+      <span className="numeric text-end text-sm text-ink">{children}</span>
+    </div>
+  );
+}
+
 function MethodList({
   rows,
   canSeeMoney,
@@ -399,20 +445,17 @@ function MethodList({
     return <p className="text-sm text-ink-muted">{t('staff.none')}</p>;
   }
   return (
-    <ul className="space-y-1">
+    <div className="space-y-1">
       {rows.map((row) => (
-        <li key={row.method} className="flex items-center justify-between gap-2">
-          <span className="text-sm text-ink-muted">
-            {METHOD_LABEL[row.method] ?? row.method}
-          </span>
+        <FinRow key={row.method} label={METHOD_LABEL[row.method] ?? row.method}>
           {canSeeMoney ? (
             <Money value={row.amount} currency={row.currency_code ?? currency} />
           ) : (
-            <span className="numeric text-sm">{row.count}</span>
+            <span>{row.count}</span>
           )}
-        </li>
+        </FinRow>
       ))}
-    </ul>
+    </div>
   );
 }
 
@@ -449,7 +492,7 @@ export function ReturnsAndCancellationsCard({
                   ) : null}
                   <span className="text-xs text-ink-muted">
                     {row.approved_by
-                      ? `${t('staff.col_approver')}: ${row.approved_by.username ?? ''}`
+                      ? `${t('staff.col_approver')}: ${personLabel(row.approved_by)}`
                       : t('staff.own_permission')}
                   </span>
                   <Money value={row.total} currency={row.currency_code} />
@@ -479,7 +522,7 @@ export function ReturnsAndCancellationsCard({
                     {canSeeMoney ? <Money value={row.total} currency={row.currency_code} /> : null}
                   </div>
                   <p className="text-xs text-ink-muted">
-                    {row.reason} — {t('staff.col_approver')}: {row.approved_by.username ?? ''}
+                    {row.reason} — {t('staff.col_approver')}: {personLabel(row.approved_by)}
                   </p>
                   <p className="text-xs text-ink-muted">{formatDateTime(row.cancelled_at)}</p>
                 </li>
@@ -508,7 +551,7 @@ export function ReturnsAndCancellationsCard({
                   ) : null}
                   <span className="text-xs text-ink-muted">
                     {row.approved_by
-                      ? `${t('staff.col_approver')}: ${row.approved_by.username ?? ''}`
+                      ? `${t('staff.col_approver')}: ${personLabel(row.approved_by)}`
                       : t('staff.own_permission')}
                   </span>
                   <Money value={row.discount_amount} currency={row.currency_code} />
@@ -723,7 +766,7 @@ export function TimelineCard({
                 ) : null}
                 {entry.approver?.username ? (
                   <span className="text-xs text-ink-muted">
-                    {t('staff.col_approver')}: {entry.approver.username}
+                    {t('staff.col_approver')}: {personLabel(entry.approver)}
                   </span>
                 ) : null}
               </li>

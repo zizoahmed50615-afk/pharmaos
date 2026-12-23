@@ -271,4 +271,71 @@ export const customersFixtures: Record<string, unknown> = {
       last_interaction_at: '2026-12-21T17:40:00Z',
     },
   },
+
+  // A CUSTOMER WITH BOTH IDENTIFIERS ON FILE AND TWO CLINICAL FLAGS, because two fixes could not
+  // be photographed without it: the mask that now carries each field's own shape (14 dots for a
+  // national ID, shorter for an insurance number) and the health section in its populated state.
+  // The one fixture before this had neither identifier and no flags, so both were code and not
+  // pixels. The national ID is a real 14-digit Egyptian shape and the reveal below returns it.
+  [`/api/v1/customers/4a7c2e19-8b31-4d55-9e21-0f3a6c7d8e9b/profile`]: {
+    success: true,
+    data: {
+      customer: {
+        id: '4a7c2e19-8b31-4d55-9e21-0f3a6c7d8e9b',
+        name: 'سلمى فتحي عبد الرحمن السيد الششتاوي',
+        phone: '01277665544',
+        loyalty_points: 95,
+        is_active: true,
+        has_national_id: true,
+        has_insurance_number: true,
+        national_id: null,
+        insurance_number: null,
+        identifiers_withheld: false,
+        notes: 'تفضل الاستلام من الفرع بعد الخامسة.',
+        created_at: '2026-02-11T10:20:00Z',
+      },
+      is_anonymised: false,
+      erased_at: null,
+      account: {
+        credit_limit: '1000.00',
+        balance: '275.50',
+        available_credit: '724.50',
+        store_credit_balance: '50.00',
+        is_active: true,
+      },
+      clinical: {
+        allergies: [
+          {
+            id: 'f1a2b3c4-0001-4d5e-8f90-a1b2c3d4e5f6',
+            kind: 'allergy',
+            label: 'بنسلين',
+            severity: 'severe',
+            note: 'طفح جلدي معمم آخر مرة',
+            created_at: '2026-05-02T09:00:00Z',
+          },
+        ],
+        conditions: [
+          {
+            id: 'f1a2b3c4-0002-4d5e-8f90-a1b2c3d4e5f6',
+            kind: 'condition',
+            label: 'سكري النوع الثاني',
+            severity: null,
+            note: null,
+            created_at: '2026-02-11T10:25:00Z',
+          },
+        ],
+      },
+      invoices: [],
+      prescriptions: [],
+      returns: [],
+      loyalty: { balance: 95, transactions: [] },
+      ledger: [],
+      store_credit: [],
+      last_interaction_at: '2026-12-20T18:05:00Z',
+    },
+  },
+  [`/api/v1/customers/4a7c2e19-8b31-4d55-9e21-0f3a6c7d8e9b/identifiers/reveal`]: {
+    success: true,
+    data: { national_id: '29803120101234', insurance_number: 'EG-7712345' },
+  },
 };

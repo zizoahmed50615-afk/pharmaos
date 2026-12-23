@@ -84,6 +84,7 @@ import AboutPage from '@/app/(app)/about/page';
 import NotificationsPage from '@/app/(app)/notifications/page';
 import CustomersPage from '@/app/(app)/customers/page';
 import CustomerProfilePage from '@/app/(app)/customers/[id]/page';
+import StaffPersonPage from '@/app/(app)/staff/[id]/page';
 import PurchasesPage from '@/app/(app)/purchases/page';
 import ShortagesPage from '@/app/(app)/shortages/page';
 import StocktakePage from '@/app/(app)/stocktake/page';
@@ -3134,6 +3135,9 @@ const PAGES: Record<string, () => React.ReactElement> = {
   // lands, and that name is the whole subject of the tab-title round: without this arm there was no
   // frame of it at all. `?id=` is read by the navigation shim; `?route=/customers/<id>` seeds the strip.
   'customers-detail': () => <CustomerProfilePage />,
+  // ONE EMPLOYEE, all eight sections. The page landed at 52a81c12 and had never been photographed
+  // because the harness had no arm for it at all: a page no gate measures is a page nobody looks at.
+  'staff-detail': () => <StaffPersonPage />,
   purchases: () => <PurchasesPage />,
   setup: () => <SetupPage />,
   // The printed receipt, with the numbers a pharmacy actually prints: a national
@@ -4453,6 +4457,8 @@ const ROUTES: Record<string, () => React.ReactElement> = {
   // was drawn over the home screen, which is a frame that would have "shown" a named tab over a page
   // that is not the record.
   '/customers/:id': PAGES['customers-detail']!,
+  // The employee page at the address that owns a tab, for the same reason as the customer record.
+  '/staff/:id': PAGES['staff-detail']!,
   // A ROUTE WITH NO REGISTRATION AND NO NAVIGATION ENTRY, which is the only state that shows the
   // «شاشة» fallback: the tab has nothing to name it with and must not fall back to its path.
   '/design/:theme': PAGES.design!,

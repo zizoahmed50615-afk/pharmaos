@@ -10,6 +10,29 @@
 // The name is the longest one in the fixtures, so the frame is also the one where the label is cut -
 // the middle ellipsised, the family name kept - which is the composition the gate is about.
 export const customerStates = {
+  // A RECORD WITH BOTH IDENTIFIERS AND TWO CLINICAL FLAGS. The state above proves the empty
+  // answer; this one proves the populated one and the mask that now distinguishes a 14-digit
+  // national ID from a shorter insurance number. Same page, same tab, different customer.
+  CtabRecordIdentified: {
+    page: 'customers-detail',
+    router: '1',
+    route: '/customers/4a7c2e19-8b31-4d55-9e21-0f3a6c7d8e9b',
+    id: '4a7c2e19-8b31-4d55-9e21-0f3a6c7d8e9b',
+    query: 'tabs=record',
+    note: 'one customer with both identifiers on file and one allergy and one condition: the populated health state and the distinguishable mask',
+    assert: `(() => {
+      const chips = Array.from(document.querySelectorAll('[data-tab-chip]'));
+      const named = chips.filter((chip) => (chip.getAttribute('data-tab-name') || '').includes('سلمى'));
+      const text = document.body.textContent || '';
+      return {
+        ok: named.length === 1 && text.includes('بنسلين') && text.includes('سكري'),
+        chips: chips.length,
+        named: named.length,
+        allergyShown: text.includes('بنسلين'),
+        conditionShown: text.includes('سكري'),
+      };
+    })()`,
+  },
   CtabRecord: {
     page: 'customers-detail',
     router: '1',

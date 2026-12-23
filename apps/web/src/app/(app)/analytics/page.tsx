@@ -14,20 +14,14 @@
  * each carries the export that leaves the device.
  */
 
-import {
-  Badge,
-  Card,
-  CardContent,
-  QueryState,
-  Spinner,
-  Tabs,
-} from '@pharmaos/ui';
+import { Badge, Card, CardContent, QueryState, Spinner, Tabs } from '@pharmaos/ui';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useMemo, useState } from 'react';
 
 import { DayFirstDateInput } from '@/components/date-input';
 import { ExportLink } from '@/components/export-link';
 import { NoBranchState } from '@/components/no-branch-state';
+import { QueryError } from '@/components/query-error';
 import {
   analyticsExportUrl,
   type AnalyticsDrill,
@@ -57,7 +51,11 @@ type AnalyticsTab = 'executive' | 'employees' | 'returns' | 'debts';
 function defaultFrom(): string {
   const d = new Date();
   d.setDate(d.getDate() - 29);
-  return d.toISOString().slice(0, 10);
+  // THE DEVICE'S OWN DAY, NOT UTC'S. `toISOString().slice(0, 10)` takes the UTC calendar day and calls
+  // it the reader's: in Cairo (UTC+2) a window opened between midnight and 02:00 started two days
+  // early, and every figure was counted over a period nobody asked for. `todayKey` writes the local
+  // day, which is the same key the end of the window already uses.
+  return todayKey(d);
 }
 
 /** The figures that exist in a report, with their labels: the lookup is narrowed HERE, once, so a
@@ -382,7 +380,9 @@ function LedgerOperationsTable({
 }) {
   // A collections figure is money collected; the signed ledger sum would show it negative.
   const total =
-    drill.params.entry_type === 'collection' ? data.totals.collected_total : data.totals.amount_total;
+    drill.params.entry_type === 'collection'
+      ? data.totals.collected_total
+      : data.totals.amount_total;
   return (
     <div className="space-y-2">
       <div className="text-xs text-ink-muted">
@@ -408,7 +408,11 @@ function LedgerOperationsTable({
                 <tr key={row.id} className="border-t border-border-subtle">
                   <td className="py-1">{formatDate(row.business_day)}</td>
                   <td className="py-1">{row.customer_name ?? '—'}</td>
-                  <td className="py-1">{row.method ? enumLabel('payment_method', row.method) : enumLabel('ledger_entry_type', row.entry_type)}</td>
+                  <td className="py-1">
+                    {row.method
+                      ? enumLabel('payment_method', row.method)
+                      : enumLabel('ledger_entry_type', row.entry_type)}
+                  </td>
                   <td className="py-1">{row.invoice_number ?? '—'}</td>
                   <td className="py-1 text-end tabular-nums">{formatAmount(row.amount)}</td>
                 </tr>
@@ -472,7 +476,8 @@ function InvoiceDetailPanel({ invoiceId, onClose }: { invoiceId: string; onClose
         <ul className="text-xs text-ink-muted">
           {invoice.returns.map((row) => (
             <li key={row.id}>
-              {row.return_number} · {formatAmount(row.total)} · {enumLabel('payment_method', row.refund_method)}
+              {row.return_number} · {formatAmount(row.total)} ·{' '}
+              {enumLabel('payment_method', row.refund_method)}
               {row.exchange_invoice_number ? ` → ${row.exchange_invoice_number}` : ''}
             </li>
           ))}
@@ -606,8 +611,7 @@ export default function AnalyticsPage() {
   });
   const debts = useQuery({
     queryKey: ['analytics-debts', activeBranch, dateFrom, dateTo],
-    queryFn: () =>
-      getAnalyticsDebts({ branchId: activeBranch, asOf: dateTo, dateFrom, dateTo }),
+    queryFn: () => getAnalyticsDebts({ branchId: activeBranch, asOf: dateTo, dateFrom, dateTo }),
     enabled: Boolean(activeBranch) && tab === 'debts',
   });
 
@@ -615,6 +619,21 @@ export default function AnalyticsPage() {
     return (
       <div className="flex justify-center py-16">
         <Spinner />
+      </div>
+    );
+  }
+  if (branchesQuery.isError) {
+    // A FAILED READ IS NOT A MISSING BRANCH. The empty branch below tells the owner the pharmacy has no
+    // branch and offers to create one - over a database that did not answer. That is how a duplicate
+    // branch gets created, and it is the defect the reports screen already shipped once.
+    return (
+      <div className="mx-auto max-w-6xl space-y-6">
+        <h1 className="text-2xl font-bold text-ink">{t('analytics.title')}</h1>
+        <QueryError
+          subject={t('reports.branch_read_error')}
+          error={branchesQuery.error}
+          onRetry={() => void branchesQuery.refetch()}
+        />
       </div>
     );
   }
@@ -688,7 +707,8 @@ export default function AnalyticsPage() {
         <div className="flex flex-wrap gap-2 text-xs">
           <ExportLink
             href={analyticsExportUrl({
-              report: tab === 'employees' ? 'employees' : tab === 'returns' ? 'returns' : 'executive',
+              report:
+                tab === 'employees' ? 'employees' : tab === 'returns' ? 'returns' : 'executive',
               branchId: activeBranch,
               dateFrom,
               dateTo,
@@ -699,7 +719,8 @@ export default function AnalyticsPage() {
           </ExportLink>
           <ExportLink
             href={analyticsExportUrl({
-              report: tab === 'employees' ? 'employees' : tab === 'returns' ? 'returns' : 'executive',
+              report:
+                tab === 'employees' ? 'employees' : tab === 'returns' ? 'returns' : 'executive',
               branchId: activeBranch,
               dateFrom,
               dateTo,
@@ -731,6 +752,56 @@ export default function AnalyticsPage() {
         </QueryState>
       )}
 
+      {/* EACH TAB'S READ SAYS WHEN IT FAILED. These three used to render nothing at all on a failed
+          read - the tab was simply blank - which is indistinguishable from a tab that has no rows, and
+          a manager reading "no employee sold anything" over a request that never answered is the exact
+          defect this screen's empty sentences exist to avoid. */}
+      {tab === 'employees' && employees.isError && (
+        <QueryState
+          isLoading={false}
+          isError
+          isEmpty={false}
+          emptyText={t('analytics.no_rows')}
+          errorText={t('reports.branch_read_error')}
+          retryLabel={t('common.retry')}
+          onRetry={() => void employees.refetch()}
+        >
+          {/* Nothing to draw under the failed read: the panel is the whole statement, and the tab's
+              own table renders below it only once the read has answered. */}
+          {null}
+        </QueryState>
+      )}
+      {tab === 'returns' && returns.isError && (
+        <QueryState
+          isLoading={false}
+          isError
+          isEmpty={false}
+          emptyText={t('analytics.no_rows')}
+          errorText={t('reports.branch_read_error')}
+          retryLabel={t('common.retry')}
+          onRetry={() => void returns.refetch()}
+        >
+          {/* Nothing to draw under the failed read: the panel is the whole statement, and the tab's
+              own table renders below it only once the read has answered. */}
+          {null}
+        </QueryState>
+      )}
+      {tab === 'debts' && debts.isError && (
+        <QueryState
+          isLoading={false}
+          isError
+          isEmpty={false}
+          emptyText={t('analytics.no_rows')}
+          errorText={t('reports.branch_read_error')}
+          retryLabel={t('common.retry')}
+          onRetry={() => void debts.refetch()}
+        >
+          {/* Nothing to draw under the failed read: the panel is the whole statement, and the tab's
+              own table renders below it only once the read has answered. */}
+          {null}
+        </QueryState>
+      )}
+
       {tab === 'employees' && employees.data && (
         <Card>
           <CardContent className="space-y-2 pt-5">
@@ -752,8 +823,12 @@ export default function AnalyticsPage() {
                     <td className="py-1">{row.name ?? '—'}</td>
                     <td className="py-1 text-end tabular-nums">{row.invoice_count}</td>
                     <td className="py-1 text-end tabular-nums">{formatAmount(row.gross_sales)}</td>
-                    <td className="py-1 text-end tabular-nums">{formatAmount(row.discount_total)}</td>
-                    <td className="py-1 text-end tabular-nums">{formatAmount(row.returns_total)}</td>
+                    <td className="py-1 text-end tabular-nums">
+                      {formatAmount(row.discount_total)}
+                    </td>
+                    <td className="py-1 text-end tabular-nums">
+                      {formatAmount(row.returns_total)}
+                    </td>
                     <td className="py-1 text-end tabular-nums">
                       {formatAmount(row.collections_total)}
                     </td>
@@ -933,7 +1008,9 @@ export default function AnalyticsPage() {
                     {returns.data.top_products_by_value.map((row) => (
                       <tr key={row.medication_id} className="border-t border-border-subtle">
                         <td className="py-1">{row.name_ar ?? row.name}</td>
-                        <td className="py-1 text-end tabular-nums">{formatCount(Number(row.qty_smallest))}</td>
+                        <td className="py-1 text-end tabular-nums">
+                          {formatCount(Number(row.qty_smallest))}
+                        </td>
                         <td className="py-1 text-end tabular-nums">{formatAmount(row.value)}</td>
                       </tr>
                     ))}
@@ -977,7 +1054,9 @@ export default function AnalyticsPage() {
                           </span>
                         </td>
                         <td className="py-1 text-end tabular-nums">{row.count}</td>
-                        <td className="py-1 text-end tabular-nums">{formatCount(Number(row.qty_smallest))}</td>
+                        <td className="py-1 text-end tabular-nums">
+                          {formatCount(Number(row.qty_smallest))}
+                        </td>
                         <td className="py-1 text-end tabular-nums">{formatAmount(row.value)}</td>
                       </tr>
                     ))}
@@ -1002,7 +1081,9 @@ export default function AnalyticsPage() {
 
           <Card>
             <CardContent className="space-y-2 pt-5">
-              <div className="text-sm font-semibold text-ink">{t('analytics.returns_by_reason')}</div>
+              <div className="text-sm font-semibold text-ink">
+                {t('analytics.returns_by_reason')}
+              </div>
               <table className="w-full text-sm">
                 <tbody>
                   {returns.data.by_reason.map((row) => (
@@ -1066,7 +1147,9 @@ export default function AnalyticsPage() {
                     <tr key={row.customer_id} className="border-t border-border-subtle">
                       <td className="py-1">{row.name ?? '—'}</td>
                       <td className="py-1">{row.phone ?? '—'}</td>
-                      <td className="py-1 text-end tabular-nums">{formatAmount(row.outstanding)}</td>
+                      <td className="py-1 text-end tabular-nums">
+                        {formatAmount(row.outstanding)}
+                      </td>
                       <td className="py-1 text-end tabular-nums">{row.age_days ?? '—'}</td>
                     </tr>
                   ))}

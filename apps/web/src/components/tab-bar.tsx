@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { StripControls } from '@/components/strip-controls';
-import { t } from '@/lib/i18n';
+import { t, textForKey } from '@/lib/i18n';
 import { useNavOpenMode, useNavPrefs } from '@/lib/nav-prefs';
 import { NAV_ITEMS } from '@/lib/nav';
 import { iconOf, sectionOf, toneOf } from '@/lib/nav-groups';
@@ -87,7 +87,11 @@ export function tabLabel(
   if (source) return t(source.kindKey);
   if (tab.titleKey) return t(tab.titleKey);
   const key = tabTitleKey(tab.href);
-  return key ? t(key) : t('shell.tab_unnamed');
+  // A KEY FROM THE NAVIGATION TABLE IS A KEY ONLY IF THE DICTIONARY HAS IT. `t(key)` answers with the
+  // key itself when it has no entry, so a route whose navigation label was renamed would put
+  // `nav.purchases_returns` on the strip in Latin - and the strip is the one place in the shell that
+  // shows a pharmacist a name. `textForKey` answers null instead, and the unnamed sentence stands.
+  return (key ? textForKey(key) : null) ?? t('shell.tab_unnamed');
 }
 
 // Fullscreen state lives in lib/use-fullscreen.ts: the strip (item 3) and the
@@ -246,7 +250,6 @@ const partsOf = (name: string): { first: string; middle: string; last: string } 
   };
 };
 
-
 export function TabStrip({
   tabs,
   names = {},
@@ -366,9 +369,12 @@ export function TabStrip({
   const partBox = (part: Element): number =>
     Math.max(part.clientWidth, part.getBoundingClientRect().width);
 
-  const [revealed, setRevealed] = useState<{ id: string; text: string; x: number; y: number } | null>(
-    null,
-  );
+  const [revealed, setRevealed] = useState<{
+    id: string;
+    text: string;
+    x: number;
+    y: number;
+  } | null>(null);
   const press = useRef<number | null>(null);
   /**
    * IS THE LABEL ACTUALLY CUT? The row itself never overflows now - the middle part absorbs the space -
@@ -440,7 +446,9 @@ export function TabStrip({
       const label = tabRefs.current[tab.id]?.querySelector('[data-tab-label]');
       if (!label) continue;
       for (const part of Array.from(
-        label.querySelectorAll('[data-tab-name-first], [data-tab-name-middle], [data-tab-name-last]'),
+        label.querySelectorAll(
+          '[data-tab-name-first], [data-tab-name-middle], [data-tab-name-last]',
+        ),
       ) as HTMLElement[]) {
         const key =
           part.dataset.tabNameFirst !== undefined
@@ -459,7 +467,9 @@ export function TabStrip({
   useLayoutEffect(() => {
     let widest = 0;
     for (const tab of tabs) {
-      const label = tabRefs.current[tab.id]?.querySelector('[data-tab-label]') as HTMLElement | null;
+      const label = tabRefs.current[tab.id]?.querySelector(
+        '[data-tab-label]',
+      ) as HTMLElement | null;
       if (!label) continue;
       const first = label.querySelector('[data-tab-name-first]') as HTMLElement | null;
       const middle = label.querySelector('[data-tab-name-middle]') as HTMLElement | null;
@@ -480,7 +490,9 @@ export function TabStrip({
       // The hint is a SIBLING of the label inside the button, not a child of it - asking the label for
       // it returned null on every pair, so the pair floor came out at the plain need and the family name
       // was cut under a label the strip called full. Ask the chip.
-      const hintEl = tabRefs.current[tab.id]?.querySelector('[data-tab-hint]') as HTMLElement | null;
+      const hintEl = tabRefs.current[tab.id]?.querySelector(
+        '[data-tab-hint]',
+      ) as HTMLElement | null;
       const hintWidth = hintEl ? Math.ceil(hintEl.getBoundingClientRect().width) + 6 : 0;
       const need = family
         ? partTextInk(first) + ELLIPSIS_WIDTH + partTextInk(family) + SHAPING_SLACK + hintWidth
@@ -1035,79 +1047,79 @@ export function TabStrip({
                   </button>
                   {closeShown &&
                     (() => {
-                    // EVERY chip carries a close, the active one included, at every width
-                    // and on every pointer: no opacity classes, no hover gate, no
-                    // `pointer-coarse` fallback to cover a hover gate. That reverses two
-                    // earlier rules - 0008's "the strip never closes the tab you are
-                    // working in", and the hover gating that replaced the always-visible
-                    // control - on his word after he saw the resting frames. The safety
-                    // those rules bought is bought back by the dialog below instead of by
-                    // hiding the control.
-                    const pending = pendingCloseId === tab.id;
-                    return (
-                      <button
-                        type="button"
-                        aria-label={t('shell.close_tab')}
-                        // Kept for the harness probe that reads it: a tab awaiting its
-                        // confirmation says so here, whether the question is drawn on the
-                        // chip or in a dialog.
-                        data-confirming={pending ? 'true' : undefined}
-                        onClick={() => {
-                          // The next tab, or the previous one when this is the last.
-                          const index = tabs.findIndex((candidate) => candidate.id === tab.id);
-                          const neighbour = tabs[index + 1] ?? tabs[index - 1] ?? null;
-                          focusAfterClose.current = neighbour ? neighbour.id : null;
-                          // A tab holding an unfinished sale asks first; an empty one closes
-                          // on the first click, because there is nothing to lose.
-                          if (tab.dirty) {
-                            setPendingCloseId(tab.id);
-                            return;
-                          }
-                          onClose(tab.id, false);
-                        }}
-                        data-tab-close=""
-                        className={cn(
-                          // 44px at the floor and 24 from md, which is the target it had
-                          // before and never under the 24px minimum. A visible control on
-                          // every chip does not change its size: the floor chip is 56px,
-                          // the glyph is 16 and the target is 44, so both fit at the floor.
-                          // 44px at the floor and 24 from md, which is the target it had
-                          // before and never under the 24px minimum. A visible control on
-                          // every chip does not change its size: the floor chip is 56px, the
-                          // glyph is 16 and the target is 44, so both fit at the floor.
-                          //
-                          // THE GAP TO KNOW ABOUT: at md and up the control is 24px
-                          // (`md:min-w-6`), and a 768px touch tablet draws the strip, so on
-                          // that device the close is under the 44px touch minimum. It is not
-                          // new and it is not this rule's doing - the 44px floor below md
-                          // exists where the strip is hidden - but if the pilot runs on a
-                          // touch panel at 768 this is the control that will feel wrong, and
-                          // it is the first place to look.
-                          // 44 AT EVERY WIDTH. It used to keep the floor below md only, so from md up it
-                          // measured 24x16 - the comment that used to sit above this line even predicted
-                          // it ("if the pilot runs on a touch panel at 768 this is the control that will
-                          // feel wrong"), and a scorer confirmed it at both 768 and 1440. The strip's row
-                          // is now --strip-control-h tall, so the 44 fits without growing the chip.
-                          'min-h-11 min-w-11 px-1 text-[var(--text-faint)] hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none',
-                          // THE ACTIVE TAB'S x IS ALWAYS VISIBLE, THE REST ON HOVER. His
-                          // correction of 17 Dec, after the resting frames: «خليه ظاهر دايمة
-                          // للتابة النشطة أما الباقي بلما يتحرك بالتابة بتاعته» - always for the
-                          // active tab, the others when the pointer moves over them. That is
-                          // Chrome's behaviour, and it is what replaces 0008's rule that no chip
-                          // carried one. The pointer-coarse fallback stays for the inactive
-                          // ones: `group-hover` compiles inside `@media (hover: hover)`, so
-                          // without it a counter touchscreen would have no close on any tab it
-                          // is not working in.
-                          selected
-                            ? ''
-                            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
-                          pending && 'font-semibold text-danger',
-                        )}
-                      >
-                        <Icon name="close" size={16} />
-                      </button>
-                    );
-                  })()}
+                      // EVERY chip carries a close, the active one included, at every width
+                      // and on every pointer: no opacity classes, no hover gate, no
+                      // `pointer-coarse` fallback to cover a hover gate. That reverses two
+                      // earlier rules - 0008's "the strip never closes the tab you are
+                      // working in", and the hover gating that replaced the always-visible
+                      // control - on his word after he saw the resting frames. The safety
+                      // those rules bought is bought back by the dialog below instead of by
+                      // hiding the control.
+                      const pending = pendingCloseId === tab.id;
+                      return (
+                        <button
+                          type="button"
+                          aria-label={t('shell.close_tab')}
+                          // Kept for the harness probe that reads it: a tab awaiting its
+                          // confirmation says so here, whether the question is drawn on the
+                          // chip or in a dialog.
+                          data-confirming={pending ? 'true' : undefined}
+                          onClick={() => {
+                            // The next tab, or the previous one when this is the last.
+                            const index = tabs.findIndex((candidate) => candidate.id === tab.id);
+                            const neighbour = tabs[index + 1] ?? tabs[index - 1] ?? null;
+                            focusAfterClose.current = neighbour ? neighbour.id : null;
+                            // A tab holding an unfinished sale asks first; an empty one closes
+                            // on the first click, because there is nothing to lose.
+                            if (tab.dirty) {
+                              setPendingCloseId(tab.id);
+                              return;
+                            }
+                            onClose(tab.id, false);
+                          }}
+                          data-tab-close=""
+                          className={cn(
+                            // 44px at the floor and 24 from md, which is the target it had
+                            // before and never under the 24px minimum. A visible control on
+                            // every chip does not change its size: the floor chip is 56px,
+                            // the glyph is 16 and the target is 44, so both fit at the floor.
+                            // 44px at the floor and 24 from md, which is the target it had
+                            // before and never under the 24px minimum. A visible control on
+                            // every chip does not change its size: the floor chip is 56px, the
+                            // glyph is 16 and the target is 44, so both fit at the floor.
+                            //
+                            // THE GAP TO KNOW ABOUT: at md and up the control is 24px
+                            // (`md:min-w-6`), and a 768px touch tablet draws the strip, so on
+                            // that device the close is under the 44px touch minimum. It is not
+                            // new and it is not this rule's doing - the 44px floor below md
+                            // exists where the strip is hidden - but if the pilot runs on a
+                            // touch panel at 768 this is the control that will feel wrong, and
+                            // it is the first place to look.
+                            // 44 AT EVERY WIDTH. It used to keep the floor below md only, so from md up it
+                            // measured 24x16 - the comment that used to sit above this line even predicted
+                            // it ("if the pilot runs on a touch panel at 768 this is the control that will
+                            // feel wrong"), and a scorer confirmed it at both 768 and 1440. The strip's row
+                            // is now --strip-control-h tall, so the 44 fits without growing the chip.
+                            'min-h-11 min-w-11 px-1 text-[var(--text-faint)] hover:text-[var(--text)] focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:outline-none',
+                            // THE ACTIVE TAB'S x IS ALWAYS VISIBLE, THE REST ON HOVER. His
+                            // correction of 17 Dec, after the resting frames: «خليه ظاهر دايمة
+                            // للتابة النشطة أما الباقي بلما يتحرك بالتابة بتاعته» - always for the
+                            // active tab, the others when the pointer moves over them. That is
+                            // Chrome's behaviour, and it is what replaces 0008's rule that no chip
+                            // carried one. The pointer-coarse fallback stays for the inactive
+                            // ones: `group-hover` compiles inside `@media (hover: hover)`, so
+                            // without it a counter touchscreen would have no close on any tab it
+                            // is not working in.
+                            selected
+                              ? ''
+                              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
+                            pending && 'font-semibold text-danger',
+                          )}
+                        >
+                          <Icon name="close" size={16} />
+                        </button>
+                      );
+                    })()}
                 </div>
               </>
             );

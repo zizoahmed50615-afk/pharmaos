@@ -4,6 +4,9 @@
     "/": "home",
     "/about": "about",
     "/alerts": "alerts",
+    "/analytics": {
+      "unreachable": "no harness page yet: the screen reads four report endpoints and a drill endpoint, and each needs its own fixture state before a frame of it means anything. Named here rather than left out of the population - a route in neither column is a screen nothing has ever looked at."
+    },
     "/audit": "audit",
     "/cashier": "cashier",
     "/catalog": "catalog",
@@ -15,6 +18,7 @@
     },
     "/compliance": "compliance",
     "/customers": "customers",
+    "/customers/[id]": "customers-detail",
     "/design": "design",
     "/design/[theme]": "designStage",
     "/devices": {
@@ -49,6 +53,10 @@
     },
     "/setup": "setup",
     "/shortages": "shortages",
+    "/staff": {
+      "unreachable": "no harness page: the people list reads the same users endpoint the harness stubs for /users, but no state renders this route, so nothing has photographed it."
+    },
+    "/staff/[id]": "staff-detail",
     "/stocktake": "stocktake",
     "/system-health": "health",
     "/tills": "tills",

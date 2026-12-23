@@ -47,6 +47,7 @@ import {
   setCreditLimit,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
+import { enumLabel } from '@/lib/enums';
 import { formatDate, formatMoney } from '@/lib/format';
 import {
   AnalyticsPanel,
@@ -204,9 +205,7 @@ function ProfileView() {
                health data, and this says which of the two happened. */
             <Card>
               <CardContent>
-                <p className="text-sm text-ink-muted">
-                  {t('customers.profile.history_withheld')}
-                </p>
+                <p className="text-sm text-ink-muted">{t('customers.profile.history_withheld')}</p>
               </CardContent>
             </Card>
           ) : null}
@@ -226,7 +225,13 @@ function ProfileView() {
 
 // ------------------------------- identity -------------------------------
 
-function IdentitySection({ customerId, profile }: { customerId: string; profile: CustomerProfile }) {
+function IdentitySection({
+  customerId,
+  profile,
+}: {
+  customerId: string;
+  profile: CustomerProfile;
+}) {
   // THE REVEALED NUMBERS LIVE HERE AND NOWHERE ELSE: component state, gone when the section goes.
   // Never in the query cache - a cached reveal would come back on the next visit without a reveal
   // call and therefore without a row in the trail, which is the defect this section exists to avoid.
@@ -334,7 +339,13 @@ function IdentitySection({ customerId, profile }: { customerId: string; profile:
 
 // ------------------------------- clinical -------------------------------
 
-function ClinicalSection({ customerId, profile }: { customerId: string; profile: CustomerProfile }) {
+function ClinicalSection({
+  customerId,
+  profile,
+}: {
+  customerId: string;
+  profile: CustomerProfile;
+}) {
   const canEdit = useAuth((s) => s.hasPermission('customers.edit'));
   const qc = useQueryClient();
   const [kind, setKind] = useState<'allergy' | 'condition'>('allergy');
@@ -438,7 +449,7 @@ function ClinicalSection({ customerId, profile }: { customerId: string; profile:
                   value={severity}
                   onChange={(e) => setSeverity(e.target.value)}
                 >
-                  <option value="">—</option>
+                  <option value="">{t('customers.profile.severity_none')}</option>
                   <option value="mild">{t('customers.profile.severity_mild')}</option>
                   <option value="moderate">{t('customers.profile.severity_moderate')}</option>
                   <option value="severe">{t('customers.profile.severity_severe')}</option>
@@ -511,7 +522,7 @@ function FlagList({
               <span>{flag.label}</span>
               {showSeverity && flag.severity ? (
                 <Badge tone={flag.severity === 'severe' ? 'danger' : 'warning'}>
-                  {t(`customers.profile.severity_${flag.severity}`)}
+                  {enumLabel('clinical_flag_severity', flag.severity)}
                 </Badge>
               ) : null}
               {canEdit ? (
@@ -540,7 +551,8 @@ function AccountSection({ profile }: { profile: CustomerProfile }) {
   const qc = useQueryClient();
   const [limit, setLimit] = useState(a.credit_limit ?? '');
   const save = useMutation({
-    mutationFn: () => setCreditLimit(profile.customer.id, limit.trim() === '' ? null : limit.trim()),
+    mutationFn: () =>
+      setCreditLimit(profile.customer.id, limit.trim() === '' ? null : limit.trim()),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['customer-profile', profile.customer.id] });
       toast.success(t('customers.updated_ok'));
@@ -560,7 +572,11 @@ function AccountSection({ profile }: { profile: CustomerProfile }) {
           <Figure label={t('customers.profile.balance')} value={formatMoney(a.balance, currency)} />
           <Figure
             label={t('customers.profile.credit_limit')}
-            value={a.credit_limit ? formatMoney(a.credit_limit, currency) : t('customers.profile.no_credit')}
+            value={
+              a.credit_limit
+                ? formatMoney(a.credit_limit, currency)
+                : t('customers.profile.no_credit')
+            }
           />
           <Figure
             label={t('customers.profile.available')}
@@ -668,7 +684,8 @@ function PurchasesSection({ profile }: { profile: CustomerProfile }) {
     <Card>
       <CardHeader>
         <CardTitle>
-          {t('customers.profile.purchases')} <span className="text-ink-muted">({profile.invoices.length})</span>
+          {t('customers.profile.purchases')}{' '}
+          <span className="text-ink-muted">({profile.invoices.length})</span>
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -694,7 +711,9 @@ function PurchasesSection({ profile }: { profile: CustomerProfile }) {
                     key: 'date',
                     header: t('customers.profile.col_date'),
                     cell: (invoice) => (
-                      <span className="text-xs text-ink-faint">{formatDate(invoice.created_at)}</span>
+                      <span className="text-xs text-ink-faint">
+                        {formatDate(invoice.created_at)}
+                      </span>
                     ),
                   },
                   {
@@ -711,7 +730,7 @@ function PurchasesSection({ profile }: { profile: CustomerProfile }) {
                     // THE API ANSWERS IN ENGLISH CODES; THE SCREEN SPEAKS ARABIC. An untranslated
                     // "completed" in an Arabic invoice row reads as a bug in the program.
                     cell: (invoice) => (
-                      <Badge tone="neutral">{t(`customers.invoice_status_${invoice.status}`)}</Badge>
+                      <Badge tone="neutral">{enumLabel('invoice_status', invoice.status)}</Badge>
                     ),
                   },
                 ]}
@@ -722,7 +741,8 @@ function PurchasesSection({ profile }: { profile: CustomerProfile }) {
               {open ? (
                 <div className="mt-4">
                   <div className="mb-2 text-xs text-ink-muted">
-                    {t('customers.profile.lines_of')} · <span className="font-mono">{open.invoice_number}</span>
+                    {t('customers.profile.lines_of')} ·{' '}
+                    <span className="font-mono">{open.invoice_number}</span>
                   </div>
                   <InvoiceLines invoice={open} />
                 </div>
@@ -735,11 +755,13 @@ function PurchasesSection({ profile }: { profile: CustomerProfile }) {
                   <details className="rounded border border-border p-3">
                     <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm text-ink">
                       <span className="font-mono text-ink-muted">{invoice.invoice_number}</span>
-                      <span className="text-xs text-ink-faint">{formatDate(invoice.created_at)}</span>
+                      <span className="text-xs text-ink-faint">
+                        {formatDate(invoice.created_at)}
+                      </span>
                       <span className="tabular-nums font-medium">
                         {formatMoney(invoice.total, invoice.currency_code)}
                       </span>
-                      <Badge tone="neutral">{t(`customers.invoice_status_${invoice.status}`)}</Badge>
+                      <Badge tone="neutral">{enumLabel('invoice_status', invoice.status)}</Badge>
                     </summary>
                     <div className="mt-3">
                       <InvoiceLines invoice={invoice} />
@@ -781,7 +803,7 @@ function PrescriptionsSection({ profile }: { profile: CustomerProfile }) {
                   {/* THE API ANSWERS IN ENGLISH CODES; THE SCREEN SPEAKS ARABIC. The invoice
                       status taught this once; the prescription status is the same defect. */}
                   <Badge tone={rx.status === 'fulfilled' ? 'success' : 'warning'}>
-                    {t(`customers.rx_status_${rx.status}`)}
+                    {enumLabel('customer_rx_status', rx.status)}
                   </Badge>
                 </div>
                 <DataTable
@@ -813,7 +835,10 @@ function PrescriptionsSection({ profile }: { profile: CustomerProfile }) {
                         item.is_dispensed ? (
                           <span className="text-ink">{item.dispensed_smallest}</span>
                         ) : (
-                          <span className="text-ink-muted" aria-label={t('customers.profile.never')}>
+                          <span
+                            className="text-ink-muted"
+                            aria-label={t('customers.profile.never')}
+                          >
                             —
                           </span>
                         ),
@@ -883,8 +908,7 @@ function LedgerSection({ profile }: { profile: CustomerProfile }) {
     <Card>
       <CardHeader>
         <CardTitle>
-          {t('customers.profile.ledger')}{' '}
-          <span className="text-ink-muted">({rows.length})</span>
+          {t('customers.profile.ledger')} <span className="text-ink-muted">({rows.length})</span>
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -895,7 +919,9 @@ function LedgerSection({ profile }: { profile: CustomerProfile }) {
             <tbody>
               {rows.map((entry, index) => (
                 <tr key={`${entry.created_at}-${index}`} className="border-b border-border/60">
-                  <td className="p-2 text-ink">{t(`customers.ledger_${entry.entry_type}`)}</td>
+                  <td className="p-2 text-ink">
+                    {enumLabel('customer_ledger_entry', entry.entry_type)}
+                  </td>
                   <td className="p-2 tabular-nums font-medium text-ink">
                     {formatMoney(entry.amount, 'EGP')}
                   </td>
@@ -940,7 +966,9 @@ function loyaltyReason(
 
 function LoyaltySection({ profile }: { profile: CustomerProfile }) {
   const rows = profile.loyalty.transactions;
-  const invoiceNumbers = new Map(profile.invoices.map((invoice) => [invoice.id, invoice.invoice_number]));
+  const invoiceNumbers = new Map(
+    profile.invoices.map((invoice) => [invoice.id, invoice.invoice_number]),
+  );
   return (
     <Card>
       <CardHeader>
@@ -968,14 +996,18 @@ function LoyaltySection({ profile }: { profile: CustomerProfile }) {
                             : 'neutral'
                       }
                     >
-                      {t(`customers.txn_${tx.txn_type}`)}
+                      {enumLabel('customer_points_txn', tx.txn_type)}
                     </Badge>
                   </td>
                   <td className="px-1 py-2 tabular-nums font-medium text-ink sm:px-2">
                     {tx.points_delta > 0 ? `+${tx.points_delta}` : tx.points_delta}
                   </td>
-                  <td className="px-1 py-2 text-ink-muted sm:px-2">{loyaltyReason(tx, invoiceNumbers)}</td>
-                  <td className="px-1 py-2 text-xs text-ink-faint whitespace-nowrap sm:px-2">{formatDate(tx.created_at)}</td>
+                  <td className="px-1 py-2 text-ink-muted sm:px-2">
+                    {loyaltyReason(tx, invoiceNumbers)}
+                  </td>
+                  <td className="px-1 py-2 text-xs text-ink-faint whitespace-nowrap sm:px-2">
+                    {formatDate(tx.created_at)}
+                  </td>
                 </tr>
               ))}
             </tbody>

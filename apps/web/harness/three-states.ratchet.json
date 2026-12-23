@@ -9,8 +9,6 @@
     "src/app/(app)/compliance/page.tsx: missingQuery",
     "src/app/(app)/compliance/page.tsx: settingsQuery",
     "src/app/(app)/compliance/page.tsx: taxProfileQuery",
-    "src/app/(app)/customers/page.tsx: detailQuery",
-    "src/app/(app)/customers/page.tsx: detailQuery",
     "src/app/(app)/customers/page.tsx: historyQuery",
     "src/app/(app)/customers/page.tsx: loyaltyQuery",
     "src/app/(app)/inventory/opening/page.tsx: stateQuery",

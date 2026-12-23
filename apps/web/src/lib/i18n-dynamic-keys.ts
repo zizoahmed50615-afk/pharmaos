@@ -72,13 +72,12 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
     expr: 'source.kindKey',
     namespace: 'tabs.kind',
   },
-  // The page name from the navigation entry for the route: `tabTitleKey(href)` answers a `nav.*`
-  // key (pinned by lib/tab-titles.test.ts), so the namespace is the navigation table's.
-  {
-    file: 'components/tab-bar.tsx',
-    expr: 'key',
-    namespace: 'nav',
-  },
+  // THE `t(key)` DECLARATION IS GONE WITH THE CALL (2026-12-23). The strip used to hand a `nav.*` key
+  // from the navigation table straight to `t()`, which answers with the key itself when the dictionary
+  // has no entry - so a renamed label would have put `nav.purchases_returns` on the strip in Latin. It
+  // goes through `textForKey` now, which answers null and lets «شاشة» stand, and that call is not
+  // opaque: the key still comes from the navigation table and `nav.*` is still declared above for
+  // `tab.titleKey`.
   // The POS interaction row: the short claim is chosen by a helper in lib/ddi-claim.ts, so the key
   // carries no literal at the call site. The namespace is still verified in both dictionaries.
   //

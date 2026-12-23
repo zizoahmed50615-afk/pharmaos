@@ -368,6 +368,14 @@ function CustomerFormModal({
           )}
         </Field>
         <p className="text-xs text-ink-muted">{t('customers.pii_hint')}</p>
+        {/* A FAILED READ IS NOT "NOTHING ON FILE". The two encrypted fields are prefilled from this
+            read; when it fails they stay empty, and an empty field beside a saved customer reads as
+            "this person has no national id". The form would then save over a value nobody could see. */}
+        {detailQuery.isError ? (
+          <p role="alert" className="text-xs font-medium text-danger">
+            {t('customers.detail_read_failed')}
+          </p>
+        ) : null}
         {duplicates && duplicates.length > 0 ? (
           <div
             role="alert"
@@ -381,7 +389,9 @@ function CustomerFormModal({
                   key={candidate.id}
                   className="rounded border border-border bg-panel px-2 py-1.5 text-xs text-ink"
                 >
-                  <span className="font-medium">{candidate.name ?? t('customers.duplicate_no_name')}</span>
+                  <span className="font-medium">
+                    {candidate.name ?? t('customers.duplicate_no_name')}
+                  </span>
                   {candidate.phone ? (
                     <span className="ms-2 font-mono text-ink-muted">{candidate.phone}</span>
                   ) : null}

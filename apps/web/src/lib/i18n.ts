@@ -1032,6 +1032,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'perm.customers.delete': 'حذف عميل',
     'perm.customers.edit': 'تعديل عميل',
     'perm.customers.view': 'عرض العملاء',
+    // FOUR CODES THE MATRIX GRANTS AND THE DICTIONARY DID NOT NAME. The roles screen printed the
+    // raw key beside the switch that grants it, in both languages.
+    'perm.customers.history.view': 'عرض مشتريات العميل',
+    'perm.customers.identifiers.view': 'عرض الرقم القومي ورقم التأمين للعميل',
+    'perm.customers.merge': 'دمج حسابين لنفس العميل',
     'perm.privacy.view': 'عرض بيانات الخصوصية وتصديرها',
     'perm.privacy.erase': 'إخفاء هوية شخص (حق النسيان)',
     'perm.privacy.consent': 'تسجيل الموافقات وسحبها',
@@ -1048,6 +1053,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'perm.inventory.purchase': 'الشراء',
     'perm.inventory.stocktake_approve': 'اعتماد الجرد',
     'perm.inventory.view': 'عرض المخزون',
+    'perm.inventory.transfer': 'نقل مخزون بين الفروع',
     'perm.mobile.access': 'الوصول من الموبايل',
     'perm.notifications.manage': 'إدارة الإشعارات',
     'perm.notifications.view': 'عرض الإشعارات',
@@ -1374,7 +1380,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'staff.drawers_title': 'الورديات والدرج',
     'staff.returns_title': 'المرتجعات',
     'staff.permissions_title': 'الصلاحيات الفعلية',
-    'staff.permissions_unavailable': 'قائمة الصلاحيات تحتاج طبقة الصلاحيات الجديدة، ولم تصل بعد إلى هذه النسخة.',
+    'staff.permissions_unavailable':
+      'قائمة الصلاحيات تحتاج طبقة الصلاحيات الجديدة، ولم تصل بعد إلى هذه النسخة.',
     'staff.permissions_denied': 'ممنوعة',
     'staff.permissions_granted': 'ممنوحة',
     'staff.branches': 'الفروع',
@@ -1390,6 +1397,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'staff.role_change_none': 'لا تغيير في الصلاحيات',
     'staff.role_change_confirm': 'تأكيد التغيير',
     'staff.role_change_done': 'تم تغيير الدور',
+    // The two reads this page makes beside its main one, said out loud when they fail instead of
+    // falling through to an empty select or an empty activity log.
+    'staff.roles_read_failed': 'تعذّر تحميل قائمة الأدوار. أغلق النافذة وحاول مرة أخرى.',
+    'staff.timeline_read_failed': 'تعذّر تحميل سجل النشاط لهذا الموظف.',
+    'staff.record_read_failed': 'تعذّرت قراءة سجل هذا الموظف',
     'staff.employment_title': 'السجل الوظيفي',
     'staff.hire_date': 'تاريخ التعيين',
     'staff.hire_date_missing': 'غير مسجَّل',
@@ -1402,7 +1414,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'staff.status_value_suspended': 'موقوف',
     'staff.status_value_terminated': 'منتهي',
     'staff.status_since': 'منذ',
-    'staff.record_source_backfill': 'هذه البيانات مأخوذة من الحساب عند إضافة السجل، لا من إدخال يدوي. راجعها وحدّثها.',
+    'staff.record_source_backfill':
+      'هذه البيانات مأخوذة من الحساب عند إضافة السجل، لا من إدخال يدوي. راجعها وحدّثها.',
     'staff.employment_history': 'تغيّرات السجل الوظيفي',
     'staff.no_employment_history': 'لا تغييرات مسجَّلة على السجل الوظيفي.',
     'staff.employment_read_only': 'تعديل السجل الوظيفي يحتاج صلاحية إدارة المستخدمين.',
@@ -2799,6 +2812,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'customers.deleted_ok': 'تم حذف العميل',
     'customers.delete': 'حذف العميل',
     'customers.pii_hint': 'الرقم القومي ورقم التأمين يُخزَّنان مشفَّرين',
+    'customers.detail_read_failed':
+      'تعذّر تحميل بيانات هذا العميل، فالرقم القومي ورقم التأمين غير معروضين. أغلق النموذج وأعد فتحه قبل الحفظ.',
     'customers.detail': 'تفاصيل العميل',
     'customers.loyalty': 'الولاء',
     'customers.balance': 'الرصيد',
@@ -2827,6 +2842,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'customers.profile.severity_mild': 'بسيطة',
     'customers.profile.severity_moderate': 'متوسطة',
     'customers.profile.severity_severe': 'شديدة',
+    // The empty option of the severity select. It used to be a bare «—» written in the file, which
+    // is copy in the source and reads as nothing at all to a pharmacist choosing a severity.
+    'customers.profile.severity_none': 'بدون شدة',
     'customers.profile.remove_flag': 'حذف',
     'customers.profile.account': 'الحساب',
     'customers.profile.balance': 'المستحق على العميل',
@@ -2862,9 +2880,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'customers.profile.no_loyalty': 'لا حركات نقاط.',
     'customers.profile.no_ledger': 'لا حركات على الحساب.',
     'customers.profile.ledger': 'حركات الحساب',
-    'customers.invoice_status_completed': 'مكتملة',
-    'customers.invoice_status_refunded': 'مرتجعة',
-    'customers.invoice_status_void': 'ملغاة',
     'customers.profile.flag_kind': 'النوع',
     'customers.txn_return_reversal': 'عكس نقاط مرتجع',
     'customers.rx_status_pending': 'لم تُصرف',
@@ -2903,64 +2918,35 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'customers.profile.line_total': 'الإجمالي',
     'customers.profile.load_failed': 'تعذر تحميل ملف العميل',
     'customers.profile.inactive': 'حساب معطّل',
-    'customers.profile.tab_overview':
-      'الملف',
-    'customers.profile.tab_medicines':
-      'الأدوية',
-    'customers.profile.tab_timeline':
-      'السجل الزمني',
-    'customers.profile.tab_analytics':
-      'التحليلات',
-    'customers.profile.medicines_title':
-      'الأدوية التي اشتراها',
-    'customers.profile.col_medicine':
-      'الدواء',
-    'customers.profile.col_strength':
-      'التركيز',
-    'customers.profile.col_qty':
-      'الكمية',
-    'customers.profile.col_times_bought':
-      'مرات الشراء',
-    'customers.profile.col_value':
-      'القيمة',
-    'customers.profile.col_last_bought':
-      'آخر شراء',
-    'customers.profile.col_returned':
-      'مرتجع',
-    'customers.profile.current_catalog_name':
-      '(الاسم الحالي للكتالوج)',
-    'customers.profile.timeline_title':
-      'كل ما حدث مع هذا العميل',
-    'customers.profile.no_timeline':
-      'لا توجد أحداث مسجلة',
-    'customers.profile.prev_page':
-      'السابق',
-    'customers.profile.next_page':
-      'التالي',
-    'customers.profile.analytics_title':
-      'أرقام هذا العميل',
-    'customers.profile.fig_gross':
-      'إجمالي الشراء',
-    'customers.profile.fig_returned':
-      'المرتجعات',
-    'customers.profile.fig_net':
-      'الصافي',
-    'customers.profile.fig_avg_invoice':
-      'متوسط الفاتورة',
-    'customers.profile.fig_invoice_count':
-      'عدد الفواتير',
-    'customers.profile.fig_visit_days':
-      'أيام الزيارة',
-    'customers.profile.fig_avg_between':
-      'متوسط بين الزيارات',
-    'customers.profile.days':
-      '{count} يوم',
-    'customers.profile.fig_balance':
-      'الرصيد المستحق',
-    'customers.profile.top_by_value':
-      'الأكثر شراءً بالقيمة',
-    'customers.profile.not_computable_title':
-      'أرقام لا يمكن حسابها من السجلات',
+    'customers.profile.tab_overview': 'الملف',
+    'customers.profile.tab_medicines': 'الأدوية',
+    'customers.profile.tab_timeline': 'السجل الزمني',
+    'customers.profile.tab_analytics': 'التحليلات',
+    'customers.profile.medicines_title': 'الأدوية التي اشتراها',
+    'customers.profile.col_medicine': 'الدواء',
+    'customers.profile.col_strength': 'التركيز',
+    'customers.profile.col_qty': 'الكمية',
+    'customers.profile.col_times_bought': 'مرات الشراء',
+    'customers.profile.col_value': 'القيمة',
+    'customers.profile.col_last_bought': 'آخر شراء',
+    'customers.profile.col_returned': 'مرتجع',
+    'customers.profile.current_catalog_name': '(الاسم الحالي للكتالوج)',
+    'customers.profile.timeline_title': 'كل ما حدث مع هذا العميل',
+    'customers.profile.no_timeline': 'لا توجد أحداث مسجلة',
+    'customers.profile.prev_page': 'السابق',
+    'customers.profile.next_page': 'التالي',
+    'customers.profile.analytics_title': 'أرقام هذا العميل',
+    'customers.profile.fig_gross': 'إجمالي الشراء',
+    'customers.profile.fig_returned': 'المرتجعات',
+    'customers.profile.fig_net': 'الصافي',
+    'customers.profile.fig_avg_invoice': 'متوسط الفاتورة',
+    'customers.profile.fig_invoice_count': 'عدد الفواتير',
+    'customers.profile.fig_visit_days': 'أيام الزيارة',
+    'customers.profile.fig_avg_between': 'متوسط بين الزيارات',
+    'customers.profile.days': '{count} يوم',
+    'customers.profile.fig_balance': 'الرصيد المستحق',
+    'customers.profile.top_by_value': 'الأكثر شراءً بالقيمة',
+    'customers.profile.not_computable_title': 'أرقام لا يمكن حسابها من السجلات',
     'customers.profile.history_withheld':
       'تفاصيل الأدوية في الفواتير محجوبة عن حسابك. الأرقام والمبالغ وحالة الفاتورة ظاهرة، أما سطور الأصناف فتحتاج صلاحية «الاطلاع على تاريخ المشتريات».',
     'returns.title': 'المرتجعات',
@@ -3719,6 +3705,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'enum.invoice_status.returned': 'مرتجعة',
     'enum.invoice_status.open': 'مفتوحة',
     'enum.invoice_status.paid': 'مدفوعة',
+    // The invoices table's own CHECK allows completed and cancelled, and nothing else: a cancelled
+    // invoice had no word here, so the customer record printed the raw key for it.
+    'enum.invoice_status.cancelled': 'ملغاة',
     'enum.ledger_entry_type.sale': 'بيع',
     'enum.ledger_entry_type.return': 'مرتجع',
     'enum.ledger_entry_type.payment': 'تحصيل',
@@ -3752,7 +3741,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'analytics.returns_reason_unstated': 'و{count} بلا سبب مسجّل',
     'analytics.returns_voided_note': 'الأرقام فوق لا تشمل {count} مرتجعًا ملغيًا بقيمة {value}.',
     'analytics.aging': 'أعمار الديون',
-    'analytics.allocation_note': 'التحصيل يُخصم من أقدم فاتورة أولًا: القيد يُسجَّل على العميل ولا يذكر الفاتورة التي سددها.',
+    'analytics.allocation_note':
+      'التحصيل يُخصم من أقدم فاتورة أولًا: القيد يُسجَّل على العميل ولا يذكر الفاتورة التي سددها.',
     'analytics.export_csv': 'تصدير CSV',
     'analytics.export_xlsx': 'تصدير Excel',
     'analytics.inventory_low': 'أصناف عند حد الطلب',
@@ -5762,6 +5752,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'perm.customers.delete': 'delete a customer',
     'perm.customers.edit': 'edit a customer',
     'perm.customers.view': 'view customers',
+    'perm.customers.history.view': 'see what a customer has bought',
+    'perm.customers.identifiers.view': "see a customer's national id and insurance number",
+    'perm.customers.merge': 'merge two records of one customer',
     'perm.privacy.view': 'view and export privacy data',
     'perm.privacy.erase': "erase a person's identity (right to be forgotten)",
     'perm.privacy.consent': 'record and withdraw consents',
@@ -5778,6 +5771,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'perm.inventory.purchase': 'purchasing',
     'perm.inventory.stocktake_approve': 'approve a stocktake',
     'perm.inventory.view': 'view stock',
+    'perm.inventory.transfer': 'move stock between branches',
     'perm.mobile.access': 'mobile access',
     'perm.notifications.manage': 'manage notifications',
     'perm.notifications.view': 'view notifications',
@@ -6082,7 +6076,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'staff.subtitle': 'Every person, and everything they did, on one page.',
     'staff.open_person': 'Open {name}',
     'staff.empty': 'No personnel yet',
-    'staff.empty_desc': 'Add a user on the users screen and they appear here with everything they did.',
+    'staff.empty_desc':
+      'Add a user on the users screen and they appear here with everything they did.',
     'staff.search': 'Search personnel by name',
     'staff.window': 'Window: {from} - {to}',
     'staff.sales_total': 'Sales total',
@@ -6097,7 +6092,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'staff.drawers_title': 'Shifts and drawer',
     'staff.returns_title': 'Returns',
     'staff.permissions_title': 'Effective permissions',
-    'staff.permissions_unavailable': 'The permission list needs the new authorisation layer, which is not in this build yet.',
+    'staff.permissions_unavailable':
+      'The permission list needs the new authorisation layer, which is not in this build yet.',
     'staff.permissions_denied': 'Denied',
     'staff.permissions_granted': 'Granted',
     'staff.branches': 'Branches',
@@ -6113,6 +6109,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'staff.role_change_none': 'No permission changes',
     'staff.role_change_confirm': 'Confirm the change',
     'staff.role_change_done': 'Role changed',
+    'staff.roles_read_failed': 'The roles could not be read. Close this and try again.',
+    'staff.timeline_read_failed': "This employee's activity log could not be read.",
+    'staff.record_read_failed': "This employee's record could not be read",
     'staff.employment_title': 'Employment record',
     'staff.hire_date': 'Hire date',
     'staff.hire_date_missing': 'Not recorded',
@@ -6125,10 +6124,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'staff.status_value_suspended': 'Suspended',
     'staff.status_value_terminated': 'Terminated',
     'staff.status_since': 'since',
-    'staff.record_source_backfill': 'These values came from the account when the record was added, not from a person. Review and correct them.',
+    'staff.record_source_backfill':
+      'These values came from the account when the record was added, not from a person. Review and correct them.',
     'staff.employment_history': 'Employment changes',
     'staff.no_employment_history': 'No changes recorded on the employment record.',
-    'staff.employment_read_only': 'Changing the employment record needs the user-administration permission.',
+    'staff.employment_read_only':
+      'Changing the employment record needs the user-administration permission.',
     'staff.counters_title': 'Activity',
     'staff.last_activity': 'Last activity',
     'staff.never_active': 'No activity recorded',
@@ -7185,7 +7186,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'A price in the cart moved after the total was worked out. Nothing is charged until you review the difference and confirm it.',
     'pos.price_changed_was': 'Total you quoted the customer',
     'pos.price_changed_now': 'Total now',
-    'pos.price_changed_no_line': 'The total moved without any line price changing (a discount or tax).',
+    'pos.price_changed_no_line':
+      'The total moved without any line price changing (a discount or tax).',
     'pos.price_changed_review': 'Review and pay the new total',
     'pos.unresolved_title': 'A sale attempt with no known outcome',
     'pos.unresolved_body':
@@ -7194,7 +7196,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.unresolved_check_failed':
       'The check itself got no answer, so the outcome is still unknown - try it again.',
     'pos.unresolved_found': 'The sale did go through. This is the invoice:',
-    'pos.unresolved_not_found': 'The sale did not post. The cart is unchanged and can be charged again.',
+    'pos.unresolved_not_found':
+      'The sale did not post. The cart is unchanged and can be charged again.',
     'pos.unresolved_check': 'Check with the server',
     'pos.unresolved_new_sale': 'Start a new sale',
     'pos.unresolved_charge_again': 'Charge again',
@@ -7475,6 +7478,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'customers.deleted_ok': 'Customer deleted',
     'customers.delete': 'Delete customer',
     'customers.pii_hint': 'National ID and insurance number are stored encrypted',
+    'customers.detail_read_failed':
+      "This customer's saved details could not be read, so the national id and insurance number are not shown. Close this and open it again before saving.",
     'customers.detail': 'Customer details',
     'customers.loyalty': 'Loyalty',
     'customers.balance': 'Balance',
@@ -7503,6 +7508,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'customers.profile.severity_mild': 'Mild',
     'customers.profile.severity_moderate': 'Moderate',
     'customers.profile.severity_severe': 'Severe',
+    'customers.profile.severity_none': 'No severity',
     'customers.profile.remove_flag': 'Remove',
     'customers.profile.account': 'Account',
     'customers.profile.balance': 'Outstanding',
@@ -7538,9 +7544,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'customers.profile.no_loyalty': 'No points activity.',
     'customers.profile.no_ledger': 'No account movements.',
     'customers.profile.ledger': 'Account movements',
-    'customers.invoice_status_completed': 'Completed',
-    'customers.invoice_status_refunded': 'Refunded',
-    'customers.invoice_status_void': 'Void',
     'customers.profile.flag_kind': 'Kind',
     'customers.txn_return_reversal': 'Return reversal',
     'customers.rx_status_pending': 'Not dispensed',
@@ -7579,64 +7582,35 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'customers.profile.line_total': 'Total',
     'customers.profile.load_failed': 'Could not load this customer',
     'customers.profile.inactive': 'Account disabled',
-    'customers.profile.tab_overview':
-      'Profile',
-    'customers.profile.tab_medicines':
-      'Medicines',
-    'customers.profile.tab_timeline':
-      'Timeline',
-    'customers.profile.tab_analytics':
-      'Analytics',
-    'customers.profile.medicines_title':
-      'Medicines purchased',
-    'customers.profile.col_medicine':
-      'Medicine',
-    'customers.profile.col_strength':
-      'Strength',
-    'customers.profile.col_qty':
-      'Quantity',
-    'customers.profile.col_times_bought':
-      'Times bought',
-    'customers.profile.col_value':
-      'Value',
-    'customers.profile.col_last_bought':
-      'Last bought',
-    'customers.profile.col_returned':
-      'Returned',
-    'customers.profile.current_catalog_name':
-      '(current catalogue name)',
-    'customers.profile.timeline_title':
-      'Everything that happened with this customer',
-    'customers.profile.no_timeline':
-      'No events recorded.',
-    'customers.profile.prev_page':
-      'Previous',
-    'customers.profile.next_page':
-      'Next',
-    'customers.profile.analytics_title':
-      'This customer in numbers',
-    'customers.profile.fig_gross':
-      'Total purchased',
-    'customers.profile.fig_returned':
-      'Returns',
-    'customers.profile.fig_net':
-      'Net',
-    'customers.profile.fig_avg_invoice':
-      'Average invoice',
-    'customers.profile.fig_invoice_count':
-      'Invoices',
-    'customers.profile.fig_visit_days':
-      'Visit days',
-    'customers.profile.fig_avg_between':
-      'Average between visits',
-    'customers.profile.days':
-      '{count} days',
-    'customers.profile.fig_balance':
-      'Balance owed',
-    'customers.profile.top_by_value':
-      'Most bought by value',
-    'customers.profile.not_computable_title':
-      'Figures that cannot be computed from the records',
+    'customers.profile.tab_overview': 'Profile',
+    'customers.profile.tab_medicines': 'Medicines',
+    'customers.profile.tab_timeline': 'Timeline',
+    'customers.profile.tab_analytics': 'Analytics',
+    'customers.profile.medicines_title': 'Medicines purchased',
+    'customers.profile.col_medicine': 'Medicine',
+    'customers.profile.col_strength': 'Strength',
+    'customers.profile.col_qty': 'Quantity',
+    'customers.profile.col_times_bought': 'Times bought',
+    'customers.profile.col_value': 'Value',
+    'customers.profile.col_last_bought': 'Last bought',
+    'customers.profile.col_returned': 'Returned',
+    'customers.profile.current_catalog_name': '(current catalogue name)',
+    'customers.profile.timeline_title': 'Everything that happened with this customer',
+    'customers.profile.no_timeline': 'No events recorded.',
+    'customers.profile.prev_page': 'Previous',
+    'customers.profile.next_page': 'Next',
+    'customers.profile.analytics_title': 'This customer in numbers',
+    'customers.profile.fig_gross': 'Total purchased',
+    'customers.profile.fig_returned': 'Returns',
+    'customers.profile.fig_net': 'Net',
+    'customers.profile.fig_avg_invoice': 'Average invoice',
+    'customers.profile.fig_invoice_count': 'Invoices',
+    'customers.profile.fig_visit_days': 'Visit days',
+    'customers.profile.fig_avg_between': 'Average between visits',
+    'customers.profile.days': '{count} days',
+    'customers.profile.fig_balance': 'Balance owed',
+    'customers.profile.top_by_value': 'Most bought by value',
+    'customers.profile.not_computable_title': 'Figures that cannot be computed from the records',
     'customers.profile.history_withheld':
       'The medicine lines on invoices are withheld from your account. The numbers, the amounts and the invoice status stay visible; the item lines need the purchase-history permission.',
     'returns.title': 'Returns',
@@ -8197,7 +8171,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CSH-002': 'The cash session is not open',
     'cashier.title': 'Cash sessions',
     'cashier.till_z_title': 'Z report — this counter',
-    'cashier.till_z_title_unknown_day': 'Z report — the day is unknown because the shift did not load',
+    'cashier.till_z_title_unknown_day':
+      'Z report — the day is unknown because the shift did not load',
     'cashier.page_partly_stale':
       'This card loaded in full, but the cashier shift above it did not, so the page is incomplete: these figures cannot be read against a shift. Reload the shift with the retry button at the top of the page.',
     'cashier.till_z_title_day': 'Z report for {day} — this counter',
@@ -8354,6 +8329,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'enum.invoice_status.returned': 'Returned',
     'enum.invoice_status.open': 'Open',
     'enum.invoice_status.paid': 'Paid',
+    'enum.invoice_status.cancelled': 'Cancelled',
     'enum.ledger_entry_type.sale': 'Sale',
     'enum.ledger_entry_type.return': 'Return',
     'enum.ledger_entry_type.payment': 'Collection',
@@ -8388,7 +8364,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'analytics.returns_voided_note':
       'The figures above leave out {count} voided returns worth {value}.',
     'analytics.aging': 'Debt ageing',
-    'analytics.allocation_note': 'Collections settle the oldest invoice first: the ledger records the customer, not the invoice a collection settled.',
+    'analytics.allocation_note':
+      'Collections settle the oldest invoice first: the ledger records the customer, not the invoice a collection settled.',
     'analytics.export_csv': 'Export CSV',
     'analytics.export_xlsx': 'Export Excel',
     'analytics.inventory_low': 'At reorder point',

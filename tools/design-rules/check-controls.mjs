@@ -27,7 +27,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { moneyName } from './money.mjs';
+import { MONEY_FORMATTER, moneyName } from './money.mjs';
 import { stripCommentsKeepingLines } from './patterns.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -89,11 +89,26 @@ function valueExpression(attrs) {
   return null;
 }
 
-/** Rule 2 on one attribute string: a money value passed as `value` instead of `money`. */
+/**
+ * Rule 2 on one attribute string: a money value passed as `value` instead of `money`.
+ *
+ * A VALUE THAT ALREADY WENT THROUGH THE FORMATTER IS NOT THIS RULE'S SUBJECT. money.mjs defines what a
+ * money render is for both money gates, and its own comment says `formatMoney(row.total, currency)` "is
+ * the answer, not the defect, and so is a ternary whose branches both go through it". This rule read
+ * `moneyName` from there and not `MONEY_FORMATTER`, so the two definitions disagreed in exactly that
+ * shape: a `value` that hands the amount to the shared formatter behind a null check was reported as
+ * money printed raw, and the only way to clear it was to move the same expression behind a helper or
+ * into `money=` - which is editing the code to please the gate. Measured 23 Dec 2026 on
+ * staff/[id]/page.tsx, the tree's only finding: `value={drawers.total_difference === null ? '—' :
+ * formatMoney(...)}`.
+ *
+ * What still fails is unchanged: a money value reaching `value` unformatted, in any shape.
+ */
 function statMoneyDefect(attrs) {
   if (/\bmoney=/.test(attrs)) return null;
   const expr = valueExpression(attrs);
   if (!expr) return null;
+  if (MONEY_FORMATTER.test(expr)) return null;
   // A template holding one expression is the same value with string glue around it:
   // `${summary.cash_total} (${summary.cash_count})` prints money, so the money half has to be
   // formatted. The parenthesised count is not money and does not make the total not money.
@@ -127,6 +142,10 @@ if (process.argv.includes('--self-test')) {
       'label={t("x")} value={`${formatMoney(summary.cash_total, currency)} (${summary.cash_count})`}',
       false,
     ],
+    // A conditional whose money branch is the shared formatter: formatted, and spared.
+    [`label={t('x')} value={row.total === null ? '—' : formatMoney(row.total, 'EGP')}`, false],
+    // The same conditional with the formatter taken out: the defect, unchanged.
+    [`label={t('x')} value={row.total === null ? '—' : row.total}`, true],
   ].map(([attrs, shouldFlag]) => ({ attrs, shouldFlag, flagged: statMoneyDefect(attrs) !== null }));
   const r2ok = r2.every((x) => x.flagged === x.shouldFlag);
   for (const x of r1)

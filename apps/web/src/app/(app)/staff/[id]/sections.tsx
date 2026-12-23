@@ -6,6 +6,7 @@ import {
   CardContent,
   DataTable,
   EmptyState,
+  Ltr,
   Stat,
   StatRow,
   type DataTableColumn,
@@ -42,7 +43,9 @@ function Money({ value, currency }: { value: string | null; currency: string | n
   // A figure without a unit is not shown as a figure. When the API could not name the currency it
   // returns the amount as null and the screen prints the dash, not a bare number.
   if (value === null || currency === null) return <span className="numeric text-sm">—</span>;
-  return <span className="numeric text-sm font-medium text-ink">{formatMoney(value, currency)}</span>;
+  return (
+    <span className="numeric text-sm font-medium text-ink">{formatMoney(value, currency)}</span>
+  );
 }
 
 // The API's enums, in the dictionary's words. A map with literal keys rather than a composed key,
@@ -116,15 +119,16 @@ export function EmploymentCard({
   // The API already sends the Arabic label for a known status; an unknown one falls back to the
   // token rather than to a blank, so a status added to the API before the dictionary still says
   // something true.
-  const statusLabel =
-    employment.employment_status_label_ar ?? employment.employment_status;
+  const statusLabel = employment.employment_status_label_ar ?? employment.employment_status;
   return (
     <Card>
       <CardContent className="space-y-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-ink">{t('staff.employment_title')}</h2>
           <span className="flex items-center gap-2">
-            <Badge tone={STATUS_TONE[employment.employment_status] ?? 'neutral'}>{statusLabel}</Badge>
+            <Badge tone={STATUS_TONE[employment.employment_status] ?? 'neutral'}>
+              {statusLabel}
+            </Badge>
             {employment.status_effective_from ? (
               <span className="text-xs text-ink-muted">
                 {t('staff.status_since')} {formatDate(employment.status_effective_from)}
@@ -176,7 +180,9 @@ export function EmploymentCard({
                           // A STATUS VALUE IS A WORD, NOT A TOKEN: `active` in an Arabic row is the
                           // database showing through. Every other field is free text.
                           const say = (value: string | null) =>
-                            field === 'employment_status' ? statusValueLabel(value) : (value ?? '—');
+                            field === 'employment_status'
+                              ? statusValueLabel(value)
+                              : (value ?? '—');
                           return `${FIELD_LABEL[field] ?? field}: ${say(change.from)} ← ${say(change.to)}`;
                         })
                         .join(' · ') || entry.action}
@@ -208,7 +214,9 @@ export function OverviewCounters({ overview }: { overview: StaffSummary['overvie
           <h2 className="text-base font-semibold text-ink">{t('staff.counters_title')}</h2>
           <span className="text-xs text-ink-muted">
             {t('staff.last_activity')}:{' '}
-            {overview.last_activity_at ? formatDateTime(overview.last_activity_at) : t('staff.never_active')}
+            {overview.last_activity_at
+              ? formatDateTime(overview.last_activity_at)
+              : t('staff.never_active')}
           </span>
         </div>
         <StatRow>
@@ -253,16 +261,22 @@ export function SalesHistoryCard({
         key: 'customer',
         header: t('staff.col_customer'),
         cell: (row) => (
-          <span className="text-sm text-ink">
-            {row.customer?.name ?? t('staff.walk_in')}
-          </span>
+          <span className="text-sm text-ink">{row.customer?.name ?? t('staff.walk_in')}</span>
         ),
       },
       {
         key: 'state',
         header: t('staff.col_state'),
         cell: (row) => (
-          <Badge tone={row.state === 'cancelled' ? 'danger' : row.state === 'partly_returned' ? 'primary' : 'neutral'}>
+          <Badge
+            tone={
+              row.state === 'cancelled'
+                ? 'danger'
+                : row.state === 'partly_returned'
+                  ? 'primary'
+                  : 'neutral'
+            }
+          >
             {STATE_LABEL[row.state] ?? row.state}
           </Badge>
         ),
@@ -338,7 +352,11 @@ export function FinancialActivityCard({
       key: 'created',
       title: t('staff.fin_created'),
       body: (
-        <MethodList rows={activity.created.by_method} canSeeMoney={canSeeMoney} currency={currency} />
+        <MethodList
+          rows={activity.created.by_method}
+          canSeeMoney={canSeeMoney}
+          currency={currency}
+        />
       ),
     },
     {
@@ -367,7 +385,11 @@ export function FinancialActivityCard({
       key: 'received',
       title: t('staff.fin_received'),
       body: (
-        <MethodList rows={activity.received.by_method} canSeeMoney={canSeeMoney} currency={currency} />
+        <MethodList
+          rows={activity.received.by_method}
+          canSeeMoney={canSeeMoney}
+          currency={currency}
+        />
       ),
     },
     {
@@ -600,7 +622,10 @@ export function AnalyticsCard({
               />
               <Stat
                 label={t('staff.discount_total')}
-                value={formatMoney(analytics.sales.discount_total, analytics.currency_code ?? 'EGP')}
+                value={formatMoney(
+                  analytics.sales.discount_total,
+                  analytics.currency_code ?? 'EGP',
+                )}
               />
             </>
           ) : (
@@ -637,13 +662,13 @@ export function AnalyticsCard({
             ) : (
               <ul className="mt-1 space-y-1 text-xs text-ink-muted">
                 {analytics.top_products.map((product) => (
-                  <li key={`${product.name_ar ?? product.name}`} className="flex justify-between gap-2">
+                  <li
+                    key={`${product.name_ar ?? product.name}`}
+                    className="flex justify-between gap-2"
+                  >
                     <span>{product.name_ar ?? product.name}</span>
                     {canSeeMoney ? (
-                      <Money
-                        value={product.revenue}
-                        currency={analytics.currency_code ?? 'EGP'}
-                      />
+                      <Money value={product.revenue} currency={analytics.currency_code ?? 'EGP'} />
                     ) : (
                       <span className="numeric">{product.quantity}</span>
                     )}
@@ -672,7 +697,10 @@ export function SessionsCard({ sessions }: { sessions: StaffSummary['sessions'] 
                 <h3 className="text-sm font-medium text-ink">{t('staff.open_drawers')}</h3>
                 <ul className="divide-y divide-border">
                   {sessions.open_drawers.map((drawer) => (
-                    <li key={drawer.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <li
+                      key={drawer.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2"
+                    >
                       <span className="text-sm text-ink">{drawer.branch_name}</span>
                       <span className="text-xs text-ink-muted">{drawer.business_day}</span>
                       <span className="numeric text-sm">
@@ -688,7 +716,10 @@ export function SessionsCard({ sessions }: { sessions: StaffSummary['sessions'] 
                 <h3 className="text-sm font-medium text-ink">{t('staff.mobile_sessions')}</h3>
                 <ul className="divide-y divide-border">
                   {sessions.mobile.map((device) => (
-                    <li key={device.session_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <li
+                      key={device.session_id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2"
+                    >
                       <span className="text-sm text-ink">{device.platform ?? '—'}</span>
                       <span className="text-xs text-ink-muted" dir="ltr">
                         {device.app_version ?? ''}
@@ -717,11 +748,17 @@ const ROLE_LABEL: Record<string, string> = {
 export function TimelineCard({
   timeline,
   loading,
+  failed,
+  onRetry,
   onLoadMore,
   canSeeMoney,
 }: {
-  timeline: { entries: StaffTimelineEntry[]; total: number; next_offset: number | null } | undefined;
+  timeline:
+    | { entries: StaffTimelineEntry[]; total: number; next_offset: number | null }
+    | undefined;
   loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
   onLoadMore: () => void;
   canSeeMoney: boolean;
 }) {
@@ -739,7 +776,22 @@ export function TimelineCard({
             </span>
           ) : null}
         </div>
-        {entries.length === 0 ? (
+        {/* A FAILED READ IS NOT AN EMPTY LOG. "This person did nothing" and "the log did not answer"
+            are different statements, and the first one is a claim about a person that a manager acts on. */}
+        {failed ? (
+          <div className="space-y-2">
+            <p role="alert" className="text-sm font-medium text-danger">
+              {t('staff.timeline_read_failed')}
+            </p>
+            <button
+              type="button"
+              className="min-h-11 text-sm text-primary-700 underline"
+              onClick={onRetry}
+            >
+              {t('common.retry')}
+            </button>
+          </div>
+        ) : entries.length === 0 ? (
           <p className="text-sm text-ink-muted">{t('staff.timeline_empty')}</p>
         ) : (
           <ul className="divide-y divide-border">
@@ -757,8 +809,18 @@ export function TimelineCard({
                 ) : null}
                 {canSeeMoney && entry.amount !== null ? (
                   <span className="numeric text-sm">
-                    {entry.amount_direction === 'out' ? '−' : entry.amount_direction === 'in' ? '+' : ''}
-                    {formatMoney(entry.amount, entry.currency_code ?? 'EGP')}
+                    {/* THE SIGN AND THE FIGURE ARE ONE RUN. A sign written as its own text node beside a
+                        formatted amount ends the number run at the sign, and in a right-to-left row the
+                        two resolve separately - the minus lands on the wrong side of the figure, which
+                        turns money out of the drawer into money into it. */}
+                    <Ltr>
+                      {entry.amount_direction === 'out'
+                        ? '−'
+                        : entry.amount_direction === 'in'
+                          ? '+'
+                          : ''}
+                      {formatMoney(entry.amount, entry.currency_code ?? 'EGP')}
+                    </Ltr>
                   </span>
                 ) : null}
                 {entry.reason ? (

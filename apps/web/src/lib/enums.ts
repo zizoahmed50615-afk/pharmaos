@@ -61,6 +61,11 @@ export function enumLabel(domain: string, value: string | null | undefined): str
           return t('enum.invoice_status.open');
         case 'paid':
           return t('enum.invoice_status.paid');
+        // THE INVOICES TABLE'S CHECK ALLOWS TWO VALUES, completed AND cancelled. This switch had no
+        // word for the second one, so a cancelled invoice's badge would have fallen back to the code
+        // itself - which is what the customer record was doing through a template key.
+        case 'cancelled':
+          return t('enum.invoice_status.cancelled');
         default:
           return value;
       }
@@ -72,6 +77,66 @@ export function enumLabel(domain: string, value: string | null | undefined): str
           return t('enum.ledger_entry_type.return');
         case 'payment':
           return t('enum.ledger_entry_type.payment');
+        default:
+          return value;
+      }
+    // THE CUSTOMER RECORD'S OWN FOUR. Each of these used to be a key built at the call site - the
+    // namespace, a dot and the row's status, glued into a template - which no author can see fail: the
+    // dictionary answered the template itself and the badge printed the raw key in Latin inside an
+    // Arabic sentence. Written out, each value names its own key here, so a value this build has no
+    // word for is visible at the call site instead of hidden behind a template.
+    //
+    // The invoice status is NOT here: it is `invoice_status` above, the same reader the analytics
+    // drill uses for the same column. The three `customers.invoice_status_*` keys it replaced named
+    // `refunded` and `void`, which the invoices table's CHECK has never allowed, and had no word for
+    // `cancelled`, which it does.
+    case 'clinical_flag_severity':
+      switch (value) {
+        case 'mild':
+          return t('customers.profile.severity_mild');
+        case 'moderate':
+          return t('customers.profile.severity_moderate');
+        case 'severe':
+          return t('customers.profile.severity_severe');
+        default:
+          return value;
+      }
+    case 'customer_rx_status':
+      switch (value) {
+        case 'pending':
+          return t('customers.rx_status_pending');
+        case 'partially_fulfilled':
+          return t('customers.rx_status_partially_fulfilled');
+        case 'fulfilled':
+          return t('customers.rx_status_fulfilled');
+        case 'expired':
+          return t('customers.rx_status_expired');
+        case 'cancelled':
+          return t('customers.rx_status_cancelled');
+        default:
+          return value;
+      }
+    case 'customer_ledger_entry':
+      switch (value) {
+        case 'credit_sale':
+          return t('customers.ledger_credit_sale');
+        case 'collection':
+          return t('customers.ledger_collection');
+        case 'return_relief':
+          return t('customers.ledger_return_relief');
+        default:
+          return value;
+      }
+    case 'customer_points_txn':
+      switch (value) {
+        case 'earn':
+          return t('customers.txn_earn');
+        case 'adjust':
+          return t('customers.txn_adjust');
+        case 'redeem':
+          return t('customers.txn_redeem');
+        case 'return_reversal':
+          return t('customers.txn_return_reversal');
         default:
           return value;
       }

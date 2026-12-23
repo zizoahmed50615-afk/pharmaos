@@ -44,7 +44,7 @@ import {
   TimelineCard,
 } from './sections';
 import { formatDateTime, formatMoney } from '@/lib/format';
-import { formatApiErrorMessage, formatLoadErrorMessage, t } from '@/lib/i18n';
+import { formatApiErrorMessage, formatLoadErrorMessage, t, textForKey } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 
 /**
@@ -59,6 +59,22 @@ import { toast } from '@/lib/toast-store';
  * invoice, the cashier of a drawer, the person who processed a credit note. Nothing here is
  * derived from a second ledger that could disagree with the first.
  */
+
+/**
+ * THE DICTIONARY'S WORD FOR A PERMISSION CODE.
+ *
+ * `t(`perm.${code}`)` was the shape here, and it is the shape the dynamic-key row exists to remove: the
+ * dictionary answers the template itself, so a code this build has no word for prints as
+ * `perm.customers.merge` in Latin inside an Arabic sentence. `textForKey` answers null instead, and the
+ * code stands in - visible, searchable, and the one thing a manager can quote to whoever fixes the copy.
+ *
+ * The fallback is reachable only for a code the shared matrix does not carry: `check:permission-strings`
+ * holds the matrix and the seed to the same 66 codes and holds both dictionaries to a word for each of
+ * them, so a granted code always has its word.
+ */
+function permissionLabel(code: string): string {
+  return textForKey(`perm.${code}`) ?? code;
+}
 
 export default function StaffPersonPage() {
   // THE PAGE'S ACCESS IS THE API'S ACCESS. `/staff/{id}` is gated on `settings.users` — the
@@ -194,14 +210,36 @@ function StaffPersonView() {
     );
   }
   if (summaryQuery.isError || !data) {
+    // THE PAGE'S OWN NAME STAYS. A branch that returned a bare centred sentence took the title and the
+    // nav away at the moment the read failed, so the reader was left in a shell with nothing saying
+    // which screen they were on. The person's name is not known here - that is what failed - so the
+    // heading is the screen they arrived from, which is the one that owns this record.
     return (
-      <div className="mx-auto max-w-content space-y-3 py-16 text-center">
-        <p role="alert" className="text-sm font-medium text-danger">
-          {formatLoadErrorMessage(summaryQuery.error, t('staff.title'), t('common.load_failed'))}
-        </p>
-        <Button variant="outline" className="min-h-11" onClick={() => void summaryQuery.refetch()}>
-          {t('common.retry')}
-        </Button>
+      <div className="mx-auto max-w-content space-y-3">
+        <PageHeader
+          title={t('staff.title')}
+          description={t('staff.record_read_failed')}
+          actions={
+            <Link
+              href="/staff"
+              className="inline-flex min-h-11 items-center text-sm text-primary-700 underline"
+            >
+              {t('staff.title')}
+            </Link>
+          }
+        />
+        <div className="py-8 text-center">
+          <p role="alert" className="text-sm font-medium text-danger">
+            {formatLoadErrorMessage(summaryQuery.error, t('staff.title'), t('common.load_failed'))}
+          </p>
+          <Button
+            variant="outline"
+            className="mt-3 min-h-11"
+            onClick={() => void summaryQuery.refetch()}
+          >
+            {t('common.retry')}
+          </Button>
+        </div>
       </div>
     );
   }
@@ -347,6 +385,8 @@ function StaffPersonView() {
       <TimelineCard
         timeline={timelineQuery.data}
         loading={timelineQuery.isFetching}
+        failed={timelineQuery.isError}
+        onRetry={() => void timelineQuery.refetch()}
         canSeeMoney={canSeeMoney}
         onLoadMore={() => setTimelineLimit((current) => current + 25)}
       />
@@ -400,7 +440,7 @@ function StaffPersonView() {
                   data-permission={permission.code}
                   data-granted={permission.granted ? 'true' : 'false'}
                 >
-                  <span className="text-sm text-ink">{t(`perm.${permission.code}`)}</span>
+                  <span className="text-sm text-ink">{permissionLabel(permission.code)}</span>
                   <span className="flex items-center gap-2">
                     {permission.source === 'user_deny' ? (
                       <Badge tone="neutral">{t('staff.permissions_denied')}</Badge>
@@ -434,6 +474,7 @@ function StaffPersonView() {
               value={roleCode}
               onChange={(e) => setRoleCode(e.target.value)}
             >
+              {rolesQuery.isError ? <option value="">{t('staff.roles_read_failed')}</option> : null}
               {(rolesQuery.data ?? []).map((role) => (
                 <option key={role.code} value={role.code}>
                   {role.name_ar}
@@ -468,7 +509,7 @@ function StaffPersonView() {
                         key={item.c}
                         className={item.lose ? 'text-xs text-danger' : 'text-xs text-success-ink'}
                       >
-                        {item.lose ? '−' : '+'} {t(`perm.${item.c}`)}
+                        {item.lose ? '−' : '+'} {permissionLabel(item.c)}
                       </li>
                     ))}
                   </ul>

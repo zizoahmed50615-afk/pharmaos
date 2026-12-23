@@ -290,13 +290,44 @@ ORDER BY length(m.search_squash), m.trade_name
 LIMIT :lim
 """
 
-_SUBSTRING_SQL = """
+# The Arabic substring arm, as a phrase query over the character layer that migration
+# 20261223001700 stores (arabic_char_vector of the folded, space-free name). One
+# predicate, one index - and no OR with an arm no index can serve, which is what made
+# the previous version a sequential scan on every Arabic query (11-15 ms at 24,949 rows,
+# and 4,106 of 4,135 index entries removed by recheck when the trigram index answered).
+_SUBSTRING_GRAM_SQL = """
 SELECT m.id, coalesce(m.trade_name_ar, ''), m.trade_name
 FROM medications m
 WHERE NOT m.is_deleted
   AND (NOT :active_only OR m.is_active)
-  AND (m.search_squash LIKE '%' || :sq || '%'
-       OR lower(m.trade_name) LIKE '%' || lower(:q) || '%')
+  AND m.search_chargram @@ arabic_char_query(:sq)
+ORDER BY length(m.search_squash), m.trade_name
+LIMIT :lim
+"""
+
+# The Latin trade name, which the fold never rewrites, on its own trigram index
+# (idx_medications_trade_name_trgm on lower(trade_name)). Its own statement rather than
+# another OR arm: for ASCII, gin_trgm_ops does serve LIKE '%q%'.
+_SUBSTRING_LATIN_SQL = """
+SELECT m.id, coalesce(m.trade_name_ar, ''), m.trade_name
+FROM medications m
+WHERE NOT m.is_deleted
+  AND (NOT :active_only OR m.is_active)
+  AND lower(m.trade_name) LIKE '%' || lower(:q) || '%'
+ORDER BY length(m.search_squash), m.trade_name
+LIMIT :lim
+"""
+
+# The correctness floor: the folded ILIKE the character layer is meant to reproduce. It
+# runs only when the two indexed arms found nothing, so the common path never pays its
+# scan - and a query the phrase layer cannot express (a single character, or one whose
+# characters are punctuation the layer strips) still finds exactly what it used to find.
+_SUBSTRING_FLOOR_SQL = """
+SELECT m.id, coalesce(m.trade_name_ar, ''), m.trade_name
+FROM medications m
+WHERE NOT m.is_deleted
+  AND (NOT :active_only OR m.is_active)
+  AND m.search_squash LIKE '%' || :sq || '%'
 ORDER BY length(m.search_squash), m.trade_name
 LIMIT :lim
 """
@@ -497,17 +528,14 @@ async def search_medication_ids(
     )
     # 2) prefix, 3) substring, 4) similarity - each with the digit guard, and the
     # fuzzy one with the name-evidence guard as well. (5) typo is retired above.
+    # Every statement here is one predicate on one index; the only arm that scans is the
+    # substring floor, and it only runs when the indexed arms found nothing.
     # The fuzzy layers are skipped when the query names nothing: a bare "1500", an
     # internal code, or a strength on its own ("500 مجم") has no letter evidence, so
     # every candidate the fuzzy layers could offer would be matched on its digits or
     # its unit alone — which is how a query with no name in it came back as another
     # medicine. Skipping them also stops a no-hit Arabic query paying for a scan.
-    layers = [(_PREFIX_SQL, MATCH_PREFIX, False), (_SUBSTRING_SQL, MATCH_SUBSTRING, False)]
-    if _evidence_text(folded):
-        layers.append((_SIMILAR_SQL, MATCH_SIMILAR, True))
-    for sql, match, guard_name in layers:
-        if len(out) >= limit:
-            break
+    async def _layer(sql: str, match: str, *, guard_name: bool) -> None:
         await _run_layer(
             session,
             sql,
@@ -520,4 +548,19 @@ async def search_medication_ids(
             guard_name=guard_name,
             query=query,
         )
+
+    if len(out) < limit:
+        await _layer(_PREFIX_SQL, MATCH_PREFIX, guard_name=False)
+    # 3) substring: the character layer first, then the Latin name on its own index, then
+    #    the folded ILIKE floor only if neither found anything.
+    found_before_substring = len(out)
+    if len(out) < limit:
+        await _layer(_SUBSTRING_GRAM_SQL, MATCH_SUBSTRING, guard_name=False)
+    if len(out) < limit:
+        await _layer(_SUBSTRING_LATIN_SQL, MATCH_SUBSTRING, guard_name=False)
+    if len(out) == found_before_substring and len(out) < limit:
+        await _layer(_SUBSTRING_FLOOR_SQL, MATCH_SUBSTRING, guard_name=False)
+    # 4) similarity, and the name-evidence guard with it.
+    if len(out) < limit and _evidence_text(folded):
+        await _layer(_SIMILAR_SQL, MATCH_SIMILAR, guard_name=True)
     return out

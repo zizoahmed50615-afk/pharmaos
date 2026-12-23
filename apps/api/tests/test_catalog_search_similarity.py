@@ -101,6 +101,27 @@ async def test_a_query_that_names_no_medicine_returns_nothing(db_session):  # ty
     assert other not in [hit.medication_id for hit in hits]
 
 
+async def test_a_fragment_inside_a_name_is_found_by_the_character_layer(db_session):  # type: ignore[no-untyped-def]
+    # The substring arm is a phrase query over characters (arabic_char_query), which is
+    # what keeps the semantics the folded ILIKE had: a fragment in the middle of a name
+    # still finds it, and a fragment that crosses the space between name and strength
+    # still finds it. Both are the cases a word-prefix FTS would lose.
+    target = await _add(db_session, "رشاد الشرقاوي 500 مجم")
+    await db_session.commit()
+    for query in ("شرق", "الشرقاوي", "الشرقاوي500"):
+        hits = await search_medication_ids(db_session, query=query, limit=10)
+        assert target in [hit.medication_id for hit in hits], f"{query} must find the name"
+
+
+async def test_a_one_character_query_still_finds_what_ilike_found(db_session):  # type: ignore[no-untyped-def]
+    # The character layer needs two characters to form a phrase, so the folded ILIKE
+    # floor is what answers a single-character query - and it must still answer it.
+    target = await _add(db_session, "زنتاك 200 مجم")
+    await db_session.commit()
+    hits = await search_medication_ids(db_session, query="ز", limit=10)
+    assert target in [hit.medication_id for hit in hits]
+
+
 def test_every_layer_maps_to_one_of_three_tiers():
     # Five layers are a ranking device. The screen shows three tiers, and the mapping
     # is asserted here rather than left to whichever caller remembers it: five raw

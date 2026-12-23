@@ -74,27 +74,32 @@ async def record(
     entity_id: uuid.UUID | None = None,
     ip_address: str | None = None,
     metadata: dict[str, Any] | None = None,
-) -> None:
+) -> uuid.UUID:
     """Add an audit entry to the caller's transaction (does NOT commit).
+
+    Returns the entry's id, which is the key a link is written against
+    (services/event_log.py). The id is read back from the row the insert produced rather than
+    invented here: `audit_logs.id` has a server default, so a caller that made one up would
+    write links pointing at an event that does not exist.
 
     `actor_username` names the actor when there is no `User` to point at — the
     failed-login case, where the account may not exist at all. It never carries a
     password or a token, only the name that was tried.
     """
     _validate_action(action)
-    session.add(
-        _build_entry(
-            action=action,
-            actor=actor,
-            actor_username=actor_username,
-            branch_id=branch_id,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            ip_address=ip_address,
-            metadata=metadata,
-        )
+    entry = _build_entry(
+        action=action,
+        actor=actor,
+        actor_username=actor_username,
+        branch_id=branch_id,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        ip_address=ip_address,
+        metadata=metadata,
     )
+    session.add(entry)
     await session.flush()
+    return entry.id
 
 
 async def record_export(

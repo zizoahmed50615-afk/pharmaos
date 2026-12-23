@@ -27,6 +27,7 @@ from pharmaos_api.models.catalog_pipeline import (
     CatalogBatchRow,
 )
 from pharmaos_api.models.compliance import EReceiptQueue, TtEvent
+from pharmaos_api.models.event_link import AuditEventLink
 from pharmaos_api.models.customer import (
     Customer,
     CustomerBranch,
@@ -107,6 +108,7 @@ from pharmaos_api.models.user_preferences import UserPreferences
 
 __all__ = [
     "Alert",
+    "AuditEventLink",
     "AuditLog",
     "Base",
     "Branch",

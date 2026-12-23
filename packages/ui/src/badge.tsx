@@ -26,7 +26,18 @@ const badgeVariants = cva(
         neutral: 'bg-surface text-ink',
         success: 'bg-success-soft text-success-ink',
         warning: 'bg-warning-soft text-warning-ink',
-        danger: 'bg-danger-soft text-danger-ink',
+        // SEVERITY HAS TO SURVIVE GREYSCALE, SO DANGER CARRIES WEIGHT AND A THICKER RING, NOT A LOUDER
+        // HUE. check-state-hierarchy measured the dark theme inverting - danger ink 10.22:1 against its
+        // own ground where warning ink measures 11.13:1 - so the more severe state read SOFTER than the
+        // less severe one. Raising danger's ink would have made the ratio true and kept the hierarchy
+        // dependent on hue, which is the thing that fails when a report is printed in black and white or
+        // read on a bad monitor. So the difference is carried where greyscale cannot erase it: a heavier
+        // weight and a thicker ring, both of which survive the conversion.
+        //
+        // THE GATE CANNOT SEE THIS AND SAYS SO in its own header ("AREA, WEIGHT, ICONS, POSITION ... None
+        // of that is measured here"), which is why the inversion is recorded in that gate's ratchet with
+        // this reason, and why check:badge-severity-guard below fails if the weight or the ring goes.
+        danger: 'bg-danger-soft text-danger-ink font-semibold border-[3px]',
         primary: 'bg-primary-50 text-primary-700',
       },
     },

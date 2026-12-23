@@ -16,6 +16,7 @@ import {
   StatRow,
   type DataTableColumn,
 } from '@pharmaos/ui';
+import { FINANCIAL_PERMISSION } from '@pharmaos/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -91,7 +92,9 @@ function StaffPersonView() {
   // The timeline is its own request, and it grows: the summary carries the sections a page can
   // hold, and this carries a person's whole history one page at a time.
   const [timelineLimit, setTimelineLimit] = useState(25);
-  const canSeeMoney = useAuth((state) => state.hasPermission('reports.financial'));
+  // THE RULE HAS ONE DEFINITION SITE. reports.financial is FINANCIAL_PERMISSION in
+  // @pharmaos/shared; spelling the string here would be a second place to change it.
+  const canSeeMoney = useAuth((state) => state.hasPermission(FINANCIAL_PERMISSION));
 
   const summaryQuery = useQuery({
     queryKey: ['staff', id],

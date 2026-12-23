@@ -822,10 +822,9 @@ async def returns_report(
     # credit notes. Stocking: which product comes back most often - and that one carries the
     # reason, because "stop stocking it" needs a why. Both aggregate the whole filtered set;
     # the LIMIT applies to the ranking, never to the aggregate.
-    # THE WINDOW IS WRITTEN OUT HERE rather than interpolated, so this statement is a literal:
-    # a fragment built by an f-string inside an assignment cannot carry a noqa (the comment would
-    # land inside the SQL), and the conditions are three binds that the surrounding queries use too.
-    product_aggregate = """
+    top_products_by_value = (
+        await session.execute(
+            text("""
                 SELECT ri.medication_id, m.trade_name, m.trade_name_ar,
                        COUNT(*) AS n,
                        COALESCE(SUM(ri.qty_smallest), 0) AS qty,
@@ -836,19 +835,25 @@ async def returns_report(
                   AND r.business_day >= :f AND r.business_day <= :t
                   AND NOT ri.is_deleted
                 GROUP BY ri.medication_id, m.trade_name, m.trade_name_ar
-                """
-    top_products_by_value = (
-        await session.execute(
-            text(product_aggregate + " ORDER BY value DESC, n DESC LIMIT 10").bindparams(
-                **params
-            )  # noqa: S608
+                ORDER BY value DESC, n DESC LIMIT 10
+                """).bindparams(**params)
         )
     ).all()
     top_products_by_count = (
         await session.execute(
-            text(product_aggregate + " ORDER BY n DESC, value DESC LIMIT 10").bindparams(
-                **params
-            )  # noqa: S608
+            text("""
+                SELECT ri.medication_id, m.trade_name, m.trade_name_ar,
+                       COUNT(*) AS n,
+                       COALESCE(SUM(ri.qty_smallest), 0) AS qty,
+                       COALESCE(SUM(ri.line_total), 0) AS value
+                FROM return_items ri JOIN returns r ON r.id = ri.return_id
+                JOIN medications m ON m.id = ri.medication_id
+                WHERE r.branch_id = :b AND NOT r.is_deleted
+                  AND r.business_day >= :f AND r.business_day <= :t
+                  AND NOT ri.is_deleted
+                GROUP BY ri.medication_id, m.trade_name, m.trade_name_ar
+                ORDER BY n DESC, value DESC LIMIT 10
+                """).bindparams(**params)
         )
     ).all()
     # The reason behind each of the most-returned products. Grouped in the database, reduced

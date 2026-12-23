@@ -4,7 +4,7 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 247,
+      "object": 248,
       "list": 41,
       "map-of-records": 1
     }
@@ -1302,6 +1302,18 @@
         "resumed_by_name",
         "resumed_invoice_id",
         "status"
+      ]
+    },
+    "/api/v1/pos/sale/attempt": {
+      "kind": "object",
+      "properties": [
+        "created_at",
+        "currency_code",
+        "found",
+        "invoice_id",
+        "invoice_number",
+        "payment_method",
+        "total"
       ]
     },
     "/api/v1/pos/scan": {

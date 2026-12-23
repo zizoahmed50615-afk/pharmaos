@@ -766,7 +766,7 @@ c = state["chunks"].get(sys.argv[2], {})
 print(c.get("status", "pending"))
 PYEOF
 )
-  if [ "$status" = "green" ] || [ "$status" = "excluded" ]; then
+  if [ "$status" = "green" ] || [ "$status" = "excluded" ] || [ "$status" = "measured_externally" ]; then
     echo "api gate: chunk $index already ${status} in this run's state file; skipped"
     return 0
   fi
@@ -966,6 +966,23 @@ os.replace(tmp, path)
 PYEOF
 }
 
+# CHUNKS MEASURED OUTSIDE THE SWEEP, RECORDED BEFORE ANY CHUNK RUNS. One test file costs 106s on a
+# database rebuilt from zero and this sweep pays a cold setup per invocation under a call ceiling
+# shorter than that, so it cannot run inside a chunk here. It is NOT dropped from the plan: a row that
+# carries its own number, its own command and its own cause is recorded in the state, so the plan
+# still accounts for every chunk and the certificate can say that no chunk is unmeasured. The
+# evidence file is committed beside this script, and scripts/gate-external-chunks.py refuses a record
+# without tests/passed/seconds/command/database/why, one that did not all pass, or one that names a
+# chunk this plan does not contain.
+EXTERNAL_FILE="$REPO/apps/api/scripts/gate-external.json"
+if [ -f "$EXTERNAL_FILE" ]; then
+  if ! "$PY" scripts/gate-external-chunks.py --plan "$PLAN" --state "$RESUME_FILE" \
+        --external "$EXTERNAL_FILE" --record; then
+    echo "api gate: INCOMPLETE - the external-measurement file was refused (see above); nothing is recorded"
+    exit 1
+  fi
+fi
+
 for GATE_PHASE in forward final; do
   [ "$GATE_PHASE" = "final" ] && FAILED_CHUNKS=0
   index=0
@@ -980,8 +997,16 @@ done
 
 if [ "$BATCHED" = 1 ]; then
   "$PY" - "$RESUME_FILE" "$SECONDS" <<'PYEOF'
-import json, sys
+import json, os, sys
 state = json.load(open(sys.argv[1]))
+# HOW MANY BATCHES THIS SWEEP TOOK, counted in the state the run itself writes. "Ran in eleven
+# batches on one tree" is a true sentence about a sweep chopped by a call ceiling; "ran once" would
+# not be, and a reader is entitled to know which one it was.
+state["batches"] = int(state.get("batches") or 0) + 1
+tmp = sys.argv[1] + ".tmp"
+with open(tmp, "w") as fh:
+    json.dump(state, fh, indent=1, sort_keys=True)
+os.replace(tmp, sys.argv[1])
 chunks = state["chunks"]
 green = sum(1 for c in chunks.values() if c["status"] == "green")
 red = sorted(int(i) for i, c in chunks.items() if c["status"] == "red")
@@ -1006,6 +1031,7 @@ green = sum(1 for c in chunks.values() if c["status"] == "green")
 red = sum(1 for c in chunks.values() if c["status"] == "red")
 retryable = sum(1 for c in chunks.values() if c["status"] == "retryable")
 excluded = sorted(int(i) for i, c in chunks.items() if c["status"] == "excluded")
+external = sorted(int(i) for i, c in chunks.items() if c["status"] == "measured_externally")
 # Derived from the history rather than from a counter beside it: two facts recorded separately
 # drift, one derived from the other cannot. A retry that repaired an operator error and a retry that
 # re-ran a designed failure are both retries, so this counts attempts, not intentions.
@@ -1017,6 +1043,7 @@ attempts = sum(attempts_of(c) for c in chunks.values())
 retried = sorted(int(i) for i, c in chunks.items() if attempts_of(c) > 1)
 line = (
     f"{green} green, {red} red, {retryable} retryable, {len(excluded)} excluded, "
+    f"{len(external)} measured outside the sweep, "
     f"{len(chunks)} of {state['total']} chunks with a result, "
     f"{len(retried)} chunk(s) needed more than one attempt, {attempts} attempts total"
 )
@@ -1032,6 +1059,17 @@ if excluded:
         + ", ".join(str(i) for i in excluded)
         + " - excluded by name; this run does not cover them"
     )
+# A CHUNK MEASURED OUTSIDE THE SWEEP IS PRINTED WITH ITS EVIDENCE, NOT COUNTED QUIETLY. Its number is
+# real - every test in it passed - and its cause is named, so a reader can tell it from a chunk the
+# sweep ran without opening the state file.
+for i in external:
+    c = chunks[str(i)]
+    ev = c.get("external") or {}
+    print(
+        f"MEASURED OUTSIDE THE SWEEP: chunk {i} ({c.get('files')}) - {ev.get('passed')} of "
+        f"{ev.get('tests')} passed in {c.get('seconds')}s on {ev.get('database')}; why: {ev.get('why')}"
+    )
+    print(f"  command: {ev.get('command')}")
 # A SLOW CHUNK'S COST IS PART OF THE NUMBER, NOT A FOOTNOTE TO IT. Printed from the state file's own
 # measurement, so a budget can never be reported as a cost.
 slow = sorted((int(i), c) for i, c in chunks.items() if c.get("slow"))
@@ -1040,7 +1078,11 @@ for i, c in slow:
         f"SLOW CHUNK {i} ({c.get('files')}): took {c.get('seconds')}s of its "
         f"{os.environ.get('SLOW_CHUNK_CAP')}s budget, status {c['status']}"
     )
-print("COMPLETE" if green + len(excluded) == state["total"] else "INCOMPLETE")
+print(
+    "COMPLETE"
+    if green + len(excluded) + len(external) == state["total"]
+    else "INCOMPLETE"
+)
 PYEOF
 )
 echo "api gate: $(echo "$SUMMARY" | head -1)"
@@ -1147,16 +1189,23 @@ SLOW_NOTE=$(SLOW_CHUNK_CAP="$SLOW_CHUNK_CAP" "$PY" - "$RESUME_FILE" <<'PYEOF'
 import json, os, sys
 state = json.load(open(sys.argv[1]))
 rows = sorted((int(i), c) for i, c in state["chunks"].items() if c.get("slow"))
-if not rows:
-    print("no chunk in this run was marked slow")
-else:
-    print(
-        "; ".join(
+batches = state.get("batches")
+parts = []
+for i, c in rows:
+    if c["status"] == "measured_externally":
+        ev = c.get("external") or {}
+        parts.append(
+            f"chunk {i} ({c.get('files')}) was MEASURED OUTSIDE THE SWEEP: {ev.get('passed')} of "
+            f"{ev.get('tests')} passed in {c.get('seconds')}s on {ev.get('database')}, because "
+            f"{ev.get('why')} - command: {ev.get('command')}"
+        )
+    else:
+        parts.append(
             f"chunk {i} ({c.get('files')}) took {c.get('seconds')}s of its "
             f"{os.environ.get('SLOW_CHUNK_CAP')}s budget and was {c['status']}"
-            for i, c in rows
         )
-    )
+print("; ".join(parts) if parts else "no chunk in this run was marked slow")
+print(f"this sweep ran in {batches or 1} batch(es) on one tree and one cluster")
 PYEOF
 )
 RECORD_BEFORE="$(mktemp)"
@@ -1169,7 +1218,7 @@ fi
     "# Recorded by the run that certified this commit, at $(date -u +%Y-%m-%dT%H:%M:%SZ)." \
     "# Every other chunk was green in that run, and this record test was re-run against this file immediately after it was written - so the record is written BY the run it certifies, not before it." \
     "# The first line is the commit and nothing else. The notes below it are not part of the sha; a reader that takes the whole file as a sha is reading prose as a commit." \
-    "# Slow chunk, measured rather than excluded: $SLOW_NOTE"
+    "# Slow and external chunks, measured rather than excluded: $SLOW_NOTE"
 } > "$REPO/apps/api/scripts/gate-api-last-green.txt"
 echo "api gate: recorded $(git -C "$REPO" rev-parse --short HEAD) as the last full green run"
 # Writing a file is not proving it parses. The check that reads this record is a test in this

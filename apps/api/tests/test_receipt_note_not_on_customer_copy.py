@@ -20,7 +20,7 @@ from tests.test_pos_api import _make_pos_med, _stock_tablets, branch, cashier  #
 async def test_the_customer_receipt_has_no_compliance_note_but_the_sale_response_does(
     client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # noqa: F811
 ) -> None:
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, seller)
     await open_drawer_for_username(db_session, seller, branch.id)
     ids = await _make_pos_med(db_session)

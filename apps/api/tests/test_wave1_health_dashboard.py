@@ -7,12 +7,14 @@ see it.
 """
 
 import json
+import uuid
 from pathlib import Path
 
 import httpx
 import pytest
 
 from pharmaos_api.config import get_settings
+from pharmaos_api.models import Branch
 from pharmaos_api.services import backup_service
 from tests.test_alerts_m6 import _login, _seed_role_user
 
@@ -109,7 +111,10 @@ async def test_a_failed_backup_shows_up_as_a_verdict(
 async def test_cashier_cannot_read_the_health_dashboard(
     client: httpx.AsyncClient, db_session
 ) -> None:  # type: ignore[no-untyped-def]
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    branch = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(branch)
+    await db_session.commit()
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     response = await client.get("/api/v1/system/operational-health")
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "E-AUTH-002"
@@ -118,7 +123,10 @@ async def test_cashier_cannot_read_the_health_dashboard(
 async def test_compliance_service_state_is_visible_to_the_pharmacy_staff(
     client: httpx.AsyncClient, db_session
 ) -> None:  # type: ignore[no-untyped-def]
-    manager = await _seed_role_user(db_session, "branch_manager")
+    branch = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(branch)
+    await db_session.commit()
+    manager = await _seed_role_user(db_session, "branch_manager", branch.id)
     await _login(client, manager)
     response = await client.get("/api/v1/compliance/services")
     assert response.status_code == 200, response.text
@@ -129,11 +137,11 @@ async def test_compliance_service_state_is_visible_to_the_pharmacy_staff(
     assert data["queues"]["total_pending"] >= 0
 
     # A pharmacist may report T&T and must not be blind to a blocked ETA queue.
-    pharmacist = await _seed_role_user(db_session, "pharmacist")
+    pharmacist = await _seed_role_user(db_session, "pharmacist", branch.id)
     await _login(client, pharmacist)
     assert (await client.get("/api/v1/compliance/services")).status_code == 200
 
-    cashier = await _seed_role_user(db_session, "cashier")
+    cashier = await _seed_role_user(db_session, "cashier", branch.id)
     await _login(client, cashier)
     denied = await client.get("/api/v1/compliance/services")
     assert denied.status_code == 403

@@ -1,9 +1,12 @@
 """F-010: setup-complete needs the owner's session; the actor is recorded."""
 
+import uuid
+
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api.models import Branch
 from pharmaos_api.security import keystore
 from pharmaos_api.services import installation_state
 
@@ -42,6 +45,9 @@ async def test_non_owner_role_is_refused(
 ) -> None:
     from tests.test_alerts_m6 import _login, _seed_role_user
 
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    branch = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(branch)
+    await db_session.commit()
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     r = await client.post("/api/v1/system/setup-complete")
     assert r.status_code == 403

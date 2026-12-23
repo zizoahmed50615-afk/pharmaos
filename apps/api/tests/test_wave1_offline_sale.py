@@ -77,7 +77,7 @@ async def test_full_shift_without_internet(
     no_internet: list[str],
 ) -> None:
     """Twelve sales and a client retry, all with every outbound socket dead."""
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, seller)
     # A sale belongs to an open drawer (17 Dec): the seller's, before they sell.
     await open_drawer_for_username(db_session, seller, branch.id)
@@ -163,7 +163,7 @@ async def test_ereceipt_enqueue_stays_local_and_retry_is_not_a_resale(
 ) -> None:
     """The external e-receipt is enqueued in the sale transaction and drained
     separately; draining twice never creates a second invoice or movement."""
-    seller = await _seed_role_user(db_session, "branch_manager")
+    seller = await _seed_role_user(db_session, "branch_manager", branch.id)
     csrf = await _login(client, seller)
     # A sale belongs to an open drawer (17 Dec): the seller's, before they sell.
     await open_drawer_for_username(db_session, seller, branch.id)

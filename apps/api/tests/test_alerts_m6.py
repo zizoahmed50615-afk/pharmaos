@@ -605,9 +605,9 @@ async def test_summary_counts_by_severity(
 
 
 async def _seed_role_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
 ) -> str:
-    """A user with `role_code`, and - when `branch_id` is given - a REAL membership of it.
+    """A user with `role_code` and a REAL membership of `branch_id`.
 
     The membership is not decoration. Without it every branch-scoped request answers
     E-AUTH-006 "no branch assigned", and a test that only asserted a status code would
@@ -627,8 +627,7 @@ async def _seed_role_user(
     )
     db_session.add(user)
     await db_session.flush()
-    if branch_id is not None:
-        db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 

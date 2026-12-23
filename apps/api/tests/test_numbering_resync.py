@@ -35,7 +35,7 @@ async def test_a_counter_behind_the_table_still_sells(
     branch,  # type: ignore[no-untyped-def]
     cashier,  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, seller)
     await open_drawer_for_username(db_session, seller, branch.id)
     ids = await _make_pos_med(db_session)

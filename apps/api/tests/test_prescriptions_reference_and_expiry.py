@@ -208,7 +208,7 @@ async def test_concurrent_creates_take_distinct_references(
     200s short of eight distinct numbers.
     """
     med_id, pkg_id = await _make_med(db_session)
-    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     body = {
         "branch_id": str(branch.id),
         "doctor_name": "د. منى",
@@ -330,7 +330,7 @@ async def test_cashier_links_a_prescription_by_reference_and_completes_the_sale(
         db_session, actor, branch, med_id, pkg_id, qty="5", customer_id=customer.id
     )
 
-    cashier_username = await _seed_role_user(db_session, "cashier")
+    cashier_username = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, cashier_username)
     await open_drawer_for_username(db_session, cashier_username, branch.id)
 
@@ -407,7 +407,7 @@ async def test_cashier_cannot_list_search_or_read_prescription_records(
     await db_session.commit()
     foreign = await _make_prescription(db_session, actor, elsewhere, med_id, pkg_id)
 
-    cashier_username = await _seed_role_user(db_session, "cashier")
+    cashier_username = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, cashier_username)
     await open_drawer_for_username(db_session, cashier_username, branch.id)
 
@@ -566,7 +566,7 @@ async def test_expired_prescription_cannot_be_dispensed_or_resolved(
     assert exc.value.code == ErrorCode.PRESCRIPTION_INVALID
     assert "expired" in str(exc.value.message).lower()
 
-    cashier_username = await _seed_role_user(db_session, "cashier")
+    cashier_username = await _seed_role_user(db_session, "cashier", branch.id)
     await _login(client, cashier_username)
     lookup = await client.get(
         "/api/v1/prescriptions/lookup",

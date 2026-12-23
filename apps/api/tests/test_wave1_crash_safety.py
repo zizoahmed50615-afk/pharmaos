@@ -109,7 +109,7 @@ async def test_power_loss_mid_sale_leaves_no_partial_invoice(
     branch,  # type: ignore[no-untyped-def]  # noqa: F811
     cashier,  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     # A sale belongs to an open drawer (17 Dec): the seller's, before they sell. Without
     # it the sale this file exists to interrupt is refused with E-CSH-005 and the crash
     # never happens - which is how this file spent a night green.
@@ -176,7 +176,7 @@ async def test_postgres_dying_mid_sale_is_atomic_and_recovers(
     the same API process must succeed (the pool recovers, the pharmacy keeps
     selling).
     """
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     # A sale belongs to an open drawer (17 Dec): the seller's, before they sell. Without
     # it the sale this file exists to interrupt is refused with E-CSH-005 and the crash
     # never happens - which is how this file spent a night green.

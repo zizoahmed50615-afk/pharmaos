@@ -224,16 +224,6 @@ const declaredManual = {
   'apps/web/harness/check-table-columns.mjs':
     'cd apps/web && npm run check:table-columns - reads the rendered tables for their column contract. ' +
     'Exits 78 against a stale bundle, same class as check-cash-movements.',
-  'tools/design-rules/check-error-chrome.mjs':
-    'node tools/design-rules/check-error-chrome.mjs [--self-test] [--inventory] - NOT IN THE RUNNER YET, and the wiring is the ' +
-    "release queue's. The rule is the harness README's: a screen that returns an error branch still renders its own h1. It " +
-    "flags a return that replaces the PAGE with an error element and carries no heading; an error branch inside the page's " +
-    'JSX is not a subject, because the heading is already outside it. Population: the 34 page files under ' +
-    'apps/web/src/app/(app)/**, of which 10 replace their whole render with a bare NoBranchState - alerts:83, cashier:130, ' +
-    'inventory:132, notifications:141, pos:1842, purchases:205, receivables:68, reports:265, shortages:154, stocktake:88 - ' +
-    "and it exits 1 on them. It reads source, not pixels: it cannot prove the heading is visible, that it says the page's " +
-    'title, or that the branch is reachable. That half needs the harness states and is a separate instrument. ' +
-    '`--self-test` proves four cases in both directions.',
   'tools/design-rules/check-compliance-adapters.mjs':
     "node tools/design-rules/check-compliance-adapters.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue's: " +
     "GATES and the check:all step list are the queue's alone. It fails when a class declared as a compliance adapter answers " +

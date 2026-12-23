@@ -148,6 +148,30 @@ for (let i = start; i < steps.length; i += 1) {
   record(step, code, ms);
   if (code !== 0) {
     const notRun = steps.slice(i + 1);
+    // A GATE THAT COULD NOT RUN HAS NOT SAID THE TREE IS RED. 2 is "could not run" and 78 is
+    // "not measured" in this repository's vocabulary: both mean the gate produced no verdict about
+    // the tree. Measured 24 Dec 2026 on the aggregate job 51462537422, this file printed
+    //   FAIL  "check:weights" exited 2 after 96ms WITHOUT A REASON - it printed no FAIL line
+    // directly above the line the gate itself had printed - "font-weights: REFUSING a verdict - no
+    // bundle at /tmp/harness/dist/page.html" - so the summary contradicted the evidence under it.
+    // They are their own outcome now: the reason is quoted, the step is counted as not measured, and
+    // the register keeps going so the reader gets the whole list instead of the first refusal. The
+    // run still cannot pass: it exits 78 at the end, because an abstention counted as a pass is the
+    // defect this file exists for.
+    if (code === 2 || code === 78) {
+      const printed = said
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const reason =
+        printed.find((line) => /(REFUSING|NOT RUN|not measured|could not)/i.test(line)) ??
+        printed.at(-1) ??
+        '(it printed nothing)';
+      progress.not_measured = [...(progress.not_measured ?? []), { step, code, reason: reason.slice(0, 300) }];
+      writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
+      console.error(`\nNOT MEASURED  "${step}" exited ${code} after ${ms}ms - ${reason.slice(0, 300)}`);
+      continue;
+    }
     // A GATE THAT GOES RED WITHOUT SAYING WHAT IT FOUND IS WORSE THAN A MISSING GATE, because it looks like a
     // measurement. Every step that exits non-zero is now asked for its verdict: a line beginning FAIL or ✖.
     // If there is none, the register says so itself, names the exit code or the signal that killed it, and
@@ -173,6 +197,15 @@ for (let i = start; i < steps.length; i += 1) {
 
 const green = progress.steps.filter((s) => s.code === 0).length;
 const excluded = (progress.excluded ?? []).length;
+const notMeasured = progress.not_measured ?? [];
+if (notMeasured.length > 0) {
+  console.error(
+    `\nNOT MEASURED  ${notMeasured.length} step(s) could not run here, so this register is not a pass: ` +
+      notMeasured.map((s) => `${s.step} (exit ${s.code})`).join(', '),
+  );
+  console.error(`      every step that did run is above, with its own verdict. Progress: ${progressPath}`);
+  process.exit(78);
+}
 console.log(
   `\nPASS  ${progress.steps.length} step(s) ran, ${green} green, ${excluded} excluded as aggregates (${(progress.excluded ?? []).join(', ') || 'none'}), nothing left - the register is complete on ${sha}. Progress: ${progressPath}`,
 );

@@ -572,6 +572,24 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # THE PAGE THE RENDERED GATES MEASURE HAS TO EXIST IN THIS JOB TOO. On the first run that got past
+      # the recursion (51462537422, 77aa2a84) the register reached step 27 and check:weights refused:
+      # "REFUSING a verdict - no bundle at /tmp/harness/dist/page.html". 33 gates in this chain read that
+      # page, and this job had never built it - the loop's job above renders it in its own step, and the
+      # fix there was the same one. Same step, same HARNESS_BUILD_ONLY=1, so there is one way to render a
+      # bundle and not two.
+      - name: Render the harness bundle the rendered gates measure
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          export HARNESS_BUILD_ONLY=1
+          export HARNESS_ALLOW_BARE_FRAMES=1
+          export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          node harness/render.mjs
+          test -s /tmp/harness/dist/page.html
+          echo "bundle written before the gates that read it: $(wc -c < /tmp/harness/dist/page.html) bytes of page.html"
+
       # check:register runs check:all's steps in order, so it needs the build and the test toolchain the
       # loop's job also prepares. Its own progress file is what makes a killed run readable, and the step
       # refuses to leave that file in the checkout.

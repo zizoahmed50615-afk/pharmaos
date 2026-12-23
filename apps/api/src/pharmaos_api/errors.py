@@ -263,6 +263,25 @@ _FALLBACK_MESSAGES: dict[str, str] = {
         "The order point is below the safety stock, so the order is raised after the buffer is spent. "
         "Raise the order point to the safety stock or more, or lower the safety stock."
     ),
+    # THE FOUR THE CUSTOMERS LANE ADDED, each with the sentence a person reads. Without one the wire
+    # says "Unexpected error." to every client that is not the web app, which is how a code with no
+    # fallback stays invisible: the web translates the code and looks right.
+    ErrorCode.CUSTOMER_DUPLICATE: (
+        "This looks like a person who already has an account: same name or phone. Open the "
+        "existing account, or confirm this is someone else before saving a second one."
+    ),
+    ErrorCode.CUSTOMER_KEY_UNAVAILABLE: (
+        "The key that protects national IDs is not available on this device, so the ID cannot be "
+        "stored or matched. Restore the key, then try again."
+    ),
+    ErrorCode.CUSTOMER_STALE: (
+        "Someone else saved this customer while you were editing. Reload the page, check what "
+        "changed, and apply your edit again."
+    ),
+    ErrorCode.CUSTOMER_ERASED: (
+        "This person asked for their data to be erased, so their identifiers are gone and "
+        "cannot be shown again. The account still exists; the numbers do not."
+    ),
     ErrorCode.NO_BRANCH_ASSIGNED: (
         "This account has no branch assigned yet. Ask an administrator to assign one, then try again."
     ),

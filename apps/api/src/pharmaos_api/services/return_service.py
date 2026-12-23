@@ -340,6 +340,7 @@ def _refusal_sentence(exc: IntegrityError) -> str | None:
             return line.strip()
     return text_.strip()
 
+
 async def _resolve_approver(
     session: AsyncSession, *, actor: User, approved_by_username: str | None
 ) -> User | None:
@@ -790,6 +791,19 @@ async def create_return(
                     message="This line has no batch and no oversell record to credit.",
                 )
             outstanding = variance.shortfall - variance.shortfall_returned
+            # UNREACHABLE TODAY, AND KEPT ON PURPOSE. The sold cap at :518 allows at most
+            # (item.quantity - already) packs, and `already` is the same figure that has accumulated
+            # into shortfall_returned - so the largest return that cap permits is exactly the
+            # outstanding here, and `qty_smallest > outstanding` cannot be true through
+            # create_return.
+            # It is kept because that equality is a coupling rather than a law: it holds while
+            # shortfall equals item.quantity x pack for an oversold line. The day someone relaxes
+            # the
+            # cap, adds a path where the two diverge, or lets shortfall_returned move on its own,
+            # this becomes the only thing standing between the compliance view and a negative
+            # outstanding - and a defence that was deleted cannot fire. The test that names this is
+            # test_a_return_larger_than_the_unbatched_line_is_refused_by_the_sold_cap, which asserts
+            # the 422 from :518 and says in its own docstring that it never reaches this line.
             if c.qty_smallest > outstanding:
                 raise ApiError(
                     ErrorCode.VALIDATION_FAILED,
@@ -1220,8 +1234,10 @@ async def get_return(session: AsyncSession, return_id: uuid.UUID) -> dict[str, o
             select(ReturnItem, Medication, MedicationPackaging, MedicationBatch)
             .join(Medication, Medication.id == ReturnItem.medication_id)
             .join(MedicationPackaging, MedicationPackaging.id == ReturnItem.packaging_id)
-            # LEFT, because batch_id is nullable by design: a returned slice from an oversold line came
-            # from no batch at all (20261219000300). An inner join would drop that line from the record.
+            # LEFT, because batch_id is nullable by design: a returned slice from an oversold line
+            # came
+            # from no batch at all (20261219000300). An inner join would drop that line from the
+            # record.
             .outerjoin(MedicationBatch, MedicationBatch.id == ReturnItem.batch_id)
             .where(ReturnItem.return_id == return_id, ReturnItem.is_deleted.is_(False))
             .order_by(ReturnItem.line_no, ReturnItem.created_at, ReturnItem.id)
@@ -1306,14 +1322,21 @@ def _summary(
 ) -> dict[str, object]:
     """One credit note as a person needs it, not as the row stores it.
 
-    THE RECORD ALREADY HOLDS ALL OF THIS AND THE RESPONSE USED TO DROP IT. A refund dispute starts with
-    "which pharmacist took it back", a customer cannot be read a UUID, a cash refund leaves a drawer that
-    is counted at shift close, and a credit note is a fiscal document in Egypt whose authority reference
-    is the first thing an inspection asks for. Every one of those facts was in the database and none of
-    them was in this dictionary, so the product recorded them and then threw them away at the boundary.
+    THE RECORD ALREADY HOLDS ALL OF THIS AND THE RESPONSE USED TO DROP IT. A refund dispute starts
+    with
+    "which pharmacist took it back", a customer cannot be read a UUID, a cash refund leaves a drawer
+    that
+    is counted at shift close, and a credit note is a fiscal document in Egypt whose authority
+    reference
+    is the first thing an inspection asks for. Every one of those facts was in the database and none
+    of
+    them was in this dictionary, so the product recorded them and then threw them away at the
+    boundary.
 
-    `created_by` and `cash_session_id` come from the row itself (created_by is on MandatoryAuditMixin, so
-    every table has it); the customer name and the two ETA references come from joins the caller supplies.
+    `created_by` and `cash_session_id` come from the row itself (created_by is on
+    MandatoryAuditMixin, so
+    every table has it); the customer name and the two ETA references come from joins the caller
+    supplies.
     """
     return {
         "id": str(r.id),
@@ -1346,17 +1369,22 @@ def _item(
 ) -> dict[str, object]:
     """One returned line, with the lot it went back into when there was one.
 
-    A NULL BATCH MEANS "NO BATCH EXISTED", NOT "WE DID NOT LOOK". `ReturnItem.batch_id` is nullable since
-    20261219000300 because a returned slice from an oversold line came from no batch; `restocked` without a
+    A NULL BATCH MEANS "NO BATCH EXISTED", NOT "WE DID NOT LOOK". `ReturnItem.batch_id` is nullable
+    since
+    20261219000300 because a returned slice from an oversold line came from no batch; `restocked`
+    without a
     lot cannot be defended in a FEFO audit, and an expired pack restored to sellable stock would be
-    invisible in the record. So the three cases stay distinguishable: a batch with a lot and an expiry, a
-    line that had no batch at all, and - once a batch is joined but the line was not restocked - a line
+    invisible in the record. So the three cases stay distinguishable: a batch with a lot and an
+    expiry, a
+    line that had no batch at all, and - once a batch is joined but the line was not restocked - a
+    line
     whose lot is irrelevant because nothing went back on the shelf.
     """
     return {
         "id": str(item.id),
         "medication_id": str(item.medication_id),
-        # The batch is named whether or not it was restocked: a damaged line still came out of a lot.
+        # The batch is named whether or not it was restocked: a damaged line still came out of a
+        # lot.
         "batch_id": str(item.batch_id) if item.batch_id else None,
         "lot": batch.batch_number if batch else None,
         "expiry": batch.expiry_date.isoformat() if batch else None,

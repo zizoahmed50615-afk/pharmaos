@@ -19,6 +19,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api.errors import ApiError
 from pharmaos_api.models import Branch, InvoiceItem, Medication, ReturnItem, User
 from pharmaos_api.services import inventory_service, return_service, sales_service
 from pharmaos_api.services.return_service import ReturnLine
@@ -238,3 +239,73 @@ async def test_an_unbatched_return_records_the_condition_and_moved_no_shelf(
     assert line.batch_id is None, "an unbatched return must not invent a batch"
     assert line.condition == "damaged", "the answer the caller gave, on the stored row"
     assert line.stock_disposition == "not_restocked_unbatched"
+
+
+async def test_a_return_larger_than_the_unbatched_line_is_refused_by_the_sold_cap(
+    # The parameters ARE the fixture requests; they shadow the names imported above, which is how
+    # this file has always asked for them (see the noqa on that import).
+    db_session: AsyncSession,  # noqa: F811
+    branch: Branch,  # noqa: F811
+    cashier: User,  # noqa: F811
+) -> None:
+    """A NEGATIVE PROOF, AND IT SAYS SO: this never reaches the unbatched guard.
+
+    return_service.py:792-798 refuses `c.qty_smallest > outstanding` with a 409 "More units returned
+    than this line recorded as unbatched". That refusal is UNREACHABLE through create_return, and
+    the
+    arithmetic is why: the sold cap at :518 allows at most (item.quantity - already) packs, while
+    outstanding is (shortfall - already x pack) units, and for an oversold line shortfall is exactly
+    item.quantity x pack - so the largest return the cap permits equals outstanding exactly and
+    `qty_smallest > outstanding` is never true. The two figures move together because both are
+    driven
+    by the same `already`.
+
+    So a green result here is NOT evidence that the unbatched guard ran. What it proves is the
+    contract a pharmacist actually meets: a return larger than the oversold line is refused, by the
+    sold cap, with its own message, before any stock or credit work, and shortfall_returned is left
+    exactly where it was. The guard at :792-798 stays as the defence for the day the coupling above
+    stops holding; this test is what would go red first if it did.
+
+    Four packs sold against a shelf holding three, so the oversold line is 3.700 packs / 37.000
+    units and the return asks for four.
+    """
+    barcode, _uid = await _make_medication(db_session, branch, batches=[("B1", 3, 300)])
+    invoice, unbatched = await _oversell(db_session, branch, cashier, barcode=barcode, boxes=4)
+    assert Decimal(str(unbatched.quantity)) < Decimal("4"), (
+        "the sale must oversell, or the return below is not larger than the unbatched line: "
+        f"item.quantity={unbatched.quantity}"
+    )
+
+    today = dt.date.today()
+    before = await inventory_service.oversell_variance_lines(
+        db_session, branch_id=branch.id, date_from=today, date_to=today
+    )
+    row = next(
+        i for i in before["items"] if i["invoice_id"] == str(invoice.id)  # type: ignore[union-attr]
+    )
+    assert Decimal(str(row["shortfall_returned"])) == Decimal("0.000"), row
+
+    with pytest.raises(ApiError) as refused:
+        await return_service.create_return(
+            db_session,
+            actor=cashier,
+            original_invoice_id=invoice.id,  # type: ignore[union-attr]
+            lines=[
+                ReturnLine(invoice_item_id=unbatched.id, quantity=Decimal(4), condition="sound")
+            ],
+            reason="customer_return",
+        )
+    # The sold cap at :518, named - not the unbatched guard at :792.
+    assert refused.value.http_status == 422, refused.value
+    assert refused.value.message == "Return exceeds the sold quantity."
+
+    after = await inventory_service.oversell_variance_lines(
+        db_session, branch_id=branch.id, date_from=today, date_to=today
+    )
+    row2 = next(
+        i for i in after["items"] if i["invoice_id"] == str(invoice.id)  # type: ignore[union-attr]
+    )
+    # The refused return moved nothing: not the accumulated figure, not the frozen shortfall.
+    assert Decimal(str(row2["shortfall_returned"])) == Decimal("0.000"), row2
+    assert row2["shortfall"] == row["shortfall"]
+    assert Decimal(str(row2["outstanding"])) == Decimal(str(row["shortfall"])), row2

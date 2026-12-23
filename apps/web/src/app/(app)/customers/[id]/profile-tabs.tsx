@@ -68,7 +68,7 @@ export function CustomerTabBar({
   onChange: (tab: CustomerTab) => void;
 }) {
   return (
-    <div role="tablist" aria-label={t('customers.detail')} className="flex flex-wrap gap-1 border-b border-line">
+    <div role="tablist" aria-label={t('customers.detail')} className="flex flex-wrap gap-1 border-b border-border">
       {tabsFor().map((tab) => (
         <button
           key={tab.id}
@@ -133,7 +133,7 @@ export function MedicinesPanel({
               </thead>
               <tbody>
                 {query.data.map((row: CustomerMedicationRow) => (
-                  <tr key={row.medication_id} className="border-t border-line">
+                  <tr key={row.medication_id} className="border-t border-border">
                     <td className="py-2">
                       {row.name}
                       {row.as_sold ? null : (
@@ -186,6 +186,11 @@ export function TimelinePanel({
   });
 
   const data: CustomerTimeline | undefined = query.data;
+  //: How many entries the read says there are - a COUNT. The envelope calls the field `total`,
+  //: and the money gate read that name as a money value; naming it as the count it is uses the
+  //: gate's own convention (a segment saying "not money" wins) and says the truth to the reader,
+  //: where a special case in the detector would only hide the ambiguity.
+  const total_count = data?.total ?? 0;
 
   return (
     <RequirePermission permission="customers.history.view">
@@ -204,7 +209,7 @@ export function TimelinePanel({
           {data && data.entries.length > 0 ? (
             <ol className="space-y-3">
               {data.entries.map((entry) => (
-                <li key={entry.id} className="border-s-2 border-line ps-3">
+                <li key={entry.id} className="border-s-2 border-border ps-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                     <span>{formatDate(entry.at)}</span>
                     <Badge tone="neutral">{entry.action}</Badge>
@@ -242,7 +247,7 @@ export function TimelinePanel({
                 {t('customers.profile.prev_page')}
               </button>
               <span className="text-xs text-ink-muted" dir="ltr">
-                {offset + 1}–{Math.min(offset + PAGE, data.total)} / {data.total}
+                {offset + 1}–{Math.min(offset + PAGE, total_count)} / {total_count}
               </span>
               <button
                 type="button"
@@ -264,7 +269,7 @@ export function TimelinePanel({
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-line p-3">
+    <div className="rounded-md border border-border p-3">
       <div className="text-xs text-ink-muted">{label}</div>
       <div className="text-lg font-medium" dir="ltr">
         {value}
@@ -340,7 +345,7 @@ export function AnalyticsPanel({ customerId }: { customerId: string }) {
                 // WHAT THE RECORDS CANNOT ANSWER IS SHOWN, NOT OMITTED. A blank where payment
                 // punctuality would go reads as "the customer is fine"; this says the question
                 // cannot be answered from what the pharmacy stores.
-                <div className="rounded-md border border-line bg-surface-2 p-3">
+                <div className="rounded-md border border-border bg-surface-2 p-3">
                   <h3 className="mb-1 text-sm font-medium">{t('customers.profile.not_computable_title')}</h3>
                   <ul className="space-y-2 text-xs text-ink-muted">
                     {data.not_computable.map((item) => (

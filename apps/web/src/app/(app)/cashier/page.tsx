@@ -384,7 +384,7 @@ export default function CashierPage() {
                     {t('cashier.post_close_alert', postClose.params)}
                   </span>
                 ) : postClose.kind === 'still' ? (
-                  <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-border-strong bg-surface px-2 py-0.5 text-xs font-semibold text-ink">
+                  <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-border bg-surface px-2 py-0.5 text-xs font-semibold text-ink">
                     {drawerOpen ? (
                       <span className="me-1 font-normal text-ink-muted">
                         {t('cashier.last_close')}:

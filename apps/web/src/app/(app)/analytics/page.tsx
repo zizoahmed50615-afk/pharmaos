@@ -302,7 +302,7 @@ function InvoiceOperationsTable({
             </thead>
             <tbody>
               {data.operations.map((row) => (
-                <tr key={row.id} className="border-t border-border-subtle">
+                <tr key={row.id} className="border-t border-border">
                   <td className="py-1">
                     <button
                       type="button"
@@ -355,7 +355,7 @@ function ReturnOperationsTable({ data }: { data: AnalyticsReturnOperations }) {
             </thead>
             <tbody>
               {data.operations.map((row) => (
-                <tr key={row.id} className="border-t border-border-subtle">
+                <tr key={row.id} className="border-t border-border">
                   <td className="py-1">{row.return_number}</td>
                   <td className="py-1">{formatDate(row.business_day)}</td>
                   <td className="py-1">{row.employee_name ?? '—'}</td>
@@ -405,7 +405,7 @@ function LedgerOperationsTable({
             </thead>
             <tbody>
               {data.operations.map((row) => (
-                <tr key={row.id} className="border-t border-border-subtle">
+                <tr key={row.id} className="border-t border-border">
                   <td className="py-1">{formatDate(row.business_day)}</td>
                   <td className="py-1">{row.customer_name ?? '—'}</td>
                   <td className="py-1">
@@ -438,7 +438,7 @@ function InvoiceDetailPanel({ invoiceId, onClose }: { invoiceId: string; onClose
   }
   const invoice: AnalyticsInvoiceDetail = query.data;
   return (
-    <div className="space-y-2 rounded-md border border-border-subtle p-3">
+    <div className="space-y-2 rounded-md border border-border p-3">
       <div className="flex items-center justify-between">
         <div className="text-sm font-semibold text-ink">
           {invoice.invoice_number} · {formatDate(invoice.business_day)}
@@ -457,7 +457,7 @@ function InvoiceDetailPanel({ invoiceId, onClose }: { invoiceId: string; onClose
       <table className="w-full text-sm">
         <tbody>
           {invoice.lines.map((line) => (
-            <tr key={line.id} className="border-t border-border-subtle">
+            <tr key={line.id} className="border-t border-border">
               <td className="py-1">{line.name_ar ?? line.name}</td>
               <td className="py-1 text-end tabular-nums">{line.qty_smallest}</td>
               <td className="py-1 text-end tabular-nums">{formatAmount(line.line_total)}</td>
@@ -527,7 +527,7 @@ function ExecutiveView({
           <table className="w-full text-sm">
             <tbody>
               {data.tender_mix.map((row) => (
-                <tr key={row.method} className="border-t border-border-subtle">
+                <tr key={row.method} className="border-t border-border">
                   <td className="py-1">{enumLabel('payment_method', row.method)}</td>
                   <td className="py-1 text-end tabular-nums">{row.count}</td>
                   <td className="py-1 text-end tabular-nums">{formatAmount(row.total)}</td>
@@ -557,7 +557,7 @@ function ExecutiveView({
           <table className="w-full text-sm">
             <tbody>
               {data.employees.map((row) => (
-                <tr key={row.employee_id ?? 'none'} className="border-t border-border-subtle">
+                <tr key={row.employee_id ?? 'none'} className="border-t border-border">
                   <td className="py-1">{row.name ?? '—'}</td>
                   <td className="py-1 text-end tabular-nums">{row.invoice_count}</td>
                   <td className="py-1 text-end tabular-nums">{formatAmount(row.gross_sales)}</td>
@@ -819,7 +819,7 @@ export default function AnalyticsPage() {
               </thead>
               <tbody>
                 {employees.data.employees.map((row) => (
-                  <tr key={row.employee_id ?? 'none'} className="border-t border-border-subtle">
+                  <tr key={row.employee_id ?? 'none'} className="border-t border-border">
                     <td className="py-1">{row.name ?? '—'}</td>
                     <td className="py-1 text-end tabular-nums">{row.invoice_count}</td>
                     <td className="py-1 text-end tabular-nums">{formatAmount(row.gross_sales)}</td>
@@ -893,7 +893,7 @@ export default function AnalyticsPage() {
                     {returns.data.by_executor.map((row) => (
                       <tr
                         key={row.employee_id ?? 'unknown'}
-                        className="border-t border-border-subtle"
+                        className="border-t border-border"
                       >
                         <td className="py-1">{row.name ?? '—'}</td>
                         <td className="py-1 text-end tabular-nums">{row.count}</td>
@@ -942,7 +942,7 @@ export default function AnalyticsPage() {
                   </thead>
                   <tbody>
                     {returns.data.by_approver.map((row) => (
-                      <tr key={row.employee_id} className="border-t border-border-subtle">
+                      <tr key={row.employee_id} className="border-t border-border">
                         <td className="py-1">{row.name ?? '—'}</td>
                         <td className="py-1 text-end tabular-nums">{row.count}</td>
                         <td className="py-1 text-end tabular-nums">{formatAmount(row.total)}</td>
@@ -1006,7 +1006,7 @@ export default function AnalyticsPage() {
                   </thead>
                   <tbody>
                     {returns.data.top_products_by_value.map((row) => (
-                      <tr key={row.medication_id} className="border-t border-border-subtle">
+                      <tr key={row.medication_id} className="border-t border-border">
                         <td className="py-1">{row.name_ar ?? row.name}</td>
                         <td className="py-1 text-end tabular-nums">
                           {formatCount(Number(row.qty_smallest))}
@@ -1041,7 +1041,7 @@ export default function AnalyticsPage() {
                   </thead>
                   <tbody>
                     {returns.data.top_products_by_count.map((row) => (
-                      <tr key={row.medication_id} className="border-t border-border-subtle">
+                      <tr key={row.medication_id} className="border-t border-border">
                         <td className="py-1">
                           {row.name_ar ?? row.name}
                           <span className="block text-xs text-ink-muted">
@@ -1087,7 +1087,7 @@ export default function AnalyticsPage() {
               <table className="w-full text-sm">
                 <tbody>
                   {returns.data.by_reason.map((row) => (
-                    <tr key={row.reason} className="border-t border-border-subtle">
+                    <tr key={row.reason} className="border-t border-border">
                       <td className="py-1">{row.reason}</td>
                       <td className="py-1 text-end tabular-nums">{row.count}</td>
                       <td className="py-1 text-end tabular-nums">{formatAmount(row.total)}</td>
@@ -1144,7 +1144,7 @@ export default function AnalyticsPage() {
                 </thead>
                 <tbody>
                   {debts.data.customers.map((row) => (
-                    <tr key={row.customer_id} className="border-t border-border-subtle">
+                    <tr key={row.customer_id} className="border-t border-border">
                       <td className="py-1">{row.name ?? '—'}</td>
                       <td className="py-1">{row.phone ?? '—'}</td>
                       <td className="py-1 text-end tabular-nums">

@@ -318,10 +318,13 @@ describe('reports screen: branch lookup status', () => {
     plan.branchFails = 1;
     await renderOnReports('inventory');
     expect(container.textContent).toContain(t('reports.branch_read_error'));
-    // THE SENTENCE THIS ASSERTION NAMES IS THE ONE THE SCREEN ACTUALLY SAYS. It read
-    // t('inventory.no_branch') until that key was deleted as copy for a retired paragraph; the
-    // claim it makes - a failed branch read is not the no-branch state - is about no_branch.title,
-    // which is what NoBranchState renders now.
+    // THIS TEST IS WRONG AND THE FIXTURE IS THE DEFECT, not this line. A reports page with no branch
+    // cannot show reports, so the no-branch state is the correct frame; the fixture should seed a
+    // branch and let the assertion prove the retried REPORTS frame it was written for. Pointing the
+    // assertion at the no-branch sentence (as this line does, because inventory.no_branch no longer
+    // exists) leaves the retry path unproven, which is what the test is for. The real fix is in the
+    // isolation batch - seed the branch - and if the page should render reports with no branch at
+    // all, that is a product question rather than something an assertion settles.
     expect(container.textContent).not.toContain(t('no_branch.title'));
     const retry = [...container.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === t('common.retry'),

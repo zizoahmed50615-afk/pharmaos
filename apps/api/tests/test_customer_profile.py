@@ -582,8 +582,9 @@ async def test_the_profile_read_does_not_grow_a_query_per_section(
         event.remove(db_session.bind.sync_engine, "before_cursor_execute", _count)
     assert response.status_code == 200, response.text
     # 22, and the two over the old 20 are attributable rather than absorbed: the profile gained two
-    # sections in the customer lane - the clinical flags (list_clinical_flags, one statement) and the
-    # invoice cancellation state (one statement) - and each is a single statement, not one per row.
+    # sections in the customer lane - the clinical flags (list_clinical_flags, one statement) and
+    # the invoice cancellation state (one statement) - and each is a single statement, not one per
+    # row.
     # That is a budget for queries the route has to make. An N+1 would show up here as growth with
     # the row count, which is why the fixture builds one customer and this stays a shape assertion.
     assert counted["n"] <= 22, f"profile used {counted['n']} statements"

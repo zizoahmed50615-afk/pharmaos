@@ -13,7 +13,7 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Boolean, Date, ForeignKey, Numeric, String, text
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, Numeric, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -38,6 +38,15 @@ class Customer(MandatoryColumnsMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
     # WAVE 2 / D-03: NULL = credit sales not allowed for this customer.
     credit_limit: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # THE RECORD IS KEPT WHEN IT IS CONSOLIDATED (20261223000600). A duplicate account is
+    # merged into a survivor rather than deleted: every invoice, return and ledger row it owns
+    # still resolves, a search can say where the person went, and the fact that a merge
+    # happened survives. The money moves by transfer entries, never by rewriting the ledgers.
+    merged_into_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customers.id"), nullable=True
+    )
+    merged_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    merge_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class CustomerBranch(MandatoryColumnsMixin, Base):

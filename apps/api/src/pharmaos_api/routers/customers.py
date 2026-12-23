@@ -31,6 +31,7 @@ from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.models import Branch, User
 from pharmaos_api.security.csrf import enforce_csrf
 from pharmaos_api.services import customer_service as svc
+from pharmaos_api.services import customer_merge_service as merge_service
 from pharmaos_api.services import customer_timeline as timeline
 
 router = APIRouter(prefix="/api/v1", tags=["customers"])
@@ -44,6 +45,9 @@ _identifiers = Depends(require_permission("customers.identifiers.view"))
 #: A medicine purchase history is health data (spec 5.6), so reading it is its own grant and
 #: not part of customers.view - which every role holds because finding a person is the job.
 _history = Depends(require_permission("customers.history.view"))
+#: Consolidating two accounts moves a balance, a debt and a medicine history and marks one
+#: record dead. It is a manager's decision, not a counter action.
+_merge = Depends(require_permission("customers.merge"))
 
 
 class CustomerIn(BaseModel):
@@ -505,6 +509,40 @@ class CustomerDuplicatesOut(BaseModel):
     data: list[DuplicateCandidateData]
 
 
+class CustomerMergeIn(BaseModel):
+    """Which record to absorb, and why.
+
+    `reason` is required and is not decoration: a merge moves money and history between two
+    records and marks one dead, and whoever reads the trail afterwards has to know what the
+    person at the counter believed they were doing.
+    """
+
+    duplicate_id: uuid.UUID
+    reason: str = Field(min_length=3, max_length=200)
+
+
+class CustomerMergeData(BaseModel):
+    """What the merge did.
+
+    `already_merged` is true when the call was a retry: the money moved once, and the second
+    answer says so instead of moving it again.
+    """
+
+    target_id: str
+    duplicate_id: str
+    already_merged: bool
+    balance_moved: str
+    documents_moved: str
+    points_moved: int
+    store_credit_moved: str
+    records_moved: int
+
+
+class CustomerMergeOut(BaseModel):
+    success: Literal[True]
+    data: CustomerMergeData
+
+
 class ClinicalFlagIn(BaseModel):
     kind: Literal["allergy", "condition"]
     label: str = Field(min_length=1, max_length=160)
@@ -823,6 +861,38 @@ async def delete_customer(
     customer = await svc.get_customer(session, customer_id)
     await svc.delete_customer(session, actor=actor, customer=customer)
     return success_envelope({"deleted": True})
+
+
+@router.post("/customers/{customer_id}/merge", response_model=CustomerMergeOut)
+async def merge_customers(
+    customer_id: uuid.UUID,
+    body: CustomerMergeIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _merge,
+) -> dict[str, object]:
+    """Consolidate a duplicate account into this one.
+
+    The duplicate is KEPT and pointed here rather than deleted: its invoices, returns and ledger
+    rows still resolve, and a search that finds it can say where the person went. Its balance,
+    store credit and loyalty move across as transfer entries - both money ledgers are
+    append-only in the database, so nothing is rewritten, and the source reads zero afterwards
+    or the whole merge fails and saves nothing.
+
+    A retry answers `already_merged: true` with the same summary rather than moving the money a
+    second time.
+    """
+    enforce_csrf(request)
+    target = await svc.get_customer(session, customer_id)
+    result = await merge_service.merge(
+        session,
+        actor=actor,
+        target=target,
+        duplicate_id=body.duplicate_id,
+        reason=body.reason,
+    )
+    return success_envelope(result)
 
 
 @router.get("/customers/{customer_id}/loyalty", response_model=CustomerLoyaltyOut)

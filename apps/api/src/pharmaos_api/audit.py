@@ -48,6 +48,10 @@ class AuditAction:
     # The national ID and the insurance number were decrypted for a person. The row names who,
     # which customer, when and from which address - never the number.
     CUSTOMER_IDENTIFIERS_REVEALED = "customer.identifiers_revealed"
+    # TWO ACCOUNTS BECAME ONE. The row names the survivor, the record that was absorbed, the
+    # written reason and what moved - a merge is the one customer action that cannot be undone
+    # by looking at either record afterwards.
+    CUSTOMER_MERGED = "customer.merged"
     CUSTOMER_CLINICAL_FLAG_ADDED = "customer.clinical_flag_added"
     CUSTOMER_CLINICAL_FLAG_REMOVED = "customer.clinical_flag_removed"
     # Licensing: a person cleared a tamper flag, with their password and their reason

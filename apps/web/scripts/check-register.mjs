@@ -74,6 +74,14 @@ const sha = (() => {
 const progressDir = join(tmpdir(), 'pharmaos-register');
 mkdirSync(progressDir, { recursive: true });
 const progressPath = resolve(arg('--progress', join(progressDir, `progress-${sha}.json`)));
+// A STEP THAT IS THIS RUNNER IS NOT A STEP. check:all contains `npm run check:register`, and this
+// file runs every step of check:all in order - so at that step it spawned itself, the child started
+// the chain again at step 1, and the run recursed until something killed it. Measured 24 Dec 2026 on
+// the aggregate job (51443563119): steps 1-23 green in 68 seconds, then 88 minutes of silence, then
+// the job's 90-minute ceiling. The process tree 75 seconds into a local run showed three nested
+// `node scripts/check-register.mjs`. ci.yml's JS loop already excludes the aggregates for this reason
+// and says so; this runner did not.
+const AGGREGATES = new Set(['check:register', 'check:all']);
 const from = arg('--from');
 const start = from ? Math.max(0, steps.indexOf(from)) : 0;
 if (from && start === 0 && steps[0] !== from) {
@@ -99,7 +107,7 @@ for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
       signal,
       at: new Date().toISOString(),
     };
-    progress.not_run = steps.filter((s) => !done.has(s));
+    progress.not_run = steps.filter((s) => !done.has(s) && !AGGREGATES.has(s));
     writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
     console.error(
       `\nCUT  the register stopped after "${progress.cut.after}" on ${signal} - ${progress.not_run.length} step(s) never ran: ${progress.not_run.join(', ') || '(none)'}`,
@@ -110,6 +118,14 @@ for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
 
 for (let i = start; i < steps.length; i += 1) {
   const step = steps[i];
+  if (AGGREGATES.has(step)) {
+    // Said out loud rather than silently dropped: a step that did not run and was not named is the
+    // population defect this whole register exists to catch.
+    console.log(`  SKIP  ${step} - it is the register itself, not a gate: running it here runs this run again`);
+    progress.excluded = [...(progress.excluded ?? []), step];
+    writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
+    continue;
+  }
   const t0 = Date.now();
   // `npm` MISSING IS NOT A FAILING STEP. spawnSync returns an error rather than a status, and reading that as
   // status 1 would report the first step as red and stop - the wrong diagnosis for a machine without npm.
@@ -156,6 +172,7 @@ for (let i = start; i < steps.length; i += 1) {
 }
 
 const green = progress.steps.filter((s) => s.code === 0).length;
+const excluded = (progress.excluded ?? []).length;
 console.log(
-  `\nPASS  ${progress.steps.length} step(s) ran, ${green} green, nothing left - the register is complete on ${sha}. Progress: ${progressPath}`,
+  `\nPASS  ${progress.steps.length} step(s) ran, ${green} green, ${excluded} excluded as aggregates (${(progress.excluded ?? []).join(', ') || 'none'}), nothing left - the register is complete on ${sha}. Progress: ${progressPath}`,
 );

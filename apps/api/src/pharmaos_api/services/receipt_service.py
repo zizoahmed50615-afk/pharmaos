@@ -470,7 +470,12 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
         if existing is None:
             aggregated[key] = ReceiptLineOut(
                 line_no=item.line_no or (len(aggregated) + 1),
-                name=medication.trade_name_ar or medication.trade_name,
+                # THE NAME THE SALE WAS RUNG UP UNDER, not the catalogue's current name:
+                # `sold_name` was frozen on the line when the invoice was written
+                # (20261223000800). Reprinting a receipt months later must produce the
+                # paper the customer was handed, so a rename cannot reach back into it.
+                # The join's name is the fallback for a row the backfill could not name.
+                name=item.sold_name or medication.trade_name_ar or medication.trade_name,
                 unit_name=packaging.name_ar,
                 quantity=item.quantity,
                 unit_price=item.unit_price,

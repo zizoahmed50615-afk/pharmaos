@@ -1130,6 +1130,9 @@ async def create_sale(
                     packaging_id=scan.packaging_id,
                     batch_id=batch.id,
                     line_no=next_line_no,
+                    # NAME SNAPSHOT: the name the customer is being sold under, frozen on the
+                    # line. A later rename in the catalogue must not rewrite this sale.
+                    sold_name=scan.trade_name_ar or scan.trade_name,
                     quantity=slice_display,
                     qty_smallest=slice_qty,
                     unit_price=scan.selling_price,
@@ -1196,6 +1199,9 @@ async def create_sale(
                 batch_id=None,
                 line_no=next_line_no,
                 unbatched_quantity=oversell_shortfall,
+                # The oversell slice carries the same name as the slices around it: it is the
+                # same cart line, and the receipt merges them back into one printed line.
+                sold_name=scan.trade_name_ar or scan.trade_name,
                 quantity=unbatched_display,
                 qty_smallest=oversell_shortfall,
                 unit_price=scan.selling_price,

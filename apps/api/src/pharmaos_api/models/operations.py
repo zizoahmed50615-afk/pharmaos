@@ -203,6 +203,12 @@ class InvoiceItem(MandatoryColumnsMixin, Base):
     qty_smallest: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     line_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    # NAME SNAPSHOT (20261223000800): the name this line was rung up under, frozen when
+    # the sale was written. The receipt and every per-line read print THIS, never the
+    # catalogue's current name, so renaming a medicine cannot rewrite a sale already made.
+    # Nullable only for a row written before the column existed that the backfill could
+    # not name (its medication row is gone); no write path here produces one.
+    sold_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # The line's place in the sale, written from the cart order (cart lines in the order
     # they were added, and within one line the FEFO slices in the order they were picked).
     # Nullable because rows written before the column existed carry no recorded order:

@@ -166,9 +166,9 @@ async def test_the_medicine_history_answers_per_medicine_in_a_unit_that_adds_up(
     assert row["times_purchased"] == 2
     assert row["value_total"] == "90.00"
     assert row["returned_smallest_total"] == "0"
-    # Neither line carries a sold name in this tree (the sales lane writes it), so the row says
-    # so and falls back to the catalogue - the same string here, and still not claimed as sold.
-    assert row["as_sold"] is False
+    # Both lines were rung up by the sale path, which records the name it sold under
+    # (20261223000800), so every line behind this row knows its sold name.
+    assert row["as_sold"] is True
 
 
 async def test_a_line_written_before_the_snapshot_says_it_is_not_as_sold(
@@ -178,58 +178,91 @@ async def test_a_line_written_before_the_snapshot_says_it_is_not_as_sold(
 
     Backfilling the snapshot from today's catalogue would have made every old line claim to
     know a name it never recorded, which is worse than saying so.
+
+    20261223000800 adds the column and backfills it, and it makes the column NOT NULL only
+    when the backfill left nothing unnamed - a device with rows whose medication is gone keeps
+    a nullable column and takes the migration's warning path instead of failing to migrate.
+    That device is the one this test speaks for, so it reproduces that schema state and puts
+    the constraint back before it returns. Asserting a shape the migrated column forbids would
+    be a test of a row that cannot exist.
     """
     env = await _env(client, db_session, branch)
-    customer = await _customer(client, env.csrf, f"0157{uuid.uuid4().int % 10_000_000:07d}")
-    invoice_id = uuid.uuid4()
-    seller = uuid.UUID(env.ids.get("seller_id", "")) if env.ids.get("seller_id") else None
-    if seller is None:
-        seller = (
-            await db_session.execute(text("SELECT id FROM users LIMIT 1"))
-        ).scalar_one()
     await db_session.execute(
-        text(
-            "INSERT INTO invoices (id, branch_id, invoice_number, business_day, currency_code, "
-            "subtotal, total, payment_method, customer_id, created_at, created_by) "
-            "VALUES (:id, :branch, :number, CURRENT_DATE, 'EGP', 30.00, 30.00, 'cash', "
-            "        :customer, NOW(), :seller)"
-        ),
-        {
-            "id": invoice_id,
-            "branch": branch.id,
-            "number": f"INV-OLD-{uuid.uuid4().hex[:8]}",
-            "customer": uuid.UUID(customer["id"]),
-            "seller": seller,
-        },
-    )
-    await db_session.execute(
-        text(
-            "INSERT INTO payments (branch_id, invoice_id, amount, method, created_by) "
-            "VALUES (:branch, :invoice, 30.00, 'cash', :seller)"
-        ),
-        {"branch": branch.id, "invoice": invoice_id, "seller": seller},
-    )
-    # No sold_name: this is a line from before the column existed.
-    await db_session.execute(
-        text(
-            "INSERT INTO invoice_items (branch_id, invoice_id, medication_id, packaging_id, "
-            "quantity, qty_smallest, unit_price, line_total, unit_cost, line_no, "
-            "       unbatched_quantity) "
-            "VALUES (:branch, :invoice, :med, :pkg, 1, 10, 30.00, 30.00, 12.50, 1, 10)"
-        ),
-        {
-            "branch": branch.id,
-            "invoice": invoice_id,
-            "med": uuid.UUID(env.ids["med_id"]),
-            "pkg": uuid.UUID(env.ids["strip_id"]),
-        },
+        text("ALTER TABLE invoice_items ALTER COLUMN sold_name DROP NOT NULL")
     )
     await db_session.commit()
+    invoice_id = uuid.uuid4()
+    try:
+        customer = await _customer(client, env.csrf, f"0157{uuid.uuid4().int % 10_000_000:07d}")
+        seller = uuid.UUID(env.ids.get("seller_id", "")) if env.ids.get("seller_id") else None
+        if seller is None:
+            seller = (
+                await db_session.execute(text("SELECT id FROM users LIMIT 1"))
+            ).scalar_one()
+        await db_session.execute(
+            text(
+                "INSERT INTO invoices (id, branch_id, invoice_number, business_day, currency_code, "
+                "subtotal, total, payment_method, customer_id, created_at, created_by) "
+                "VALUES (:id, :branch, :number, CURRENT_DATE, 'EGP', 30.00, 30.00, 'cash', "
+                "        :customer, NOW(), :seller)"
+            ),
+            {
+                "id": invoice_id,
+                "branch": branch.id,
+                "number": f"INV-OLD-{uuid.uuid4().hex[:8]}",
+                "customer": uuid.UUID(customer["id"]),
+                "seller": seller,
+            },
+        )
+        await db_session.execute(
+            text(
+                "INSERT INTO payments (branch_id, invoice_id, amount, method, created_by) "
+                "VALUES (:branch, :invoice, 30.00, 'cash', :seller)"
+            ),
+            {"branch": branch.id, "invoice": invoice_id, "seller": seller},
+        )
+        # No sold_name: this is a line from before the column existed.
+        await db_session.execute(
+            text(
+                "INSERT INTO invoice_items (branch_id, invoice_id, medication_id, packaging_id, "
+                "quantity, qty_smallest, unit_price, line_total, unit_cost, line_no, "
+                "       unbatched_quantity) "
+                "VALUES (:branch, :invoice, :med, :pkg, 1, 10, 30.00, 30.00, 12.50, 1, 10)"
+            ),
+            {
+                "branch": branch.id,
+                "invoice": invoice_id,
+                "med": uuid.UUID(env.ids["med_id"]),
+                "pkg": uuid.UUID(env.ids["strip_id"]),
+            },
+        )
+        await db_session.commit()
 
-    profile = (await client.get(f"/api/v1/customers/{customer['id']}/profile")).json()["data"]
-    line = profile["invoices"][0]["lines"][0]
-    assert line["as_sold"] is False, "a line with no snapshot claimed to know its sold name"
-    assert line["name"] == SOLD_AR_NAME  # the catalogue's name, which is all that is left
+        profile = (await client.get(f"/api/v1/customers/{customer['id']}/profile")).json()["data"]
+        line = profile["invoices"][0]["lines"][0]
+        assert line["as_sold"] is False, "a line with no snapshot claimed to know its sold name"
+        assert line["name"] == SOLD_AR_NAME  # the catalogue's name, which is all that is left
+    finally:
+        # Give the row the name the backfill would have given it, then restore the constraint
+        # the migration sets when nothing is left unnamed. The money-row guard freezes every
+        # column of a sale line, so the backfill's own trick is used: triggers off for the
+        # one statement, on immediately after.
+        await db_session.execute(text("ALTER TABLE invoice_items DISABLE TRIGGER USER"))
+        await db_session.execute(
+            text(
+                "UPDATE invoice_items ii "
+                "   SET sold_name = COALESCE(NULLIF(btrim(m.trade_name_ar), ''), m.trade_name) "
+                "  FROM medications m "
+                " WHERE m.id = ii.medication_id AND ii.invoice_id = :inv AND ii.sold_name IS NULL"
+            ),
+            {"inv": invoice_id},
+        )
+        await db_session.execute(text("ALTER TABLE invoice_items ENABLE TRIGGER USER"))
+        await db_session.execute(
+            text("ALTER TABLE invoice_items ALTER COLUMN sold_name SET NOT NULL")
+        )
+        await db_session.commit()
+
 
 
 async def test_a_cashier_cannot_read_the_medicine_history(

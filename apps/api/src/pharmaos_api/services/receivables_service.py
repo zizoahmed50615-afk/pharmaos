@@ -432,7 +432,14 @@ async def collect(
         if existing is not None:
             return await collection_result(session, t_cast(CustomerLedgerEntry, existing))
 
-    await lock_customer(session, customer_id)
+    customer = await lock_customer(session, customer_id)
+    # A MERGED ACCOUNT TAKES NO MONEY, AND SAYS SO. Without this the collection was refused by
+    # the balance check ("larger than the customer's balance") - true, and the wrong reason: the
+    # money is on the surviving account, and the person at the counter needs to be sent there,
+    # not told the customer owes less than they think.
+    from pharmaos_api.services.customer_merge_service import assert_not_merged
+
+    await assert_not_merged(customer, action="a collection")
     owed = await balance(session, customer_id)
     if amount > owed:
         raise ApiError(ErrorCode.COLLECTION_EXCEEDS_BALANCE, 422, details={"balance": str(owed)})

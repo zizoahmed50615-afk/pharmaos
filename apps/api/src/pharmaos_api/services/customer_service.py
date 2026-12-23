@@ -1579,7 +1579,12 @@ async def profile(
                     # round trip.
                     # Three decimals, like every quantity column: a client that prints the
                     # string must not see "0" on one line and "0.000" on the next.
-                    "returned_quantity": str(Decimal(line["returned_quantity"])),
+                    # Three decimals, like every quantity column: COALESCE gives an integer
+                    # zero when nothing came back, and a client that printed the raw string
+                    # would show "0" on one line and "0.000" on the next.
+                    "returned_quantity": str(
+                        Decimal(line["returned_quantity"]).quantize(Decimal("0.001"))
+                    ),
                     "as_sold": bool(line["as_sold"]),
                 }
             )

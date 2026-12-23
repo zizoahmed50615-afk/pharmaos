@@ -73,6 +73,23 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 PY="${PYTHON:-python3}"
 PGBIN="${PGBIN:-/tmp/pgb17/bin}"
+
+# THE GATE CHECKS ITS INSTRUMENTS BEFORE IT USES THEM, and refuses in words that name the thing
+# that is wrong. It did not, and both failures read as defects in the product:
+#   - PY came from `python3` on PATH. On this host that is 3.10, which cannot parse PEP 695
+#     generics, so the gate's first FAIL was a SyntaxError inside src/pharmaos_api/utils_async.py
+#     and the duplicate-definitions check said "cannot tell - 1 file(s) did not parse".
+#   - PGBIN defaulted to /tmp/pgb17/bin, which does not exist on this host; the run died at initdb
+#     with "No such file or directory" and no statement of what the gate needed.
+# An instrument fault is the gate's own sentence to write, not the code's.
+if ! "$PY" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; then
+  echo "FAIL  api gate: the interpreter must be Python 3.12 or newer, because the tree uses PEP 695 syntax (src/pharmaos_api/utils_async.py). PY is $PY, which reports $("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo 'nothing - it cannot run'). Set PYTHON to a 3.12+ interpreter."
+  exit 1
+fi
+if [ ! -x "$PGBIN/initdb" ]; then
+  echo "FAIL  api gate: PGBIN is $PGBIN and there is no executable initdb there. The gate starts a PostgreSQL 17 cluster and needs that version's binaries; set PGBIN to a PostgreSQL 17 bin directory (on this host: /tmp/pg17root/usr/lib/postgresql/17/bin)."
+  exit 1
+fi
 # The gate runs a PostgreSQL 17 cluster, so it must run with that cluster's client tools. It did
 # not, and the backup drill failed inside the gate for a reason that had nothing to do with the
 # code: /usr/bin/pg_dump is 14.25 here, pg_dump refuses a newer server, and the chunk went red
@@ -249,7 +266,17 @@ done
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT TERM HUP
 
-echo "api gate: cluster in $DATA on port $PORT (postgres from $PGBIN)"
+echo "api gate: cluster in $DATA on port $PORT (postgres from $PGBIN, interpreter $("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])'))"
+
+# THE CERTIFICATE IS NAMED OR ABSENT, NEVER IMPLIED. scripts/gate-api-last-green.txt names the tree
+# the last FULL green run was measured on, and the header above says a commit after it is uncertified.
+# On this branch the file has never been written, so no tip is certified - the gate says that at the
+# start of the run instead of leaving the absence to be assumed from a green chunk count.
+if [ -f "$REPO/apps/api/scripts/gate-api-last-green.txt" ]; then
+  echo "api gate: certificate on file for $(head -1 "$REPO/apps/api/scripts/gate-api-last-green.txt") (first line is the commit)"
+else
+  echo "api gate: NO CERTIFICATE - apps/api/scripts/gate-api-last-green.txt does not exist, so no commit on this branch has a full green run recorded; this run writes one only if every chunk is green"
+fi
 
 # The harness contract is the one gate here that needs no database, so it runs first: it
 # costs a second and it fails for a reason that has nothing to do with the cluster. The

@@ -35,6 +35,7 @@ from pharmaos_api.models import (
     PrescriptionItem,
     Role,
     User,
+    UserBranch,
 )
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import catalog_io_service as catalog_io
@@ -63,17 +64,20 @@ def _fresh_rbac_seed() -> None:
     )
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
@@ -87,8 +91,8 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):
-    csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch):
+    csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     return client, csrf
 
 
@@ -173,8 +177,8 @@ async def test_template_upload_is_noop(admin, branch):
     assert report["total"] == 0 and report["rejected"] == []
 
 
-async def test_template_permission_denied(client, db_session: AsyncSession):
-    await _login(client, await _seed_user(db_session, "pharmacist"))
+async def test_template_permission_denied(client, db_session: AsyncSession, branch):
+    await _login(client, await _seed_user(db_session, "pharmacist", branch.id))
     assert (await client.get(TEMPLATE)).status_code == 403
     assert (await client.get(EXPORT)).status_code == 403
 
@@ -617,12 +621,12 @@ async def test_import_csv_with_bom(admin, branch, db_session: AsyncSession):
 
 async def test_import_permission_and_csrf(client, db_session: AsyncSession, branch):
     # cashier: denied even with a valid session
-    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier"))
+    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier", branch.id))
     r = await _post_import(client, cashier_csrf, branch.id, _xlsx([_row("X")]))
     assert r.status_code == 403
     assert r.json()["error"]["code"] == "E-AUTH-002"
     # super_admin without the CSRF header: rejected
-    admin_csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+    admin_csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     r2 = await _post_import(client, admin_csrf, branch.id, _xlsx([_row("X")]), csrf_on=False)
     assert r2.status_code == 403
 
@@ -1353,7 +1357,7 @@ async def test_imported_controlled_med_blocks_sale_and_writes_register(
 ):
     """End to end: the imported medication cannot be sold without a prescription,
     and dispensing it against one appends the controlled-substance register row."""
-    username = await _seed_user(db_session, "super_admin")
+    username = await _seed_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, username)
     actor = (await db_session.execute(select(User).where(User.username == username))).scalar_one()
     # The drawer the sale belongs to (12d6a0d). It is opened for the user this test logs in as,

@@ -46,6 +46,13 @@ const GATE = join(ROOT, 'apps/web/scripts/gate.mjs');
  * decision that the check does not matter.
  */
 const NOT_IN_RUNNER = {
+  // These four have an npm script and a declaredManual entry keyed by FILE, because what they need is a
+  // rendered bundle rather than a source tree; this map is keyed by script and is the other half of the
+  // same declaration, so the script arm does not read them as orphans.
+  'check:cash-movements': 'declared manual at apps/web/harness/check-cash-movements.mjs - needs a rendered bundle (exit 78 on a stale one)',
+  'check:frame-height': 'declared manual at apps/web/harness/check-frame-height.mjs - needs a rendered bundle (exit 78 on a stale one)',
+  'check:numerals': 'declared manual at apps/web/harness/check-numerals.mjs - needs a rendered bundle (exit 78 on a stale one)',
+  'check:table-columns': 'declared manual at apps/web/harness/check-table-columns.mjs - needs a rendered bundle (exit 78 on a stale one)',
   'check:all': 'the aggregator itself, which the runner replaces',
   'check:icons:update': 'an update mode for check:icons, not a check',
   'check:text:plant': 'a plant mode that proves check:text can fail, not a check',
@@ -194,6 +201,38 @@ if (process.argv.includes('--self-test')) {
 // fails the run.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules'];
 const declaredManual = {
+  // FOUR CHECKS THAT MEASURE A RENDERED SCREEN, NOT A SOURCE TREE. Each needs the bundle the launcher
+  // builds; run against a tree whose bundle came from other source they refuse to judge it rather than
+  // guess. Measured on this tree, all four exit 78 with "NOT RUN: the bundle was built from different
+  // source than this tree", which is the same class as the browser gates and is why they are declared
+  // here with the command that runs them rather than wired into a save-time runner that cannot build a
+  // bundle.
+  'apps/web/harness/check-cash-movements.mjs':
+    'cd apps/web && npm run check:cash-movements - reads the rendered cash-movements screen for the money it ' +
+    'shows and the sign of each movement. Exits 78 against a stale bundle ("NOT RUN: the bundle was built from ' +
+    'different source than this tree"), so it belongs with the browser gates at push time, not in a save-time runner.',
+  'apps/web/harness/check-frame-height.mjs':
+    'cd apps/web && npm run check:frame-height - reads the rendered frame at the two widths the design rules name. ' +
+    'Exits 78 against a stale bundle, same class as check-cash-movements.',
+  'apps/web/harness/check-numerals.mjs':
+    'cd apps/web && npm run check:numerals - reads the rendered screens for the numeral system the rules name. ' +
+    'Exits 78 against a stale bundle, same class as check-cash-movements.',
+  'apps/web/harness/check-table-columns.mjs':
+    'cd apps/web && npm run check:table-columns - reads the rendered tables for their column contract. ' +
+    'Exits 78 against a stale bundle, same class as check-cash-movements.',
+  // AND ONE THAT IS RED ON CONTENT, NOT ON A MISSING BUNDLE. check-copy-register is green on its walk and
+  // red on 12 strings: eleven POS/analytics keys are written in Egyptian colloquial where the gate reads a
+  // block that sets a formal register. Rewording them is a voice decision, not a mechanical fix - the gate
+  // names each key and the exact word - so it is declared here with its findings counted rather than
+  // silently absent or wired as a red gate that would say nothing new each run.
+  'tools/design-rules/check-copy-register.mjs':
+    'node tools/design-rules/check-copy-register.mjs - red on content, not on a bundle: 12 findings, 11 keys ' +
+    'written in Egyptian colloquial inside blocks the gate reads as formal (analytics.returns_no_approver; ' +
+    'pos.pay_blocked_unresolved, pos.below_cost_policy_title, pos.price_changed_body, pos.price_changed_was, ' +
+    'pos.price_changed_now, pos.unresolved_title, pos.unresolved_body, pos.unresolved_check_failed, ' +
+    'pos.unresolved_not_found, pos.unresolved_charge_again). Each finding names the offending word, so the ' +
+    'reword is mechanical once the register is decided; the register is the owner\'s call, so this stays ' +
+    'declared with its count until that call is made.',
   'tools/design-rules/check-error-chrome.mjs':
     'node tools/design-rules/check-error-chrome.mjs [--self-test] [--inventory] - NOT IN THE RUNNER YET, and the wiring is the ' +
     "release queue's. The rule is the harness README's: a screen that returns an error branch still renders its own h1. It " +

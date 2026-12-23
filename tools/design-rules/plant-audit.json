@@ -1051,5 +1051,17 @@
   "check:token-params-proves": {
     "script": "node tools/design-rules/check-token-params.mjs --self-test",
     "plant": "PROVEN BY CONSTRUCTION 2026-12-23 on 42ca0b06: this row IS the gate's own plant. It runs the seven fixture trees and exits 1 when any of them produces the wrong exit code or does not print the phrase it is asserted to print, so a gate that stops refusing the cashier instance fails this row on the next push. Measured: 'token params proves: 7 of 7 fixture(s) behaved (1 pass, 6 refusal)', exit 0. Delete the {count} from the refuse fixture and the row goes red."
+  },
+  "check:lock-matches-manifest": {
+    "script": "node tools/design-rules/check-lock-matches-manifest.mjs",
+    "plant": "PROVEN 2026-12-23 on feat/enterprise-transformation. Added `\"tabulate>=0.9.0\"` to apps/api/pyproject.toml's dependencies (line 33) and left the locks alone: exits 1 with \"1 disagreement(s) between the manifest and the lock: tabulate: declared in pyproject.toml, absent from requirements.lock\", and prints both regeneration commands. Reverted, exits 0 with \"16 runtime and 9 dev requirement(s) all present in their locks at the declared version\". A first plant attempt silently landed outside the dependencies array and the check correctly stayed green, which is the arm that matters: it reads the group, not the file's bytes."
+  },
+  "check:label-parentheticals": {
+    "script": "node tools/design-rules/check-label-parentheticals.mjs",
+    "plant": "PROVEN 2026-12-23 on feat/enterprise-transformation, both directions on the real dictionary. On the tree as found it exited 1 with 4 breakable labels (cashier.card_sales_net and reports.avg_invoice, ar and en); joining the parentheticals with non-breaking spaces took it to \"364 value(s) ... none stacked and none breakable in the label population\". Re-planted by reverting one label to ordinary spaces: \"1 finding(s) across 364 value(s) with a parenthetical: 0 stacked, 1 breakable\". Population: 56 label keys read from <Stat>/<KpiCard> label slots plus 11 seeded for screens not yet on the shared component."
+  },
+  "check:enum-in-dom": {
+    "script": "node tools/design-rules/check-enum-in-dom.mjs",
+    "plant": "PROVEN 2026-12-23 on feat/enterprise-transformation. Appended a line containing `{sale.status}` to apps/web/src/app/(app)/pos/page.tsx: exits 1, \"an enum value reaches the DOM without a word: apps/web/src/app/(app)/pos/page.tsx:7760 {sale.status}\", 1 new site and 0 already baselined. Reverted, exits 0: \"109 screen file(s), 0 baselined site(s), no new raw enum\". The pattern is a field of a known set interpolated straight into JSX with no enumLabel() around it."
   }
 }

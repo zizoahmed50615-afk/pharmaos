@@ -3675,7 +3675,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.cash_sales_net': 'مبيعات نقدية (صافي بعد المرتجعات)',
     'cashier.cash_sales_gross': 'مبيعات نقدية (قبل المرتجعات)',
     'cashier.card_sales_gross': 'مبيعات بطاقة (قبل المرتجعات)',
-    'cashier.card_sales_net': 'مبيعات بطاقة (صافي بعد المرتجعات)',
+    // THE PARENTHETICAL DOES NOT BREAK. A label slot is narrow at 390 and "(صافي بعد المرتجعات)" joined by
+    // ordinary spaces wraps mid-phrase, so the qualifier lands on a second line and reads as a second
+    // label. Non-breaking spaces inside the parentheses keep it one phrase; check:label-parentheticals
+    // is the gate that names this, and it reads the rendered label rather than this file.
+    'cashier.card_sales_net': 'مبيعات بطاقة (صافي بعد المرتجعات)',
     'cashier.inside_sales': 'داخل المبيعات النقدية أعلاه، للتفصيل فقط، ولا تُضاف إليها',
     'cashier.sales_context': 'المبيعات كاملة للسياق، ولا تدخل في رصيد الدرج',
     'cashier.drawer_mismatch':
@@ -3816,7 +3820,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'reports.sales_chart_refunds_hint': 'المرتجعات معروضة في قسم الاسترداد',
     'reports.refunds_total': 'إجمالي المرتجعات',
     'reports.invoice_count': 'عدد الفواتير',
-    'reports.avg_invoice': 'متوسط الفاتورة (من إجمالي المبيعات)',
+    'reports.avg_invoice': 'متوسط الفاتورة (من إجمالي المبيعات)',
     'reports.trend': 'الاتجاه الزمني',
     'reports.by_payment_method': 'حسب طريقة الدفع',
     'reports.by_refund_method': 'حسب طريقة الاسترداد',
@@ -8324,7 +8328,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.cash_sales_net': 'Cash sales (net of refunds)',
     'cashier.cash_sales_gross': 'Cash sales (before refunds)',
     'cashier.card_sales_gross': 'Card sales (before refunds)',
-    'cashier.card_sales_net': 'Card sales (net of refunds)',
+    'cashier.card_sales_net': 'Card sales (net of refunds)',
     'cashier.inside_sales': 'Inside the net cash sales above - detail only, do not add',
     'cashier.sales_context': 'All sales - context only, not part of the drawer',
     'cashier.drawer_mismatch':
@@ -8464,7 +8468,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'reports.sales_chart_refunds_hint': 'Refunds are shown in the refund breakdown.',
     'reports.refunds_total': 'Total refunds',
     'reports.invoice_count': 'Invoices',
-    'reports.avg_invoice': 'Avg. invoice (from gross sales)',
+    'reports.avg_invoice': 'Avg. invoice (from gross sales)',
     'reports.trend': 'Trend',
     'reports.by_payment_method': 'By payment method',
     'reports.by_refund_method': 'By refund method',

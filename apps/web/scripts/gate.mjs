@@ -89,6 +89,18 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * coverage.
  */
 const GATES = [
+  // THE GATE THAT CHECKS THE LOCK AGAINST THE MANIFEST WAS ITSELF UNACCOUNTED. check-lock-matches-manifest
+  // existed, had an npm script, and was in neither the runner nor the declared list - a check that verifies
+  // the lock matches the manifest, absent from the manifest. It is green on this tree (16 runtime and 9 dev
+  // requirements all present) and it is wired here so the joke cannot repeat.
+  'check:lock-matches-manifest',
+  // A RAW ENUM IN A SCREEN IS A TRANSLATION THAT WILL NEVER HAPPEN. Green on this tree: 109 screen files,
+  // 0 baselined sites, no new raw enum.
+  // A QUALIFIER IN A LABEL DOES NOT BREAK ACROSS LINES. "(net of refunds)" joined by ordinary spaces wraps
+  // mid-phrase at 390, so the qualifier lands on a second line and reads as a second label. Four labels were
+  // breakable; they are joined with non-breaking spaces and this gate reads the rendered label population.
+  'check:label-parentheticals',
+  'check:enum-in-dom',
   // A LIST THAT CANNOT SHOW ITS LAST ROW IS BROKEN AND LOOKED FINE. The gate scrolls each page's own
   // scroller to its end and looks again, because a container is not always the document, and it judges an
   // element by its scrollWidth rather than its box - its own first run found that a nowrap cell whose tail a

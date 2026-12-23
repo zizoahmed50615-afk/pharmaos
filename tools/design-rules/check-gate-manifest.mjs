@@ -32,7 +32,7 @@
  * and the scripts agree, which is the half nobody was checking.
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
@@ -513,7 +513,113 @@ console.log(
     `${notInForm.length} not yet in that form (ratchet ceiling ${unmeasuredRatchet.length})`,
 );
 
+// THE PLANT AND THE REGISTER MUST RUN THE SAME COMMAND. The manifest proves the gate exists and the plant
+// entry proves it can fail - but a plant measured with a different invocation proves a different gate. On
+// 23 Dec 2026 two gates passed every standalone proof and were red inside the runner: check:statehierarchy
+// was planted and proved WITH --ratchet while the runner ran it without, so the runner failed on the one
+// inversion the ratchet records; check:enum-in-dom resolved its walk root from the current directory, so it
+// walked apps/web/apps/web/src from the register's working directory. The first of those is visible in the
+// two command strings; the second is not, which is why check:gate-subjects exists as well. This compares
+// what can be compared: the script each side runs, and whether every flag the runner passes is named in the
+// plant entry.
+const scriptPathOf = (command) => {
+  const match = /([\w./-]+\.mjs)/.exec(command ?? '');
+  return match ? match[1].replace(/^(\.\.\/)+/, '') : null;
+};
+const scriptMismatch = [];
+const flagGap = [];
+const plantExtra = [];
+for (const name of gated) {
+  const entry = audit[name];
+  if (!entry?.script) continue;
+  const runner = scripts[name] ?? '';
+  // THE REGISTER RUNS FROM apps/web, so a bare `scripts/x.mjs` in its npm script is `apps/web/scripts/x.mjs`.
+  // Resolved to the repository, both sides name one file and the comparison is about the invocation, not
+  // about how the path was spelled.
+  const rawRunnerScript = scriptPathOf(runner);
+  // RESOLVED BY EXISTENCE, NOT BY SPELLING. `scripts/check-versions.mjs` exists at the repository root and
+  // `scripts/check-rescued-guards.mjs` exists under apps/web, so a prefix rule guessed wrong in both
+  // directions. Each side's path is resolved against the directory that side runs from (the register runs
+  // from apps/web, plant entries are recorded from the repository root) and the first that exists wins.
+  const resolveSide = (path, from) => {
+    if (!path) return path;
+    for (const base of from === 'web' ? ['apps/web', ''] : ['', 'apps/web']) {
+      const candidate = base ? `${base}/${path}` : path;
+      if (existsSync(join(ROOT, candidate))) return candidate;
+    }
+    return path;
+  };
+  const runnerScript = resolveSide(rawRunnerScript, 'web');
+  const rawPlantScript = scriptPathOf(entry.script);
+  const plantScript = resolveSide(rawPlantScript, 'root');
+  if (runnerScript && plantScript && runnerScript !== plantScript)
+    scriptMismatch.push({ name, runner, plant: entry.script });
+  const flags = runner.match(/--[a-z-]+/g) ?? [];
+  const named = `${entry.script} ${entry.plant ?? ''}`;
+  const gap = flags.filter((flag) => !named.includes(flag));
+  if (gap.length > 0) flagGap.push({ name, gap: gap.join(', '), runner, plant: entry.script });
+  // AND THE OTHER DIRECTION, WHICH IS THE ONE THAT ACTUALLY BIT. check:statehierarchy was PLANTED with
+  // --ratchet while the register ran it without, so the plant proved a rule with no recorded debt and the
+  // register failed on the debt. A plant-only mode (--plant, --self-test, --write-ratchet, a width or a page
+  // list) proves the gate by making it fail on purpose; a MEASUREMENT flag passed only by the plant proves a
+  // different gate. Those are named here so the difference is a list rather than a guess.
+  const PLANT_MODES = new Set([
+    '--plant',
+    '--self-test',
+    '--write-baseline',
+    '--write-ratchet',
+    '--update',
+    '--list',
+    '--list-unreadable',
+    '--inventory',
+    '--only',
+    '--root',
+    '--widths',
+    '--pages',
+    '--sample',
+    '--themes',
+    '--json',
+    '--debug',
+  ]);
+  // A USAGE STRING IS NOT AN INVOCATION. `node harness/check-pos-round1.mjs [--cart 1] [--widths ...]` records
+  // the options in brackets because they are optional; reading them as flags the plant passed would report a
+  // difference that does not exist. Bracketed segments are removed before the flags are read.
+  const plantCommand = entry.script.replace(/\[[^\]]*\]/g, '');
+  const plantFlags = (plantCommand.match(/--[a-z-]+/g) ?? []).filter(
+    (flag) => !flags.includes(flag) && !PLANT_MODES.has(flag),
+  );
+  if (plantFlags.length > 0)
+    plantExtra.push({ name, flags: plantFlags.join(', '), runner, plant: entry.script });
+}
+console.log(
+  `plant commands: ${gated.length} gate(s), ${scriptMismatch.length} running a different script than the register, ${flagGap.length} where the register passes a flag the plant does not name, ${plantExtra.length} where the plant passes a measurement flag the register does not`,
+);
+
 let failed = 0;
+if (scriptMismatch.length > 0) {
+  failed = 1;
+  console.log('\nA plant entry names a different script than the runner runs:');
+  for (const m of scriptMismatch) console.log(`  ${m.name}\n    register: ${m.runner}\n    plant:    ${m.plant}`);
+  console.log('A plant measured with another invocation proves another gate. Make them the same command.');
+}
+if (flagGap.length > 0) {
+  failed = 1;
+  console.log('\nThe register passes a flag the plant entry does not name:');
+  for (const f of flagGap)
+    console.log(`  ${f.name} passes ${f.gap}\n    register: ${f.runner}\n    plant:    ${f.plant}`);
+  console.log(
+    'A flag can change what the gate measures: --ratchet turns a red rule into recorded debt, and a plant that never passed it proves a different gate.',
+  );
+}
+if (plantExtra.length > 0) {
+  failed = 1;
+  console.log('\nA plant entry passes a measurement flag the register does not:');
+  for (const f of plantExtra)
+    console.log(`  ${f.name} plants with ${f.flags}\n    register: ${f.runner}\n    plant:    ${f.plant}`);
+  console.log(
+    'A plant-only mode is how a gate is proved; a measurement flag passed only by the plant means the plant measured a different invocation than the register performs.',
+  );
+}
 if (gateDuplicates.length > 0) {
   failed = 1;
   console.log(`\nA gate is listed twice in the runner: ${gateDuplicates.join(', ')}`);

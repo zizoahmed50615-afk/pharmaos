@@ -63,6 +63,27 @@ for (const file of files) {
 // express. Two files sharing one version have an order that is an accident of their suffixes rather than a
 // decision - which is fine while they are independent and is a defect the day one of them needs the other.
 const ALLOWED = {
+  // RECORDED, NOT RENUMBERED, and the reason is the runner rather than the order. These two landed on
+  // 22 Dec from two lanes - the catalog import checkpoint and the customer profile columns - and both
+  // have applied wherever the tree has run since, which the other gate already records with the same
+  // finding (apps/api/scripts/check-migration-ids.ratchet.json). The runner keys on the filename STEM,
+  // so renaming one gives it a key no database has seen and it applies AGAIN over a schema that
+  // already has its tables: a renumber here would trade a cosmetic order for a duplicate DDL on every
+  // database that has the tree. They are independent - the checkpoint adds columns and a table for
+  // catalog jobs, the profile adds columns to customers, and neither reads what the other creates - so
+  // the alphabetical order their suffixes produce is not a dependency. If one ever gains one, this
+  // gate fails on the pair.
+  20261222130000: {
+    files: [
+      '20261222130000_catalog_import_checkpoint.sql',
+      '20261222130000_customer_profile.sql',
+    ],
+    reason:
+      'The runner keys on the filename stem, so these are two keys and both apply. Both applied since ' +
+      '22 Dec wherever the tree has run, so renaming either would re-apply its DDL under a key no ' +
+      'database has seen. They are order-independent: the checkpoint touches catalog jobs, the profile ' +
+      'touches customers, and neither reads a table, column, index or type the other creates.',
+  },
   // Four independent changes that arrived from four lanes on the same evening. The tip carried three of
   // them (ddi_audit_override_granted, shortage_name_key, user_permission_grants) and was already red here
   // before the fourth arrived with lane/prescriptions; this entry records the decision for all four rather

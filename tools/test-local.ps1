@@ -438,16 +438,29 @@ asyncio.run(main())
     }
 
     if (-not $SkipLint) {
-        Run-Step 'ruff' $ApiDir @($VenvPython, '-m', 'ruff', 'check', 'src', 'tests', $CatalogTools)
+        # THE RATCHETED GATE, NOT PLAIN RUFF. Plain `ruff check` on this tree reports the
+        # recorded backlog - 397 findings on 24 Dec - and exits 1, so this suite was red on
+        # arrival for reasons nobody was working on, and a step that is red on arrival is a
+        # step people learn to skip. check_ruff.py --ratchet is the instrument CI already
+        # runs, with the same population and the same pinned ruff; it prints the numbers and
+        # fails only when a file or the total rises. One property, one instrument: two
+        # populations measuring the same lint debt is how a green tick stops meaning anything.
+        Run-Step 'ruff ratchet' $RepoRoot @($VenvPython, 'tools/lint-rules/check_ruff.py', '--ratchet', 'tools/lint-rules/ruff.ratchet.json')
         Run-Step 'black --check' $ApiDir @($VenvPython, '-m', 'black', '--check', 'src', 'tests')
         # --config for the same reason as in queue-check.yml: a path outside
         # apps/api moves black's configuration root to the repository root, which
         # has no pyproject.toml, and the check would run at line-length 88.
         Run-Step 'black --check (catalogue tools)' $ApiDir @($VenvPython, '-m', 'black', '--check', '--config', 'pyproject.toml', $CatalogTools)
-        Run-Step 'mypy' $ApiDir @($VenvPython, '-m', 'mypy', 'src')
+        # Same for the type debt: check-api-types.mjs holds the per-file budget
+        # (tools/design-rules/api-types-budget.json) and it exits 78 with the reason when no
+        # interpreter has mypy, which Run-Step now reports as 'not run' rather than as a pass
+        # or a failure. Plain `mypy src` was a second, stricter population - 130 errors in 43
+        # files against a budget of 98 in 25 - and a suite that measures a different
+        # population from the gate cannot say whether the gate would pass.
+        Run-Step 'api types (mypy budget)' $RepoRoot @('node', 'tools/design-rules/check-api-types.mjs', '--python', $VenvPython)
     }
     else {
-        foreach ($skippedName in @('ruff', 'black --check', 'black --check (catalogue tools)', 'mypy')) {
+        foreach ($skippedName in @('ruff ratchet', 'black --check', 'black --check (catalogue tools)', 'api types (mypy budget)')) {
             Write-Host "  NOT RUN $skippedName (-SkipLint)" -ForegroundColor Yellow
             $script:steps += [pscustomobject]@{ Name = $skippedName; Outcome = 'not run'; Elapsed = 0 }
         }

@@ -283,6 +283,7 @@ jobs:
             check:migration-immutability
             check:migration-versions
             check:option-labels
+            check:permission-callsites
             check:perm-coverage
             check:permission-strings
             check:permissions-source

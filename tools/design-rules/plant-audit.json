@@ -1067,5 +1067,9 @@
   "check:copy-register": {
     "script": "node tools/design-rules/check-copy-register.mjs",
     "plant": "PROVEN 2026-12-23 on feat/enterprise-transformation, both directions. As found: exit 1, \"12 finding(s)\" - eleven POS/analytics keys in Egyptian colloquial inside blocks the gate reads as formal. After the rewording: exit 0, \"3940 Arabic strings, none mixing voices, none giving an instruction twice. 67 colloquial string(s) recorded and waiting for their screen's review\". Re-planted by putting pos.below_cost_policy_title back to \"الفرع مش بيبيع بأقل من التكلفة\": exit 1, \"pos.below_cost_policy_title: new colloquial string (مش) - write it in فصحى\"."
+  },
+  "check:permission-callsites": {
+    "script": "node tools/design-rules/check-permission-callsites.mjs --plant",
+    "plant": "PROVEN 2026-12-23 on feat/enterprise-transformation. `node tools/design-rules/check-permission-callsites.mjs --plant` exits 1: the fabricated code planted.nonexistent.code is reported as \"a call site asks for a code the registry does not declare: (plant):0 require_permission('planted.nonexistent.code')\". Without --plant the same command exits 0 with \"65 registry code(s), 197 call site(s) over 472 file(s), 59 distinct code(s) at call sites, 0 unknown, 25 unreadable argument(s)\", so the zero is a verdict about the tree rather than a detector that read nothing. The plant is added in memory and never written to the tree."
   }
 }

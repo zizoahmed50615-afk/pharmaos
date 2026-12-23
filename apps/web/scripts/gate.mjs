@@ -105,6 +105,13 @@ const GATES = [
   // were colloquial inside blocks this gate reads as formal; they are reworded short, not ornate, because
   // the reason colloquial feels better at a counter is sentence length and a cashier under time pressure
   // is reading for length.
+  // A PERMISSION CODE AT A CALL SITE MUST EXIST IN THE REGISTRY. The three permission gates this register
+  // already had cover the source of hasPermission(), the coverage of the registry and the copy of the
+  // strings; none of them reads a CALL SITE. A call site asking for a code the registry does not declare
+  // has no roles row, so the check passes for everyone or nobody depending on how the lookup fails, and
+  // neither is what the line says. Green on this tree by construction - 65 registry codes, 197 call sites
+  // over 472 files, 0 unknown - so it only catches the future, which is the point of writing it.
+  'check:permission-callsites',
   'check:copy-register',
   'check:label-parentheticals',
   'check:enum-in-dom',

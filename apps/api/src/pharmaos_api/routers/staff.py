@@ -1,8 +1,17 @@
 """One employee, everything about them: GET /api/v1/staff/{user_id}.
 
-Gated on `settings.users`, the permission that already governs accounts. A new code for "read a
-person" would be a second way to say "administer people", and the pharmacy would have to grant it
-twice.
+GATED ON `reports.sales`, NOT `settings.users`. The page is a person's sales history with a person's
+header, so the permission that governs reading sales is the one that governs reading this; a branch
+manager already holds reports.sales, and under settings.users (owner only) the page was unreachable
+for every manager it exists for. A `staff.read` code would have to be seeded, granted and kept in
+step with reports.sales forever - a second way to grant the same trust.
+
+AND THE PAGE IS BRANCH-SCOPED, WHICH IS THE HALF THAT MAKES THE WIDENING SAFE. `user_id` cannot be
+an entry in branch_access.ENTITY_PATH_PARAMS: a person's branch is not a column on `users` but
+membership in `user_branches`, which that map's "table with a branch_id column" shape cannot
+express. So this route carries its own predicate: a person who works in none of the caller's
+branches is refused as NOT_FOUND (not PERMISSION_DENIED - another branch's staff id must not be
+confirmed to exist), and `sales_history` reads only invoices in the caller's branches.
 
 WHY ONE ROUTE AND NOT SIX. The page is one screen about one person. Six endpoints would mean six
 loads, six spinners and six ways for the screen to be half-loaded - and the manager reading it does
@@ -18,6 +27,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api.branch_access import request_scope
 from pharmaos_api.db import get_session
 from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import success_envelope
@@ -32,7 +42,7 @@ from pharmaos_api.services import (
 
 router = APIRouter(prefix="/api/v1/staff", tags=["staff"])
 
-_guard = Depends(require_permission("settings.users"))
+_guard = Depends(require_permission("reports.sales"))
 
 
 class StaffSummaryOut(BaseModel):
@@ -49,6 +59,7 @@ async def staff_summary(
     date_to: dt.date | None = Query(default=None, description="Inclusive last day of the window."),
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
+    allowed: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _guard,
 ) -> dict[str, object]:
     """Everything the employee page shows, in one read.
@@ -59,7 +70,12 @@ async def staff_summary(
     """
     return success_envelope(
         await staff_service.summary(
-            session, actor=actor, user_id=user_id, date_from=date_from, date_to=date_to
+            session,
+            actor=actor,
+            user_id=user_id,
+            date_from=date_from,
+            date_to=date_to,
+            allowed=allowed,
         )
     )
 
@@ -89,14 +105,15 @@ async def get_employment(
     user_id: uuid.UUID,
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
+    allowed: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _guard,
 ) -> dict[str, object]:
     """The job record and its history, read from the ledger.
 
-    Gated on `settings.users`, the same permission that governs the rest of the employee page: the
-    person who may read a colleague's sales may read when they were hired.
+    Gated on `reports.sales` like the rest of the page, and branch-scoped like it: the person who
+    may read a colleague's sales may read when they were hired, for a colleague they can reach.
     """
-    user = await staff_service.person(session, user_id)
+    user = await staff_service.person(session, user_id, allowed)
     return success_envelope(await employment_service.get(session, user.id))
 
 
@@ -107,6 +124,7 @@ async def put_employment(
     request: Request,
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
+    allowed: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _guard,
 ) -> dict[str, object]:
     """Record a hire date, a job title, or a change of employment status.
@@ -116,7 +134,7 @@ async def put_employment(
     deliberate). Both facts are in the answer, so the screen does not have to infer either.
     """
     enforce_csrf(request)
-    user = await staff_service.person(session, user_id)
+    user = await staff_service.person(session, user_id, allowed)
     return success_envelope(
         await employment_service.update(
             session,

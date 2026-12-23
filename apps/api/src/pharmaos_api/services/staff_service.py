@@ -49,6 +49,17 @@ except ImportError:  # the IAM patch (834d67e5) is not in this tree
     IAM_AVAILABLE = False
 
 
+def _scoped(model: type, conditions: list, allowed: frozenset[uuid.UUID] | None) -> list:
+    """The caller's conditions, plus the branch boundary when the caller has one.
+
+    `allowed is None` is the global case (super_admin) and adds nothing; an empty set adds a
+    condition that matches nothing, which is the right answer for a caller with no branches.
+    """
+    if allowed is None:
+        return conditions
+    return [*conditions, model.branch_id.in_(allowed)]
+
+
 async def _person(session: AsyncSession, user_id: uuid.UUID) -> User:
     user = (
         await session.execute(select(User).where(User.id == user_id, User.is_deleted.is_(False)))
@@ -61,10 +72,45 @@ async def _person(session: AsyncSession, user_id: uuid.UUID) -> User:
     return user
 
 
-async def person(session: AsyncSession, user_id: uuid.UUID) -> User:
+async def in_scope(
+    session: AsyncSession, user: User, allowed: frozenset[uuid.UUID] | None
+) -> None:
+    """A person is readable only if they work in a branch the caller may reach.
+
+    Refused as NOT_FOUND rather than PERMISSION_DENIED for the same reason branch_access refuses
+    an out-of-scope entity that way: another branch's staff id must not be confirmed to exist. A
+    caller with no branches reaches nobody; `allowed is None` is the global case (super_admin),
+    which branch_access already owns.
+    """
+    if allowed is None:
+        return
+    if not allowed:
+        raise ApiError(ErrorCode.NOT_FOUND, 404, message="User not found.")
+    member = (
+        await session.execute(
+            select(UserBranch.user_id)
+            .where(
+                UserBranch.user_id == user.id,
+                UserBranch.branch_id.in_(allowed),
+                UserBranch.is_deleted.is_(False),
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if member is None:
+        raise ApiError(ErrorCode.NOT_FOUND, 404, message="User not found.")
+
+
+async def person(
+    session: AsyncSession, user_id: uuid.UUID, allowed: frozenset[uuid.UUID] | None = None
+) -> User:
     """The person a page is about, or a refusal. Public because the employment routes need the
-    same rule the summary uses: a soft-deleted account is not readable, and a 404 is the answer."""
-    return await _person(session, user_id)
+    same rule the summary uses: a soft-deleted account is not readable, and a 404 is the answer.
+    A person outside the caller's branches is refused the same way, so the employment routes
+    cannot answer "who is this" for another branch either."""
+    user = await _person(session, user_id)
+    await in_scope(session, user, allowed)
+    return user
 
 
 def window(date_from: dt.date | None, date_to: dt.date | None) -> tuple[dt.date, dt.date]:
@@ -107,7 +153,12 @@ async def _branches(session: AsyncSession, user_id: uuid.UUID) -> list[dict[str,
 
 
 async def _sales(
-    session: AsyncSession, *, user_id: uuid.UUID, start: dt.date, end: dt.date
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    start: dt.date,
+    end: dt.date,
+    allowed: frozenset[uuid.UUID] | None = None,
 ) -> dict[str, object]:
     """What they sold, what it came to, and the average invoice.
 
@@ -119,10 +170,16 @@ async def _sales(
     total, count = (
         await session.execute(
             select(func.coalesce(func.sum(Invoice.total), 0), func.count(Invoice.id)).where(
-                Invoice.created_by == user_id,
-                Invoice.is_deleted.is_(False),
-                Invoice.business_day >= start,
-                Invoice.business_day <= end,
+                *_scoped(
+                    Invoice,
+                    [
+                        Invoice.created_by == user_id,
+                        Invoice.is_deleted.is_(False),
+                        Invoice.business_day >= start,
+                        Invoice.business_day <= end,
+                    ],
+                    allowed,
+                )
             )
         )
     ).one()
@@ -138,10 +195,16 @@ async def _sales(
                 Invoice.status,
             )
             .where(
-                Invoice.created_by == user_id,
-                Invoice.is_deleted.is_(False),
-                Invoice.business_day >= start,
-                Invoice.business_day <= end,
+                *_scoped(
+                    Invoice,
+                    [
+                        Invoice.created_by == user_id,
+                        Invoice.is_deleted.is_(False),
+                        Invoice.business_day >= start,
+                        Invoice.business_day <= end,
+                    ],
+                    allowed,
+                )
             )
             .order_by(Invoice.business_day.desc(), Invoice.created_at.desc(), Invoice.id.desc())
             .limit(RECENT_LIMIT)
@@ -170,7 +233,9 @@ async def _sales(
     }
 
 
-async def _drawers(session: AsyncSession, *, user_id: uuid.UUID) -> dict[str, object]:
+async def _drawers(
+    session: AsyncSession, *, user_id: uuid.UUID, allowed: frozenset[uuid.UUID] | None = None
+) -> dict[str, object]:
     """The shifts they opened and closed, with the money as it was counted at the time.
 
     `discrepancy` is frozen at close (the column's own contract), so this is the figure the drawer
@@ -189,7 +254,13 @@ async def _drawers(session: AsyncSession, *, user_id: uuid.UUID) -> dict[str, ob
                 CashSession.discrepancy,
                 CashSession.status,
             )
-            .where(CashSession.cashier_id == user_id, CashSession.is_deleted.is_(False))
+            .where(
+                *_scoped(
+                    CashSession,
+                    [CashSession.cashier_id == user_id, CashSession.is_deleted.is_(False)],
+                    allowed,
+                )
+            )
             .order_by(CashSession.opened_at.desc(), CashSession.id.desc())
             .limit(RECENT_LIMIT)
         )
@@ -291,9 +362,11 @@ async def summary(
     user_id: uuid.UUID,
     date_from: dt.date | None = None,
     date_to: dt.date | None = None,
+    allowed: frozenset[uuid.UUID] | None = None,
 ) -> dict[str, object]:
     """One person, everything the page shows, in one round trip."""
     user = await _person(session, user_id)
+    await in_scope(session, user, allowed)
     start, end = _window(date_from, date_to)
 
     can_manage = None
@@ -323,7 +396,7 @@ async def summary(
             session, user_id=user.id, employment=employment
         ),
         "sales_history": await staff_profile_service.sales_history(
-            session, user_id=user.id, start=start, end=end
+            session, user_id=user.id, start=start, end=end, allowed=allowed
         ),
         "financial_activity": await staff_profile_service.financial_activity(
             session, user_id=user.id, start=start, end=end
@@ -336,8 +409,8 @@ async def summary(
         ),
         "sessions": await staff_profile_service.sessions(session, user_id=user.id),
         "window": {"date_from": start.isoformat(), "date_to": end.isoformat()},
-        "sales": await _sales(session, user_id=user.id, start=start, end=end),
-        "drawers": await _drawers(session, user_id=user.id),
+        "sales": await _sales(session, user_id=user.id, start=start, end=end, allowed=allowed),
+        "drawers": await _drawers(session, user_id=user.id, allowed=allowed),
         "returns": await _returns(session, user_id=user.id, start=start, end=end),
         "permissions": await _permissions(session, user),
         "management": {"can_manage": can_manage},

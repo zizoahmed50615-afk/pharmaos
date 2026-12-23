@@ -303,4 +303,4 @@ async def test_the_timeline_route_is_paged_and_ordered_by_sequence(
         headers={"X-CSRF-Token": cashier_login.json()["data"]["csrf_token"]},
     )
     assert refused.status_code == 403
-    assert "settings.users" in refused.text
+    assert "reports.sales" in refused.text  # the page's permission; see routers/staff.py

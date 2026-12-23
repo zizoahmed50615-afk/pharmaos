@@ -114,6 +114,7 @@ async def sales_history(
     start: dt.date,
     end: dt.date,
     limit: int = RECENT_LIMIT,
+    allowed: frozenset[uuid.UUID] | None = None,
 ) -> dict[str, Any]:
     """Every sale this person made, with what a manager checks a sale for.
 
@@ -142,10 +143,18 @@ async def sales_history(
                   LEFT JOIN data_subjects ds ON ds.id = c.subject_id
                  WHERE i.created_by = :u AND NOT i.is_deleted
                    AND i.business_day >= :f AND i.business_day <= :t
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR i.branch_id = ANY(CAST(:allowed AS uuid[])))
                  ORDER BY i.created_at DESC, i.id
                  LIMIT :limit
             """),
-            {"u": user_id, "f": start, "t": end, "limit": limit},
+            {
+                "u": user_id,
+                "f": start,
+                "t": end,
+                "limit": limit,
+                "allowed": sorted(allowed) if allowed is not None else None,
+            },
         )
     ).all()
 
@@ -158,8 +167,15 @@ async def sales_history(
                   FROM invoices i
                  WHERE i.created_by = :u AND NOT i.is_deleted
                    AND i.business_day >= :f AND i.business_day <= :t
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR i.branch_id = ANY(CAST(:allowed AS uuid[])))
             """),
-            {"u": user_id, "f": start, "t": end},
+            {
+                "u": user_id,
+                "f": start,
+                "t": end,
+                "allowed": sorted(allowed) if allowed is not None else None,
+            },
         )
     ).one()
 

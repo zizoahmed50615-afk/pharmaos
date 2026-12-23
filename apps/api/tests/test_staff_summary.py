@@ -289,7 +289,10 @@ async def test_the_route_is_gated_and_the_refusal_names_the_permission(
     body = response.json()
     assert body["error"]["code"] == "E-AUTH-002", response.text
     required = body["error"].get("details", {}).get("required_permissions", [])
-    assert "settings.users" in required, body
+    # The permission moved with the page: reports.sales governs reading a person's sales, and a
+    # branch manager holds it. The assertion is about the refusal NAMING what it needs, which it
+    # still does - the code is what changed, not the contract.
+    assert "reports.sales" in required, body
 
 
 async def test_the_iam_sections_are_declared_absent_rather_than_faked(

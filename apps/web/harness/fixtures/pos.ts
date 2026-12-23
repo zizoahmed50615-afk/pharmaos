@@ -731,22 +731,7 @@ export const posFixtures: Record<string, unknown> = {
       note: 'البدائل اقتراح، والقرار النهائي للصيدلي بعد مراجعة الجرعة والعلبة.',
     },
   },
-  '/api/v1/customers': {
-    success: true,
-    data: [
-      {
-        id: 'c1',
-        name: 'أحمد سمير',
-        phone: '01000000000',
-        loyalty_points: 24,
-        is_active: true,
-        has_national_id: true,
-        has_insurance_number: false,
-        is_anonymised: false,
-        subject_id: null,
-      },
-    ],
-  },
+
   // ---- Purchases: supplier orders, the last of wave 1's five money routes ------------------
   //
   // Orders against the two suppliers already above (s1, s2), so the list shows more than one status.

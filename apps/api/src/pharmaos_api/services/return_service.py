@@ -101,6 +101,10 @@ class _Computed:
     tax: Decimal
     tax_rate: Decimal
     condition: str
+    # What the over-return cap saw for this invoice line when the return was validated: the
+    # display-unit quantity already returned before it. Carried onto the row so the record and the
+    # refusal are one reading of one sum (20261223002300), not two computations.
+    qty_previous: Decimal
 
 
 def _merge_lines(lines: list[ReturnLine]) -> list[ReturnLine]:
@@ -502,6 +506,12 @@ async def create_return(
         if item is None:
             raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Invoice line not found.")
         already = await _returned_qty(session, item.id)
+        # THE NUMBER THIS RETURN IS RECORDED AS HAVING SEEN (20261223002300). `already` is exactly
+        # what the cap below subtracts, and it travels onto every line this return writes as
+        # quantity_previous, next to the quantity the line returns. That way the row can answer
+        # "what did the pharmacy know when it accepted these goods" without re-deriving it from a
+        # set that grows afterwards. The cap keeps reading the sum: one implementation of "how
+        # much is left", and this is its witness.
         # The cap is checked against everything this request asks for on that sale
         # line, summed across conditions: 2 sound plus 1 damaged on a 3-unit line is
         # the whole line, and 2 + 2 must not slip past a per-entry comparison.
@@ -527,6 +537,7 @@ async def create_return(
                 tax=Decimal("0.00"),
                 tax_rate=item.tax_rate,
                 condition=line.condition,
+                qty_previous=already,
             )
         )
 
@@ -809,6 +820,10 @@ async def create_return(
                     unit_cost=item.unit_cost,
                     tax_rate=c.tax_rate,
                     tax_amount=c.tax,
+                    # The pair the cap saw, on the row itself (20261223002300): what had come back
+                    # before this return, and what this line takes back now.
+                    quantity_previous=c.qty_previous,
+                    quantity_now=c.qty,
                     # WHAT THE PHARMACIST SAID, ON THE LINE WHERE THEY SAID IT. This row used
                     # to be built without either column, so a caller who answered "damaged"
                     # got a row that said nobody had answered: the return report grouped the
@@ -915,6 +930,10 @@ async def create_return(
                 unit_cost=item.unit_cost,
                 tax_rate=c.tax_rate,
                 tax_amount=c.tax,
+                # The pair the cap saw, on the row itself (20261223002300): what had come back
+                # before this return, and what this line takes back now.
+                quantity_previous=c.qty_previous,
+                quantity_now=c.qty,
                 condition=c.condition,
                 stock_disposition=stock_disposition,
                 created_by=actor.id,

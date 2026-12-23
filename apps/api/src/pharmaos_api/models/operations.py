@@ -513,6 +513,14 @@ class ReturnItem(MandatoryColumnsMixin, Base):
     tax_amount: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), nullable=False, server_default=text("0")
     )
+    # WHAT THE LINE KNEW WHEN IT WAS WRITTEN (20261223002300): the display-unit quantity already
+    # returned against this invoice line before this return, and the quantity this line returns.
+    # Written from the SAME sum the over-return cap subtracts, in the same transaction, so the
+    # pair is what the cap saw rather than a second computation that could drift from it. The cap
+    # still computes from the sum; these columns record, they do not decide. NULL on both means
+    # the return predates the record, never "nothing had been returned".
+    quantity_previous: Mapped[Decimal | None] = mapped_column(Numeric(10, 3), nullable=True)
+    quantity_now: Mapped[Decimal | None] = mapped_column(Numeric(10, 3), nullable=True)
 
 
 class Payment(MandatoryColumnsMixin, Base):

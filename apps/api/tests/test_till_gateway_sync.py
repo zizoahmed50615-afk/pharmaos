@@ -500,11 +500,13 @@ def test_the_helper_is_called_with_a_fixed_argv_and_no_shell(tmp_path: Path) -> 
     """
     settings = Settings(
         pharmaos_env="test",
-        # A space and a semicolon, and no path separator: the payload has to be a name
+        # A space and a semicolon, and it ends with a letter. The payload has to be a name
         # this platform can create, or the test fails at mkdir on Windows before it has
-        # exercised a single argv entry. A trailing "/" is a separator there, so the
-        # directory it named never existed and the write failed.
-        till_caddyfile_path=tmp_path / "caddy dir; rm -rf ." / "Caddyfile.tills",
+        # exercised a single argv entry: a trailing "/" is a separator there, and a trailing
+        # "." is stripped from the name, so in both cases the directory it named was not the
+        # directory it then wrote to. Measured twice on the Windows suite - fa5be76d with the
+        # "/" and 72b90027 with the "." - both times FileNotFoundError at write_text.
+        till_caddyfile_path=tmp_path / "caddy dir; rm -rf x" / "Caddyfile.tills",
         till_caddy_helper=tmp_path / "till-gateway" / till_gateway_service.HELPER_NAME,
     )
     helper = _install_helper(settings)

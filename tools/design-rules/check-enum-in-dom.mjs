@@ -20,7 +20,16 @@
 //   node tools/design-rules/check-enum-in-dom.mjs apps/web/src
 //   node tools/design-rules/check-enum-in-dom.mjs apps/web/src --write-baseline
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// A PATH IS RESOLVED FROM THIS FILE, NOT FROM WHERE IT WAS CALLED. The runner runs its gates from
+// apps/web, and this check defaulted to a cwd-relative 'apps/web/src' - so inside the runner it walked
+// apps/web/apps/web/src, threw ENOENT, and exited non-zero. Wired into the runner it was red from the
+// first run, and the gate that reads the rendered enum was the one place the mistake was invisible until
+// the runner ran it. Resolved from the script, the same command answers the same question from any cwd.
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = resolve(HERE, '../..');
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
@@ -28,8 +37,16 @@ const valueOf = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i === -1 ? fallback : args[i + 1];
 };
-const ROOT = args.find((a) => !a.startsWith('--') && !/^\d+$/.test(a)) ?? 'apps/web/src';
-const BASELINE = valueOf('baseline', 'tools/design-rules/enum-in-dom-baseline.txt');
+const ROOT = resolve(REPO, args.find((a) => !a.startsWith('--') && !/^\d+$/.test(a)) ?? 'apps/web/src');
+const BASELINE = resolve(REPO, valueOf('baseline', 'tools/design-rules/enum-in-dom-baseline.txt'));
+// A GUARD THAT WALKS A MISSING DIRECTORY FINDS NOTHING AND REPORTS IT AS CLEAN. That is the defect this
+// repository keeps finding in its instruments, so it is refused here by name rather than left to ENOENT.
+if (!existsSync(ROOT)) {
+  console.error(
+    `check-enum-in-dom: FAIL - the walk root ${ROOT} does not exist, so this run measured no screen at all`,
+  );
+  process.exit(2);
+}
 
 const FIELDS = ['status', 'method', 'payment_method', 'refund_method', 'entry_type', 'account_status', 'effect'];
 const PATTERN = new RegExp(`(?<![=\\w$])\\{\\s*[A-Za-z_$][\\w$]*\\.(${FIELDS.join('|')})\\s*\\}`, 'g');

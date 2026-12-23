@@ -1,5 +1,7 @@
 """Customer PII must follow explicit branch memberships."""
 
+import uuid
+
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,15 +19,28 @@ from tests.drawer_support import open_drawer_for_username
 pytest_plugins = ("tests.test_branch_isolation",)
 
 
+def _phone() -> str:
+    """A phone unique to this run.
+
+    The rows this file creates are committed, so a fixed literal is a precondition the next chunk
+    can trip over: the gate runs many chunks against one database, and whether two tests share it is
+    decided by a batch boundary. A phone whose value no assertion depends on therefore has to be
+    unique per run rather than a constant.
+    """
+    return "01" + f"{uuid.uuid4().int % 10**9:09d}"
+
+
 @pytest.fixture
 def customer_world(world: World) -> World:
     return world
 
 
 async def test_customer_detail_is_hidden_from_foreign_branch(
-    client, db_session: AsyncSession, customer_world: World  # type: ignore[no-untyped-def]
+    client,
+    db_session: AsyncSession,
+    customer_world: World,  # type: ignore[no-untyped-def]
 ) -> None:
-    customer = await new_customer(db_session, name="B-only", phone="01000000000")
+    customer = await new_customer(db_session, name="B-only", phone=_phone())
     db_session.add(customer)
     await db_session.flush()
     db_session.add(CustomerBranch(customer_id=customer.id, branch_id=customer_world.branch_b))
@@ -37,10 +52,12 @@ async def test_customer_detail_is_hidden_from_foreign_branch(
 
 
 async def test_customer_list_is_limited_to_member_branches(
-    client, db_session: AsyncSession, customer_world: World  # type: ignore[no-untyped-def]
+    client,
+    db_session: AsyncSession,
+    customer_world: World,  # type: ignore[no-untyped-def]
 ) -> None:
-    customer_a = await new_customer(db_session, name="A-only", phone="01000000001")
-    customer_b = await new_customer(db_session, name="B-only", phone="01000000002")
+    customer_a = await new_customer(db_session, name="A-only", phone=_phone())
+    customer_b = await new_customer(db_session, name="B-only", phone=_phone())
     db_session.add_all([customer_a, customer_b])
     await db_session.flush()
     db_session.add_all(
@@ -126,7 +143,9 @@ async def test_direct_sale_service_rejects_unknown_customer_with_validation_erro
 
 
 async def test_a_debtor_in_another_branch_is_not_in_this_branchs_figures(
-    client, db_session: AsyncSession, customer_world: World  # type: ignore[no-untyped-def]
+    client,
+    db_session: AsyncSession,
+    customer_world: World,  # type: ignore[no-untyped-def]
 ) -> None:
     """The money axis, which the detail and list tests above do not cover.
 

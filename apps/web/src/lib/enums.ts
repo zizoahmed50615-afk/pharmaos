@@ -40,6 +40,11 @@ export function enumLabel(domain: keyof typeof KEY_BY_DOMAIN | string, value: st
   if (!value) return '—';
   const key = KEY_BY_DOMAIN[domain]?.[value];
   if (!key) return value;
+  // t(key) HERE IS THE ONE CALL THIS FILE CANNOT MAKE VERIFIABLE, and it is left visible rather than
+  // whitelisted. The key comes from KEY_BY_DOMAIN above, whose values are literals, so every enum key
+  // is reachable and none of them reads as dead; what the gate cannot follow is the call itself. The
+  // fix is a switch over domain and value with one literal t() per entry - about thirty lines that
+  // duplicate the map above - and it belongs in the commit that also retires the map, not in this one.
   const word = t(key);
   return word === key ? value : word;
 }
@@ -51,7 +56,25 @@ export function enumLabel(domain: keyof typeof KEY_BY_DOMAIN | string, value: st
  * page. Arabic agrees with the number - 1 عملية, 2 عمليتان, 3-10 عمليات, 11+ عملية - so the count and
  * the noun are chosen together, here, rather than by whoever writes the next sentence.
  */
+// THE FOUR FORMS, NAMED ONE BY ONE. This was `t(`analytics.operations.${form}`)`, and a key built by a
+// template from a variable is a key nothing can check: check-i18n reported the t() call as
+// unverifiable AND the four keys it builds as dead, which is the same defect counted twice. A map
+// makes both ends visible - the gate sees four literals here and four keys in the dictionary, and the
+// day one of them is renamed the gate says so instead of the screen rendering a raw key.
 export function operationCount(n: number): string {
   const form = n === 1 ? 'one' : n === 2 ? 'two' : n >= 3 && n <= 10 ? 'few' : 'many';
-  return `${n} ${t(`analytics.operations.${form}`)}`;
+  // A SWITCH OF LITERALS, not a map lookup. `t(MAP[form])` is still a call the gate cannot follow, and
+  // declaring the pattern instead would be a whitelist: the four keys would be reachable by permission
+  // rather than by proof. Written out, each form has its own literal call site and its own key, and a
+  // renamed key is a gate failure here instead of a raw key on a screen.
+  switch (form) {
+    case 'one':
+      return `${n} ${t('analytics.operations.one')}`;
+    case 'two':
+      return `${n} ${t('analytics.operations.two')}`;
+    case 'few':
+      return `${n} ${t('analytics.operations.few')}`;
+    default:
+      return `${n} ${t('analytics.operations.many')}`;
+  }
 }

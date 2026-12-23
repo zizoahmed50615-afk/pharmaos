@@ -1052,21 +1052,40 @@ try {
         -Operation 'device-health' -TimeoutSeconds 60
     Assert ($afterBootRun.ExitCode -eq 0) "the keystore still answers after the first boot"
     $afterBoot = $afterBootRun.Stdout | ConvertFrom-Json
-    if (-not $afterBoot.keystore.LICENSE_CLOCK_HMAC_KEY) {
-        Assert $false "LICENSING secret missing after the first boot (the licence boot's job, not device-init's): LICENSE_CLOCK_HMAC_KEY - get_or_create_clock_hmac_key() mints it in the virgin branch, so a red here means the licensing path did not run or refused"
-    }
-    Write-Host "  OK   the licence-clock key exists after the first boot (minted by the licensing path)"
-    # The durable file is the last link of the key chain, and the product names it: data_dir /
-    # licence-clock.key. Its presence is reported rather than asserted - the data dir on an installed
-    # device is the installer's to choose, and a wrong guess here would fail this rehearsal for a
-    # reason that is not the product's. If the file is absent while the keystore holds the key, the
-    # chain still works on this device and the warning says so.
+    # THE FILE IS WHAT THE BOOT PATH WRITES; THE KEYSTORE ENTRY IS POST-ACTIVATION.
+    #
+    # This asserted $afterBoot.keystore.LICENSE_CLOCK_HMAC_KEY, which is the KEYRING entry, on a
+    # device that has never been activated - and nothing on the boot path puts a key there.
+    # get_or_create_clock_hmac_key() (security/keystore.py:454-494) resolves keyring ->
+    # <data_dir>/licence-clock.key and, on the create branch, writes ONLY the file (O_EXCL, 0600,
+    # fsync'd) and returns "file-created". set_clock_hmac_key() is the function that writes the
+    # keystore, and it is called from exactly three places: activation.py:181 when a licence is
+    # activated, and backup_service.py:1498 and :1520 on a restore. So the keystore entry is a
+    # POST-ACTIVATION state and this assertion could only ever pass after step 2 had run.
+    #
+    # A rehearsal that asserts a post-activation state before the activation is measuring the wrong
+    # store, and it hid a real finding behind its own red: the api.log of run 51381591730 carries
+    # "licensing boot: programdata store does not authenticate under this data dir's key
+    # (programdata:corrupt) - treated as absent here, not as a rollback", because
+    # install-steps.ps1:123-129 creates an EMPTY %ProgramData%\PharmaOS\license-store.json before
+    # the API ever runs and licensing/external_stores.py:66-86 reads a present-but-unparseable store
+    # as corrupt. Both are named in the report that accompanies this change; neither is fixed here.
+    # WHAT IS ASSERTED IS THAT THE KEY EXISTS SOMEWHERE DURABLE, and each side is named for what it
+    # means: the file is what a virgin boot writes, the keystore entry is what an activation writes.
+    # A disjunction, not a weakened assertion - "neither" is the only failing state, and it is
+    # exactly the one that matters (a device with no clock key cannot verify its own chain).
     $clockKeyFile = Join-Path $env:ProgramData 'PharmaOS\licence-clock.key'
-    if (Test-Path $clockKeyFile) {
+    $clockKeyFileExists = Test-Path $clockKeyFile
+    $clockKeyInKeystore = [bool]$afterBoot.keystore.LICENSE_CLOCK_HMAC_KEY
+    Assert ($clockKeyFileExists -or $clockKeyInKeystore) "no licence-clock key after the first boot: $clockKeyFile is absent AND the keystore has no LICENSE_CLOCK_HMAC_KEY. get_or_create_clock_hmac_key() creates the file in the virgin branch and set_clock_hmac_key() writes the keystore on activation, so a red here means the licensing path did not run or refused - read api.log, not this message"
+    if ($clockKeyFileExists) {
         $acl = Get-Acl $clockKeyFile
-        Write-Host "  OK   durable licence-clock key present: $clockKeyFile (owner $($acl.Owner))"
+        Write-Host "  OK   the first boot minted the durable licence-clock key: $clockKeyFile (owner $($acl.Owner))"
     } else {
-        Write-Host "  WARN durable licence-clock key not at $clockKeyFile; the keystore holds the key, so the chain works, but the file is the fallback a keyring-less boot reads"
+        Write-Host "  OK   the licence-clock key is in the keystore (post-activation state); the durable file is not on this device"
+    }
+    if ($clockKeyInKeystore -and -not $clockKeyFileExists) {
+        Write-Host "  NOTE keystore only - a keyring-less boot on this device would have no fallback to read"
     }
 
     # --------------------------------------------------------------- 2. the licence

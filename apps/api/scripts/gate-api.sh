@@ -362,6 +362,14 @@ if ! "$PY" "$REPO/apps/api/scripts/check-money-rounding.py"; then
   exit 1
 fi
 
+# ONE NUMBER, ONE MIGRATION. Two lanes collided on 20261223000300 and two more on 20261223000600 in
+# one night, and both were found by a person reading two patch files side by side. A database at
+# version N has to mean one thing; a check that reads the tree costs a tenth of a second.
+if ! "$PY" "$REPO/apps/api/scripts/check-migration-ids.py"; then
+  echo "FAIL  api gate: two migrations carry the same number, so a version no longer names one migration"
+  exit 1
+fi
+
 if ! "$PY" "$REPO/apps/api/scripts/check-sale-session.py"; then
   echo "FAIL  api gate: a test file rings a sale without opening a drawer, so its sale is refused and it is not testing what it says"
   exit 1

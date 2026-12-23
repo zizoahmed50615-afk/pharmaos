@@ -26,7 +26,6 @@ import type { SaleAttempt } from '@/lib/sale-attempt';
 import type { SaleAttemptLookup } from '@/lib/api';
 
 export function PosSaleUnresolvedDialog({
-  attempt,
   checking,
   result,
   error,

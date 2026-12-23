@@ -59,12 +59,6 @@ import { toast } from '@/lib/toast-store';
  * invoice, the cashier of a drawer, the person who processed a credit note. Nothing here is
  * derived from a second ledger that could disagree with the first.
  */
-//: The API's payment enum, in the dictionary's words. One map, used by every row on this page.
-const PAYMENT_METHODS: Record<string, string> = {
-  cash: 'pos.cash',
-  card: 'pos.card',
-  credit: 'pos.credit',
-};
 
 export default function StaffPersonPage() {
   // THE PAGE'S ACCESS IS THE API'S ACCESS. `/staff/{id}` is gated on `settings.users` — the

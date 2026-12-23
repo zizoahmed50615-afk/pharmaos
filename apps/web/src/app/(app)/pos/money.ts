@@ -42,7 +42,7 @@ function scaledFromString(text: string, scale: number): number | null {
   const whole = match[2] ?? '';
   const frac = match[3] ?? '';
   if (whole === '' && frac === '') return null;
-  let digits = (whole === '' ? '0' : whole) + frac;
+  const digits = (whole === '' ? '0' : whole) + frac;
   const shift = scale - frac.length;
   if (shift >= 0) return sign * Number(digits + '0'.repeat(shift));
   const cut = digits.length + shift;

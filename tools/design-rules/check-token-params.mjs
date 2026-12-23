@@ -91,7 +91,6 @@ import {
   statSync,
   writeFileSync,
   mkdtempSync,
-  mkdirSync,
   cpSync,
   rmSync,
   renameSync,
@@ -270,9 +269,10 @@ function foldString(node, depth = 0) {
 
 function loadDictionary(root) {
   const file = join(root, 'apps/web/src/lib/i18n.ts');
-  let source;
+  // READABILITY PROBE, not a read: the parser below opens the file itself, so the only thing this
+  // needs to know is that the file can be read at all, and to say which file if it cannot.
   try {
-    source = readFileSync(file, 'utf8');
+    readFileSync(file, 'utf8');
   } catch {
     return { error: `cannot read the dictionary at ${file}` };
   }

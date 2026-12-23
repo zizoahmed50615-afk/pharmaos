@@ -33,7 +33,7 @@ describe('belowCostFromError', () => {
   it('leaves the cost null when the caller may not see it, rather than reading it as zero', () => {
     // reports.financial decides who sees cost; a cashier gets the price alone. A screen that
     // printed a missing cost as 0.00 would say the shop is losing the entire price.
-    const { unit_cost, cost, loss, ...redacted } = LINE;
+    const { unit_cost: _unit_cost, cost: _cost, loss: _loss, ...redacted } = LINE;
     const refusal = belowCostFromError({ code: 'E-POS-002', details: [redacted] });
     expect(refusal?.lines[0]?.unitCost).toBeNull();
     expect(refusal?.lines[0]?.loss).toBeNull();

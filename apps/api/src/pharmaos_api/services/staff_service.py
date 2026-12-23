@@ -72,9 +72,7 @@ async def _person(session: AsyncSession, user_id: uuid.UUID) -> User:
     return user
 
 
-async def in_scope(
-    session: AsyncSession, user: User, allowed: frozenset[uuid.UUID] | None
-) -> None:
+async def in_scope(session: AsyncSession, user: User, allowed: frozenset[uuid.UUID] | None) -> None:
     """A person is readable only if they work in a branch the caller may reach.
 
     Refused as NOT_FOUND rather than PERMISSION_DENIED for the same reason branch_access refuses
@@ -393,21 +391,21 @@ async def summary(
         # The six sections of the enterprise employee page (specification §4B), each read from the
         # column that records it. `timeline` is its own paged endpoint because it is unbounded.
         "overview": await staff_profile_service.overview(
-            session, user_id=user.id, employment=employment
+            session, user_id=user.id, employment=employment, allowed=allowed
         ),
         "sales_history": await staff_profile_service.sales_history(
             session, user_id=user.id, start=start, end=end, allowed=allowed
         ),
         "financial_activity": await staff_profile_service.financial_activity(
-            session, user_id=user.id, start=start, end=end
+            session, user_id=user.id, start=start, end=end, allowed=allowed
         ),
         "returns_and_cancellations": await staff_profile_service.returns_and_cancellations(
-            session, user_id=user.id, start=start, end=end
+            session, user_id=user.id, start=start, end=end, allowed=allowed
         ),
         "analytics": await staff_profile_service.analytics(
-            session, user_id=user.id, start=start, end=end
+            session, user_id=user.id, start=start, end=end, allowed=allowed
         ),
-        "sessions": await staff_profile_service.sessions(session, user_id=user.id),
+        "sessions": await staff_profile_service.sessions(session, user_id=user.id, allowed=allowed),
         "window": {"date_from": start.isoformat(), "date_to": end.isoformat()},
         "sales": await _sales(session, user_id=user.id, start=start, end=end, allowed=allowed),
         "drawers": await _drawers(session, user_id=user.id, allowed=allowed),

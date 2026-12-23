@@ -47,6 +47,15 @@ TOP_PRODUCTS = 5
 _PERIODS = {"day", "week", "month"}
 
 
+def _allowed(allowed: frozenset[uuid.UUID] | None) -> list[uuid.UUID] | None:
+    """The caller's branches as the array the SQL compares against, or None for no boundary.
+
+    None is not "no rows": it is the owner, who holds every branch. Written once so no section
+    invents its own spelling of the same boundary.
+    """
+    return sorted(allowed) if allowed is not None else None
+
+
 def money(value: Any, currency: str | None) -> dict[str, Any]:
     """A figure and its unit, or an explicit absence.
 
@@ -59,32 +68,53 @@ def money(value: Any, currency: str | None) -> dict[str, Any]:
 
 
 async def overview(
-    session: AsyncSession, *, user_id: uuid.UUID, employment: dict[str, Any]
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    employment: dict[str, Any],
+    allowed: frozenset[uuid.UUID] | None = None,
 ) -> dict[str, Any]:
     """The top of the page: who this is, what they may do, since when, and what they have done.
 
     `last_activity_at` is the newest of three facts the tree keeps (a sign-in, an audited act, a
     document they wrote). Reading one of them would answer "last seen" with a lie: a pharmacist who
     never signs out but sells all day has not been idle since their last login.
+
+    Every counter is read inside the caller's branches. An audit row with no branch is an
+    account-level act (a sign-in), and it stays in `last_activity_at`: hiding it would answer
+    "last seen" with a date that is wrong rather than one that is narrow.
     """
     counters = (
         await session.execute(
             text("""
                 SELECT
                   (SELECT count(*) FROM invoices i
-                    WHERE i.created_by = :u AND NOT i.is_deleted) AS invoices,
+                    WHERE i.created_by = :u AND NOT i.is_deleted
+                      AND (CAST(:allowed AS uuid[]) IS NULL
+                           OR i.branch_id = ANY(CAST(:allowed AS uuid[])))) AS invoices,
                   (SELECT count(*) FROM returns r
-                    WHERE r.created_by = :u AND NOT r.is_deleted) AS returns,
+                    WHERE r.created_by = :u AND NOT r.is_deleted
+                      AND (CAST(:allowed AS uuid[]) IS NULL
+                           OR r.branch_id = ANY(CAST(:allowed AS uuid[])))) AS returns,
                   (SELECT count(*) FROM invoice_cancellations c
-                    WHERE c.cancelled_by = :u) AS cancellations,
+                    WHERE c.cancelled_by = :u
+                      AND (CAST(:allowed AS uuid[]) IS NULL
+                           OR c.branch_id = ANY(CAST(:allowed AS uuid[])))) AS cancellations,
                   (SELECT count(*) FROM cash_sessions s
-                    WHERE s.cashier_id = :u AND NOT s.is_deleted) AS drawers,
+                    WHERE s.cashier_id = :u AND NOT s.is_deleted
+                      AND (CAST(:allowed AS uuid[]) IS NULL
+                           OR s.branch_id = ANY(CAST(:allowed AS uuid[])))) AS drawers,
                   (SELECT max(a.created_at) FROM audit_logs a
-                    WHERE a.actor_user_id = :u) AS last_audit,
+                    WHERE a.actor_user_id = :u
+                      AND (CAST(:allowed AS uuid[]) IS NULL
+                           OR a.branch_id IS NULL
+                           OR a.branch_id = ANY(CAST(:allowed AS uuid[])))) AS last_audit,
                   (SELECT max(i.created_at) FROM invoices i
-                    WHERE i.created_by = :u AND NOT i.is_deleted) AS last_invoice
+                    WHERE i.created_by = :u AND NOT i.is_deleted
+                      AND (CAST(:allowed AS uuid[]) IS NULL
+                           OR i.branch_id = ANY(CAST(:allowed AS uuid[])))) AS last_invoice
             """),
-            {"u": user_id},
+            {"allowed": _allowed(allowed), "u": user_id},
         )
     ).one()
 
@@ -219,9 +249,18 @@ async def sales_history(
 
 
 async def financial_activity(
-    session: AsyncSession, *, user_id: uuid.UUID, start: dt.date, end: dt.date
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    start: dt.date,
+    end: dt.date,
+    allowed: frozenset[uuid.UUID] | None = None,
 ) -> dict[str, Any]:
-    """The four roles, each read from the column that actually records it."""
+    """The four roles, each read from the column that actually records it.
+
+    Each of the four is read inside the caller's branches, so a relief pharmacist's takings at
+    another shop do not appear on a manager's page as this branch's money.
+    """
     created = (
         await session.execute(
             text("""
@@ -229,11 +268,13 @@ async def financial_activity(
                   FROM payments p
                   JOIN invoices i ON i.id = p.invoice_id
                  WHERE i.created_by = :u AND NOT p.is_deleted
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR i.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND p.reverses_payment_id IS NULL
                    AND i.business_day >= :f AND i.business_day <= :t
                  GROUP BY p.method ORDER BY p.method
             """),
-            {"u": user_id, "f": start, "t": end},
+            {"allowed": _allowed(allowed), "u": user_id, "f": start, "t": end},
         )
     ).all()
 
@@ -244,9 +285,11 @@ async def financial_activity(
                   FROM payments p
                   JOIN returns r ON r.id = p.return_id
                  WHERE r.created_by = :u AND NOT p.is_deleted
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR r.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND r.business_day >= :f AND r.business_day <= :t
             """),
-            {"u": user_id, "f": start, "t": end},
+            {"allowed": _allowed(allowed), "u": user_id, "f": start, "t": end},
         )
     ).one()
 
@@ -256,10 +299,12 @@ async def financial_activity(
                 SELECT p.method, COALESCE(sum(p.amount), 0) AS amount, count(*) AS n
                   FROM payments p
                  WHERE p.created_by = :u AND NOT p.is_deleted
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR p.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND p.created_at::date >= :f AND p.created_at::date <= :t
                  GROUP BY p.method ORDER BY p.method
             """),
-            {"u": user_id, "f": start, "t": end},
+            {"allowed": _allowed(allowed), "u": user_id, "f": start, "t": end},
         )
     ).all()
 
@@ -269,10 +314,12 @@ async def financial_activity(
                 SELECT COALESCE(sum(-l.amount), 0) AS amount, count(*) AS n
                   FROM customer_ledger_entries l
                  WHERE l.created_by = :u AND NOT l.is_deleted
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR l.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND l.entry_type = 'collection'
                    AND l.business_day >= :f AND l.business_day <= :t
             """),
-            {"u": user_id, "f": start, "t": end},
+            {"allowed": _allowed(allowed), "u": user_id, "f": start, "t": end},
         )
     ).one()
 
@@ -282,27 +329,40 @@ async def financial_activity(
                 SELECT
                   (SELECT count(*) FROM invoice_cancellations c
                     WHERE c.approved_by = :u
+                      AND (CAST(:allowed AS uuid[]) IS NULL
+                           OR c.branch_id = ANY(CAST(:allowed AS uuid[])))
                       AND c.cancelled_at::date >= :f
                       AND c.cancelled_at::date <= :t) AS cancellations,
                   (SELECT COALESCE(sum(c.total), 0) FROM invoice_cancellations c
                     WHERE c.approved_by = :u
+                      AND (CAST(:allowed AS uuid[]) IS NULL
+                           OR c.branch_id = ANY(CAST(:allowed AS uuid[])))
                       AND c.cancelled_at::date >= :f
                       AND c.cancelled_at::date <= :t) AS cancel_total,
                   (SELECT count(*) FROM returns r
                     WHERE r.approved_by = :u AND NOT r.is_deleted
+                      AND (CAST(:allowed AS uuid[]) IS NULL
+                           OR r.branch_id = ANY(CAST(:allowed AS uuid[])))
                       AND r.business_day >= :f
                       AND r.business_day <= :t) AS returns,
                   (SELECT count(*) FROM discount_approvals d
                     WHERE d.approved_by = :u AND NOT d.is_deleted
+                      AND (CAST(:allowed AS uuid[]) IS NULL
+                           OR d.branch_id = ANY(CAST(:allowed AS uuid[])))
                       AND d.created_at::date >= :f AND d.created_at::date <= :t) AS discounts
             """),
-            {"u": user_id, "f": start, "t": end},
+            {"allowed": _allowed(allowed), "u": user_id, "f": start, "t": end},
         )
     ).one()
 
     currency = (
         await session.execute(
-            text("SELECT currency_code FROM branches WHERE NOT is_deleted ORDER BY name LIMIT 1")
+            text(
+                "SELECT currency_code FROM branches WHERE NOT is_deleted "
+                "AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[]))) "
+                "ORDER BY name LIMIT 1"
+            ),
+            {"allowed": _allowed(allowed)},
         )
     ).scalar_one_or_none()
 
@@ -340,9 +400,14 @@ async def financial_activity(
 
 
 async def returns_and_cancellations(
-    session: AsyncSession, *, user_id: uuid.UUID, start: dt.date, end: dt.date
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    start: dt.date,
+    end: dt.date,
+    allowed: frozenset[uuid.UUID] | None = None,
 ) -> dict[str, Any]:
-    """What came back, what was undone, why, and who signed off on it."""
+    """What came back, what was undone, why, and who signed off on it, in the caller's branches."""
     returns = (
         await session.execute(
             text("""
@@ -358,11 +423,19 @@ async def returns_and_cancellations(
                   JOIN invoices i ON i.id = r.original_invoice_id
                   LEFT JOIN users u ON u.id = r.approved_by
                  WHERE r.created_by = :u AND NOT r.is_deleted
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR r.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND r.business_day >= :f AND r.business_day <= :t
                  ORDER BY r.created_at DESC, r.id
                  LIMIT :limit
             """),
-            {"u": user_id, "f": start, "t": end, "limit": RECENT_LIMIT},
+            {
+                "allowed": _allowed(allowed),
+                "u": user_id,
+                "f": start,
+                "t": end,
+                "limit": RECENT_LIMIT,
+            },
         )
     ).all()
 
@@ -377,11 +450,19 @@ async def returns_and_cancellations(
                   LEFT JOIN users cu ON cu.id = c.cancelled_by
                   LEFT JOIN users au ON au.id = c.approved_by
                  WHERE (c.cancelled_by = :u OR c.approved_by = :u)
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR c.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND c.cancelled_at::date >= :f AND c.cancelled_at::date <= :t
                  ORDER BY c.cancelled_at DESC, c.id
                  LIMIT :limit
             """),
-            {"u": user_id, "f": start, "t": end, "limit": RECENT_LIMIT},
+            {
+                "allowed": _allowed(allowed),
+                "u": user_id,
+                "f": start,
+                "t": end,
+                "limit": RECENT_LIMIT,
+            },
         )
     ).all()
 
@@ -394,12 +475,20 @@ async def returns_and_cancellations(
                   FROM invoices i
                   LEFT JOIN users u ON u.id = i.discount_approved_by
                  WHERE i.created_by = :u AND NOT i.is_deleted
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR i.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND i.discount_amount > 0
                    AND i.business_day >= :f AND i.business_day <= :t
                  ORDER BY i.created_at DESC, i.id
                  LIMIT :limit
             """),
-            {"u": user_id, "f": start, "t": end, "limit": RECENT_LIMIT},
+            {
+                "allowed": _allowed(allowed),
+                "u": user_id,
+                "f": start,
+                "t": end,
+                "limit": RECENT_LIMIT,
+            },
         )
     ).all()
 
@@ -484,6 +573,7 @@ async def analytics(
     start: dt.date,
     end: dt.date,
     period: str = "day",
+    allowed: frozenset[uuid.UUID] | None = None,
 ) -> dict[str, Any]:
     """What the person did, what it came to, and what the figures were earned in.
 
@@ -493,6 +583,9 @@ async def analytics(
     the days and the branches the figures were earned in, and `comparison_note` says so in a
     sentence — returned here rather than left to the screen, because a screen that has already
     drawn the ranking will not add the caveat underneath it.
+
+    Every figure, the trend, the top products and the branch list are read inside the caller's
+    branches, so `comparison.branches` names the branches the figures were actually earned in.
     """
     if period not in _PERIODS:
         raise ApiError(
@@ -511,9 +604,11 @@ async def analytics(
                        COALESCE(sum(i.tax_amount), 0) AS tax
                   FROM invoices i
                  WHERE i.created_by = :u AND NOT i.is_deleted
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR i.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND i.business_day >= :f AND i.business_day <= :t
             """),
-            {"u": user_id, "f": start, "t": end},
+            {"allowed": _allowed(allowed), "u": user_id, "f": start, "t": end},
         )
     ).one()
 
@@ -523,9 +618,11 @@ async def analytics(
                 SELECT count(*) AS n, COALESCE(sum(r.total), 0) AS total
                   FROM returns r
                  WHERE r.created_by = :u AND NOT r.is_deleted
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR r.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND r.business_day >= :f AND r.business_day <= :t
             """),
-            {"u": user_id, "f": start, "t": end},
+            {"allowed": _allowed(allowed), "u": user_id, "f": start, "t": end},
         )
     ).one()
 
@@ -534,9 +631,11 @@ async def analytics(
             text("""
                 SELECT count(*) AS n FROM invoice_cancellations c
                  WHERE c.cancelled_by = :u
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR c.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND c.cancelled_at::date >= :f AND c.cancelled_at::date <= :t
             """),
-            {"u": user_id, "f": start, "t": end},
+            {"allowed": _allowed(allowed), "u": user_id, "f": start, "t": end},
         )
     ).one()
 
@@ -546,9 +645,11 @@ async def analytics(
                 SELECT COALESCE(sum(-l.amount), 0) AS amount, count(*) AS n
                   FROM customer_ledger_entries l
                  WHERE l.created_by = :u AND NOT l.is_deleted AND l.entry_type = 'collection'
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR l.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND l.business_day >= :f AND l.business_day <= :t
             """),
-            {"u": user_id, "f": start, "t": end},
+            {"allowed": _allowed(allowed), "u": user_id, "f": start, "t": end},
         )
     ).one()
 
@@ -562,12 +663,20 @@ async def analytics(
                   JOIN invoices i ON i.id = ii.invoice_id
                   JOIN medications m ON m.id = ii.medication_id
                  WHERE i.created_by = :u AND NOT i.is_deleted AND NOT ii.is_deleted
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR i.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND i.business_day >= :f AND i.business_day <= :t
                  GROUP BY m.trade_name_ar, m.trade_name
                  ORDER BY revenue DESC, m.trade_name
                  LIMIT :limit
             """),
-            {"u": user_id, "f": start, "t": end, "limit": TOP_PRODUCTS},
+            {
+                "allowed": _allowed(allowed),
+                "u": user_id,
+                "f": start,
+                "t": end,
+                "limit": TOP_PRODUCTS,
+            },
         )
     ).all()
 
@@ -581,10 +690,12 @@ async def analytics(
                        count(*) AS n, COALESCE(sum(i.total), 0) AS total
                   FROM invoices i
                  WHERE i.created_by = :u AND NOT i.is_deleted
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR i.branch_id = ANY(CAST(:allowed AS uuid[])))
                    AND i.business_day >= :f AND i.business_day <= :t
                  GROUP BY 1 ORDER BY 1
             """),
-            {"u": user_id, "f": start, "t": end, "period": period},
+            {"allowed": _allowed(allowed), "u": user_id, "f": start, "t": end, "period": period},
         )
     ).all()
 
@@ -596,18 +707,24 @@ async def analytics(
                 SELECT
                   (SELECT count(*) FROM cash_sessions s
                     WHERE s.cashier_id = :u AND NOT s.is_deleted
+                      AND (CAST(:allowed AS uuid[]) IS NULL
+                           OR s.branch_id = ANY(CAST(:allowed AS uuid[])))
                       AND s.business_day >= :f AND s.business_day <= :t) AS shifts,
                   (SELECT count(DISTINCT d) FROM (
                       SELECT business_day AS d FROM invoices
                        WHERE created_by = :u AND NOT is_deleted
+                         AND (CAST(:allowed AS uuid[]) IS NULL
+                              OR branch_id = ANY(CAST(:allowed AS uuid[])))
                          AND business_day >= :f AND business_day <= :t
                       UNION
                       SELECT business_day FROM cash_sessions
                        WHERE cashier_id = :u AND NOT is_deleted
+                         AND (CAST(:allowed AS uuid[]) IS NULL
+                              OR branch_id = ANY(CAST(:allowed AS uuid[])))
                          AND business_day >= :f AND business_day <= :t
                    ) days) AS days_worked
             """),
-            {"u": user_id, "f": start, "t": end},
+            {"allowed": _allowed(allowed), "u": user_id, "f": start, "t": end},
         )
     ).one()
 
@@ -618,21 +735,26 @@ async def analytics(
                   FROM branches b
                   JOIN user_branches ub ON ub.branch_id = b.id AND NOT ub.is_deleted
                  WHERE ub.user_id = :u AND NOT b.is_deleted
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR b.id = ANY(CAST(:allowed AS uuid[])))
                  ORDER BY b.name
             """),
-            {"u": user_id},
+            {"allowed": _allowed(allowed), "u": user_id},
         )
     ).all()
 
     currency = (
         await session.execute(
-            text("SELECT currency_code FROM branches WHERE NOT is_deleted ORDER BY name LIMIT 1")
+            text(
+                "SELECT currency_code FROM branches WHERE NOT is_deleted "
+                "AND (CAST(:allowed AS uuid[]) IS NULL OR id = ANY(CAST(:allowed AS uuid[]))) "
+                "ORDER BY name LIMIT 1"
+            ),
+            {"allowed": _allowed(allowed)},
         )
     ).scalar_one_or_none()
 
-    average = (
-        to_piastre(Decimal(totals.total) / int(totals.n)) if int(totals.n) else None
-    )
+    average = to_piastre(Decimal(totals.total) / int(totals.n)) if int(totals.n) else None
 
     return {
         "window": {"date_from": start.isoformat(), "date_to": end.isoformat(), "period": period},
@@ -675,7 +797,12 @@ async def analytics(
     }
 
 
-async def sessions(session: AsyncSession, *, user_id: uuid.UUID) -> dict[str, Any]:
+async def sessions(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    allowed: frozenset[uuid.UUID] | None = None,
+) -> dict[str, Any]:
     """What this account can act through right now.
 
     Two kinds of session exist in this tree and both matter to a manager switching somebody off:
@@ -683,6 +810,10 @@ async def sessions(session: AsyncSession, *, user_id: uuid.UUID) -> dict[str, An
     drawer (a till signed in as this person). Neither is "the account is enabled" — an account can
     be enabled with no session at all, and a live token outlives a password change until the token
     version moves.
+
+    A drawer is branch-scoped like every other section. A device token is not: `device_sessions`
+    has no branch, so it belongs to the person and is shown once the person is reachable - the
+    route has already refused a person outside the caller's branches with a 404.
     """
     mobile = (
         await session.execute(
@@ -705,9 +836,11 @@ async def sessions(session: AsyncSession, *, user_id: uuid.UUID) -> dict[str, An
                   FROM cash_sessions s
                   JOIN branches b ON b.id = s.branch_id
                  WHERE s.cashier_id = :u AND NOT s.is_deleted AND s.status = 'open'
+                   AND (CAST(:allowed AS uuid[]) IS NULL
+                        OR s.branch_id = ANY(CAST(:allowed AS uuid[])))
                  ORDER BY s.opened_at DESC, s.id DESC
             """),
-            {"u": user_id},
+            {"allowed": _allowed(allowed), "u": user_id},
         )
     ).all()
 

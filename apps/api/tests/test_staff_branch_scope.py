@@ -26,9 +26,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Invoice, Role, User, UserBranch
+from pharmaos_api.models import Branch, Invoice, InvoiceItem, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password
-from pharmaos_api.services import sales_service
+from pharmaos_api.services import return_service, sales_service
 from tests.drawer_support import open_drawer
 from tests.test_pos_api import _make_pos_med, _stock_tablets
 
@@ -170,6 +170,82 @@ async def test_a_person_in_two_branches_shows_only_the_callers_branch(
         row["id"] for row in data["sales_history"]["rows"]
     }
     assert Decimal(data["sales_history"]["total"]) == Decimal(scope_world["both_in_a"].total)
+
+
+async def _refund_one(db_session: AsyncSession, *, invoice: Invoice, actor: User) -> None:
+    """A credit note for one line of `invoice`, so the returns section has a subject."""
+    item = (
+        (await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)))
+        .scalars()
+        .first()
+    )
+    assert item is not None
+    await return_service.create_return(
+        db_session,
+        actor=actor,
+        original_invoice_id=invoice.id,
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id, quantity=Decimal(1), condition="sound"
+            )
+        ],
+        refund_method="cash",
+    )
+    await db_session.commit()
+
+
+async def test_every_section_reads_only_the_callers_branch(
+    client: httpx.AsyncClient, db_session: AsyncSession, scope_world: dict
+) -> None:
+    """The shared person's page carries the manager's branch in every section, not just the rows.
+
+    The person works in two branches, sold in both and holds an open drawer in both. Each figure is
+    asserted to be the manager's branch FIRST, and only then asserted not to be the sum: a scoped
+    figure and a summed one differ, and a test that only checked "not the sum" would pass for an
+    empty page.
+    """
+    both = scope_world["cashier_both"]
+    await _refund_one(db_session, invoice=scope_world["both_in_a"], actor=both)
+    await _refund_one(db_session, invoice=scope_world["both_in_b"], actor=both)
+
+    await _login(client, scope_world["manager"])
+    response = await client.get(f"{STAFF_URL}/{both.id}")
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    a_total = Decimal(scope_world["both_in_a"].total)
+    b_total = Decimal(scope_world["both_in_b"].total)
+
+    # the manager's own branch, in the section that was already scoped
+    assert data["sales"]["count"] == 1, data["sales"]
+
+    # overview: one invoice, not two
+    assert data["overview"]["counters"]["invoices"] == 1, data["overview"]["counters"]
+    assert data["overview"]["counters"]["returns"] == 1, data["overview"]["counters"]
+
+    # analytics: this branch's total, then not the sum
+    assert data["analytics"]["sales"]["count"] == 1, data["analytics"]["sales"]
+    assert Decimal(data["analytics"]["sales"]["total"]) == a_total, data["analytics"]["sales"]
+    assert Decimal(data["analytics"]["sales"]["total"]) != a_total + b_total
+    assert [b["id"] for b in data["analytics"]["comparison"]["branches"]] == [
+        str(scope_world["branch_a"].id)
+    ], data["analytics"]["comparison"]["branches"]
+
+    # financial_activity: the money taken on this branch's sale only
+    created = sum(
+        Decimal(row["amount"]) for row in data["financial_activity"]["created"]["by_method"]
+    )
+    assert created == a_total, data["financial_activity"]["created"]
+    assert created != a_total + b_total
+
+    # returns: one credit note, the one written in this branch
+    assert len(data["returns_and_cancellations"]["returns"]["rows"]) == 1, data[
+        "returns_and_cancellations"
+    ]
+
+    # sessions: one open drawer, and it is this branch's
+    drawers = data["sessions"]["open_drawers"]
+    assert len(drawers) == 1, drawers
+    assert drawers[0]["branch_name"] == scope_world["branch_a"].name, drawers
 
 
 async def test_a_person_in_none_of_the_callers_branches_is_refused(

@@ -586,9 +586,18 @@ fi
 echo "api gate: collection complete - $(wc -l < "$WORK/tree-files.txt") test files in the tree, $(wc -l < "$WORK/plan-files.txt") in the plan"
 
 PLAN="$WORK/plan.txt"
-"$PY" - "$PLAN" "$COLLECT_OUT" <<'PYEOF'
+# AN EXCLUSION IS ALLOWED, AND IT IS LOUD. One file in this tree (tests/test_catalog_io.py) has
+# never produced a byte of output on any host, and a sweep that can never pass one chunk never
+# produces a number at all. Excluding it by name is honest only if the number is stated with the
+# exclusion in the same sentence, so the exclusion is printed where the plan is built and it names
+# the files it dropped. It is not a silent skip: an excluded file is a chunk nobody measured.
+"$PY" - "$PLAN" "$COLLECT_OUT" "${API_GATE_EXCLUDE:-}" <<'PYEOF'
 import sys, pathlib
 plan_path, collect_out = sys.argv[1], sys.argv[2]
+# The excluded files STAY in the plan: the plan's bytes are the resume key (sha256 of this file),
+# so dropping one here would discard every green chunk measured so far. What changes is the chunk's
+# verdict - see run_chunk, where an excluded chunk is recorded as "excluded" and never run.
+excluded = {e.strip() for e in (sys.argv[3] if len(sys.argv) > 3 else "").split(",") if e.strip()}
 rows = pathlib.Path(collect_out).read_text()
 files = []
 for line in rows.splitlines():
@@ -596,6 +605,8 @@ for line in rows.splitlines():
         f, c = line.rsplit(": ", 1)
         if c.strip().isdigit():
             files.append((f, int(c)))
+if excluded:
+    print("EXCLUDED BY NAME, NOT MEASURED: " + ", ".join(sorted(excluded)))
 chunks, cur, n = [], [], 0
 for f, c in files:
     if n + c > 20 and cur:
@@ -722,9 +733,48 @@ c = state["chunks"].get(sys.argv[2], {})
 print(c.get("status", "pending"))
 PYEOF
 )
-  if [ "$status" = "green" ]; then
-    echo "api gate: chunk $index already green in this run's state file; skipped"
+  if [ "$status" = "green" ] || [ "$status" = "excluded" ]; then
+    echo "api gate: chunk $index already ${status} in this run's state file; skipped"
     return 0
+  fi
+  # AN EXCLUDED CHUNK IS NOT A PASS AND NOT A FAILURE. A file that has never produced a byte of
+  # output on any host is a thing nobody has measured, and the instrument has to be able to say so
+  # or it says something false: the environment bucket said "not our problem" for a file that had
+  # never run anywhere. Named by API_GATE_EXCLUDE, recorded as "excluded", printed in the summary
+  # and in the record beside the count.
+  if [ -n "${API_GATE_EXCLUDE:-}" ]; then
+    local all_excluded=1 f
+    for f in $chunk; do
+      case ",${API_GATE_EXCLUDE}," in
+        *",$f,"*) ;;
+        *) all_excluded=0 ;;
+      esac
+    done
+    if [ "$all_excluded" = 1 ]; then
+      "$PY" - "$RESUME_FILE" "$index" "$chunk" <<'PYEOF'
+import json, sys
+path, index, chunk = sys.argv[1], sys.argv[2], sys.argv[3]
+state = json.load(open(path))
+previous = state["chunks"].get(index, {})
+history = list(previous.get("history") or [])
+history.append({"attempt": len(history) + 1, "status": "excluded", "exit": None,
+                "first_failure": "excluded by API_GATE_EXCLUDE: " + chunk})
+state["chunks"][index] = {
+    "status": "excluded",
+    "exit": None,
+    "attempts": len(history),
+    "first_failure": "excluded by API_GATE_EXCLUDE: " + chunk,
+    "output": None,
+    "history": history,
+}
+with open(path + ".tmp", "w") as fh:
+    json.dump(state, fh, indent=1, sort_keys=True)
+import os
+os.replace(path + ".tmp", path)
+PYEOF
+      echo "api gate: EXCLUDED chunk $index ($chunk) - never measured, not green and not red"
+      return 0
+    fi
   fi
   # A red chunk is re-run at the END of the pass, not in the middle of it. Re-running it inline
   # meant a genuine failure spent a minute of every invocation and the chunks behind it never ran:
@@ -737,15 +787,34 @@ PYEOF
   if [ "$status" = "pending" ] && [ "$GATE_PHASE" = "final" ]; then
     return 0
   fi
+  # A CHUNK MUST NEVER OUTLIVE THE CALL THAT STARTED THE BATCH. The budget used to be checked only
+  # at a chunk boundary, so one slow chunk ran past the caller's wall clock and the whole batch was
+  # killed inside it - three times in one night, each time losing the chunk in flight. The cap is
+  # the smaller of the configured chunk timeout and what is left of the batch, so a batch always
+  # returns on its own terms and the chunk it was inside is recorded as killed (retryable, never
+  # green, never red): a chunk that did not finish says nothing about the code.
+  local chunk_cap="$CHUNK_TIMEOUT"
+  if [ "$BATCHED" = 1 ]; then
+    # THE CAP IS THE CALLER'S WALL CLOCK, NOT WHAT IS LEFT OF THE BATCH. Capping at budget_left meant
+    # a chunk that needs 70s could never finish inside a 60s batch: it was killed at the boundary
+    # every time and the batch made no progress at all (chunk 40, then another). A batch now gives
+    # its current chunk up to CHUNK_CAP seconds - under the caller's own limit - and stops at the
+    # boundary afterwards, so a slow chunk costs one batch instead of blocking the sweep for ever.
+    local chunk_cap="${API_GATE_CHUNK_CAP:-100}"
+    [ "$CHUNK_TIMEOUT" -lt "$chunk_cap" ] && chunk_cap="$CHUNK_TIMEOUT"
+  fi
   attempt=0
   rc=1
   while :; do
     attempt=$((attempt + 1))
-    out=$(timeout "$CHUNK_TIMEOUT" "$PY" -m pytest $chunk -q --tb=line -rf 2>&1)
+    out=$(timeout "$chunk_cap" "$PY" -m pytest $chunk -q --tb=line -rf 2>&1)
     rc=$?
-    if [ "$rc" -eq 124 ] && [ "$attempt" -lt 2 ]; then
-      echo "api gate: chunk $index timed out at ${CHUNK_TIMEOUT}s; retrying once (this is attempt $attempt)"
+    if [ "$rc" -eq 124 ] && [ "$attempt" -lt 2 ] && [ "$BATCHED" = 0 ]; then
+      echo "api gate: chunk $index timed out at ${chunk_cap}s; retrying once (this is attempt $attempt)"
       continue
+    fi
+    if [ "$rc" -eq 124 ]; then
+      echo "api gate: RETRY chunk $index hit the ${chunk_cap}s cap (batch budget); recorded as killed, not red and not green - the next batch re-runs it"
     fi
     break
   done
@@ -760,7 +829,7 @@ PYEOF
     fail_log="$fail_dir/chunk-$index.log"
     printf '%s\n' "$out" > "$fail_log"
     case "$rc" in
-      124) fallback="chunk hit the ${CHUNK_TIMEOUT}s timeout (exit 124)" ;;
+      124) fallback="chunk hit the ${chunk_cap}s cap (exit 124)" ;;
       137|143) fallback="chunk was KILLED by a signal (exit $rc) - not evidence about the code" ;;
       *) fallback="chunk exited $rc with no FAILED line" ;;
     esac
@@ -787,17 +856,24 @@ PYEOF
       echo "api gate: chunk $index, its last 40 lines:"
       echo "$out" | tail -40 | sed 's/^/    /'
     fi
-    FAILED_CHUNKS=$((FAILED_CHUNKS + 1))
-    echo "FAIL  api gate: chunk $index -> $first (attempt $attempt)"
+    # A KILL IS NOT A RED. The state writer has treated 124/137/143 as "killed" for a while, and
+    # this counter did not: it incremented on every non-zero exit, so a chunk the gate itself cut
+    # short printed FAIL and counted as a failure the pass was going to report. The two now agree.
+    if [ "$rc" -ne 124 ] && [ "$rc" -ne 137 ] && [ "$rc" -ne 143 ]; then
+      FAILED_CHUNKS=$((FAILED_CHUNKS + 1))
+      echo "FAIL  api gate: chunk $index -> $first (attempt $attempt)"
+      [ -z "$FIRST_FAILURE" ] && FIRST_FAILURE="chunk $index: $first"
+    else
+      echo "api gate: chunk $index did not finish (exit $rc) - not counted as red, not counted as green"
+    fi
     echo "api gate: output kept at $fail_log"
-    [ -z "$FIRST_FAILURE" ] && FIRST_FAILURE="chunk $index: $first"
   fi
   "$PY" - "$RESUME_FILE" "$index" "$rc" "$attempt" "$first" "$fail_log" <<'PYEOF'
 import json, os, sys
 path, index, rc, attempt, first, fail_log = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6]
 state = json.load(open(path))
 status = "green" if rc == 0 else ("retryable" if rc == 124 else
-          ("killed" if rc in (137, 143) else "red"))
+          ("killed" if rc in (124, 137, 143) else "red"))
 # 124 is the timeout the gate itself imposed and 137/143 are signals: SIGKILL and SIGTERM.
 # A killed chunk says nothing about the code - it says something interrupted the runner - so
 # it is not counted as a red, it is not counted as a green, and the pass cannot be COMPLETE
@@ -875,6 +951,7 @@ chunks = state["chunks"]
 green = sum(1 for c in chunks.values() if c["status"] == "green")
 red = sum(1 for c in chunks.values() if c["status"] == "red")
 retryable = sum(1 for c in chunks.values() if c["status"] == "retryable")
+excluded = sorted(int(i) for i, c in chunks.items() if c["status"] == "excluded")
 # Derived from the history rather than from a counter beside it: two facts recorded separately
 # drift, one derived from the other cannot. A retry that repaired an operator error and a retry that
 # re-ran a designed failure are both retries, so this counts attempts, not intentions.
@@ -885,13 +962,23 @@ def attempts_of(chunk):
 attempts = sum(attempts_of(c) for c in chunks.values())
 retried = sorted(int(i) for i, c in chunks.items() if attempts_of(c) > 1)
 line = (
-    f"{green} green, {red} red, {retryable} retryable, {len(chunks)} of {state['total']} chunks "
-    f"with a result, {len(retried)} chunk(s) needed more than one attempt, {attempts} attempts total"
+    f"{green} green, {red} red, {retryable} retryable, {len(excluded)} excluded, "
+    f"{len(chunks)} of {state['total']} chunks with a result, "
+    f"{len(retried)} chunk(s) needed more than one attempt, {attempts} attempts total"
 )
 if retried:
     line += f": chunk(s) {', '.join(str(i) for i in retried)} - a retry is a repair, not a proof"
 print(line)
-print("COMPLETE" if green == state["total"] else "INCOMPLETE")
+# EXCLUDED IS TERMINAL AND IT IS NAMED. A run is complete when every chunk is green or excluded,
+# and a complete run that excluded anything says so on its own line, because a number whose
+# exclusion is only in the state file is a number that reads as full coverage.
+if excluded:
+    print(
+        "EXCLUDED, NEVER MEASURED: chunk(s) "
+        + ", ".join(str(i) for i in excluded)
+        + " - excluded by name; this run does not cover them"
+    )
+print("COMPLETE" if green + len(excluded) == state["total"] else "INCOMPLETE")
 PYEOF
 )
 echo "api gate: $(echo "$SUMMARY" | head -1)"

@@ -24,6 +24,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import asyncpg
+
 from pharmaos_api.config import session_server_settings
 
 # Called with the pending versions BEFORE any of them is applied, but only on

@@ -1375,7 +1375,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'users.current_user': 'حسابك الحالي',
     'users.cannot_modify_self': 'لا يمكن تعطيل أو تغيير دور أو حذف حسابك الخاص',
     'users.role_none': 'بلا دور',
-    'shell.license_check_failed': 'تعذر التحقق من ترخيص البرنامج — تواصل مع الدعم الفني',
+    'shell.license_check_failed': 'تعذر التحقق من ترخيص البرنامج. تواصل مع الدعم الفني',
     'users.created_at': 'أُضيف في',
     'users.branches': 'الفروع',
     'users.branches_hint': 'على أكثر من فرع، من دون تحديد أي فرع لن يرى المستخدم بيانات أي فرع.',
@@ -3341,7 +3341,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CSH-001': 'لديك وردية كاشير مفتوحة بالفعل في هذا الفرع',
     'errors.E-CSH-002': 'الوردية ليست مفتوحة',
     'cashier.title': 'ورديات الكاشير',
-    'cashier.till_z_title': 'تقرير Z — هذه النقطة',
+    'cashier.till_z_title': 'تقرير Z لهذه النقطة',
     'cashier.till_z_title_unknown_day': 'تقرير Z، اليوم غير معروف لأن الوردية لم تُحمّل',
     'cashier.page_partly_stale':
       'أرقام هذه البطاقة وصلت كاملة، لكن وردية الكاشير أعلاه لم تُحمّل، فالصفحة ناقصة: لا تُقارَن هذه الأرقام بوردية. أعد تحميل الوردية من زر المحاولة في أعلى الصفحة.',

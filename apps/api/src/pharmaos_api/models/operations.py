@@ -528,6 +528,13 @@ class Payment(MandatoryColumnsMixin, Base):
     ledger_entry_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("customer_ledger_entries.id"), nullable=True
     )
+    # 20261223000200: a row that reverses carries the id of what it reverses, and a unique index
+    # makes a second reversal of the same payment impossible. NULL on an ordinary tender. The model
+    # had no field for it, so the tenders check counted a correction against the invoice total - the
+    # constraint was refusing the correction rather than the sale.
+    reverses_payment_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("payments.id"), nullable=True
+    )
 
 
 class Alert(MandatoryColumnsMixin, Base):

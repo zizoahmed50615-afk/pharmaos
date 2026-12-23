@@ -63,6 +63,14 @@
      a surface only if it is a visible step off white. #f8fafc was 7 points from
      the page and nobody saw it, so the strip was a floating pill on nothing. */
   --surface-2: #f1f5f9;
+  /* THE ACTIVE TAB'S OWN STEP, AND WHY IT IS NOT --panel ANY MORE.
+     The chip was --panel, which in this theme is the page's own white: the fill step against the strip
+     (--surface-2, #f1f5f9) is 1.10:1, so the state was carried by the label ink and by the chip merging
+     into the page below. Nothing is lighter than the page, so a 1.5:1 fill step is not reachable in this
+     theme at all: the BOUNDARY carries the state instead, at 3.15:1 against the strip, which is WCAG
+     1.4.11's floor for a component edge. The fill stays the page's white, so the merge is unchanged. */
+  --tab-active-surface: #ffffff;
+  --tab-active-edge: #788ca5;
   /* The shadow under a sticky table header once the body has scrolled. It says "there is more
      above this edge" instead of leaving a half-cut row reading as damage - three judges read the
      cut row as debris - so it is a token with a light and a dark value rather than one fixed
@@ -426,6 +434,19 @@ html {
 
   --surface: #111827;
   --surface-2: #0e1626;
+  /* THE ACTIVE TAB STANDS ON THE STRIP IN THIS THEME, AND IT DID NOT BEFORE.
+     The chip was --panel (#111827) on a strip of #0e1626: 1.02:1, a selected state carried by a 1px rule,
+     a dot and the label ink, and the first thing to go for a reader with low contrast sensitivity. Two
+     numbers fix it. The FILL moves to the first step that reads as a surface against this strip - 1.54:1;
+     the existing dark steps are 1.16 (#1a2338) and 1.19 (#1b2437), which are steps between panels and not
+     off the darkest band in the product, and neither reaches the 1.5:1 at which a step is seen at a glance
+     rather than on inspection. The EDGE holds 3.19:1 against the strip: WCAG 1.4.11's floor for a component
+     boundary, and the number that survives where the fill difference is subtle by design. A 3:1 fill was
+     rejected - at these two near-black values it reads as a raised card rather than as a tab.
+     The label ink (9.46:1) and every section tone (4.57:1 at the quietest) clear their floors on the new
+     fill, so nothing else on the chip moves. */
+  --tab-active-surface: #2b3853;
+  --tab-active-edge: #586880;
   /* A black shadow on a dark surface reads as nothing - the first dark value proved it in the
      capture, where the edge disappeared. In dark the affordance is a faint LIGHT band under the
      header plus the border line, which is what a raised surface looks like when the ground is

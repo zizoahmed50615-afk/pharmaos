@@ -794,8 +794,15 @@ export function TabStrip({
                     // corners rounded, and no bottom edge at all - it covers the strip's bottom
                     // rule with -mb-px instead of painting a border over it, which is what makes
                     // it read as part of the page below rather than a button sitting on top.
+                    //
+                    // ITS FILL AND ITS EDGE ARE TOKENS OF THEIR OWN, not --panel. --panel is the
+                    // page's surface, and in the dark theme the page's surface against the strip was
+                    // 1.02:1 - a selected tab you could only find by looking for it. --tab-active-surface
+                    // is the step that reads as a surface on the strip, --tab-active-edge the boundary
+                    // that clears 3:1 when the fill step is deliberately quiet. border-b-0 keeps the merge:
+                    // the chip has no bottom edge, so the page below it still reads as the same surface.
                     selected
-                      ? '-mb-px rounded-t-[8px] bg-[var(--panel)] text-[var(--text)]'
+                      ? '-mb-px rounded-t-[8px] border border-b-0 border-[var(--tab-active-edge)] bg-[var(--tab-active-surface)] text-[var(--text)]'
                       : // An inactive tab recedes: the strip's own surface, no outline, no
                         // radius, no shadow. Only its label is quieter.
                         'text-[var(--text-muted)] hover:bg-[var(--panel)]/60',

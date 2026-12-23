@@ -116,6 +116,10 @@ const PAIRS = [
   ['--on-primary', '--primary-600', 14], // the pay button's label on its fill
   ['--on-danger', '--danger', 14], // a destructive action's label on its fill
   ['--text', '--surface', 12], // a disabled control's label on the muted fill
+  // The active tab chip's label. Declared against the chip's OWN surface: the chip used to paint --panel,
+  // and once its fill became a token of its own, a pair measured against --panel would have been a
+  // statement about a surface the chip no longer paints - the exact drift this list exists to stop.
+  ['--text', '--tab-active-surface', 12],
 ];
 
 /**
@@ -275,6 +279,54 @@ for (const [name, source] of themes) {
     checked += 1;
     console.log(
       `${ok ? '✓' : '✖'} ${name.padEnd(5)} ${fgToken.padEnd(15)} on ${bgToken.padEnd(15)} ${r.toFixed(2).padStart(6)}:1  (needs ${threshold})`,
+    );
+    if (!ok) failed = true;
+  }
+}
+
+/**
+ * THE PAIRS THIS GATE WAS BLIND TO: a component's own fill step and its boundary.
+ *
+ * Every pair above is text on a surface, so the gate could only ever answer "can this be read". The
+ * active tab chip is the case where the pair carrying the state is not text at all: its fill has to read
+ * as a surface against the strip it stands on, and its edge has to clear WCAG 1.4.11's 3:1 for a component
+ * boundary. In the dark theme the chip measured 1.02:1 against the strip and had no edge at all, so the
+ * selected state was a 1px rule, a dot and the label ink - three independent judges found it on one screen
+ * and no gate would have, because no gate was asking this question.
+ *
+ * The floors are different on purpose. 1.5:1 is the point at which a fill step is seen at a glance instead
+ * of on inspection, and pushing the fill to 3:1 at these near-black values turns the chip into a raised
+ * card. 3:1 is the floor for the boundary, which is the cheaper place to buy the ratio and the number that
+ * holds when the fill difference is subtle by design. Same maths, same two themes, same printed number.
+ */
+const BOUNDARIES = [
+  // [fill, ground, floors, what]. A null floor is not a gap: it says the fill cannot move in that theme,
+  // and the edge row for the same theme is then the number that has to hold. Light is the case - its chip
+  // fill is the page's own white, and nothing is lighter than the page, so 1.5:1 is unreachable there
+  // without darkening the strip, which the tab decision rules out. The number is still printed.
+  ['--tab-active-surface', '--surface-2', { light: null, dark: 1.5 }, 'active tab chip fill on the strip'],
+  ['--tab-active-edge', '--surface-2', { light: 3, dark: 3 }, 'active tab chip edge on the strip'],
+];
+for (const [name, source] of themes) {
+  for (const [fgToken, bgToken, floors, what] of BOUNDARIES) {
+    const a = hex(source.get(fgToken) ?? lightTokens.get(fgToken) ?? '');
+    const b = hex(source.get(bgToken) ?? lightTokens.get(bgToken) ?? '');
+    if (!a || !b) {
+      console.error(`✖ ${name} ${what}: ${!a ? fgToken : bgToken} is not a hex colour`);
+      failed = true;
+      continue;
+    }
+    const r = Math.round(ratio(a, b) * 100) / 100;
+    const floor = floors[name];
+    if (floor === null) {
+      console.log(
+        `· ${name.padEnd(5)} ${what.padEnd(38)} ${r.toFixed(2).padStart(6)}:1  (not floored in this theme: the fill is the page's own surface, so its edge is the boundary here)`,
+      );
+      continue;
+    }
+    const ok = r >= floor;
+    console.log(
+      `${ok ? '✓' : '✖'} ${name.padEnd(5)} ${what.padEnd(38)} ${r.toFixed(2).padStart(6)}:1  (needs ${floor})`,
     );
     if (!ok) failed = true;
   }

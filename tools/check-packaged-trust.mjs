@@ -22,7 +22,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VENDOR = 'apps/api/src/pharmaos_api/licensing/vendor_key.py';
+// THE SHIPPED FILE IS RESOLVED FROM THIS SCRIPT, NOT FROM WHERE IT WAS CALLED. The register runs its gates
+// from apps/web, and a cwd-relative path made this gate die on ENOENT there - so the gate that reads the
+// baked vendor key was red from its first run in the register while passing from the repository root, the
+// same defect check-enum-in-dom had an hour earlier. A path is a fact about the tree, not about the caller.
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const VENDOR = resolve(REPO_ROOT, 'apps/api/src/pharmaos_api/licensing/vendor_key.py');
 const POLICY = resolve(dirname(fileURLToPath(import.meta.url)), '../apps/api/src/pharmaos_api/licensing/trust_policy.py');
 
 /** The kids whose private halves we hold, read from the rule that refuses them rather than listed twice. */

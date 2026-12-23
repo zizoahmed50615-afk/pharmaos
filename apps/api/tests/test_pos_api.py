@@ -194,9 +194,9 @@ async def test_sale_line_requires_identifiers(
 
 
 async def _seed_role_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
 ) -> str:
-    """A user with `role_code` and, when given, a REAL membership of `branch_id`.
+    """A user with `role_code` and a REAL membership of `branch_id`.
 
     The membership is what makes a branch-scoped test about permission rather than about
     a user nobody has assigned yet: without it every branch route answers E-AUTH-006 and
@@ -215,8 +215,7 @@ async def _seed_role_user(
     )
     db_session.add(user)
     await db_session.flush()
-    if branch_id is not None:
-        db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 

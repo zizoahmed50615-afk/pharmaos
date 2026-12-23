@@ -149,10 +149,13 @@ async def test_a_body_user_id_cannot_target_someone_else(
     another account's password by naming it, and the account that was named keeps
     working with its own credentials.
     """
-    from pharmaos_api.models import User
+    from pharmaos_api.models import Branch, User
     from tests.test_pos_api import _seed_role_user
 
-    victim_username = await _seed_role_user(db_session, "cashier")
+    branch = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(branch)
+    await db_session.commit()
+    victim_username = await _seed_role_user(db_session, "cashier", branch.id)
     victim = (
         await db_session.execute(select(User).where(User.username == victim_username))
     ).scalar_one()

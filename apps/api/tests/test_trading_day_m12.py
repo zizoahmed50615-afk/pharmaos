@@ -340,7 +340,7 @@ async def test_two_tills_on_the_same_branch_and_day_reconcile_together(
     r = await _post(client, first, _sale(branch, first, [{"method": "cash"}]))
     assert r.status_code == 200, r.text
 
-    second_username = await _seed_role_user(db_session, "super_admin")
+    second_username = await _seed_role_user(db_session, "super_admin", branch.id)
     second_csrf = await _login(client, second_username)
     second_seller = (
         await db_session.execute(

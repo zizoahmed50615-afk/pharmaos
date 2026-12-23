@@ -32,8 +32,8 @@ from tests.test_pos_api import _make_pos_med, _seed_role_user
 from tests.test_receivables_w2 import actor, branch  # noqa: F401
 
 
-async def _cashier(session: AsyncSession) -> User:
-    username = await _seed_role_user(session, "cashier")
+async def _cashier(session: AsyncSession, branch: Branch) -> User:
+    username = await _seed_role_user(session, "cashier", branch.id)
     await session.commit()
     return (await session.execute(select(User).where(User.username == username))).scalar_one()
 
@@ -41,7 +41,7 @@ async def _cashier(session: AsyncSession) -> User:
 async def test_one_approval_cannot_discount_two_sales(
     db_session: AsyncSession, seeded_user: dict, branch: Branch
 ) -> None:
-    cashier = await _cashier(db_session)
+    cashier = await _cashier(db_session, branch)
     await cashier_service.open_session(
         db_session, actor=cashier, branch_id=branch.id, opening_float=Decimal("0")
     )

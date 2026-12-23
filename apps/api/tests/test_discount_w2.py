@@ -58,9 +58,9 @@ async def _set_ceiling(db: AsyncSession, branch: Branch, pct: str) -> None:
     await db.commit()
 
 
-async def _as(client: httpx.AsyncClient, db: AsyncSession, env: Env, role: str) -> str:
+async def _as(client: httpx.AsyncClient, db: AsyncSession, env: Env, branch: Branch, role: str) -> str:
     """Log in as a fresh user of `role`; the env then carries their CSRF token."""
-    username = await _seed_role_user(db, role)
+    username = await _seed_role_user(db, role, branch.id)
     env.csrf = await _login(client, username)
     return username
 
@@ -133,7 +133,7 @@ async def test_pharmacist_is_limited_by_the_branch_ceiling(
 ) -> None:
     env = await _env(client, db_session, branch)
     await _set_ceiling(db_session, branch, "15")
-    await _as(client, db_session, env, "pharmacist")
+    await _as(client, db_session, env, branch, "pharmacist")
     ok = await _post(client, env, _cash_sale(branch, env, "15"))
     assert ok.status_code == 200, ok.text
     assert ok.json()["data"]["discount_amount"] == "9.00"
@@ -148,7 +148,7 @@ async def test_ceiling_zero_means_no_self_service_discount(
 ) -> None:
     env = await _env(client, db_session, branch)
     await _set_ceiling(db_session, branch, "0")
-    await _as(client, db_session, env, "pharmacist")
+    await _as(client, db_session, env, branch, "pharmacist")
     r = await _post(client, env, _cash_sale(branch, env, "1"))
     assert r.status_code == 409 and _code(r) == "E-DSC-001"
 
@@ -157,8 +157,8 @@ async def test_cashier_needs_a_manager_approval_that_is_single_use(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     env = await _env(client, db_session, branch)
-    manager = await _seed_role_user(db_session, "branch_manager")
-    await _as(client, db_session, env, "cashier")
+    manager = await _seed_role_user(db_session, "branch_manager", branch.id)
+    await _as(client, db_session, env, branch, "cashier")
 
     no_token = await _post(client, env, _cash_sale(branch, env, "10"))
     assert no_token.status_code == 409 and _code(no_token) == "E-DSC-001"
@@ -192,8 +192,8 @@ async def test_token_is_bound_to_percent_requester_and_time(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     env = await _env(client, db_session, branch)
-    manager = await _seed_role_user(db_session, "branch_manager")
-    await _as(client, db_session, env, "cashier")
+    manager = await _seed_role_user(db_session, "branch_manager", branch.id)
+    await _as(client, db_session, env, branch, "cashier")
     token = (await _approve(client, env, branch, "10", manager)).json()["data"]["token"]
     before = await _invoice_count(db_session)
 
@@ -204,7 +204,7 @@ async def test_token_is_bound_to_percent_requester_and_time(
     assert wrong_pct.status_code == 409 and _code(wrong_pct) == "E-DSC-002"
 
     # Another cashier cannot spend it.
-    await _as(client, db_session, env, "cashier")
+    await _as(client, db_session, env, branch, "cashier")
     other = await _post(client, env, _cash_sale(branch, env, "10", discount_approval_token=token))
     assert other.status_code == 409 and _code(other) == "E-DSC-002"
 
@@ -214,7 +214,7 @@ async def test_token_is_bound_to_percent_requester_and_time(
     assert await _invoice_count(db_session) == before
 
     # Expired.
-    await _as(client, db_session, env, "cashier")
+    await _as(client, db_session, env, branch, "cashier")
     fresh = (await _approve(client, env, branch, "10", manager)).json()["data"]["token"]
     await db_session.execute(
         text("UPDATE discount_approvals SET expires_at = NOW() - INTERVAL '1 minute'")
@@ -228,9 +228,9 @@ async def test_only_a_manager_can_approve_and_credentials_are_checked(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     env = await _env(client, db_session, branch)
-    pharmacist = await _seed_role_user(db_session, "pharmacist")
-    manager = await _seed_role_user(db_session, "branch_manager")
-    await _as(client, db_session, env, "cashier")
+    pharmacist = await _seed_role_user(db_session, "pharmacist", branch.id)
+    manager = await _seed_role_user(db_session, "branch_manager", branch.id)
+    await _as(client, db_session, env, branch, "cashier")
     baseline = (
         await db_session.execute(text("SELECT count(*) FROM discount_approvals"))
     ).scalar_one()
@@ -250,8 +250,8 @@ async def test_approval_endpoint_applies_the_account_lockout(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     env = await _env(client, db_session, branch)
-    manager = await _seed_role_user(db_session, "branch_manager")
-    await _as(client, db_session, env, "cashier")
+    manager = await _seed_role_user(db_session, "branch_manager", branch.id)
+    await _as(client, db_session, env, branch, "cashier")
     codes = [
         (await _approve(client, env, branch, "10", manager, password="bad-Pass1!")).status_code
         for _ in range(5)
@@ -309,8 +309,8 @@ async def test_idempotent_retry_returns_the_original_without_the_spent_token(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     env = await _env(client, db_session, branch)
-    manager = await _seed_role_user(db_session, "branch_manager")
-    await _as(client, db_session, env, "cashier")
+    manager = await _seed_role_user(db_session, "branch_manager", branch.id)
+    await _as(client, db_session, env, branch, "cashier")
     token = (await _approve(client, env, branch, "10", manager)).json()["data"]["token"]
     body = _cash_sale(
         branch,

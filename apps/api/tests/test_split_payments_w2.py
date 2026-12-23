@@ -42,7 +42,7 @@ async def branch(db_session: AsyncSession) -> Branch:
 async def _setup(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, actor: User
 ) -> tuple[str, dict[str, str]]:
-    seller = await _seed_role_user(db_session, "super_admin")
+    seller = await _seed_role_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, seller)
     # A sale belongs to an open drawer (17 Dec): the client that posts needs one.
     await open_drawer_for_username(db_session, seller, branch.id)
@@ -214,7 +214,7 @@ async def test_change_is_owed_on_the_cash_portion_only(
 async def test_session_and_z_report_stay_exact_for_a_split_sale(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, actor: User
 ) -> None:
-    username = await _seed_role_user(db_session, "super_admin")
+    username = await _seed_role_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, username)
     seller = (
         await db_session.execute(select(User).where(User.username == username))
@@ -408,7 +408,7 @@ async def test_returning_a_mixed_invoice_nets_the_ledger_and_caps_the_refund(
     """A split invoice is returned like any other: one signed refund row per
     return (the cashier picks cash or card), the net per invoice reaches zero
     exactly, and returning more than was sold is rejected."""
-    username = await _seed_role_user(db_session, "super_admin")
+    username = await _seed_role_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, username)
     seller = (await db_session.execute(select(User).where(User.username == username))).scalar_one()
     ids = await _make_pos_med(db_session)

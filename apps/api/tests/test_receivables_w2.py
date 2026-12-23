@@ -57,7 +57,7 @@ class Env:
 
 
 async def _env(client: httpx.AsyncClient, db: AsyncSession, branch: Branch) -> Env:
-    username = await _seed_role_user(db, "super_admin")
+    username = await _seed_role_user(db, "super_admin", branch.id)
     csrf = await _login(client, username)
     seller = (await db.execute(select(User).where(User.username == username))).scalar_one()
     ids = await _make_pos_med(db)
@@ -455,7 +455,7 @@ async def test_permission_tiers_and_limit_changes(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     cust = await _customer(db_session, branch, limit=None)
-    cashier_name = await _seed_role_user(db_session, "cashier")
+    cashier_name = await _seed_role_user(db_session, "cashier", branch.id)
     # The customer is created by one request; every call below is another one and
     # reads it on its own connection, so it has to be committed first.
     await db_session.commit()
@@ -471,7 +471,7 @@ async def test_permission_tiers_and_limit_changes(
     assert denied.status_code == 403 and denied.json()["error"]["code"] == "E-AUTH-002"
 
     # A manager sets it; clearing it (null) stops new credit.
-    mgr_name = await _seed_role_user(db_session, "super_admin")
+    mgr_name = await _seed_role_user(db_session, "super_admin", branch.id)
     mgr_csrf = await _login(client, mgr_name)
     ok = await client.put(
         f"/api/v1/customers/{cust.id}/credit-limit",

@@ -158,7 +158,7 @@ async def test_only_the_drawer_owner_or_a_manager_may_post(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     env = await _env(client, db_session, branch)  # drawer owned by the super_admin seller
-    other_cashier = await _seed_role_user(db_session, "cashier")
+    other_cashier = await _seed_role_user(db_session, "cashier", branch.id)
     env.csrf = await _login(client, other_cashier)
     denied = await _move(client, env, "in", "10.00", "float_topup")
     assert denied.status_code == 403
@@ -166,11 +166,11 @@ async def test_only_the_drawer_owner_or_a_manager_may_post(
         await client.get(f"/api/v1/cashier/sessions/{env.drawer.id}/movements")
     ).status_code == 403
 
-    viewer = await _seed_role_user(db_session, "viewer")
+    viewer = await _seed_role_user(db_session, "viewer", branch.id)
     env.csrf = await _login(client, viewer)
     assert (await _move(client, env, "in", "10.00", "float_topup")).status_code == 403
 
-    manager = await _seed_role_user(db_session, "branch_manager")
+    manager = await _seed_role_user(db_session, "branch_manager", branch.id)
     env.csrf = await _login(client, manager)
     ok = await _move(client, env, "in", "10.00", "float_topup")
     assert ok.status_code == 200, ok.text

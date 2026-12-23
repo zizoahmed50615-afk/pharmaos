@@ -41,8 +41,8 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
-async def _seeded_pharmacist(db_session: AsyncSession):
-    username = await _seed_role_user(db_session, "pharmacist")
+async def _seeded_pharmacist(db_session: AsyncSession, branch: Branch):
+    username = await _seed_role_user(db_session, "pharmacist", branch.id)
     user = (await db_session.execute(select(User).where(User.username == username))).scalar_one()
     return user
 
@@ -89,9 +89,9 @@ def _create_body(unit_id: str, *, trade_name: str, barcode: str) -> dict[str, ob
 
 
 async def test_one_request_creates_the_medication_its_level_and_its_barcode(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     client.headers["X-CSRF-Token"] = csrf
     unit_id = await _unit(db_session)
     name = f"OneAction {uuid.uuid4().hex[:6]}"
@@ -129,10 +129,10 @@ async def test_one_request_creates_the_medication_its_level_and_its_barcode(
 
 
 async def test_a_failed_barcode_takes_the_whole_create_with_it(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     """No half products: the medication is not left behind when the barcode is refused."""
-    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     client.headers["X-CSRF-Token"] = csrf
     unit_id = await _unit(db_session)
     taken = await make_pos_med(db_session)
@@ -157,7 +157,7 @@ async def test_a_failed_barcode_takes_the_whole_create_with_it(
 async def test_a_never_received_product_is_refused_with_its_own_code(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    user = await _seeded_pharmacist(db_session)
+    user = await _seeded_pharmacist(db_session, branch)
     csrf = await _login(client, user.username)
     client.headers["X-CSRF-Token"] = csrf
     await open_drawer(db_session, user, branch.id)
@@ -189,7 +189,7 @@ async def test_a_received_product_that_ran_low_keeps_the_short_stock_code(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     """The old answer still belongs to the case it describes: stock exists, just not enough."""
-    user = await _seeded_pharmacist(db_session)
+    user = await _seeded_pharmacist(db_session, branch)
     csrf = await _login(client, user.username)
     client.headers["X-CSRF-Token"] = csrf
     await open_drawer(db_session, user, branch.id)
@@ -223,7 +223,7 @@ async def test_a_received_product_that_ran_low_keeps_the_short_stock_code(
 async def test_the_catalogue_tells_never_received_from_sold_out(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    csrf = await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     client.headers["X-CSRF-Token"] = csrf
     unit_id = await _unit(db_session)
     new_name = f"BrandNew {uuid.uuid4().hex[:6]}"

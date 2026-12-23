@@ -437,7 +437,7 @@ async def test_a_cart_from_another_cashier_is_labelled_an_earlier_shift(
     assert (await _read(client))["draft"]["from_earlier_shift"] is False
 
     # Somebody else's shift built this cart on the same till.
-    other_username = await _seed_role_user(db_session, "cashier")
+    other_username = await _seed_role_user(db_session, "cashier", branch.id)
     other_id = await db_session.scalar(select(User.id).where(User.username == other_username))
     await db_session.execute(
         text("UPDATE pos_draft_invoices SET cashier_id = :cid WHERE till_id = :tid"),

@@ -369,11 +369,29 @@ export function TabStrip({
   const partBox = (part: Element): number =>
     Math.max(part.clientWidth, part.getBoundingClientRect().width);
 
+  /**
+   * THE TOOLTIP IS ANCHORED ON THE INLINE-START EDGE, NOT ON THE LEFT ONE.
+   *
+   * It used to be positioned with `left` from the chip's `getBoundingClientRect().left`. That is a
+   * physical edge, and this screen runs in Arabic: the chip's start edge is its RIGHT edge, so the
+   * physical reading anchored the tooltip to the wrong side of the chip in the one direction the
+   * pharmacy uses. `check:direction` refused it for the same reason, at ratchet 0.
+   *
+   * `inlineStartOf` converts a measured rect into a distance from the inline-start edge, which is
+   * what `insetInlineStart` means: the left edge in LTR, the right edge in RTL. In LTR the number is
+   * identical to before; in RTL the tooltip now starts where the chip starts instead of where it
+   * ends.
+   */
+  const inlineStartOf = (rect: { left: number; right: number }): number =>
+    typeof document !== 'undefined' && document.documentElement.dir === 'rtl'
+      ? window.innerWidth - rect.right
+      : rect.left;
+
   const [revealed, setRevealed] = useState<{
     id: string;
     text: string;
-    x: number;
-    y: number;
+    inlineStart: number;
+    blockStart: number;
   } | null>(null);
   const press = useRef<number | null>(null);
   /**
@@ -414,8 +432,8 @@ export function TabStrip({
       setRevealed({
         id: tab.id,
         text: labelFor(tab),
-        x: Math.max(8, Math.min(box.left, window.innerWidth - 280)),
-        y: box.bottom + 6,
+        inlineStart: Math.max(8, Math.min(inlineStartOf(box), window.innerWidth - 280)),
+        blockStart: box.bottom + 6,
       });
     }, 450);
   };
@@ -844,14 +862,15 @@ export function TabStrip({
                               : {
                                   id: tab.id,
                                   text: labelFor(tab),
-                                  x: Math.max(
+                                  inlineStart: Math.max(
                                     8,
                                     Math.min(
-                                      event.currentTarget.getBoundingClientRect().left,
+                                      inlineStartOf(event.currentTarget.getBoundingClientRect()),
                                       window.innerWidth - 280,
                                     ),
                                   ),
-                                  y: event.currentTarget.getBoundingClientRect().bottom + 6,
+                                  blockStart:
+                                    event.currentTarget.getBoundingClientRect().bottom + 6,
                                 },
                           );
                           return;
@@ -1193,7 +1212,11 @@ export function TabStrip({
         <span
           role="tooltip"
           data-tab-full-name=""
-          style={{ position: 'fixed', top: revealed.y, left: revealed.x }}
+          style={{
+            position: 'fixed',
+            insetBlockStart: revealed.blockStart,
+            insetInlineStart: revealed.inlineStart,
+          }}
           className="z-50 max-w-xs rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--panel)] px-2 py-1 text-xs text-[var(--text)] shadow-lg"
         >
           {revealed.text}

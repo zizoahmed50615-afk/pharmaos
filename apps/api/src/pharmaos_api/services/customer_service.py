@@ -1324,6 +1324,7 @@ _PURCHASE_AGG_CTE = (
     "  FROM sold GROUP BY medication_id)"
 )
 
+
 async def medication_history(
     session: AsyncSession,
     customer: Customer,
@@ -1354,9 +1355,7 @@ async def medication_history(
     # the guard in tests/test_hardening_m8.py, which flags every concatenation inside text() for
     # exactly that reason. The predicate is now always present and takes a NULL to mean "every
     # branch this caller may see": no fragment, no concatenation, and the same rows.
-    scope_branches = (
-        None if allowed_branch_ids is None else [str(b) for b in allowed_branch_ids]
-    )
+    scope_branches = None if allowed_branch_ids is None else [str(b) for b in allowed_branch_ids]
     rows = (
         (
             await session.execute(
@@ -1494,9 +1493,7 @@ async def medication_rankings(
 # ------------------------------- the profile -------------------------------
 
 
-async def _returned_quantities(
-    session: AsyncSession, line_ids: list[str]
-) -> dict[str, Decimal]:
+async def _returned_quantities(session: AsyncSession, line_ids: list[str]) -> dict[str, Decimal]:
     """How much of each invoice line has already come back, in the line's own unit.
 
     One grouped query over the lines already on the page. A correlated subquery per line would
@@ -1865,9 +1862,7 @@ async def profile(
     # aggregate over customer_id) and the list stays a page.
     balance = to_piastre(Decimal(ledger[0]["ledger_total"])) if ledger else Decimal("0.00")
     if customer.credit_limit is not None:
-        account["available_credit"] = str(
-            to_piastre(Decimal(customer.credit_limit) - balance)
-        )
+        account["available_credit"] = str(to_piastre(Decimal(customer.credit_limit) - balance))
 
     store_credit = (
         (
@@ -1928,19 +1923,23 @@ async def profile(
             }
             for row in invoices
         ],
-        "prescriptions": [] if not include_history else [
-            {
-                "id": str(row["id"]),
-                "reference": row["reference"],
-                "prescription_date": row["prescription_date"].isoformat(),
-                "valid_until": row["valid_until"].isoformat(),
-                "status": row["status"],
-                "doctor_name": row["doctor_name"],
-                "created_at": row["created_at"].isoformat(),
-                "items": rx_items.get(str(row["id"]), []),
-            }
-            for row in prescriptions
-        ],
+        "prescriptions": (
+            []
+            if not include_history
+            else [
+                {
+                    "id": str(row["id"]),
+                    "reference": row["reference"],
+                    "prescription_date": row["prescription_date"].isoformat(),
+                    "valid_until": row["valid_until"].isoformat(),
+                    "status": row["status"],
+                    "doctor_name": row["doctor_name"],
+                    "created_at": row["created_at"].isoformat(),
+                    "items": rx_items.get(str(row["id"]), []),
+                }
+                for row in prescriptions
+            ]
+        ),
         "returns": [
             {
                 "id": str(row["id"]),

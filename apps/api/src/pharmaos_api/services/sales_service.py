@@ -191,9 +191,7 @@ class _BelowCostLine:
         return (self.cost_amount - self.revenue).quantize(_CENT, rounding=ROUND_HALF_UP)
 
 
-def _below_cost_details(
-    lines: list[_BelowCostLine], *, can_see_cost: bool
-) -> list[dict[str, str]]:
+def _below_cost_details(lines: list[_BelowCostLine], *, can_see_cost: bool) -> list[dict[str, str]]:
     """What the till is told about each below-cost line.
 
     The price is always named - it is on the shelf and on the customer's receipt, and a cashier
@@ -1165,9 +1163,7 @@ async def create_sale(
             # BELOW COST, per slice: this slice's revenue against these same units at the
             # batch's own cost. Both figures are money for exactly qty_smallest units, so the
             # comparison needs no unit conversion and the difference is the loss.
-            slice_cost = (slice_qty * batch.purchase_price).quantize(
-                _CENT, rounding=ROUND_HALF_UP
-            )
+            slice_cost = (slice_qty * batch.purchase_price).quantize(_CENT, rounding=ROUND_HALF_UP)
             if slice_total < slice_cost:
                 pending_below_cost.append(
                     _BelowCostLine(

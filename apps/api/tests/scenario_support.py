@@ -36,21 +36,15 @@ PW = "T3st@user!"
 
 
 async def new_branch(db_session: AsyncSession) -> Branch:
-    branch = Branch(
-        name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP"
-    )
+    branch = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
     db_session.add(branch)
     await db_session.commit()
     return branch
 
 
-async def user_with_role(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
-) -> User:
+async def user_with_role(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> User:
     """A real user holding one built-in role, a member of exactly one branch."""
-    role = (
-        await db_session.execute(select(Role).where(Role.code == role_code))
-    ).scalar_one()
+    role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     user = User(
         username=f"{role_code}_{uuid.uuid4().hex[:8]}",
         full_name="مستخدم اختبار",
@@ -76,16 +70,12 @@ async def user_with_role(
 
 
 async def login(client: httpx.AsyncClient, username: str) -> dict[str, str]:
-    response = await client.post(
-        "/api/v1/auth/login", json={"username": username, "password": PW}
-    )
+    response = await client.post("/api/v1/auth/login", json={"username": username, "password": PW})
     assert response.status_code == 200, response.text
     return {"X-CSRF-Token": response.json()["data"]["csrf_token"]}
 
 
-async def make_med(
-    db_session: AsyncSession, *, sellable_levels: bool = True
-) -> dict[str, str]:
+async def make_med(db_session: AsyncSession, *, sellable_levels: bool = True) -> dict[str, str]:
     """A medication with box/strip/tablet levels; strip is the default sale level.
 
     `sellable_levels=False` builds the product a catalogue import can leave behind:
@@ -104,9 +94,7 @@ async def make_med(
         ).scalar_one()
     await db_session.commit()  # release the upsert locks before cross-session FK checks
 
-    med = Medication(
-        trade_name=f"Scen {uuid.uuid4().hex[:6]}", trade_name_ar="دواء سيناريو"
-    )
+    med = Medication(trade_name=f"Scen {uuid.uuid4().hex[:6]}", trade_name_ar="دواء سيناريو")
     db_session.add(med)
     await db_session.flush()
     box = MedicationPackaging(
@@ -140,9 +128,7 @@ async def make_med(
     db_session.add_all([box, strip, tablet])
     await db_session.flush()
     barcode = f"622{uuid.uuid4().int % 10**10:010d}"
-    db_session.add(
-        MedicationBarcode(medication_id=med.id, packaging_id=strip.id, barcode=barcode)
-    )
+    db_session.add(MedicationBarcode(medication_id=med.id, packaging_id=strip.id, barcode=barcode))
     await db_session.commit()
     return {
         "med_id": str(med.id),
@@ -153,9 +139,7 @@ async def make_med(
     }
 
 
-async def stock(
-    db_session: AsyncSession, branch_id: uuid.UUID, med_id: str, tablets: int
-) -> None:
+async def stock(db_session: AsyncSession, branch_id: uuid.UUID, med_id: str, tablets: int) -> None:
     db_session.add(
         MedicationBatch(
             branch_id=branch_id,

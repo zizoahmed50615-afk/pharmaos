@@ -64,9 +64,7 @@ async def test_an_unknown_role_names_every_role_that_exists(
         assert code in message, f"{code} missing from the refusal: {message}"
 
 
-async def test_the_refusal_is_identical_twice(
-    client: httpx.AsyncClient, seeded_user: dict
-) -> None:
+async def test_the_refusal_is_identical_twice(client: httpx.AsyncClient, seeded_user: dict) -> None:
     """Two identical refusals must read identically: an unsorted list makes transcripts differ."""
     csrf = await _login(client, seeded_user)
     first = await _create(client, csrf, "refusal_probe_2", "manager")

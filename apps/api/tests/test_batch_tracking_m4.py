@@ -316,9 +316,7 @@ async def test_sale_blocked_from_expired_batch_after_sweep(
 # ------------------------------ API layer (endpoints + permissions) ------------------------------
 
 
-async def _seed_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
-) -> str:
+async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"

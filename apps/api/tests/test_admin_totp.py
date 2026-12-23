@@ -504,9 +504,9 @@ async def test_a_recovery_code_login_commits_the_row_that_spent_the_code(
         "/api/v1/auth/login", json={"username": username, "password": _OWNER_PASSWORD}
     )
     csrf = first.json()["data"]["csrf_token"]
-    secret = (
-        await client.post("/api/v1/auth/totp/enrol", headers={"X-CSRF-Token": csrf})
-    ).json()["data"]["secret"]
+    secret = (await client.post("/api/v1/auth/totp/enrol", headers={"X-CSRF-Token": csrf})).json()[
+        "data"
+    ]["secret"]
     confirmed = await client.post(
         "/api/v1/auth/totp/confirm",
         headers={"X-CSRF-Token": csrf},
@@ -543,11 +543,15 @@ async def _recovery_code_rows(user_id: uuid.UUID) -> list[dict[str, object]]:
 
     async with get_session_factory()() as fresh:
         found = (
-            await fresh.execute(
-                text(
-                    "SELECT metadata FROM audit_logs"
-                    " WHERE action = 'auth.recovery_code_used' AND entity_id = :u"
-                ).bindparams(u=user_id)
+            (
+                await fresh.execute(
+                    text(
+                        "SELECT metadata FROM audit_logs"
+                        " WHERE action = 'auth.recovery_code_used' AND entity_id = :u"
+                    ).bindparams(u=user_id)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
     return list(found)

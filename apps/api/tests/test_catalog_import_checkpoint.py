@@ -198,9 +198,7 @@ async def test_a_killed_import_resumes_where_it_stopped(
     assert len({number for _, number in after}) == rows, "no duplicated row numbers"
     assert [number for _, number in after] == list(range(1, rows + 1))
     # The same rows, not re-written: ids of the first chunks are unchanged.
-    assert [row_id for row_id, _ in after[: 3 * chunk]] == [
-        row_id for row_id, _ in staged_before
-    ]
+    assert [row_id for row_id, _ in after[: 3 * chunk]] == [row_id for row_id, _ in staged_before]
 
     released = (
         await db_session.execute(
@@ -230,9 +228,7 @@ async def test_resuming_a_finished_import_does_nothing(
     """A finished import answered again is the same import, not a second one."""
     path = _workbook(tmp_path / "finished.xlsx", 120)
 
-    first = await import_workbook(
-        db_session, actor=actor, path=path, resume=True, chunk_rows=50
-    )
+    first = await import_workbook(db_session, actor=actor, path=path, resume=True, chunk_rows=50)
     assert first.already_imported is False
     assert first.accepted == 120
 
@@ -245,9 +241,7 @@ async def test_resuming_a_finished_import_does_nothing(
         )
     ).one()
 
-    second = await import_workbook(
-        db_session, actor=actor, path=path, resume=True, chunk_rows=50
-    )
+    second = await import_workbook(db_session, actor=actor, path=path, resume=True, chunk_rows=50)
     assert second.already_imported is True
     assert second.batches == [first.batches[0]]
 
@@ -295,8 +289,6 @@ async def test_a_resume_starts_after_the_last_row_written_even_if_the_chunk_was_
     ).one()
     assert len(await _rows(db_session, row.id)) == 100
 
-    counts = await import_workbook(
-        db_session, actor=actor, path=path, resume=True, chunk_rows=100
-    )
+    counts = await import_workbook(db_session, actor=actor, path=path, resume=True, chunk_rows=100)
     assert counts.resumed is True
     assert len(await _rows(db_session, row.id)) == 300

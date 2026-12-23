@@ -233,10 +233,14 @@ async def test_the_list_filters_by_the_product_a_sale_carried(
     from pharmaos_api.models import InvoiceItem, Medication
 
     medication_id = (
-        await db_session.execute(
-            select(InvoiceItem.medication_id).where(InvoiceItem.invoice_id == wanted.id)
+        (
+            await db_session.execute(
+                select(InvoiceItem.medication_id).where(InvoiceItem.invoice_id == wanted.id)
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     assert medication_id is not None
     # The barcode is unique per product; the id is what the filter takes.
     assert (

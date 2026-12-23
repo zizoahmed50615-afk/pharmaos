@@ -280,9 +280,7 @@ async def test_an_erased_person_has_no_identifier_and_no_history_on_the_profile(
     returns has published it to every client that asks.
     """
     client, csrf = admin
-    customer = await _make_customer(
-        client, csrf, phone=_p(13), national_id=_nid(1), notes="ملاحظة"
-    )
+    customer = await _make_customer(client, csrf, phone=_p(13), national_id=_nid(1), notes="ملاحظة")
     flag = await client.post(
         f"/api/v1/customers/{customer['id']}/clinical",
         json={"kind": "allergy", "label": "البنسلين", "severity": "severe"},
@@ -407,15 +405,19 @@ async def test_a_shared_phone_can_be_acknowledged_by_the_person_at_the_counter(
     assert son["id"] != mother["id"], "acknowledging must create the account, not return the first"
 
     rows = (
-        await db_session.execute(
-            text("SELECT action, metadata FROM audit_logs WHERE entity_id = :cid"),
-            {"cid": uuid.UUID(son["id"])},
+        (
+            await db_session.execute(
+                text("SELECT action, metadata FROM audit_logs WHERE entity_id = :cid"),
+                {"cid": uuid.UUID(son["id"])},
+            )
         )
-    ).mappings().all()
-    override = next((r for r in rows if r["action"] == "customer.duplicate_overridden"), None)
-    assert override is not None, (
-        f"an acknowledged duplicate left no trail: {[r['action'] for r in rows]}"
+        .mappings()
+        .all()
     )
+    override = next((r for r in rows if r["action"] == "customer.duplicate_overridden"), None)
+    assert (
+        override is not None
+    ), f"an acknowledged duplicate left no trail: {[r['action'] for r in rows]}"
     assert str(mother["id"]) in override["metadata"]["candidate_ids"]
     assert "phone" in override["metadata"]["matched_on"]
     # and the plain create row is there too: the override is a second fact, not a replacement
@@ -740,9 +742,9 @@ async def test_a_page_view_is_not_a_reveal_and_the_reveal_is_audited(
 
     await client.get(f"/api/v1/customers/{created['id']}/profile")
     await client.get(f"/api/v1/customers/{created['id']}")
-    assert await _reveal_rows() == [], (
-        "a read wrote a reveal row; the trail no longer means anything"
-    )
+    assert (
+        await _reveal_rows() == []
+    ), "a read wrote a reveal row; the trail no longer means anything"
 
     revealed = await client.post(
         f"/api/v1/customers/{created['id']}/identifiers/reveal", headers=_h(csrf)
@@ -868,14 +870,18 @@ async def test_creating_editing_and_deleting_a_customer_are_audited(
     assert deleted.status_code == 200, deleted.text
 
     rows = (
-        await db_session.execute(
-            text(
-                "SELECT action, metadata FROM audit_logs WHERE entity_id = :cid "
-                "ORDER BY created_at"
-            ),
-            {"cid": uuid.UUID(created["id"])},
+        (
+            await db_session.execute(
+                text(
+                    "SELECT action, metadata FROM audit_logs WHERE entity_id = :cid "
+                    "ORDER BY created_at"
+                ),
+                {"cid": uuid.UUID(created["id"])},
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     actions = [row["action"] for row in rows]
     assert "customer.created" in actions
     assert "customer.updated" in actions

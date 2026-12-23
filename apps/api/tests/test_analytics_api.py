@@ -45,9 +45,7 @@ async def _actor(db_session: AsyncSession, username: str) -> User:
 
 
 @pytest.fixture
-async def manager(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
-) -> str:
+async def manager(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch) -> str:
     """A branch_manager with a real membership of this branch, logged in.
 
     `reports.sales` is super_admin + branch_manager only (packages/shared/permissions.ts),

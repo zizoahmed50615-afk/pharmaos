@@ -193,9 +193,7 @@ async def test_sale_line_requires_identifiers(
 # ------------------------------ HTTP layer ------------------------------
 
 
-async def _seed_role_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
-) -> str:
+async def _seed_role_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     """A user with `role_code` and a REAL membership of `branch_id`.
 
     The membership is what makes a branch-scoped test about permission rather than about

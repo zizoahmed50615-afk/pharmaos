@@ -134,9 +134,7 @@ async def create_draft(
             )
         seen.add(batch_id)
 
-    number = await numbering.next_number(
-        session, branch_id=branch_id, doc_type=numbering.TRANSFER
-    )
+    number = await numbering.next_number(session, branch_id=branch_id, doc_type=numbering.TRANSFER)
     transfer = BranchTransfer(
         branch_id=branch_id,
         to_branch_id=to_branch_id,

@@ -199,8 +199,10 @@ async def test_the_returns_figure_equals_the_credit_notes_its_drill_lists(
     barcode = await _make_med(db_session, branch.id)
     invoice = await _sale(db_session, actor, branch, barcode, strips=3)
     item = (
-        await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id))
-    ).scalars().first()
+        (await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)))
+        .scalars()
+        .first()
+    )
     assert item is not None
     await return_service.create_return(
         db_session,
@@ -310,8 +312,10 @@ async def test_the_invoice_detail_shows_the_tenders_the_lines_and_the_returns(
         ],
     )
     item = (
-        await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id))
-    ).scalars().first()
+        (await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)))
+        .scalars()
+        .first()
+    )
     assert item is not None
     await return_service.create_return(
         db_session,
@@ -432,19 +436,19 @@ async def test_every_executive_figure_opens_to_its_own_number(
     for key, figure in figures.items():
         assert isinstance(figure, dict)
         # A descriptor that omits a required parameter is a 422 on the screen, not a drill.
-        assert {"branch_id", "date_from", "date_to"} <= set(figure["drill"]["params"]), (
-            f"{key}: the drill cannot even be called - {figure['drill']['params']}"
-        )
+        assert {"branch_id", "date_from", "date_to"} <= set(
+            figure["drill"]["params"]
+        ), f"{key}: the drill cannot even be called - {figure['drill']['params']}"
         opened = await _open(figure["drill"])
         totals = opened["totals"]
         if key == "collections_total":
-            assert {r["entry_type"] for r in opened["operations"]} == {"collection"}, (
-                "a collections figure opened a list that is not collections"
-            )
+            assert {r["entry_type"] for r in opened["operations"]} == {
+                "collection"
+            }, "a collections figure opened a list that is not collections"
         if key in ("outstanding_debt", "debtor_count"):
-            assert {r["entry_type"] for r in opened["operations"]} == {"balance"}, (
-                "a balance opened a list of movements"
-            )
+            assert {r["entry_type"] for r in opened["operations"]} == {
+                "balance"
+            }, "a balance opened a list of movements"
         expected = _expected(key, totals)
         assert str(figure["value"]) == str(expected), (
             f"{key}: the figure says {figure['value']}, its drill says {expected} "

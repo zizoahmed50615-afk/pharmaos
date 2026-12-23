@@ -105,15 +105,19 @@ async def test_a_query_that_names_no_medicine_returns_nothing(db_session):  # ty
     other = await _add(db_session, "املوديبين 500 مجم")
     await db_session.commit()
     nearest = (
-        await db_session.execute(
-            text(
-                "SELECT id FROM medications "
-                "WHERE NOT is_deleted AND is_active "
-                "ORDER BY name_ar_key <-> pharmaos_search_key(:q) LIMIT 200"
-            ),
-            {"q": "زززززز 500 مجم"},
+        (
+            await db_session.execute(
+                text(
+                    "SELECT id FROM medications "
+                    "WHERE NOT is_deleted AND is_active "
+                    "ORDER BY name_ar_key <-> pharmaos_search_key(:q) LIMIT 200"
+                ),
+                {"q": "زززززز 500 مجم"},
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert other in nearest, "the candidate set must hand the guard the wrong medicine"
     hits = await search_medication_ids(db_session, query="زززززز 500 مجم", limit=5)
     assert other not in [hit.medication_id for hit in hits]

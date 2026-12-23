@@ -280,9 +280,7 @@ def _scope(
     ids = [str(b) for b in allowed_branch_ids]
     if not ids:
         return " AND FALSE", {}
-    return f" AND {branch_column} = ANY(CAST(:scope_branches AS uuid[]))", {
-        "scope_branches": ids
-    }
+    return f" AND {branch_column} = ANY(CAST(:scope_branches AS uuid[]))", {"scope_branches": ids}
 
 
 def _entry(
@@ -411,9 +409,7 @@ async def for_customer(
     if branch_ids:
         for branch in (
             await session.execute(
-                text(
-                    "SELECT id, name FROM branches WHERE id = ANY(CAST(:ids AS uuid[]))"
-                ),
+                text("SELECT id, name FROM branches WHERE id = ANY(CAST(:ids AS uuid[]))"),
                 {"ids": [str(b) for b in branch_ids]},
             )
         ).mappings():

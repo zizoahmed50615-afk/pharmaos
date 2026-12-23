@@ -109,7 +109,10 @@ async def test_a_second_drawer_on_the_same_till_is_refused_and_names_the_open_on
     # till, not about the person.
     second = (await db_session.execute(select(User).where(User.id == second_id))).scalar_one()
     await cashier_service.open_session(
-        db_session, actor=second, branch_id=branch_id, opening_float=Decimal("0"),
+        db_session,
+        actor=second,
+        branch_id=branch_id,
+        opening_float=Decimal("0"),
         till_id=other_till_id,
     )
     await db_session.commit()
@@ -259,9 +262,9 @@ def test_the_device_identity_is_the_board_and_cpu_and_nothing_else() -> None:
     same = hwid_from_sources(board, cpu, disk, guid_a)
     assert same, "the identity is empty"
     assert hwid_from_sources(board, cpu, disk, guid_b) == same, "a reinstall changed the identity"
-    assert hwid_from_sources(board, cpu, "WD-WCC4N7654321", guid_a) == same, (
-        "a disk swap changed the identity, which the scheme says it must not"
-    )
+    assert (
+        hwid_from_sources(board, cpu, "WD-WCC4N7654321", guid_a) == same
+    ), "a disk swap changed the identity, which the scheme says it must not"
 
     # The other direction, which a constant cannot pass: different hardware, different machine.
     assert hwid_from_sources("CBSN7654321", cpu, disk, guid_a) != same

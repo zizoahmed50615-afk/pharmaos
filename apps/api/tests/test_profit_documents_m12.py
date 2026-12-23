@@ -73,11 +73,7 @@ async def test_profit_reproduces_from_the_documents_across_a_price_change(
     first = await sales_service.create_sale(
         db_session,
         branch_id=branch.id,
-        lines=[
-            SaleLine(
-                quantity=Decimal(2), barcode=ids["barcode"], acknowledge_below_cost=True
-            )
-        ],
+        lines=[SaleLine(quantity=Decimal(2), barcode=ids["barcode"], acknowledge_below_cost=True)],
         cashier=actor,
     )
     # AND THE LOT THE FIRST SALE CAME FROM IS REPRICED AFTER THE FACT - a cost
@@ -115,11 +111,7 @@ async def test_profit_reproduces_from_the_documents_across_a_price_change(
     second = await sales_service.create_sale(
         db_session,
         branch_id=branch.id,
-        lines=[
-            SaleLine(
-                quantity=Decimal(2), barcode=ids["barcode"], acknowledge_below_cost=True
-            )
-        ],
+        lines=[SaleLine(quantity=Decimal(2), barcode=ids["barcode"], acknowledge_below_cost=True)],
         cashier=actor,
     )
     # and one unit of the FIRST sale comes back

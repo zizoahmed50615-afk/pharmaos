@@ -282,7 +282,10 @@ async def test_access_export_answers_what_we_hold_in_one_document(
 ) -> None:
     national_id, insurance = _unique_identifiers()[1:]
     customer = await _customer(
-        db_session, actor, phone=_unique_identifiers()[0], national_id=national_id,
+        db_session,
+        actor,
+        phone=_unique_identifiers()[0],
+        national_id=national_id,
         insurance_number=insurance,
     )
     subject = customer.subject

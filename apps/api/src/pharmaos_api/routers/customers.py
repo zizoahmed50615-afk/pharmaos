@@ -547,6 +547,7 @@ class CustomerMergeOut(BaseModel):
     success: Literal[True]
     data: CustomerMergeData
 
+
 class AnalyticsRelationshipData(BaseModel):
     """When this person first came, how often, and how many documents there are.
 
@@ -677,7 +678,6 @@ class ClinicalFlagOut(BaseModel):
 class DeletedFlagOut(BaseModel):
     success: Literal[True]
     data: CustomerDeletedData
-
 
 
 IDENTIFIERS_PERMISSION = "customers.identifiers.view"
@@ -839,9 +839,7 @@ class CustomerIdentifiersOut(BaseModel):
     data: RevealedIdentifiers
 
 
-@router.post(
-    "/customers/{customer_id}/identifiers/reveal", response_model=CustomerIdentifiersOut
-)
+@router.post("/customers/{customer_id}/identifiers/reveal", response_model=CustomerIdentifiersOut)
 async def reveal_customer_identifiers(
     customer_id: uuid.UUID,
     request: Request,
@@ -1079,9 +1077,7 @@ async def customer_profile(
             may_reveal=await _may_reveal_identifiers(session, actor),
             # THE MEDICINES ARE THE GRANTED PART. A cashier finds the person and takes the
             # payment; what they were treated for is behind customers.history.view.
-            include_history=await user_has_permission(
-                session, actor, "customers.history.view"
-            ),
+            include_history=await user_has_permission(session, actor, "customers.history.view"),
         )
     )
 

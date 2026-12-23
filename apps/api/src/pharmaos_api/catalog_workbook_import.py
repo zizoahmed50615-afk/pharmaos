@@ -583,9 +583,7 @@ async def import_workbook(
     # A resume is not a new attempt: the batch it continues is the one an interrupted run left
     # behind, and abandoning it here would throw away exactly the work being resumed.
     if not resume:
-        counts.abandoned_batches = await _abandon_interrupted(
-            session, checksum=digest, actor=actor
-        )
+        counts.abandoned_batches = await _abandon_interrupted(session, checksum=digest, actor=actor)
     if released_batch is not None:
         # Commit, do not roll back: the only writes in this path are the abandonment
         # of an interrupted twin attempt, and that cleanup has to survive.
@@ -719,9 +717,7 @@ async def import_workbook(
 
     batch = await pipeline_support.get_batch(session, batch.id)
     if batch.status in ("validated", "deduped", "normalized", "staged"):
-        conflicts, by_field, invalid = await _accept_everything(
-            session, actor=actor, batch=batch
-        )
+        conflicts, by_field, invalid = await _accept_everything(session, actor=actor, batch=batch)
         counts.facts_conflicting = conflicts
         counts.conflicts_by_field = by_field
         counts.facts_invalid_rejected = invalid

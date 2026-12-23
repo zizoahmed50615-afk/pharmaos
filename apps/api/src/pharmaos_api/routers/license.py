@@ -495,6 +495,7 @@ async def accept_restored_mirror(
         )
     )
 
+
 @router.post("/tamper/clear", response_model=TamperClearedOut)
 async def clear_tamper(
     body: TamperClearIn,

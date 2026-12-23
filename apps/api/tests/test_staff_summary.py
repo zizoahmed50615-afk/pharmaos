@@ -124,8 +124,10 @@ async def test_the_page_shows_only_that_persons_sales(
     assert sales["count"] == 2, sales
     # Both of this person's invoices are there, and the other seller's is not.
     other = (
-        await db_session.execute(select(Invoice).where(Invoice.created_by == shop["other"].id))
-    ).scalars().all()
+        (await db_session.execute(select(Invoice).where(Invoice.created_by == shop["other"].id)))
+        .scalars()
+        .all()
+    )
     assert len(other) == 1
     assert str(other[0].id) not in {row["id"] for row in sales["recent"]}, sales["recent"]
     own_total = (

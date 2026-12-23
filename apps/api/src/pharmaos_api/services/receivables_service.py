@@ -759,8 +759,7 @@ async def _ledger_rows(
     rows = (
         (
             await session.execute(
-                select(CustomerLedgerEntry)
-                .where(
+                select(CustomerLedgerEntry).where(
                     CustomerLedgerEntry.customer_id == customer_id,
                     CustomerLedgerEntry.is_deleted.is_(False),
                 )

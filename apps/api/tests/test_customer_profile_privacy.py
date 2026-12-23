@@ -28,8 +28,10 @@ from tests.test_receivables_w2 import _env, branch  # noqa: F401  (fixtures + PO
 async def _customer_with_a_purchase(client: httpx.AsyncClient, env, branch_id: uuid.UUID) -> dict:
     created = await client.post(
         "/api/v1/customers",
-        json={"name": f"عميل الخصوصية {uuid.uuid4().hex[:6]}",
-              "phone": f"019{uuid.uuid4().int % 10_000_000:08d}"},
+        json={
+            "name": f"عميل الخصوصية {uuid.uuid4().hex[:6]}",
+            "phone": f"019{uuid.uuid4().int % 10_000_000:08d}",
+        },
         headers=_h(env.csrf),
     )
     assert created.status_code in (200, 201), created.text
@@ -89,7 +91,9 @@ async def _as(
 
 
 async def test_a_cashier_sees_the_customer_and_the_debt_but_not_the_medicines(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer_with_a_purchase(client, env, branch.id)
@@ -111,7 +115,9 @@ async def test_a_cashier_sees_the_customer_and_the_debt_but_not_the_medicines(
 
 
 async def test_a_pharmacist_sees_the_medicines(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer_with_a_purchase(client, env, branch.id)

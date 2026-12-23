@@ -220,9 +220,7 @@ async def test_a_reports_day_is_the_documents_business_day_not_its_created_at(
             cashier=actor,
         )
 
-    z_yesterday = await cashier_service.day_report(
-        db_session, branch_id=branch.id, day=yesterday
-    )
+    z_yesterday = await cashier_service.day_report(db_session, branch_id=branch.id, day=yesterday)
     z_today = await cashier_service.day_report(db_session, branch_id=branch.id, day=today)
     assert z_yesterday["total_sales"] == "30.00"
     assert z_today["total_sales"] == "0.00"
@@ -364,18 +362,16 @@ async def test_every_figure_the_till_states_is_classified(
     difference. It prints what it walked, because a check whose population is empty is
     indistinguishable from a check that passed.
     """
-    z = await cashier_service.day_report(
-        db_session, branch_id=branch.id, day=pharmacy_today()
-    )
+    z = await cashier_service.day_report(db_session, branch_id=branch.id, day=pharmacy_today())
     keys = set(z)
     classified = set(COMPARED) | set(NOT_STATED) | set(NOT_COMPARABLE)
     print(f"[till figures] walked {len(keys)} keys: {sorted(keys)}")
     assert keys, "day_report returned no figures - the population is empty, not clean"
-    assert not (keys - classified), (
-        "the till states figures no decision covers: " + ", ".join(sorted(keys - classified))
+    assert not (keys - classified), "the till states figures no decision covers: " + ", ".join(
+        sorted(keys - classified)
     )
-    assert not (classified - keys), (
-        "classified figures the till no longer states: " + ", ".join(sorted(classified - keys))
+    assert not (classified - keys), "classified figures the till no longer states: " + ", ".join(
+        sorted(classified - keys)
     )
 
 
@@ -431,10 +427,10 @@ async def test_the_till_figures_a_report_states_agree_on_a_day_with_a_return_and
     barcode = await _make_med(db_session, branch.id)
     invoice = await _sell_for(db_session, actor, branch, barcode, strips=3)
     item = (
-        await db_session.execute(
-            select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
-        )
-    ).scalars().first()
+        (await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)))
+        .scalars()
+        .first()
+    )
     assert item is not None
     await return_service.create_return(
         db_session,
@@ -503,10 +499,10 @@ async def test_a_return_of_a_credit_sale_is_debt_relief_on_both_sides(
         db_session, actor, branch, barcode, strips=2, method="credit", customer_id=customer
     )
     item = (
-        await db_session.execute(
-            select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
-        )
-    ).scalars().first()
+        (await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)))
+        .scalars()
+        .first()
+    )
     assert item is not None
     await return_service.create_return(
         db_session,

@@ -208,9 +208,7 @@ async def _apply_pack_levels(
         unit_id = await _unit_for_code(session, planned.unit_code)
         row = existing.get(planned.level)
         derived_from = (
-            written[0].id
-            if planned.price_kind == packaging_levels.DERIVED_ALLOCATION
-            else None
+            written[0].id if planned.price_kind == packaging_levels.DERIVED_ALLOCATION else None
         )
         if row is None:
             row = MedicationPackaging(

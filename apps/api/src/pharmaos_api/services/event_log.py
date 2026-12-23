@@ -138,9 +138,7 @@ async def record(
     return audit_id
 
 
-async def link(
-    session: AsyncSession, audit_id: uuid.UUID, links: Iterable[EventLink]
-) -> None:
+async def link(session: AsyncSession, audit_id: uuid.UUID, links: Iterable[EventLink]) -> None:
     """Add links to an event already written. Idempotent: a repeated link is a no-op."""
     rows = [
         {

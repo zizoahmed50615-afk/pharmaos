@@ -574,9 +574,7 @@ async def test_a_transfer_and_a_clinical_flag_from_another_branch_are_unreachabl
         ).bindparams(id=flag_id, b=world.branch_b, c=customer)
     )
     await db_session.commit()
-    deleted = await client.delete(
-        f"/api/v1/customers/{customer}/clinical/{flag_id}", headers=csrf
-    )
+    deleted = await client.delete(f"/api/v1/customers/{customer}/clinical/{flag_id}", headers=csrf)
     assert deleted.status_code == 404, deleted.text
 
 

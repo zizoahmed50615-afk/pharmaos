@@ -100,12 +100,10 @@ async def test_an_instant_either_side_of_midnight_is_one_day_in_sql_and_in_the_s
         in_sql = await db_session.scalar(
             text("SELECT CAST(:m AS timestamptz)::date"), {"m": moment}
         )
-        assert in_sql == expected, (
-            f"{moment.isoformat()} is {in_sql} in SQL, expected {expected}"
-        )
-        assert pharmacy_today(moment) == expected, (
-            f"{moment.isoformat()} is {pharmacy_today(moment)} in the service, expected {expected}"
-        )
+        assert in_sql == expected, f"{moment.isoformat()} is {in_sql} in SQL, expected {expected}"
+        assert (
+            pharmacy_today(moment) == expected
+        ), f"{moment.isoformat()} is {pharmacy_today(moment)} in the service, expected {expected}"
 
 
 async def test_the_sql_day_follows_the_session_zone_not_a_hard_coded_one(

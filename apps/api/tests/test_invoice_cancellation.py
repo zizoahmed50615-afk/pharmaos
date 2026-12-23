@@ -135,7 +135,10 @@ async def test_a_cash_sale_cancelled_puts_the_stock_and_the_money_back(
 ) -> None:
     before = await _stock_of(db_session, shop["branch"].id, shop["ids"]["med_id"])
     invoice = await _sale(
-        db_session, branch=shop["branch"], seller=shop["seller"], barcode=shop["ids"]["barcode"],
+        db_session,
+        branch=shop["branch"],
+        seller=shop["seller"],
+        barcode=shop["ids"]["barcode"],
         quantity="2",
     )
     after_sale = await _stock_of(db_session, shop["branch"].id, shop["ids"]["med_id"])
@@ -155,20 +158,26 @@ async def test_a_cash_sale_cancelled_puts_the_stock_and_the_money_back(
     # Stock is back on the shelf, and the movement says why it moved.
     assert await _stock_of(db_session, shop["branch"].id, shop["ids"]["med_id"]) == before
     movement = (
-        await db_session.execute(
-            select(StockMovement).where(
-                StockMovement.reference_id == invoice.id,
-                StockMovement.movement_type == "sale_cancelled",
+        (
+            await db_session.execute(
+                select(StockMovement).where(
+                    StockMovement.reference_id == invoice.id,
+                    StockMovement.movement_type == "sale_cancelled",
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(movement) == 1
     assert movement[0].quantity_delta == Decimal("20")
 
     # The money: the tender plus its reversal net to zero, and the reversal names what it reverses.
     rows = (
-        await db_session.execute(select(Payment).where(Payment.invoice_id == invoice.id))
-    ).scalars().all()
+        (await db_session.execute(select(Payment).where(Payment.invoice_id == invoice.id)))
+        .scalars()
+        .all()
+    )
     assert sum((row.amount for row in rows), Decimal("0.00")) == Decimal("0.00")
     reversals = [row for row in rows if row.reverses_payment_id is not None]
     assert len(reversals) == 1
@@ -210,7 +219,10 @@ async def test_the_seller_cannot_approve_their_own_cancellation(
     db_session: AsyncSession, shop: dict
 ) -> None:
     invoice = await _sale(
-        db_session, branch=shop["branch"], seller=shop["seller"], barcode=shop["ids"]["barcode"],
+        db_session,
+        branch=shop["branch"],
+        seller=shop["seller"],
+        barcode=shop["ids"]["barcode"],
         quantity="1",
     )
     with pytest.raises(Exception) as exc:
@@ -248,7 +260,10 @@ async def test_the_database_refuses_a_seller_approving_their_own_cancellation(
 ) -> None:
     """The rule lives in the database too, so no future caller can bypass it by forgetting it."""
     invoice = await _sale(
-        db_session, branch=shop["branch"], seller=shop["seller"], barcode=shop["ids"]["barcode"],
+        db_session,
+        branch=shop["branch"],
+        seller=shop["seller"],
+        barcode=shop["ids"]["barcode"],
         quantity="1",
     )
     with pytest.raises(Exception) as exc:
@@ -268,7 +283,10 @@ async def test_an_invoice_with_a_credit_note_is_refused(
     db_session: AsyncSession, shop: dict
 ) -> None:
     invoice = await _sale(
-        db_session, branch=shop["branch"], seller=shop["seller"], barcode=shop["ids"]["barcode"],
+        db_session,
+        branch=shop["branch"],
+        seller=shop["seller"],
+        barcode=shop["ids"]["barcode"],
         quantity="1",
     )
     item = (
@@ -302,7 +320,10 @@ async def test_an_invoice_with_a_credit_note_is_refused(
 
 async def test_a_second_cancellation_is_refused(db_session: AsyncSession, shop: dict) -> None:
     invoice = await _sale(
-        db_session, branch=shop["branch"], seller=shop["seller"], barcode=shop["ids"]["barcode"],
+        db_session,
+        branch=shop["branch"],
+        seller=shop["seller"],
+        barcode=shop["ids"]["barcode"],
         quantity="1",
     )
     await cancellation_service.cancel_invoice(
@@ -325,7 +346,10 @@ async def test_a_second_cancellation_is_refused(db_session: AsyncSession, shop: 
 
 async def test_a_short_reason_is_refused(db_session: AsyncSession, shop: dict) -> None:
     invoice = await _sale(
-        db_session, branch=shop["branch"], seller=shop["seller"], barcode=shop["ids"]["barcode"],
+        db_session,
+        branch=shop["branch"],
+        seller=shop["seller"],
+        barcode=shop["ids"]["barcode"],
         quantity="1",
     )
     with pytest.raises(Exception) as exc:
@@ -346,7 +370,10 @@ async def test_the_route_is_gated_and_records_the_cancellation(
     token = login.json()["data"]["csrf_token"]
 
     invoice = await _sale(
-        db_session, branch=shop["branch"], seller=shop["seller"], barcode=shop["ids"]["barcode"],
+        db_session,
+        branch=shop["branch"],
+        seller=shop["seller"],
+        barcode=shop["ids"]["barcode"],
         quantity="1",
     )
     # The seeded owner is not the seller, so their own permission authorizes it.
@@ -367,7 +394,10 @@ async def test_the_route_is_gated_and_records_the_cancellation(
     )
     assert cashier_login.status_code == 200, cashier_login.text
     other = await _sale(
-        db_session, branch=shop["branch"], seller=shop["seller"], barcode=shop["ids"]["barcode"],
+        db_session,
+        branch=shop["branch"],
+        seller=shop["seller"],
+        barcode=shop["ids"]["barcode"],
         quantity="1",
     )
     refused = await client.post(

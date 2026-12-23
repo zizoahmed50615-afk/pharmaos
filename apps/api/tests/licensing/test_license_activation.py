@@ -415,9 +415,7 @@ async def test_an_expired_file_installs_nothing_and_an_in_date_one_activates(
     assert refused.value.code == "E-LIC-005"
 
     # The refusal installed nothing: the next good file is still a FIRST activation.
-    good = make_license(
-        VENDOR, license_id="LIC-2026-000021", issued_at=now - timedelta(minutes=1)
-    )
+    good = make_license(VENDOR, license_id="LIC-2026-000021", issued_at=now - timedelta(minutes=1))
     result = await _activate(factory, good, now=now)
     assert result.status == "active"
     assert result.new_activation is True, "the refused file left a licence behind"

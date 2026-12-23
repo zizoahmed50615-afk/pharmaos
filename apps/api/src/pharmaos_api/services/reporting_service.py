@@ -195,9 +195,7 @@ async def sales_report(
     # invoices alone - said 90.00, and the report contradicted itself on one page.
     # Incomplete is contagious: applying a current profile or promoting just the known
     # sales would hide the gap.
-    head = (
-        await session.execute(
-            text("""
+    head = (await session.execute(text("""
                 WITH sold AS (
                     SELECT id, payment_method, total, subtotal, discount_amount, tax_amount,
                            tax_profile_resolved
@@ -219,9 +217,7 @@ async def sales_report(
                        (SELECT COUNT(*) FROM sold WHERE payment_method = 'mixed') AS mixed_n,
                        r.incomplete, r.has_positive_rate
                 FROM rates r
-                """).bindparams(**p)
-        )
-    ).one()
+                """).bindparams(**p))).one()
 
     gross = _q2(Decimal(str(head.total)))
     subtotal_total = _q2(Decimal(str(head.subtotal)))

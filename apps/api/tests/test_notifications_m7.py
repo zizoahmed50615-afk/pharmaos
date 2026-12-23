@@ -497,9 +497,7 @@ async def test_boot_email_drain_invokes_dispatch(monkeypatch: pytest.MonkeyPatch
 # ------------------------------ HTTP layer ------------------------------
 
 
-async def _seed_role_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
-) -> str:
+async def _seed_role_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     from pharmaos_api.models import UserBranch
     from pharmaos_api.security.passwords import hash_password
 

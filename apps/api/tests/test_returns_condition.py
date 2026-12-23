@@ -871,9 +871,9 @@ async def test_a_write_off_exactly_at_the_damaged_count_succeeds(
         db_session, actor=actor, batch_id=batch.id, quantity=Decimal("2"), reason="تالف"
     )
     await db_session.refresh(batch)
-    assert batch.damaged_quantity == Decimal("0"), (
-        "writing off exactly what was damaged did not clear the damaged count"
-    )
+    assert batch.damaged_quantity == Decimal(
+        "0"
+    ), "writing off exactly what was damaged did not clear the damaged count"
 
 
 # --------------------------------------------------------------------------- #

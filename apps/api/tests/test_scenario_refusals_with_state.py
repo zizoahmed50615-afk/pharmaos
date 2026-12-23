@@ -80,9 +80,7 @@ async def _ready(
 
 
 async def _seller(db_session: AsyncSession, env: dict[str, Any]) -> User:
-    return (
-        await db_session.execute(select(User).where(User.id == env["seller_id"]))
-    ).scalar_one()
+    return (await db_session.execute(select(User).where(User.id == env["seller_id"]))).scalar_one()
 
 
 def _line(env: dict[str, Any], quantity: str = "1", **extra: Any) -> SaleLine:
@@ -188,9 +186,9 @@ async def test_overselling_without_the_flag_is_refused_and_with_it_writes_the_va
         await _sell(db_session, env, lines=[_line(env, "3")])
     assert refused.value.code == ErrorCode.STOCK_INSUFFICIENT, refused.value.code
     await db_session.rollback()
-    assert await _shelf(db_session, env["branch_id"]) == "10.000", (
-        "the refused oversell moved the shelf"
-    )
+    assert (
+        await _shelf(db_session, env["branch_id"]) == "10.000"
+    ), "the refused oversell moved the shelf"
     assert await _books(db_session, env["branch_id"]) == (0, 0)
     assert (
         await db_session.execute(
@@ -236,8 +234,11 @@ async def test_a_quarantined_batch_does_not_sell_and_the_same_batch_sells_when_r
     ).scalar_one()
     batch = await inventory_service.get_batch(db_session, batch_id)
     await inventory_service.set_batch_status(
-        db_session, actor=await _seller(db_session, env), batch=batch,
-        status="quarantined", reason="سحب",
+        db_session,
+        actor=await _seller(db_session, env),
+        batch=batch,
+        status="quarantined",
+        reason="سحب",
     )
     await db_session.commit()
 
@@ -245,9 +246,9 @@ async def test_a_quarantined_batch_does_not_sell_and_the_same_batch_sells_when_r
         await _sell(db_session, env)
     assert refused.value.code == ErrorCode.BATCH_EXPIRED, refused.value.code
     await db_session.rollback()
-    assert await _shelf(db_session, env["branch_id"]) == "10.000", (
-        "the quarantined stock moved on a refused sale"
-    )
+    assert (
+        await _shelf(db_session, env["branch_id"]) == "10.000"
+    ), "the quarantined stock moved on a refused sale"
     status = (
         await db_session.execute(
             text("SELECT status FROM medication_batches WHERE id = :i").bindparams(i=batch_id)
@@ -259,8 +260,11 @@ async def test_a_quarantined_batch_does_not_sell_and_the_same_batch_sells_when_r
     # The one condition changed: the batch is released back to the shelf.
     batch = await inventory_service.get_batch(db_session, batch_id)
     await inventory_service.set_batch_status(
-        db_session, actor=await _seller(db_session, env), batch=batch,
-        status="active", reason="إفراج",
+        db_session,
+        actor=await _seller(db_session, env),
+        batch=batch,
+        status="active",
+        reason="إفراج",
     )
     await db_session.commit()
     invoice = await _sell(db_session, env)
@@ -305,13 +309,16 @@ async def test_a_closed_drawer_does_not_take_a_sale_and_the_next_drawer_does(
 
     frozen = (
         await db_session.execute(
-            text("SELECT expected_cash, counted_cash, discrepancy FROM cash_sessions WHERE id = :i")
-            .bindparams(i=closed_id)
+            text(
+                "SELECT expected_cash, counted_cash, discrepancy FROM cash_sessions WHERE id = :i"
+            ).bindparams(i=closed_id)
         )
     ).one()
-    assert [str(v) for v in frozen] == ["100.00", "100.00", "0.00"], (
-        "the refused sale changed a closed drawer's frozen figures"
-    )
+    assert [str(v) for v in frozen] == [
+        "100.00",
+        "100.00",
+        "0.00",
+    ], "the refused sale changed a closed drawer's frozen figures"
 
     # The one condition changed: an open drawer for the same cashier.
     await open_drawer(db_session, await _seller(db_session, env), env["branch_id"])

@@ -197,17 +197,17 @@ async def test_a_sale_with_three_lines_is_one_invoice_at_its_own_money(
     summary = report["summary"]
     assert isinstance(summary, dict)
     assert summary["invoice_count"] == 1, "one sale is one invoice, however many lines it has"
-    assert summary["gross_sales"] == "90.00", (
-        "three lines of 30.00 on one invoice is 90.00; a head total counted per line is 270.00"
-    )
+    assert (
+        summary["gross_sales"] == "90.00"
+    ), "three lines of 30.00 on one invoice is 90.00; a head total counted per line is 270.00"
     assert summary["avg_invoice"] == "90.00"
     assert _bucket_total(report) == Decimal("90.00")
 
     trend = report["trend"]
     assert isinstance(trend, list)
-    assert sum((Decimal(str(p["total"])) for p in trend), Decimal("0.00")) == Decimal("90.00"), (
-        "the trend and the head total are the same money, so they cannot disagree"
-    )
+    assert sum((Decimal(str(p["total"])) for p in trend), Decimal("0.00")) == Decimal(
+        "90.00"
+    ), "the trend and the head total are the same money, so they cannot disagree"
 
 
 async def test_the_head_total_equals_the_sum_of_the_buckets_on_a_mixed_day(
@@ -250,9 +250,10 @@ async def test_the_head_total_equals_the_sum_of_the_buckets_on_a_mixed_day(
     assert report["mixed_invoice_count"] == 1
 
     buckets = _buckets(report)
-    assert _buckets_with_money(report) == {"cash", "card"}, (
-        "a split sale is tenders, not a bucket called mixed"
-    )
+    assert _buckets_with_money(report) == {
+        "cash",
+        "card",
+    }, "a split sale is tenders, not a bucket called mixed"
     assert buckets["cash"]["total"] == "72.00"
     assert buckets["card"]["total"] == "18.00"
     assert _bucket_total(report) == Decimal(summary["gross_sales"]), (

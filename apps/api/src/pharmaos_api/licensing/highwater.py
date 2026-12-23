@@ -112,9 +112,13 @@ def read_checked(pgdata_dir: Path, key: bytes) -> tuple[datetime | None, str]:
         value = value.replace(tzinfo=UTC)
     if not mac_part:
         return value, "unsigned"
-    return (value, "valid") if hmac.compare_digest(mac_part, _mac(key, value_part)) else (
-        value,
-        "forged",
+    return (
+        (value, "valid")
+        if hmac.compare_digest(mac_part, _mac(key, value_part))
+        else (
+            value,
+            "forged",
+        )
     )
 
 
@@ -130,8 +134,9 @@ def record_signed(pgdata_dir: Path, value: datetime | None, key: bytes) -> None:
         if existing is not None and status != "valid":
             target = path(pgdata_dir)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(f"{existing.isoformat()} {_mac(key, existing.isoformat())}",
-                              encoding="utf-8")
+            target.write_text(
+                f"{existing.isoformat()} {_mac(key, existing.isoformat())}", encoding="utf-8"
+            )
         return
     target = path(pgdata_dir)
     target.parent.mkdir(parents=True, exist_ok=True)

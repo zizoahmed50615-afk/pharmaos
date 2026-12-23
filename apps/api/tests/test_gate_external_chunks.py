@@ -26,8 +26,16 @@ def _run(tmp_path: Path, records: list[dict], plan: str = PLAN, record: bool = T
     plan_file.write_text(plan, encoding="utf-8")
     state_file = tmp_path / "state.json"
     state_file.write_text(json.dumps(STATE), encoding="utf-8")
-    args = [sys.executable, str(TOOL), "--plan", str(plan_file), "--state", str(state_file),
-            "--external", str(external)]
+    args = [
+        sys.executable,
+        str(TOOL),
+        "--plan",
+        str(plan_file),
+        "--state",
+        str(state_file),
+        "--external",
+        str(external),
+    ]
     if record:
         args.append("--record")
     proc = subprocess.run(args, capture_output=True, text=True)
@@ -90,9 +98,9 @@ def test_the_committed_evidence_file_is_complete() -> None:
     assert raw["chunks"], "the committed evidence file names no chunk"
     for record in raw["chunks"]:
         for field in ("tests", "passed", "seconds", "command", "database", "why"):
-            assert record.get(field), (
-                f"the committed record for {record.get('files')} has no {field}"
-            )
+            assert record.get(
+                field
+            ), f"the committed record for {record.get('files')} has no {field}"
         assert record["passed"] == record["tests"]
         # A command nobody can reproduce is the thing this whole day has been about not producing.
         assert "TEST_DATABASE_URL=" in record["command"]

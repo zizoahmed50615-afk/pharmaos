@@ -83,9 +83,9 @@ async def test_per_employee_read_is_index_backed(
     """The read the employee page issues is served by an index that leads with the person."""
     index_name, columns = await _index_for(db_session, table, person_column)
     assert columns[0] == person_column, f"{index_name} must lead with {person_column}: {columns}"
-    assert day_column in columns, (
-        f"{index_name} must carry {day_column} for the day range: {columns}"
-    )
+    assert (
+        day_column in columns
+    ), f"{index_name} must carry {day_column} for the day range: {columns}"
 
     # THE PLAN IS MEASURED ON A POPULATION THIS TEST OWNS.
     #

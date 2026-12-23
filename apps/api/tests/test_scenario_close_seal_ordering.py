@@ -103,7 +103,9 @@ async def _open_drawer(client: httpx.AsyncClient, db_session: AsyncSession, bran
 
 
 async def test_the_seal_covers_the_close_it_was_taken_for(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - the pytest fixture this module imports at the top
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - the pytest fixture this module imports at the top
 ) -> None:
     """The position on the Z report is the close's own entry, not the one before it."""
     csrf, session_id = await _open_drawer(client, db_session, branch.id)
@@ -150,7 +152,10 @@ async def test_the_seal_covers_the_close_it_was_taken_for(
 
 
 async def test_deleting_the_sealed_close_entry_is_named_by_the_anchor_check(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, owner_session: AsyncSession  # noqa: F811 - the pytest fixture this module imports at the top
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,
+    owner_session: AsyncSession,  # noqa: F811 - the pytest fixture this module imports at the top
 ) -> None:
     """The tail cut the chain alone cannot see, on a REAL close rather than a probe row.
 
@@ -170,17 +175,17 @@ async def test_deleting_the_sealed_close_entry_is_named_by_the_anchor_check(
     row = await _close_row(db_session, session_id)
     assert row is not None
     sealed_seq = int(row[0])
-    head = (
-        await owner_session.execute(text("SELECT max(chain_seq) FROM audit_logs"))
-    ).scalar_one()
+    head = (await owner_session.execute(text("SELECT max(chain_seq) FROM audit_logs"))).scalar_one()
     assert int(head) == sealed_seq, "another row landed after the close; the case needs the tail"
 
     # Rolled back: this database is shared with the rest of the suite.
     await owner_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
     await owner_session.execute(text("ALTER TABLE audit_event_links DISABLE TRIGGER USER"))
     await owner_session.execute(
-        text("DELETE FROM audit_event_links WHERE audit_id IN ("
-             "  SELECT id FROM audit_logs WHERE chain_seq = :s)").bindparams(s=sealed_seq)
+        text(
+            "DELETE FROM audit_event_links WHERE audit_id IN ("
+            "  SELECT id FROM audit_logs WHERE chain_seq = :s)"
+        ).bindparams(s=sealed_seq)
     )
     await owner_session.execute(
         text("DELETE FROM audit_logs WHERE chain_seq = :s").bindparams(s=sealed_seq)
@@ -205,7 +210,9 @@ async def test_deleting_the_sealed_close_entry_is_named_by_the_anchor_check(
 
 
 async def test_a_close_that_fails_leaves_no_seal_and_no_entry(
-    db_session: AsyncSession, branch: Branch, monkeypatch: pytest.MonkeyPatch  # noqa: F811 - the pytest fixture this module imports at the top
+    db_session: AsyncSession,
+    branch: Branch,
+    monkeypatch: pytest.MonkeyPatch,  # noqa: F811 - the pytest fixture this module imports at the top
 ) -> None:
     """The seal is inside the close's transaction, not a commit of its own.
 
@@ -245,12 +252,12 @@ async def test_a_close_that_fails_leaves_no_seal_and_no_entry(
             )
         ).scalar_one()
         assert status == "open", "a close that answered 500 left the drawer closed"
-        assert await _close_row(db_session, session_id) is None, (
-            "a close that answered 500 left an entry saying the drawer closed"
-        )
-        assert await _anchor_count(db_session, session_id) == 0, (
-            "a close that answered 500 left an anchor sealing a close that did not happen"
-        )
+        assert (
+            await _close_row(db_session, session_id) is None
+        ), "a close that answered 500 left an entry saying the drawer closed"
+        assert (
+            await _anchor_count(db_session, session_id) == 0
+        ), "a close that answered 500 left an anchor sealing a close that did not happen"
 
         # Positive control: the same drawer, the same route, no planted failure.
         monkeypatch.setattr(anchor_log_service, "append", real_append)
@@ -266,7 +273,9 @@ async def test_a_close_that_fails_leaves_no_seal_and_no_entry(
 
 
 async def test_a_till_from_another_branch_cannot_open_a_drawer_here(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - the pytest fixture this module imports at the top
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - the pytest fixture this module imports at the top
 ) -> None:
     """The refusal the tests above depend on, asserted on its own.
 
@@ -276,9 +285,7 @@ async def test_a_till_from_another_branch_cannot_open_a_drawer_here(
     test the tests above could pass for the wrong reason: a suite that happened to leave the
     address pointing at their own branch would never exercise the mismatch.
     """
-    other = Branch(
-        name=f"فرع آخر {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP"
-    )
+    other = Branch(name=f"فرع آخر {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
     db_session.add(other)
     await db_session.commit()
     await _till(db_session, other)

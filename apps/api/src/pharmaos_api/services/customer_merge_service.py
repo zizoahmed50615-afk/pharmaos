@@ -61,9 +61,7 @@ _REPOINT = (
 
 async def _locked(session: AsyncSession, customer_id: uuid.UUID) -> Customer:
     customer = (
-        await session.execute(
-            select(Customer).where(Customer.id == customer_id).with_for_update()
-        )
+        await session.execute(select(Customer).where(Customer.id == customer_id).with_for_update())
     ).scalar_one_or_none()
     if customer is None or customer.is_deleted:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Customer not found.")
@@ -366,9 +364,7 @@ async def merge(
     for branch_id in await _branch_ids(session, source.id):
         if branch_id not in existing:
             session.add(
-                CustomerBranch(
-                    customer_id=target.id, branch_id=branch_id, created_by=actor.id
-                )
+                CustomerBranch(customer_id=target.id, branch_id=branch_id, created_by=actor.id)
             )
 
     # The clinical record moves with the person: an allergy is about the body, not the account.
@@ -385,9 +381,7 @@ async def merge(
     store_credit = await _move_store_credit(
         session, actor=actor, source=source, target=target, reason=reason
     )
-    points = await _move_loyalty(
-        session, actor=actor, source=source, target=target, reason=reason
-    )
+    points = await _move_loyalty(session, actor=actor, source=source, target=target, reason=reason)
 
     # THE LIMIT IS A FACT ABOUT THE PERSON, so it survives if only the duplicate carried one.
     if target.credit_limit is None and source.credit_limit is not None:

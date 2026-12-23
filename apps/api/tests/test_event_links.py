@@ -37,7 +37,7 @@ PROBE_ACTION = "settings.changed"
 
 
 async def _person(session: AsyncSession, *, role_code: str = "cashier") -> User:
-    role = (await session.execute(text("SELECT id FROM roles WHERE code = :c"), {"c": role_code}))
+    role = await session.execute(text("SELECT id FROM roles WHERE code = :c"), {"c": role_code})
     role_id = role.scalar_one_or_none()
     user = User(
         username=f"evt_{uuid.uuid4().hex[:8]}",

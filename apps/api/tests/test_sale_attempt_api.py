@@ -37,9 +37,7 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
     return response.json()["data"]["csrf_token"]
 
 
-async def _seed_role_user(
-    session: AsyncSession, role_code: str, branch_id: uuid.UUID
-) -> str:
+async def _seed_role_user(session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     """A second seller: their own account, their own membership, the same password."""
     role = (await session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     user = User(
@@ -166,9 +164,7 @@ async def test_another_cashiers_attempt_is_not_found(
 
     # A second seller with their own drawer and their own session.
     other_name = await _seed_role_user(db_session, "cashier", branch.id)
-    other = (
-        await db_session.execute(select(User).where(User.username == other_name))
-    ).scalar_one()
+    other = (await db_session.execute(select(User).where(User.username == other_name))).scalar_one()
     await open_drawer(db_session, other, branch.id)
     await _login(client, other_name)
 

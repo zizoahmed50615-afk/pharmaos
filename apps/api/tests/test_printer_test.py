@@ -323,7 +323,6 @@ async def test_a_failed_test_print_leaves_the_row_that_says_it_failed(
     assert rows[0]["ok"] is False and rows[0]["port"] == 1
 
 
-
 async def test_a_reachable_printer_records_a_verified_test(
     client: httpx.AsyncClient, db_session: AsyncSession, seeded_user: dict[str, str]
 ) -> None:

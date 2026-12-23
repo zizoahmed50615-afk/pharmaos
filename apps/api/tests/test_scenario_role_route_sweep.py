@@ -137,9 +137,7 @@ async def test_every_built_in_role_against_the_whole_route_table(
 ) -> None:
     username, branch_id, grants = await _role_user(db_session, role_code)
     async with _sweep_client() as client:
-        login = await client.post(
-            "/api/v1/auth/login", json={"username": username, "password": PW}
-        )
+        login = await client.post("/api/v1/auth/login", json={"username": username, "password": PW})
         assert login.status_code == 200, login.text
         csrf = {"X-CSRF-Token": login.json()["data"]["csrf_token"]}
 
@@ -161,8 +159,7 @@ async def test_every_built_in_role_against_the_whole_route_table(
                 json={} if method in ("POST", "PUT", "PATCH") else None,
             )
             denied = (
-                resp.status_code == 403
-                and resp.json().get("error", {}).get("code") == "E-AUTH-002"
+                resp.status_code == 403 and resp.json().get("error", {}).get("code") == "E-AUTH-002"
             )
             SWEPT.add(f"{method} {path}")
             if holds_every_guard:
@@ -197,14 +194,14 @@ async def test_every_built_in_role_against_the_whole_route_table(
     # population is the route table, not the routes this role happens to care about.
     assert checked_refusals + checked_reach == len(_guarded_routes())
     if role_code != "super_admin":
-        assert checked_refusals >= 1, (
-            f"the {role_code} sweep proved nothing: it was allowed everywhere"
-        )
+        assert (
+            checked_refusals >= 1
+        ), f"the {role_code} sweep proved nothing: it was allowed everywhere"
     if role_code == "super_admin":
         # Holds every permission in the matrix, so nothing guarded may refuse it.
-        assert checked_reach == len(_guarded_routes()), (
-            "super_admin does not hold every guard in the table, so the sweep for it proves nothing"
-        )
+        assert checked_reach == len(
+            _guarded_routes()
+        ), "super_admin does not hold every guard in the table, so the sweep for it proves nothing"
 
 
 async def test_the_six_sweeps_together_cover_every_guarded_route(
@@ -221,9 +218,7 @@ async def test_a_branch_manager_holding_reports_audit_can_read_an_audit_entry(db
     username, branch_id, grants = await _role_user(db_session, "branch_manager")
     assert "reports.audit" in grants
     async with _sweep_client() as client:
-        login = await client.post(
-            "/api/v1/auth/login", json={"username": username, "password": PW}
-        )
+        login = await client.post("/api/v1/auth/login", json={"username": username, "password": PW})
         csrf = {"X-CSRF-Token": login.json()["data"]["csrf_token"]}
         resp = await client.get(
             f"/api/v1/audit/entry/{uuid.uuid4()}",
@@ -245,9 +240,7 @@ async def test_a_branch_manager_holding_reports_audit_can_read_an_audit_entry(db
 async def test_the_owner_can_create_a_backup_without_a_500(db_session) -> None:
     username, branch_id, _grants = await _role_user(db_session, "super_admin")
     async with _sweep_client() as client:
-        login = await client.post(
-            "/api/v1/auth/login", json={"username": username, "password": PW}
-        )
+        login = await client.post("/api/v1/auth/login", json={"username": username, "password": PW})
         csrf = {"X-CSRF-Token": login.json()["data"]["csrf_token"]}
         resp = await client.post(
             "/api/v1/system/backup/create",

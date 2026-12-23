@@ -247,9 +247,9 @@ async def request_permission_codes(
     request is the one case that could read stale, and a route that grants a permission and then
     checks it in the same request does not exist in this tree.
     """
-    cache: dict[tuple[object, ...], frozenset[str]] = getattr(
-        request.state, _PERMISSION_CACHE_ATTR, None
-    ) or {}
+    cache: dict[tuple[object, ...], frozenset[str]] = (
+        getattr(request.state, _PERMISSION_CACHE_ATTR, None) or {}
+    )
     if not cache:
         setattr(request.state, _PERMISSION_CACHE_ATTR, cache)
     key = _permission_cache_key(user)

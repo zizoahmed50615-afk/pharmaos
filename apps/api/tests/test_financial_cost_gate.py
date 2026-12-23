@@ -41,9 +41,7 @@ NO_COST_ROLES = ("cashier", "pharmacist")
 COST_ROLES = ("super_admin", "branch_manager")
 
 
-async def _seed_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
-) -> str:
+async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     """A user with `role_code` AND a membership of `branch_id`.
 
     WHY THE MEMBERSHIP IS NOT OPTIONAL. Under the strict branch world - the default in the QA

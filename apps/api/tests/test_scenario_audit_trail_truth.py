@@ -115,9 +115,9 @@ async def test_a_failed_sale_leaves_no_entry_claiming_it_happened(
             },
         )
         assert failed.status_code >= 500, failed.text
-        assert await _entries_for_branch(branch.id) == before, (
-            "a sale that answered 500 left an audit entry claiming an invoice was created"
-        )
+        assert (
+            await _entries_for_branch(branch.id) == before
+        ), "a sale that answered 500 left an audit entry claiming an invoice was created"
 
         # The positive control: the same route, the same fixture, no planted failure.
         monkeypatch.setattr(receipt_service, "load_payment_lines", original)

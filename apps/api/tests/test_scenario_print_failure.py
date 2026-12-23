@@ -100,9 +100,11 @@ async def test_a_failed_print_leaves_the_sale_done_and_the_reprint_issues_it_onc
     assert failed.json()["error"]["code"] == "E-PRN-002"
 
     # The sale stands, untouched, and nothing was booked twice.
-    assert await _books(db_session, branch.id) == (1, 1, "20.000"), (
-        "a failed print changed the sale, its payment or its stock"
-    )
+    assert await _books(db_session, branch.id) == (
+        1,
+        1,
+        "20.000",
+    ), "a failed print changed the sale, its payment or its stock"
     status = (
         await db_session.execute(
             text("SELECT status FROM invoices WHERE id = CAST(:i AS uuid)").bindparams(i=invoice_id)
@@ -144,6 +146,8 @@ async def test_a_failed_print_leaves_the_sale_done_and_the_reprint_issues_it_onc
     assert received, "the retry printed nothing"
 
     # THE RETRY IS A REPRINT, NOT A SECOND SALE.
-    assert await _books(db_session, branch.id) == (1, 1, "20.000"), (
-        "the reprint issued the sale again: a second invoice, payment or stock movement"
-    )
+    assert await _books(db_session, branch.id) == (
+        1,
+        1,
+        "20.000",
+    ), "the reprint issued the sale again: a second invoice, payment or stock movement"

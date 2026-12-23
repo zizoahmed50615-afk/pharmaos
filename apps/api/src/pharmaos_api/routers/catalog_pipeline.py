@@ -972,9 +972,7 @@ async def post_price(
     import datetime as dt
 
     effective = (
-        dt.date.fromisoformat(body.effective_date)
-        if body.effective_date
-        else pharmacy_today()
+        dt.date.fromisoformat(body.effective_date) if body.effective_date else pharmacy_today()
     )
     version = await price_service.record_price(
         session,

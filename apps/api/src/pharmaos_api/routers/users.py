@@ -165,7 +165,9 @@ class UserDeletedOut(BaseModel):
 async def list_users(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
-    q: str | None = Query(default=None, max_length=80, description="Substring of username or full name."),
+    q: str | None = Query(
+        default=None, max_length=80, description="Substring of username or full name."
+    ),
     role: str | None = Query(default=None, max_length=50, description="Role code, exactly."),
     active: bool | None = Query(default=None, description="Account switch: on, off, or both."),
     sort: str = Query(default="created_at", max_length=30),
@@ -192,8 +194,7 @@ async def list_users(
             ErrorCode.VALIDATION_FAILED,
             422,
             message=(
-                f"Unknown sort: {sort!r}. Sort by one of: "
-                f"{', '.join(sorted(svc.USER_SORTS))}."
+                f"Unknown sort: {sort!r}. Sort by one of: " f"{', '.join(sorted(svc.USER_SORTS))}."
             ),
         )
     if direction not in ("asc", "desc"):

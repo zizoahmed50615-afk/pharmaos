@@ -58,9 +58,7 @@ async def _person(session: AsyncSession, *, role_code: str = "cashier") -> User:
     await session.commit()
     # Re-read through a query so the role comes back with it (User.role is lazy="joined"): the
     # object built in Python has no loaded relationship, and the deactivation path reads the role.
-    return (
-        await session.execute(select(User).where(User.id == user.id))
-    ).scalar_one()
+    return (await session.execute(select(User).where(User.id == user.id))).scalar_one()
 
 
 async def _manager(session: AsyncSession) -> User:

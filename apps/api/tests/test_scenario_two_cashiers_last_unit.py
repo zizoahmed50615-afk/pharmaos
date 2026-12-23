@@ -46,9 +46,7 @@ async def _shelf(db_session: AsyncSession, branch_id: uuid.UUID, med_id: str) ->
     return str(on_hand)
 
 
-async def test_two_cashiers_selling_the_last_unit(
-    db_session: AsyncSession, client
-) -> None:
+async def test_two_cashiers_selling_the_last_unit(db_session: AsyncSession, client) -> None:
     from sqlalchemy.ext.asyncio import AsyncSession as SessionAlias
 
     from pharmaos_api.db import get_engine
@@ -91,9 +89,9 @@ async def test_two_cashiers_selling_the_last_unit(
             )
         )
         await asyncio.sleep(0.5)
-        assert not task_two.done(), (
-            "the second sale was not held behind the first one's batch row lock"
-        )
+        assert (
+            not task_two.done()
+        ), "the second sale was not held behind the first one's batch row lock"
 
         await first.commit()  # the first request ends; the lock is released
 
@@ -102,9 +100,9 @@ async def test_two_cashiers_selling_the_last_unit(
             await asyncio.wait_for(task_two, timeout=10)
         except ApiError as exc:
             with_exc = exc
-        assert with_exc is not None, (
-            "the second sale sold the last unit a second time instead of being refused"
-        )
+        assert (
+            with_exc is not None
+        ), "the second sale sold the last unit a second time instead of being refused"
         assert with_exc.code == "E-STK-001", with_exc
         assert total_one == Decimal("30.00")
     finally:
@@ -124,7 +122,7 @@ async def test_two_cashiers_selling_the_last_unit(
     cached = await inventory_service.get_cached_quantity(
         db_session, branch_id=branch.id, medication_id=uuid.UUID(ids["med_id"])
     )
-    assert cached is not None and Decimal(cached) == Decimal("0"), (
-        f"the branch cache says {cached} while the shelf is at zero"
-    )
+    assert cached is not None and Decimal(cached) == Decimal(
+        "0"
+    ), f"the branch cache says {cached} while the shelf is at zero"
     assert await inventory_service.drift_check(db_session, branch.id) == []

@@ -272,9 +272,7 @@ async def erase_subject(
     #     customer's file. DELETED, not soft-deleted: a soft row still holds the words.
     clinical_removed = (
         await session.execute(
-            delete(CustomerClinicalFlag).where(
-                CustomerClinicalFlag.customer_id.in_(customer_ids)
-            )
+            delete(CustomerClinicalFlag).where(CustomerClinicalFlag.customer_id.in_(customer_ids))
         )
     ).rowcount or 0
     scrubbed["clinical_flags"] = int(clinical_removed)

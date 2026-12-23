@@ -41,8 +41,18 @@ TOP_N = 5
 #: Weekday names, Sunday first: the pharmacy week here starts on Sunday.
 _WEEKDAYS = ("الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت")
 _MONTHS = (
-    "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
-    "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر",
 )
 
 
@@ -197,9 +207,7 @@ async def analytics(
     if visit_days > 1 and sales["first_at"] is not None and sales["last_at"] is not None:
         span = (sales["last_at"] - sales["first_at"]).days
         days_between = round(span / (visit_days - 1), 1)
-    settled_share = (
-        to_piastre(min(collected / charged, Decimal(1)) * 100) if charged > 0 else None
-    )
+    settled_share = to_piastre(min(collected / charged, Decimal(1)) * 100) if charged > 0 else None
 
     return {
         "customer_id": str(customer_id),

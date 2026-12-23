@@ -174,9 +174,7 @@ async def test_the_database_refuses_an_approval_by_the_performer(
     credit_note = await _return(db_session, shop)
     with pytest.raises(Exception) as exc:
         await db_session.execute(
-            text(
-                "UPDATE returns SET approved_by = created_by, approved_at = NOW() WHERE id = :i"
-            ),
+            text("UPDATE returns SET approved_by = created_by, approved_at = NOW() WHERE id = :i"),
             {"i": credit_note.id},
         )
     await db_session.rollback()

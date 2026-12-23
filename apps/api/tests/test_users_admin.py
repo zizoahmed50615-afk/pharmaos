@@ -62,9 +62,7 @@ async def admin_client(client: httpx.AsyncClient, db_session: AsyncSession, bran
     return client, csrf, username
 
 
-async def test_non_admin_cannot_access(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch
-):
+async def test_non_admin_cannot_access(client: httpx.AsyncClient, db_session: AsyncSession, branch):
     username = await _seed_role_user(db_session, "pharmacist", branch.id)
     await _login(client, username)
     r = await client.get("/api/v1/users")
@@ -256,9 +254,7 @@ async def test_activate_has_no_audit_event(admin_client, db_session: AsyncSessio
     assert count == 0
 
 
-async def test_password_reset_invalidates_sessions(
-    db_session: AsyncSession, admin_client, branch
-):
+async def test_password_reset_invalidates_sessions(db_session: AsyncSession, admin_client, branch):
     admin, csrf, _ = admin_client
     victim = await _seed_role_user(db_session, "pharmacist", branch.id)
     vid = (

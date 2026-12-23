@@ -165,9 +165,9 @@ async def test_a_four_way_sale_books_four_movements_and_counts_the_total_once(
         "credit": Decimal("200.00"),
     }, f"the sales report does not split the four tenders: {by_method}"
     used = {"cash", "card", "wallet", "credit"}
-    assert all(by_method[m] == 0 for m in by_method if m not in used), (
-        f"a tender this sale did not use carries a total: {by_method}"
-    )
+    assert all(
+        by_method[m] == 0 for m in by_method if m not in used
+    ), f"a tender this sale did not use carries a total: {by_method}"
     assert sum(by_method.values()) == Decimal(str(report["summary"]["gross_sales"]))
     assert report["summary"]["invoice_count"] == 1, "one sale, four tenders"
     assert report["mixed_invoice_count"] == 1

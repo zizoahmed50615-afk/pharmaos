@@ -292,7 +292,6 @@ async def test_sales_report_refund_nets_and_by_refund_method(
     assert by_ref["cash"]["count"] == 1 and by_ref["cash"]["total"] == "30.00"
 
 
-
 async def test_a_refund_of_a_sale_from_another_day_is_a_refund_only_day(
     db_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
@@ -398,9 +397,7 @@ async def test_sales_report_rejects_reversed_range(
 # ------------------------------ HTTP layer ------------------------------
 
 
-async def _seed_role_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
-) -> str:
+async def _seed_role_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     """A user with `role_code` and a REAL membership of `branch_id`."""
     from pharmaos_api.security.passwords import hash_password
 

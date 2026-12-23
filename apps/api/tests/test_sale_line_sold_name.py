@@ -61,12 +61,16 @@ async def _rename(db_session: AsyncSession, barcode: str, *, name_ar: str, name:
     # The barcode lives on medication_barcodes, not on medications: a medicine can carry
     # several (box, strip, imported pack).
     med = (
-        await db_session.execute(
-            select(Medication)
-            .join(MedicationBarcode, MedicationBarcode.medication_id == Medication.id)
-            .where(MedicationBarcode.barcode == barcode)
+        (
+            await db_session.execute(
+                select(Medication)
+                .join(MedicationBarcode, MedicationBarcode.medication_id == Medication.id)
+                .where(MedicationBarcode.barcode == barcode)
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     assert med is not None
     med.trade_name = name
     med.trade_name_ar = name_ar
@@ -80,12 +84,16 @@ async def test_the_line_records_the_name_it_was_sold_under(
     _seller_user, invoice = await _sale(db_session, branch, barcode)
 
     sold = (
-        await db_session.execute(
-            select(sales_service.InvoiceItem.sold_name).where(
-                sales_service.InvoiceItem.invoice_id == invoice.id
+        (
+            await db_session.execute(
+                select(sales_service.InvoiceItem.sold_name).where(
+                    sales_service.InvoiceItem.invoice_id == invoice.id
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert sold, "the sale wrote no lines"
     assert all(name for name in sold), "a line must carry the name it was sold under"
     assert len(set(sold)) == 1, "the FEFO slices of one line share one name"
@@ -132,12 +140,16 @@ async def test_the_sales_list_filters_by_the_name_the_line_was_sold_under(
     await db_session.commit()
 
     row = (
-        await db_session.execute(
-            select(sales_service.InvoiceItem.sold_name).where(
-                sales_service.InvoiceItem.invoice_id == invoice.id
+        (
+            await db_session.execute(
+                select(sales_service.InvoiceItem.sold_name).where(
+                    sales_service.InvoiceItem.invoice_id == invoice.id
+                )
             )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     assert row
 
     found = await client.get(

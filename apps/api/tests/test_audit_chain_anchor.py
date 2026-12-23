@@ -212,9 +212,7 @@ async def test_deleting_the_sealed_row_itself_is_detected(
     assert sealed is not None
 
     # Truncate back to just before the sealed position - links too, or the key refuses it.
-    await _delete_audit_rows(
-        owner_session, seq_from=int(sealed["chain_seq"]), seq_to=10**9
-    )
+    await _delete_audit_rows(owner_session, seq_from=int(sealed["chain_seq"]), seq_to=10**9)
 
     problems = await audit_service.integrity(owner_session)
     mine = [a for a in problems["anchors"] if int(a["chain_seq"]) == int(sealed["chain_seq"])]

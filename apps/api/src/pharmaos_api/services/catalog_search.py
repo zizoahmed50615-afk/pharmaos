@@ -428,7 +428,6 @@ LIMIT :lim
 # that layer name and the screen's three tiers still classify; nothing produces it.
 
 
-
 async def _run_layer(
     session: AsyncSession,
     sql: str,
@@ -499,9 +498,7 @@ async def search_medication_ids(
     await session.execute(
         text(f"SET LOCAL pg_trgm.word_similarity_threshold = {WORD_SIMILARITY_THRESHOLD}")
     )
-    await session.execute(
-        text(f"SET LOCAL pg_trgm.similarity_threshold = {_CANDIDATE_SIMILARITY}")
-    )
+    await session.execute(text(f"SET LOCAL pg_trgm.similarity_threshold = {_CANDIDATE_SIMILARITY}"))
     seen: set[uuid.UUID] = set()
     out: list[SearchHit] = []
 
@@ -519,6 +516,7 @@ async def search_medication_ids(
         guard_name=False,
         query=query,
     )
+
     # 2) prefix, 3) substring, 4) similarity - each with the digit guard, and the
     # fuzzy one with the name-evidence guard as well. (5) typo is retired above.
     # Every statement here is one predicate on one index; the only arm that scans is the

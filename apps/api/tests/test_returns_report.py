@@ -128,8 +128,10 @@ async def _return_one(
     approved_by: User | None = None,
 ) -> object:
     item = (
-        await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id))
-    ).scalars().first()
+        (await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)))
+        .scalars()
+        .first()
+    )
     assert item is not None
     note = await return_service.create_return(
         db_session,

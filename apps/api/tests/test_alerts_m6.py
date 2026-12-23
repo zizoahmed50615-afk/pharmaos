@@ -604,9 +604,7 @@ async def test_summary_counts_by_severity(
     assert summary["total"] == summary["warning"] + summary["danger"] + summary["critical"]
 
 
-async def _seed_role_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
-) -> str:
+async def _seed_role_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     """A user with `role_code` and a REAL membership of `branch_id`.
 
     The membership is not decoration. Without it every branch-scoped request answers

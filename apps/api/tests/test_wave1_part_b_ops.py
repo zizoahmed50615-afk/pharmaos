@@ -349,9 +349,7 @@ async def test_disk_space_low_alert_lifecycle(
 # ------------------------------ R-07 health endpoint ------------------------------
 
 
-async def _seed_role_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
-) -> str:
+async def _seed_role_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     from pharmaos_api.models import UserBranch
     from pharmaos_api.security.passwords import hash_password
 

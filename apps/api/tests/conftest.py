@@ -384,9 +384,7 @@ async def owner_session() -> AsyncIterator[AsyncSession]:
     # measures something nobody ships.
     from pharmaos_api.config import session_server_settings
 
-    engine = create_async_engine(
-        url, connect_args={"server_settings": session_server_settings()}
-    )
+    engine = create_async_engine(url, connect_args={"server_settings": session_server_settings()})
     try:
         factory = async_sessionmaker(engine, expire_on_commit=False)
         async with factory() as session:
@@ -833,8 +831,7 @@ def pytest_sessionstart(session):  # noqa: ANN001, ARG001
             "WHERE datname = current_database() AND pid <> pg_backend_pid() "
             # %% because psycopg2 reads a bare % as a placeholder once parameters are
             # passed; without it this sweep raised, was suppressed, and terminated nothing.
-            "AND state LIKE 'idle in transaction%%' "
-            "AND extract(epoch FROM backend_start) < %s",
+            "AND state LIKE 'idle in transaction%%' " "AND extract(epoch FROM backend_start) < %s",
             (_SESSION_STARTED_AT[0],),
         )
 
@@ -1010,4 +1007,3 @@ if os.environ.get("PHARMAOS_FAKE_HOST_DAY_BEHIND", "").strip() in {"1", "true", 
 
     _dt.date = _HostDayBehind  # type: ignore[misc]
     print("\n[qa] host clock faked a day behind the pharmacy (PHARMAOS_FAKE_HOST_DAY_BEHIND=1)")
-

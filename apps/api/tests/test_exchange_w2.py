@@ -567,13 +567,17 @@ async def test_a_retry_that_changes_a_lines_condition_is_a_new_request(
     key = f"exc-{uuid.uuid4().hex[:12]}"
 
     first = await _exchange(
-        client, env, _exchange_body(branch, env, sale["invoice_id"], item_id, condition="sound"),
+        client,
+        env,
+        _exchange_body(branch, env, sale["invoice_id"], item_id, condition="sound"),
         key=key,
     )
     assert first.status_code == 200, first.text
 
     corrected = await _exchange(
-        client, env, _exchange_body(branch, env, sale["invoice_id"], item_id, condition="damaged"),
+        client,
+        env,
+        _exchange_body(branch, env, sale["invoice_id"], item_id, condition="damaged"),
         key=key,
     )
     assert corrected.status_code == 409, corrected.text

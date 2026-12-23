@@ -310,10 +310,14 @@ async def test_the_stock_still_moves_on_an_acknowledged_below_cost_sale(
     await db_session.commit()
 
     batch = (
-        await db_session.execute(
-            select(MedicationBatch).where(MedicationBatch.branch_id == branch.id)
+        (
+            await db_session.execute(
+                select(MedicationBatch).where(MedicationBatch.branch_id == branch.id)
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     assert batch is not None
     assert batch.quantity == Decimal("290.000")
     assert invoice.status == "completed"

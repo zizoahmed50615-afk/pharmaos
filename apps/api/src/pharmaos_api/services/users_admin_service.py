@@ -176,11 +176,7 @@ async def list_users(
     column = USER_SORTS.get(sort, User.created_at)
     order = column.desc().nulls_last() if direction == "desc" else column.asc().nulls_last()
     rows = (
-        (
-            await session.execute(
-                scoped.order_by(order, User.id).offset(max(skip, 0)).limit(capped)
-            )
-        )
+        (await session.execute(scoped.order_by(order, User.id).offset(max(skip, 0)).limit(capped)))
         .scalars()
         .all()
     )

@@ -196,9 +196,9 @@ async def test_a_debtor_in_another_branch_is_not_in_this_branchs_figures(
     theirs = await analytics_service.debt_report(
         db_session, branch_id=customer_world.branch_b, as_of=today, date_from=today, date_to=today
     )
-    assert Decimal(str(theirs["totals"]["outstanding"])) > Decimal("0.00"), (
-        "the debt was never recorded, so the assertion below would prove nothing"
-    )
+    assert Decimal(str(theirs["totals"]["outstanding"])) > Decimal(
+        "0.00"
+    ), "the debt was never recorded, so the assertion below would prove nothing"
 
     # Branch A's figure does not, and the customer is not in its list.
     mine = await analytics_service.debt_report(

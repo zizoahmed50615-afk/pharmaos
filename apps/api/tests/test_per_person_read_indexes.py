@@ -259,9 +259,9 @@ async def _a_day_with_rows(
     day = (
         await session.execute(text(_MIN_DAY[(table, person_column)]).bindparams(p=person))
     ).scalar_one()
-    assert day is not None, (
-        f"{_PROBE.format(table=table)}: the seeded person owns no row, so a plan proves nothing"
-    )
+    assert (
+        day is not None
+    ), f"{_PROBE.format(table=table)}: the seeded person owns no row, so a plan proves nothing"
     return day
 
 

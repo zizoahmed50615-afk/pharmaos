@@ -71,8 +71,9 @@ async def _move_derived_allocations(
 
     content = (
         await session.execute(
-            text("SELECT content_in_base_units FROM medication_packaging WHERE id = :p")
-            .bindparams(p=packaging_id)
+            text("SELECT content_in_base_units FROM medication_packaging WHERE id = :p").bindparams(
+                p=packaging_id
+            )
         )
     ).scalar_one_or_none()
     if content is None:

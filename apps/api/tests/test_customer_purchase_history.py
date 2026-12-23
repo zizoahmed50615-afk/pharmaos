@@ -70,7 +70,9 @@ async def _sell(client: httpx.AsyncClient, env, branch_id: uuid.UUID, customer_i
 
 
 async def test_a_renamed_medicine_does_not_rewrite_what_the_customer_bought(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     """The sold name wins over the catalogue, and the catalogue is renamed afterwards.
 
@@ -145,7 +147,9 @@ async def test_a_renamed_medicine_does_not_rewrite_what_the_customer_bought(
 
 
 async def test_the_medicine_history_answers_per_medicine_in_a_unit_that_adds_up(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     """Two strips now and one strip later is 30 tablets, not "3" of two different pack sizes."""
     env = await _env(client, db_session, branch)
@@ -172,7 +176,9 @@ async def test_the_medicine_history_answers_per_medicine_in_a_unit_that_adds_up(
 
 
 async def test_a_line_written_before_the_snapshot_says_it_is_not_as_sold(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     """The honest answer for old rows: the catalogue's name, marked as not the sold one.
 
@@ -187,18 +193,14 @@ async def test_a_line_written_before_the_snapshot_says_it_is_not_as_sold(
     be a test of a row that cannot exist.
     """
     env = await _env(client, db_session, branch)
-    await db_session.execute(
-        text("ALTER TABLE invoice_items ALTER COLUMN sold_name DROP NOT NULL")
-    )
+    await db_session.execute(text("ALTER TABLE invoice_items ALTER COLUMN sold_name DROP NOT NULL"))
     await db_session.commit()
     invoice_id = uuid.uuid4()
     try:
         customer = await _customer(client, env.csrf, f"0157{uuid.uuid4().int % 10_000_000:07d}")
         seller = uuid.UUID(env.ids.get("seller_id", "")) if env.ids.get("seller_id") else None
         if seller is None:
-            seller = (
-                await db_session.execute(text("SELECT id FROM users LIMIT 1"))
-            ).scalar_one()
+            seller = (await db_session.execute(text("SELECT id FROM users LIMIT 1"))).scalar_one()
         await db_session.execute(
             text(
                 "INSERT INTO invoices (id, branch_id, invoice_number, business_day, currency_code, "
@@ -264,9 +266,10 @@ async def test_a_line_written_before_the_snapshot_says_it_is_not_as_sold(
         await db_session.commit()
 
 
-
 async def test_a_cashier_cannot_read_the_medicine_history(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
 ) -> None:
     """customers.history.view is the pharmacist's and the manager's, not the queue's."""
     from tests.test_customer_profile import _user_with_role

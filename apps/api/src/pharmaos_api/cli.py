@@ -1504,8 +1504,8 @@ async def _postgres_settings_async(assert_expected: bool) -> int:
         "full_page_writes": "on",
     }
     conn = await asyncpg.connect(
-            get_settings().resolved_database_url, server_settings=session_server_settings()
-        )
+        get_settings().resolved_database_url, server_settings=session_server_settings()
+    )
     try:
         actual = {
             name: str(await conn.fetchval("SELECT current_setting($1)", name)) for name in expected

@@ -65,8 +65,15 @@ def _fresh_rbac_seed() -> None:
     codes. The seed is idempotent ("code wins") — apply it like test_rbac."""
     try:
         subprocess.run(
-            ["psql", os.environ["DATABASE_URL"], "-v", "ON_ERROR_STOP=1", "-q",
-             "-f", str(_SEED_FILE)],
+            [
+                "psql",
+                os.environ["DATABASE_URL"],
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-q",
+                "-f",
+                str(_SEED_FILE),
+            ],
             check=True,
             capture_output=True,
             timeout=_SEED_TIMEOUT,

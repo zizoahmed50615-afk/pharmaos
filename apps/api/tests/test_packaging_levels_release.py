@@ -180,8 +180,9 @@ async def test_a_row_with_no_pack_size_keeps_one_level_and_says_why(
     assert Decimal(str(only["content_in_base_units"])) == Decimal("1")
     assert (
         await db_session.execute(
-            text("SELECT count(*) FROM medication_unit_allocations WHERE medication_id = :m")
-            .bindparams(m=uuid.UUID(str(medication_id)))
+            text(
+                "SELECT count(*) FROM medication_unit_allocations WHERE medication_id = :m"
+            ).bindparams(m=uuid.UUID(str(medication_id)))
         )
     ).scalar_one() == 0
 
@@ -253,8 +254,9 @@ async def test_a_unit_price_above_the_cap_is_refused(
     tablet = (await _levels(db_session, uuid.UUID(str(medication_id))))[1]
     with pytest.raises(DBAPIError) as excinfo:
         await db_session.execute(
-            text("UPDATE medication_packaging SET selling_price = 1.10 WHERE id = :p")
-            .bindparams(p=tablet["id"])
+            text("UPDATE medication_packaging SET selling_price = 1.10 WHERE id = :p").bindparams(
+                p=tablet["id"]
+            )
         )
         await db_session.commit()
     assert "E-PACK-003" in str(excinfo.value)
@@ -422,16 +424,20 @@ async def test_ten_days_of_tablets_is_expressible_and_reaches_the_ledger(
     # is about what the LEDGER holds, and the payload's field names are a different
     # contract with its own tests.
     line = (
-        await db_session.execute(
-            text(
-                "SELECT ii.quantity, ii.qty_smallest, ii.unit_price, ii.batch_id,"
-                " b.batch_number"
-                " FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id"
-                " LEFT JOIN medication_batches b ON b.id = ii.batch_id"
-                " WHERE ii.medication_id = :m ORDER BY ii.created_at DESC LIMIT 1"
-            ).bindparams(m=medication_id)
+        (
+            await db_session.execute(
+                text(
+                    "SELECT ii.quantity, ii.qty_smallest, ii.unit_price, ii.batch_id,"
+                    " b.batch_number"
+                    " FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id"
+                    " LEFT JOIN medication_batches b ON b.id = ii.batch_id"
+                    " WHERE ii.medication_id = :m ORDER BY ii.created_at DESC LIMIT 1"
+                ).bindparams(m=medication_id)
+            )
         )
-    ).mappings().one()
+        .mappings()
+        .one()
+    )
     # 20 tablets, held in base units, priced at the allocation and not the pack price.
     assert Decimal(str(line["qty_smallest"])) == Decimal("20")
     assert Decimal(str(line["unit_price"])) == Decimal("1.00")

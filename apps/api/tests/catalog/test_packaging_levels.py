@@ -53,9 +53,7 @@ def test_an_inexact_division_is_floored_and_never_exceeds_the_pack() -> None:
         ("0.01", "2"),
     ],
 )
-def test_no_quantity_of_units_ever_costs_more_than_one_pack(
-    pack_price: str, content: str
-) -> None:
+def test_no_quantity_of_units_ever_costs_more_than_one_pack(pack_price: str, content: str) -> None:
     """The cap holds for every whole number of units up to a full pack.
 
     This is the assertion the rule exists for: a pharmacy that sells the whole pack
@@ -78,9 +76,7 @@ def test_a_pack_of_one_has_nothing_to_split() -> None:
 
 def test_a_counted_pack_becomes_a_pack_and_a_base_unit() -> None:
     """'20 tablets' gives the pack at the pack price and the tablet at the allocation."""
-    plan = pl.plan_pack_levels(
-        hint=(Decimal("20"), "tablet"), pack_price=Decimal("12.00")
-    )
+    plan = pl.plan_pack_levels(hint=(Decimal("20"), "tablet"), pack_price=Decimal("12.00"))
     assert not plan.is_single_level
     assert plan.single_level_reason is None
     pack, tablet = plan.levels

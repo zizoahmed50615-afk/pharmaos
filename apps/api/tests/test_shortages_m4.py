@@ -23,6 +23,7 @@ from pharmaos_api.models import (
     Role,
     ShortageItem,
     User,
+    UserBranch,
 )
 from pharmaos_api.security.passwords import hash_password
 
@@ -30,17 +31,20 @@ FUTURE = (dt.date.today() + dt.timedelta(days=365)).isoformat()
 SH = "/api/v1/shortages"
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
@@ -54,8 +58,8 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):
-    csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch):
+    csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     return client, csrf
 
 
@@ -67,8 +71,8 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
-async def _actor(db_session: AsyncSession) -> User:
-    username = await _seed_user(db_session, "super_admin")
+async def _actor(db_session: AsyncSession, branch) -> User:
+    username = await _seed_user(db_session, "super_admin", branch.id)
     return (await db_session.execute(select(User).where(User.username == username))).scalar_one()
 
 
@@ -93,7 +97,7 @@ async def _receive(
 ) -> MedicationBatch:
     from pharmaos_api.services import inventory_service
 
-    actor = await _actor(db_session)
+    actor = await _actor(db_session, branch)
     batch = await inventory_service.receive_batch(
         db_session,
         actor=actor,
@@ -113,7 +117,7 @@ async def _set_threshold(db_session: AsyncSession, branch: Branch, med: Medicati
     for known-but-never-received items) then set thresholds."""
     from pharmaos_api.services import inventory_service
 
-    actor = await _actor(db_session)
+    actor = await _actor(db_session, branch)
     # ONLY THE FIELDS THE CALLER NAMED: absent now means "leave it alone" and an explicit null
     # means "clear it", so passing None for everything would wipe thresholds set earlier.
     await inventory_service.update_stock_settings(
@@ -350,7 +354,9 @@ async def test_sync_requires_edit_permission(admin, branch, db_session: AsyncSes
     client, _ = admin
     # cashier has inventory.view but NOT inventory.edit
     async with await _new_client() as cashier_client:
-        cashier_csrf = await _login(cashier_client, await _seed_user(db_session, "cashier"))
+        cashier_csrf = await _login(
+            cashier_client, await _seed_user(db_session, "cashier", branch.id)
+        )
         r = await _sync(cashier_client, cashier_csrf, str(branch.id))
         assert r.status_code == 403
         assert r.json()["error"]["code"] == "E-AUTH-002"
@@ -411,7 +417,7 @@ async def test_sync_auto_creates_and_never_resurrects_cancelled(
     # ...and the quantity drops again → sync re-adds (recovered, then dropped)
     from pharmaos_api.services import inventory_service
 
-    actor = await _actor(db_session)
+    actor = await _actor(db_session, branch)
     batch = (
         await db_session.execute(
             select(MedicationBatch).where(MedicationBatch.medication_id == med.id)
@@ -657,7 +663,7 @@ async def test_customer_pii_redacted_for_non_edit_roles(admin, branch, db_sessio
 
     # the cashier's own list is redacted
     async with await _new_client() as cashier_client:
-        await _login(cashier_client, await _seed_user(db_session, "cashier"))
+        await _login(cashier_client, await _seed_user(db_session, "cashier", branch.id))
         lst = await cashier_client.get(SH, params={"branch_id": str(branch.id)})
         assert lst.status_code == 200
         redacted = next(i for i in lst.json()["data"]["items"] if i["id"] == item["id"])
@@ -673,7 +679,7 @@ async def test_customer_pii_redacted_for_non_edit_roles(admin, branch, db_sessio
 
     # pharmacist tier (inventory.edit) still sees them
     async with await _new_client() as pharmacist_client:
-        await _login(pharmacist_client, await _seed_user(db_session, "pharmacist"))
+        await _login(pharmacist_client, await _seed_user(db_session, "pharmacist", branch.id))
         lst2 = await pharmacist_client.get(SH, params={"branch_id": str(branch.id)})
         item2 = next(i for i in lst2.json()["data"]["items"] if i["id"] == item["id"])
         assert item2["customer_phone"] == "01012345678"

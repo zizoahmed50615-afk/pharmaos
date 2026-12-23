@@ -1509,6 +1509,98 @@ class InvoiceSummaryOut(BaseModel):
     payment_status: str
 
 
+# ---------------------------------------------------------------------------
+# WHAT HAPPENED TO THAT ATTEMPT? (the sale's own retry key, read back)
+#
+# The till's key for a sale now outlives the tab that minted it, which creates the case this route
+# exists for: the server committed the invoice, the response never reached the browser, the cashier
+# reloaded - and the till is holding a key it cannot resolve. Without a read, its only options are
+# to send again (correct: the same key returns the same invoice) or to tell the cashier nothing and
+# let them start a second sale (a second invoice). A till that can ask is the difference between a
+# reconciliation and a guess.
+#
+# Read-only, and scoped exactly as the unique index is: (branch, cashier, key). A key is not a
+# secret, but it is not a handle onto another cashier's sale either - `created_by` is the caller,
+# so this answers "did MY attempt land", never "what did this branch sell".
+# ---------------------------------------------------------------------------
+
+
+class SaleAttemptData(BaseModel):
+    """The invoice an attempt produced, or the fact that it produced none."""
+
+    found: bool
+    invoice_id: str | None
+    invoice_number: str | None
+    total: str | None
+    currency_code: str | None
+    payment_method: str | None
+    created_at: str | None
+
+
+class SaleAttemptOut(BaseModel):
+    success: Literal[True]
+    data: SaleAttemptData
+
+
+@router.get("/sale/attempt", response_model=SaleAttemptOut)
+async def sale_attempt(
+    branch_id: uuid.UUID = Query(),
+    idempotency_key: str = Query(min_length=8, max_length=80),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    current_user: User = Depends(get_current_user),
+    _: None = Depends(require_permission("sales.create")),
+) -> dict[str, object]:
+    """Did the sale attempt carrying this key commit, and if so, as which invoice?
+
+    `found: false` is an ANSWER, not a missing one: the server has the invoice in the same
+    transaction as the stock and the money, so an invoice absent for this (branch, cashier, key)
+    is a sale that never posted. The till may then charge again - with the same key, which is the
+    safe form, because if it is wrong the second attempt still lands on the first invoice.
+    """
+    row = (
+        await session.execute(
+            select(
+                Invoice.id,
+                Invoice.invoice_number,
+                Invoice.total,
+                Invoice.currency_code,
+                Invoice.payment_method,
+                Invoice.created_at,
+            )
+            .where(
+                Invoice.branch_id == branch_id,
+                Invoice.created_by == current_user.id,
+                Invoice.idempotency_key == idempotency_key,
+                Invoice.is_deleted.is_(False),
+            )
+            .limit(1)
+        )
+    ).first()
+    if row is None:
+        return success_envelope(
+            {
+                "found": False,
+                "invoice_id": None,
+                "invoice_number": None,
+                "total": None,
+                "currency_code": None,
+                "payment_method": None,
+                "created_at": None,
+            }
+        )
+    return success_envelope(
+        {
+            "found": True,
+            "invoice_id": str(row[0]),
+            "invoice_number": row[1],
+            "total": str(row[2]),
+            "currency_code": row[3],
+            "payment_method": row[4],
+            "created_at": row[5].isoformat() if row[5] is not None else None,
+        }
+    )
+
+
 class InvoicePageMetaData(BaseModel):
     page: int
     total: int

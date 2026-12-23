@@ -113,6 +113,12 @@ class ErrorCode:
     PACK_SERIAL_DUPLICATE = "E-TT-002"
     PACK_SERIAL_MISMATCH = "E-TT-003"
     SYNC_CONFLICT = "E-SYN-001"
+    # A SALE'S TOTAL MOVED BETWEEN THE QUOTE AND THE PAY PRESS. Its own code rather than
+    # E-SYN-001, because the till answers E-SYN-001 with "invoice number conflict - retry the
+    # sale", and retrying a sale whose total changed is the one thing that must not happen: the
+    # cashier already told the customer a figure. This code means "re-price, show the difference,
+    # and ask before charging the new total".
+    PRICE_CHANGED = "E-PRC-001"
     PRINTER_NOT_CONFIGURED = "E-PRN-001"
     PRINTER_UNREACHABLE = "E-PRN-002"
     PAPER_NOT_THERMAL = "E-PRN-003"
@@ -441,6 +447,10 @@ _FALLBACK_MESSAGES: dict[str, str] = {
     ErrorCode.PACK_SERIAL_DUPLICATE: "Duplicate pack serial (GTIN + serial).",
     ErrorCode.PACK_SERIAL_MISMATCH: "Scanned serial is not from a batch dispensed in this sale.",
     ErrorCode.SYNC_CONFLICT: "Synchronization conflict.",
+    ErrorCode.PRICE_CHANGED: (
+        "The total changed since the cart was priced - re-check it with the customer before "
+        "taking the money."
+    ),
     ErrorCode.PRINTER_NOT_CONFIGURED: "No receipt printer is configured on this device.",
     ErrorCode.PRINTER_UNREACHABLE: "Could not reach the receipt printer.",
     ErrorCode.PAPER_NOT_THERMAL: "Branch paper size is not 80mm thermal.",

@@ -56,6 +56,10 @@ export const ERROR_CODES = {
   PACK_SERIAL_DUPLICATE: 'E-TT-002', // تسلسل عبوة مكرر (منتج غير ممتثل — قرار 804)
   PACK_SERIAL_MISMATCH: 'E-TT-003', // تسلسل ممسوح ليس من دفعة مصروفة في هذا البيع
   SYNC_CONFLICT: 'E-SYN-001',
+  // A SALE'S TOTAL MOVED between the quote and the pay press. Split out of E-SYN-001 because the
+  // till answers E-SYN-001 with «أعد إتمام البيع» and a retry with the new total is the one thing
+  // that must not happen to a figure the customer has already been told.
+  PRICE_CHANGED: 'E-PRC-001', // الإجمالي اتغير بعد ما السلة اتحسبت — راجع السعر مع العميل
   PRINTER_NOT_CONFIGURED: 'E-PRN-001', // لا توجد طابعة مهيأة على الجهاز
   PRINTER_UNREACHABLE: 'E-PRN-002', // تعذر الوصول لطابعة الإيصالات
   PAPER_NOT_THERMAL: 'E-PRN-003', // مقاس الورق ليس 80mm حرارياً

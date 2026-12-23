@@ -895,6 +895,13 @@ async def create_sale(
     # Slices sold below the cost they carried (20261222120000). Collected as the lines are
     # priced, refused after the last line, recorded with the invoice once its items have ids.
     pending_below_cost: list[_BelowCostLine] = []
+    # The price each cart line was priced at, in the order the request carried them. Collected
+    # for one reason: when `expected_total` disagrees with the total this function computed, the
+    # refusal has to say WHICH line moved and by how much. Without it the till can only tell the
+    # cashier that the total is different, and a cashier holding a customer's cash cannot act on
+    # that - they need the line to re-quote. Built from the same `scan.selling_price` the invoice
+    # is written from, so it cannot disagree with the figure that refused the sale.
+    priced_lines: list[dict[str, str]] = []
     # P2-M8 — controlled-substance log entries (one per batch slice, written
     # after invoice_item ids resolve) and the set of prescriptions touched this
     # sale (status is recomputed once per prescription, after all lines).
@@ -1091,6 +1098,15 @@ async def create_sale(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )
         gross_total += line_total
+        priced_lines.append(
+            {
+                "medication_id": str(scan.medication_id),
+                "packaging_id": str(scan.packaging_id),
+                "quantity": str(line.quantity),
+                "unit_price": str(scan.selling_price),
+                "line_total": str(line_total),
+            }
+        )
         line_rate = tax_service.rate_for(tax_profile, is_medicine=scan.is_medicine)
         _, line_vat = tax_service.split_inclusive(line_total, line_rate)
         # FEFO pass: decide each batch slice first so the money can be allocated
@@ -1420,14 +1436,27 @@ async def create_sale(
     # at the drawer count. Refusing is better than warning: the cashier has
     # already taken the cash, so the sale must not post at a different total than
     # the customer was told. 409 lets the client re-price and re-confirm.
+    #
+    # E-PRC-001, not E-SYN-001: the till reads E-SYN-001 as "invoice number conflict - retry the
+    # sale", and a retry with the new total is exactly what this guard exists to prevent. The
+    # details carry the lines at the price this refusal used, so the till re-prices from the same
+    # computation that refused it instead of asking the catalogue a second time and hoping the two
+    # agree - two pricing sources is how a cart ends up re-quoted at a third figure.
     if expected_total is not None:
         shown_total = expected_total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if shown_total != total:
             raise ApiError(
-                ErrorCode.SYNC_CONFLICT,
+                ErrorCode.PRICE_CHANGED,
                 409,
                 message="The total changed since the cart was priced - re-check it.",
-                details=[{"expected_total": str(shown_total), "server_total": str(total)}],
+                details=[
+                    {
+                        "expected_total": str(shown_total),
+                        "server_total": str(total),
+                        "currency_code": branch.currency_code,
+                        "lines": priced_lines,
+                    }
+                ],
             )
 
     # M10 — customer cash carry-through (validated against the AUTHORITATIVE total).

@@ -77,14 +77,16 @@ def _declared_branch_free(path: pathlib.Path, node: ast.AST) -> bool:
     return False
 
 
-def seed_helpers(path: pathlib.Path) -> list[tuple[str, int, str]]:
+def seed_helpers(path: pathlib.Path) -> tuple[list[tuple[str, int, str]], list[str]]:
     """(function, line, reason) for every seed helper that constructs a User in this file."""
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     found: list[tuple[str, int, str]] = []
+    declared: list[str] = []
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         if _declared_branch_free(path, node):
+            declared.append(f"{path.name}::{node.name}")
             continue
         name = node.name.lstrip("_")
         # A SEED HELPER, not every helper that makes a user. The narrower name is deliberate: a
@@ -112,7 +114,7 @@ def seed_helpers(path: pathlib.Path) -> list[tuple[str, int, str]]:
         default = defaults.get("branch_id")
         if default is not None and isinstance(default, ast.Constant) and default.value is None:
             found.append((node.name, node.lineno, "branch_id defaults to None"))
-    return found
+    return found, declared
 
 
 def main() -> int:
@@ -129,8 +131,11 @@ def main() -> int:
 
     helpers = 0
     offenders: dict[str, str] = {}
+    declared: list[str] = []
     for path in files:
-        for fn_name, line, reason in seed_helpers(path):
+        found, declared_here = seed_helpers(path)
+        declared.extend(declared_here)
+        for fn_name, line, reason in found:
             helpers += 1
             offenders[f"{path.name}::{fn_name}"] = f"line {line}: {reason}"
 
@@ -146,9 +151,23 @@ def main() -> int:
     new = sorted(k for k in offenders if k not in pinned)
     stale = sorted(k for k in pinned if k not in offenders)
 
+    # THE DECLARED COUNT IS ITS OWN NUMBER, every run, because a self-granted declaration is how a
+    # rule quietly stops covering its population. It should stay at one or two with a reason each; a
+    # declared count that rises is a finding about the rule, not progress, and the answer to five is
+    # that the rule needs narrowing rather than that five helpers are exceptions.
     print(
         f"seed helpers that create a user: {helpers} in {len(files)} file(s); "
-        f"{len(offenders)} without a required branch, {len(pinned)} of those pinned, {len(new)} new"
+        f"{len(offenders)} without a required branch ({len(pinned)} pinned, {len(new)} new); "
+        f"{len(declared)} DECLARED branch-free ({', '.join(declared) if declared else 'none'})"
+    )
+    # AND THE DECLARATION COVERS THE HELPER, NOT ITS CALLERS. A genuinely branch-free helper
+    # can still be called from a test that reaches a branch-scoped route, and that test is the
+    # defect.
+    # This check does not follow call sites into test bodies, so it says so here rather than implying
+    # the callers are covered.
+    print(
+        "note: a declaration covers the helper only - this check does not follow its callers, so a "
+        "branch-free seed used by a branch-scoped test is not detected here."
     )
     for key in new:
         print(f"FAIL  {key}  {offenders[key]}")

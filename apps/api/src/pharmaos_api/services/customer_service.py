@@ -1232,7 +1232,182 @@ async def delete_clinical_flag(
     )
 
 
+# ------------------- the medicine purchase history -------------------
+
+
+async def medication_history(
+    session: AsyncSession,
+    customer: Customer,
+    *,
+    allowed_branch_ids: Collection[uuid.UUID] | None = None,
+    limit: int = PROFILE_SECTION_LIMIT,
+) -> list[dict[str, object]]:
+    """What this person has bought, per medicine, newest purchase first.
+
+    THE QUESTION THE PROFILE CANNOT ANSWER. The profile lists invoices with their lines, so a
+    pharmacist can read every visit; they cannot answer "has he had this before, how many times,
+    and did it come back" without reading a year of invoices by eye. This is that answer.
+
+    QUANTITIES ARE SUMMED IN SMALLEST UNITS, NOT IN SOLD PACKS. One box plus two strips is not
+    "three": the sold-level quantity lives in the unit it was sold in, and adding across levels
+    is the arithmetic that produces a confident wrong number. `quantity_smallest_total` is
+    additive because every level converts to it, and `smallest_unit` names what it is counted
+    in. `line_quantity` stays on each invoice line, in the level that line was sold at.
+
+    The name, strength and form are the ones the sale recorded (20261223000400), so a rename
+    does not rewrite the history. Lines written before that migration fall back to the
+    catalogue and the row says `as_sold: false`.
+    """
+    capped = min(max(limit, 1), MAX_PAGE_SIZE)
+    scope, params = _scope_clause("i.branch_id", allowed_branch_ids)
+    rows = (
+        (
+            await session.execute(
+                text(
+                    "WITH sold AS ("
+                    "  SELECT ii.medication_id, ii.qty_smallest, ii.line_total, ii.invoice_id, "
+                    "         i.created_at, "
+                    "         COALESCE(ii.sold_name, m.trade_name_ar, m.trade_name) AS name, "
+                    "         m.trade_name AS name_en, "
+                    "         m.scientific_name, "
+                    "         m.strength, "
+                    "         m.dosage_form, "
+                    "         (ii.sold_name IS NOT NULL) AS as_sold "
+                    "  FROM invoice_items ii "
+                    "  JOIN invoices i ON i.id = ii.invoice_id AND i.is_deleted = FALSE "
+                    "  JOIN medications m ON m.id = ii.medication_id "
+                    "  WHERE i.customer_id = :cid AND ii.is_deleted = FALSE" + scope +
+                    "), agg AS ("
+                    "  SELECT medication_id, "
+                    "         sum(qty_smallest) AS quantity_smallest_total, "
+                    "         sum(line_total) AS value_total, "
+                    "         count(DISTINCT invoice_id) AS times_purchased, "
+                    "         count(*) AS line_count, "
+                    "         min(created_at) AS first_purchased_at, "
+                    "         max(created_at) AS last_purchased_at, "
+                    "         (array_agg(name ORDER BY created_at DESC))[1] AS name, "
+                    "         (array_agg(name_en ORDER BY created_at DESC))[1] AS name_en, "
+                    "         (array_agg(scientific_name ORDER BY created_at DESC))[1] "
+                    "             AS scientific_name, "
+                    "         (array_agg(strength ORDER BY created_at DESC))[1] AS strength, "
+                    "         (array_agg(dosage_form ORDER BY created_at DESC))[1] AS dosage_form, "
+                    "         bool_and(as_sold) AS as_sold "
+                    "  FROM sold GROUP BY medication_id"
+                    "), returned AS ("
+                    "  SELECT ii.medication_id, sum(ri.qty_smallest) AS quantity_smallest "
+                    "  FROM return_items ri "
+                    "  JOIN invoice_items ii ON ii.id = ri.invoice_item_id "
+                    "  JOIN invoices i ON i.id = ii.invoice_id "
+                    "  WHERE i.customer_id = :cid AND ri.is_deleted = FALSE "
+                    "    AND ii.is_deleted = FALSE" + scope +
+                    "  GROUP BY ii.medication_id"
+                    ") "
+                    "SELECT a.medication_id, a.name, a.name_en, a.scientific_name, a.strength, "
+                    "       a.dosage_form, a.as_sold, a.quantity_smallest_total, a.value_total, "
+                    "       a.times_purchased, a.line_count, a.first_purchased_at, "
+                    "       a.last_purchased_at, "
+                    "       COALESCE(r.quantity_smallest, 0) AS returned_smallest_total, "
+                    "       su.name_ar AS smallest_unit "
+                    "FROM agg a "
+                    "LEFT JOIN returned r ON r.medication_id = a.medication_id "
+                    "LEFT JOIN LATERAL ("
+                    # THE SMALLEST UNIT IS THE DEEPEST LEVEL, not the first one: level 1 is
+                    # the box, and a quantity counted in boxes is not the quantity
+                    # qty_smallest holds.
+                    "  SELECT mp.name_ar FROM medication_packaging mp "
+                    "  WHERE mp.medication_id = a.medication_id AND mp.is_deleted = FALSE "
+                    "  ORDER BY mp.level DESC LIMIT 1"
+                    ") su ON TRUE "
+                    "ORDER BY a.last_purchased_at DESC, a.medication_id LIMIT :lim"
+                ),
+                {"cid": str(customer.id), "lim": capped, **params},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return [
+        {
+            "medication_id": str(row["medication_id"]),
+            "name": row["name"],
+            "name_en": row["name_en"],
+            "scientific_name": row["scientific_name"],
+            "strength": row["strength"],
+            "dosage_form": row["dosage_form"],
+            "as_sold": bool(row["as_sold"]),
+            "quantity_smallest_total": str(row["quantity_smallest_total"]),
+            "smallest_unit": row["smallest_unit"],
+            "value_total": str(to_piastre(Decimal(row["value_total"]))),
+            "times_purchased": int(row["times_purchased"]),
+            "line_count": int(row["line_count"]),
+            "returned_smallest_total": str(row["returned_smallest_total"]),
+            "first_purchased_at": row["first_purchased_at"].isoformat(),
+            "last_purchased_at": row["last_purchased_at"].isoformat(),
+        }
+        for row in rows
+    ]
+
+
 # ------------------------------- the profile -------------------------------
+
+
+async def _returned_quantities(
+    session: AsyncSession, line_ids: list[str]
+) -> dict[str, Decimal]:
+    """How much of each invoice line has already come back, in the line's own unit.
+
+    One grouped query over the lines already on the page. A correlated subquery per line would
+    answer the same thing with a round trip per row, and the profile is the read that runs on
+    every customer the counter opens.
+    """
+    if not line_ids:
+        return {}
+    rows = (
+        await session.execute(
+            text(
+                "SELECT ri.invoice_item_id, SUM(ri.quantity) AS quantity "
+                "FROM return_items ri "
+                "WHERE ri.invoice_item_id = ANY(CAST(:ids AS uuid[])) "
+                "AND ri.is_deleted = FALSE "
+                "GROUP BY ri.invoice_item_id"
+            ),
+            {"ids": line_ids},
+        )
+    ).mappings()
+    return {str(row["invoice_item_id"]): row["quantity"] for row in rows}
+
+
+async def _ledger_total(session: AsyncSession, *, customer_id: uuid.UUID) -> Decimal:
+    """The customer's receivables balance: the sum of every ledger entry they have.
+
+    One aggregate, no page: `customer_ledger_entries` is append-only and the balance is its
+    sum (receivables_service.balance reads the same way), so the profile and the statement
+    cannot disagree about a number the credit limit is checked against.
+    """
+    total = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(SUM(amount), 0) FROM customer_ledger_entries "
+                "WHERE customer_id = :cid AND is_deleted = FALSE"
+            ),
+            {"cid": str(customer_id)},
+        )
+    ).scalar_one()
+    return to_piastre(Decimal(total))
+
+
+async def _store_credit_total(session: AsyncSession, *, customer_id: uuid.UUID) -> Decimal:
+    """Store credit the pharmacy is holding for this customer, over the whole ledger."""
+    total = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(SUM(amount), 0) FROM customer_store_credit_entries "
+                "WHERE customer_id = :cid AND is_deleted = FALSE"
+            ),
+            {"cid": str(customer_id)},
+        )
+    ).scalar_one()
+    return to_piastre(Decimal(total))
 
 
 def _scope_clause(
@@ -1341,31 +1516,59 @@ async def profile(
     invoice_ids = [str(row["id"]) for row in invoices]
     invoice_lines: dict[str, list[dict[str, object]]] = {}
     if invoice_ids:
-        for line in (
-            await session.execute(
-                text(
-                    "SELECT ii.invoice_id, COALESCE(m.trade_name_ar, m.trade_name) AS name, "
-                    "       m.trade_name AS name_en, m.strength, "
-                    "       COALESCE(p.name_ar, '') AS unit, ii.quantity, ii.unit_price, "
-                    "       ii.line_total "
-                    "FROM invoice_items ii "
-                    "JOIN medications m ON m.id = ii.medication_id "
-                    "LEFT JOIN medication_packaging p ON p.id = ii.packaging_id "
-                    "WHERE ii.invoice_id = ANY(CAST(:ids AS uuid[])) AND ii.is_deleted = FALSE "
-                    "ORDER BY ii.line_no NULLS LAST, ii.created_at"
-                ),
-                {"ids": invoice_ids},
+        raw_lines = (
+            (
+                await session.execute(
+                    # THE SOLD NAME WINS, THE CATALOGUE IS THE FALLBACK, AND THE LINE SAYS
+                    # WHICH. invoice_items.sold_name is written by the SALE path (the sales
+                    # lane's 20261223000800) as exactly what the receipt printed, so renaming
+                    # a medicine cannot rewrite a history that already happened. A line written
+                    # before that column existed has no sold name and the truth is gone: the
+                    # read answers with the catalogue and marks the line `as_sold: false`
+                    # rather than passing today's name off as the name on the receipt.
+                    text(
+                        "SELECT ii.id, ii.invoice_id, "
+                        "       COALESCE(ii.sold_name, m.trade_name_ar, m.trade_name) AS name, "
+                        "       m.trade_name AS name_en, "
+                        "       m.scientific_name, "
+                        "       m.strength, "
+                        "       m.dosage_form, "
+                        "       COALESCE(p.name_ar, '') AS unit, "
+                        "       ii.quantity, ii.unit_price, ii.line_total, "
+                        "       (ii.sold_name IS NOT NULL) AS as_sold "
+                        "FROM invoice_items ii "
+                        "JOIN medications m ON m.id = ii.medication_id "
+                        "LEFT JOIN medication_packaging p ON p.id = ii.packaging_id "
+                        "WHERE ii.invoice_id = ANY(CAST(:ids AS uuid[])) AND ii.is_deleted = FALSE "
+                        "ORDER BY ii.line_no NULLS LAST, ii.created_at"
+                    ),
+                    {"ids": invoice_ids},
+                )
             )
-        ).mappings():
+            .mappings()
+            .all()
+        )
+        returned = await _returned_quantities(session, [str(line["id"]) for line in raw_lines])
+        for line in raw_lines:
             invoice_lines.setdefault(str(line["invoice_id"]), []).append(
                 {
                     "name": line["name"],
                     "name_en": line["name_en"],
+                    "scientific_name": line["scientific_name"],
                     "strength": line["strength"],
+                    "dosage_form": line["dosage_form"],
                     "unit": line["unit"],
                     "quantity": str(line["quantity"]),
                     "unit_price": str(line["unit_price"]),
                     "line_total": str(line["line_total"]),
+                    # "WAS IT RETURNED" IS A FACT ABOUT THE LINE, not something the screen can
+                    # work out from a separate returns list: a partial return names a line, and
+                    # one query over the ids already on this page answers it without a per-line
+                    # round trip.
+                    # Three decimals, like every quantity column: a client that prints the
+                    # string must not see "0" on one line and "0.000" on the next.
+                    "returned_quantity": str(returned.get(str(line["id"]), Decimal("0.000"))),
+                    "as_sold": bool(line["as_sold"]),
                 }
             )
 

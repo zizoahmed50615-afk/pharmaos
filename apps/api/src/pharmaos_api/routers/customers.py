@@ -12,6 +12,7 @@ insurance_number) is never decrypted by a read: it comes back only from
 POST /customers/{id}/identifiers/reveal, which audits the reveal.
 """
 
+import datetime as dt
 import time
 import uuid
 from typing import Literal
@@ -39,6 +40,9 @@ _edit = Depends(require_permission("customers.edit"))
 _delete = Depends(require_permission("customers.delete"))
 _admin = Depends(require_permission("settings.users"))
 _identifiers = Depends(require_permission("customers.identifiers.view"))
+#: A medicine purchase history is health data (spec 5.6), so reading it is its own grant and
+#: not part of customers.view - which every role holds because finding a person is the job.
+_history = Depends(require_permission("customers.history.view"))
 
 
 class CustomerIn(BaseModel):
@@ -247,13 +251,25 @@ class CustomerHistoryOut(BaseModel):
 
 
 class ProfileLineData(BaseModel):
+    """One sold line: the product as it was sold, and whether any of it came back.
+
+    `as_sold` is false on lines written before 20261223000400, where the name is the
+    catalogue's current one because no snapshot exists. A screen that prints the two
+    identically is asserting something the record does not support.
+    """
+
     name: str
     name_en: str | None
+    scientific_name: str | None
     strength: str | None
+    dosage_form: str | None
     unit: str
     quantity: str
     unit_price: str
     line_total: str
+    #: How much of this line has been returned, in the line's own sold unit.
+    returned_quantity: str
+    as_sold: bool
 
 
 class ProfileInvoiceData(BaseModel):
@@ -369,6 +385,37 @@ class CustomerProfileData(BaseModel):
 class CustomerProfileOut(BaseModel):
     success: Literal[True]
     data: CustomerProfileData
+
+
+class MedicationHistoryRowData(BaseModel):
+    """One medicine this customer has bought, aggregated over every sale of it.
+
+    `quantity_smallest_total` is in SMALLEST UNITS and `smallest_unit` names them. Sold-level
+    quantities are not additive - one box plus two strips is not three of anything - so the
+    total is counted in the unit every level converts to, and the line's own quantity stays on
+    the invoice line where it is unambiguous.
+    """
+
+    medication_id: str
+    name: str
+    name_en: str | None
+    scientific_name: str | None
+    strength: str | None
+    dosage_form: str | None
+    as_sold: bool
+    quantity_smallest_total: str
+    smallest_unit: str | None
+    value_total: str
+    times_purchased: int
+    line_count: int
+    returned_smallest_total: str
+    first_purchased_at: str
+    last_purchased_at: str
+
+
+class CustomerMedicationHistoryOut(BaseModel):
+    success: Literal[True]
+    data: list[MedicationHistoryRowData]
 
 
 class DuplicateCandidateData(CustomerSummaryData):
@@ -777,6 +824,30 @@ async def customer_profile(
             reveal_pii=False,
             may_reveal=await _may_reveal_identifiers(session, actor),
         )
+    )
+
+
+@router.get(
+    "/customers/{customer_id}/medications",
+    response_model=CustomerMedicationHistoryOut,
+)
+async def customer_medication_history(
+    customer_id: uuid.UUID,
+    limit: int = Query(default=svc.PROFILE_SECTION_LIMIT, ge=1, le=svc.MAX_PAGE_SIZE),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    scope: frozenset[uuid.UUID] | None = Depends(request_scope),
+    _: None = _history,
+) -> dict[str, object]:
+    """What this person has bought, per medicine, newest first.
+
+    Gated on `customers.history.view` rather than `customers.view`: this is the read that
+    answers "what is this patient being treated for" in one screen, and section 5.6 of the
+    transformation spec says that history is health data. A cashier holds customers.view and
+    does not hold this.
+    """
+    customer = await svc.get_customer(session, customer_id)
+    return success_envelope(
+        await svc.medication_history(session, customer, allowed_branch_ids=scope, limit=limit)
     )
 
 

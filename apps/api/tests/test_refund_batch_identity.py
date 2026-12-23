@@ -51,7 +51,7 @@ async def branch(db_session: AsyncSession) -> Branch:
 
 
 async def _seed_role_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
 ) -> dict[str, str]:
     """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (

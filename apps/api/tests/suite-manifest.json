@@ -108,6 +108,7 @@
     "test_customer_identifiers.py",
     "test_customer_profile.py",
     "test_customer_purchase_history.py",
+    "test_customer_timeline.py",
     "test_customers_m5.py",
     "test_cutover_import.py",
     "test_day_report_ereceipt_state.py",
@@ -896,7 +897,8 @@
       "test_staff_summary.py",
       "test_temporary_password.py",
       "test_customer_balance_totals.py",
-      "test_customer_purchase_history.py"
+      "test_customer_purchase_history.py",
+      "test_customer_timeline.py"
     ]
   ],
   "meta": {

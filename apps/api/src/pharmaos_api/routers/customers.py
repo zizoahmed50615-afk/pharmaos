@@ -31,6 +31,7 @@ from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.models import Branch, User
 from pharmaos_api.security.csrf import enforce_csrf
 from pharmaos_api.services import customer_service as svc
+from pharmaos_api.services import customer_timeline as timeline
 
 router = APIRouter(prefix="/api/v1", tags=["customers"])
 
@@ -416,6 +417,83 @@ class MedicationHistoryRowData(BaseModel):
 class CustomerMedicationHistoryOut(BaseModel):
     success: Literal[True]
     data: list[MedicationHistoryRowData]
+
+
+class TimelineActorData(BaseModel):
+    id: str
+    username: str
+    full_name: str | None
+
+
+class TimelineEntityData(BaseModel):
+    type: str
+    id: str | None
+    reference: str | None
+
+
+class TimelineLinkData(BaseModel):
+    entity_type: str
+    entity_id: str
+    relation: str
+
+
+class TimelineBranchData(BaseModel):
+    id: str
+    name: str | None
+
+
+class TimelineEntryData(BaseModel):
+    """One event, in the shared timeline's shape (services/customer_timeline).
+
+    `amount_direction` is this lane's addition to that contract: "charge" increases what the
+    customer owes and "relief" reduces it, because the amount's sign is the ledger's convention
+    and a screen that renders a collection as a debt has printed the opposite of the truth.
+    """
+
+    id: str
+    chain_seq: int | None
+    at: str
+    action: str
+    family: str
+    role: str
+    actor: TimelineActorData | None
+    approver: TimelineActorData | None
+    reason: str | None
+    entity: TimelineEntityData
+    links: list[TimelineLinkData]
+    amount: str | None
+    currency_code: str | None
+    amount_direction: str | None
+    branch: TimelineBranchData | None
+    ip_address: str | None
+    metadata: dict[str, object]
+    tiebreak: str
+
+
+class TimelineWindowData(BaseModel):
+    since: str | None
+    until: str | None
+
+
+class TimelineEntityRefData(BaseModel):
+    type: str
+    id: str
+
+
+class CustomerTimelineData(BaseModel):
+    """`total` is what the filters match, not the page: a screen that pages a history needs
+    the denominator or it cannot say "3 of 47". `next_offset` is null on the last page."""
+
+    entity: TimelineEntityRefData
+    window: TimelineWindowData
+    entries: list[TimelineEntryData]
+    total: int
+    next_offset: int | None
+
+
+class CustomerTimelineOut(BaseModel):
+    success: Literal[True]
+    data: CustomerTimelineData
 
 
 class DuplicateCandidateData(CustomerSummaryData):
@@ -848,6 +926,49 @@ async def customer_medication_history(
     customer = await svc.get_customer(session, customer_id)
     return success_envelope(
         await svc.medication_history(session, customer, allowed_branch_ids=scope, limit=limit)
+    )
+
+
+@router.get("/customers/{customer_id}/timeline", response_model=CustomerTimelineOut)
+async def customer_timeline(
+    customer_id: uuid.UUID,
+    since: dt.date | None = Query(default=None),
+    until: dt.date | None = Query(default=None),
+    actions: list[str] | None = Query(default=None),
+    limit: int = Query(default=timeline.DEFAULT_PAGE_SIZE, ge=1, le=timeline.MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    scope: frozenset[uuid.UUID] | None = Depends(request_scope),
+    _: None = _history,
+) -> dict[str, object]:
+    """Everything that happened with this person, newest first, in one read.
+
+    The entries come from the records themselves (sales, the receivables ledger, credit notes,
+    loyalty, store credit, the clinical record and the audit ledger) and are shaped like the
+    shared timeline contract, so this becomes one source of that reader rather than a second
+    history beside it. See services/customer_timeline for what that contract still needs.
+
+    An erased subject is refused: the timeline is the purchase history by another route, and
+    the erasure promise is that the history stops being readable.
+    """
+    customer = await svc.get_customer(session, customer_id)
+    if customer.subject.is_anonymised:
+        raise ApiError(
+            ErrorCode.CUSTOMER_ERASED,
+            409,
+            message="This person's data was erased; there is no history to read.",
+        )
+    return success_envelope(
+        await timeline.for_customer(
+            session,
+            customer.id,
+            allowed_branch_ids=scope,
+            since=since,
+            until=until,
+            actions=actions,
+            limit=limit,
+            offset=offset,
+        )
     )
 
 

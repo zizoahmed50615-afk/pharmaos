@@ -3,6 +3,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Fragment, useEffect, useRef, useState } from 'react';
 
+import { setMoneyFormatter } from '@pharmaos/ui';
+
+import { formatMoney } from '@/lib/format';
 import { setI18nLocale } from '@/lib/i18n';
 import { useLocaleStore } from '@/lib/locale-store';
 import type { ThemeMode } from '@/lib/theme';
@@ -39,6 +42,13 @@ export function Providers({
       useLocaleStore.setState({ locale: initialLocale });
     }
     setI18nLocale(initialLocale);
+    // THE FORMATTER THE PRIMITIVES REQUIRE, REGISTERED ONCE, HERE. `Stat` throws when a `money`
+    // prop arrives with no formatter, and the cashier screen passes `money` at twenty-five sites -
+    // so without this line that route threw on render while every gate stayed green, because no
+    // test rendered it and every frame of it showed a branch-error state that never reaches a
+    // figure. packages/ui/src/stat.money-guard.test.tsx names this file as the place the
+    // registration lives; this is the line that makes that sentence true.
+    setMoneyFormatter(formatMoney);
   }
 
   // The theme: adopt the server's value once, then follow the system while the

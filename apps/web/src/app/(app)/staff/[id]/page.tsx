@@ -127,7 +127,9 @@ function StaffPersonView() {
         key: 'opening',
         header: t('cashier.opening_float'),
         align: 'end',
-        cell: (row) => <span className="numeric text-sm">{formatMoney(row.opening_float, 'EGP')}</span>,
+        cell: (row) => (
+          <span className="numeric text-sm">{formatMoney(row.opening_float, 'EGP')}</span>
+        ),
       },
       {
         key: 'counted',
@@ -226,7 +228,10 @@ function StaffPersonView() {
         }
         actions={
           <div className="flex flex-wrap gap-2">
-            <Link href="/staff" className="inline-flex min-h-11 items-center text-sm text-primary-700 underline">
+            <Link
+              href="/staff"
+              className="inline-flex min-h-11 items-center text-sm text-primary-700 underline"
+            >
               {t('staff.title')}
             </Link>
             {data.management.can_manage ? (
@@ -272,8 +277,12 @@ function StaffPersonView() {
       </Card>
 
       <StatRow>
-        {/* `value`, not `money`: the money mode needs `setMoneyFormatter` registered at the app root,
-            and nothing in this app registers it - the only caller would have thrown on render. */}
+        {/* `value` rather than `money` here is a leftover, not a rule: this site was written when
+            nothing registered the money formatter, so `money` would have thrown on render. The app
+            root registers it now (apps/web/src/app/providers.tsx), so this could move to `money`
+            and would then print through the same formatter as the cashier. Left as `value` in the
+            commit that fixed the registration, because changing 25 call sites and adding a
+            registration are two changes and this one is about the registration. */}
         <Stat label={t('staff.sales_total')} value={formatMoney(sales.total, 'EGP')} />
         <Stat label={t('staff.sales_count')} value={String(sales.count)} />
         <Stat
@@ -283,9 +292,7 @@ function StaffPersonView() {
         <Stat
           label={t('staff.drawer_difference')}
           value={
-            drawers.total_difference === null
-              ? '—'
-              : formatMoney(drawers.total_difference, 'EGP')
+            drawers.total_difference === null ? '—' : formatMoney(drawers.total_difference, 'EGP')
           }
           state={
             drawers.total_difference !== null && Number(drawers.total_difference) !== 0
@@ -373,7 +380,10 @@ function StaffPersonView() {
             {/* WHERE THE LINK BELONGS. In the header it sat beside «شؤون العاملين» and read as a
                 breadcrumb of two different screens; here it is what it is - the place that
                 explains and shapes roles. */}
-            <Link href="/roles" className="inline-flex min-h-11 items-center text-sm text-primary-700 underline">
+            <Link
+              href="/roles"
+              className="inline-flex min-h-11 items-center text-sm text-primary-700 underline"
+            >
               {t('roles.title')}
             </Link>
           </div>
@@ -450,16 +460,17 @@ function StaffPersonView() {
                     </p>
                   ) : null}
                   <ul className="max-h-40 space-y-0.5 overflow-y-auto">
-                    {[...diff.loses.map((c) => ({ c, lose: true })), ...diff.gains.map((c) => ({ c, lose: false }))].map(
-                      (item) => (
-                        <li
-                          key={item.c}
-                          className={item.lose ? 'text-xs text-danger' : 'text-xs text-success-ink'}
-                        >
-                          {item.lose ? '−' : '+'} {t(`perm.${item.c}`)}
-                        </li>
-                      ),
-                    )}
+                    {[
+                      ...diff.loses.map((c) => ({ c, lose: true })),
+                      ...diff.gains.map((c) => ({ c, lose: false })),
+                    ].map((item) => (
+                      <li
+                        key={item.c}
+                        className={item.lose ? 'text-xs text-danger' : 'text-xs text-success-ink'}
+                      >
+                        {item.lose ? '−' : '+'} {t(`perm.${item.c}`)}
+                      </li>
+                    ))}
                   </ul>
                 </>
               )}

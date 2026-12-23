@@ -60,6 +60,16 @@ const walk = (dir) => {
   }
 };
 walk(ROOT);
+// AN EMPTY WALK IS NOT A CLEAN TREE. The root check above catches a missing directory; this catches a
+// directory that exists and holds no screen file, which reads as "0 findings" and is the same lie one step
+// along. check:gate-subjects names exactly this shape - "walks a directory and never fails when it is empty"
+// - and it named this script the first time the register ran it.
+if (files.length === 0) {
+  console.error(
+    `check-enum-in-dom: FAIL - ${ROOT} holds no screen file, so this run measured nothing and cannot pass`,
+  );
+  process.exit(2);
+}
 
 const findings = [];
 for (const file of files) {

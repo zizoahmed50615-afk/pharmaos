@@ -114,7 +114,7 @@
     "check:used-font": "node harness/check-used-font.mjs --pages home,pos,catalog,settings,design,cashier,returns,inventory,reports,receipt,exchange --widths 1440,390 --sample 8",
     "check:shell-under-500": "node harness/check-shell-under-500.mjs --widths 1440,390",
     "check:receipt-print": "node harness/check-receipt-print.mjs",
-    "check:statehierarchy": "node ../../tools/design-rules/check-state-hierarchy.mjs",
+    "check:statehierarchy": "node ../../tools/design-rules/check-state-hierarchy.mjs --ratchet tools/design-rules/state-hierarchy.ratchet.json",
     "check:cause-arms": "node scripts/check-cause-arms.mjs",
     "check:frames-provenance": "node scripts/frame-provenance.test.mjs",
     "check:fixture-money": "node harness/check-fixture-money.mjs",

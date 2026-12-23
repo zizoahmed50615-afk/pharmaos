@@ -535,6 +535,75 @@ jobs:
           HARNESS_BUILD_ONLY=1 HARNESS_ALLOW_BARE_FRAMES=1 node harness/render.mjs
           pnpm run check:receipt-print
 
+  aggregates:
+    # THE TWO QUESTIONS THE GATE LOOP CANNOT ASK. check:register runs the same steps check:all runs, and
+    # check:populations runs every row that declares a population sentence - so inside a loop that runs
+    # gates, each one runs the register again. Measured 23 Dec 2026: both were killed at that loop's
+    # 900-second ceiling and the step reported "NOT A GREEN RUN: 2 gate(s) abstained" with no defect
+    # behind either. They are the two gates that answer "does the whole register run, in order, without a
+    # kill" - a real question with a real failure mode (a killed run reported 140 PASS lines and no FAIL
+    # while lint, the tests and the whole tail had not run at all) - so they get a job and a ceiling of
+    # their own instead of being measured against a ceiling meant for a single gate.
+    name: The register's aggregates — does the whole register run in order without a kill
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
+    # They RUN the register, so the ceiling has to cover a whole register rather than a gate.
+    timeout-minutes: 90
+    concurrency:
+      group: ci-aggregates-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      # A gate that reads history needs history: check:migration-immutability compares each migration with
+      # the commit that created it and passes in a shallow clone because it finds nothing to compare.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: The release ref the trust-set gate reads, fetched by name
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # check:register runs check:all's steps in order, so it needs the build and the test toolchain the
+      # loop's job also prepares. Its own progress file is what makes a killed run readable, and the step
+      # refuses to leave that file in the checkout.
+      - name: check:register — the register, in order, with its progress file
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          pnpm check:register || rc=$?
+          rc=${rc:-0}
+          echo "check:register exit ${rc}"
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error title=tree-dirty::check:register wrote into the checkout: $dirty"
+            exit 1
+          fi
+          exit "$rc"
+      # check:populations is the other aggregate: it runs every row that declares a population sentence,
+      # which is why it cannot be a row in the runner. It comes second because check:register is the one
+      # whose interruption mode this job exists for.
+      - name: check:populations — every row that declares a population sentence
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          pnpm check:populations || rc=$?
+          rc=${rc:-0}
+          echo "check:populations exit ${rc}"
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error title=tree-dirty::check:populations wrote into the checkout: $dirty"
+            exit 1
+          fi
+          exit "$rc"
+
   lint:
     name: Python lint ratchet (ruff 0.15.21)
     runs-on: ubuntu-latest

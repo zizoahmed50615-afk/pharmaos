@@ -731,7 +731,18 @@ async def test_a_price_that_moves_under_a_held_cart_is_on_the_panel_before_it_is
         ),
     )
     assert stale.status_code == 409
-    assert stale.json()["error"]["code"] == "E-SYN-001"
+    # E-PRC-001, NOT E-SYN-001. The two codes answer different conditions and this assertion used
+    # to name the wrong one: E-SYN-001 is raised by idempotency (a replay whose payload differs, an
+    # ambiguous retry), numbering (the number allocation retried out) and purchases - all "try
+    # again" answers. E-PRC-001 is raised in exactly one place, sales_service.py:1449, for a total
+    # that moved between the price and the money, and the till reads the sync code as "retry the
+    # sale" - which is the one thing this guard exists to prevent.
+    assert stale.json()["error"]["code"] == "E-PRC-001"
+    # A code without a sentence a cashier can act on is the same problem one layer up, so the
+    # message is asserted to name the price rather than a generic conflict.
+    message = stale.json()["error"]["message"]
+    assert "total changed" in message.lower(), message
+    assert "sync" not in message.lower(), message
     details = stale.json()["error"]["details"]
     assert details[0]["expected_total"] == "60.00"
     assert details[0]["server_total"] == "70.00"

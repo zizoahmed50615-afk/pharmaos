@@ -78,6 +78,7 @@
     "check:format": "node ../../tools/design-rules/check-display-formatting.mjs --ratchet tools/design-rules/display-formatting.ratchet.json",
     "check:bidi-isolation": "node ../../tools/design-rules/check-bidi-isolation.mjs --ratchet tools/design-rules/bidi-isolation.ratchet.json",
     "check:permission-callsites": "node ../../tools/design-rules/check-permission-callsites.mjs",
+    "check:packaged-trust": "node ../../tools/check-packaged-trust.mjs",
     "check:copy-register": "node ../../tools/design-rules/check-copy-register.mjs",
     "check:label-parentheticals": "node ../../tools/design-rules/check-label-parentheticals.mjs",
     "check:enum-in-dom": "node ../../tools/design-rules/check-enum-in-dom.mjs",

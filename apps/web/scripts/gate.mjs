@@ -112,6 +112,13 @@ const GATES = [
   // neither is what the line says. Green on this tree by construction - 65 registry codes, 197 call sites
   // over 472 files, 0 unknown - so it only catches the future, which is the point of writing it.
   'check:permission-callsites',
+  // THE ARTIFACT'S TRUST SET, NOT THE SOURCE'S. A production build refuses to start unless the vendor kid
+  // is in the baked map and no key we hold is in it, so a build with an empty map produces an installer that
+  // cannot start. This reads the shipped vendor_key.py and says which kid it trusts and whether any held key
+  // is in it - the question the eighteen green vendor tests could not answer while they asserted the map was
+  // empty. It sat in tools/ root, outside the three directories the manifest walks, so it was a check that
+  // no arm of the register could see.
+  'check:packaged-trust',
   'check:copy-register',
   'check:label-parentheticals',
   'check:enum-in-dom',

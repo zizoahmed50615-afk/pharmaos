@@ -63,6 +63,7 @@
     "check:pack-provenance",
     "check:pack-text",
     "check:pack-verifier",
+    "check:packaged-trust",
     "check:painted",
     "check:perm-coverage",
     "check:permission-strings",
@@ -104,5 +105,6 @@
     "lint",
     "test",
     "typecheck"
-  ]
+  ],
+  "ceiling": 103
 }

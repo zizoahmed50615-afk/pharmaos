@@ -1071,5 +1071,9 @@
   "check:permission-callsites": {
     "script": "node tools/design-rules/check-permission-callsites.mjs --plant",
     "plant": "PROVEN 2026-12-23 on feat/enterprise-transformation. `node tools/design-rules/check-permission-callsites.mjs --plant` exits 1: the fabricated code planted.nonexistent.code is reported as \"a call site asks for a code the registry does not declare: (plant):0 require_permission('planted.nonexistent.code')\". Without --plant the same command exits 0 with \"65 registry code(s), 197 call site(s) over 472 file(s), 59 distinct code(s) at call sites, 0 unknown, 25 unreadable argument(s)\", so the zero is a verdict about the tree rather than a detector that read nothing. The plant is added in memory and never written to the tree."
+  },
+  "check:packaged-trust": {
+    "script": "node tools/check-packaged-trust.mjs",
+    "plant": "PROVEN 2026-12-23 on feat/enterprise-transformation. On this tree: \"PASS  apps/api/src/pharmaos_api/licensing/vendor_key.py: trusts the vendor kid (35a6ff5e), and no key we hold\", exit 0. The gate carries its own --plant, which builds a temp vendor_key.py with an empty map and one with a baked key and requires the first to fail and the second to pass, so the zero is a verdict about the artifact rather than a reader that found nothing."
   }
 }

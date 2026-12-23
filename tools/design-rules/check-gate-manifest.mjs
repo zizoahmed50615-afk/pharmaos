@@ -203,7 +203,11 @@ if (process.argv.includes('--self-test')) {
 // So the population is every check-*.mjs in the three directories a check can live in, and each one is
 // either invoked by a gate, declared manual with its command and reason, or unaccounted - and unaccounted
 // fails the run.
-const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules'];
+// TOOLS/ ROOT IS PART OF THE POPULATION. tools/check-packaged-trust.mjs is the gate that reads the
+// shipped vendor key, and it was outside all three of these directories - so the manifest's "0 unaccounted"
+// was true and still hid a check that nothing ran. A walker's population is a claim about where checks
+// live; leaving a directory out of it is the same defect as walking a missing one.
+const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules', 'tools'];
 const declaredManual = {
   // FOUR CHECKS THAT MEASURE A RENDERED SCREEN, NOT A SOURCE TREE. Each needs the bundle the launcher
   // builds; run against a tree whose bundle came from other source they refuse to judge it rather than

@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Role, Settings, User
+from pharmaos_api.models import Branch, Role, Settings, User, UserBranch
 from pharmaos_api.routers.config import SettingsIn
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import config_service
@@ -105,19 +105,31 @@ def test_enrollment_fails_closed_on_incomplete_provisioning(
     assert calls["device_serial"] == "HWID-1"
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"مستخدم {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"مستخدم {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
+
+
+@pytest.fixture
+async def branch(db_session: AsyncSession) -> Branch:
+    """The branch the seeded users belong to: a seed cannot create a user without one."""
+    b = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(b)
+    await db_session.commit()
+    return b
 
 
 async def _login(client: httpx.AsyncClient, username: str) -> str:
@@ -136,8 +148,8 @@ async def _branch_id(db_session: AsyncSession) -> str:
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):
-    username = await _seed_user(db_session, "super_admin")
+async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch):
+    username = await _seed_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, username)
     return client, csrf
 
@@ -483,10 +495,10 @@ async def test_paper_size_and_discount_validation(admin, db_session: AsyncSessio
 
 
 async def test_branch_manager_can_view_not_edit(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db_session: AsyncSession, branch
 ):
     bid = await _branch_id(db_session)
-    manager = await _seed_user(db_session, "branch_manager")
+    manager = await _seed_user(db_session, "branch_manager", branch.id)
     csrf = await _login(client, manager)
 
     # view allowed (settings.view)
@@ -503,8 +515,10 @@ async def test_branch_manager_can_view_not_edit(
     assert r.json()["error"]["code"] == "E-AUTH-002"
 
 
-async def test_cashier_cannot_view_settings(client: httpx.AsyncClient, db_session: AsyncSession):
-    cashier = await _seed_user(db_session, "cashier")
+async def test_cashier_cannot_view_settings(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch
+):
+    cashier = await _seed_user(db_session, "cashier", branch.id)
     await _login(client, cashier)
     assert (await client.get("/api/v1/branches")).status_code == 403
 

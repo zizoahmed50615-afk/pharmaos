@@ -25,10 +25,19 @@ MULTILINE = "شارع ١٢\nالدور الثاني"
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session):
-    username = await _seed_user(db_session, "super_admin")
+async def admin(client: httpx.AsyncClient, db_session, branch):
+    username = await _seed_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, username)
     return client, csrf
+
+
+@pytest.fixture
+async def branch(db_session) -> Branch:
+    """The branch the seeded users belong to: a seed cannot create a user without one."""
+    b = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(b)
+    await db_session.commit()
+    return b
 
 
 @pytest.fixture

@@ -29,8 +29,8 @@ from tests.test_receivables_w2 import actor, branch  # noqa: F401
 
 
 @pytest.fixture
-async def admin(client, db_session: AsyncSession):  # type: ignore[no-untyped-def]
-    username = await _seed_user(db_session, "super_admin")
+async def admin(client, db_session: AsyncSession, branch):  # type: ignore[no-untyped-def]
+    username = await _seed_user(db_session, "super_admin", branch.id)
     return client, await _login(client, username)
 
 

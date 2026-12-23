@@ -29,7 +29,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from pharmaos_api.config import get_settings
-from tests.test_config import _login, _seed_user
+from tests.test_config import _login, _seed_user, branch  # noqa: F401
 
 # One statement per entry: asyncpg refuses several commands in one prepared statement.
 _PLANT = (
@@ -55,8 +55,10 @@ _UNPLANT = (
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):  # type: ignore[no-untyped-def]
-    username = await _seed_user(db_session, "super_admin")
+async def admin(  # noqa: F811 - the fixture shadows the import of the same name, by design
+    client: httpx.AsyncClient, db_session: AsyncSession, branch  # noqa: F811
+):  # type: ignore[no-untyped-def]
+    username = await _seed_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, username)
     return client, csrf
 

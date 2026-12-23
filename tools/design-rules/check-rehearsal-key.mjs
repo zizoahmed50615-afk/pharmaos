@@ -10,9 +10,11 @@
 // and asks what a build from there would trust.
 //
 // Five parts, because a rule that survives the next person is structural:
-//   1. THE PRODUCTION TRUST SET AT HEAD carries no key we hold, and at most one key, and that key is the
-//      vendor kid by name. Empty in source is correct: the vendor keypair has not been generated, and a build
-//      with no vendor key must refuse to verify rather than trust a key we can sign against.
+//   1. THE PRODUCTION TRUST SET AT HEAD carries no key we hold, and it carries the vendor kid by name. A set
+//      may hold more than one vendor kid - that is a rotation - so the size is not the question; what must
+//      never appear is a kid whose private half is in devtools or in this sandbox. Empty is only correct on a
+//      ref that predates the baked key, and such a build refuses to verify rather than trusting a key we can
+//      sign against.
 //   2. THE PRODUCTION TRUST SET ON THE RELEASE REF, read from git rather than from the working tree.
 //   3. NOTHING IN THE PRODUCTION IMPORT GRAPH REACHES licensing/dev_keys.py. Walked through the imports, not
 //      grepped for the string: a grep finds a docstring, an import graph finds a dependency.
@@ -79,27 +81,30 @@ const judge = (label, text, { planted = false } = {}) => {
   const entries = [...body.matchAll(/^\s{4}"([0-9a-f]{8})":/gm)].map((m) => m[1]);
   const vendorKid = vendorKidIn(text);
   if (planted) entries.push('2b5c2c97');
-  if (entries.length > 1) {
+  const held = entries.filter((kid) => devKids.includes(kid));
+  if (held.length > 0) {
     problems.push(
-      `${label}: the production trust set carries ${entries.length} keys (${entries.join(', ')}) - a production build trusts exactly one`,
-    );
-  } else if (entries.some((kid) => devKids.includes(kid))) {
-    problems.push(
-      `${label}: the production trust set carries ${entries.join(', ')}, a key we hold (it is in licensing/dev_keys.py) - a build from this tree can be licensed by us`,
-    );
-  } else if (entries.length === 1 && entries[0] !== vendorKid) {
-    problems.push(
-      `${label}: the production trust set carries ${entries[0]}, which is not the named vendor kid (${vendorKid || 'none baked'})`,
+      `${label}: the production trust set carries ${held.join(', ')}, a key we hold (it is in licensing/dev_keys.py) - a build from this tree can be licensed by us`,
     );
   } else if (entries.length === 0 && vendorKid) {
     problems.push(
       `${label}: VENDOR_KID names ${vendorKid} but the trust set is empty - the assertion would refuse every production start`,
     );
+  } else if (entries.length === 0) {
+    report.push(
+      `${label}: empty, and VENDOR_KID is empty with it - a ref that predates the baked vendor key, where an empty set fails closed`,
+    );
+  } else if (!vendorKid) {
+    problems.push(
+      `${label}: the production trust set carries ${entries.join(', ')} but VENDOR_KID is empty - the assertion has no kid to name, so every production start refuses`,
+    );
+  } else if (!entries.includes(vendorKid)) {
+    problems.push(
+      `${label}: the production trust set carries ${entries.join(', ')}, not the named vendor kid (${vendorKid})`,
+    );
   } else {
     report.push(
-      entries.length === 0
-        ? `${label}: empty in source, as intended - no vendor keypair exists yet, and an empty set fails closed`
-        : `${label}: one key (${entries[0]}), the named vendor kid`,
+      `${label}: trusts the vendor kid (${vendorKid})${entries.length > 1 ? ` and ${entries.length - 1} rotation kid(s)` : ''}, and no key we hold`,
     );
   }
 };
@@ -257,7 +262,7 @@ const probe = [
   'import sys',
   `sys.path.insert(0, ${JSON.stringify(resolve(API, 'src'))})`,
   'from pharmaos_api.licensing.trust_policy import refusal_reason',
-  "cases = {'two-keys': (['2b5c2c97', '5d94b0e5'], '2b5c2c97'), 'one-dev-key': (['2b5c2c97'], 'vendor01'), 'no-key': ([], 'vendor01'), 'vendor-key': (['vendor01'], 'vendor01'), 'unnamed-vendor': ([], '')}",
+  "cases = {'one-dev-key': (['2b5c2c97'], 'vendor01'), 'dev-key-named-vendor': (['2b5c2c97'], '2b5c2c97'), 'no-key': ([], 'vendor01'), 'vendor-key': (['vendor01'], 'vendor01'), 'vendor-plus-rotation': (['vendor01', 'vendor02'], 'vendor01'), 'vendor-plus-held': (['vendor01', '5d94b0e5'], 'vendor01'), 'unnamed-vendor': ([], '')}",
   'for label, (kids, vendor) in cases.items():',
   "    print(label, 'REFUSED' if refusal_reason(kids, vendor) else 'ACCEPTED')",
 ].join('\n');
@@ -272,9 +277,9 @@ try {
 }
 const refused = (label) => new RegExp(`^${label} REFUSED$`, 'm').test(assertion);
 const accepted = (label) => new RegExp(`^${label} ACCEPTED$`, 'm').test(assertion);
-const MUST_REFUSE = ['two-keys', 'one-dev-key', 'no-key'];
-const MUST_ACCEPT = ['vendor-key'];
-if (!refused('two-keys') && /ModuleNotFound|SyntaxError/.test(assertion)) {
+const MUST_REFUSE = ['one-dev-key', 'dev-key-named-vendor', 'no-key', 'vendor-plus-held', 'unnamed-vendor'];
+const MUST_ACCEPT = ['vendor-key', 'vendor-plus-rotation'];
+if (!refused('one-dev-key') && /ModuleNotFound|SyntaxError/.test(assertion)) {
   problems.push(
     `the startup assertion cannot be run here and the probe says why: ${String(assertion).trim().split('\n').pop().slice(0, 120)}`,
   );
@@ -289,7 +294,7 @@ if (!refused('two-keys') && /ModuleNotFound|SyntaxError/.test(assertion)) {
   }
   if (MUST_REFUSE.every(refused) && MUST_ACCEPT.every(accepted)) {
     report.push(
-      'startup assertion: refuses two keys, a single key we hold, and no key; accepts exactly the named vendor kid',
+      'startup assertion: refuses no key, a key we hold (alone or beside the vendor kid), and an unnamed set; accepts the named vendor kid and a rotation beside it',
     );
   }
 }

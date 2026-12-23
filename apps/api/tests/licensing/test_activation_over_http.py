@@ -6,9 +6,9 @@ service. Nothing posted a REAL signed container to POST /api/v1/license/activate
 came back active - which is the only path a new customer takes on a fresh install, because the CLI path
 asks for a passphrase on stdin.
 
-The vendor ring is patched because VENDOR_LICENSE_PUBLIC_KEYS is empty on purpose: the vendor keypair has
-never been generated, and an empty set fails closed by design. Patching it here is what makes the route
-testable without shipping a key we hold.
+The vendor ring is patched because the route resolves keys through vendor_key_ring(), and the baked set
+carries the business's vendor key - whose private half is not here and never will be. A test keypair patched
+into the ring is what makes the route testable without a vendor signature.
 """
 
 from __future__ import annotations

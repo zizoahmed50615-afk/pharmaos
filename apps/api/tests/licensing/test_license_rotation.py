@@ -216,26 +216,39 @@ def test_revocation_notice_from_an_unknown_kid_is_refused() -> None:
     assert excinfo.value.reason == "unknown_kid"
 
 
-def test_a_build_with_no_vendor_key_refuses_to_verify() -> None:
-    """THE PRE-LAUNCH STATE, and it used to be the opposite.
+def test_the_baked_ring_carries_the_vendor_key_and_nothing_we_hold() -> None:
+    """THE BAKED STATE, and it used to be the opposite.
 
-    This test asserted that the baked ring contained 2b5c2c97 - a development keypair - which made the bug
-    a requirement: a release build trusted a key we hold and had no vendor key at all. The vendor keypair
-    has never been generated, so source ships an empty map and a licence cannot parse. That is the correct
-    behaviour until the business bakes its key, and the fallback to a dev key is what must not happen.
+    Until 23 Dec 2026 this test asserted the map was EMPTY, and before that it asserted the ring
+    contained
+    2b5c2c97 - a development keypair - which made the bug a requirement. The vendor keypair exists
+    now, so the
+    assertions are the two that still matter: the ring carries the named vendor kid, and it carries
+    no kid we
+    hold. A kid the build does not carry is refused as unknown_kid rather than falling back to
+    another key.
     """
-    assert vendor_key.VENDOR_LICENSE_PUBLIC_KEYS == {}
-    assert not vendor_accepted_kids()
-    with pytest.raises(Exception):
-        vendor_key_ring()
+    from dev_keys import DEV_KIDS
+
+    assert vendor_key.VENDOR_KID in vendor_key.VENDOR_LICENSE_PUBLIC_KEYS
+    assert vendor_accepted_kids() == frozenset(vendor_key.VENDOR_LICENSE_PUBLIC_KEYS)
+    assert not vendor_accepted_kids() & DEV_KIDS
+    ring = vendor_key_ring()
+    assert vendor_key.VENDOR_KID in ring
+    with pytest.raises(LicensingError) as excinfo:
+        ring.resolve("thirdkid")
+    assert excinfo.value.reason == "unknown_kid"
 
 
 def test_the_development_key_is_declared_dev_only() -> None:
     """The keys we hold still exist, for a development process to trust explicitly - never baked.
 
-    The expected set is spelled out here rather than inferred, so that adding a third development key
-    is a decision someone makes in two places and not a silent drift: devtools/dev_keys.py gained the
-    sandbox issuer's key (1dfa6b0b) on 19 Dec and this assertion still expected one key, which is how
+    The expected set is spelled out here rather than inferred, so that adding a third development
+    key
+    is a decision someone makes in two places and not a silent drift: devtools/dev_keys.py gained
+    the
+    sandbox issuer's key (1dfa6b0b) on 19 Dec and this assertion still expected one key, which is
+    how
     the suite went red on a file that was correct.
     """
     import sys
@@ -244,6 +257,15 @@ def test_the_development_key_is_declared_dev_only() -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "devtools"))
     from dev_keys import DEV_KIDS, DEV_LICENSE_PUBLIC_KEYS
 
+    from pharmaos_api.licensing.trust_policy import HELD_KIDS
+
     assert set(DEV_LICENSE_PUBLIC_KEYS) == {"2b5c2c97", "1dfa6b0b"}
     assert set(DEV_LICENSE_PUBLIC_KEYS) <= DEV_KIDS
     assert not set(DEV_LICENSE_PUBLIC_KEYS) & set(vendor_key.VENDOR_LICENSE_PUBLIC_KEYS)
+    # THE RUNTIME'S COPY OF THIS SET, and the only reason it exists twice: trust_policy.py has to
+    # stay
+    # dependency-free so a gate can run it without the API's packages, and dev_keys.py has to stay
+    # outside the
+    # package so no wheel carries it. A key added to one and not the other is red here rather than
+    # silent.
+    assert HELD_KIDS == DEV_KIDS

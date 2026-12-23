@@ -9,8 +9,8 @@
  *
  * WHAT THIS IS FOR: the publish path. Building an installer for a rehearsal is not shipping, so this is
  * not wired into the build job - it is the gate a release step must run against the tree or the artifact
- * it is about to publish. Running it on this tree today exits 1, and that is the correct answer: the
- * vendor keypair does not exist yet.
+ * it is about to publish. It exits 0 on this tree since 23 Dec 2026, when the vendor keypair was generated
+ * and its public half baked; before that it exited 1, which was the correct answer then.
  *
  * Usage:
  *   node tools/check-packaged-trust.mjs                 # this tree
@@ -19,9 +19,22 @@
  */
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const VENDOR = 'apps/api/src/pharmaos_api/licensing/vendor_key.py';
+const POLICY = resolve(dirname(fileURLToPath(import.meta.url)), '../apps/api/src/pharmaos_api/licensing/trust_policy.py');
+
+/** The kids whose private halves we hold, read from the rule that refuses them rather than listed twice. */
+function heldKids() {
+  const text = readFileSync(POLICY, 'utf8');
+  const set = /^HELD_KIDS[^=]*=\s*frozenset\(\{([^}]*)\}\)/m.exec(text);
+  if (!set) {
+    console.error('FAIL  cannot read HELD_KIDS from licensing/trust_policy.py - the gate cannot name the keys we hold');
+    return null;
+  }
+  return [...set[1].matchAll(/"([0-9a-f]{8})"/g)].map((m) => m[1]);
+}
 
 /** The map and the kid, read the way the runtime reads them: the dict literal and VENDOR_KID. */
 function trustSet(text) {
@@ -37,7 +50,7 @@ function trustSet(text) {
   return { kid, kids: [...new Set(kids)], found: true };
 }
 
-function judge(label, text) {
+function judge(label, text, ours) {
   const { kid, kids, found } = trustSet(text);
   if (!found) {
     console.error(`FAIL  ${label}: no VENDOR_LICENSE_PUBLIC_KEYS in the file - this is not a licence-bearing build`);
@@ -60,17 +73,29 @@ function judge(label, text) {
     console.error('      assertion has no kid to name and every start refuses.');
     return 1;
   }
-  if (kids.length !== 1 || kids[0] !== kid) {
+  // A SET MAY CARRY MORE THAN ONE VENDOR KID (a rotation bakes the next one beside the current one), so the
+  // size of the set is not the question. What may never be in it is a key whose private half we hold.
+  const held = kids.filter((k) => ours.includes(k));
+  if (held.length > 0) {
     console.error(
-      `FAIL  ${label}: the trust set carries ${kids.join(', ')} and VENDOR_KID names ${kid}. One kid, named.`,
+      `FAIL  ${label}: the trust set carries ${held.join(', ')}, a key we hold (it is in HELD_KIDS, and its`,
+    );
+    console.error('      private half is in this sandbox or in devtools). A build from this tree could be licensed by us.');
+    return 1;
+  }
+  if (!kids.includes(kid)) {
+    console.error(
+      `FAIL  ${label}: the trust set carries ${kids.join(', ')} and VENDOR_KID names ${kid}, which is not in it.`,
     );
     return 1;
   }
-  console.log(`PASS  ${label}: one trusted key (${kid}), the kid the build names`);
+  console.log(
+    `PASS  ${label}: trusts the vendor kid (${kid})${kids.length > 1 ? ` and ${kids.length - 1} rotation kid(s)` : ''}, and no key we hold`,
+  );
   return 0;
 }
 
-function plant() {
+function plant(ours) {
   const dir = mkdtempSync(join(tmpdir(), 'packaged-trust-'));
   try {
     const empty = join(dir, 'empty.py');
@@ -85,13 +110,28 @@ function plant() {
       unnamed,
       'VENDOR_LICENSE_PUBLIC_KEYS: dict[str, str | None] = {\n    "a1b2c3d4": "x",\n}\nVENDOR_KID = ""\n',
     );
-    const emptyRc = judge('plant(empty)', readFileSync(empty, 'utf8'));
-    const bakedRc = judge('plant(baked)', readFileSync(baked, 'utf8'));
-    const unnamedRc = judge('plant(unnamed)', readFileSync(unnamed, 'utf8'));
-    const ok = emptyRc === 1 && bakedRc === 0 && unnamedRc === 1;
+    const entry = (kid) =>
+      `    "${kid}": """-----BEGIN PUBLIC KEY-----\\nX\\n-----END PUBLIC KEY-----""",\n`;
+    const rotation = join(dir, 'rotation.py');
+    writeFileSync(
+      rotation,
+      `VENDOR_LICENSE_PUBLIC_KEYS: dict[str, str | None] = {\n${entry('a1b2c3d4')}${entry('a1b2c3d5')}}\nVENDOR_KID = "a1b2c3d4"\n`,
+    );
+    const held = join(dir, 'held.py');
+    writeFileSync(
+      held,
+      `VENDOR_LICENSE_PUBLIC_KEYS: dict[str, str | None] = {\n${entry('a1b2c3d4')}${entry(ours[0])}}\nVENDOR_KID = "a1b2c3d4"\n`,
+    );
+    const emptyRc = judge('plant(empty)', readFileSync(empty, 'utf8'), ours);
+    const bakedRc = judge('plant(baked)', readFileSync(baked, 'utf8'), ours);
+    const unnamedRc = judge('plant(unnamed)', readFileSync(unnamed, 'utf8'), ours);
+    const rotationRc = judge('plant(rotation)', readFileSync(rotation, 'utf8'), ours);
+    const heldRc = judge('plant(held)', readFileSync(held, 'utf8'), ours);
+    const ok = emptyRc === 1 && bakedRc === 0 && unnamedRc === 1 && rotationRc === 0 && heldRc === 1;
     console.log(
       `${ok ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  an empty map is refused (${emptyRc === 1 ? 'yes' : 'NO'}), ` +
-        `a baked kid passes (${bakedRc === 0 ? 'yes' : 'NO'}), a set with no named kid is refused (${unnamedRc === 1 ? 'yes' : 'NO'})`,
+        `a baked kid passes (${bakedRc === 0 ? 'yes' : 'NO'}), a set with no named kid is refused (${unnamedRc === 1 ? 'yes' : 'NO'}), ` +
+        `a rotation kid passes (${rotationRc === 0 ? 'yes' : 'NO'}), a key we hold is refused (${heldRc === 1 ? 'yes' : 'NO'})`,
     );
     return ok ? 0 : 1;
   } finally {
@@ -100,7 +140,9 @@ function plant() {
 }
 
 const argv = process.argv.slice(2);
-if (argv.includes('--plant')) process.exit(plant());
+const ours = heldKids();
+if (ours === null) process.exit(1);
+if (argv.includes('--plant')) process.exit(plant(ours));
 const at = argv.indexOf('--file');
 const path = at === -1 ? VENDOR : argv[at + 1];
-process.exit(judge(path, readFileSync(path, 'utf8')));
+process.exit(judge(path, readFileSync(path, 'utf8'), ours));

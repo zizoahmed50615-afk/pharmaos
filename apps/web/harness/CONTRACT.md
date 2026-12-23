@@ -375,9 +375,12 @@ than only the empty case:
 
     npm run -s check:rehearsal-key -- --plant   ->   self-test: planted second key CAUGHT
 
-`VENDOR_LICENSE_PUBLIC_KEYS` is empty in source and `VENDOR_KID` is "" until the owner generates the keypair
-offline. That is the correct pre-launch state: an empty set fails closed and the packaging gate refuses to
-ship it. A build that trusted a key we hold would verify a licence we signed and no customer's.
+`VENDOR_LICENSE_PUBLIC_KEYS` carries the vendor kid and `VENDOR_KID` names it, since 23 Dec 2026: the
+keypair was generated offline and the public half baked, and the private half is a passphrase-held PLKEY1
+file outside every tree. Before that both were empty, which was the correct pre-launch state - an empty set
+fails closed and the packaging gate refuses to ship it. The set may carry more than one vendor kid (a
+rotation bakes the next beside the current one); what it may never carry is a key we hold, because a build
+that trusted one would verify a licence we signed and no customer's.
 
 One thing this does NOT cover: the artifact. The gate prints "artifact: NOT CHECKED - no build in this tree
 (no dist/pharmaos-api, no wheel); the release pipeline runs this with --require-artifact". Source tree and

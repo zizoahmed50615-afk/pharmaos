@@ -721,17 +721,24 @@ async def _close_interrupted_imports() -> None:
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
-    # THE WALL, BEFORE THE FIRST REQUEST. A production process refuses to SERVE unless the vendor trust set
-    # is exactly one key and that key is VENDOR_KID.
+    # THE WALL, BEFORE THE FIRST REQUEST. A production process refuses to SERVE unless the vendor
+    # trust set
+    # carries VENDOR_KID and none of the keys we hold. The decision is licensing/trust_policy.py;
+    # this runs it.
     #
-    # Here and not at module import, deliberately: `app = create_app()` runs at import, and an assertion
-    # there refuses to IMPORT as well as to serve. A production tree with no vendor key then cannot be
-    # imported by the installer's migration step, the OpenAPI generator or the test harness - broader than
-    # the requirement, and it would block the installer's own steps. Serving is where the risk is. The
-    # verification path carries its own assertion (vendor_key_ring), so nothing verifies around this.
-    from pharmaos_api.licensing.vendor_key import assert_single_trusted_key_in_production
+    # Here and not at module import, deliberately: `app = create_app()` runs at import, and an
+    # assertion
+    # there refuses to IMPORT as well as to serve. A production tree with no vendor key then cannot
+    # be
+    # imported by the installer's migration step, the OpenAPI generator or the test harness -
+    # broader than
+    # the requirement, and it would block the installer's own steps. Serving is where the risk is.
+    # The
+    # verification path carries its own assertion (vendor_key_ring), so nothing verifies around
+    # this.
+    from pharmaos_api.licensing.vendor_key import assert_vendor_trust_set_in_production
 
-    assert_single_trusted_key_in_production()
+    assert_vendor_trust_set_in_production()
 
     # Temporary migration state (v2 plan, A1): while the runtime still uses the
     # owner role, say so in the ledger once per run. A log line is easy to lose;
@@ -1017,17 +1024,23 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
         screen reading a field the API never sends. It stays unauthenticated and minimal on
         purpose - it says the process is up, nothing more.
 
-        `database` is the exception, and it earns its place: a capture rig that records which database
-        its frames came from has to read it from the API, not from a shell variable the operator set.
+        `database` is the exception, and it earns its place: a capture rig that records which
+        database
+        its frames came from has to read it from the API, not from a shell variable the operator
+        set.
         A restart that drops DATABASE_URL comes up on another database and answers every screen with
-        plausible data, and nothing in a frame would say so. The name only - never the URL, the host,
+        plausible data, and nothing in a frame would say so. The name only - never the URL, the
+        host,
         the user or the password.
         """
 
         database: str | None = None
-        # The chain writer's database, when it is a separate one. A device whose licence chain is written
-        # somewhere other than its own data is a device that can flag itself tampered on the next boot: the
-        # external store advances with the chain that wrote last, and the boot that reads a shorter chain
+        # The chain writer's database, when it is a separate one. A device whose licence chain is
+        # written
+        # somewhere other than its own data is a device that can flag itself tampered on the next
+        # boot: the
+        # external store advances with the chain that wrote last, and the boot that reads a shorter
+        # chain
         # calls it a rollback. This rig did exactly that tonight, so the probe says both.
         chain_database: str | None = None
 

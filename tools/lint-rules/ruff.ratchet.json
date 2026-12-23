@@ -1,10 +1,10 @@
 {
   "_meta": {
     "taken_at": "2026-12-23",
-    "commit": "6bbec7e6",
+    "commit": "458c3e49",
     "command": "python -m ruff check src tests ../../tools/catalog-egypt (cwd apps/api)",
     "ruff": "ruff 0.15.21",
-    "total": 482,
+    "total": 412,
     "note": "The count is the backlog, not the rule. It may only fall: a file above its number fails the gate, and a fix writes the new number in the same commit. F811 is counted here like any other code but it is not style - a name defined twice in one module means the second definition wins."
   },
   "files": {
@@ -13,11 +13,9 @@
     "apps/api/src/pharmaos_api/licensing/payload.py": 4,
     "apps/api/src/pharmaos_api/licensing/revocation.py": 2,
     "apps/api/src/pharmaos_api/licensing/state.py": 3,
-    "apps/api/src/pharmaos_api/licensing/trust_policy.py": 10,
-    "apps/api/src/pharmaos_api/licensing/vendor_key.py": 22,
-    "apps/api/src/pharmaos_api/main.py": 13,
+    "apps/api/src/pharmaos_api/licensing/trust_policy.py": 6,
+    "apps/api/src/pharmaos_api/main.py": 1,
     "apps/api/src/pharmaos_api/migrations_runner.py": 13,
-    "apps/api/src/pharmaos_api/models/__init__.py": 1,
     "apps/api/src/pharmaos_api/models/operations.py": 5,
     "apps/api/src/pharmaos_api/printing/escpos.py": 3,
     "apps/api/src/pharmaos_api/printing/raster.py": 5,
@@ -58,7 +56,7 @@
     "apps/api/tests/licensing/test_license_device_binding_boot.py": 1,
     "apps/api/tests/licensing/test_license_device_endpoint.py": 1,
     "apps/api/tests/licensing/test_license_revocation.py": 1,
-    "apps/api/tests/licensing/test_license_rotation.py": 10,
+    "apps/api/tests/licensing/test_license_rotation.py": 2,
     "apps/api/tests/test_audit_log_http.py": 2,
     "apps/api/tests/test_audit_regressions.py": 1,
     "apps/api/tests/test_auth_audit.py": 1,
@@ -68,7 +66,6 @@
     "apps/api/tests/test_boot_keystore_diagnostic.py": 1,
     "apps/api/tests/test_cashier_closed_by.py": 6,
     "apps/api/tests/test_catalog_list_overlay.py": 4,
-    "apps/api/tests/test_catalog_search_similarity.py": 1,
     "apps/api/tests/test_cost_surface_probe.py": 2,
     "apps/api/tests/test_customer_branch_scope.py": 2,
     "apps/api/tests/test_db_pool_is_declared.py": 1,
@@ -101,7 +98,6 @@
     "apps/api/tests/test_printing_arabic.py": 2,
     "apps/api/tests/test_purchase_return_cost_redaction.py": 1,
     "apps/api/tests/test_receipt_price_check.py": 1,
-    "apps/api/tests/test_reports_m5.py": 1,
     "apps/api/tests/test_returns_audit.py": 4,
     "apps/api/tests/test_returns_condition.py": 9,
     "apps/api/tests/test_review2_discount_governance.py": 1,
@@ -116,7 +112,7 @@
     "apps/api/tests/test_till_status.py": 2,
     "apps/api/tests/test_transaction_boundary.py": 7,
     "apps/api/tests/test_user_permission_grants.py": 1,
-    "apps/api/tests/test_vendor_key_trust.py": 23,
+    "apps/api/tests/test_vendor_key_trust.py": 2,
     "apps/api/tests/test_vendor_key_trust_planted_ring.py": 7
   }
 }

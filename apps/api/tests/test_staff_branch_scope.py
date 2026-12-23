@@ -215,8 +215,12 @@ async def test_every_section_reads_only_the_callers_branch(
     a_total = Decimal(scope_world["both_in_a"].total)
     b_total = Decimal(scope_world["both_in_b"].total)
 
-    # the manager's own branch, in the section that was already scoped
+    # the manager's own branch, in the section that was already scoped - the count AND the money.
+    # A scoped list under an unscoped sum looks correct row by row and is wrong in the number at the
+    # bottom. So the total is checked against the branch's sale first, and against the sum second.
     assert data["sales"]["count"] == 1, data["sales"]
+    assert Decimal(data["sales"]["total"]) == a_total, data["sales"]
+    assert Decimal(data["sales"]["total"]) != a_total + b_total, data["sales"]
 
     # overview: one invoice, not two
     assert data["overview"]["counters"]["invoices"] == 1, data["overview"]["counters"]

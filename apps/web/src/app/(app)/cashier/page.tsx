@@ -30,7 +30,14 @@ import {
 import { useAuth } from '@/lib/auth-store';
 import { closeDiscrepancy } from '@/lib/cashier-close';
 import { drawerIdentity } from '@/lib/cashier-drawer';
-import { currencySymbol, formatAmount, formatCount, formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import {
+  currencySymbol,
+  formatAmount,
+  formatCount,
+  formatDate,
+  formatDateTime,
+  formatMoney,
+} from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { TillZReport, useTillPostClose } from '@/components/till-z-report';
 import { BranchReadFailed } from '@/components/branch-read-failed';
@@ -184,12 +191,12 @@ export default function CashierPage() {
   // this screen derives.
   const refundsTotal =
     summary && typeof summary.cash_refunded === 'string'
-      ? (
+      ? formatAmount(
           Number(summary.cash_refunded) +
-          Number(summary.card_refunded) +
-          Number(summary.store_credit_refunded)
-        ).toFixed(2)
-      : '0.00';
+            Number(summary.card_refunded) +
+            Number(summary.store_credit_refunded),
+        )
+      : formatAmount(0);
   const summaryReadable =
     !!summary &&
     typeof summary === 'object' &&
@@ -427,7 +434,10 @@ export default function CashierPage() {
                         Each operator is its own LTR span, the items are in reading order, and the
                         container is RTL, so the expression reads right to left as
                         «المتوقعة = البداية + الصافي − المصروفات + المُودَع − المسحوب». */}
-                    <p className="flex flex-wrap items-center gap-x-1 text-xs text-ink-muted" dir="rtl">
+                    <p
+                      className="flex flex-wrap items-center gap-x-1 text-xs text-ink-muted"
+                      dir="rtl"
+                    >
                       {/* TOKENS IN READING ORDER, NOT PAIRS. In an RTL flex container the first token is
                           the rightmost, so the sequence below reads right to left exactly as the
                           arithmetic runs: «المتوقعة = البداية + الصافي − المصروفات + المُودَع −
@@ -836,10 +846,12 @@ export default function CashierPage() {
                     label={t('cashier.session_variances_what')}
                     {...(closedSessions.length > 0
                       ? {
-                          money: sessionVariance.toFixed(2),
+                          money: formatAmount(sessionVariance),
                           currency,
                           tone:
-                            Math.round(sessionVariance * 100) !== 0 ? ('danger' as const) : undefined,
+                            Math.round(sessionVariance * 100) !== 0
+                              ? ('danger' as const)
+                              : undefined,
                         }
                       : { value: t('cashier.variance_after_close') })}
                     sub={t('cashier.session_variances_count', {
@@ -1095,7 +1107,7 @@ function Stat({
         >
           {shown}
         </p>
-      {/* THE SUB SLOT IS RESERVED AT THE HEIGHT A SUB ACTUALLY TAKES, not at a round 16px. Measured on
+        {/* THE SUB SLOT IS RESERVED AT THE HEIGHT A SUB ACTUALLY TAKES, not at a round 16px. Measured on
           the branch card: a tile with a «1 حركة» count came out 121px and a tile with no count 118px, so
           the card's two rows were 118 and 121 - three pixels of a card disagreeing with itself that no
           cross-card comparison would ever have found (seat 1, round 12). text-xs sets a 19px line box, so

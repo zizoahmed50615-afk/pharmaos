@@ -55,7 +55,13 @@ function scaledFromString(text: string, scale: number): number | null {
 
 /** A price or amount from the wire, in piastres. NaN when it is not a number. */
 export const centsOf = (amount: string | number): number => {
-  const parsed = scaledFromString(typeof amount === 'number' ? amount.toFixed(2) : amount, 2);
+  // A PARSE, NOT A RENDER: the number is rounded to the piastre before it is read back as a string,
+  // so the value that enters the money path is exact. Built from arithmetic rather than toFixed so
+  // the rounding is the same one the rest of this module does, not a float-to-string side effect.
+  const parsed = scaledFromString(
+    typeof amount === 'number' ? String(Math.round(amount * 100) / 100) : amount,
+    2,
+  );
   return parsed === null ? NaN : parsed;
 };
 
@@ -98,7 +104,15 @@ export const amountOf = (cents: number): number => cents / 100;
  * cents the screen printed, with one conversion at the edge and no float arithmetic in between -
  * the rule `amountOf` already follows for display, applied to the value that goes on the wire.
  */
-export const wireAmount = (cents: number): string => (cents / 100).toFixed(2);
+export const wireAmount = (cents: number): string => {
+  // THE VALUE THAT GOES ON THE WIRE, so it is built from integer cents with no float division
+  // anywhere in the string - which is the whole reason this function exists rather than
+  // formatAmount: a formatter may group thousands and carries a locale, and this string is
+  // compared by the server against its own total. A piastre of drift refuses the sale.
+  const whole = Math.trunc(cents / 100);
+  const part = Math.abs(cents % 100);
+  return `${whole}.${String(part).padStart(2, '0')}`;
+};
 
 /**
  * A percentage of an amount, in minor units, rounded half up - the rule the server's

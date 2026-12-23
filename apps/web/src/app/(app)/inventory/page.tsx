@@ -70,6 +70,7 @@ import {
   formatDate,
   formatMoney,
   formatPercent,
+  formatQty,
   formatUnitCost,
 } from '@/lib/format';
 import { suggestedOrder } from '@/lib/stock-suggestion';
@@ -1293,7 +1294,10 @@ function BatchActionModal({
   useEffect(() => {
     if (kind !== 'price') return;
     const factor = packagingFactor(levels, unitId);
-    setNewPrice(String(Number((Number(batch.purchase_price) * factor).toFixed(4))));
+    // A FORM VALUE, NOT A RENDER: the field is edited and sent back, so it must be a bare decimal
+    // with no grouping - which is why this is arithmetic to four places rather than formatAmount.
+    // (The number in the input is then formatted for reading wherever it is displayed.)
+    setNewPrice(String(Math.round(Number(batch.purchase_price) * factor * 10000) / 10000));
   }, [kind, unitId, levels, batch.purchase_price]);
 
   const invalidate = () => {
@@ -1823,10 +1827,10 @@ function PriceCheckPanel({
         <p className="text-sm font-semibold">
           {above
             ? t('inventory.price_check_above', {
-                gap: gap === null ? '—' : Math.abs(gap).toFixed(2),
+                gap: gap === null ? '—' : formatAmount(Math.abs(gap)),
               })
             : t('inventory.price_check_below', {
-                gap: gap === null ? '—' : Math.abs(gap).toFixed(2),
+                gap: gap === null ? '—' : formatAmount(Math.abs(gap)),
               })}
         </p>
         {above && <p className="mt-1 text-xs">{t('inventory.price_check_above_note')}</p>}
@@ -2360,7 +2364,7 @@ function ReceiveModal({
                     </Select>
                     {Number(quantity) > 0 && factor > 1 && (
                       <p className="numeric text-xs text-ink-muted">
-                        = {String(Number((Number(quantity) * factor).toFixed(3)))} {deepestName}
+                        = {formatQty(Number(quantity) * factor)} {deepestName}
                       </p>
                     )}
                   </>

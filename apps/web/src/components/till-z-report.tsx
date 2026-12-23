@@ -28,7 +28,7 @@ import { useEffect, useState } from 'react';
 
 import { getSessionZ, getTillZReport, type SessionAuditSeal } from '@/lib/api';
 import { counted, SHIFTS } from '@/lib/arabic-count';
-import { formatCount, formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { formatAmount, formatCount, formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { drawerIdentity } from '@/lib/cashier-drawer';
 import { postCloseLine } from '@/lib/post-close';
@@ -163,7 +163,7 @@ export function TillZReport({
     report &&
     Number.isFinite(Number(report.expected_cash)) &&
     Number.isFinite(Number(report.post_close_cash))
-      ? (Number(report.expected_cash) - Number(report.post_close_cash)).toFixed(2)
+      ? formatAmount(Number(report.expected_cash) - Number(report.post_close_cash))
       : null;
   const drawer = report
     ? drawerIdentity({
@@ -255,12 +255,20 @@ export function TillZReport({
               // ACCcOpen). The count exists only when a drawer has been counted, so both figures are
               // words until then and the expected figure stays, because it is live and it is true.
               hasCount
-                ? { label: t('cashier.till_z_day_counted'), value: report.counted_cash, shout: false }
-                : { label: t('cashier.till_z_day_counted'), word: t('cashier.not_counted_yet'), shout: false },
+                ? {
+                    label: t('cashier.till_z_day_counted'),
+                    value: report.counted_cash,
+                    shout: false,
+                  }
+                : {
+                    label: t('cashier.till_z_day_counted'),
+                    word: t('cashier.not_counted_yet'),
+                    shout: false,
+                  },
               hasCount
                 ? {
                     label: t('cashier.till_z_day_difference'),
-                    value: (Number(report.counted_cash) - Number(report.expected_cash)).toFixed(2),
+                    value: formatAmount(Number(report.counted_cash) - Number(report.expected_cash)),
                     // THE SAME NUMBER WEARS THE SAME COLOUR ON ONE SCREEN. -10.00 was danger-toned on the
                     // shift tile and on the branch tile and plain ink here, so the colour stopped meaning
                     // "this is the figure that is wrong" (seat 3, round 12).
@@ -272,7 +280,11 @@ export function TillZReport({
                         : undefined,
                     shout: false,
                   }
-                : { label: t('cashier.till_z_day_difference'), word: t('cashier.no_difference_before_count'), shout: false },
+                : {
+                    label: t('cashier.till_z_day_difference'),
+                    word: t('cashier.no_difference_before_count'),
+                    shout: false,
+                  },
             ].map((term) => (
               <span key={term.label} className="flex items-baseline gap-2">
                 <span className="text-xs text-ink-muted">{term.label}</span>
@@ -285,9 +297,7 @@ export function TillZReport({
                   // blue tile - the same number, in the same role, at two sizes, so the three cards read as
                   // three typographic systems (seat 1, round 13). The other two are unchanged: the figure
                   // comes up to them, not them down to it. The labels stay text-xs; a label is not a figure.
-                  className={`${
-                    term.word ? '' : 'tabular-nums '
-                  }text-lg ${
+                  className={`${term.word ? '' : 'tabular-nums '}text-lg ${
                     term.shout
                       ? 'font-bold text-primary-700'
                       : term.tone === 'danger'
@@ -326,7 +336,9 @@ export function TillZReport({
             onClick={() => setTimeout(() => printPageBox('.till-z-print'), 80)}
             disabled={!report || drawerOpen}
             aria-label={
-              drawerOpen ? `${t('cashier.till_z_print')} — ${t('cashier.till_z_print_open')}` : undefined
+              drawerOpen
+                ? `${t('cashier.till_z_print')} — ${t('cashier.till_z_print_open')}`
+                : undefined
             }
             title={drawerOpen ? t('cashier.till_z_print_open') : undefined}
           >
@@ -642,7 +654,7 @@ function Stat({
           count under the figure and these did not, so the point card's tiles were 96px against the other
           two cards' 121 and the page ran three tile heights (seat 3, round 12). Same slot, same reserved
           height, so all three cards are one height - and a tile with no count still leaves the line. */}
-      <div className="text-xs text-ink-faint">{' '}</div>
+      <div className="text-xs text-ink-faint"> </div>
       {/* 700 IS THE ONE LINE A SCREEN EXISTS TO MAKE YOU READ, and on the cashier screen that
           line is the expected cash: the drawer is counted against it. It was written as a bold
           class and nothing else, so the weight gate counted a fourth voice on the page - 400, 500,

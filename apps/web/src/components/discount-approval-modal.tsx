@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { requestDiscountApproval } from '@/lib/api';
+import { formatPercent } from '@/lib/format';
 import { t, formatApiErrorMessage } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 
@@ -59,7 +60,9 @@ export function DiscountApprovalModal({
         }}
       >
         <p className="text-sm text-ink-muted">{t('pos.discount_approval_hint')}</p>
-        <p className="text-center text-lg font-semibold tabular-nums text-ink">{percent}%</p>
+        <p className="text-center text-lg font-semibold tabular-nums text-ink">
+          {formatPercent(Number(percent))}
+        </p>
         <div className="space-y-1">
           <Label>{t('pos.discount_approver_username')}</Label>
           <Input

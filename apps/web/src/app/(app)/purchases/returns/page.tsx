@@ -31,7 +31,7 @@ import {
   type PurchaseReturnSummary,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
-import { formatMoney, todayKey } from '@/lib/format';
+import { formatDate, formatMoney, todayKey } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
@@ -305,7 +305,7 @@ export default function PurchaseReturnsPage() {
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id} className="border-t border-border">
-                    <td className="p-2 tabular-nums">{row.return_date}</td>
+                    <td className="p-2 tabular-nums">{formatDate(row.return_date)}</td>
                     <td className="p-2">
                       {suppliers.find((s) => s.id === row.supplier_id)?.name ?? row.supplier_id}
                     </td>

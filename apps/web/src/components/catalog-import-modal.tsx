@@ -13,7 +13,7 @@ import {
   type CatalogRejectedRow,
 } from '@/lib/api';
 import { canApply, isAborted } from '@/lib/catalog-import-outcome';
-import { formatCount } from '@/lib/format';
+import { formatBytes, formatCount } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 
@@ -139,11 +139,9 @@ export function CatalogImportModal({ open, onClose }: { open: boolean; onClose: 
     e.target.value = '';
     if (!chosen) return;
     if (chosen.size > MAX_IMPORT_BYTES) {
-      const message = `${t('errors.E-VAL-001')} (${(chosen.size / 1024 / 1024).toFixed(1)} MB > ${(
-        MAX_IMPORT_BYTES /
-        1024 /
-        1024
-      ).toFixed(0)} MB)`;
+      const message = `${t('errors.E-VAL-001')} (${formatBytes(chosen.size)} > ${formatBytes(
+        MAX_IMPORT_BYTES,
+      )})`;
       setError(message);
       toast.error(message);
       return;

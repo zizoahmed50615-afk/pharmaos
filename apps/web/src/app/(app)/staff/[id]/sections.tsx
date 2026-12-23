@@ -13,7 +13,7 @@ import {
 } from '@pharmaos/ui';
 import { useMemo } from 'react';
 
-import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney, formatPercent } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import type { StaffSummary, StaffTimelineEntry } from '@/lib/api';
 
@@ -569,7 +569,9 @@ export function ReturnsAndCancellationsCard({
                   </span>
                   <span className="text-xs text-ink-muted">{row.business_day}</span>
                   {row.manual_percent ? (
-                    <span className="text-xs text-ink-muted">{row.manual_percent}%</span>
+                    <span className="text-xs text-ink-muted">
+                      {formatPercent(Number(row.manual_percent))}
+                    </span>
                   ) : null}
                   <span className="text-xs text-ink-muted">
                     {row.approved_by

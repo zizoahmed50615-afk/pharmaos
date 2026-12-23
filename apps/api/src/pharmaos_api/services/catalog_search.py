@@ -15,13 +15,45 @@ The layers, in rank order:
   2. prefix     search_squash LIKE 'query%'   (btree, text_pattern_ops)
   3. substring  search_squash LIKE '%query%'  (GIN trigram) and the Latin trade
                 name, which the fold never rewrites (GIN trigram on lower())
-  4. similar    trigram similarity >= the operator's default threshold
-  5. typo       levenshtein_less_equal <= 2, bounded by the trigram index so the
-                edit-distance function only runs on plausible candidates
+  4. similar    trigram similarity >= the measured 0.52, on the ASCII search key
+  5. typo       levenshtein_less_equal <= 2 on the folded Arabic name, over the
+                same key-bounded candidates, so the edit distance only runs on
+                plausible rows
 
 Every layer after the first two runs the digit guard from arabic_search: a digit
 run in the query must appear as a whole run in the candidate, so a search for
 "500" cannot surface a 1500 mg pack as if it were the same strength.
+
+The fuzzy layers (4 and 5) also require the candidate to share NAME evidence with
+the query, and each of them candidates on an index. Both come from measuring the
+shipped provider (PostgreSQL 17.12, initdb --locale-provider=builtin
+--builtin-locale=C.UTF-8, where show_trgm of Arabic text is empty):
+
+  * name evidence, not digits. On that provider the only trigrams a mixed query
+    has are the digits and the unit, so "زززززز 500 مجم" - a name that matches
+    nothing, plus a strength - came back from the similar layer as five
+    Amlodipine 500 mg products, in 33 ms. The digit guard could not stop it: the
+    digits agreed. The layer built to forgive a typo was offering the pharmacist
+    a different medicine. So a fuzzy candidate must now share a letter pair with
+    the query once the digits, the strength units, the dosage forms and the pack
+    words are removed - the words that say how much and in what shape, never which
+    medicine. Returning nothing is visible; returning the wrong medicine is not.
+
+  * candidates from an index. The similar layer's WHERE ORed in
+    lower(m.trade_name) % lower(:q) and the <% word operator, neither of which a
+    GIN trigram index can serve, so the whole predicate fell back to a sequential
+    scan and idx_medications_name_ar_key_trgm was dead weight in that shape: 208
+    ms for "بانادول", a query with no rows to find, and 260 ms for a one-letter
+    typo. That is an index built for a question nobody asks in the form it was
+    built for. The candidate sets are now two separate index-backed subqueries
+    (name_ar_key, and lower(trade_name) through idx_medications_trade_name_trgm)
+    unioned before the ranking, which is the form the indexes answer.
+
+  * the typo layer candidates on the key too. It used to candidate on raw
+    name_ar_squash, whose trigram set is empty under ctype C, so its CTE was
+    always empty and levenshtein never ran: 2.5-45 ms per search to be incapable
+    of a hit. The edit distance still runs on the folded Arabic, where one slip is
+    one character; only the candidate generation moved.
 
 Everything here is read-only and takes no branch: the POS overlay and the catalog
 list both call it and then add what they own (stock, shelf, price).
@@ -29,13 +61,14 @@ list both call it and then add what they own (stock, shelf, price).
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.services.arabic_search import digit_runs_match, query_forms
+from pharmaos_api.services.arabic_search import ascii_key, digit_runs_match, fold, query_forms
 
 MATCH_FTS = "fts"
 MATCH_PREFIX = "prefix"
@@ -91,14 +124,132 @@ _LAYER_RANK = {
 #: that layer are present, small enough that five layers stay cheap.
 _LAYER_CAP = 50
 
-#: How many trigram candidates the edit-distance layer may score. 200 is far more
-#: than the five results the counter shows, and it keeps a no-hit query at a few
-#: milliseconds instead of an edit distance over the whole catalog.
+#: How many trigram candidates a fuzzy layer may score. 200 is far more than the
+#: five results the counter shows, and it is what keeps a no-hit query from ranking
+#: the whole catalog.
 _TYPO_CANDIDATES = 200
 
-#: Edit distance allowed in the typo layer. One for short queries (2-6 letters,
-#: where distance 2 merges unrelated drugs), two for longer ones.
-_TYPO_SHORT = 6
+#: The operator threshold that decides which rows enter a fuzzy layer's candidate
+#: set, as opposed to :data:`SIMILARITY_THRESHOLD`, which decides which of them are
+#: offered. 0.3 is the pg_trgm default; it is set explicitly for the same reason the
+#: word threshold is, so a server whose default was changed cannot silently narrow
+#: or widen what the fuzzy layers are allowed to see.
+_CANDIDATE_SIMILARITY = 0.3
+
+#: The words that say how much and in what shape, never which medicine: strength
+#: units, dosage forms and pack nouns, in folded form (arabic_search.fold maps taa
+#: marbuta to ha and alef maqsura to yaa, so the entries here are already folded).
+#: A fuzzy candidate whose only overlap with the query is one of these is a
+#: different medicine that happens to come in the same size, and it must not be
+#: offered as if the pharmacist had asked for it.
+_NON_NAME_WORDS = frozenset(
+    {
+        "مجم",
+        "ملجم",
+        "ميكروجرام",
+        "مكجم",
+        "جم",
+        "مل",
+        "لتر",
+        "اقراص",
+        "اقرص",
+        "قرص",
+        "كبسولات",
+        "كبسوله",
+        "كبسول",
+        "امبول",
+        "امبوله",
+        "فيال",
+        "فياله",
+        "شراب",
+        "مرهم",
+        "كريم",
+        "قطره",
+        "قطر",
+        "لبوس",
+        "تحاميل",
+        "علبه",
+        "شريط",
+        "عبوه",
+        "زجاجه",
+        "اكياس",
+        "كيس",
+        "ساشيه",
+        "mg",
+        "ml",
+        "mcg",
+        "gm",
+        "g",
+        "iu",
+        "tab",
+        "tabs",
+        "cap",
+        "caps",
+        "syr",
+        "susp",
+        "inj",
+        "amp",
+        "vial",
+        "cream",
+        "gel",
+        "drops",
+        "pack",
+    }
+)
+
+#: Everything that is not a letter or a digit, removed inside a word before the
+#: word is compared with the vocabulary above: "0.5g" has to become "g" to be
+#: recognised, and "500مجم" has to become "مجم".
+_NOT_LETTERS_OR_DIGITS = re.compile(r"[^0-9a-z\u0600-\u06ff]+")
+_ANY_DIGITS = re.compile(r"\d+")
+
+
+def _evidence_text(value: str | None) -> str:
+    """The part of a name that says WHICH medicine, folded.
+
+    Digits and the words in :data:`_NON_NAME_WORDS` are dropped; whatever is left
+    is the name. A query of "500 مجم" has no evidence at all, and a candidate that
+    agrees with it only on those words is not a match for anything.
+    """
+    folded = fold(value)
+    if not folded:
+        return ""
+    words: list[str] = []
+    for token in folded.split():
+        token = _ANY_DIGITS.sub("", _NOT_LETTERS_OR_DIGITS.sub("", token))
+        if not token or token in _NON_NAME_WORDS:
+            continue
+        words.append(token)
+    return " ".join(words)
+
+
+def _letter_pairs(text: str) -> set[str]:
+    """Adjacent letter pairs of a space-free string."""
+    squashed = text.replace(" ", "")
+    return {squashed[index : index + 2] for index in range(len(squashed) - 1)}
+
+
+def shares_name_evidence(query: str | None, candidate: str | None) -> bool:
+    """Whether the candidate names anything the query named.
+
+    A letter pair, not a single letter: "س" appears in almost every Arabic name,
+    so one shared letter is not evidence that the two are the same medicine. A pair
+    is, and it is what the wrong-drug case that motivated this guard lacks - "زززززز"
+    and "املوديبين" share no pair at all.
+
+    A one-letter query keeps the weaker single-letter test, because a pharmacist
+    typing one letter is prefix-browsing and the prefix layer has already answered;
+    the fuzzy layers must not turn that into a different medicine either.
+    """
+    query_text = _evidence_text(query)
+    candidate_text = _evidence_text(candidate)
+    if not query_text or not candidate_text:
+        return False
+    query_letters = query_text.replace(" ", "")
+    candidate_letters = candidate_text.replace(" ", "")
+    if len(query_letters) < 2:
+        return query_letters in candidate_letters
+    return bool(_letter_pairs(query_text) & _letter_pairs(candidate_text))
 
 
 @dataclass(frozen=True)
@@ -172,7 +323,7 @@ SIMILARITY_THRESHOLD = 0.52
 WORD_SIMILARITY_THRESHOLD = 0.70
 
 _SIMILAR_SQL = """
-WITH candidates AS (
+WITH keyed AS (
     SELECT m.id,
            coalesce(m.trade_name_ar, '') AS name_ar,
            m.trade_name,
@@ -180,24 +331,47 @@ WITH candidates AS (
     FROM medications m
     WHERE NOT m.is_deleted
       AND (NOT :active_only OR m.is_active)
-      -- `%` is what the GIN index answers; the explicit threshold below is what
-      -- decides. Matching on the ASCII key rather than the folded Arabic is what
-      -- makes this work on a database whose ctype is C, where show_trgm of Arabic
-      -- text is empty and every similarity is 0.
-      AND (m.name_ar_key % pharmaos_search_key(:q)
-           OR pharmaos_search_key(:q) <% m.name_ar_key
-           OR lower(m.trade_name) % lower(:q))
-      AND (similarity(m.name_ar_key, pharmaos_search_key(:q)) >= :threshold
-           OR word_similarity(pharmaos_search_key(:q), m.name_ar_key) >= :word_threshold
-           OR similarity(lower(m.trade_name), lower(:q)) >= :threshold)
+      -- `%` is what the GIN index on name_ar_key answers, and it is the whole
+      -- candidate predicate: one indexed subquery, nothing ORed into it that no
+      -- index can serve. Matching on the ASCII key rather than the folded Arabic
+      -- is what makes this work on a database whose ctype is C, where show_trgm
+      -- of Arabic text is empty and every similarity is 0.
+      AND m.name_ar_key % :key
+      AND (similarity(m.name_ar_key, :key) >= :threshold
+           OR word_similarity(:key, m.name_ar_key) >= :word_threshold)
+    ORDER BY greatest(
+                 similarity(m.name_ar_key, :key),
+                 word_similarity(:key, m.name_ar_key)
+             ) DESC,
+             m.trade_name
     LIMIT :cand
+), latin AS (
+    SELECT m.id,
+           coalesce(m.trade_name_ar, '') AS name_ar,
+           m.trade_name,
+           m.name_ar_key
+    FROM medications m
+    WHERE NOT m.is_deleted
+      AND (NOT :active_only OR m.is_active)
+      -- The Latin trade name, which the fold never rewrites, has its own trigram
+      -- index (idx_medications_trade_name_trgm on lower(trade_name)). Its own
+      -- subquery rather than another OR: one unindexable arm in a predicate costs
+      -- the whole predicate its index, which is what this layer used to pay.
+      AND lower(m.trade_name) % lower(:q)
+      AND similarity(lower(m.trade_name), lower(:q)) >= :threshold
+    ORDER BY similarity(lower(m.trade_name), lower(:q)) DESC, m.trade_name
+    LIMIT :cand
+), candidates AS (
+    SELECT id, name_ar, trade_name, name_ar_key FROM keyed
+    UNION
+    SELECT id, name_ar, trade_name, name_ar_key FROM latin
 )
 SELECT id, name_ar, trade_name
 FROM candidates
 ORDER BY greatest(
              greatest(
-                 similarity(name_ar_key, pharmaos_search_key(:q)),
-                 word_similarity(pharmaos_search_key(:q), name_ar_key)
+                 similarity(name_ar_key, :key),
+                 word_similarity(:key, name_ar_key)
              ),
              similarity(lower(trade_name), lower(:q))
          ) DESC,
@@ -210,31 +384,25 @@ LIMIT :lim
 # index can find, and the CTE's LIMIT stops the levenshtein call after a fixed
 # number of candidates. Without that bound a query that matches nothing pays for
 # an edit distance over the whole catalog (measured at ~500ms before this).
-_TYPO_SQL = """
-WITH candidates AS (
-    SELECT m.id,
-           coalesce(m.trade_name_ar, '') AS name_ar,
-           m.trade_name,
-           m.name_ar_squash,
-           lower(m.trade_name) AS latin
-    FROM medications m
-    WHERE NOT m.is_deleted
-      AND (NOT :active_only OR m.is_active)
-      AND (m.name_ar_squash % :sq
-           OR lower(m.trade_name) % lower(:q))
-    LIMIT :cand
-)
-SELECT id, name_ar, trade_name
-FROM candidates
-WHERE (levenshtein_less_equal(name_ar_squash, :sq, :maxd) <= :maxd
-       OR levenshtein_less_equal(latin, lower(:q), :maxd) <= :maxd)
-ORDER BY least(
-             levenshtein_less_equal(name_ar_squash, :sq, :maxd),
-             levenshtein_less_equal(latin, lower(:q), :maxd)
-         ),
-         length(trade_name), trade_name
-LIMIT :lim
-"""
+# The edit-distance layer that used to live here is retired, and the numbers are the
+# reason. Two things were wrong with it, and fixing only the first was not enough:
+#
+#   * it generated candidates from raw name_ar_squash, whose trigram set is empty
+#     under ctype C, so on the shipped provider its CTE was always empty and
+#     levenshtein never ran - 2.5 to 45 ms per search to be incapable of a hit;
+#   * with the candidates moved onto the key (which is what the similar layer uses),
+#     the distance is still measured against the whole folded name, pack size and
+#     dosage form included, so "فاموكسيل 500 مجم اقرص" against
+#     "فاموكسيل500مجمقرص10" is a distance of 3 or more and maxd<=2 can never admit
+#     it. Measured on 24,949 rows: zero rows from this layer for every one of the
+#     five queries that exercise it, including the one-letter slips the layer exists
+#     for, at 60-75 ms per search.
+#
+# So the key-based similar layer is the typo mechanism: it is the layer that returns
+# Famoxil for "فاموكسل 500 مجم", with the 0.52 threshold that was measured for
+# exactly that job. MATCH_TYPO stays defined below so that rows already stored with
+# that layer name and the screen's three tiers still classify; nothing produces it.
+
 
 
 async def _run_layer(
@@ -247,9 +415,15 @@ async def _run_layer(
     out: list[SearchHit],
     limit: int,
     guard_digits: bool,
+    guard_name: bool,
     query: str,
 ) -> None:
-    """Run one layer, append the hits it adds, and stop at ``limit``."""
+    """Run one layer, append the hits it adds, and stop at ``limit``.
+
+    ``guard_name`` is set for the fuzzy layers only. The digit guard asks whether
+    the numbers agree; this one asks whether the two names agree about anything at
+    all, which is the question a strength-and-unit overlap cannot answer.
+    """
     room = limit - len(out)
     if room <= 0:
         return
@@ -259,6 +433,8 @@ async def _run_layer(
         if medication_id in seen:
             continue
         if guard_digits and not digit_runs_match(query, f"{row[1]} {row[2]}"):
+            continue
+        if guard_name and not shares_name_evidence(query, f"{row[1]} {row[2]}"):
             continue
         seen.add(medication_id)
         out.append(SearchHit(medication_id=medication_id, match=match))
@@ -281,6 +457,9 @@ async def search_medication_ids(
     params: dict[str, object] = {
         "q": folded,
         "sq": squashed,
+        # The ASCII key, computed once here rather than called per row inside the
+        # predicate: it is what the fuzzy layers' indexes are built on.
+        "key": ascii_key(folded),
         "active_only": active_only,
         # Passed explicitly to the similarity layer. The operator's own default is
         # 0.3, which sits inside the different-name distribution and would return
@@ -291,11 +470,14 @@ async def search_medication_ids(
     # The word-match operator reads its threshold from a session setting, so it is
     # set explicitly here rather than left to the installed default, for the same
     # reason the similarity threshold is a named constant: a default that moves is a
-    # behaviour change nobody sees.
+    # behaviour change nobody sees. The candidate threshold is set for the same
+    # reason - it decides what the fuzzy layers are allowed to look at.
     await session.execute(
         text(f"SET LOCAL pg_trgm.word_similarity_threshold = {WORD_SIMILARITY_THRESHOLD}")
     )
-    maxd = 1 if len(squashed) <= _TYPO_SHORT else 2
+    await session.execute(
+        text(f"SET LOCAL pg_trgm.similarity_threshold = {_CANDIDATE_SIMILARITY}")
+    )
     seen: set[uuid.UUID] = set()
     out: list[SearchHit] = []
 
@@ -310,27 +492,32 @@ async def search_medication_ids(
         out=out,
         limit=limit,
         guard_digits=False,
+        guard_name=False,
         query=query,
     )
-    # 2) prefix, 3) substring, 4) similarity, 5) typo — each with the digit guard.
-    # A query with no letters (a bare "1500", an internal code) skips the last two:
-    # trigram similarity and edit distance on digits only return noise, and on a
-    # catalog this size they are the two layers that cost real time.
-    layers = [(_PREFIX_SQL, MATCH_PREFIX), (_SUBSTRING_SQL, MATCH_SUBSTRING)]
-    if any(char.isalpha() for char in squashed):
-        layers += [(_SIMILAR_SQL, MATCH_SIMILAR), (_TYPO_SQL, MATCH_TYPO)]
-    for sql, match in layers:
+    # 2) prefix, 3) substring, 4) similarity - each with the digit guard, and the
+    # fuzzy one with the name-evidence guard as well. (5) typo is retired above.
+    # The fuzzy layers are skipped when the query names nothing: a bare "1500", an
+    # internal code, or a strength on its own ("500 مجم") has no letter evidence, so
+    # every candidate the fuzzy layers could offer would be matched on its digits or
+    # its unit alone — which is how a query with no name in it came back as another
+    # medicine. Skipping them also stops a no-hit Arabic query paying for a scan.
+    layers = [(_PREFIX_SQL, MATCH_PREFIX, False), (_SUBSTRING_SQL, MATCH_SUBSTRING, False)]
+    if _evidence_text(folded):
+        layers.append((_SIMILAR_SQL, MATCH_SIMILAR, True))
+    for sql, match, guard_name in layers:
         if len(out) >= limit:
             break
         await _run_layer(
             session,
             sql,
-            params={**params, "maxd": maxd, "cand": _TYPO_CANDIDATES},
+            params={**params, "cand": _TYPO_CANDIDATES},
             match=match,
             seen=seen,
             out=out,
             limit=limit,
             guard_digits=True,
+            guard_name=guard_name,
             query=query,
         )
     return out

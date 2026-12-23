@@ -12,7 +12,6 @@ break in the SQL is a failure here rather than a quiet empty result on a screen.
 import uuid
 
 import pytest
-
 from sqlalchemy import text
 
 from pharmaos_api.services.catalog_search import (
@@ -27,6 +26,7 @@ from pharmaos_api.services.catalog_search import (
     TIER_SUBSTRING,
     match_tier,
     search_medication_ids,
+    shares_name_evidence,
 )
 
 
@@ -77,6 +77,27 @@ async def test_a_word_inside_a_longer_name_does_not_match_the_whole_medicine(db_
     other = await _add(db_session, "زولا شراب دوالى تحت الركبة 250 مل")
     await db_session.commit()
     hits = await search_medication_ids(db_session, query="بانادول 500", limit=10)
+    assert other not in [hit.medication_id for hit in hits]
+
+
+def test_a_strength_on_its_own_is_not_name_evidence():
+    # Measured on the shipped provider: the only trigrams a mixed query has are its
+    # digits and its unit, so the fuzzy layer offered Amlodipine 500 mg for
+    # "زززززز 500 مجم". Sharing "500" and "مجم" is not sharing a medicine.
+    assert not shares_name_evidence("زززززز 500 مجم", "املوديبين 500 مجم")
+    assert not shares_name_evidence("زززززز 500 مجم", "Famoxil 500 mg Capsule 10")
+    assert not shares_name_evidence("500 مجم", "املوديبين 500 مجم")
+    # A real slip still shares letters, which is the case the fuzzy layer exists for.
+    assert shares_name_evidence("فاموكسل 500 مجم", "فاموكسيل 500 مجم")
+    assert shares_name_evidence("famoxil 500", "Famoxil 500 mg Capsule 10")
+
+
+async def test_a_query_that_names_no_medicine_returns_nothing(db_session):  # type: ignore[no-untyped-def]
+    # The wrong-drug case, end to end: the layer built to forgive a typo must not
+    # answer a query whose only overlap with the catalog is a strength.
+    other = await _add(db_session, "املوديبين 500 مجم")
+    await db_session.commit()
+    hits = await search_medication_ids(db_session, query="زززززز 500 مجم", limit=5)
     assert other not in [hit.medication_id for hit in hits]
 
 

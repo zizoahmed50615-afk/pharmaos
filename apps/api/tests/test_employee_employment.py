@@ -12,7 +12,8 @@ WHAT THESE PROVE, and why each one exists:
   both), while setting the status back to active does NOT switch it back on;
 * the history is read from the ledger, in order, and a no-op update writes nothing;
 * a soft-deleted person's employment record is not readable;
-* the route is gated and refuses a caller without `settings.users`.
+* the route is gated and refuses a caller without `reports.sales` - the permission that
+  governs reading a person's sales, which is what the employee page is.
 
 Every test runs against the real PostgreSQL the suite is pointed at.
 """
@@ -220,7 +221,7 @@ async def test_the_route_is_gated_and_returns_the_record(
     assert put.status_code == 200, put.text
     assert put.json()["data"]["hire_date"] == "2026-01-15"
 
-    # A cashier holds neither settings.users nor the branch scope for this page.
+    # A cashier holds neither reports.sales nor the branch scope for this page.
     cashier = await _person(db_session)
     cashier_password = "T3st!passw0rd"
     login = await client.post(
@@ -235,7 +236,7 @@ async def test_the_route_is_gated_and_returns_the_record(
         headers={"X-CSRF-Token": cashier_token},
     )
     assert refused.status_code == 403
-    assert "settings.users" in refused.text
+    assert "reports.sales" in refused.text  # the page's permission; see routers/staff.py
 
 
 async def test_a_soft_deleted_person_is_not_readable(

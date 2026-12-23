@@ -51,12 +51,40 @@ TESTS = HERE.parents[1] / "tests"
 RATCHET = HERE.parent / "test-seed-branch.ratchet.json"
 
 
+def _declared_branch_free(path: pathlib.Path, node: ast.AST) -> bool:
+    """A seed that says, on the line above it, why it needs no branch.
+
+    NOT EVERY SEED BELONGS TO A BRANCH. A login, a lockout and a TOTP challenge are about the
+    account, and the tests that use them never reach a branch-scoped route - forcing a branch there
+    would be ceremony, and a rule with ceremony in it is a rule people work around. So a helper may
+    declare itself branch-free in place:
+
+        # no-branch seed: the login and TOTP tests never reach a branch-scoped route
+
+    The declaration lives with the code it is about rather than in a list somewhere else, and it is
+    printed on every run, so a reader sees the population rather than a number.
+    """
+    lines = path.read_text(encoding="utf-8").splitlines()
+    index = node.lineno - 2
+    while index >= 0:
+        line = lines[index].strip()
+        if line.lower().startswith("# no-branch seed:"):
+            return True
+        # the declaration is a block: walk up through its comment lines, stop at code or a blank.
+        if not line.startswith("#"):
+            return False
+        index -= 1
+    return False
+
+
 def seed_helpers(path: pathlib.Path) -> list[tuple[str, int, str]]:
     """(function, line, reason) for every seed helper that constructs a User in this file."""
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     found: list[tuple[str, int, str]] = []
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if _declared_branch_free(path, node):
             continue
         name = node.name.lstrip("_")
         # A SEED HELPER, not every helper that makes a user. The narrower name is deliberate: a

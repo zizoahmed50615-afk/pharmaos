@@ -217,6 +217,8 @@ async def test_a_drawer_still_opens_and_closes_for_an_enrolled_owner(
 # --- the login endpoint, end to end -----------------------------------------
 
 
+# no-branch seed: the TOTP and login tests never reach a branch-scoped route - the subject is the
+# account and its second factor, and a branch would be ceremony the tests never use.
 async def _seed_owner(db_session: AsyncSession, role_code: str = "super_admin") -> str:
     from pharmaos_api.models import Role
 

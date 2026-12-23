@@ -102,6 +102,15 @@ def _pkg(p: MedicationPackaging) -> dict[str, object]:
         "selling_price": str(p.selling_price),
         "is_default_sale": p.is_default_sale,
         "price_source": p.price_source,
+        # What the figure above IS. A derived allocation is arithmetic over the
+        # registered pack price and is never a price the authority set.
+        "price_kind": p.price_kind,
+        "content_in_base_units": str(p.content_in_base_units),
+        "content_source": p.content_source,
+        "single_level_reason": p.single_level_reason,
+        "derived_from_packaging_id": (
+            str(p.derived_from_packaging_id) if p.derived_from_packaging_id else None
+        ),
     }
 
 

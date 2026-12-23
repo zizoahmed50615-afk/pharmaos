@@ -89,6 +89,13 @@ class ImportCounts:
     resumed: bool = False
     batches: list[str] = field(default_factory=list)
     quarantine_by_reason: dict[str, int] = field(default_factory=dict)
+    # The packaging shape the release could state. A workbook row names a pack size in
+    # only some of its rows, and the ones it does not name keep ONE level: this is the
+    # figure that says so instead of letting a dead unit column look like a working one.
+    medicines_with_two_levels: int = 0
+    medicines_with_one_level: int = 0
+    single_level_by_reason: dict[str, int] = field(default_factory=dict)
+    allocation_remainder_total: str = "0.00"
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -111,6 +118,10 @@ class ImportCounts:
             "facts_invalid": self.facts_invalid,
             "batches": self.batches,
             "quarantine_by_reason": self.quarantine_by_reason,
+            "medicines_with_two_levels": self.medicines_with_two_levels,
+            "medicines_with_one_level": self.medicines_with_one_level,
+            "single_level_by_reason": self.single_level_by_reason,
+            "allocation_remainder_total": self.allocation_remainder_total,
         }
 
 
@@ -719,7 +730,11 @@ async def import_workbook(
         await pipeline.stage_approve(session, actor=actor, batch=batch, commit=False)
         batch = await pipeline_support.get_batch(session, batch.id)
     if batch.status == "approved":
-        await pipeline.stage_release(session, actor=actor, batch=batch, commit=False)
+        released = await pipeline.stage_release(session, actor=actor, batch=batch, commit=False)
+        counts.medicines_with_two_levels = int(released.get("medicines_with_two_levels", 0))
+        counts.medicines_with_one_level = int(released.get("medicines_with_one_level", 0))
+        counts.single_level_by_reason = dict(released.get("single_level_by_reason", {}))
+        counts.allocation_remainder_total = str(released.get("allocation_remainder_total", "0.00"))
 
     # Demo stock: one row per released product, in the table nothing else reads.
     released = (
@@ -766,6 +781,9 @@ async def import_workbook(
             "gtin_nulled": counts.gtin_nulled,
             "demo_stock_rows": counts.demo_stock_rows,
             "facts_conflicting": counts.facts_conflicting,
+            "medicines_with_two_levels": counts.medicines_with_two_levels,
+            "medicines_with_one_level": counts.medicines_with_one_level,
+            "single_level_by_reason": counts.single_level_by_reason,
         },
     )
     await session.commit()

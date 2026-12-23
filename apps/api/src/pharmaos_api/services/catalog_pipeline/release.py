@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import select, text
@@ -40,6 +40,7 @@ from pharmaos_api.models import (
     Medication,
     MedicationBarcode,
     MedicationPackaging,
+    MedicationUnitAllocation,
     User,
 )
 from pharmaos_api.services import (
@@ -47,6 +48,7 @@ from pharmaos_api.services import (
     catalog_identity_service,
     catalog_price_service,
     catalog_provenance_service,
+    packaging_levels,
 )
 from pharmaos_api.services.catalog_identity_service import PackIdentityIn
 from pharmaos_api.services.catalog_pipeline import support
@@ -148,44 +150,150 @@ def _fact_values(facts: list[CatalogBatchFact]) -> dict[str, CatalogBatchFact]:
     return {fact.field: fact for fact in facts}
 
 
-async def _packaging_for(
+def _pack_hint(
+    size_fact: CatalogBatchFact | None, unit_fact: CatalogBatchFact | None
+) -> tuple[Decimal, str] | None:
+    """The pack size and unit the normalize stage read out of the product name.
+
+    A SUGGESTION, not a fact: the workbook carries no pack-size column, so this is the
+    only thing the file says about how much a pack holds. It decides whether a second
+    level can be stated at all, so an unreadable size is None (one level, reason
+    recorded) rather than a guess of 1.
+    """
+    if size_fact is None or size_fact.value_json is None:
+        return None
+    unit = (
+        unit_fact.value_json
+        if unit_fact is not None and isinstance(unit_fact.value_json, str)
+        else packaging_levels.PACK_UNIT
+    )
+    try:
+        size = Decimal(str(size_fact.value_json))
+    except (InvalidOperation, ValueError):
+        return None
+    return (size, unit)
+
+
+async def _apply_pack_levels(
     session: AsyncSession,
     *,
     actor: User,
     medication: Medication,
-    unit_code: str,
-    selling_price: Decimal,
-) -> MedicationPackaging:
-    existing = (
-        await session.execute(
-            select(MedicationPackaging)
-            .where(
-                MedicationPackaging.medication_id == medication.id,
-                MedicationPackaging.is_deleted.is_(False),
+    plan: packaging_levels.PackPlan,
+) -> tuple[MedicationPackaging, list[MedicationPackaging], uuid.UUID | None]:
+    """Write the levels the plan states, and the allocation under a derived one.
+
+    Returns the REGISTERED PACK level (the only one a price may be recorded against),
+    every level in level order, and the allocation record's id when there is one.
+
+    The order inside is load-bearing: the pack row must exist before a derived level can
+    name it, and the derived level must carry its figure before the allocation record can
+    be compared against it — the database guards check both directions.
+    """
+    existing = {
+        row.level: row
+        for row in (
+            await session.execute(
+                select(MedicationPackaging)
+                .where(
+                    MedicationPackaging.medication_id == medication.id,
+                    MedicationPackaging.is_deleted.is_(False),
+                )
+                .order_by(MedicationPackaging.level)
             )
-            .order_by(MedicationPackaging.level)
-            .limit(1)
+        ).scalars()
+    }
+    written: list[MedicationPackaging] = []
+    for planned in plan.levels:
+        unit_id = await _unit_for_code(session, planned.unit_code)
+        row = existing.get(planned.level)
+        derived_from = (
+            written[0].id
+            if planned.price_kind == packaging_levels.DERIVED_ALLOCATION
+            else None
         )
-    ).scalar_one_or_none()
-    if existing is not None:
-        return existing
-    unit_id = await _unit_for_code(session, unit_code)
-    row = MedicationPackaging(
-        medication_id=medication.id,
-        level=1,
-        unit_id=unit_id,
-        name_ar=_unit_name_ar(unit_code),
-        qty_in_parent=None,
-        selling_price=selling_price,
-        price_source="import",
-        is_sellable=True,
-        is_default_sale=True,
-        created_by=actor.id,
-        updated_by=actor.id,
-    )
-    session.add(row)
-    await session.flush()
-    return row
+        if row is None:
+            row = MedicationPackaging(
+                medication_id=medication.id,
+                level=planned.level,
+                unit_id=unit_id,
+                name_ar=planned.name_ar,
+                qty_in_parent=planned.qty_in_parent,
+                selling_price=planned.selling_price,
+                price_source="import",
+                is_sellable=True,
+                is_default_sale=planned.level == 1,
+                price_kind=planned.price_kind,
+                derived_from_packaging_id=derived_from,
+                content_in_base_units=planned.content_in_base_units,
+                content_source=plan.content_source,
+                single_level_reason=plan.single_level_reason,
+                created_by=actor.id,
+                updated_by=actor.id,
+            )
+            session.add(row)
+            await session.flush()
+        else:
+            # A re-import updates the shape of a level it already made, but never the
+            # figure on a REGISTERED pack: a price moves by recording a version.
+            row.unit_id = unit_id
+            row.name_ar = planned.name_ar
+            row.qty_in_parent = planned.qty_in_parent
+            row.content_in_base_units = planned.content_in_base_units
+            row.price_kind = planned.price_kind
+            row.derived_from_packaging_id = derived_from
+            row.content_source = plan.content_source
+            row.single_level_reason = plan.single_level_reason
+            # A DERIVED LEVEL'S FIGURE IS NOT SET HERE ON A RE-IMPORT. The plan divides
+            # the price this batch states, but the pack row does not carry that price
+            # yet - the price version that moves it is recorded further down - so
+            # writing the new allocation now would leave the pack's units costing more
+            # than the pack until the version lands, which the guard refuses (rightly).
+            # The reprice path moves the allocation once the pack carries its price.
+            row.updated_by = actor.id
+            await session.flush()
+        written.append(row)
+
+    allocation_id: uuid.UUID | None = None
+    if plan.allocation is not None and len(written) > 1:
+        pack_row, base_row = written[0], written[-1]
+        allocation = (
+            await session.execute(
+                select(MedicationUnitAllocation).where(
+                    MedicationUnitAllocation.packaging_id == base_row.id,
+                    MedicationUnitAllocation.is_deleted.is_(False),
+                )
+            )
+        ).scalar_one_or_none()
+        values = {
+            "medication_id": medication.id,
+            "pack_packaging_id": pack_row.id,
+            "pack_price": plan.allocation.pack_price,
+            "pack_content_base_units": plan.allocation.pack_content,
+            "allocation_price": plan.allocation.unit_price,
+            "allocated_total": plan.allocation.allocated_total,
+            "unallocated_remainder": plan.allocation.unallocated_remainder,
+        }
+        if allocation is None:
+            allocation = MedicationUnitAllocation(
+                packaging_id=base_row.id,
+                created_by=actor.id,
+                updated_by=actor.id,
+                **values,
+            )
+            session.add(allocation)
+        else:
+            # AN EXISTING ALLOCATION IS NOT REWRITTEN HERE. Its figure follows the pack
+            # price, and the pack price is moved by `catalog_price_service.record_price`
+            # further down this same release (which is the one place that knows the
+            # write order). Rewriting it from the plan now would price the unit from a
+            # pack price the row does not carry yet, and the guards would - rightly -
+            # refuse the disagreement.
+            allocation.updated_by = actor.id
+        await session.flush()
+        allocation_id = allocation.id
+
+    return written[0], written, allocation_id
 
 
 async def stage_release(
@@ -255,6 +363,13 @@ async def stage_release(
     prices = 0
     packs = 0
     barcodes = 0
+    # WHAT THE FILE COULD AND COULD NOT STATE, counted rather than assumed: a release
+    # that quietly leaves every medicine on one level looks identical to a healthy one
+    # unless the report says how many got a second level and why the rest did not.
+    single_levels = 0
+    multi_level_medications = 0
+    single_level_by_reason: dict[str, int] = {}
+    allocation_remainder_total = Decimal("0.00")
 
     for row_facts in by_row.values():
         by_field = _fact_values(row_facts)
@@ -357,22 +472,32 @@ async def stage_release(
         price_fact = by_field.get("selling_price")
         unit_fact = by_field.get("pack_unit")
         size_fact = by_field.get("pack_size")
-        unit_code = (
-            unit_fact.value_json
-            if unit_fact is not None and isinstance(unit_fact.value_json, str)
-            else "box"
-        )
         selling_price = Decimal("0")
         if price_fact is not None and price_fact.value_json is not None:
             selling_price = Decimal(str(price_fact.value_json))
 
-        packaging = await _packaging_for(
-            session,
-            actor=actor,
-            medication=medication,
-            unit_code=unit_code,
-            selling_price=selling_price,
+        # THE LEVELS COME FROM THE PACK PRICE, NOT FROM THE UNIT THE NAME MENTIONED.
+        # Before this, a box of 20 tablets became ONE level named «قرص» carrying the box
+        # price, so the till said a tablet cost the box and the unit switch had nothing
+        # to switch to. The plan states what the file can actually support, and says why
+        # when that is a single level.
+        plan = packaging_levels.plan_pack_levels(
+            hint=_pack_hint(size_fact, unit_fact),
+            pack_price=selling_price,
         )
+        packaging, levels, _allocation_id = await _apply_pack_levels(
+            session, actor=actor, medication=medication, plan=plan
+        )
+        if plan.is_single_level:
+            single_levels += 1
+            single_level_by_reason[plan.single_level_reason or "unknown"] = (
+                single_level_by_reason.get(plan.single_level_reason or "unknown", 0) + 1
+            )
+        else:
+            multi_level_medications += 1
+            allocation_remainder_total += (
+                plan.allocation.unallocated_remainder if plan.allocation is not None else Decimal(0)
+            )
 
         previous_price = await catalog_price_service.current_price(
             session, packaging_id=packaging.id
@@ -404,36 +529,27 @@ async def stage_release(
             }
             prices += 1
 
+        # ONE PACK IDENTITY PER LEVEL, and none when the file states no size: a pack
+        # identity is a claim about how much a level holds, and a level whose content
+        # nobody stated is a level the completeness dashboard should count as missing
+        # rather than one carrying a made-up 1.
         pack_identity: CatalogPackIdentity | None = None
-        if size_fact is not None or unit_fact is not None:
-            existing_pack = (
-                await session.execute(
-                    select(CatalogPackIdentity).where(
-                        CatalogPackIdentity.packaging_id == packaging.id,
-                        CatalogPackIdentity.is_deleted.is_(False),
-                    )
-                )
-            ).scalar_one_or_none()
-            size = (
-                Decimal(str(size_fact.value_json))
-                if size_fact and size_fact.value_json
-                else Decimal("1")
-            )
-            base_unit = "tablet" if unit_code in {"strip", "box", "blister"} else unit_code
-            pack_identity = await catalog_identity_service.set_pack_identity(
+        if plan.pack_content is not None:
+            pack_identity = await _write_pack_identity(
                 session,
                 actor=actor,
                 medication=medication,
                 packaging=packaging,
-                pack=PackIdentityIn(
-                    pack_size=size,
-                    pack_unit=unit_code,
-                    base_unit=base_unit,
-                    base_unit_qty=size,
-                ),
-                source="import",
-                commit=False,
+                plan=plan,
             )
+            for derived_row in levels[1:]:
+                await _write_pack_identity(
+                    session,
+                    actor=actor,
+                    medication=medication,
+                    packaging=derived_row,
+                    plan=plan,
+                )
             for pack_fact in (size_fact, unit_fact):
                 if pack_fact is None:
                     continue
@@ -452,10 +568,9 @@ async def stage_release(
                     fact_id=pack_fact.id,
                 )
             packs += 1
-            if existing_pack is None:
-                for pack_fact in (size_fact, unit_fact):
-                    if pack_fact is not None:
-                        pack_fact.before_state = {"created_pack_identity": str(pack_identity.id)}
+            for pack_fact in (size_fact, unit_fact):
+                if pack_fact is not None:
+                    pack_fact.before_state = {"created_pack_identity": str(pack_identity.id)}
 
         gtin_fact = by_field.get("gtin")
         if gtin_fact is not None:
@@ -511,6 +626,10 @@ async def stage_release(
             "prices": prices,
             "packs": packs,
             "barcodes": barcodes,
+            "medicines_with_two_levels": multi_level_medications,
+            "medicines_with_one_level": single_levels,
+            "single_level_by_reason": single_level_by_reason,
+            "allocation_remainder_total": str(allocation_remainder_total),
         },
     )
     await audit_service.record(
@@ -538,7 +657,51 @@ async def stage_release(
         "prices": prices,
         "packs": packs,
         "barcodes": barcodes,
+        "medicines_with_two_levels": multi_level_medications,
+        "medicines_with_one_level": single_levels,
+        "single_level_by_reason": single_level_by_reason,
+        "allocation_remainder_total": str(allocation_remainder_total),
     }
+
+
+async def _write_pack_identity(
+    session: AsyncSession,
+    *,
+    actor: User,
+    medication: Medication,
+    packaging: MedicationPackaging,
+    plan: packaging_levels.PackPlan,
+) -> CatalogPackIdentity:
+    """The packaging identity of one level, from the plan the row was built with.
+
+    The pack level states what the pack holds ("20 tablets"); a derived level states
+    that it IS the base unit (1 of itself). Both are claims about a level, which is why
+    each level gets its own record rather than the pack's being reused for the tablet.
+    """
+    content = plan.pack_content or Decimal("1")
+    if packaging.level == 1:
+        pack = PackIdentityIn(
+            pack_size=content,
+            pack_unit=plan.pack_unit,
+            base_unit=plan.base_unit,
+            base_unit_qty=content,
+        )
+    else:
+        pack = PackIdentityIn(
+            pack_size=Decimal("1"),
+            pack_unit=plan.base_unit,
+            base_unit=plan.base_unit,
+            base_unit_qty=Decimal("1"),
+        )
+    return await catalog_identity_service.set_pack_identity(
+        session,
+        actor=actor,
+        medication=medication,
+        packaging=packaging,
+        pack=pack,
+        source="import",
+        commit=False,
+    )
 
 
 async def _apply_gtin(

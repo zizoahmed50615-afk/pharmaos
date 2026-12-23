@@ -18,6 +18,7 @@ from pharmaos_api.models.catalog_identity import (
     CatalogProductIdentity,
     CatalogUnitCode,
     CatalogUnitSynonym,
+    MedicationUnitAllocation,
 )
 from pharmaos_api.models.catalog_import_job import CatalogImportJob
 from pharmaos_api.models.catalog_pipeline import (
@@ -124,6 +125,7 @@ __all__ = [
     "CatalogFieldProvenance",
     "CatalogPackIdentity",
     "CatalogPriceVersion",
+    "MedicationUnitAllocation",
     "CatalogProductIdentity",
     "CatalogUnitCode",
     "CatalogUnitSynonym",

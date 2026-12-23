@@ -51,6 +51,73 @@ def _money(value: Decimal | None, *, field: str, required: bool = False) -> Deci
     return amount.quantize(_QUANT, rounding=ROUND_HALF_UP)
 
 
+async def _move_derived_allocations(
+    session: AsyncSession, *, packaging_id: uuid.UUID, pack_price: Decimal
+) -> int:
+    """Move every derived level's allocation with a repriced pack, in this order.
+
+    WHY THIS LIVES HERE AND NOT IN THE PRICE TRIGGER, which is where it started: a
+    trigger on `catalog_price_versions` sees the incoming price while the pack row still
+    carries the old one, so for a moment the derived level is priced from a number the
+    pack does not have, and the guard refuses a pack whose units would cost more than it
+    (correctly). The ORM also holds those rows, so a row written by a trigger gets
+    written again by the service's flush and the two orders disagree. One owner for the
+    ordering, and it is the function that records the price.
+
+    The level is written before its allocation record because the allocation guard
+    compares the two: writing the record first would be refused as a disagreement.
+    """
+    from pharmaos_api.services import packaging_levels
+
+    content = (
+        await session.execute(
+            text("SELECT content_in_base_units FROM medication_packaging WHERE id = :p")
+            .bindparams(p=packaging_id)
+        )
+    ).scalar_one_or_none()
+    if content is None:
+        return 0
+    allocation = packaging_levels.allocation_for_content(pack_price, Decimal(str(content)))
+    if allocation is None:
+        # A pack of one, or a content nobody stated: there is nothing below it to price.
+        return 0
+    level_ids = list(
+        (
+            await session.execute(
+                text(
+                    "SELECT id FROM medication_packaging WHERE derived_from_packaging_id = :p"
+                    " AND NOT is_deleted AND price_kind = 'derived_allocation'"
+                ).bindparams(p=packaging_id)
+            )
+        ).scalars()
+    )
+    for level_id in level_ids:
+        await session.execute(
+            text(
+                "UPDATE medication_packaging SET selling_price = :price,"
+                " price_updated_at = NOW() WHERE id = :level"
+            ).bindparams(price=allocation.unit_price, level=level_id)
+        )
+        await session.flush()
+        await session.execute(
+            text(
+                "UPDATE medication_unit_allocations SET pack_price = :pack_price,"
+                " pack_content_base_units = :content, allocation_price = :unit_price,"
+                " allocated_total = :total, unallocated_remainder = :remainder,"
+                " computed_at = NOW() WHERE packaging_id = :level AND NOT is_deleted"
+            ).bindparams(
+                pack_price=allocation.pack_price,
+                content=allocation.pack_content,
+                unit_price=allocation.unit_price,
+                total=allocation.allocated_total,
+                remainder=allocation.unallocated_remainder,
+                level=level_id,
+            )
+        )
+        await session.flush()
+    return len(level_ids)
+
+
 async def record_price(
     session: AsyncSession,
     *,
@@ -97,6 +164,10 @@ async def record_price(
     )
     session.add(version)
     await session.flush()
+    if branch_id is None:
+        # The catalog-wide price is the one the till reads through the mirror, so it is
+        # the one the derived allocations follow.
+        await _move_derived_allocations(session, packaging_id=packaging_id, pack_price=amount)
 
     state = value_state or ("verified" if source_url else "own")
     await catalog_provenance_service.record_field(

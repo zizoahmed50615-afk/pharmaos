@@ -270,12 +270,29 @@ class ScanExpiryWarningOut(BaseModel):
 
 
 class ScanLevelOut(BaseModel):
-    """One sellable packaging level, so the cart can switch units without a round-trip."""
+    """One sellable packaging level, so the cart can switch units without a round-trip.
+
+    `price_kind` is not decoration and not optional: the pack is the only level the
+    Egyptian Drug Authority prices (decision 480/2026 Art. 12), so a strip's or a
+    tablet's figure is an allocation derived from the pack price, and Art. 14 makes
+    selling at a price that is not in the notice a violation. A surface that shows
+    `selling_price` for a `derived_allocation` level as if it were an authority price
+    is contradicting the field beside it, which is the point of sending it.
+    """
 
     id: str
     level: int
     name_ar: str | None
     selling_price: str
+    # registered_pack = a price the authority set for the pack; derived_allocation =
+    # arithmetic over that price, floored to the piastre and capped so a pack's worth
+    # of unit sales never costs more than the pack.
+    price_kind: str
+    # How many base units one of this level holds; a quantity is always held in base
+    # units because the regulator's caps are written in treatment duration.
+    content_in_base_units: str
+    # The registered pack price this level's figure was divided out of, when derived.
+    derived_from_pack_price: str | None
     is_default_sale: bool
     smallest_unit_factor: str | None
 
@@ -681,6 +698,16 @@ async def scan(
                     "level": p.level,
                     "name_ar": p.name_ar,
                     "selling_price": str(p.selling_price),
+                    "price_kind": p.price_kind,
+                    "content_in_base_units": str(p.content_in_base_units),
+                    "derived_from_pack_price": next(
+                        (
+                            str(parent.selling_price)
+                            for parent in packaging
+                            if parent.id == p.derived_from_packaging_id
+                        ),
+                        None,
+                    ),
                     "is_default_sale": p.is_default_sale,
                     "smallest_unit_factor": (
                         str(factor)

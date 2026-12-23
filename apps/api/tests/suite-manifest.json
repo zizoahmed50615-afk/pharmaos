@@ -4,6 +4,7 @@
     "catalog/test_integration_pipeline.py",
     "catalog/test_match.py",
     "catalog/test_normalize.py",
+    "catalog/test_packaging_levels.py",
     "catalog/test_parse_inventory.py",
     "catalog/test_parse_otc.py",
     "catalog/test_review_queue.py",
@@ -253,6 +254,7 @@
     "test_oversell_reader_rounding.py",
     "test_oversell_rounding.py",
     "test_oversell_variance_lines.py",
+    "test_packaging_levels_release.py",
     "test_pack_serials_m3.py",
     "test_park_idempotency_api.py",
     "test_parked_sales_w2.py",
@@ -456,6 +458,7 @@
       "catalog/test_integration_pipeline.py",
       "catalog/test_match.py",
       "catalog/test_normalize.py",
+      "catalog/test_packaging_levels.py",
       "catalog/test_parse_inventory.py",
       "catalog/test_parse_otc.py",
       "catalog/test_review_queue.py",
@@ -724,6 +727,7 @@
       "test_oversell_reader_rounding.py",
       "test_oversell_rounding.py",
       "test_oversell_variance_lines.py",
+      "test_packaging_levels_release.py",
       "test_pack_serials_m3.py",
       "test_park_idempotency_api.py"
     ],
@@ -1016,7 +1020,9 @@
       "test_staff_profile_sections.py",
       "test_staff_query_plans.py",
       "test_the_pharmacy_day_is_the_products_day.py",
-      "test_users_list_filters.py"
+      "test_users_list_filters.py",
+      "catalog/test_packaging_levels.py",
+      "test_packaging_levels_release.py"
     ],
     "hand_added_note": "These files were placed by file count, not by measurement: run-suite-manifest.sh --write refuses to partition without timings, which is correct, and the chunks above were packed from measurements.json. A real repack has to time each of these and re-pack to the budget; until then the manifest is complete but its chunk balance is not measured for these entries."
   }

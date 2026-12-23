@@ -215,3 +215,41 @@ class CatalogUnitSynonym(Base):
     code: Mapped[str] = mapped_column(
         String(20), ForeignKey("catalog_unit_codes.code"), nullable=False
     )
+
+
+class MedicationUnitAllocation(MandatoryColumnsMixin, Base):
+    """One lower level's share of a registered pack price.
+
+    Not a price list: `allocation_price` is floor(pack_price / pack_content) to the
+    piastre, capped so a pack's worth of unit sales never costs more than the pack
+    (EDA decision 480/2026 Art. 12 prices the registered pack, and Art. 14 makes any
+    other figure a violation). The database enforces the derivation in CHECK
+    constraints, so a row here cannot carry a number that was not divided out of the
+    pack price it names.
+    """
+
+    __tablename__ = "medication_unit_allocations"
+
+    medication_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medications.id"), nullable=False
+    )
+    packaging_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medication_packaging.id"), nullable=False
+    )
+    pack_packaging_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medication_packaging.id"), nullable=False
+    )
+    pack_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    pack_content_base_units: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
+    allocation_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    allocated_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    unallocated_remainder: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    allocation_rule: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default=text("'floor_to_piastre'")
+    )
+    basis: Mapped[str] = mapped_column(
+        String(40), nullable=False, server_default=text("'derived_from_registered_pack'")
+    )
+    computed_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("NOW()")
+    )

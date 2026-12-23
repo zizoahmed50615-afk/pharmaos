@@ -93,6 +93,25 @@ class MedicationPackaging(MandatoryColumnsMixin, Base):
     price_updated_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("NOW()")
     )
+    # WHAT THE FIGURE ABOVE IS. `registered_pack` is a price the authority set for the
+    # pack (EDA 480/2026 Art. 12); `derived_allocation` is arithmetic over that price
+    # (see medication_unit_allocations) and is never a price of its own, which Art. 14
+    # makes a violation to sell at. The database guards enforce the distinction.
+    price_kind: Mapped[str] = mapped_column(
+        String(24), nullable=False, server_default=text("'registered_pack'")
+    )
+    derived_from_packaging_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medication_packaging.id"), nullable=True
+    )
+    # How many BASE units one of this level holds; quantity is always held in base
+    # units because the regulator's caps are written in treatment duration.
+    content_in_base_units: Mapped[Decimal] = mapped_column(
+        Numeric(12, 3), nullable=False, server_default=text("1")
+    )
+    # hint_from_name = read out of a product name (a suggestion a pharmacist confirms);
+    # pharmacist_confirmed = a person stated it.
+    content_source: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    single_level_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
 
 class MedicationBarcode(MandatoryColumnsMixin, Base):

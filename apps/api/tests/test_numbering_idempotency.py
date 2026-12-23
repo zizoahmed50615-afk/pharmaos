@@ -15,7 +15,7 @@ from tests.test_pos_api import _make_pos_med, _stock_tablets, branch, cashier  #
 async def test_retry_with_same_key_returns_original_invoice(
     client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, seller)
     # A sale belongs to an open drawer (17 Dec): the seller's, before they sell.
     await open_drawer_for_username(db_session, seller, branch.id)
@@ -57,7 +57,7 @@ async def test_sales_without_a_key_are_refused_and_with_one_are_numbered(
     "distinct numbers without a key" check becomes "refused without a key" plus
     "distinct numbers with three different keys".
     """
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, seller)
     # A sale belongs to an open drawer (17 Dec): the seller's, before they sell.
     await open_drawer_for_username(db_session, seller, branch.id)
@@ -95,7 +95,7 @@ async def test_sales_without_a_key_are_refused_and_with_one_are_numbered(
 async def test_same_key_with_different_sale_is_rejected(
     client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, seller)
     # A sale belongs to an open drawer (17 Dec): the seller's, before they sell.
     await open_drawer_for_username(db_session, seller, branch.id)
@@ -119,8 +119,8 @@ async def test_same_key_with_different_sale_is_rejected(
 async def test_same_key_is_scoped_to_cashier(
     client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
-    first_user = await _seed_role_user(db_session, "cashier")
-    second_user = await _seed_role_user(db_session, "cashier")
+    first_user = await _seed_role_user(db_session, "cashier", branch.id)
+    second_user = await _seed_role_user(db_session, "cashier", branch.id)
     ids = await _make_pos_med(db_session)
     await _stock_tablets(db_session, branch.id, ids["med_id"], 100)
     body = {
@@ -210,7 +210,7 @@ async def test_a_deleted_invoice_never_reissues_its_number(
     day. The counter does not go backwards, so the number after a delete is the
     number after the last one issued.
     """
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, seller)
     await open_drawer_for_username(db_session, seller, branch.id)
     ids = await _make_pos_med(db_session)
@@ -291,7 +291,7 @@ async def test_a_stale_counter_recovers_instead_of_a_409_loop(
     through with 0003. Before, the answer was 409 plus "retry", and the retry
     recomputed the same number.
     """
-    seller = await _seed_role_user(db_session, "cashier")
+    seller = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, seller)
     await open_drawer_for_username(db_session, seller, branch.id)
     ids = await _make_pos_med(db_session)

@@ -59,6 +59,9 @@ $StepSkips = @{}
 # state on 51398973503, where step 1 printed ten OK lines, no failing check, and a verdict.
 $CurrentCheck = $null
 $CleanupFailures = @()
+# Set when the run cannot measure the steps behind the one it is in, with the reason. A run that stops
+# for a stated reason is not a red run and not a green one, and the summary has to say which.
+$StoppedFor = $null
 $ExpectedSteps = 11
 $CurrentStep = 'rehearsal startup'
 $StepIndex = -1
@@ -377,6 +380,11 @@ function Invoke-Api {
         $call.SessionVariable = 'apiSession'
     }
     $apiSession = $null
+    # THE CALL IS THE SUBJECT OF A FAILURE, so it is recorded before it is made and updated with its
+    # outcome. Without this, "the last check attempted" named the last Assert that PASSED - the branch
+    # assertion - while the run had actually died in a login call, which points a reader at something
+    # that worked.
+    $script:CurrentCheck = "$Method $Uri"
     try {
         $response = if ($Raw) { Invoke-WebRequest @call } else { Invoke-RestMethod @call }
     }
@@ -392,6 +400,13 @@ function Invoke-Api {
         }
         $shortBody = $responseBody
         if ($shortBody.Length -gt 500) { $shortBody = $shortBody.Substring(0, 500) + '...' }
+        $errorCode = ''
+        try {
+            $parsed = $responseBody | ConvertFrom-Json
+            if ($parsed.error.code) { $errorCode = " $($parsed.error.code)" }
+        }
+        catch { }
+        $script:CurrentCheck = "$Method $Uri returned HTTP $status$errorCode"
         throw [ApiCallException]::new(
             "HTTP $status from $label - body: $shortBody", $status, $responseBody, $label)
     }
@@ -1221,8 +1236,16 @@ try {
         # UNPROVEN - not passed, and not a reason to abandon the checks that do not
         # depend on it. The run continues and the summary says so.
         Write-Host "  UNPROVEN licence activation: PHARMAOS_REHEARSAL_LICENSE is not set." -ForegroundColor Yellow
-        Write-Host "  UNPROVEN activation is NOT tested by this run; the remaining steps run and are reported on their own." -ForegroundColor Yellow
         Mark-Unproven
+        # AND THE STEPS BEHIND THIS ONE ARE NOT MEASURED. Every one of them signs in first, and an
+        # unactivated device refuses a login BY DESIGN - run 51405977626 died here with
+        # "HTTP 403 ... E-LIC-001 License activation required", which is the product behaving correctly
+        # and the rehearsal scoring a step it could not test as a failure. "2/11 passed" reads as nine
+        # failures; the truth is two steps measured and passed and nine not measured for a stated
+        # reason, and those are different facts about the product.
+        $StoppedFor = 'no licence in this run: activation was not tested, and every step behind it needs an activated device (the API answers a login with E-LIC-001)'
+        Write-Host "  NOT RUN: every step behind this one needs an activated device, so this run measures nothing further." -ForegroundColor Yellow
+        throw 'REHEARSAL_STOPPED_FOR_UNPROVEN_ACTIVATION'
     }
     else {
         [System.IO.File]::WriteAllText(
@@ -1858,6 +1881,18 @@ finally {
     if ($Succeeded) {
         Write-Host "`n=== every step passed ($ExpectedSteps/$ExpectedSteps) ===" -ForegroundColor Green
         Write-Host "  licence used: a PRE-ISSUED DEV licence activated by this run; no customer licence exists yet." -ForegroundColor Yellow
+    }
+    elseif ($StoppedFor) {
+        # A RUN THAT STOPPED FOR A STATED REASON, WITH ITS SUBJECT NAMED. Not green, not red: the steps
+        # that ran passed, and the ones behind the stop were never asked.
+        $measured = $PassedSteps.Count
+        $notMeasured = $ExpectedSteps - $measured - $UnprovenSteps.Count
+        Write-Host "`n=== rehearsal INCOMPLETE: $measured measured and passed, $($UnprovenSteps.Count) unproven, $notMeasured not measured ===" -ForegroundColor Yellow
+        Write-Host "  REASON: $StoppedFor" -ForegroundColor Yellow
+        Write-Host "  MEASURED AND PASSED: step(s) $(($PassedSteps | Sort-Object) -join ', ')" -ForegroundColor Green
+        Write-Host "  UNPROVEN: step(s) $(($UnprovenSteps | Sort-Object) -join ', ') - declared untested, not failed" -ForegroundColor Yellow
+        Write-Host "  NOT MEASURED: $(($ExpectedSteps - 1) - $measured - $UnprovenSteps.Count + 1) step(s) behind the stop - nothing in this run says anything about them" -ForegroundColor Yellow
+        Write-Host "  This is not a green run and it is not a red one: what ran, passed. Do not read the count as failures." -ForegroundColor Yellow
     }
     elseif ($RunCompleted -and $UnprovenSteps.Count -gt 0) {
         # Neither a pass nor a failure: the steps that ran are proven, and the ones

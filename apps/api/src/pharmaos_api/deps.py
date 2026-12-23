@@ -202,6 +202,64 @@ async def _audit_permission_denied(
     )
 
 
+_PERMISSION_CACHE_ATTR = "pharmaos_permission_codes"
+
+
+def _permission_cache_key(user: User) -> tuple[object, ...]:
+    """THE INPUTS THE RESOLUTION ACTUALLY READS, listed explicitly.
+
+    `get_effective_permissions` asks three questions: the permission catalog (not per user), this
+    user's role grants (`role_id`), and this user's live grants (`id`, plus the account flags that
+    decide whether anything counts at all). It does not filter by branch, warehouse or any other
+    scope - so a request cannot get two different answers for one user, and caching per user is
+    correct today.
+
+    IF A SCOPE IS EVER ADDED TO THAT QUERY, IT BELONGS IN THIS KEY. The key is written out rather
+    than derived so that the change is a visible edit here instead of a silent staleness, and the
+    test that would catch getting it wrong is
+    tests/test_permission_resolution_is_cached.py::test_two_users_in_one_request_get_their_own_answers.
+    """
+    return (
+        user.id,
+        user.role_id,
+        bool(user.is_active),
+        user.account_status,
+        bool(user.is_deleted),
+    )
+
+
+async def request_permission_codes(
+    request: Request, session: AsyncSession, user: User
+) -> frozenset[str]:
+    """This user's effective permission codes, resolved ONCE per request.
+
+    WHY. Every guarded route resolved them again, and one resolution is three statements (the
+    catalog, the role's codes, the live grants). A traced request to a counters route that checks
+    one permission ran the bundle twice - six statements before the route's own query - and every
+    guarded route in the product paid it.
+
+    WHY NOT IN get_current_user. Identity is who you are; authorization is what you may do, and this
+    tree keeps them apart. Folding the permission read into the identity dependency would put the
+    cost on every route, including the ones that never check a permission.
+
+    WHY THE CACHE IS SAFE HERE. The resolution reads this user's row and the catalog, nothing else,
+    and `get_session` is one session per request - so a code granted or revoked inside the same
+    request is the one case that could read stale, and a route that grants a permission and then
+    checks it in the same request does not exist in this tree.
+    """
+    cache: dict[tuple[object, ...], frozenset[str]] = getattr(
+        request.state, _PERMISSION_CACHE_ATTR, None
+    ) or {}
+    if not cache:
+        setattr(request.state, _PERMISSION_CACHE_ATTR, cache)
+    key = _permission_cache_key(user)
+    codes = cache.get(key)
+    if codes is None:
+        codes = frozenset(await effective_permission_codes(session, user))
+        cache[key] = codes
+    return codes
+
+
 def require_permission(
     permission_code: str,
     *,
@@ -226,7 +284,8 @@ def require_permission(
         current_user: User = Depends(get_current_user),
         session: AsyncSession = Depends(get_session, scope="function"),
     ) -> None:
-        if not await user_has_permission(session, current_user, permission_code):
+        held = await request_permission_codes(request, session, current_user)
+        if permission_code not in held:
             await _audit_permission_denied(request, current_user, (permission_code,))
             # THE REFUSAL NAMES WHAT WAS MISSING. "Permission denied." is the same sentence for a
             # wrong screen, a wrong user and a missing grant, so the person at the counter cannot
@@ -282,7 +341,7 @@ def require_any_permission(*permission_codes: str) -> Callable[..., Awaitable[No
         # role_permissions directly, which meant a DENY row subtracted on every route except the
         # ones that accept alternatives - so a permission taken from a person still worked wherever
         # the route offered a choice. Asking the one definition is what makes the two agree.
-        held = set(await effective_permission_codes(session, current_user))
+        held = await request_permission_codes(request, session, current_user)
         if not held.intersection(permission_codes):
             await _audit_permission_denied(request, current_user, permission_codes)
             raise ApiError(

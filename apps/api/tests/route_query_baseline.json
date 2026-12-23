@@ -1,14 +1,14 @@
 {
  "GET /api/v1/inventory/counters/expiring-90": {
   "bytes": 35,
-  "queries": 4
+  "queries": 5
  },
  "GET /api/v1/pos/search": {
   "bytes": 340,
-  "queries": 10
+  "queries": 11
  },
  "POST /api/v1/pos/sale": {
   "bytes": 903,
-  "queries": 32
+  "queries": 34
  }
 }

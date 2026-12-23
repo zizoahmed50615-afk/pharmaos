@@ -595,7 +595,58 @@ console.log(
   `plant commands: ${gated.length} gate(s), ${scriptMismatch.length} running a different script than the register, ${flagGap.length} where the register passes a flag the plant does not name, ${plantExtra.length} where the plant passes a measurement flag the register does not`,
 );
 
+// THE SECOND COPY OF THE LIST, CHECKED AGAINST THE FIRST. ci.yml keeps its own array of gate names, and a
+// list written down twice drifts: measured on 23 Dec 2026 it ran 49 gates, three of which are not in the
+// runner at all, while 65 of the runner's 111 gates ran on no machine. That gap is the open todo, so it is a
+// ratchet whose number may only fall rather than a wall; the drift is a defect and fails.
+const CI_ARRAY = (() => {
+  try {
+    const yml = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+    const block = /declared=\(\n([\s\S]*?)\n\s*\)/.exec(yml);
+    if (!block) return null;
+    return block[1]
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith('#'));
+  } catch {
+    return null;
+  }
+})();
+let ciRatchet = { ceiling: 0, gates: [] };
+try {
+  ciRatchet = JSON.parse(readFileSync(join(ROOT, 'tools/design-rules/gates-run-nowhere.json'), 'utf8'));
+} catch {
+  ciRatchet = { ceiling: 0, gates: [] };
+}
+// A GATE THE STEP RUNS AND THE REGISTER DOES NOT IS NOT AUTOMATICALLY A DEFECT: check:announced-errors,
+// check:hidden-overlay and check:populations are declared outside the runner with their reasons (the first
+// two are not wired yet, the third runs the runner). What IS a defect is a name in neither place - a gate
+// that runs on a machine and is written down nowhere the register can see.
+const ciUnknown = CI_ARRAY
+  ? CI_ARRAY.filter((name) => !gated.includes(name) && !(name in NOT_IN_RUNNER))
+  : [];
+const runNowhere = CI_ARRAY ? gated.filter((name) => !CI_ARRAY.includes(name)) : [];
+if (CI_ARRAY) {
+  console.log(
+    `\nCI step: ${CI_ARRAY.length} gate(s) named, ${CI_ARRAY.length - ciUnknown.length} of them in the runner; ` +
+      `${runNowhere.length} of the runner's ${gated.length} run on no machine (ceiling ${ciRatchet.ceiling ?? 0})`,
+  );
+  if (ciUnknown.length > 0) console.log(`  in CI and not in the runner: ${ciUnknown.join(', ')}`);
+}
+
 let failed = 0;
+if (ciUnknown.length > 0) {
+  failed = 1;
+  console.log(
+    '\nThe CI step names a gate the runner does not have. A gate that runs on a machine but not in the register is outside every count the register prints; wire it or drop it from the step.',
+  );
+}
+if (CI_ARRAY && runNowhere.length > (ciRatchet.ceiling ?? 0)) {
+  failed = 1;
+  console.log(
+    `\nMore of the register runs on no machine than the ceiling allows: ${runNowhere.length} against ${ciRatchet.ceiling}. Add the gate to the CI step, or raise the ceiling in the same commit with the reason.`,
+  );
+}
 if (scriptMismatch.length > 0) {
   failed = 1;
   console.log('\nA plant entry names a different script than the runner runs:');

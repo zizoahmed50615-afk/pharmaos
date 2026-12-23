@@ -912,6 +912,13 @@ if (process.argv.includes('--self-test')) {
   process.exit(ok ? 0 : 1);
 }
 
+// THE REGISTER'S OWN LIST, AS A COMMAND. ci.yml keeps a second copy of the gate names it runs, and two
+// copies of a list drift: this one is the register's, so anything that needs the list reads it from here
+// instead of writing it down again. --list prints one name per line and exits.
+if (process.argv.includes('--list')) {
+  for (const gate of GATES) console.log(gate);
+  process.exit(0);
+}
 const only = process.argv.includes('--only')
   ? process.argv[process.argv.indexOf('--only') + 1]
   : null;

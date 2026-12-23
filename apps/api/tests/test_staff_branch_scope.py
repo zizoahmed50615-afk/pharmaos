@@ -248,6 +248,31 @@ async def test_every_section_reads_only_the_callers_branch(
     assert drawers[0]["branch_name"] == scope_world["branch_a"].name, drawers
 
 
+async def test_the_analytics_endpoint_carries_the_same_boundary(
+    client: httpx.AsyncClient, db_session: AsyncSession, scope_world: dict
+) -> None:
+    """The endpoint is reachable on its own, so it carries the boundary the page carries.
+
+    Read straight from /analytics, with no page around it: the shared person's total is the
+    manager's branch and not both, and another branch's person is a 404 rather than a figure.
+    """
+    both = scope_world["cashier_both"]
+    await _login(client, scope_world["manager"])
+    response = await client.get(f"{STAFF_URL}/{both.id}/analytics")
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    a_total = Decimal(scope_world["both_in_a"].total)
+    assert data["sales"]["count"] == 1, data["sales"]
+    assert Decimal(data["sales"]["total"]) == a_total, data["sales"]
+    assert Decimal(data["sales"]["total"]) != a_total + Decimal(scope_world["both_in_b"].total)
+    assert [b["id"] for b in data["comparison"]["branches"]] == [
+        str(scope_world["branch_a"].id)
+    ], data["comparison"]["branches"]
+
+    other = await client.get(f"{STAFF_URL}/{scope_world['cashier_b'].id}/analytics")
+    assert other.status_code == 404, other.text
+
+
 async def test_a_person_in_none_of_the_callers_branches_is_refused(
     client: httpx.AsyncClient, scope_world: dict
 ) -> None:

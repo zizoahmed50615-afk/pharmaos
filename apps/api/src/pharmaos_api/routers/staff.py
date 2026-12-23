@@ -79,6 +79,7 @@ async def staff_summary(
         )
     )
 
+
 class EmploymentIn(BaseModel):
     """The job record a manager may change, and why.
 
@@ -89,9 +90,9 @@ class EmploymentIn(BaseModel):
 
     hire_date: dt.date | None = None
     job_title: str | None = Field(default=None, max_length=100)
-    employment_status: Literal[
-        "active", "probation", "on_leave", "suspended", "terminated"
-    ] | None = None
+    employment_status: (
+        Literal["active", "probation", "on_leave", "suspended", "terminated"] | None
+    ) = None
     reason: str = Field(min_length=3, max_length=500)
 
 
@@ -189,6 +190,7 @@ async def staff_analytics(
     period: Literal["day", "week", "month"] = Query(default="day"),
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
+    allowed: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _guard,
 ) -> dict[str, object]:
     """One person's figures, with the sentence that says what they are not.
@@ -197,11 +199,16 @@ async def staff_analytics(
     `comparison_note` says in one line that a total is not a fair ranking on its own (section 4.6).
     Both travel with the totals on purpose: a screen that has drawn the ranking will not add the
     caveat underneath it.
+
+    THE SAME BOUNDARY AS THE PAGE, because this endpoint answers the same question. It carries its
+    own predicate on the person (404 for a person outside the caller's branches) and passes the
+    caller's branches into the figures: an endpoint that is reachable on its own and unscoped is
+    worse than an unscoped page, because the page makes the boundary look present.
     """
-    user = await staff_service.person(session, user_id)
+    user = await staff_service.person(session, user_id, allowed)
     start, end = staff_service.window(date_from, date_to)
     return success_envelope(
         await staff_profile_service.analytics(
-            session, user_id=user.id, start=start, end=end, period=period
+            session, user_id=user.id, start=start, end=end, period=period, allowed=allowed
         )
     )

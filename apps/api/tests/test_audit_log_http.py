@@ -201,14 +201,29 @@ async def test_the_trail_needs_a_session_and_the_audit_permission(
 
     # The permission is the route's own gate, not a role name: deny it and the answer
     # is 403 even for the account that holds every other permission.
+    #
+    # THE SEAM MOVED, AND THIS PATCH FOLLOWS IT. It used to replace `deps.user_has_permission`,
+    # which the guard called once per request. Since 6511c425 the guard resolves the codes through
+    # `deps.request_permission_codes`, so patching the old name installed a denial nothing
+    # consulted: the route answered 200 with the trail and this test went red for a reason that had
+    # nothing to do with permissions. A patch that nothing calls is indistinguishable from a patch
+    # that works, so the replacement RECORDS that it was called and the test asserts that before the
+    # status code.
     from pharmaos_api import deps
 
-    async def deny(*_a: object, **_k: object) -> bool:
-        return False
+    calls: list[object] = []
+
+    async def deny(*args: object, **_kwargs: object) -> frozenset[str]:
+        calls.append(args)
+        return frozenset()
 
     await _login(client, seeded_user)
-    monkeypatch.setattr(deps, "user_has_permission", deny)
+    monkeypatch.setattr(deps, "request_permission_codes", deny)
     refused = await client.get(LOG_URL, params=params)
+    assert calls, (
+        "the denial was never consulted: the guard no longer resolves permissions through "
+        "deps.request_permission_codes, so this test is patching a seam that is not on the path"
+    )
     assert refused.status_code == 403, refused.text
     refused_actors = await client.get(ACTORS_URL, params=params)
     assert refused_actors.status_code == 403, refused_actors.text

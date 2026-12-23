@@ -119,7 +119,7 @@ async def shop(client, db_session):  # type: ignore[no-untyped-def]
     db_session.add(branch)
     await db_session.commit()
 
-    user, pw = await _seed_user(db_session, "super_admin")
+    user, pw = await _seed_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, user.username, pw)
     # A sale belongs to an open drawer (17 Dec): this fixture sells, so it opens one.
     await open_drawer(db_session, user, branch.id)
@@ -267,7 +267,12 @@ async def test_discounted_return_reverses_the_tax_to_the_piastre(shop, db_sessio
 
 async def test_sub_piastre_selling_price_is_refused_at_input(client, db_session) -> None:  # type: ignore[no-untyped-def]
     """A price below one piastre cannot be charged, so it is refused where it is typed."""
-    user, pw = await _seed_user(db_session, "super_admin")
+    from pharmaos_api.models import Branch
+
+    branch = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(branch)
+    await db_session.commit()
+    user, pw = await _seed_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, user.username, pw)
     unit = (
         await db_session.execute(

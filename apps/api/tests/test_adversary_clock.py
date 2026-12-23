@@ -43,7 +43,7 @@ async def _shop():
         )
         session.add(branch)
         await session.commit()
-        user, _pw = await _seed_user(session, "super_admin")
+        user, _pw = await _seed_user(session, "super_admin", branch.id)
         await open_drawer(session, user, branch.id)
         ids = await _make_pos_med(session)
         await _stock_tablets(session, branch.id, ids["med_id"], 50)

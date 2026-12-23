@@ -43,7 +43,7 @@ async def shop(client, db_session):  # type: ignore[no-untyped-def]
     db_session.add(branch)
     await db_session.commit()
 
-    user, pw = await _seed_user(db_session, "super_admin")
+    user, pw = await _seed_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, user.username, pw)
     await open_drawer(db_session, user, branch.id)
     ids = await _make_pos_med(db_session)

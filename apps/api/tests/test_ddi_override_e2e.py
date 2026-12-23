@@ -49,8 +49,8 @@ async def test_the_audit_row_lands_before_the_sale_and_the_sale_needs_it(
     monkeypatch.setattr(get_settings(), "ddi_dataset_dir", ddi_flow.DATASET_DIR)
     monkeypatch.setattr(get_settings(), "ddi_test_mode", False)
 
-    cashier, cashier_pw = await _seed_user(db_session, "cashier")
-    manager, manager_pw = await _seed_user(db_session, "branch_manager")
+    cashier, cashier_pw = await _seed_user(db_session, "cashier", branch.id)
+    manager, manager_pw = await _seed_user(db_session, "branch_manager", branch.id)
     csrf = await _login(client, cashier.username, cashier_pw)
 
     from tests.drawer_support import open_drawer
@@ -235,7 +235,7 @@ async def test_a_cashier_cannot_grant_their_own_override_through_the_api(
     db_session: AsyncSession,
     branch: Branch,
 ) -> None:
-    cashier, cashier_pw = await _seed_user(db_session, "cashier")
+    cashier, cashier_pw = await _seed_user(db_session, "cashier", branch.id)
     csrf = await _login(client, cashier.username, cashier_pw)
     headers = {"X-CSRF-Token": csrf}
 

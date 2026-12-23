@@ -33,7 +33,7 @@ DATASET_DIR = str(Path(__file__).resolve().parent / "fixtures" / "ddi_runtime")
 
 
 async def _seed_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
 ) -> tuple[User, str]:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
@@ -740,16 +740,10 @@ async def test_a_refused_ack_leaves_the_refusal_on_the_record(
     monkeypatch.setattr(get_settings(), "ddi_dataset_dir", DATASET_DIR)
     monkeypatch.setattr(get_settings(), "ddi_test_mode", False)
 
-    user, password = await _seed_user(db_session, "pharmacist")
     # Strict branch world (the suite default since 22 Dec): a user holds exactly the
-    # branches a test grants, so this pharmacist needs the branch the sale is on.
-    await db_session.execute(
-        text(
-            "INSERT INTO user_branches (user_id, branch_id) VALUES (:u, :b)"
-            " ON CONFLICT (user_id, branch_id) DO NOTHING"
-        ).bindparams(u=user.id, b=branch.id)
-    )
-    await db_session.commit()
+    # branches a test grants, so this pharmacist needs the branch the sale is on. The
+    # seed grants it, so the hand-written membership insert that used to sit here is gone.
+    user, password = await _seed_user(db_session, "pharmacist", branch.id)
     csrf = await _login(client, user.username, password)
     from tests.drawer_support import open_drawer
 

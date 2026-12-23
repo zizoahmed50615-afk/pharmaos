@@ -342,8 +342,10 @@ export default function ShortagesPage() {
           ) : rows.length === 0 ? (
             <EmptyState
               compact
-              title={filteredOut ? t('shortages.empty') : t('shortages.empty_title')}
-              description={filteredOut ? undefined : t('shortages.empty_desc')}
+              title={filteredOut ? t('shortages.empty_filtered') : t('shortages.empty_title')}
+              description={
+                filteredOut ? t('shortages.empty_filtered_desc') : t('shortages.empty_desc')
+              }
               action={
                 canCreate && !filteredOut ? (
                   <Button size="sm" onClick={() => setAddOpen(true)}>

@@ -266,7 +266,12 @@ export default function UsersPage() {
         role="menu"
         align="end"
         trigger={
-          <Button size="sm" variant="outline" className="min-h-11 min-w-11" aria-label={t('common.more')}>
+          <Button
+            size="sm"
+            variant="outline"
+            className="min-h-11 min-w-11"
+            aria-label={t('common.more')}
+          >
             ⋯
           </Button>
         }
@@ -555,8 +560,8 @@ export default function UsersPage() {
               // THREE STATES, NOT TWO. "Nobody matches this search" and "there are no accounts"
               // are different facts, and the second one is false when the first is true.
               <EmptyState
-                title={t('users.no_match')}
-                description={t('users.no_match_desc')}
+                title={t('users.empty_filtered')}
+                description={t('users.empty_filtered_desc')}
                 action={
                   <Button
                     variant="outline"

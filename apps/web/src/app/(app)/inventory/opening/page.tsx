@@ -41,6 +41,7 @@ import {
   Modal,
   Select,
   Spinner,
+  EmptyState,
 } from '@pharmaos/ui';
 
 const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
@@ -131,6 +132,11 @@ export default function OpeningBalancesPage() {
 
       {stateQuery.isLoading ? (
         <Spinner />
+      ) : sides.length === 0 ? (
+        // AN EMPTY READ IS A STATE, NOT A BLANK SPACE. The page drew nothing at all when the read
+        // answered with no sides, which reads as a screen that has not loaded rather than one that
+        // has nothing to show. It names the branch and what would put something here.
+        <EmptyState title={t('opening.empty')} description={t('opening.empty_desc')} />
       ) : (
         <div className="space-y-3">
           {sides.map((side) => (

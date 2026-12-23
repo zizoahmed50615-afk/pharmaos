@@ -263,6 +263,7 @@ function OrdersTab() {
               onOpen={setDetailId}
               canCreate={canCreatePo}
               onCreate={() => setShowCreate(true)}
+              filtered={!!branchId}
             />
           )}
         </CardContent>
@@ -299,12 +300,15 @@ function OrdersTable({
   onOpen,
   canCreate,
   onCreate,
+  filtered = false,
 }: {
   rows: PurchaseOrder[];
   supplierName: (id: string) => string;
   onOpen: (id: string) => void;
   canCreate: boolean;
   onCreate: () => void;
+  /** The branch selector is a filter: an empty list here means none in THIS branch. */
+  filtered?: boolean;
 }) {
   if (rows.length === 0) {
     // THE CONTROL, NOT A SENTENCE NAMING IT. This state used to say "press new order" while the
@@ -314,8 +318,10 @@ function OrdersTable({
     return (
       <EmptyState
         compact
-        title={t('po.empty')}
-        description={canCreate ? undefined : t('po.empty_hint_view')}
+        title={filtered ? t('po.empty_filtered') : t('po.empty')}
+        description={
+          filtered ? t('po.empty_filtered_desc') : canCreate ? undefined : t('po.empty_hint_view')
+        }
         action={
           canCreate ? (
             <Button size="sm" onClick={onCreate}>
@@ -1362,6 +1368,7 @@ function SuppliersTab() {
                 onLedger={setLedgerFor}
                 onEdit={openEdit}
                 onToggle={(s) => activeMut.mutate({ id: s.id, active: !s.is_active })}
+                filtered={!!debouncedSearch.trim() || activeOnly}
               />
             </div>
           )}
@@ -1475,6 +1482,7 @@ function SupplierTable({
   onToggle,
   onLedger,
   onCreate,
+  filtered = false,
 }: {
   rows: SupplierDetail[];
   canManage: boolean;
@@ -1482,13 +1490,21 @@ function SupplierTable({
   onToggle: (s: SupplierDetail) => void;
   onLedger: (s: SupplierDetail) => void;
   onCreate: () => void;
+  /** A search or the active-only toggle is on, so an empty list is about the question. */
+  filtered?: boolean;
 }) {
   if (rows.length === 0) {
     return (
       <EmptyState
         compact
-        title={t('purchases.empty')}
-        description={canManage ? undefined : t('suppliers.empty_hint_view')}
+        title={filtered ? t('purchases.empty_filtered') : t('purchases.empty')}
+        description={
+          filtered
+            ? t('suppliers.empty_filtered')
+            : canManage
+              ? undefined
+              : t('suppliers.empty_hint_view')
+        }
         action={
           canManage ? (
             <Button size="sm" onClick={onCreate}>

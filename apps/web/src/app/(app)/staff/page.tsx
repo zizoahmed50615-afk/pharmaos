@@ -1,6 +1,15 @@
 'use client';
 
-import { Badge, Button, Card, CardContent, EmptyState, PageHeader, SearchField, Spinner } from '@pharmaos/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  EmptyState,
+  PageHeader,
+  SearchField,
+  Spinner,
+} from '@pharmaos/ui';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -59,18 +68,24 @@ export default function StaffPage() {
       ) : peopleQuery.isError ? (
         <div className="space-y-3 py-8 text-center">
           <p role="alert" className="text-sm font-medium text-danger">
-            {formatLoadErrorMessage(
-              peopleQuery.error,
-              t('staff.title'),
-              t('common.load_failed'),
-            )}
+            {formatLoadErrorMessage(peopleQuery.error, t('staff.title'), t('common.load_failed'))}
           </p>
           <Button variant="outline" size="sm" onClick={() => void peopleQuery.refetch()}>
             {t('common.retry')}
           </Button>
         </div>
       ) : rows.length === 0 ? (
-        <EmptyState title={t('staff.empty')} description={t('staff.empty_desc')} />
+        // TWO EMPTIES, AND THEY ARE NOT THE SAME SENTENCE. "This pharmacy has no staff" is a fact
+        // about the pharmacy; "no one matches this search" is a fact about the search, and only the
+        // second one leaves the reader able to act on it.
+        q.trim() ? (
+          <EmptyState
+            title={t('staff.empty_filtered')}
+            description={t('staff.empty_filtered_desc')}
+          />
+        ) : (
+          <EmptyState title={t('staff.empty')} description={t('staff.empty_desc')} />
+        )
       ) : (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map((person: ManagedUser) => (

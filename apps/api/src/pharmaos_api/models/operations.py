@@ -454,6 +454,12 @@ class Return(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     exchange_credit: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), nullable=False, server_default=text("0")
     )
+    # 20261223000600 — a SEPARATE approval, when one was used. NULL means the performer acted
+    # under their own sales.return, which is the normal case and not a missing approval.
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ReturnItem(MandatoryColumnsMixin, Base):

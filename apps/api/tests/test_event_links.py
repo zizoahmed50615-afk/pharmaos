@@ -195,9 +195,19 @@ def test_an_unknown_relation_or_entity_type_is_refused_before_the_write() -> Non
         event_log.EventLink("Invoice Type", uuid.uuid4())
 
 
-async def test_the_backfill_links_a_row_written_before_it(db_session: AsyncSession) -> None:
+async def test_every_writer_gets_its_subject_and_actor_link_from_the_database(
+    db_session: AsyncSession,
+) -> None:
+    """A writer that has never heard of this table still produces links.
+
+    The tree has dozens of call sites on `audit_service.record`; a foundation that only linked the
+    writers migrated to the helper would answer "everything that happened to this invoice" with the
+    events somebody remembered to link. `return.created` wrote no return link at all, which is not
+    a defect in `return.created` — it is the shape of a system where each writer remembers. The
+    trigger means nobody has to.
+    """
     actor = await _person(db_session)
-    invoice_id = uuid.uuid4()
+    invoice_id = _new_id()
     await db_session.execute(
         text(
             "INSERT INTO audit_logs (action, actor_user_id, entity_type, entity_id, metadata) "
@@ -207,19 +217,61 @@ async def test_the_backfill_links_a_row_written_before_it(db_session: AsyncSessi
     )
     await db_session.commit()
 
-    # A row written straight into the ledger — the shape an older tree writes — has no links at
-    # all. That is the state the backfill exists for. (The link table is append-only, so the test
-    # cannot clear one: it uses an id nothing else has touched instead.)
-    unlinked = (
+    links = (
         await db_session.execute(
             text(
-                "SELECT count(*) FROM audit_event_links l JOIN audit_logs a ON a.id = l.audit_id "
-                "WHERE a.entity_id = :e"
+                "SELECT l.entity_type, l.relation FROM audit_event_links l "
+                "JOIN audit_logs a ON a.id = l.audit_id WHERE a.entity_id = :e "
+                "ORDER BY l.relation"
             ),
             {"e": invoice_id},
         )
-    ).scalar_one()
-    assert unlinked == 0
+    ).all()
+    assert [(row.entity_type, row.relation) for row in links] == [
+        ("employee", "actor"),
+        ("invoice", "subject"),
+    ]
+
+
+async def test_the_backfill_repairs_a_row_the_trigger_did_not_see(
+    db_session: AsyncSession, owner_session: AsyncSession
+) -> None:
+    """The backfill exists for the rows already in a ledger: it inserts what is missing.
+
+    A row written before the trigger existed (an upgraded device, a ledger restored from an older
+    backup) has no links. The trigger is disabled here to reproduce exactly that row — the only way
+    to write one, because the link table itself is append-only and cannot be cleared.
+    """
+    actor = await _person(db_session)
+    invoice_id = _new_id()
+    await owner_session.execute(
+        text("ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_event_links_row")
+    )
+    await owner_session.commit()
+    try:
+        await db_session.execute(
+            text(
+                "INSERT INTO audit_logs (action, actor_user_id, entity_type, entity_id, metadata) "
+                "VALUES (:a, :u, 'invoice', :e, '{}'::jsonb)"
+            ),
+            {"a": PROBE_ACTION, "u": actor.id, "e": invoice_id},
+        )
+        await db_session.commit()
+        unlinked = (
+            await db_session.execute(
+                text(
+                    "SELECT count(*) FROM audit_event_links l "
+                    "JOIN audit_logs a ON a.id = l.audit_id WHERE a.entity_id = :e"
+                ),
+                {"e": invoice_id},
+            )
+        ).scalar_one()
+        assert unlinked == 0
+    finally:
+        await owner_session.execute(
+            text("ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_event_links_row")
+        )
+        await owner_session.commit()
 
     added = (await db_session.execute(text("SELECT audit_event_links_backfill()"))).scalar_one()
     assert added >= 2
@@ -238,7 +290,7 @@ async def test_the_backfill_links_a_row_written_before_it(db_session: AsyncSessi
         ("invoice", "subject"),
     ]
 
-    # Idempotent: the second call adds nothing.
+    # Idempotent: the second call adds nothing, on any row.
     assert (await db_session.execute(text("SELECT audit_event_links_backfill()"))).scalar_one() == 0
 
 

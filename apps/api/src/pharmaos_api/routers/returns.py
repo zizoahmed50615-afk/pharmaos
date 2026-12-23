@@ -175,6 +175,10 @@ class ReturnIn(BaseModel):
     tender_override_reason: str | None = Field(default=None, min_length=10, max_length=300)
     # F-05: client-generated retry key; a repeat returns the original credit note.
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=80)
+    # 20261223000600: a SECOND person who authorized this return, when one did. Optional, because
+    # a pharmacist acting under their own sales.return is the normal case and records no separate
+    # approval rather than inventing one.
+    approved_by_username: str | None = Field(default=None, max_length=50)
 
 
 @router.get("/invoices/lookup", response_model=ReturnableOut)
@@ -239,6 +243,7 @@ async def create_return(
         reason=body.reason,
         refund_method=body.refund_method,
         tender_override_reason=body.tender_override_reason,
+        approved_by_username=body.approved_by_username,
     )
     return success_envelope(await svc.get_return(session, credit_note.id))
 

@@ -92,8 +92,11 @@ async def record(
 
     `entity` is shorthand for the subject link every event usually has; `links` carries the rest.
     The actor becomes an `employee`/`actor` link and the approver an `employee`/`approver` link,
-    derived here rather than left to each caller: a caller that forgets would break exactly the
-    two questions this foundation exists to answer.
+    derived here as well as by the database trigger (20261223000300), which writes the subject and
+    actor links for EVERY writer, including the dozens of call sites that still use
+    `audit_service.record` directly. The duplication is deliberate and harmless (the insert is
+    ON CONFLICT DO NOTHING): the trigger is the guarantee, and this is the readable statement of
+    the same intent at the call site.
     """
     derived: list[EventLink] = []
     if entity is not None:

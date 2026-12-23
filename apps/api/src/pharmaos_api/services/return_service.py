@@ -56,6 +56,7 @@ from pharmaos_api.services import (
     audit_service,
     cashier_service,
     customer_service,
+    event_log,
     idempotency,
     inventory_service,
     numbering,
@@ -335,6 +336,44 @@ def _refusal_sentence(exc: IntegrityError) -> str | None:
             return line.strip()
     return text_.strip()
 
+async def _resolve_approver(
+    session: AsyncSession, *, actor: User, approved_by_username: str | None
+) -> User | None:
+    """The second person who authorized this return, or None when the performer's own grant was it.
+
+    A separate approval is not a formality: the person named here is who a dispute is taken to, so
+    the name has to be a live account that could have authorized the return on its own.
+    """
+    if not approved_by_username:
+        return None
+    from pharmaos_api.services.iam import authorization_service
+
+    candidate = (
+        await session.execute(
+            select(User).where(
+                User.username == approved_by_username.strip(),
+                User.is_deleted.is_(False),
+                User.is_active.is_(True),
+            )
+        )
+    ).scalar_one_or_none()
+    if candidate is None:
+        raise ApiError(ErrorCode.NOT_FOUND, 404, message="Approver not found.")
+    if candidate.id == actor.id:
+        raise ApiError(
+            ErrorCode.PERMISSION_DENIED,
+            403,
+            message="A return cannot approve itself: name somebody else, or none at all.",
+        )
+    if not await authorization_service.has_permission(session, candidate, "sales.return"):
+        raise ApiError(
+            ErrorCode.PERMISSION_DENIED,
+            403,
+            message=f"{candidate.username} does not hold sales.return, so cannot approve this.",
+        )
+    return candidate
+
+
 async def create_return(
     session: AsyncSession,
     *,
@@ -347,6 +386,7 @@ async def create_return(
     commit: bool = True,
     idempotency_key: str | None = None,
     tender_override_reason: str | None = None,
+    approved_by_username: str | None = None,
 ) -> Return:
     """Create a credit note for part or all of a completed sale (one atomic tx).
 
@@ -355,6 +395,11 @@ async def create_return(
     request fingerprint are written on the row (20261212000700), so the answer
     comes from the document itself. Internal callers (the exchange path, which
     keys its own row) pass none.
+
+    `approved_by_username` (20261223000600) names a SECOND person who authorized this return. It is
+    optional because a pharmacist taking back a pack under their own `sales.return` is the normal
+    case; when it is given, the approver must hold `sales.return`, must be active, and must not be
+    the performer — the database refuses `approved_by = created_by` as well.
 
     `defer_settlement` (WAVE 2 / B19) builds the credit note — stock back, lines,
     loyalty reversal, debt relief, audit — but leaves the money booking to the
@@ -972,6 +1017,12 @@ async def create_return(
     # `tender_override: null` and the audit trail could no longer tell an override from a normal
     # return - which is the one thing this field exists to do. Built first, added only if it
     # happened, and a test asserts the absence.
+    approver = await _resolve_approver(
+        session, actor=actor, approved_by_username=approved_by_username
+    )
+    if approver is not None:
+        credit_note.approved_by = approver.id
+        credit_note.approved_at = func.now()
     audit_metadata: dict[str, object] = {
         "return_number": credit_note.return_number,
         "original_invoice": invoice.invoice_number,
@@ -986,7 +1037,12 @@ async def create_return(
             "amount": str(total),
             "reason": tender_override_reason,
         }
-    await audit_service.record(
+    if approver is not None:
+        # The approval travels with the event: who authorized it, in the metadata the chain hashes
+        # and as an `approver` link, so the approver's own timeline shows what they authorized.
+        audit_metadata["approved_by"] = str(approver.id)
+        audit_metadata["approved_by_username"] = approver.username
+    audit_id = await audit_service.record(
         session,
         AuditAction.RETURN_CREATED,
         actor=actor,
@@ -995,6 +1051,13 @@ async def create_return(
         entity_id=credit_note.id,
         metadata=audit_metadata,
     )
+    links = [event_log.EventLink("employee", actor.id, "actor")]
+    if invoice.customer_id is not None:
+        links.append(event_log.EventLink("customer", invoice.customer_id, "counterparty"))
+    links.append(event_log.EventLink("invoice", invoice.id, "source"))
+    if approver is not None:
+        links.append(event_log.EventLink("employee", approver.id, "approver"))
+    await event_log.link(session, audit_id, links)
     if commit:
         await session.flush()
         await session.refresh(credit_note)

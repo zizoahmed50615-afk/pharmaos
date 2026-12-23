@@ -10,6 +10,10 @@ WHAT AN ENTRY CARRIES, and why each field is there:
 * `source` — which append-only record the entry came from. Today every entry is `audit`; the
   contract exists so a later source (the customer lane's document branches, a real events table)
   is one more branch of the same query rather than a second history with a second shape;
+* `amount_direction` — whether the money came IN or went OUT, which is not the sign of `amount`:
+  a sign is the ledger's convention and a screen that renders a collection from a negative sign
+  prints a debt. `None` means the source did not say, and a screen must not infer it from the
+  sign — the readers set it from what happened;
 * `sequence` — THE ORDERING KEY, and it is not `at`. Two rows written in one transaction share
   `created_at` to the microsecond (NOW() is the transaction clock), so ordering a history by the
   timestamp alone hands the tie to a random UUID and a person's morning comes back shuffled. Every
@@ -33,6 +37,14 @@ WHAT AN ENTRY CARRIES, and why each field is there:
 * `links` — everything else the operation touched, so a reader can walk from a sale to its
   customer and its tender rows without a second call.
 
+ORDERING, FOR EVERY SOURCE. The contract's sort key is
+`(at DESC, source ASC, sequence DESC, id DESC)` — the timestamp first because a history reads by
+time, then the source name and the source's own sequence, then the row id. A source may NOT order
+by `created_at` alone: two rows written in one transaction share it to the microsecond (NOW() is
+the transaction clock), so a timestamp-only order hands the tie to a random UUID. This reader is
+one source today, so `ORDER BY created_at DESC, chain_seq DESC` is the same key with the source
+constant; a union reader applies the full key.
+
 A timeline is a READ over the ledger. It never invents an entry: if an act was not audited, it is
 not here, and the report says so rather than filling the gap with a plausible row.
 """
@@ -53,6 +65,33 @@ from pharmaos_api.services.audit_query_service import _money, _reference, family
 #: cannot be pulled in one request; the caller pages with `before`.
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 500
+
+
+#: The direction of the money on an event, where the action itself says it. A sign is the ledger's
+#: convention (a refund is negative because the ledger is a sum); the direction is the fact a
+#: person reads. Actions that move no money, and actions not listed here, stay None: the source
+#: did not say, and the screen must not guess.
+_MONEY_IN = ("invoice.created", "receivable.collected", "cash_drawer.pay_in", "store_credit.spent")
+_MONEY_OUT = (
+    "return.created",
+    "exchange.created",
+    "cash_drawer.pay_out",
+    "expense.created",
+    "purchase_order.received",
+)
+
+
+def _direction(action: str, amount: str | None, metadata: dict[str, Any]) -> str | None:
+    stated = metadata.get("amount_direction")
+    if isinstance(stated, str) and stated in ("in", "out"):
+        return stated
+    if amount is None:
+        return None
+    if action in _MONEY_IN:
+        return "in"
+    if action in _MONEY_OUT:
+        return "out"
+    return None
 
 
 def _entry(
@@ -113,6 +152,7 @@ def _entry(
         },
         "amount": amount if currency else None,
         "currency_code": currency if amount is not None else None,
+        "amount_direction": _direction(row.action, amount if currency else None, metadata),
         "links": links,
         "metadata": metadata,
         "ip_address": row.ip_address,

@@ -493,6 +493,76 @@ jobs:
           "PHARMAOS_REHEARSAL_ADMIN_PASSWORD=$pw" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "minted a per-run admin password for the rehearsal (not printed)"
 
+      # THE HWID CROSS-ACCOUNT CHECK, WHICH HAS WAITED FOR A HOSTED WINDOWS RUN SINCE 17 DEC.
+      #
+      # The defect it answers: an October licence on the owner's machine carries
+      # PHAR-RTTJ-AR6R-ZTPL-35ID and a rehearsal on the same machine reported
+      # PHAR-AW5A-N5AB-M54W-ZP2R. Either the machine changed, the derivation changed, or the
+      # derivation depends on something that is not the machine - and this is the check that
+      # separates the third from the first two, because a service process and a desktop process on
+      # one machine are the pair a customer would hit and nobody here can reproduce.
+      #
+      # THREE OUTCOMES, NAMED. PASS when the two processes agree and the second account agrees;
+      # FAIL when any pair disagrees, with the ids printed; NOT RUN - with the reason - when the
+      # installed exe is absent or a second account cannot be created on this runner. A check that
+      # cannot look must say so rather than report a pass, which is the rule this tree keeps
+      # relearning.
+      #
+      # What it cannot prove stays named rather than counted: a disk swap and a Windows reinstall
+      # are not runnable on a hosted runner. The licensing lane's third case defines what stable
+      # has to mean - a disk swap changes the id, and a restored backup onto different hardware
+      # starts a 7-day window that ends in read_only, not a lock - so "stable" here means across
+      # processes and accounts on one machine, and nothing more.
+      - name: HWID is the same in two processes and under a second account
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = 'C:\Program Files\PharmaOS\resources\api\pharmaos-api.exe'
+          if (-not (Test-Path $exe)) {
+            Write-Host "::warning title=hwid check::NOT RUN - no installed exe at $exe (the rehearsal step will report the install itself)"
+            exit 0
+          }
+          function Get-Hwid([string]$path) {
+            $out = & $path hwid 2>&1 | Out-String
+            return ($out -split "`n" | Where-Object { $_.Trim() -ne '' } | Select-Object -First 1).Trim()
+          }
+          $first = Get-Hwid $exe
+          $second = Get-Hwid $exe
+          Write-Host "process 1: $first"
+          Write-Host "process 2: $second"
+          if ($first -ne $second -or $first -eq '') {
+            Write-Host "::error title=hwid check::FAIL - two processes on one machine disagree ($first vs $second)"
+            exit 1
+          }
+          $probeUser = 'pharmaosprobe'
+          $probePass = ConvertTo-SecureString 'Pr0be!Pharma0s#2026' -AsPlainText -Force
+          $outFile = Join-Path $env:TEMP 'hwid-second-account.txt'
+          try {
+            if (-not (Get-LocalUser -Name $probeUser -ErrorAction SilentlyContinue)) {
+              New-LocalUser -Name $probeUser -Password $probePass -PasswordNeverExpires -AccountNeverExpires -ErrorAction Stop | Out-Null
+            }
+            Add-LocalGroupMember -Group 'Users' -Member $probeUser -ErrorAction SilentlyContinue
+            $cred = New-Object System.Management.Automation.PSCredential($probeUser, $probePass)
+            $p = Start-Process -FilePath $exe -ArgumentList 'hwid' -Credential $cred -LoadUserProfile `
+                 -RedirectStandardOutput $outFile -RedirectStandardError "$outFile.err" -Wait -PassThru
+            $third = ((Get-Content $outFile -ErrorAction Stop) | Where-Object { $_.Trim() -ne '' } | Select-Object -First 1).Trim()
+            Write-Host "second account: $third (exit $($p.ExitCode))"
+            if ($p.ExitCode -ne 0 -or $third -eq '') {
+              Write-Host "::warning title=hwid check::NOT RUN for the second account - the exe exited $($p.ExitCode) under $probeUser"
+            } elseif ($third -ne $first) {
+              Write-Host "::error title=hwid check::FAIL - the id depends on the account: $first as the runner, $third as $probeUser"
+              exit 1
+            } else {
+              Write-Host "PASS - same id in two processes and under a second account: $first"
+            }
+          } catch {
+            Write-Host "::warning title=hwid check::NOT RUN for the second account - could not create or run as a local user on this runner: $($_.Exception.Message)"
+          } finally {
+            Remove-LocalUser -Name $probeUser -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $outFile -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath "$outFile.err" -ErrorAction SilentlyContinue
+          }
+
       - name: Run the launch rehearsal
         id: rehearsal
         shell: pwsh

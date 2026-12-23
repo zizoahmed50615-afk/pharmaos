@@ -14,39 +14,70 @@
 
 import { t } from '@/lib/i18n';
 
-const KEY_BY_DOMAIN: Record<string, Record<string, string>> = {
-  payment_method: {
-    cash: 'enum.payment_method.cash',
-    card: 'enum.payment_method.card',
-    credit: 'enum.payment_method.credit',
-    store_credit: 'enum.payment_method.store_credit',
-  },
-  invoice_status: {
-    completed: 'enum.invoice_status.completed',
-    voided: 'enum.invoice_status.voided',
-    returned: 'enum.invoice_status.returned',
-    open: 'enum.invoice_status.open',
-    paid: 'enum.invoice_status.paid',
-  },
-  ledger_entry_type: {
-    sale: 'enum.ledger_entry_type.sale',
-    return: 'enum.ledger_entry_type.return',
-    payment: 'enum.ledger_entry_type.payment',
-  },
-};
-
-/** The word for an enum value, or the value itself when this build has no word for it yet. */
-export function enumLabel(domain: keyof typeof KEY_BY_DOMAIN | string, value: string | null | undefined): string {
+/**
+ * THE MAP IS GONE, THE SWITCH IS THE POINT (2026-12-23). This file used to hold `KEY_BY_DOMAIN` and
+ * one `t(key)` whose argument came out of it. Every enum key was reachable and none read as dead, but
+ * the call itself was a key nothing could follow: check-i18n reported `t(key)` here as unverifiable,
+ * and the line was left visible rather than whitelisted. That kept the i18n row red, and a red row
+ * cannot report anything else - including the eight API error codes that had no sentence at all.
+ *
+ * A declaration in i18n-dynamic-keys.ts would have turned the row green by admitting a blind spot, and
+ * a green row that means "we do not look there" is worse than a red one that means "we know". Written
+ * out, each entry names its own key at its own call site, so a renamed key is a gate failure here
+ * instead of a raw key on a screen.
+ *
+ * The behaviour is unchanged: a value this build has no word for still falls back to the value itself,
+ * and a missing value still renders an em dash. The old `word === key ? value : word` test is gone on
+ * purpose - it existed because the key could be wrong in a way nobody could see, and a static key the
+ * dictionary lacks is now a red gate rather than a screen. No entry was reached by a key built from a
+ * variable: the twelve keys below are named nowhere else in the tree, and every enumLabel() call site
+ * passes its domain as a literal.
+ */
+export function enumLabel(domain: string, value: string | null | undefined): string {
   if (!value) return '—';
-  const key = KEY_BY_DOMAIN[domain]?.[value];
-  if (!key) return value;
-  // t(key) HERE IS THE ONE CALL THIS FILE CANNOT MAKE VERIFIABLE, and it is left visible rather than
-  // whitelisted. The key comes from KEY_BY_DOMAIN above, whose values are literals, so every enum key
-  // is reachable and none of them reads as dead; what the gate cannot follow is the call itself. The
-  // fix is a switch over domain and value with one literal t() per entry - about thirty lines that
-  // duplicate the map above - and it belongs in the commit that also retires the map, not in this one.
-  const word = t(key);
-  return word === key ? value : word;
+  switch (domain) {
+    case 'payment_method':
+      switch (value) {
+        case 'cash':
+          return t('enum.payment_method.cash');
+        case 'card':
+          return t('enum.payment_method.card');
+        case 'credit':
+          return t('enum.payment_method.credit');
+        case 'store_credit':
+          return t('enum.payment_method.store_credit');
+        default:
+          return value;
+      }
+    case 'invoice_status':
+      switch (value) {
+        case 'completed':
+          return t('enum.invoice_status.completed');
+        case 'voided':
+          return t('enum.invoice_status.voided');
+        case 'returned':
+          return t('enum.invoice_status.returned');
+        case 'open':
+          return t('enum.invoice_status.open');
+        case 'paid':
+          return t('enum.invoice_status.paid');
+        default:
+          return value;
+      }
+    case 'ledger_entry_type':
+      switch (value) {
+        case 'sale':
+          return t('enum.ledger_entry_type.sale');
+        case 'return':
+          return t('enum.ledger_entry_type.return');
+        case 'payment':
+          return t('enum.ledger_entry_type.payment');
+        default:
+          return value;
+      }
+    default:
+      return value;
+  }
 }
 
 /**

@@ -407,6 +407,28 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-AUTH-005': 'محاولات دخول كثيرة على هذا الحساب. انتظر دقيقة ثم أعد المحاولة',
     'errors.E-AUTH-006':
       'هذا الحساب غير مُسنَد إلى أي فرع بعد. اطلب من المسؤول إسناد فرع له ثم أعد المحاولة.',
+    // THE EIGHT CODES THAT HAD NO SENTENCE, 2026-12-23. Four landings on 22 Dec added them to
+    // errors.py and to the registry mirror, and none of them to this dictionary, so the screen
+    // answered with the general fallback where the sentence belonged. The gate's rules 1-2
+    // compare ar with en, so a key in neither dictionary was invisible to them.
+    // scripts/check-i18n.mjs now asks this question on every run: the ninth code fails at the
+    // gate instead of at a counter.
+    'errors.E-AUTH-007':
+      'هذا الحساب ما زال يعمل بكلمة مرور مؤقتة وضعها المسؤول. اختر كلمة مرور خاصة بك قبل المتابعة.',
+    'errors.E-CUS-001':
+      'يوجد عميل مسجَّل بالفعل بنفس رقم الهاتف أو الرقم القومي. افتح حسابه القائم، أو أكّد أنه شخص آخر قبل إنشاء حساب ثانٍ.',
+    'errors.E-CUS-002':
+      'مفتاح حماية بيانات العملاء غير موجود على هذا الجهاز، فلا يمكن حفظ الرقم القومي أو البحث به. استعد المفتاح من النسخة الاحتياطية ثم أعد المحاولة.',
+    'errors.E-CUS-003':
+      'قام شخص آخر بحفظ بيانات هذا العميل أثناء تعديلك، فلم يُطبَّق تعديلك. أعد تحميل السجل لترى ما تغيّر، ثم طبّق تعديلك من جديد.',
+    'errors.E-CUS-004':
+      'طلب هذا الشخص محو بياناته، فلم يبقَ ما يُعرض من أرقام هويته أو سجل زياراته. حساب العميل نفسه ما زال موجودًا، أما بياناته فقد مُحيت.',
+    'errors.E-POS-002':
+      'سطر واحد على الأقل في هذه الفاتورة سعره أقل من تكلفته على الصيدلية. اعتمد السطر لإتمام البيع، أو صحّح السعر أولًا.',
+    'errors.E-POS-003':
+      'هذا الفرع لا يبيع بأقل من التكلفة، فلا يمكن إتمام هذه الفاتورة بهذا السعر. صحّح السعر، أو اطلب من المالك تغيير الإعداد.',
+    'errors.E-TRF-001':
+      'التحويل ليس في الحالة التي يحتاجها هذا الإجراء: تُرسَل المسودة، ويُستلَم التحويل المُرسَل، ولا يُلغى إلا ما كان مسودة.',
     'errors.E-PRV-001': 'لا يوجد سجل لهذا الشخص. ربما حُذف أو أُخفيت هويته بالفعل',
     'errors.E-PRV-002': 'هوية هذا الشخص مُخفاة بالفعل، ولا يمكن إخفاؤها مرتين',
     'errors.E-PRV-003': 'توجد موافقة سارية لهذا الغرض. اسحبها أولًا ثم سجّل الموافقة الجديدة',
@@ -5034,6 +5056,23 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-AUTH-005': 'Too many sign-in attempts on this account — wait a minute and retry',
     'errors.E-AUTH-006':
       'This account has no branch assigned yet. Ask an administrator to assign one, then try again.',
+    // The same eight codes the ar dictionary names above, in the order the landings added them.
+    'errors.E-AUTH-007':
+      'This account is still using a temporary password that an administrator set. Choose your own password before you continue.',
+    'errors.E-CUS-001':
+      'A customer is already on file with this phone number or national ID. Open the existing account, or confirm this is a different person before creating a second one.',
+    'errors.E-CUS-002':
+      'This device is missing the key that protects customer data, so a national ID cannot be saved or searched here. Restore the key from the backup, then try again.',
+    'errors.E-CUS-003':
+      'Someone else saved this customer while you were editing, so your change was not applied. Reload the record to see what changed, then apply your change again.',
+    'errors.E-CUS-004':
+      'This person asked for their data to be erased, so their identifiers and history cannot be shown again. The customer record still exists; the erased details do not.',
+    'errors.E-POS-002':
+      'At least one line in this sale is priced below what it cost the pharmacy. Acknowledge that line to complete the sale, or correct the price first.',
+    'errors.E-POS-003':
+      'This branch does not sell below cost, so this sale cannot be completed at this price. Correct the price, or ask the owner to change the setting.',
+    'errors.E-TRF-001':
+      'This transfer is not at the step that action needs. A draft is sent, a sent transfer is received, and only a draft can be cancelled.',
     'errors.E-PRV-001': 'No record for this person — it may have been deleted or erased already',
     'errors.E-PRV-002': "This person's identity is already erased, and it cannot be erased twice",
     'errors.E-PRV-003': 'A live consent already covers this purpose — withdraw it first',

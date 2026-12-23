@@ -43,9 +43,17 @@
  *      whole namespace and cannot be enumerated is reported as a namespace
  *      claim, with the key count it covers, instead of silently covering it.
  *
+ *   8. API ERROR CODES (2026-12-23) — every code assigned in
+ *      apps/api/src/pharmaos_api/errors.py has `errors.<code>` in BOTH
+ *      dictionaries. Rules 1-2 compare the dictionaries with each other, so a
+ *      code in neither was invisible: eight landed on 22 Dec with a server
+ *      fallback and a registry entry, and the screen answered with the general
+ *      fallback where the sentence belonged.
+ *
  * Exits 1 listing every problem found. Run via `pnpm check:i18n` / turbo.
  * `node scripts/check-i18n.mjs --plant` proves the dead-key rule in both
- * directions without touching the dictionaries.
+ * directions without touching the dictionaries, and plants an API code in
+ * memory to prove rule 8 names it.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -634,21 +642,78 @@ if (existsSync(mobilePath)) {
   }
 }
 
+// 8) EVERY API ERROR CODE HAS A SENTENCE IN BOTH DICTIONARIES.
+//
+// THE EIGHT, 2026-12-23. Four landings on 22 Dec added E-AUTH-007, E-CUS-001..004, E-POS-002,
+// E-POS-003 and E-TRF-001 to errors.py. Each got a server-side fallback and a registry-mirror
+// entry, and none got a dictionary key. Rules 1-2 above cannot see that: they compare the two
+// dictionaries with each other, so a code that is in neither is not a mismatch, it is silence -
+// and the screen then answers with the general fallback line where the sentence belongs.
+//
+// The question is the one apps/web/src/lib/i18n-error-codes.test.ts asks, asked where it can be
+// answered without an install: that test needs node_modules, this gate runs on the tree. So it was
+// not an exemption that let the eight through - it was two gates asking different questions, and the
+// one that asks this question only runs where the web suite is installed. A red gate that only runs
+// in one environment reports by luck.
+const apiErrorsPath = path.resolve(here, '../../../apps/api/src/pharmaos_api/errors.py');
+let apiCodes = [];
+if (!existsSync(apiErrorsPath)) {
+  // A rule that cannot read its subject has not passed. Saying so is the difference between
+  // "no code is missing a sentence" and "no code was checked".
+  problems.push(
+    `cannot read the API error registry at ${apiErrorsPath}, so no error code was checked ` +
+      'against the dictionaries',
+  );
+} else {
+  const apiSource = readFileSync(apiErrorsPath, 'utf8');
+  const from = apiSource.indexOf('class ErrorCode');
+  const to = apiSource.indexOf('_FALLBACK_MESSAGES');
+  const block = from >= 0 && to > from ? apiSource.slice(from, to) : '';
+  // Codes are the four-space assignments inside the class. Reading the whole file would also
+  // match a code named in a comment above an entry, which is prose, not a registration.
+  apiCodes = [...block.matchAll(/^ {4}[A-Z][A-Z0-9_]+ = "(E-[A-Z]+-\d+)"/gm)].map((m) => m[1]);
+  if (apiCodes.length === 0) {
+    problems.push(
+      'read no error codes from the API registry, so the code/dictionary rule proved nothing',
+    );
+  }
+  // The plant is appended in memory, inside the class, so --plant proves this rule fires without
+  // touching errors.py. On disk nothing changes, so there is nothing to revert.
+  const codesToCheck = PLANT ? [...apiCodes, 'E-NEW-001'] : apiCodes;
+  for (const code of codesToCheck) {
+    if (!ar.has(`errors.${code}`))
+      problems.push(`API error code with no Arabic sentence: ${code}`);
+    if (!en.has(`errors.${code}`))
+      problems.push(`API error code with no English sentence: ${code}`);
+  }
+}
+const apiCodesMissing = apiCodes.filter(
+  (code) => !ar.has(`errors.${code}`) || !en.has(`errors.${code}`),
+).length;
+
 if (PLANT) {
   const caughtDead = problems.some((p) => p.includes('planted.dead_key_probe'));
   const caughtGone = problems.some((p) =>
     p.includes('exemption for a key that no longer exists: planted.gone_probe'),
   );
   const caughtStale = problems.some((p) => p.includes('stale dead-key exemption'));
+  const caughtCode = problems.some((p) => p.includes('E-NEW-001'));
   console.log(
     `self-test: planted dead key ${caughtDead ? 'CAUGHT' : 'NOT CAUGHT'}, ` +
       `exemption for a key that does not exist ${caughtGone ? 'CAUGHT' : 'NOT CAUGHT'}, ` +
-      `exemption for a key that is reached ${caughtStale ? 'CAUGHT' : 'NOT CAUGHT'}`,
+      `exemption for a key that is reached ${caughtStale ? 'CAUGHT' : 'NOT CAUGHT'}, ` +
+      `planted API error code ${caughtCode ? 'CAUGHT' : 'NOT CAUGHT'}`,
+  );
+  console.log(
+    `  API error codes: ${apiCodes.length} registered, ${apiCodesMissing} without a sentence in both dictionaries`,
   );
   if (caughtDead) {
     console.log(`  ${problems.find((p) => p.includes('planted.dead_key_probe'))}`);
   }
-  process.exit(caughtDead && caughtGone && caughtStale ? 0 : 1);
+  if (caughtCode) {
+    console.log(`  ${problems.find((p) => p.includes('E-NEW-001'))}`);
+  }
+  process.exit(caughtDead && caughtGone && caughtStale && caughtCode ? 0 : 1);
 }
 
 if (problems.length) {
@@ -660,6 +725,7 @@ process.stdout.write(
     `${usedLiteral.size} static + ${templates.length} template-built keys resolve, ` +
     `${opaque.length} server-supplied key sources declared, ` +
     `${ruleCount} alert rules carry text both ways, ` +
+    `${apiCodes.length} API error codes carry a sentence in both languages, ` +
     `${Object.keys(exempt).length} dead keys pinned with a reason, ` +
     `${blind.size} key(s) unprovable because a whole-namespace template or declaration covers them\n`,
 );

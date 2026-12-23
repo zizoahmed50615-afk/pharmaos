@@ -34,6 +34,7 @@ from pharmaos_api.models import (
     SubjectConsent,
     SubjectErasureEvent,
     User,
+    UserBranch,
 )
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import customer_service, privacy_service
@@ -565,7 +566,7 @@ async def test_the_sweep_runs_at_boot(monkeypatch: pytest.MonkeyPatch) -> None:
 # ---------------------------------- routes ----------------------------------
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     role = (
         await db_session.execute(select(Role).where(Role.code == role_code))
     ).scalar_one_or_none()
@@ -574,14 +575,17 @@ async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
         db_session.add(role)
         await db_session.flush()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
@@ -595,9 +599,9 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 
 async def test_routes_erase_export_and_refuse_the_wrong_role(
-    client: httpx.AsyncClient, db_session: AsyncSession
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    admin_username = await _seed_user(db_session, "super_admin")
+    admin_username = await _seed_user(db_session, "super_admin", branch.id)
     admin_csrf = await _login(client, admin_username)
     created = await client.post(
         "/api/v1/customers",
@@ -619,7 +623,7 @@ async def test_routes_erase_export_and_refuse_the_wrong_role(
     assert str(row_subject_id) == subject_id
 
     # A cashier may record a consent but may not erase anybody.
-    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier"))
+    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier", branch.id))
     refused = await client.post(
         f"/api/v1/subjects/{subject_id}/erasure",
         headers={"X-CSRF-Token": cashier_csrf},

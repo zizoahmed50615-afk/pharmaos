@@ -147,14 +147,53 @@ jobs:
       - name: Design gates (ratcheted; the counts are the backlog, not the rule)
         shell: bash
         working-directory: apps/web
+        # COLLECT, DO NOT ABORT. This loop used to be `for gate in ...; do pnpm run "$gate"; done`
+        # under `set -euo pipefail`, so the FIRST red ended the step and every gate after it went
+        # unmeasured - and the log named one gate, which a reader takes as the whole list. Measured
+        # 23 Dec 2026, run 51369200180: the loop died at check:states, so check:format,
+        # check:numeral-system, check:money, check:tokens, check:tables, check:fields,
+        # check:leading and check:contrast never ran. Two of the eight had been red for hours and
+        # nobody could see them, and a lane reading "red for states" was reading the truth about
+        # one gate and nothing about its own.
+        #
+        # The same shape the static register loop below already uses, for the same reason: run
+        # every gate, keep every verdict, print the whole list, and fail at the end if any failed.
+        # The job still fails - that is not what changes. What changes is that a green step now
+        # means "all twelve passed" rather than "nothing said otherwise".
         run: |
-          set -euo pipefail
-          for gate in check:design check:colour check:direction check:states \
-                      check:format check:numeral-system check:money check:tokens \
-                      check:tables check:fields check:leading check:contrast; do
+          set -uo pipefail
+          declared=(check:design check:colour check:direction check:states
+                    check:format check:numeral-system check:money check:tokens
+                    check:tables check:fields check:leading check:contrast)
+          ran=(); failed=(); timed_out=()
+          for gate in "${declared[@]}"; do
             echo "== $gate"
-            pnpm run "$gate"
+            ran+=("$gate")
+            rc=0
+            timeout 600 pnpm run "$gate" || rc=$?
+            if [ "$rc" = 124 ]; then
+              timed_out+=("$gate")
+              echo "::error title=$gate::$gate timed out - NOT MEASURED, which is not a pass"
+            elif [ "$rc" != 0 ]; then
+              failed+=("$gate")
+              echo "::error title=$gate::$gate failed - its own output is in the job log under '$gate'"
+            fi
           done
+          {
+            echo "### Design gates"
+            echo ""
+            echo "| ran | failed | not measured |"
+            echo "| --- | --- | --- |"
+            echo "| ${#ran[@]} | ${#failed[@]} | ${#timed_out[@]} |"
+            if [ ${#failed[@]} -gt 0 ]; then echo ""; echo "**Failed:** ${failed[*]}"; fi
+            if [ ${#timed_out[@]} -gt 0 ]; then echo ""; echo "**Not measured (timed out):** ${timed_out[*]}"; fi
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if [ ${#failed[@]} -gt 0 ] || [ ${#timed_out[@]} -gt 0 ]; then
+            echo ""
+            echo "FAILED DESIGN GATES: ${failed[*]:-none}${timed_out[*]:+ (not measured: ${timed_out[*]})}"
+            exit 1
+          fi
+          echo "all ${#ran[@]} design gates passed"
       # FIFTY STATIC GATES RAN NOWHERE. The register says these exist; the JS job ran twelve
       # design gates and the i18n/label/icon checks, and these fifty - which need no browser,
       # no database and no font - were run by nobody unless a lane remembered. A guarantee
@@ -331,7 +370,7 @@ jobs:
             if [ ${#failed[@]} -gt 0 ]; then echo ""; echo "**Failed (${#failed[@]}):** ${failed[*]}"; fi
             if [ ${#abstained[@]} -gt 0 ]; then echo ""; echo "**Not measured (${#abstained[@]}):** ${abstained[*]}"; fi
             if [ ${#timed_out[@]} -gt 0 ]; then echo ""; echo "**Timed out, not measured (${#timed_out[@]}):** ${timed_out[*]}"; fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           if [ ${#failed[@]} -gt 0 ]; then
             echo ""
             echo "FAILED GATES (${#failed[@]}): ${failed[*]}"
@@ -379,12 +418,31 @@ jobs:
       #   Pacific/Kiritimati  UTC+14, east of the issuer, so the day boundary is crossed the other way
       - name: Run pnpm test (UTC, the pharmacy's clock, and one ahead of it)
         shell: bash
+        # COLLECT, DO NOT ABORT - for the same reason as the design gates above, and with a sharper
+        # edge: the three arms exist to catch a defect that only one of them can see. A loop that
+        # stops at the first failing arm reports "the suite is red in UTC" and says nothing about
+        # the pharmacy's own clock, which is the arm the whole step was built for.
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          failed=(); timed_out=()
           for zone in UTC Africa/Cairo Pacific/Kiritimati; do
             echo "== pnpm test under TZ=$zone"
-            TZ="$zone" pnpm test
+            rc=0
+            timeout 2700 env TZ="$zone" pnpm test || rc=$?
+            if [ "$rc" = 124 ]; then
+              timed_out+=("$zone")
+              echo "::error title=TZ=$zone::the suite did not finish under TZ=$zone - NOT MEASURED"
+            elif [ "$rc" != 0 ]; then
+              failed+=("$zone")
+              echo "::error title=TZ=$zone::the suite failed under TZ=$zone"
+            fi
           done
+          echo "ran 3 zone arms; ${#failed[@]} failed; ${#timed_out[@]} timed out (not measured)"
+          if [ ${#failed[@]} -gt 0 ] || [ ${#timed_out[@]} -gt 0 ]; then
+            echo "FAILED ZONES: ${failed[*]:-none}${timed_out[*]:+ (not measured: ${timed_out[*]})}"
+            exit 1
+          fi
+          echo "the suite passed in all three zones"
       # The icon-side check reads rendered rects, so it needs the harness page and a
       # browser. It is here rather than in check:all because check:all must stay
       # browser-free, and it is in CI rather than left to memory because the defect it

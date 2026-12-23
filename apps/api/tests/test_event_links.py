@@ -103,6 +103,11 @@ async def test_one_operation_is_readable_from_every_side(db_session: AsyncSessio
 
     # The employee's own page reads the same row as something THEY did.
     assert by_employee["entries"][0]["role"] == "actor"
+    # The contract fields every later phase reads: a source, a deterministic sequence that is not
+    # the clock, and the subject in a person's words rather than a UUID.
+    assert entry["source"] == "audit"
+    assert isinstance(entry["sequence"], int)
+    assert entry["subject_label"] == "INV-1"
     assert by_customer["entries"][0]["role"] == "counterparty"
 
 
@@ -235,6 +240,36 @@ async def test_the_backfill_links_a_row_written_before_it(db_session: AsyncSessi
 
     # Idempotent: the second call adds nothing.
     assert (await db_session.execute(text("SELECT audit_event_links_backfill()"))).scalar_one() == 0
+
+
+async def test_events_written_in_one_transaction_keep_their_order(
+    db_session: AsyncSession,
+) -> None:
+    """The ordering key is the sequence, not the timestamp.
+
+    NOW() is the TRANSACTION clock, so rows written in one transaction share created_at to the
+    microsecond; an order that leans on it is decided by a random UUID tiebreak, and a person's
+    history comes back shuffled. This writes four events in one transaction and reads them back:
+    newest first, in exactly the reverse of the order they were written.
+    """
+    actor = await _person(db_session)
+    invoice_id = _new_id()
+    written = []
+    for _ in range(4):
+        written.append(
+            await event_log.record(
+                db_session, PROBE_ACTION, actor=actor, entity=("invoice", invoice_id)
+            )
+        )
+    await db_session.commit()
+
+    page = await timeline_service.for_entity(db_session, "invoice", invoice_id)
+    assert [entry["id"] for entry in page["entries"]] == [str(i) for i in reversed(written)]
+    sequences = [entry["sequence"] for entry in page["entries"]]
+    assert sequences == sorted(sequences, reverse=True)
+    # One transaction, one clock reading: the timestamps do not decide this order.
+    stamps = {entry["at"] for entry in page["entries"]}
+    assert len(stamps) == 1
 
 
 async def test_the_window_and_the_page_bound_the_read(db_session: AsyncSession) -> None:

@@ -7,6 +7,18 @@ later phases ask the same question with a different id.
 
 WHAT AN ENTRY CARRIES, and why each field is there:
 
+* `source` — which append-only record the entry came from. Today every entry is `audit`; the
+  contract exists so a later source (the customer lane's document branches, a real events table)
+  is one more branch of the same query rather than a second history with a second shape;
+* `sequence` — THE ORDERING KEY, and it is not `at`. Two rows written in one transaction share
+  `created_at` to the microsecond (NOW() is the transaction clock), so ordering a history by the
+  timestamp alone hands the tie to a random UUID and a person's morning comes back shuffled. Every
+  source must supply a sequence that is unique within it and increases with the order things
+  happened; for the ledger that is `chain_seq`, assigned under an advisory lock when the row is
+  inserted, so it is exactly the order the rows were written. The reader sorts by it and never
+  by the clock;
+* `subject_label` — the thing acted on in a person's words (an invoice number, a drug name, a
+  username) instead of a UUID, so a screen does not have to resolve one to say what happened;
 * `action` and `family` — what happened, and the group the audit screen already filters by;
 * `at` — when, in the pharmacy's day (the window is half-open local days, the same convention the
   reports and audit routes use, so a timeline and the report it is checked against describe the
@@ -63,9 +75,15 @@ def _entry(
         (name for name in ("actor", "approver", "subject") if name in relations),
         relations[0] if relations else "context",
     )
+    reference = _reference(metadata)
     return {
+        "source": "audit",
         "id": str(row.id),
         "chain_seq": int(row.chain_seq) if row.chain_seq is not None else None,
+        # The source-neutral name for the same fact. A later source that is not the ledger
+        # supplies its own; the reader sorts on this field, not on `at`.
+        "sequence": int(row.chain_seq) if row.chain_seq is not None else None,
+        "subject_label": reference,
         "at": row.created_at.isoformat() if row.created_at is not None else None,
         "action": row.action,
         "family": family_of(row.action),
@@ -91,7 +109,7 @@ def _entry(
         "entity": {
             "type": row.entity_type,
             "id": str(row.entity_id) if row.entity_id is not None else None,
-            "reference": _reference(metadata),
+            "reference": reference,
         },
         "amount": amount if currency else None,
         "currency_code": currency if amount is not None else None,
@@ -191,7 +209,7 @@ async def for_entity(
                   LEFT JOIN users u ON u.id = a.actor_user_id
                   LEFT JOIN branches b ON b.id = a.branch_id
                  WHERE 1 = 1{event_clause}
-                 ORDER BY a.created_at DESC, a.chain_seq DESC
+                 ORDER BY a.chain_seq DESC
                  LIMIT :limit OFFSET :offset
                 """),  # noqa: S608 - the clause is built from constants above
             params,

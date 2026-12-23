@@ -108,6 +108,7 @@
     "test_customer_identifiers.py",
     "test_customer_merge.py",
     "test_customer_profile.py",
+    "test_customer_profile_privacy.py",
     "test_customer_purchase_history.py",
     "test_customer_timeline.py",
     "test_customers_m5.py",
@@ -900,7 +901,8 @@
       "test_customer_balance_totals.py",
       "test_customer_purchase_history.py",
       "test_customer_timeline.py",
-      "test_customer_merge.py"
+      "test_customer_merge.py",
+      "test_customer_profile_privacy.py"
     ]
   ],
   "meta": {

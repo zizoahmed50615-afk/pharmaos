@@ -1430,6 +1430,7 @@ async def profile(
     limit: int = PROFILE_SECTION_LIMIT,
     reveal_pii: bool = False,
     may_reveal: bool | None = None,
+    include_history: bool = True,
 ) -> dict[str, object]:
     """Everything one screen needs to say what happened to this person.
 
@@ -1445,6 +1446,14 @@ async def profile(
     """
     subject = customer.subject
     base = detail(customer, reveal_pii=reveal_pii, may_reveal=may_reveal)
+    # WHAT A PERSON BOUGHT IS HEALTH DATA (spec 5.6, and section 11 on least privilege). The
+    # profile itself stays readable by every role that can find a customer - the counter needs
+    # the name, the phone and what is owed - but the MEDICINES come out unless the caller holds
+    # customers.history.view. The invoices stay, with their numbers, totals and status, because
+    # a cashier taking a payment has to see what is owed; the LINES are what name a diagnosis.
+    # The clinical record (allergies, conditions) stays visible: an allergy is a safety warning
+    # at the point of sale, and hiding it from the person serving the queue would trade one
+    # harm for a worse one.
     account = {
         "credit_limit": str(customer.credit_limit) if customer.credit_limit is not None else None,
         "balance": "0.00",
@@ -1482,6 +1491,7 @@ async def profile(
             },
             "is_anonymised": True,
             "erased_at": erased_at,
+            "history_withheld": not include_history,
             "account": erased_account,
             "clinical": {"allergies": [], "conditions": []},
             "invoices": [],
@@ -1535,7 +1545,10 @@ async def profile(
                         "       m.dosage_form, "
                         "       COALESCE(p.name_ar, '') AS unit, "
                         "       ii.quantity, ii.unit_price, ii.line_total, "
-                        "       (ii.sold_name IS NOT NULL) AS as_sold "
+                        "       (ii.sold_name IS NOT NULL) AS as_sold, "
+                        "       COALESCE((SELECT SUM(ri.quantity) FROM return_items ri "
+                        "                 WHERE ri.invoice_item_id = ii.id "
+                        "                   AND ri.is_deleted = FALSE), 0) AS returned_quantity "
                         "FROM invoice_items ii "
                         "JOIN medications m ON m.id = ii.medication_id "
                         "LEFT JOIN medication_packaging p ON p.id = ii.packaging_id "
@@ -1548,7 +1561,6 @@ async def profile(
             .mappings()
             .all()
         )
-        returned = await _returned_quantities(session, [str(line["id"]) for line in raw_lines])
         for line in raw_lines:
             invoice_lines.setdefault(str(line["invoice_id"]), []).append(
                 {
@@ -1567,7 +1579,7 @@ async def profile(
                     # round trip.
                     # Three decimals, like every quantity column: a client that prints the
                     # string must not see "0" on one line and "0.000" on the next.
-                    "returned_quantity": str(returned.get(str(line["id"]), Decimal("0.000"))),
+                    "returned_quantity": str(Decimal(line["returned_quantity"])),
                     "as_sold": bool(line["as_sold"]),
                 }
             )
@@ -1678,7 +1690,12 @@ async def profile(
         (
             await session.execute(
                 text(
-                    "SELECT entry_type, amount, business_day, created_at, note, method "
+                    # THE TOTAL IS THE WHOLE LEDGER, AND IT COSTS NO EXTRA QUERY. A window sum
+                    # is computed over the filtered set BEFORE the LIMIT, so one statement gives
+                    # the page and the balance together - which is also why the balance can no
+                    # longer be a fact about the newest hundred entries.
+                    "SELECT entry_type, amount, business_day, created_at, note, method, "
+                    "       SUM(amount) OVER () AS ledger_total "
                     "FROM customer_ledger_entries "
                     "WHERE customer_id = :cid AND is_deleted = FALSE "
                     "ORDER BY created_at DESC LIMIT :lim"
@@ -1696,7 +1713,7 @@ async def profile(
     # on this page disagreed with the statement screen and with the credit-limit check, on
     # the same customer, in the same second. The sum is asked of the database (one indexed
     # aggregate over customer_id) and the list stays a page.
-    balance = await _ledger_total(session, customer_id=customer.id)
+    balance = to_piastre(Decimal(ledger[0]["ledger_total"])) if ledger else Decimal("0.00")
     if customer.credit_limit is not None:
         account["available_credit"] = str(
             to_piastre(Decimal(customer.credit_limit) - balance)
@@ -1706,7 +1723,9 @@ async def profile(
         (
             await session.execute(
                 text(
-                    "SELECT entry_type, amount, created_at FROM customer_store_credit_entries "
+                    "SELECT entry_type, amount, created_at, "
+                    "       SUM(amount) OVER () AS store_total "
+                    "FROM customer_store_credit_entries "
                     "WHERE customer_id = :cid AND is_deleted = FALSE "
                     "ORDER BY created_at DESC LIMIT :lim"
                 ),
@@ -1719,7 +1738,9 @@ async def profile(
     # The same rule as the ledger balance, for the same reason: the list is capped, the
     # balance is not. Store credit is money the pharmacy holds for the customer, and a
     # balance that drops the oldest hundred entries is money the customer cannot spend.
-    store_balance = await _store_credit_total(session, customer_id=customer.id)
+    store_balance = (
+        to_piastre(Decimal(store_credit[0]["store_total"])) if store_credit else Decimal("0.00")
+    )
 
     flags = await list_clinical_flags(session, customer_id=customer.id)
 
@@ -1743,6 +1764,7 @@ async def profile(
             "allergies": [f for f in flags if f["kind"] == "allergy"],
             "conditions": [f for f in flags if f["kind"] == "condition"],
         },
+        "history_withheld": not include_history,
         "invoices": [
             {
                 "id": str(row["id"]),
@@ -1752,11 +1774,11 @@ async def profile(
                 "currency_code": row["currency_code"],
                 "status": row["status"],
                 "payment_method": row["payment_method"],
-                "lines": invoice_lines.get(str(row["id"]), []),
+                "lines": invoice_lines.get(str(row["id"]), []) if include_history else [],
             }
             for row in invoices
         ],
-        "prescriptions": [
+        "prescriptions": [] if not include_history else [
             {
                 "id": str(row["id"]),
                 "reference": row["reference"],
@@ -1779,7 +1801,7 @@ async def profile(
                 "reason": row["reason"],
                 "refund_method": row["refund_method"],
                 "invoice_number": row["invoice_number"],
-                "lines": return_lines.get(str(row["id"]), []),
+                "lines": return_lines.get(str(row["id"]), []) if include_history else [],
             }
             for row in returns
         ],

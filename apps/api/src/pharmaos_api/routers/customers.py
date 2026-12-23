@@ -378,6 +378,10 @@ class CustomerProfileData(BaseModel):
     erased_at: str | None
     account: ProfileAccountData
     clinical: ClinicalRecordData
+    #: True when the caller does not hold `customers.history.view`. The invoices are still
+    #: listed (a cashier taking a payment needs the numbers and totals) but their LINES, the
+    #: prescriptions and the return lines are withheld: what a person bought is health data.
+    history_withheld: bool
     invoices: list[ProfileInvoiceData]
     prescriptions: list[ProfilePrescriptionData]
     returns: list[ProfileReturnData]
@@ -971,6 +975,11 @@ async def customer_profile(
             allowed_branch_ids=scope,
             reveal_pii=False,
             may_reveal=await _may_reveal_identifiers(session, actor),
+            # THE MEDICINES ARE THE GRANTED PART. A cashier finds the person and takes the
+            # payment; what they were treated for is behind customers.history.view.
+            include_history=await user_has_permission(
+                session, actor, "customers.history.view"
+            ),
         )
     )
 

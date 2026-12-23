@@ -497,7 +497,12 @@ async def test_paper_size_and_discount_validation(admin, db_session: AsyncSessio
 async def test_branch_manager_can_view_not_edit(
     client: httpx.AsyncClient, db_session: AsyncSession, branch
 ):
-    bid = await _branch_id(db_session)
+    # THE MANAGER'S OWN BRANCH. _branch_id() makes a second, unrelated branch, so this test used to
+    # ask a manager to read settings for a branch they do not hold - and expected 200. Under the
+    # strict branch world that is a cross-branch read, refused with E-AUTH-002, and the test would
+    # have failed the moment isolation became real. The claim it is named for is about the role on
+    # its own branch, which is what it now asks.
+    bid = str(branch.id)
     manager = await _seed_user(db_session, "branch_manager", branch.id)
     csrf = await _login(client, manager)
 

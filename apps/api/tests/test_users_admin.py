@@ -12,25 +12,40 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.main import create_app
-from pharmaos_api.models import Role, User
+from pharmaos_api.models import Branch, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password
 
 
 async def _seed_role_user(
-    db_session: AsyncSession, role_code: str, password: str = "T3st@user!"
+    db_session: AsyncSession,
+    role_code: str,
+    branch_id: uuid.UUID,
+    password: str = "T3st@user!",
 ) -> str:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"مستخدم {role_code}",
-            password_hash=hash_password(password),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"مستخدم {role_code}",
+        password_hash=hash_password(password),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
+
+
+@pytest.fixture
+async def branch(db_session: AsyncSession):
+    """The branch the seeded users belong to: a seed cannot create a user without one."""
+    b = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(b)
+    await db_session.commit()
+    return b
 
 
 async def _login(client: httpx.AsyncClient, username: str, password: str = "T3st@user!") -> str:
@@ -40,15 +55,17 @@ async def _login(client: httpx.AsyncClient, username: str, password: str = "T3st
 
 
 @pytest.fixture
-async def admin_client(client: httpx.AsyncClient, db_session: AsyncSession):
+async def admin_client(client: httpx.AsyncClient, db_session: AsyncSession, branch):
     """An httpx client logged in as a super_admin, plus its CSRF token."""
-    username = await _seed_role_user(db_session, "super_admin")
+    username = await _seed_role_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, username)
     return client, csrf, username
 
 
-async def test_non_admin_cannot_access(client: httpx.AsyncClient, db_session: AsyncSession):
-    username = await _seed_role_user(db_session, "pharmacist")
+async def test_non_admin_cannot_access(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch
+):
+    username = await _seed_role_user(db_session, "pharmacist", branch.id)
     await _login(client, username)
     r = await client.get("/api/v1/users")
     assert r.status_code == 403
@@ -142,9 +159,9 @@ async def test_create_requires_csrf(admin_client):
     assert r.json()["error"]["code"] == "E-AUTH-004"
 
 
-async def test_role_change_audits_and_bumps_token(admin_client, db_session: AsyncSession):
+async def test_role_change_audits_and_bumps_token(admin_client, db_session: AsyncSession, branch):
     client, csrf, _ = admin_client
-    target = await _seed_role_user(db_session, "viewer")
+    target = await _seed_role_user(db_session, "viewer", branch.id)
     tid = (
         await db_session.execute(
             text("SELECT id FROM users WHERE username=:u").bindparams(u=target)
@@ -178,11 +195,11 @@ async def test_role_change_audits_and_bumps_token(admin_client, db_session: Asyn
 
 
 async def test_deactivate_logs_out_and_audits(
-    client: httpx.AsyncClient, db_session: AsyncSession, admin_client
+    client: httpx.AsyncClient, db_session: AsyncSession, admin_client, branch
 ):
     admin, csrf, _ = admin_client
     # A separate victim who is logged in on their own client.
-    victim = await _seed_role_user(db_session, "cashier")
+    victim = await _seed_role_user(db_session, "cashier", branch.id)
     vid = (
         await db_session.execute(
             text("SELECT id FROM users WHERE username=:u").bindparams(u=victim)
@@ -216,9 +233,9 @@ async def test_deactivate_logs_out_and_audits(
     assert audited == 1
 
 
-async def test_activate_has_no_audit_event(admin_client, db_session: AsyncSession):
+async def test_activate_has_no_audit_event(admin_client, db_session: AsyncSession, branch):
     client, csrf, _ = admin_client
-    target = await _seed_role_user(db_session, "viewer")
+    target = await _seed_role_user(db_session, "viewer", branch.id)
     tid = (
         await db_session.execute(
             text("SELECT id FROM users WHERE username=:u").bindparams(u=target)
@@ -239,9 +256,11 @@ async def test_activate_has_no_audit_event(admin_client, db_session: AsyncSessio
     assert count == 0
 
 
-async def test_password_reset_invalidates_sessions(db_session: AsyncSession, admin_client):
+async def test_password_reset_invalidates_sessions(
+    db_session: AsyncSession, admin_client, branch
+):
     admin, csrf, _ = admin_client
-    victim = await _seed_role_user(db_session, "pharmacist")
+    victim = await _seed_role_user(db_session, "pharmacist", branch.id)
     vid = (
         await db_session.execute(
             text("SELECT id FROM users WHERE username=:u").bindparams(u=victim)

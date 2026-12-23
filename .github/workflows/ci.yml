@@ -252,6 +252,12 @@ jobs:
           ran=()
           abstained=()
           timed_out=()
+          # TWO GATES CANNOT RUN INSIDE THIS LOOP, and both are aggregates rather than gates: check:register
+          # runs the same steps check:all runs (five spawnSync calls), and check:populations runs every row
+          # that declares a population sentence. Run from inside a loop that runs gates, each one runs the
+          # register again - measured 23 Dec 2026, both were killed by the loop's 900-second ceiling and the
+          # step reported them as NOT A GREEN RUN with no defect behind either. They belong in their own job
+          # with their own ceiling, not in a list of gates.
           # THE LIST IS NAMED BEFORE ANY MEMBER RUNS.
           # A killed run used to leave the summary saying "ran 58 of the workflow's list": a difference,
           # not a population. Declaring the members as a value means the summary can name the ones a kill
@@ -287,10 +293,8 @@ jobs:
             check:perm-coverage
             check:permission-strings
             check:permissions-source
-            check:populations
             check:primitives
             check:printed-equals-compared
-            check:register
             check:rehearsal-key
             check:rescued
             check:route-coverage

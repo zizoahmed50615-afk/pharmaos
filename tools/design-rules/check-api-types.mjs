@@ -69,8 +69,18 @@ try {
   output = `${String(error.stdout ?? '')}${String(error.stderr ?? '')}`;
 }
 
+// SEPARATORS NORMALISED BEFORE ANYTHING IS COUNTED. mypy prints the path it was given, and on
+// Windows that is src\pharmaos_api\cli.py - the pattern below asks for a forward slash, so on the
+// Windows runner this gate counted 0 errors in 0 files and passed while the tree carried ~129.
+// Measured 24 Dec 2026 on the suite run 51462126360:
+//   mypy strict (...): 0 error(s) in 0 file(s), budget 98
+//   check-api-types: OK - no file above its recorded type debt
+// on the same tree where the plain `mypy src` step in the same venv reported "Found 130 errors in
+// 43 files". A gate that cannot see a finding is worse than a gate that is red: it reports the one
+// number nobody can argue with - zero.
+const normalised = output.replaceAll('\\', '/');
 const counts = {};
-for (const line of output.split('\n')) {
+for (const line of normalised.split('\n')) {
   const m = line.match(/^(src\/[^\s:]+\.py):\d+: error:/);
   if (m) counts[m[1]] = (counts[m[1]] ?? 0) + 1;
 }

@@ -25,6 +25,12 @@ export type PosModalState = {
    * now, and the sheet listens for Escape itself (the key handler is not the only way in).
    */
   alternativesOpen: boolean;
+  /**
+   * THE BELOW-COST PROMPT (E-POS-002 / E-POS-003). A decision the cashier has to make about a line
+   * already in the cart, so the keys that edit the cart behind it are exactly the ones that must
+   * not fire while it is up.
+   */
+  belowCost: boolean;
 };
 
 /** True when a dialog owns the screen: the bar is not drawn and the keys do nothing. */
@@ -38,6 +44,7 @@ export function modalOwnsScreen(s: PosModalState): boolean {
     s.invoicesOpen ||
     s.parkOpen ||
     s.parkedOpen ||
-    s.alternativesOpen
+    s.alternativesOpen ||
+    s.belowCost
   );
 }

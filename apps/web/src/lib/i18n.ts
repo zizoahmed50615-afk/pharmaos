@@ -423,10 +423,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'قام شخص آخر بحفظ بيانات هذا العميل أثناء تعديلك، فلم يُطبَّق تعديلك. أعد تحميل السجل لترى ما تغيّر، ثم طبّق تعديلك من جديد.',
     'errors.E-CUS-004':
       'طلب هذا الشخص محو بياناته، فلم يبقَ ما يُعرض من أرقام هويته أو سجل زياراته. حساب العميل نفسه ما زال موجودًا، أما بياناته فقد مُحيت.',
-    'errors.E-POS-002':
-      'سطر واحد على الأقل في هذه الفاتورة سعره أقل من تكلفته على الصيدلية. اعتمد السطر لإتمام البيع، أو صحّح السعر أولًا.',
-    'errors.E-POS-003':
-      'هذا الفرع لا يبيع بأقل من التكلفة، فلا يمكن إتمام هذه الفاتورة بهذا السعر. صحّح السعر، أو اطلب من المالك تغيير الإعداد.',
     'errors.E-TRF-001':
       'التحويل ليس في الحالة التي يحتاجها هذا الإجراء: تُرسَل المسودة، ويُستلَم التحويل المُرسَل، ولا يُلغى إلا ما كان مسودة.',
     'errors.E-PRV-001': 'لا يوجد سجل لهذا الشخص. ربما حُذف أو أُخفيت هويته بالفعل',
@@ -2389,6 +2385,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CAT-001': 'الباركود مسجّل بالفعل',
     'errors.E-TT-002': 'رقم تسلسلي مكرر للعبوة (GTIN + التسلسل). منتج غير ممتثل',
     'errors.E-SYN-001': 'تعارض في رقم الفاتورة. أعد إتمام البيع',
+    // A LINE BELOW WHAT THE BATCH COST. E-POS-002 is the cashier's decision; E-POS-003 is the
+    // branch's policy, and the two sentences must not read alike or the first becomes a habit.
+    'errors.E-POS-002':
+      'سعر صنف في السلة أقل من تكلفة الدفعة. راجع السطر واعتمده لو البيع ماشي بالسعر ده.',
+    'errors.E-POS-003': 'الفرع مش بيبيع بأقل من التكلفة. صحّح السعر أو اسأل صاحب الصيدلية.',
     // A SALE'S TOTAL MOVED, which is not the invoice-number conflict above: the advice is to
     // re-quote the customer, never to retry the sale.
     'errors.E-PRC-001':
@@ -2431,6 +2432,15 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'فيه محاولة بيع سابقة لسه نتيجتها مش معروفة، لازم تتحقق منها الأول قبل أي بيع جديد',
     // THE PRICE MOVED UNDER THE CART (409 E-PRC-001). Every sentence here is about a figure the
     // customer has already been told, so each one says what changed and what happens next.
+    'pos.below_cost_title': 'صنف أقل من تكلفته',
+    'pos.below_cost_body':
+      'لو تم البيع بالسعر ده، الفرق هيتسجل باسمك كمصروف على الفرع. راجع السطر الأول.',
+    'pos.below_cost_confirm': 'اعتمد السعر وكمّل',
+    'pos.below_cost_line': 'السعر {price}',
+    'pos.below_cost_line_loss': 'السعر {price}، والخسارة {loss}',
+    'pos.below_cost_policy_title': 'الفرع مش بيبيع بأقل من التكلفة',
+    'pos.below_cost_policy_body':
+      'ده إعداد الفرع، ومفيش اعتماد بيعده. صحّح سعر السطر أو كلّم صاحب الصيدلية قبل ما تبيع.',
     'pos.price_changed_title': 'السعر اتغير قبل الدفع',
     'pos.price_changed_body':
       'سعر صنف في السلة اتغير بعد ما الإجمالي اتحسب. مش هيتخصم أي مبلغ قبل ما تراجع الفرق وتأكده.',
@@ -5067,10 +5077,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'Someone else saved this customer while you were editing, so your change was not applied. Reload the record to see what changed, then apply your change again.',
     'errors.E-CUS-004':
       'This person asked for their data to be erased, so their identifiers and history cannot be shown again. The customer record still exists; the erased details do not.',
-    'errors.E-POS-002':
-      'At least one line in this sale is priced below what it cost the pharmacy. Acknowledge that line to complete the sale, or correct the price first.',
-    'errors.E-POS-003':
-      'This branch does not sell below cost, so this sale cannot be completed at this price. Correct the price, or ask the owner to change the setting.',
     'errors.E-TRF-001':
       'This transfer is not at the step that action needs. A draft is sent, a sent transfer is received, and only a draft can be cancelled.',
     'errors.E-PRV-001': 'No record for this person — it may have been deleted or erased already',
@@ -7038,6 +7044,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CAT-001': 'Barcode is already registered',
     'errors.E-TT-002': 'Duplicate pack serial (GTIN + serial) — non-compliant product',
     'errors.E-SYN-001': 'Invoice number conflict — retry the sale',
+    'errors.E-POS-002':
+      'A line is priced below what its batch cost. Review it and acknowledge it if the sale goes ahead at that price.',
+    'errors.E-POS-003':
+      'This branch does not sell below cost. Correct the price, or ask the pharmacy owner.',
     'errors.E-PRC-001':
       'The total changed since the cart was priced. Re-check it with the customer before taking the money.',
     'pos.expiry_days_left': '{days} days left',
@@ -7077,6 +7087,15 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.pay_blocked_empty': 'Cart is empty',
     'pos.pay_blocked_unresolved':
       'A previous sale attempt has no known outcome - check it before selling again',
+    'pos.below_cost_title': 'A line is below its cost',
+    'pos.below_cost_body':
+      'If this sale goes ahead at this price, the difference is recorded against you as a loss for the branch. Check the line first.',
+    'pos.below_cost_confirm': 'Acknowledge and continue',
+    'pos.below_cost_line': 'Price {price}',
+    'pos.below_cost_line_loss': 'Price {price}, loss {loss}',
+    'pos.below_cost_policy_title': 'This branch does not sell below cost',
+    'pos.below_cost_policy_body':
+      'That is a branch setting, and no acknowledgement clears it. Correct the line price or speak to the pharmacy owner before selling.',
     'pos.price_changed_title': 'The price changed before payment',
     'pos.price_changed_body':
       'A price in the cart moved after the total was worked out. Nothing is charged until you review the difference and confirm it.',

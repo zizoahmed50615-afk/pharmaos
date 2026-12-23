@@ -1927,6 +1927,16 @@ export interface PosSaleLine {
    */
   acknowledge_oversell?: boolean;
   quantity_on_hand?: string;
+  /**
+   * A LINE SOLD BELOW WHAT ITS BATCH COST, acknowledged by the cashier who is selling it.
+   *
+   * The server refuses such a line with E-POS-002 until it carries this flag, and records the
+   * variance under the cashier's name; on a branch whose settings refuse below-cost sales it
+   * answers E-POS-003 instead, which no flag clears (sales_service._refuse_below_cost). The flag
+   * was accepted by the route and sent by nobody, so the refusal offered an acknowledgement the
+   * till had no way to give.
+   */
+  acknowledge_below_cost?: boolean;
 }
 
 export interface PosSaleItem {

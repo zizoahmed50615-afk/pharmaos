@@ -140,6 +140,8 @@ function Screen({ onDone, onClose }: { onDone: () => void; onClose: () => void }
         // and a sale that is refused for its total is a different screen's subject.
         expectedTotal="24.00"
         saleCartKey="pos"
+        belowCostAcks={{}}
+        onBelowCost={() => {}}
         onPriceChanged={() => {}}
         onUnresolved={() => {}}
         onClose={onClose}

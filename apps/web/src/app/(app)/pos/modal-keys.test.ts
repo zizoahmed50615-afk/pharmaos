@@ -11,6 +11,7 @@ const none: PosModalState = {
   parkOpen: false,
   parkedOpen: false,
   alternativesOpen: false,
+  belowCost: false,
 };
 
 describe('modalOwnsScreen', () => {

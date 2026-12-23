@@ -59,6 +59,7 @@ import {
 } from './stock-issues';
 import { amountOf, lineCents, percentOfCents, sumCents, wireAmount } from './money';
 import { applyPriceChange, priceChangeFromError, type AppliedPriceChange, type PriceChange } from '@/lib/price-change';
+import { acknowledgementFor, belowCostFromError, type BelowCostRefusal } from '@/lib/below-cost';
 import {
   beginSaleAttempt,
   isDefiniteRefusal,
@@ -479,6 +480,17 @@ export default function PosPage() {
   } | null>(null);
   // key -> the quantity the till believed was on hand, as shown in the confirmation.
   const [stockAcks, setStockAcks] = useState<Record<string, string>>({});
+  /**
+   * A LINE BELOW ITS BATCH COST (E-POS-002) AND THE BRANCH THAT REFUSES IT (E-POS-003).
+   *
+   * Two refusals with one thing in common - the sale stopped at the pay press - and one thing that
+   * separates them: the first is a decision the cashier may take and the second is the owner's
+   * policy, which no button can clear. They are held as one value because the screen shows one
+   * dialog at a time, and the `kind` is what decides whether that dialog offers a way through.
+   */
+  const [belowCost, setBelowCost] = useState<BelowCostRefusal | null>(null);
+  // Medications the cashier has cleared, sent per line as `acknowledge_below_cost`.
+  const [belowCostAcks, setBelowCostAcks] = useState<Record<string, true>>({});
   const [cancelSaleOpen, setCancelSaleOpen] = useState(false);
   // The parked cart this POS is currently working on. It stays `parked` on the
   // server until the sale completes, so an abandoned cart never disappears.
@@ -1574,6 +1586,7 @@ export default function PosPage() {
   const modalOwnsScreen = modalOwnsScreenFor({
     payOpen,
     oversell: oversell !== null,
+    belowCost: belowCost !== null,
     cancelSaleOpen,
     ddiModalOpen,
     rxPickerOpen: rxPickerFor !== null,
@@ -5525,6 +5538,75 @@ export default function PosPage() {
           );
         })()}
 
+      {belowCost && (
+        <Modal
+          open
+          onClose={() => setBelowCost(null)}
+          title={
+            belowCost.kind === 'refused_by_branch'
+              ? t('pos.below_cost_policy_title')
+              : t('pos.below_cost_title')
+          }
+          className="max-w-md"
+        >
+          <div className="space-y-3" data-pos-below-cost={belowCost.kind}>
+            {/* THE LINES, NOT THE SALE. The refusal names every line it refused; a dialog that
+                said only "this sale is below cost" would send the cashier through the cart looking
+                for the one row that is. The cost and the loss are printed only when the server
+                sent them (reports.financial), never filled in with a zero. */}
+            {belowCost.lines.length > 0 && (
+              <ul className="space-y-2" data-pos-below-cost-lines="">
+                {belowCost.lines.map((l) => (
+                  <li
+                    key={l.medicationId}
+                    className="rounded-[var(--radius-md)] border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-ink"
+                  >
+                    <span className="font-semibold">{westernDigitsInName(l.name)}</span>
+                    <span className="ms-2 tabular-nums">
+                      {l.loss !== null
+                        ? t('pos.below_cost_line_loss', {
+                            price: formatMoney(Number(l.price), currency),
+                            loss: formatMoney(Number(l.loss), currency),
+                          })
+                        : t('pos.below_cost_line', {
+                            price: formatMoney(Number(l.price), currency),
+                          })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-xs text-ink-faint">
+              {belowCost.kind === 'refused_by_branch'
+                ? t('pos.below_cost_policy_body')
+                : t('pos.below_cost_body')}
+            </p>
+            <div className="flex flex-row-reverse justify-end gap-2 border-t border-border pt-3">
+              {belowCost.kind === 'ack_required' && (
+                <Button
+                  type="button"
+                  data-pos-below-cost-confirm=""
+                  onClick={() => {
+                    const acks = acknowledgementFor(belowCost.lines);
+                    setBelowCostAcks((prev) => ({ ...prev, ...acks }));
+                    setBelowCost(null);
+                    // A FRESH PRESS, NOT A RESEND FROM HERE. The acknowledgement changes the
+                    // request, so the next attempt is its own attempt with its own key - and the
+                    // cashier presses the control that names what it does.
+                    setPayOpen(true);
+                  }}
+                >
+                  {t('pos.below_cost_confirm')}
+                </Button>
+              )}
+              <Button type="button" variant="outline" onClick={() => setBelowCost(null)}>
+                {t('users.cancel')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
       {oversell && (
         <Modal
           open
@@ -5728,6 +5810,9 @@ export default function PosPage() {
              the same integer cents the bar and this sheet print, so the assertion cannot drift
              from the number on the screen. */
           expectedTotal={wireAmount(netTotalCents)}
+          /* The lines the cashier has already cleared at the below-cost prompt, sent per line. */
+          belowCostAcks={belowCostAcks}
+          onBelowCost={setBelowCost}
           /* THE CART THIS ATTEMPT BELONGS TO. The key is persisted under it, so a reload finds the
              same attempt instead of minting a second one. */
           saleCartKey={POS_HREF}
@@ -6554,6 +6639,8 @@ export function PaymentModal({
   onBusy,
   expectedTotal,
   saleCartKey,
+  belowCostAcks,
+  onBelowCost,
   onPriceChanged,
   onUnresolved,
   onClose,
@@ -6579,6 +6666,10 @@ export function PaymentModal({
   expectedTotal: string;
   /** The cart whose persisted attempt holds this sale's retry key. */
   saleCartKey: string;
+  /** Medications the cashier cleared at the below-cost prompt, sent as `acknowledge_below_cost`. */
+  belowCostAcks: Record<string, true>;
+  /** The server refused a line below its cost: the page shows the decision (or the policy). */
+  onBelowCost: (refusal: BelowCostRefusal) => void;
   /** The server refused the total: re-price, show the difference, charge nothing yet. */
   onPriceChanged: (change: PriceChange) => void;
   /** An earlier attempt is still unresolved, so this one must not start. */
@@ -6705,6 +6796,9 @@ export function PaymentModal({
                 quantity_on_hand: stockAcks[`${l.medicationId}:${l.packagingId}:${l.qty}`],
               }
             : {}),
+          // THE LINE THE CASHIER CLEARED AT THE BELOW-COST PROMPT. Without it the server answers
+          // E-POS-002 again for the same line and the till offers the same dialog forever.
+          ...(belowCostAcks[l.medicationId] ? { acknowledge_below_cost: true } : {}),
         })),
         // ONE SHAPE FOR EVERY SALE: `payments[]`, never the legacy single field beside it. The
         // route answers 422 to a request carrying both, and it refuses `credit` and `store_credit`
@@ -6813,6 +6907,16 @@ export function PaymentModal({
       if (e instanceof SaleAttemptUnresolved) {
         // Not a failure of this request: the screen has already opened the reconciliation for the
         // earlier attempt, and settling it here would throw away the key that resolves it.
+        return;
+      }
+      // TWO REFUSALS THAT LOOK ALIKE AND ARE NOT. E-POS-002 is a decision: the cashier may sell
+      // the line below cost and sign for the variance, so the till asks. E-POS-003 is the branch's
+      // policy, which no acknowledgement clears, so the till says so and offers nothing that
+      // cannot work - one sentence for both would teach the cashier to press through the first
+      // when it is the second.
+      const below = belowCostFromError(e);
+      if (below !== null) {
+        onBelowCost(below);
         return;
       }
       const change = priceChangeFromError(e);

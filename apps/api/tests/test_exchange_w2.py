@@ -387,7 +387,8 @@ async def test_exchange_permission_tier(
     sale = (await _post(client, env, _sale(branch, env, [{"method": "cash"}]))).json()["data"]
     item_id = await _item_id(db_session, sale["invoice_id"])
 
-    cashier = await _seed_role_user(db_session, "cashier", branch.id)  # sales.create, no sales.return
+    # sales.create, no sales.return
+    cashier = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, cashier)
     # The route reads a key now, so every call carries one: this test is about the permission
     # tier, and without a key it never reaches it - it is refused with E-IDM-001 first.

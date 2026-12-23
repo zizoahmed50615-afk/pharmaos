@@ -58,7 +58,9 @@ async def _set_ceiling(db: AsyncSession, branch: Branch, pct: str) -> None:
     await db.commit()
 
 
-async def _as(client: httpx.AsyncClient, db: AsyncSession, env: Env, branch: Branch, role: str) -> str:
+async def _as(
+    client: httpx.AsyncClient, db: AsyncSession, env: Env, branch: Branch, role: str
+) -> str:
     """Log in as a fresh user of `role`; the env then carries their CSRF token."""
     username = await _seed_role_user(db, role, branch.id)
     env.csrf = await _login(client, username)

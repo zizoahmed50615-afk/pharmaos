@@ -1012,7 +1012,51 @@ try {
     Assert ($deviceHealthRun.ExitCode -eq 0) "the keystore answers (device-health)"
     $deviceHealth = $deviceHealthRun.Stdout | ConvertFrom-Json
     Assert ($deviceHealth.cluster_present) "device-health sees the cluster"
-    Assert ($deviceHealth.license_store_present) "the licence store exists and is readable"
+    # AN UNACTIVATED DEVICE HAS NO STORE FILE, AND THAT IS THE STATE TO ASSERT.
+    # The installer creates the DIRECTORY and not the file (f90207bc), and the product writes the
+    # file on its first licensing write, so `license_store_present` is false here BY DESIGN - this
+    # line used to assert it true and failed on the exact state the product now intends.
+    #
+    # THE PATTERN, because this is the third assertion in this chain written against a later state
+    # and run on a fresh device (the keystore entry at 2a6cd9b3, then this): a rehearsal asserts
+    # what must be true AT THIS POINT IN THE SEQUENCE, not what will be true at the end of it. Ask
+    # of every Assert here: has the thing that creates this already run?
+    #
+    # So this asserts three things that are true now - the directory the API reads exists, it is
+    # writable by this account, and the store file is either absent or non-empty - and a ZERO-BYTE
+    # file is still the defect it was when f90207bc named it.
+    $dataDir = [string]$deviceHealth.data_dir
+    Assert ($dataDir) "device-health reports the data directory it reads"
+    Assert (Test-Path -LiteralPath $dataDir -PathType Container) `
+        "the data directory exists: $dataDir"
+    $writeProbe = Join-Path $dataDir '.rehearsal-write-probe'
+    $dataDirWritable = $true
+    try {
+        Set-Content -LiteralPath $writeProbe -Value 'probe' -ErrorAction Stop
+    } catch {
+        $dataDirWritable = $false
+    }
+    if (Test-Path -LiteralPath $writeProbe) {
+        Remove-Item -LiteralPath $writeProbe -Force -ErrorAction SilentlyContinue
+    }
+    Assert $dataDirWritable "the data directory is writable by this account: $dataDir"
+    $storeFile = Join-Path $dataDir 'license-store.json'
+    switch ($deviceHealth.license_store_present) {
+        $true {
+            $storeLength = (Get-Item -LiteralPath $storeFile -ErrorAction SilentlyContinue).Length
+            Assert ($storeLength -gt 0) `
+                "the licence store is present and not zero bytes: $storeFile ($storeLength bytes)"
+        }
+        $false {
+            Assert (-not (Test-Path -LiteralPath $storeFile)) `
+                "device-health reports the licence store absent, and no file is there: $storeFile"
+            Write-Host "  OK   no licence store yet, which is the unactivated state: the installer creates the directory, not the file"
+        }
+        default {
+            # An instrument that cannot say "not measured" says something false instead.
+            Write-Host "  --   the licence store could not be inspected under this account (unmeasured, not passed)"
+        }
+    }
     # TWO CATEGORIES, EACH ASSERTED WHERE IT BECOMES TRUE.
     # This used to demand every secret here, at provisioning time, and on a fresh device it failed
     # on LICENSE_CLOCK_HMAC_KEY - the first defect this rehearsal has caught that no unit test could,

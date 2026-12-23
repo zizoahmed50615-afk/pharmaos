@@ -121,8 +121,32 @@ async def _role_user(db_session: AsyncSession, role_code: str) -> dict[str, str]
             },
         )
     ).scalar_one()
+    # THE USER HOLDS A BRANCH. Without a membership every branch-scoped mobile route answers
+    # E-AUTH-006 "no branch assigned" - a 403 for a reason that has nothing to do with the role the
+    # snapshot is about.
+    branch_id = (
+        await db_session.execute(
+            text(
+                "INSERT INTO branches (name, country_code, currency_code) "
+                "VALUES (:n, 'EG', 'EGP') RETURNING id"
+            ),
+            {"n": f"snap {uuid.uuid4().hex[:6]}"},
+        )
+    ).scalar_one()
+    await db_session.execute(
+        text(
+            "INSERT INTO user_branches (user_id, branch_id) VALUES (:u, :b) "
+            "ON CONFLICT (user_id, branch_id) DO NOTHING"
+        ),
+        {"u": user_id, "b": branch_id},
+    )
     await db_session.commit()
-    return {"username": username, "password": password, "id": str(user_id)}
+    return {
+        "username": username,
+        "password": password,
+        "id": str(user_id),
+        "branch_id": str(branch_id),
+    }
 
 
 async def _mobile_token(

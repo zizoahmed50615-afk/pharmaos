@@ -457,6 +457,17 @@ printf 'data=%s\ndb=%s\npid=%s\n' "$DATA" "$GATEDB" "$$" > "$STATE_FILE"
 export PYTHONPATH="$REPO/apps/api/src"
 export TEST_DATABASE_URL="postgresql://postgres:pass@127.0.0.1:$PORT/$GATEDB"
 cd "$REPO/apps/api" || exit 1
+
+# THE SUITE MUST NOT DEPEND ON WHICH CHUNKS SHARE A DATABASE. Every chunk runs against one
+# database, so a test that commits a row carrying a fixed identifier is a precondition for whatever
+# runs next, and a batch boundary decides the verdict - the same tree green in one pass and red in
+# another. Chunk 53 on 2026-12-23 was exactly that. This check is the rule, not a habit: it reads the
+# column from the call, so a barcode in a parser test and a barcode on a batch are not a collision.
+if ! "$PY" scripts/check-test-isolation.py --tests tests; then
+  echo "api gate: REFUSED - two tests share an identifier one of them commits; a batch boundary would decide the verdict (scripts/check-test-isolation.py)"
+  exit 1
+fi
+
 # The same migrate entry reset-test-db.sh uses, in its own file so a heredoc cannot
 # swallow the error handling.
 if ! "$PY" scripts/gate-api-migrate.py "$TEST_DATABASE_URL" "$REPO" >"$WORK/migrate.log" 2>&1; then

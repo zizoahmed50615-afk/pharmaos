@@ -68,7 +68,15 @@ function extractParenBlock(text, openParenIdx) {
 
 const MUTATION_RE = /\buseMutation\s*(?:<[^>]*>)?\s*\(/g;
 
-for (const file of walk(path.join(repoRoot, 'apps/web/src'), ['.ts', '.tsx'])) {
+// A WALK THAT FINDS NOTHING IS NOT A PASS. This check reports what it finds in a
+// directory, so an empty directory - a moved folder, a renamed extension, a path
+// that stopped existing - made it print OK over nothing at all. It now refuses.
+const walked1 = walk(path.join(repoRoot, 'apps/web/src'), ['.ts', '.tsx']);
+if (walked1.length === 0) {
+  console.error(`REFUSING: walk(path.join(repoRoot) found no matching file, so this check would pass over nothing`);
+  process.exit(2);
+}
+for (const file of walked1) {
   if (isTestFile(file)) continue;
   const r = rel(file);
   const cleaned = stripComments(readFileSync(file, 'utf8'));

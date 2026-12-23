@@ -69,7 +69,15 @@ const sourceDirs = [path.join(repoRoot, 'apps/web/src'), path.join(repoRoot, 'pa
 // 1) Scan TypeScript / TSX files
 // ---------------------------------------------------------------------------
 for (const dir of sourceDirs) {
-  for (const file of walk(dir, ['.ts', '.tsx'])) {
+  // A WALK THAT FINDS NOTHING IS NOT A PASS. This check reports what it finds in a
+  // directory, so an empty directory - a moved folder, a renamed extension, a path
+  // that stopped existing - made it print OK over nothing at all. It now refuses.
+  const walked1 = walk(dir, ['.ts', '.tsx']);
+  if (walked1.length === 0) {
+    console.error(`REFUSING: walk(dir) found no matching file, so this check would pass over nothing`);
+    process.exit(2);
+  }
+  for (const file of walked1) {
     if (isTestFile(file)) continue;
     const r = rel(file);
     const lines = stripComments(readFileSync(file, 'utf8')).split('\n');
@@ -120,7 +128,15 @@ for (const dir of sourceDirs) {
 // ---------------------------------------------------------------------------
 const globalsRel = 'apps/web/src/app/globals.css';
 for (const dir of sourceDirs) {
-  for (const file of walk(dir, ['.css'])) {
+  // A WALK THAT FINDS NOTHING IS NOT A PASS. This check reports what it finds in a
+  // directory, so an empty directory - a moved folder, a renamed extension, a path
+  // that stopped existing - made it print OK over nothing at all. It now refuses.
+  const walked2 = walk(dir, ['.css']);
+  if (walked2.length === 0) {
+    console.error(`REFUSING: walk(dir) found no matching file, so this check would pass over nothing`);
+    process.exit(2);
+  }
+  for (const file of walked2) {
     const r = rel(file);
     const lines = stripComments(readFileSync(file, 'utf8'), true).split('\n');
     let depth = 0;

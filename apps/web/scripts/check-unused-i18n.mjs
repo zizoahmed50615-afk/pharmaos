@@ -53,7 +53,15 @@ if (statSync(registryPath, { throwIfNoEntry: false })) {
   }
 }
 
-for (const file of walk(srcDir, ['.ts', '.tsx'])) {
+// A WALK THAT FINDS NOTHING IS NOT A PASS. This check reports what it finds in a
+// directory, so an empty directory - a moved folder, a renamed extension, a path
+// that stopped existing - made it print OK over nothing at all. It now refuses.
+const walked1 = walk(srcDir, ['.ts', '.tsx']);
+if (walked1.length === 0) {
+  console.error(`REFUSING: walk(srcDir) found no matching file, so this check would pass over nothing`);
+  process.exit(2);
+}
+for (const file of walked1) {
   if (file === i18nPath) continue;
   const text = readFileSync(file, 'utf8');
 

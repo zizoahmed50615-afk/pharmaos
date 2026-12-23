@@ -47,7 +47,15 @@ function isTestFile(filePath) {
 const validRoutes = new Set();
 const dynamicPatterns = [];
 
-for (const file of walk(appDir, ['.tsx'])) {
+// A WALK THAT FINDS NOTHING IS NOT A PASS. This check reports what it finds in a
+// directory, so an empty directory - a moved folder, a renamed extension, a path
+// that stopped existing - made it print OK over nothing at all. It now refuses.
+const walked1 = walk(appDir, ['.tsx']);
+if (walked1.length === 0) {
+  console.error(`REFUSING: walk(appDir) found no matching file, so this check would pass over nothing`);
+  process.exit(2);
+}
+for (const file of walked1) {
   if (path.basename(file) !== 'page.tsx') continue;
   const sub = path.relative(appDir, path.dirname(file)).split(path.sep);
   const segments = sub.filter((s) => s && !/^\(.*\)$/.test(s));
@@ -80,7 +88,15 @@ const ROUTE_REF_RE =
 const sourceDirs = [path.join(repoRoot, 'apps/web/src')];
 
 for (const dir of sourceDirs) {
-  for (const file of walk(dir, ['.ts', '.tsx'])) {
+  // A WALK THAT FINDS NOTHING IS NOT A PASS. This check reports what it finds in a
+  // directory, so an empty directory - a moved folder, a renamed extension, a path
+  // that stopped existing - made it print OK over nothing at all. It now refuses.
+  const walked2 = walk(dir, ['.ts', '.tsx']);
+  if (walked2.length === 0) {
+    console.error(`REFUSING: walk(dir) found no matching file, so this check would pass over nothing`);
+    process.exit(2);
+  }
+  for (const file of walked2) {
     if (isTestFile(file)) continue;
     const r = rel(file);
     const cleaned = stripComments(readFileSync(file, 'utf8'));

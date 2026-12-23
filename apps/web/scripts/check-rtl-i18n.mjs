@@ -62,7 +62,15 @@ const PHYSICAL_TW_RE =
 
 const twDirs = [path.join(repoRoot, 'apps/web/src'), path.join(repoRoot, 'packages/ui/src')];
 for (const dir of twDirs) {
-  for (const file of walk(dir, ['.ts', '.tsx'])) {
+  // A WALK THAT FINDS NOTHING IS NOT A PASS. This check reports what it finds in a
+  // directory, so an empty directory - a moved folder, a renamed extension, a path
+  // that stopped existing - made it print OK over nothing at all. It now refuses.
+  const walked1 = walk(dir, ['.ts', '.tsx']);
+  if (walked1.length === 0) {
+    console.error(`REFUSING: walk(dir) found no matching file, so this check would pass over nothing`);
+    process.exit(2);
+  }
+  for (const file of walked1) {
     if (isTestFile(file)) continue;
     const text = stripComments(readFileSync(file, 'utf8'));
     const lines = text.split('\n');
@@ -170,7 +178,15 @@ const textDirs = [
   path.join(repoRoot, 'apps/mobile/src'),
 ];
 for (const dir of textDirs) {
-  for (const file of walk(dir, ['.ts', '.tsx'])) {
+  // A WALK THAT FINDS NOTHING IS NOT A PASS. This check reports what it finds in a
+  // directory, so an empty directory - a moved folder, a renamed extension, a path
+  // that stopped existing - made it print OK over nothing at all. It now refuses.
+  const walked2 = walk(dir, ['.ts', '.tsx']);
+  if (walked2.length === 0) {
+    console.error(`REFUSING: walk(dir) found no matching file, so this check would pass over nothing`);
+    process.exit(2);
+  }
+  for (const file of walked2) {
     const r = rel(file);
     if (isTestFile(file) || ARABIC_FILE_ALLOWLIST.has(r)) continue;
     const text = stripComments(readFileSync(file, 'utf8'));
@@ -192,7 +208,15 @@ const UNLOCALIZED_LOCALE_RE =
   /\.toLocale(?:String|DateString|TimeString)\(\s*(?:\)|['"](?:ar|ar-EG|en|en-US)['"])/g;
 
 for (const dir of twDirs) {
-  for (const file of walk(dir, ['.ts', '.tsx'])) {
+  // A WALK THAT FINDS NOTHING IS NOT A PASS. This check reports what it finds in a
+  // directory, so an empty directory - a moved folder, a renamed extension, a path
+  // that stopped existing - made it print OK over nothing at all. It now refuses.
+  const walked3 = walk(dir, ['.ts', '.tsx']);
+  if (walked3.length === 0) {
+    console.error(`REFUSING: walk(dir) found no matching file, so this check would pass over nothing`);
+    process.exit(2);
+  }
+  for (const file of walked3) {
     const r = rel(file);
     if (isTestFile(file) || r === 'apps/web/src/lib/format.ts') continue;
     const text = stripComments(readFileSync(file, 'utf8'));

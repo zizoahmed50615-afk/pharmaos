@@ -29,9 +29,7 @@ from pharmaos_api.security.passwords import hash_password
 FUTURE = (dt.date.today() + dt.timedelta(days=365)).isoformat()
 
 
-async def _seed_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
-) -> str:
+async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
@@ -374,6 +372,34 @@ async def test_quarantine_removes_from_stock_and_drift_ok(admin, branch, db_sess
     drift = await client.get("/api/v1/inventory/drift", params={"branch_id": str(branch.id)})
     assert drift.status_code == 200
     assert drift.json()["data"]["ok"] is True
+
+
+async def test_search_finds_the_arabic_name_typed_without_the_hamza(
+    admin, branch, db_session: AsyncSession
+):
+    """The list search answers the spelling a pharmacist types, through the endpoint.
+
+    The row is stored as «مؤمن 500 مجم». Before the shared pair, searching «مومن» matched nothing:
+    the FTS arm carried a token the stored vector did not have and the trigram arm returned false.
+    """
+    client, csrf = admin
+    med_id = await _make_med(db_session, trade_name_ar="مؤمن 500 مجم")
+    received = await _receive(
+        client, csrf, branch_id=str(branch.id), medication_id=med_id, qty="10"
+    )
+    assert received.status_code == 200, received.text
+
+    async def rows(term: str) -> list[dict]:
+        rep = await client.get(
+            "/api/v1/inventory", params={"branch_id": str(branch.id), "search": term}
+        )
+        assert rep.status_code == 200, rep.text
+        return [x for x in rep.json()["data"] if x["medication_id"] == med_id]
+
+    assert await rows("مؤمن"), "the stored spelling must still match"
+    assert await rows("مومن"), "hamza dropped - the spelling most people type"
+    assert await rows("مومن 500"), "spaces optional, with the strength"
+    assert not await rows("مؤنان"), "a different name must not ride the character-gram arm"
 
 
 async def test_adjust_requires_adjust_permission(client, branch, db_session: AsyncSession):

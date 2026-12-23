@@ -50,6 +50,44 @@ def test_fold_hamza_forms_taa_marbuta_and_alef_maqsura() -> None:
     assert fold("Augmentin 1g") == "augmentin 1g"
 
 
+def test_fold_equality_on_the_pairs_a_pharmacist_types_without_the_hamza() -> None:
+    """The pairs the inventory list got wrong, measured through the fold it now uses."""
+    # waw hamza: مؤمن (as stored) vs مومن (as typed)
+    assert fold("مؤمن") == fold("مومن")
+    # bare hamza in the middle of the word: سماء vs سما
+    assert fold("سماء") == fold("سما")
+    # alef maqsura: بيروتي vs بيروتى. fold() has always folded this one, so it is listed for
+    # completeness of the pair set, not as evidence of the switch.
+    assert fold("بيروتي") == fold("بيروتى")
+
+
+async def test_sql_normalize_arabic_is_the_fold_that_did_not_close_them(
+    db_session: AsyncSession,
+) -> None:
+    """Why the inventory list moved off normalize_arabic(), in the database's own words.
+
+    normalize_arabic() folds the alef hamza only, so the two spellings of the same name were
+    different tokens to the FTS arm and dissimilar enough that the trigram arm said no.
+    """
+    row = (
+        await db_session.execute(
+            text(
+                "SELECT normalize_arabic('مؤمن'), normalize_arabic('مومن'), "
+                "arabic_search_fold('مؤمن'), arabic_search_fold('مومن')"
+            )
+        )
+    ).one()
+    assert row[0] != row[1], "normalize_arabic folded waw hamza - the divergence is gone"
+    assert row[2] == row[3]
+
+    trigram_arm = (
+        await db_session.execute(
+            text("SELECT normalize_arabic('مؤمن 500 مجم') % normalize_arabic('مومن')")
+        )
+    ).scalar_one()
+    assert trigram_arm is False
+
+
 def test_squash_makes_spaces_optional_without_merging_numbers() -> None:
     assert squash("أموكسيسيلين 500 مجم") == squash("اموكسيسيلين500مجم") == "اموكسيسيلين500مجم"
     assert squash("Augmentin 625") == "augmentin625"

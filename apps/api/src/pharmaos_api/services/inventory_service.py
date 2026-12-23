@@ -2088,7 +2088,7 @@ async def list_inventory(
 ) -> tuple[list[dict[str, object]], int]:
     """Stock-on-hand per medication for a branch (reads the derived cache).
 
-    Search mirrors the catalog's Arabic FTS/trigram normalization and also
+    Search uses the shared Arabic pair (arabic_search_fold + the character-gram arm) and also
     matches the scientific name; with the default sort, low-stock ranks first
     so the reorder queue is always on top. `shelf` is an EXACT slot code
     (normalized first: b7 -> B7);
@@ -2102,10 +2102,39 @@ async def list_inventory(
     params: dict[str, object] = {"b": branch_id}
     if search and search.strip():
         where.append(
-            "(m.search_vector @@ plainto_tsquery('arabic_simple', normalize_arabic(:q)) "
-            "OR normalize_arabic(coalesce(m.trade_name_ar, '')) % normalize_arabic(:q) "
+            # THE ARABIC ARMS ARE THE TREE'S SHARED PAIR, NOT normalize_arabic().
+            #
+            # This block used normalize_arabic() for the FTS query and a pg_trgm `%` arm, and
+            # neither answered a name typed without the hamza. Measured on the row stored as
+            # «مؤمن 500 مجم»:
+            #   * normalize_arabic('مؤمن') <> normalize_arabic('مومن') - it folds the alef hamza
+            #     but not waw/yeh hamza or a bare hamza - so the FTS query carried a different
+            #     token than the stored vector, and the trigram arm returned false outright:
+            #     normalize_arabic('مؤمن 500 مجم') % normalize_arabic('مومن') = false. The old
+            #     predicate matched 0 rows; the pair below matches it by all three arms.
+            #   * the `%` arm needs trigrams, and the device cluster is created with ICU ar-EG
+            #     (backup_service.py:1333, gate_environment.py:105) and reports datcollate=C,
+            #     where show_trgm('بانادول') is EMPTY - nothing to compare. A C.UTF-8 cluster
+            #     returns 8 trigrams for the same word, so Arabic search works on a developer's
+            #     box and cannot match on the device. Reproduce both:
+            #         initdb -D /tmp/c --locale=C --locale-provider=builtin --builtin-locale=C
+            #             --encoding=UTF8      -> show_trgm('بانادول') = {}
+            #         initdb -D /tmp/u --locale=C.UTF-8 --encoding=UTF8
+            #                                      -> show_trgm('بانادول') = 8 trigrams
+            # The character-gram arm is a tsquery over single characters (20261223001700), so it
+            # answers a substring on ANY collation, and arabic_search_fold() is the fold the
+            # customer list and the prescription register already use.
+            #
+            # KNOWN DIVERGENCE, with its cost: normalize_arabic() stays on the catalogue key
+            # path (catalog_search.py), because folding ؤ/ئ there would re-key stored rows and
+            # needs its own migration. Until then a catalogue lookup typed without the hamza can
+            # still miss where this list finds it. Tracked as its own item; do not "fix" it by
+            # editing that fold in place.
+            "(m.search_vector @@ plainto_tsquery('arabic_simple', arabic_search_fold(:q)) "
+            "OR m.search_chargram @@ arabic_char_query(arabic_search_squash(:q)) "
+            "OR arabic_search_fold(coalesce(m.trade_name_ar, '')) "
+            "ILIKE '%' || arabic_search_fold(:q) || '%' "
             "OR m.trade_name ILIKE '%' || :q || '%' "
-            "OR m.trade_name_ar ILIKE '%' || :q || '%' "
             "OR m.scientific_name ILIKE '%' || :q || '%')"
         )
         params["q"] = search.strip()

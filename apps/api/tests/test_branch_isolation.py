@@ -549,20 +549,23 @@ async def test_a_transfer_and_a_clinical_flag_from_another_branch_are_unreachabl
     assert refused.status_code == 404, refused.text
 
     # A clinical flag recorded at B is unreachable from A, including by delete.
-    customer = (
-        await db_session.execute(text("SELECT id FROM customers LIMIT 1"))
-    ).scalar_one_or_none()
-    if customer is None:
-        await db_session.execute(
-            text(
-                "INSERT INTO customers (branch_id, code, full_name) "
-                "VALUES (:b, :code, 'عميل')"
-            ).bindparams(b=world.branch_b, code=f"C-{uuid.uuid4().hex[:6]}")
-        )
-        await db_session.commit()
-        customer = (
-            await db_session.execute(text("SELECT id FROM customers LIMIT 1"))
-        ).scalar_one()
+    # A customer at B, made the way the tree makes one now. The hand-written INSERT that used to
+    # sit here wrote customers.branch_id, customers.code and customers.full_name, three columns
+    # that stopped existing when the identifiers moved to data_subjects (20261220000400) and branch
+    # membership moved to customer_branches. It only ran when the customers table was empty, which
+    # is why it survived: on a fresh gate database it fired and the test died before it reached the
+    # clinical-flag half it is named for.
+    from tests.customer_support import new_customer
+
+    made = await new_customer(db_session, name="عميل")
+    await db_session.execute(
+        text(
+            "INSERT INTO customer_branches (customer_id, branch_id) VALUES (:c, :b) "
+            "ON CONFLICT (customer_id, branch_id) DO NOTHING"
+        ).bindparams(c=made.id, b=world.branch_b)
+    )
+    await db_session.commit()
+    customer = made.id
     await db_session.execute(
         text(
             "INSERT INTO customer_clinical_flags "

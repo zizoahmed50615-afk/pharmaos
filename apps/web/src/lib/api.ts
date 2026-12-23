@@ -545,6 +545,213 @@ export interface StaffSummary {
   }[] | null;
   management: { can_manage: boolean | null };
   iam: boolean;
+  /**
+   * The job record (20261223000400), separate from the login account. `hire_date_recorded: false`
+   * means nobody entered a hire date — the page says so rather than showing a date derived from
+   * the account's creation, which would be a fact nobody can trace.
+   */
+  employment: {
+    hire_date: string | null;
+    hire_date_recorded: boolean;
+    job_title: string | null;
+    employment_status: string;
+    employment_status_label_ar: string | null;
+    status_effective_from: string | null;
+    record_source: string;
+    history: {
+      at: string;
+      action: string;
+      changes: Record<string, { from: string | null; to: string | null }>;
+      reason: string | null;
+      actor: { id: string | null; username: string | null; full_name: string | null };
+    }[];
+  };
+  /** Counters and the newest of (sign-in, audited act, document written). */
+  overview: {
+    counters: { invoices: number; returns: number; cancellations: number; drawers: number };
+    last_activity_at: string | null;
+  };
+  /**
+   * The sales list, with the SERVER's totals beside it. `count`/`total`/`discount_total` cover the
+   * whole window; the rows are a page of it. Nothing on the screen may sum the rows: a total
+   * computed from a page is a number about the page, not about the person.
+   */
+  sales_history: {
+    count: number;
+    total: string;
+    discount_total: string;
+    rows: {
+      id: string;
+      invoice_number: string;
+      business_day: string;
+      created_at: string;
+      state: string;
+      customer: { id: string; name: string | null } | null;
+      line_count: number;
+      subtotal: string;
+      discount_amount: string;
+      tax_amount: string;
+      net_of_discount: string;
+      total: string;
+      paid: string;
+      due: string;
+      returned_total: string;
+      payment_method: string;
+      currency_code: string;
+    }[];
+  };
+  /** Four roles, four groups: who created, who performed, who approved, who took the money. */
+  financial_activity: {
+    currency_code: string | null;
+    created: { by_method: MoneyByMethod[] };
+    performed: {
+      refunds: MoneyTotal;
+      collections: MoneyTotal;
+    };
+    received: { by_method: MoneyByMethod[] };
+    approved: {
+      cancellations: MoneyTotal;
+      returns: { count: number };
+      discounts: { count: number };
+    };
+  };
+  returns_and_cancellations: {
+    returns: {
+      rows: {
+        id: string;
+        return_number: string;
+        business_day: string;
+        invoice_number: string;
+        total: string;
+        currency_code: string;
+        refund_method: string;
+        reason: string | null;
+        line_count: number;
+        damaged_lines: number;
+        approved_by: { id: string; username: string | null } | null;
+      }[];
+    };
+    cancellations: {
+      rows: {
+        id: string;
+        invoice_id: string;
+        invoice_number: string;
+        reason: string;
+        total: string;
+        currency_code: string;
+        cancelled_at: string;
+        cancelled_by: { id: string; username: string | null };
+        approved_by: { id: string; username: string | null };
+        their_role: 'performed' | 'approved';
+      }[];
+    };
+    exceptional_discounts: {
+      rows: {
+        invoice_id: string;
+        invoice_number: string;
+        business_day: string;
+        discount_amount: string;
+        currency_code: string;
+        manual_percent: string | null;
+        approved_by: { id: string; username: string | null } | null;
+      }[];
+    };
+  };
+  /**
+   * The figures, and the sentence that says what they are not. `comparison_note` is returned WITH
+   * the totals on purpose: a screen that has already drawn a ranking will not add the caveat
+   * underneath it.
+   */
+  analytics: {
+    window: { date_from: string; date_to: string; period: string };
+    currency_code: string | null;
+    sales: {
+      count: number;
+      total: string;
+      average_invoice: string | null;
+      tax_total: string;
+      discount_total: string;
+    };
+    customers_served: number;
+    returns: { count: number; total: string };
+    cancellations: { count: number };
+    collections: { count: number; total: string };
+    top_products: { name_ar: string | null; name: string | null; revenue: string; quantity: string }[];
+    trend: { bucket: string; count: number; total: string }[];
+    comparison: {
+      shifts: number;
+      days_worked: number;
+      branches: { id: string; name: string }[];
+    };
+    comparison_note: string;
+  };
+  /** What this account can act through right now: paired phones, and drawers held open. */
+  sessions: {
+    mobile: {
+      session_id: string;
+      platform: string | null;
+      app_version: string | null;
+      issued_at: string | null;
+      last_seen_at: string | null;
+      expires_at: string | null;
+    }[];
+    open_drawers: {
+      id: string;
+      branch_name: string;
+      business_day: string;
+      opened_at: string;
+      opening_float: string;
+      expected_cash: string | null;
+    }[];
+    count: number;
+  };
+}
+
+/** Money and its unit, or an explicit absence (`amount: null` = the source had nothing to sum). */
+export interface MoneyTotal {
+  amount: string | null;
+  currency_code: string | null;
+  count: number;
+}
+
+export interface MoneyByMethod extends MoneyTotal {
+  method: string;
+}
+
+/**
+ * One entry of a person's timeline.
+ *
+ * `role` is what the READ person was to the event — actor, approver, subject, counterparty — which
+ * is what lets one list answer both "what did they do" and "what did they approve". `sequence` is
+ * the ordering key: rows written in one transaction share `at`, so the server orders by sequence
+ * and this list must never re-sort by time.
+ */
+export interface StaffTimelineEntry {
+  source: string;
+  id: string;
+  sequence: number | null;
+  at: string;
+  action: string;
+  family: string;
+  role: string;
+  actor: { id: string | null; username: string | null; full_name: string | null };
+  approver: { id: string | null; username: string | null } | null;
+  reason: string | null;
+  entity: { type: string | null; id: string | null; reference: string | null };
+  subject_label: string | null;
+  amount: string | null;
+  currency_code: string | null;
+  amount_direction: 'in' | 'out' | null;
+  branch: { id: string | null; name: string | null };
+  links: { entity_type: string; entity_id: string; relation: string }[];
+}
+
+export interface StaffTimeline {
+  entity: { type: string; id: string };
+  window: { date_from: string; date_to: string } | null;
+  entries: StaffTimelineEntry[];
+  total: number;
+  next_offset: number | null;
 }
 
 export function getStaffSummary(userId: string, params: { from?: string; to?: string } = {}) {
@@ -553,6 +760,26 @@ export function getStaffSummary(userId: string, params: { from?: string; to?: st
   if (params.to) search.set('date_to', params.to);
   const qs = search.toString();
   return apiFetch<StaffSummary>(`/api/v1/staff/${userId}${qs ? `?${qs}` : ''}`);
+}
+
+/**
+ * One page of a person's whole chain: what they did, what they approved, and what was done to them.
+ *
+ * Its own request rather than a section of the summary because it is unbounded: a pharmacist with
+ * two years of history has tens of thousands of events. Paged by `offset`, and the server returns
+ * `total` so the screen can say how much it is not showing.
+ */
+export function getStaffTimeline(
+  userId: string,
+  params: { from?: string; to?: string; limit?: number; offset?: number } = {},
+) {
+  const search = new URLSearchParams();
+  if (params.from) search.set('date_from', params.from);
+  if (params.to) search.set('date_to', params.to);
+  if (params.limit !== undefined) search.set('limit', String(params.limit));
+  if (params.offset !== undefined) search.set('offset', String(params.offset));
+  const qs = search.toString();
+  return apiFetch<StaffTimeline>(`/api/v1/staff/${userId}/timeline${qs ? `?${qs}` : ''}`);
 }
 
 /** The branches a person may work in (F-001). An empty list means none, not every one. */

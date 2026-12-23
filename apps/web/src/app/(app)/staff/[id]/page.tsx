@@ -23,7 +23,25 @@ import { useParams } from 'next/navigation';
 import { useTabTitle } from '@/lib/use-tab-title';
 import { useMemo, useState } from 'react';
 
-import { changeUserRole, getStaffSummary, listRoles, type StaffSummary } from '@/lib/api';
+import {
+  changeUserRole,
+  getStaffSummary,
+  getStaffTimeline,
+  listRoles,
+  type StaffSummary,
+} from '@/lib/api';
+import { RequirePermission } from '@/components/require-permission';
+import { useAuth } from '@/lib/auth-store';
+import {
+  AnalyticsCard,
+  EmploymentCard,
+  FinancialActivityCard,
+  OverviewCounters,
+  ReturnsAndCancellationsCard,
+  SalesHistoryCard,
+  SessionsCard,
+  TimelineCard,
+} from './sections';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, formatLoadErrorMessage, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
@@ -48,6 +66,20 @@ const PAYMENT_METHODS: Record<string, string> = {
 };
 
 export default function StaffPersonPage() {
+  // THE PAGE'S ACCESS IS THE API'S ACCESS. `/staff/{id}` is gated on `settings.users` — the
+  // permission that already governs accounts — so a screen that rendered for anyone else would be
+  // a screen of 403s. Making the page reachable by a branch manager is a backend permission
+  // decision, not a screen one; what the SCREEN decides is which parts of an allowed read are
+  // shown, and that is `reports.financial` for the money figures below (withheld with a line that
+  // names the permission, never a blank that reads as "there was no money").
+  return (
+    <RequirePermission permission="settings.users">
+      <StaffPersonView />
+    </RequirePermission>
+  );
+}
+
+function StaffPersonView() {
   // `useParams`, like every other client page in this app: a client component receives `params` as
   // a plain object, so `use(params)` on it throws and the page falls to the boundary.
   const params = useParams<{ id: string }>();
@@ -56,12 +88,20 @@ export default function StaffPersonPage() {
   const [roleOpen, setRoleOpen] = useState(false);
   const [roleCode, setRoleCode] = useState('');
   const [reason, setReason] = useState('');
+  // The timeline is its own request, and it grows: the summary carries the sections a page can
+  // hold, and this carries a person's whole history one page at a time.
+  const [timelineLimit, setTimelineLimit] = useState(25);
+  const canSeeMoney = useAuth((state) => state.hasPermission('reports.financial'));
 
   const summaryQuery = useQuery({
     queryKey: ['staff', id],
     queryFn: () => getStaffSummary(id),
   });
   const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: listRoles });
+  const timelineQuery = useQuery({
+    queryKey: ['staff', id, 'timeline', timelineLimit],
+    queryFn: () => getStaffTimeline(id, { limit: timelineLimit }),
+  });
   const data = summaryQuery.data;
   // The tab reads the employee's name once the read lands; «موظف» until then (tab-titles.ts).
   // The username is the hint: two employees can share a full name, and it is the one short fact the
@@ -78,51 +118,6 @@ export default function StaffPersonPage() {
     },
     onError: (e) => toast.error(formatApiErrorMessage(e)),
   });
-
-  const salesColumns = useMemo<DataTableColumn<StaffSummary['sales']['recent'][number]>[]>(
-    () => [
-      {
-        key: 'day',
-        header: t('staff.col_day'),
-        cell: (row) => <span className="text-sm">{row.business_day}</span>,
-      },
-      {
-        key: 'number',
-        header: t('returns.invoice_number'),
-        headerDir: 'ltr',
-        cell: (row) => (
-          <span className="font-mono text-xs text-ink-muted" dir="ltr">
-            {row.invoice_number}
-          </span>
-        ),
-      },
-      {
-        key: 'total',
-        header: t('staff.col_total'),
-        align: 'end',
-        cell: (row) => (
-          <span className="numeric text-sm font-medium text-ink">{formatMoney(row.total, 'EGP')}</span>
-        ),
-      },
-      {
-        key: 'payment',
-        header: t('finance.payment_method'),
-        hideOnPhone: true,
-        cell: (row) => (
-          // THROUGH THE DICTIONARY, not the enum. The API answers `cash`, and printing that in an
-          // Arabic row is the same fault as a raw `completed` badge: an internal token reaching a
-          // person. Unknown values fall back to the token itself rather than to a blank, so a
-          // method added to the API before the dictionary still says something true.
-          <span className="text-sm text-ink-muted">
-            {PAYMENT_METHODS[row.payment_method] !== undefined
-              ? t(PAYMENT_METHODS[row.payment_method] as string)
-              : row.payment_method}
-          </span>
-        ),
-      },
-    ],
-    [],
-  );
 
   const drawerColumns = useMemo<DataTableColumn<StaffSummary['drawers']['sessions'][number]>[]>(
     () => [
@@ -309,21 +304,21 @@ export default function StaffPersonPage() {
           .replace('{to}', data.window.date_to)}
       </p>
 
-      <Card>
-        <CardContent className="space-y-3 p-4">
-          <h2 className="text-base font-semibold text-ink">{t('staff.sales_title')}</h2>
-          {sales.recent.length === 0 ? (
-            <EmptyState title={t('staff.no_sales')} description={t('staff.no_sales_desc')} />
-          ) : (
-            <DataTable
-              columns={salesColumns}
-              rows={sales.recent}
-              rowKey={(row) => row.id}
-              caption={t('staff.sales_title')}
-            />
-          )}
-        </CardContent>
-      </Card>
+      {/* READING ORDER: who this is (header, above), the job (employment), what they have done
+          (counters), what it came to (sales history), the money by role, what came back, the
+          figures with their caveat, and what the account can still act through. */}
+      <EmploymentCard employment={data.employment} canManage={data.management.can_manage} />
+
+      <OverviewCounters overview={data.overview} />
+
+      <SalesHistoryCard history={data.sales_history} canSeeMoney={canSeeMoney} />
+
+      <FinancialActivityCard activity={data.financial_activity} canSeeMoney={canSeeMoney} />
+
+      <ReturnsAndCancellationsCard
+        data={data.returns_and_cancellations}
+        canSeeMoney={canSeeMoney}
+      />
 
       <Card>
         <CardContent className="space-y-3 p-4">
@@ -340,6 +335,17 @@ export default function StaffPersonPage() {
           )}
         </CardContent>
       </Card>
+
+      <AnalyticsCard analytics={data.analytics} canSeeMoney={canSeeMoney} />
+
+      <SessionsCard sessions={data.sessions} />
+
+      <TimelineCard
+        timeline={timelineQuery.data}
+        loading={timelineQuery.isFetching}
+        canSeeMoney={canSeeMoney}
+        onLoadMore={() => setTimelineLimit((current) => current + 25)}
+      />
 
       <Card>
         <CardContent className="space-y-3 p-4">

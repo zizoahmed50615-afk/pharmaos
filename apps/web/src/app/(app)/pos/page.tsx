@@ -58,7 +58,12 @@ import {
   unusableKeys,
 } from './stock-issues';
 import { amountOf, lineCents, percentOfCents, sumCents, wireAmount } from './money';
-import { applyPriceChange, priceChangeFromError, type AppliedPriceChange, type PriceChange } from '@/lib/price-change';
+import {
+  applyPriceChange,
+  priceChangeFromError,
+  type AppliedPriceChange,
+  type PriceChange,
+} from '@/lib/price-change';
 import { acknowledgementFor, belowCostFromError, type BelowCostRefusal } from '@/lib/below-cost';
 import {
   beginSaleAttempt,
@@ -1495,24 +1500,24 @@ export default function PosPage() {
       ? t('pos.pay_blocked_unresolved')
       : drawerClosed
         ? t('pos.pay_blocked_drawer')
-      : hasExpiredLine
-        ? t('pos.pay_blocked_expired')
-        : hasUnlinkedRx
-          ? t('pos.pay_blocked_rx')
-          : hasInvalidQty
-            ? t('pos.pay_blocked_qty')
-            : // AN EMPTY CART IS A BLOCKED PAY, NOT AN ABSENT ONE. The control used to be removed
-              // entirely, which left a reserved region with nothing in it and read as a missing
-              // button rather than a disabled one. The screen blocks pay everywhere else with a
-              // sentence and a control that cannot be pressed; the empty cart does the same.
-              cart.length === 0
-              ? t('pos.pay_blocked_empty')
-              : // THE CHECK IS THE LAST REASON, NOT THE FIRST. It is transient and it is not the
-                // cashier's to act on; an expired line or an unlinked prescription outranks it, and a
-                // bar that printed "checking" over a real blocker would hide the one thing they can fix.
-                !drawerClosed && ddiChecking
-                ? t('pos.pay_blocked_checking')
-                : null;
+        : hasExpiredLine
+          ? t('pos.pay_blocked_expired')
+          : hasUnlinkedRx
+            ? t('pos.pay_blocked_rx')
+            : hasInvalidQty
+              ? t('pos.pay_blocked_qty')
+              : // AN EMPTY CART IS A BLOCKED PAY, NOT AN ABSENT ONE. The control used to be removed
+                // entirely, which left a reserved region with nothing in it and read as a missing
+                // button rather than a disabled one. The screen blocks pay everywhere else with a
+                // sentence and a control that cannot be pressed; the empty cart does the same.
+                cart.length === 0
+                ? t('pos.pay_blocked_empty')
+                : // THE CHECK IS THE LAST REASON, NOT THE FIRST. It is transient and it is not the
+                  // cashier's to act on; an expired line or an unlinked prescription outranks it, and a
+                  // bar that printed "checking" over a real blocker would hide the one thing they can fix.
+                  !drawerClosed && ddiChecking
+                  ? t('pos.pay_blocked_checking')
+                  : null;
 
   // THE KEY MAP IS NAMED ONCE AND DRAWN TWICE: as a legend pinned above the bar at sm and up,
   // and as the «المفاتيح» sheet at 390 where there is no keyboard to read a legend off and no
@@ -5913,7 +5918,14 @@ export default function PosPage() {
           customer={
             customer ? { id: customer.id, name: customer.name, phone: customer.phone } : null
           }
-          expectedTotal={formatAmount(netTotal)}
+          /* THE WIRE FIGURE, NOT THE DISPLAY ONE. This prop goes on the request body as
+             `expected_total` (components/parked-sales.tsx), and the server parses it with
+             Decimal(...).formatAmount is Intl with grouping, so it renders 1,234.50 - and
+             Decimal("1,234.50") raises ConversionSyntax, which means parking any cart at or
+             over a thousand failed at the parse while 999.50 parked fine. Same integer cents
+             the payment sheet asserts, so the number the server stores is the number the
+             screen printed. */
+          expectedTotal={wireAmount(netTotalCents)}
           currency={currency}
           onClose={() => {
             setParkOpen(false);
@@ -6771,7 +6783,6 @@ export function PaymentModal({
   // fresh) manager approval -> ask for it, then re-send the sale with the token.
   const [approvalOpen, setApprovalOpen] = useState(false);
 
-
   // What the editor prints and what it will send, from one function: the remainder on screen is
   // `clientTotal - lines`, and the payload is the same list. The screen never sends a figure it
   // computed for the balance - the API owns that - so a disagreement shows up as a refusal at the
@@ -7156,7 +7167,9 @@ export function PaymentModal({
                       onChange={(e) =>
                         setTenders((prev) =>
                           prev.map((one, at) =>
-                            at === index ? { ...one, method: e.target.value as TenderLine['method'] } : one,
+                            at === index
+                              ? { ...one, method: e.target.value as TenderLine['method'] }
+                              : one,
                           ),
                         )
                       }
@@ -7177,7 +7190,9 @@ export function PaymentModal({
                       placeholder={t('pos.tender_rest')}
                       onChange={(e) =>
                         setTenders((prev) =>
-                          prev.map((one, at) => (at === index ? { ...one, amount: e.target.value } : one)),
+                          prev.map((one, at) =>
+                            at === index ? { ...one, amount: e.target.value } : one,
+                          ),
                         )
                       }
                       className="h-11 text-center tabular-nums"

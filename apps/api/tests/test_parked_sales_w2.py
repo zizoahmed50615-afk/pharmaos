@@ -811,3 +811,29 @@ async def test_a_resume_that_links_its_invoice_writes_one_resume_and_one_link(
     assert actions.count("parked_sale.linked") == 1, actions
     linked = next(row[1] for row in rows if row[0] == "parked_sale.linked")
     assert linked["invoice_id"] == sale["invoice_id"]
+
+
+async def test_a_parked_total_at_or_over_a_thousand_parks_at_the_figure_it_was_given(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:
+    """THE BOUNDARY, BOTH SIDES OF IT.
+
+    `expected_total` goes on the wire as a plain amount ("1000.00") and the server parses it with
+    Decimal(...). The POS handed this field `formatAmount(netTotal)`, which is Intl with grouping,
+    so a cart at or over a thousand went out as "1,000.00" and `Decimal("1,234.50")` raises
+    ConversionSyntax - the park failed at the parse while 999.50 parked fine. Both sides of the
+    boundary are asserted here, because a fix proved at one figure only shows that one case
+    stopped throwing.
+    """
+    env = await _env(client, db_session, branch)
+    for amount in ("999.50", "1000.00", "1234.50"):
+        r = await _park(client, env, branch, _cart(env), expected_total=amount)
+        assert r.status_code == 200, f"{amount}: {r.text}"
+        assert r.json()["data"]["expected_total"] == amount, amount
+        parked_id = r.json()["data"]["id"]
+        row = (
+            await db_session.execute(
+                text("SELECT expected_total FROM parked_sales WHERE id = :i"), {"i": parked_id}
+            )
+        ).scalar_one()
+        assert Decimal(str(row)) == Decimal(amount), f"stored {row} for {amount}"

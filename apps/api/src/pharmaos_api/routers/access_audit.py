@@ -16,6 +16,7 @@ belongs to and guessing would leak another branch's usernames.
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,7 +47,31 @@ _ACCESS_ACTIONS = (
 _guard = Depends(require_permission("reports.audit"))
 
 
-@router.get("/access-events")
+class AccessEventOut(BaseModel):
+    """One access-management event, as the trail reports it.
+
+    Declared rather than left as dict[str, object]: a screen that needs a field nothing sends
+    fails silently, and a route typed as a plain dict has no contract to check it against.
+    """
+
+    id: str
+    action: str
+    actor_user_id: str | None
+    actor_username: str | None
+    entity_type: str | None
+    entity_id: str | None
+    metadata: dict[str, object] | None
+    created_at: str
+
+
+class AccessEventsOut(BaseModel):
+    """The ApiResponse envelope for /audit/access-events, typed so OpenAPI describes it."""
+
+    success: Literal[True]
+    data: list[AccessEventOut]
+
+
+@router.get("/access-events", response_model=AccessEventsOut)
 async def access_events(
     limit: int = Query(default=100, ge=1, le=500),
     action: Literal["all", "denied"] = Query(default="all"),

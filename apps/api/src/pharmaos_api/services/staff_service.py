@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, CashSession, Invoice, Return, User, UserBranch
-from pharmaos_api.services import employment_service
+from pharmaos_api.services import employment_service, staff_profile_service
 from pharmaos_api.services.user_service import safe_get_user_phone
 from pharmaos_api.timeutil import pharmacy_today
 
@@ -67,9 +67,12 @@ async def person(session: AsyncSession, user_id: uuid.UUID) -> User:
     return await _person(session, user_id)
 
 
-def _window(
-    date_from: dt.date | None, date_to: dt.date | None
-) -> tuple[dt.date, dt.date]:
+def window(date_from: dt.date | None, date_to: dt.date | None) -> tuple[dt.date, dt.date]:
+    """The page's window, public so the timeline and analytics routes use the same default."""
+    return _window(date_from, date_to)
+
+
+def _window(date_from: dt.date | None, date_to: dt.date | None) -> tuple[dt.date, dt.date]:
     """The window the totals cover, and it is always explicit rather than implied by a clock.
 
     Defaults to the last ninety days ending today. `date_to` is inclusive: a manager asking for
@@ -297,6 +300,7 @@ async def summary(
     if IAM_AVAILABLE:
         can_manage = await iam_can_manage(session, actor, user)
 
+    employment = await employment_service.get(session, user.id)
     return {
         "profile": {
             "id": str(user.id),
@@ -312,7 +316,25 @@ async def summary(
         },
         # The job record (20261223000400), separate from the account: hire date, job title,
         # status, and the history of how the status got here.
-        "employment": await employment_service.get(session, user.id),
+        "employment": employment,
+        # The six sections of the enterprise employee page (specification §4B), each read from the
+        # column that records it. `timeline` is its own paged endpoint because it is unbounded.
+        "overview": await staff_profile_service.overview(
+            session, user_id=user.id, employment=employment
+        ),
+        "sales_history": await staff_profile_service.sales_history(
+            session, user_id=user.id, start=start, end=end
+        ),
+        "financial_activity": await staff_profile_service.financial_activity(
+            session, user_id=user.id, start=start, end=end
+        ),
+        "returns_and_cancellations": await staff_profile_service.returns_and_cancellations(
+            session, user_id=user.id, start=start, end=end
+        ),
+        "analytics": await staff_profile_service.analytics(
+            session, user_id=user.id, start=start, end=end
+        ),
+        "sessions": await staff_profile_service.sessions(session, user_id=user.id),
         "window": {"date_from": start.isoformat(), "date_to": end.isoformat()},
         "sales": await _sales(session, user_id=user.id, start=start, end=end),
         "drawers": await _drawers(session, user_id=user.id),

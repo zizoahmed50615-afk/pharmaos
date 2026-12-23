@@ -23,7 +23,12 @@ from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import success_envelope
 from pharmaos_api.models import User
 from pharmaos_api.security.csrf import enforce_csrf
-from pharmaos_api.services import employment_service, staff_service
+from pharmaos_api.services import (
+    employment_service,
+    staff_profile_service,
+    staff_service,
+    timeline_service,
+)
 
 router = APIRouter(prefix="/api/v1/staff", tags=["staff"])
 
@@ -122,5 +127,63 @@ async def put_employment(
             employment_status=body.employment_status,
             reason=body.reason,
             commit=False,
+        )
+    )
+
+
+@router.get("/{user_id}/timeline", response_model=StaffSummaryOut)
+async def staff_timeline(
+    user_id: uuid.UUID,
+    date_from: dt.date | None = Query(default=None),
+    date_to: dt.date | None = Query(default=None),
+    limit: int = Query(default=timeline_service.DEFAULT_LIMIT, ge=1, le=timeline_service.MAX_LIMIT),
+    offset: int = Query(default=0, ge=0),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _guard,
+) -> dict[str, object]:
+    """One person's whole chain: what they did, what they approved, and what was done to them.
+
+    Its own endpoint rather than a section of the page read, because it is unbounded: a pharmacist
+    with two years of history has tens of thousands of events, and a page that tried to carry them
+    would be slow for everybody to make one screen complete. The entries carry `role` (actor,
+    approver, subject), `reason`, `approver` and `amount_direction`, and are ordered by the source's
+    sequence — never by the clock, because rows written in one transaction share it.
+    """
+    user = await staff_service.person(session, user_id)
+    return success_envelope(
+        await timeline_service.for_employee(
+            session,
+            user.id,
+            date_from=date_from,
+            date_to=date_to,
+            limit=limit,
+            offset=offset,
+        )
+    )
+
+
+@router.get("/{user_id}/analytics", response_model=StaffSummaryOut)
+async def staff_analytics(
+    user_id: uuid.UUID,
+    date_from: dt.date | None = Query(default=None),
+    date_to: dt.date | None = Query(default=None),
+    period: Literal["day", "week", "month"] = Query(default="day"),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _guard,
+) -> dict[str, object]:
+    """One person's figures, with the sentence that says what they are not.
+
+    `comparison` carries the shifts, the days and the branches the numbers were earned in, and
+    `comparison_note` says in one line that a total is not a fair ranking on its own (section 4.6).
+    Both travel with the totals on purpose: a screen that has drawn the ranking will not add the
+    caveat underneath it.
+    """
+    user = await staff_service.person(session, user_id)
+    start, end = staff_service.window(date_from, date_to)
+    return success_envelope(
+        await staff_profile_service.analytics(
+            session, user_id=user.id, start=start, end=end, period=period
         )
     )

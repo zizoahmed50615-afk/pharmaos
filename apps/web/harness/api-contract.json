@@ -4,8 +4,8 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 245,
-      "list": 39,
+      "object": 247,
+      "list": 40,
       "map-of-records": 1
     }
   },
@@ -688,6 +688,26 @@
         "transactions"
       ]
     },
+    "/api/v1/customers/{customer_id}/medications": {
+      "kind": "list",
+      "properties": [
+        "as_sold",
+        "dosage_form",
+        "first_purchased_at",
+        "last_purchased_at",
+        "line_count",
+        "medication_id",
+        "name",
+        "name_en",
+        "quantity_smallest_total",
+        "returned_smallest_total",
+        "scientific_name",
+        "smallest_unit",
+        "strength",
+        "times_purchased",
+        "value_total"
+      ]
+    },
     "/api/v1/customers/{customer_id}/profile": {
       "kind": "object",
       "properties": [
@@ -695,6 +715,7 @@
         "clinical",
         "customer",
         "erased_at",
+        "history_withheld",
         "invoices",
         "is_anonymised",
         "last_interaction_at",
@@ -711,6 +732,16 @@
         "balance",
         "customer_id",
         "entries"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/timeline": {
+      "kind": "object",
+      "properties": [
+        "entity",
+        "entries",
+        "next_offset",
+        "total",
+        "window"
       ]
     },
     "/api/v1/devices": {
@@ -1164,8 +1195,11 @@
         "customer_name",
         "id",
         "invoice_number",
+        "paid",
         "payment_method",
+        "payment_status",
         "payments",
+        "remaining",
         "seller_id",
         "seller_name",
         "status",
@@ -2618,6 +2652,19 @@
         "national_id"
       ]
     },
+    "/api/v1/customers/{customer_id}/merge": {
+      "kind": "object",
+      "properties": [
+        "already_merged",
+        "balance_moved",
+        "documents_moved",
+        "duplicate_id",
+        "points_moved",
+        "records_moved",
+        "store_credit_moved",
+        "target_id"
+      ]
+    },
     "/api/v1/devices/pairing/start": {
       "kind": "object",
       "properties": [
@@ -3642,6 +3689,9 @@
     "GET /api/v1/privacy/notices": "list-of-object",
     "GET /api/v1/privacy/retention": "map",
     "GET /api/v1/staff/{user_id}": "map",
+    "GET /api/v1/staff/{user_id}/analytics": "map",
+    "GET /api/v1/staff/{user_id}/employment": "map",
+    "GET /api/v1/staff/{user_id}/timeline": "map",
     "GET /api/v1/subjects/{subject_id}/consents": "list-of-object",
     "GET /api/v1/users/{user_id}": "duplicate-path",
     "GET /api/v1/users/{user_id}/permissions": "map",
@@ -3667,6 +3717,7 @@
     "POST /api/v1/finance/expense-categories": "duplicate-path",
     "POST /api/v1/finance/expenses": "duplicate-path",
     "POST /api/v1/inventory/suppliers": "duplicate-path",
+    "POST /api/v1/invoices/{invoice_id}/cancel": "map",
     "POST /api/v1/medications": "duplicate-path",
     "POST /api/v1/pos/parked": "duplicate-path",
     "POST /api/v1/prescriptions": "duplicate-path",
@@ -3691,6 +3742,7 @@
     "PUT /api/v1/customers/{customer_id}/branches": "duplicate-path",
     "PUT /api/v1/me/preferences": "duplicate-path",
     "PUT /api/v1/pos/draft": "duplicate-path",
+    "PUT /api/v1/staff/{user_id}/employment": "map",
     "PUT /api/v1/till-printers/{address}": "duplicate-path",
     "PUT /api/v1/users/{user_id}/branches": "duplicate-path"
   }

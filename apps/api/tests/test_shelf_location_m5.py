@@ -28,7 +28,7 @@ IMPORT = "/api/v1/inventory/shelf-import"
 
 
 async def _seed_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
 ) -> str:
     """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()

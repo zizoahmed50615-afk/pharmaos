@@ -697,7 +697,7 @@ async def test_a_legacy_enrolled_row_with_a_broken_field_still_sells_and_says_wh
 
 
 async def _seed_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
 ) -> str:
     """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()

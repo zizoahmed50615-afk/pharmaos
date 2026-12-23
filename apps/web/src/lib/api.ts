@@ -532,17 +532,19 @@ export interface StaffSummary {
    * The complete permission catalogue with the effective answer for each code, including DENY rows.
    * `null` means the IAM backbone is not in this build - which is not the same as "holds nothing".
    */
-  permissions: {
-    code: string;
-    granted: boolean;
-    source: 'role' | 'user_allow' | 'user_deny' | 'none' | 'unknown';
-    role_granted: boolean;
-    effect: string | null;
-    expires_at: string | null;
-    risk_level: string;
-    requires_step_up: boolean;
-    scope: string;
-  }[] | null;
+  permissions:
+    | {
+        code: string;
+        granted: boolean;
+        source: 'role' | 'user_allow' | 'user_deny' | 'none' | 'unknown';
+        role_granted: boolean;
+        effect: string | null;
+        expires_at: string | null;
+        risk_level: string;
+        requires_step_up: boolean;
+        scope: string;
+      }[]
+    | null;
   management: { can_manage: boolean | null };
   iam: boolean;
   /**
@@ -676,7 +678,12 @@ export interface StaffSummary {
     returns: { count: number; total: string };
     cancellations: { count: number };
     collections: { count: number; total: string };
-    top_products: { name_ar: string | null; name: string | null; revenue: string; quantity: string }[];
+    top_products: {
+      name_ar: string | null;
+      name: string | null;
+      revenue: string;
+      quantity: string;
+    }[];
     trend: { bucket: string; count: number; total: string }[];
     comparison: {
       shifts: number;
@@ -1970,62 +1977,63 @@ export interface PosSaleResult {
   items: PosSaleItem[];
 }
 
-export function createPosSale(input: {
-  branch_id: string;
-  lines: PosSaleLine[];
-  /** Single-method sale. Send either this or `payments`, never both. */
-  payment_method?: 'cash' | 'card';
-  /** WAVE 2 split tender: omit `amount` on at most one line = the rest of the total. */
-  payments?: Array<{
-    method: 'cash' | 'card' | 'wallet' | 'bank_transfer' | 'credit' | 'store_credit';
-    amount?: string;
-  }>;
-  tendered?: string;
-  customer_id?: string;
-  redeem_points?: number;
-  // P2-M3 (review C2): 2D pack serials scanned for tracked meds at dispense.
-  serials?: string[];
-  // DDI-M5: single-use acknowledgment token bound to check_hash.
-  ddi_ack_token?: string;
-  // WAVE 1 (R-04): replaying the same key with the same sale returns the original
-  // invoice instead of creating a second one. The key is no longer a field here:
-  // apiFetch mints it and sends the `Idempotency-Key` header for every mutating
-  // request (lib/idempotency.ts), which is the one place that decides what the key
-  // is. The server still accepts the body field for older clients.
-  // WAVE 2 / D-05: manual % discount off the gross total. The SERVER decides whether
-  // the caller may do it alone; otherwise it answers E-DSC-001 and a manager's
-  // single-use token (requestDiscountApproval) goes in `discount_approval_token`.
-  discount_percent?: string;
-  discount_approval_token?: string;
-  /**
-   * THE TOTAL THE CUSTOMER WAS TOLD, in the currency's own decimals ("128.50").
-   *
-   * The request carries no prices - the server prices the cart at submit - so a medicine whose
-   * price moved between the scan and the pay press used to post at the new figure, silently, and
-   * the gap surfaced at the drawer count. The server compares this to the total it computed and
-   * answers 409 E-PRC-001 with both figures when they differ (sales_service.create_sale).
-   *
-   * Omitted, the sale posts at whatever the server computes. That is the defect: the guard is in
-   * the server either way, and a client that does not send the figure never reaches it.
-   */
-  expected_total?: string;
-}, options?: {
-  /**
-   * THE ATTEMPT'S OWN KEY (lib/sale-attempt.ts).
-   *
-   * apiFetch mints a key from the request content for every mutating call, and for a sale that is
-   * not enough: that key lives in module state, so a reload loses it and the retry after a lost
-   * response becomes a second invoice. The till persists the attempt and passes its key here, and
-   * apiFetch keeps a header a caller has set.
-   */
-  idempotencyKey?: string;
-}) {
+export function createPosSale(
+  input: {
+    branch_id: string;
+    lines: PosSaleLine[];
+    /** Single-method sale. Send either this or `payments`, never both. */
+    payment_method?: 'cash' | 'card';
+    /** WAVE 2 split tender: omit `amount` on at most one line = the rest of the total. */
+    payments?: Array<{
+      method: 'cash' | 'card' | 'wallet' | 'bank_transfer' | 'credit' | 'store_credit';
+      amount?: string;
+    }>;
+    tendered?: string;
+    customer_id?: string;
+    redeem_points?: number;
+    // P2-M3 (review C2): 2D pack serials scanned for tracked meds at dispense.
+    serials?: string[];
+    // DDI-M5: single-use acknowledgment token bound to check_hash.
+    ddi_ack_token?: string;
+    // WAVE 1 (R-04): replaying the same key with the same sale returns the original
+    // invoice instead of creating a second one. The key is no longer a field here:
+    // apiFetch mints it and sends the `Idempotency-Key` header for every mutating
+    // request (lib/idempotency.ts), which is the one place that decides what the key
+    // is. The server still accepts the body field for older clients.
+    // WAVE 2 / D-05: manual % discount off the gross total. The SERVER decides whether
+    // the caller may do it alone; otherwise it answers E-DSC-001 and a manager's
+    // single-use token (requestDiscountApproval) goes in `discount_approval_token`.
+    discount_percent?: string;
+    discount_approval_token?: string;
+    /**
+     * THE TOTAL THE CUSTOMER WAS TOLD, in the currency's own decimals ("128.50").
+     *
+     * The request carries no prices - the server prices the cart at submit - so a medicine whose
+     * price moved between the scan and the pay press used to post at the new figure, silently, and
+     * the gap surfaced at the drawer count. The server compares this to the total it computed and
+     * answers 409 E-PRC-001 with both figures when they differ (sales_service.create_sale).
+     *
+     * Omitted, the sale posts at whatever the server computes. That is the defect: the guard is in
+     * the server either way, and a client that does not send the figure never reaches it.
+     */
+    expected_total?: string;
+  },
+  options?: {
+    /**
+     * THE ATTEMPT'S OWN KEY (lib/sale-attempt.ts).
+     *
+     * apiFetch mints a key from the request content for every mutating call, and for a sale that is
+     * not enough: that key lives in module state, so a reload loses it and the retry after a lost
+     * response becomes a second invoice. The till persists the attempt and passes its key here, and
+     * apiFetch keeps a header a caller has set.
+     */
+    idempotencyKey?: string;
+  },
+) {
   return apiFetch<PosSaleResult>('/api/v1/pos/sale', {
     method: 'POST',
     body: JSON.stringify(input),
-    ...(options?.idempotencyKey
-      ? { headers: { 'Idempotency-Key': options.idempotencyKey } }
-      : {}),
+    ...(options?.idempotencyKey ? { headers: { 'Idempotency-Key': options.idempotencyKey } } : {}),
   });
 }
 
@@ -2445,7 +2453,12 @@ export function findDuplicateCustomers(opts: { phone?: string; nationalId?: stri
 
 export function addClinicalFlag(
   id: string,
-  body: { kind: 'allergy' | 'condition'; label: string; severity?: string | null; note?: string | null },
+  body: {
+    kind: 'allergy' | 'condition';
+    label: string;
+    severity?: string | null;
+    note?: string | null;
+  },
 ) {
   return apiFetch<CustomerClinicalFlag>(`/api/v1/customers/${id}/clinical`, {
     method: 'POST',
@@ -3076,6 +3089,19 @@ export interface ReturnItemOut {
   expiry?: string | null;
 }
 
+/** The replacement sale of an exchange, when what came back was an exchange. */
+export interface ReturnExchange {
+  id: string;
+  new_invoice_id: string;
+  /** The printed number: a pharmacist reads numbers, not UUIDs. */
+  new_invoice_number: string | null;
+  return_total: string;
+  new_total: string;
+  /** What the customer paid or was refunded on top of the credit. */
+  difference: string;
+  settlement_method: string | null;
+}
+
 export interface ReturnSummary {
   id: string;
   return_number: string;
@@ -3089,6 +3115,14 @@ export interface ReturnSummary {
   reason: string | null;
   customer_id: string | null;
   created_at: string;
+  /**
+   * Exchange or return only. An exchange keeps the sale and a return gives the money back, and
+   * until this field existed the history could not tell them apart: the exchanges row was written
+   * and read by nothing.
+   */
+  kind?: 'exchange' | 'return_only';
+  exchange_credit?: string;
+  exchange?: ReturnExchange | null;
 }
 
 export interface ReturnDetail extends ReturnSummary {
@@ -3122,12 +3156,30 @@ export function listReturns(branchId: string) {
  * a hundred and thirty-seven. A truncated history that looks complete is the same defect
  * as an empty list over a failed read: the reader is told something untrue about money.
  */
-export function listReturnsPage(branchId: string, limit = 100, skip = 0) {
+/** The questions a manager asks of the history, each one a column the row already carries. */
+export interface ReturnsFilters {
+  date_from?: string;
+  date_to?: string;
+  /** Matches the credit note number, the invoice number or the customer's name. */
+  search?: string;
+  refund_method?: RefundMethod;
+  kind?: 'exchange' | 'return_only';
+}
+
+export function listReturnsPage(
+  branchId: string,
+  limit = 100,
+  skip = 0,
+  filters: ReturnsFilters = {},
+) {
   const params = new URLSearchParams({
     branch_id: branchId,
     limit: String(limit),
     skip: String(skip),
   });
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, String(value));
+  }
   return apiFetchWithMeta<ReturnSummary[]>(`/api/v1/returns?${params.toString()}`);
 }
 
@@ -6746,7 +6798,12 @@ export interface AnalyticsInvoiceDetail {
     unit_cost: string;
     line_no: number | null;
   }>;
-  tenders: Array<{ method: string; amount: string; reference: string | null; cash_session_id: string | null }>;
+  tenders: Array<{
+    method: string;
+    amount: string;
+    reference: string | null;
+    cash_session_id: string | null;
+  }>;
   returns: Array<{
     id: string;
     return_number: string;
@@ -6763,7 +6820,11 @@ export interface AnalyticsInvoiceDetail {
 
 export type AnalyticsReportKey = 'executive' | 'employees' | 'returns';
 
-export function getAnalyticsExecutive(opts: { branchId: string; dateFrom: string; dateTo: string }) {
+export function getAnalyticsExecutive(opts: {
+  branchId: string;
+  dateFrom: string;
+  dateTo: string;
+}) {
   const params = new URLSearchParams({
     branch_id: opts.branchId,
     date_from: opts.dateFrom,
@@ -6772,7 +6833,11 @@ export function getAnalyticsExecutive(opts: { branchId: string; dateFrom: string
   return apiFetch<AnalyticsExecutive>(`/api/v1/reports/analytics/executive?${params.toString()}`);
 }
 
-export function getAnalyticsEmployees(opts: { branchId: string; dateFrom: string; dateTo: string }) {
+export function getAnalyticsEmployees(opts: {
+  branchId: string;
+  dateFrom: string;
+  dateTo: string;
+}) {
   const params = new URLSearchParams({
     branch_id: opts.branchId,
     date_from: opts.dateFrom,

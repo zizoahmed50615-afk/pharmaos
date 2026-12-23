@@ -30,6 +30,7 @@ import {
   type ReturnableInvoice,
   type ReturnDetail,
   type ReturnSummary,
+  type ReturnsFilters,
 } from '@/lib/api';
 import {
   currencySymbol,
@@ -804,10 +805,13 @@ function CreateReturnTab({ branchId, onHistory }: { branchId: string; onHistory:
 // history tab shows the whole list, and both read the same query key, so there is one request,
 // one cache entry and one population. Two lists of returns that can disagree is a worse screen
 // than a wide page with one column on it.
-function useReturnsHistory(branchId: string, limit = 100) {
+function useReturnsHistory(branchId: string, limit = 100, filters: ReturnsFilters = {}) {
   return useQuery({
-    queryKey: ['returns', branchId, limit],
-    queryFn: () => listReturnsPage(branchId, limit),
+    // THE FILTERS ARE PART OF THE KEY. A cache entry keyed on the branch alone would answer the
+    // filtered question with the unfiltered page - the reader would narrow the history and see
+    // the same rows, which is the worst answer a filter can give.
+    queryKey: ['returns', branchId, limit, filters],
+    queryFn: () => listReturnsPage(branchId, limit, 0, filters),
     enabled: !!branchId,
   });
 }
@@ -884,6 +888,22 @@ function ReturnHistoryRow({
           <Badge tone="neutral">{t(`returns.method_${r.refund_method}`)}</Badge>
         </span>
       </td>
+      <td className="p-2 max-sm:flex max-sm:justify-between">
+        <span className="text-xs text-ink-muted sm:hidden">{t('returns.kind')}</span>
+        {/* EXCHANGE OR RETURN ONLY, AS ITS OWN ANSWER. The kind comes from the API rather than
+            from the absence of an exchange here, because a screen that infers it from a null
+            cannot tell "no exchange" from "the read did not join it". */}
+        <span data-returns-kind={r.kind ?? 'return_only'}>
+          {r.kind === 'exchange' ? (
+            <Badge tone="primary">
+              {t('returns.kind_exchange')}
+              {r.exchange?.new_invoice_number ? ` · ${r.exchange.new_invoice_number}` : ''}
+            </Badge>
+          ) : (
+            <Badge tone="neutral">{t('returns.kind_return_only')}</Badge>
+          )}
+        </span>
+      </td>
       <td className="p-2 text-xs text-ink-faint max-sm:flex max-sm:justify-between">
         <span className="text-xs text-ink-muted sm:hidden">{t('returns.date_time')}</span>
         <span data-returns-date="">{formatDateTime(r.created_at)}</span>
@@ -913,13 +933,19 @@ function ReturnHistoryRow({
 
 function HistoryTab({ branchId, onCreate }: { branchId: string; onCreate: () => void }) {
   const [detailId, setDetailId] = useState<string | null>(null);
+  // THE HISTORY IS A QUESTION, NOT A LIST. The owner's sentence is about a manager asking what
+  // came back and what was done with the money, so each control below is one of those questions
+  // and the API answers all of them.
+  const [filters, setFilters] = useState<ReturnsFilters>({});
+  const setFilter = (key: keyof ReturnsFilters, value: string) =>
+    setFilters((current) => ({ ...current, [key]: value || undefined }));
   // A PAGE IS NOT THE HISTORY. The list request asks for a hundred rows and the API answers
   // with the branch's total beside them; the screen read only the rows, so a branch with a
   // hundred and thirty-seven returns showed a hundred and said nothing about the other
   // thirty-seven. On a screen that pays money back, a truncated list that looks complete is
   // the same defect as an empty state over a failed read.
   const [limit, setLimit] = useState(100);
-  const listQuery = useReturnsHistory(branchId, limit);
+  const listQuery = useReturnsHistory(branchId, limit, filters);
   const rows = listQuery.data?.data ?? [];
   const total = listQuery.data?.meta.total ?? rows.length;
 
@@ -969,7 +995,15 @@ function HistoryTab({ branchId, onCreate }: { branchId: string; onCreate: () => 
             // next step names it, and only the ones that genuinely have no next step (a report
             // with no data for a period) are allowed to say only what is missing.
             <div className="flex flex-col items-center gap-2 py-6">
-              <p className="text-center text-sm text-ink-muted">{t('returns.empty')}</p>
+              {/* A FILTERED EMPTY IS NOT AN EMPTY BRANCH. "No returns yet" over a history that
+                  holds returns but none matching the question is the same lie as an empty list
+                  over a failed read, so the two states say different things and the filtered one
+                  offers the way back. */}
+              <p className="text-center text-sm text-ink-muted">
+                {Object.values(filters).some(Boolean)
+                  ? t('returns.empty_filtered')
+                  : t('returns.empty')}
+              </p>
               {/* NOT THE TAB'S WORDS. The tab says where you are («إنشاء مرتجع»); the button
                   says what to do about there being nothing here. Two controls with one label
                   is the same defect the confirmation dialog had tonight, one screen over. */}
@@ -987,6 +1021,86 @@ function HistoryTab({ branchId, onCreate }: { branchId: string; onCreate: () => 
             </div>
           ) : (
             <>
+              <div className="mb-3 flex flex-wrap items-end gap-2" data-returns-filters="">
+                <div className="flex flex-1 flex-col gap-1">
+                  <Label htmlFor="returns-search" className="text-xs">
+                    {t('returns.filter_search')}
+                  </Label>
+                  <Input
+                    id="returns-search"
+                    data-returns-filter="search"
+                    value={filters.search ?? ''}
+                    onChange={(e) => setFilter('search', e.target.value)}
+                    placeholder={t('returns.filter_search_hint')}
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="returns-kind" className="text-xs">
+                    {t('returns.kind')}
+                  </Label>
+                  <Select
+                    id="returns-kind"
+                    data-returns-filter="kind"
+                    value={filters.kind ?? ''}
+                    onChange={(e) => setFilter('kind', e.target.value)}
+                  >
+                    <option value="">{t('returns.filter_any')}</option>
+                    <option value="exchange">{t('returns.kind_exchange')}</option>
+                    <option value="return_only">{t('returns.kind_return_only')}</option>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="returns-method" className="text-xs">
+                    {t('returns.refund_method')}
+                  </Label>
+                  <Select
+                    id="returns-method"
+                    data-returns-filter="refund_method"
+                    value={filters.refund_method ?? ''}
+                    onChange={(e) => setFilter('refund_method', e.target.value)}
+                  >
+                    <option value="">{t('returns.filter_any')}</option>
+                    <option value="cash">{t('returns.method_cash')}</option>
+                    <option value="store_credit">{t('returns.method_store_credit')}</option>
+                    <option value="card">{t('returns.method_card')}</option>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="returns-from" className="text-xs">
+                    {t('returns.filter_from')}
+                  </Label>
+                  <Input
+                    id="returns-from"
+                    type="date"
+                    data-returns-filter="date_from"
+                    value={filters.date_from ?? ''}
+                    onChange={(e) => setFilter('date_from', e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="returns-to" className="text-xs">
+                    {t('returns.filter_to')}
+                  </Label>
+                  <Input
+                    id="returns-to"
+                    type="date"
+                    data-returns-filter="date_to"
+                    value={filters.date_to ?? ''}
+                    onChange={(e) => setFilter('date_to', e.target.value)}
+                  />
+                </div>
+                {Object.values(filters).some(Boolean) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="min-h-11"
+                    data-returns-filter-clear=""
+                    onClick={() => setFilters({})}
+                  >
+                    {t('returns.filter_clear')}
+                  </Button>
+                )}
+              </div>
               {/* The same reflow as the create table: seven columns at every width put the
                   date and the money off the left edge at 390. One composition, labelled cells
                   on a phone. */}
@@ -997,6 +1111,7 @@ function HistoryTab({ branchId, onCreate }: { branchId: string; onCreate: () => 
                     <th className="p-2 text-start">{t('returns.against_invoice')}</th>
                     <th className="p-2 text-start">{t('returns.refund_total')}</th>
                     <th className="p-2 text-start">{t('returns.refund_method')}</th>
+                    <th className="p-2 text-start">{t('returns.kind')}</th>
                     <th className="p-2 text-start">{t('returns.date_time')}</th>
                     <th className="p-2 text-start">{t('returns.reason')}</th>
                     <th className="p-2 text-start"></th>

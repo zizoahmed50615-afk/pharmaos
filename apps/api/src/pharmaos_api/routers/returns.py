@@ -6,6 +6,7 @@ A return never modifies the original invoice (CLAUDE.md rule 14); it puts stock
 back and records a negative payment (refund) — all in the service layer.
 """
 
+import datetime as dt
 import uuid
 from decimal import Decimal
 from typing import Literal
@@ -39,6 +40,24 @@ class ReturnLineIn(BaseModel):
     condition: Literal["sound", "damaged"]
 
 
+class ExchangeData(BaseModel):
+    """The replacement sale, when what came back was an exchange.
+
+    `difference` is what the customer paid or was refunded on top of the credit, and
+    `settlement_method` says how - the two facts a manager needs to see that an exchange kept the
+    sale rather than handing the money back.
+    """
+
+    id: str
+    new_invoice_id: str
+    #: The printed number, because a pharmacist reads numbers and not UUIDs.
+    new_invoice_number: str | None = None
+    return_total: str
+    new_total: str
+    difference: str
+    settlement_method: str | None = None
+
+
 class ReturnSummaryData(BaseModel):
     """One credit note as the returns list shows it.
 
@@ -67,6 +86,12 @@ class ReturnSummaryData(BaseModel):
     # WHO RECORDED IT. `created_by` is on MandatoryAuditMixin, so every table has it; the first question in
     # a refund dispute is which pharmacist took the pack back.
     created_by: str | None = None
+    # EXCHANGE OR RETURN ONLY. An exchange keeps the sale and a return gives the money back, and
+    # until these fields existed the history could not tell them apart - the exchanges row was
+    # written and never read.
+    kind: Literal["exchange", "return_only"] = "return_only"
+    exchange_credit: str = "0.00"
+    exchange: ExchangeData | None = None
     # THE FISCAL REFERENCE. A credit note is a fiscal document in Egypt: `eta_uuid` is the authority's own
     # reference for this note and `original_eta_uuid` is the one for the invoice it was issued against.
     # Null means the submission has not been made or answered - not that the return is unrecorded.
@@ -253,10 +278,31 @@ async def list_returns(
     branch_id: uuid.UUID = Query(),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=svc.MAX_PAGE_SIZE),
+    date_from: dt.date | None = Query(default=None),
+    date_to: dt.date | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=100),
+    refund_method: str | None = Query(default=None, max_length=30),
+    kind: str | None = Query(default=None, pattern="^(exchange|return_only)$"),
     session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
-    rows, total = await svc.list_returns(session, branch_id=branch_id, skip=skip, limit=limit)
+    """The branch's credit notes, filtered by the questions a manager asks of a history.
+
+    `kind=exchange` and `kind=return_only` are the owner's own distinction, and the filter reads
+    the same two facts the row's `kind` field does, so a filtered list and the field cannot
+    disagree.
+    """
+    rows, total = await svc.list_returns(
+        session,
+        branch_id=branch_id,
+        skip=skip,
+        limit=limit,
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+        refund_method=refund_method,
+        kind=kind,
+    )
     return success_envelope(
         rows, meta={"page": skip // limit + 1, "total": total, "per_page": limit}
     )

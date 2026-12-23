@@ -25,20 +25,23 @@ One physical lot stays one row. The branch switch that used to decide this
 Everything happens in ONE transaction.
 """
 
+import datetime as dt
 import uuid
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import cast as t_cast
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import (
     Customer,
     EReceiptQueue,
+    Exchange,
     Invoice,
     InvoiceItem,
     Medication,
@@ -52,6 +55,10 @@ from pharmaos_api.models import (
     User,
 )
 from pharmaos_api.models.privacy import DataSubject
+
+#: The replacement sale of an exchange, aliased because `Invoice` is already joined for the
+#: credit note's own original invoice. Two invoices in one statement, told apart by name.
+NewInvoice = aliased(Invoice)
 from pharmaos_api.services import (
     audit_service,
     cashier_service,
@@ -1214,6 +1221,8 @@ async def get_return(session: AsyncSession, return_id: uuid.UUID) -> dict[str, o
                 DataSubject.full_name,
                 EReceiptQueue.eta_uuid,
                 EReceiptQueue.original_eta_uuid,
+                Exchange,
+                NewInvoice.invoice_number,
             )
             .join(Invoice, Invoice.id == Return.original_invoice_id)
             .outerjoin(Customer, Customer.id == Return.customer_id)
@@ -1223,12 +1232,22 @@ async def get_return(session: AsyncSession, return_id: uuid.UUID) -> dict[str, o
                 (EReceiptQueue.return_id == Return.id)
                 & (EReceiptQueue.document_type == "credit_note"),
             )
+            .outerjoin(Exchange, Exchange.return_id == Return.id)
+            .outerjoin(NewInvoice, NewInvoice.id == Exchange.new_invoice_id)
             .where(Return.id == return_id, Return.is_deleted.is_(False))
         )
     ).first()
     if row is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Return not found.")
-    credit_note, invoice_number, customer_name, eta_uuid, original_eta_uuid = row
+    (
+        credit_note,
+        invoice_number,
+        customer_name,
+        eta_uuid,
+        original_eta_uuid,
+        exchange,
+        new_number,
+    ) = row
     rows = (
         await session.execute(
             select(ReturnItem, Medication, MedicationPackaging, MedicationBatch)
@@ -1261,6 +1280,8 @@ async def get_return(session: AsyncSession, return_id: uuid.UUID) -> dict[str, o
             customer_name=customer_name,
             eta_uuid=eta_uuid,
             original_eta_uuid=original_eta_uuid,
+            exchange=exchange,
+            new_invoice_number=new_number,
         ),
         "items": [_item(i, m, p, b) for i, m, p, b in rows],
         "refund_parts": {
@@ -1271,11 +1292,68 @@ async def get_return(session: AsyncSession, return_id: uuid.UUID) -> dict[str, o
 
 
 async def list_returns(
-    session: AsyncSession, *, branch_id: uuid.UUID, skip: int = 0, limit: int = 50
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    skip: int = 0,
+    limit: int = 50,
+    date_from: dt.date | None = None,
+    date_to: dt.date | None = None,
+    search: str | None = None,
+    refund_method: str | None = None,
+    kind: str | None = None,
 ) -> tuple[list[dict[str, object]], int]:
+    """The branch's credit notes, and the questions a manager asks of them.
+
+    THE HISTORY IS A QUESTION, NOT A LIST. Until these filters existed the endpoint answered
+    "everything, newest first" and nothing else: a manager could not ask for one day, one customer,
+    one invoice number, or the cash refunds alone. Each filter is a column the row already carries,
+    so none of them costs a join beyond the exchange the kind needs.
+
+    `kind` is "exchange" or "return_only", and it filters on the SAME two facts that decide the
+    field in the row - the linked exchange and the credit note's own `exchange_credit` - so a
+    filtered list and an unfiltered one cannot disagree about what an exchange is.
+    """
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
     conditions = [Return.branch_id == branch_id, Return.is_deleted.is_(False)]
-    total = (await session.execute(select(func.count(Return.id)).where(*conditions))).scalar_one()
+    if date_from is not None:
+        conditions.append(Return.business_day >= date_from)
+    if date_to is not None:
+        conditions.append(Return.business_day <= date_to)
+    if refund_method:
+        conditions.append(Return.refund_method == refund_method)
+    if search and search.strip():
+        needle = f"%{search.strip()}%"
+        conditions.append(
+            or_(
+                Return.return_number.ilike(needle),
+                Invoice.invoice_number.ilike(needle),
+                DataSubject.full_name.ilike(needle),
+            )
+        )
+    if kind == "exchange":
+        conditions.append(or_(Exchange.id.is_not(None), Return.exchange_credit > 0))
+    elif kind == "return_only":
+        conditions.append(Exchange.id.is_(None))
+        conditions.append(Return.exchange_credit <= 0)
+    elif kind is not None:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message='kind must be "exchange" or "return_only".',
+        )
+
+    # One statement shape for the count and the page, so the total can never describe a different
+    # population than the rows do.
+    base = (
+        select(Return)
+        .join(Invoice, Invoice.id == Return.original_invoice_id)
+        .outerjoin(Customer, Customer.id == Return.customer_id)
+        .outerjoin(DataSubject, DataSubject.id == Customer.subject_id)
+        .outerjoin(Exchange, Exchange.return_id == Return.id)
+        .where(*conditions)
+    )
+    total = (await session.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
     rows = (
         await session.execute(
             select(
@@ -1284,6 +1362,8 @@ async def list_returns(
                 DataSubject.full_name,
                 EReceiptQueue.eta_uuid,
                 EReceiptQueue.original_eta_uuid,
+                Exchange,
+                NewInvoice.invoice_number,
             )
             .join(Invoice, Invoice.id == Return.original_invoice_id)
             .outerjoin(Customer, Customer.id == Return.customer_id)
@@ -1294,6 +1374,8 @@ async def list_returns(
                 (EReceiptQueue.return_id == Return.id)
                 & (EReceiptQueue.document_type == "credit_note"),
             )
+            .outerjoin(Exchange, Exchange.return_id == Return.id)
+            .outerjoin(NewInvoice, NewInvoice.id == Exchange.new_invoice_id)
             .where(*conditions)
             .order_by(Return.created_at.desc(), Return.id)
             .offset(max(skip, 0))
@@ -1307,8 +1389,10 @@ async def list_returns(
             customer_name=customer_name,
             eta_uuid=eta_uuid,
             original_eta_uuid=original_eta_uuid,
+            exchange=exchange,
+            new_invoice_number=new_number,
         )
-        for r, invoice_number, customer_name, eta_uuid, original_eta_uuid in rows
+        for r, invoice_number, customer_name, eta_uuid, original_eta_uuid, exchange, new_number in rows
     ], int(total)
 
 
@@ -1319,6 +1403,8 @@ def _summary(
     customer_name: str | None = None,
     eta_uuid: str | None = None,
     original_eta_uuid: str | None = None,
+    exchange: Exchange | None = None,
+    new_invoice_number: str | None = None,
 ) -> dict[str, object]:
     """One credit note as a person needs it, not as the row stores it.
 
@@ -1358,7 +1444,41 @@ def _summary(
         "eta_uuid": eta_uuid,
         "original_eta_uuid": original_eta_uuid,
         "created_at": r.created_at.isoformat(),
+        # EXCHANGE OR RETURN ONLY, SAID RATHER THAN IMPLIED.
+        #
+        # The owner's sentence asks whether what came back was an exchange or a return only, and
+        # until now no read path could answer it: `exchanges.return_id` and `new_invoice_id` were
+        # written by exchange_service and read by nothing, so an exchange and a plain refund were
+        # indistinguishable in the history - a record the product keeps and then ignores.
+        #
+        # `kind` is derived from TWO independent facts, not from the join alone: the exchange row
+        # and the credit note's own `exchange_credit` (the part not paid out but applied to the
+        # replacement sale). A broken join therefore cannot quietly turn an exchange into a return
+        # only - it shows `kind: "exchange"` with `exchange: null`, and the mismatch is visible
+        # rather than resolved in the wrong direction.
+        "kind": _kind(r, exchange),
+        "exchange_credit": str(r.exchange_credit),
+        "exchange": (
+            {
+                "id": str(exchange.id),
+                "new_invoice_id": str(exchange.new_invoice_id),
+                "new_invoice_number": new_invoice_number,
+                "return_total": str(exchange.return_total),
+                "new_total": str(exchange.new_total),
+                "difference": str(exchange.difference),
+                "settlement_method": exchange.settlement_method,
+            }
+            if exchange is not None
+            else None
+        ),
     }
+
+
+def _kind(r: Return, exchange: Exchange | None) -> str:
+    """`exchange` or `return_only`, from the row's own credit and the linked exchange."""
+    if exchange is not None or Decimal(str(r.exchange_credit or 0)) > 0:
+        return "exchange"
+    return "return_only"
 
 
 def _item(

@@ -1263,15 +1263,20 @@ async def medication_history(
     catalogue and the row says `as_sold: false`.
     """
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
-    # `scope` is built by _scope_clause from the column name written here and a BOUND array of
-    # branch ids; no caller text reaches the SQL string. The f-string ruff flags below carries that
-    # fragment and nothing else.
-    scope, params = _scope_clause("i.branch_id", allowed_branch_ids)
+    # ONE LITERAL, ONE BOUND ARRAY. This query used to concatenate `_scope_clause`'s fragment onto
+    # the SQL text. The fragment was static and its ids were bound, so nothing a caller supplied
+    # ever reached the string - but a reader cannot tell that from the call site, and neither can
+    # the guard in tests/test_hardening_m8.py, which flags every concatenation inside text() for
+    # exactly that reason. The predicate is now always present and takes a NULL to mean "every
+    # branch this caller may see": no fragment, no concatenation, and the same rows.
+    scope_branches = (
+        None if allowed_branch_ids is None else [str(b) for b in allowed_branch_ids]
+    )
     rows = (
         (
             await session.execute(
                 text(
-                    "WITH sold AS ("  # noqa: S608 - only interpolation is _scope_clause's bound fragment
+                    "WITH sold AS ("
                     "  SELECT ii.medication_id, ii.qty_smallest, ii.line_total, ii.invoice_id, "
                     "         i.created_at, "
                     "         COALESCE(ii.sold_name, m.trade_name_ar, m.trade_name) AS name, "
@@ -1283,7 +1288,9 @@ async def medication_history(
                     "  FROM invoice_items ii "
                     "  JOIN invoices i ON i.id = ii.invoice_id AND i.is_deleted = FALSE "
                     "  JOIN medications m ON m.id = ii.medication_id "
-                    "  WHERE i.customer_id = :cid AND ii.is_deleted = FALSE" + scope +
+                    "  WHERE i.customer_id = :cid AND ii.is_deleted = FALSE "
+                    "    AND (CAST(:scope_branches AS uuid[]) IS NULL "
+                    "         OR i.branch_id = ANY(CAST(:scope_branches AS uuid[]))) "
                     "), agg AS ("
                     "  SELECT medication_id, "
                     "         sum(qty_smallest) AS quantity_smallest_total, "
@@ -1306,7 +1313,9 @@ async def medication_history(
                     "  JOIN invoice_items ii ON ii.id = ri.invoice_item_id "
                     "  JOIN invoices i ON i.id = ii.invoice_id "
                     "  WHERE i.customer_id = :cid AND ri.is_deleted = FALSE "
-                    "    AND ii.is_deleted = FALSE" + scope +
+                    "    AND ii.is_deleted = FALSE "
+                    "    AND (CAST(:scope_branches AS uuid[]) IS NULL "
+                    "         OR i.branch_id = ANY(CAST(:scope_branches AS uuid[]))) "
                     "  GROUP BY ii.medication_id"
                     ") "
                     "SELECT a.medication_id, a.name, a.name_en, a.scientific_name, a.strength, "
@@ -1327,7 +1336,7 @@ async def medication_history(
                     ") su ON TRUE "
                     "ORDER BY a.last_purchased_at DESC, a.medication_id LIMIT :lim"
                 ),
-                {"cid": str(customer.id), "lim": capped, **params},
+                {"cid": str(customer.id), "lim": capped, "scope_branches": scope_branches},
             )
         )
         .mappings()

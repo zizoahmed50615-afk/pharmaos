@@ -555,17 +555,20 @@ async def analytics(
         )
     ).all()
 
+    # BOUND, NOT INTERPOLATED. `period` is checked against a closed set above, but a check and the
+    # query it protects are two places that can drift, and a name in SQL text is a name the database
+    # cannot tell from code. `date_trunc`'s first argument is text, so a parameter is the whole fix.
     trend = (
         await session.execute(
-            text(f"""
-                SELECT date_trunc('{period}', i.business_day)::date AS bucket,
+            text("""
+                SELECT date_trunc(:period, i.business_day)::date AS bucket,
                        count(*) AS n, COALESCE(sum(i.total), 0) AS total
                   FROM invoices i
                  WHERE i.created_by = :u AND NOT i.is_deleted
                    AND i.business_day >= :f AND i.business_day <= :t
                  GROUP BY 1 ORDER BY 1
-            """),  # noqa: S608 - `period` is checked against a closed set above
-            {"u": user_id, "f": start, "t": end},
+            """),
+            {"u": user_id, "f": start, "t": end, "period": period},
         )
     ).all()
 

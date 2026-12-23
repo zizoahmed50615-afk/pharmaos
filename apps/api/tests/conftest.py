@@ -1,5 +1,20 @@
 """Test fixtures.
 
+WHAT A FIXTURE MUST NOT ASSUME ABOUT THE DATABASE. Three traps, each of which cost a lane real
+time before it was written down here:
+  - The seed is a separate step from the migrations. A database built from migrations alone has no
+    roles, and 14 IAM tests fail with NoResultFound on Role.code == 'cashier'. Apply
+    packages/db/seeds/rbac_seed.sql.
+  - A fixture builds its rows through the product's own constructor, not by spelling out a column
+    list. A hand-built row has to be taught every new NOT NULL column one at a time and each
+    lesson costs a red run - unit_cost at 5c828095, then sold_name at 24d26024, the same two
+    INSERTs and two commits for the same reason.
+  - The QA shim grants branch membership unless the world is strict. A test asserting branch
+    scoping against a shimmed user proves the product refuses a user with no branch, not that
+    scoping isolates, and a test whose subject is supplied by the shim passes without exercising
+    the case it is named for.
+When a test needs a row the product also writes, build it the way the product builds it.
+
 QA SAFETY GUARD (first code in this file — before pytest/app imports):
   - TEST_DATABASE_URL is REQUIRED (no default). A missing value aborts the
     whole session before any connection is opened.

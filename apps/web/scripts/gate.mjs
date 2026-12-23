@@ -274,6 +274,7 @@ const GATES = [
   // inside a comment. With the population fixed the ceiling is 0. Measured before re-wiring on
   // 99df7d5d: 3204 of 3295 call sites checked, 91 unresolvable and printed, exit 0.
   'check:token-params',
+  'check:token-params-proves',
   'check:calc-spacing',
   // check:money was written, run by check:all, and never in this list - the same shape as the
   // icon-side guard that was "written and then never run by anything". A guard outside the runner is
@@ -626,6 +627,11 @@ const POPULATION = {
   'check:manifest': /(\d+) check file\(s\)/,
   // The row's own count is the number of gates that passed; 0 means the self-test refused before any ran.
   'check:text-guards': /text guards: (\d+)\/\d+ gates passed/,
+  // THE TOKEN-PARAMS PAIR. The gate counts the call sites it compared; the self-test counts the fixture
+  // trees that behaved. Both numbers are populations: a run that walked nothing, or proved nothing, is not a
+  // green run.
+  'check:token-params': /token params: (\d+) call site\(s\)/,
+  'check:token-params-proves': /token params proves: (\d+) of \d+ fixture\(s\)/,
 };
 
 /**

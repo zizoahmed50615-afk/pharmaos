@@ -265,6 +265,7 @@ jobs:
             check:three-states
             check:title-facts
             check:token-params
+            check:token-params-proves
             check:use-before-define
           )
           for gate in "${declared[@]}"; do

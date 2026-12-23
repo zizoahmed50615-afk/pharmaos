@@ -470,8 +470,18 @@ async def test_cashier_cannot_list_search_or_read_prescription_records(
     assert unknown.json()["error"]["code"] == "E-GEN-001"
 
     # The same reference string exists in the other branch, and it is a DIFFERENT prescription:
-    # the sequence is per branch, which is the scope a till resolves in. Resolving there returns
-    # that branch's row, never this one.
+    # the sequence is per branch, which is the scope a till resolves in.
+    assert foreign.id != prescription.id
+
+    # A cashier cannot resolve there at all. The lookup is branch-scoped, so asking for a branch
+    # the caller does not hold is refused by the branch permission - E-AUTH-002, the same code the
+    # four refusals above answer with - and never answered with that branch's row.
+    #
+    # This assertion used to be `200` followed by a comparison of the two rows: it required the
+    # cross-branch read to SUCCEED, in a test named "a cashier cannot list search or read
+    # prescription records", eight lines under a comment saying the till cannot reach across a
+    # branch. A test that requires a hole to stay open fails the moment the hole is closed, so the
+    # correct product would have looked like the regression.
     foreign_lookup = await client.get(
         "/api/v1/prescriptions/lookup",
         params={
@@ -480,9 +490,8 @@ async def test_cashier_cannot_list_search_or_read_prescription_records(
             "medication_id": med_id,
         },
     )
-    assert foreign_lookup.status_code == 200, foreign_lookup.text
-    assert foreign_lookup.json()["data"]["prescription_id"] == str(foreign.id)
-    assert foreign.id != prescription.id
+    assert foreign_lookup.status_code == 403, foreign_lookup.text
+    assert foreign_lookup.json()["error"]["code"] == "E-AUTH-002"
 
 
 # ------------------------------- 3. expiry is derived -------------------------------

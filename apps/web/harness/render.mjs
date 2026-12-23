@@ -4,6 +4,7 @@ import { ARM_WIDTHS, DEFAULT_WIDTHS, missingArms, REQUIRED_ARMS } from './pack-a
 import { STATES } from './states.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { URL } from 'node:url';
+import { tmpdir } from 'node:os';
 import {
   appendFileSync,
   mkdirSync,
@@ -483,7 +484,13 @@ const COMMIT = gitOut(['rev-parse', '--short', 'HEAD']) || 'unknown';
 // names something that does not exist. HARNESS_RUN_DIR still wins when a lane names one on purpose.
 const BASE_RUN_DIR =
   process.env.HARNESS_RUN_DIR ||
-  `/downloads/runs/${COMMIT}${gitOut(['status', '--porcelain']) ? '-dirty' : ''}-${new Date()
+  // A RUN DIRECTORY THAT EXISTS ON ONE MACHINE IS A GATE THAT RUNS ON ONE MACHINE. This defaulted to
+  // /downloads/runs, a path that exists on the developer's box and nowhere else: on a GitHub runner the
+  // receipt-print step died with "EACCES: permission denied, mkdir '/downloads/runs/20062f2-...'" before it
+  // measured a single sheet - an instrument reporting on its own output path instead of on its subject.
+  // The developer's box keeps /downloads; everywhere else the run lands in the OS temp directory, and
+  // HARNESS_RUN_DIR still overrides both.
+  `${existsSync('/downloads') ? '/downloads' : tmpdir()}/runs/${COMMIT}${gitOut(['status', '--porcelain']) ? '-dirty' : ''}-${new Date()
     .toISOString()
     .replace(/[:.]/g, '')
     .slice(0, 15)}`;

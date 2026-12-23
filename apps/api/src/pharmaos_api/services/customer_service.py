@@ -33,6 +33,7 @@ from pharmaos_api.models import (
     LoyaltyTransaction,
     User,
 )
+from pharmaos_api.money import to_piastre
 from pharmaos_api.security import keystore
 from pharmaos_api.security.crypto import DecryptionError, decrypt_field, encrypt_field
 from pharmaos_api.services import audit_service
@@ -1383,7 +1384,7 @@ async def profile(
         balance += Decimal(row["amount"])
     if customer.credit_limit is not None:
         account["available_credit"] = str(
-            (Decimal(customer.credit_limit) - balance).quantize(Decimal("0.01"))
+            to_piastre(Decimal(customer.credit_limit) - balance)
         )
 
     store_credit = (
@@ -1419,8 +1420,8 @@ async def profile(
         "erased_at": None,
         "account": {
             **account,
-            "balance": str(balance.quantize(Decimal("0.01"))),
-            "store_credit_balance": str(store_balance.quantize(Decimal("0.01"))),
+            "balance": str(to_piastre(balance)),
+            "store_credit_balance": str(to_piastre(store_balance)),
         },
         "clinical": {
             "allergies": [f for f in flags if f["kind"] == "allergy"],

@@ -128,7 +128,8 @@ async def test_which_cost_surfaces_leak_to_a_caller_without_the_permission(
     # The owner session seeds; the probe logs in as a cashier.
     from tests.test_financial_cost_gate import _login as owner_login, _receive  # noqa: PLC0415
 
-    csrf = await owner_login(client, db_session, "super_admin")
+    # the imported helper requires the branch: a seed without one measures E-AUTH-006, not redaction
+    csrf = await owner_login(client, db_session, "super_admin", branch.id)
     await _receive(client, csrf, branch_id=str(branch.id), medication_id=str(med.id))
 
     await _login(client, db_session, "cashier", branch.id)

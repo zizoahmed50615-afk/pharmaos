@@ -2895,6 +2895,66 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'customers.profile.line_total': 'الإجمالي',
     'customers.profile.load_failed': 'تعذر تحميل ملف العميل',
     'customers.profile.inactive': 'حساب معطّل',
+    'customers.profile.tab_overview':
+      'الملف',
+    'customers.profile.tab_medicines':
+      'الأدوية',
+    'customers.profile.tab_timeline':
+      'السجل الزمني',
+    'customers.profile.tab_analytics':
+      'التحليلات',
+    'customers.profile.medicines_title':
+      'الأدوية التي اشتراها',
+    'customers.profile.col_medicine':
+      'الدواء',
+    'customers.profile.col_strength':
+      'التركيز',
+    'customers.profile.col_qty':
+      'الكمية',
+    'customers.profile.col_times_bought':
+      'مرات الشراء',
+    'customers.profile.col_value':
+      'القيمة',
+    'customers.profile.col_last_bought':
+      'آخر شراء',
+    'customers.profile.col_returned':
+      'مرتجع',
+    'customers.profile.current_catalog_name':
+      '(الاسم الحالي للكتالوج)',
+    'customers.profile.timeline_title':
+      'كل ما حدث مع هذا العميل',
+    'customers.profile.no_timeline':
+      'لا توجد أحداث مسجلة',
+    'customers.profile.prev_page':
+      'السابق',
+    'customers.profile.next_page':
+      'التالي',
+    'customers.profile.analytics_title':
+      'أرقام هذا العميل',
+    'customers.profile.fig_gross':
+      'إجمالي الشراء',
+    'customers.profile.fig_returned':
+      'المرتجعات',
+    'customers.profile.fig_net':
+      'الصافي',
+    'customers.profile.fig_avg_invoice':
+      'متوسط الفاتورة',
+    'customers.profile.fig_invoice_count':
+      'عدد الفواتير',
+    'customers.profile.fig_visit_days':
+      'أيام الزيارة',
+    'customers.profile.fig_avg_between':
+      'متوسط بين الزيارات',
+    'customers.profile.days':
+      '{count} يوم',
+    'customers.profile.fig_balance':
+      'الرصيد المستحق',
+    'customers.profile.top_by_value':
+      'الأكثر شراءً بالقيمة',
+    'customers.profile.not_computable_title':
+      'أرقام لا يمكن حسابها من السجلات',
+    'customers.profile.history_withheld':
+      'تفاصيل الأدوية في الفواتير محجوبة عن حسابك. الأرقام والمبالغ وحالة الفاتورة ظاهرة، أما سطور الأصناف فتحتاج صلاحية «الاطلاع على تاريخ المشتريات».',
     'returns.title': 'المرتجعات',
     'returns.recent_title': 'آخر المرتجعات',
     'returns.recent_open': 'فتح السجل',
@@ -7503,6 +7563,66 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'customers.profile.line_total': 'Total',
     'customers.profile.load_failed': 'Could not load this customer',
     'customers.profile.inactive': 'Account disabled',
+    'customers.profile.tab_overview':
+      'Profile',
+    'customers.profile.tab_medicines':
+      'Medicines',
+    'customers.profile.tab_timeline':
+      'Timeline',
+    'customers.profile.tab_analytics':
+      'Analytics',
+    'customers.profile.medicines_title':
+      'Medicines purchased',
+    'customers.profile.col_medicine':
+      'Medicine',
+    'customers.profile.col_strength':
+      'Strength',
+    'customers.profile.col_qty':
+      'Quantity',
+    'customers.profile.col_times_bought':
+      'Times bought',
+    'customers.profile.col_value':
+      'Value',
+    'customers.profile.col_last_bought':
+      'Last bought',
+    'customers.profile.col_returned':
+      'Returned',
+    'customers.profile.current_catalog_name':
+      '(current catalogue name)',
+    'customers.profile.timeline_title':
+      'Everything that happened with this customer',
+    'customers.profile.no_timeline':
+      'No events recorded.',
+    'customers.profile.prev_page':
+      'Previous',
+    'customers.profile.next_page':
+      'Next',
+    'customers.profile.analytics_title':
+      'This customer in numbers',
+    'customers.profile.fig_gross':
+      'Total purchased',
+    'customers.profile.fig_returned':
+      'Returns',
+    'customers.profile.fig_net':
+      'Net',
+    'customers.profile.fig_avg_invoice':
+      'Average invoice',
+    'customers.profile.fig_invoice_count':
+      'Invoices',
+    'customers.profile.fig_visit_days':
+      'Visit days',
+    'customers.profile.fig_avg_between':
+      'Average between visits',
+    'customers.profile.days':
+      '{count} days',
+    'customers.profile.fig_balance':
+      'Balance owed',
+    'customers.profile.top_by_value':
+      'Most bought by value',
+    'customers.profile.not_computable_title':
+      'Figures that cannot be computed from the records',
+    'customers.profile.history_withheld':
+      'The medicine lines on invoices are withheld from your account. The numbers, the amounts and the invoice status stay visible; the item lines need the purchase-history permission.',
     'returns.title': 'Returns',
     'returns.recent_title': 'Recent returns',
     'returns.recent_open': 'Open the log',

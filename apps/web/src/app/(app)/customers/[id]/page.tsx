@@ -48,6 +48,13 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { formatDate, formatMoney } from '@/lib/format';
+import {
+  AnalyticsPanel,
+  CustomerTabBar,
+  MedicinesPanel,
+  TimelinePanel,
+  type CustomerTab,
+} from './profile-tabs';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import { useTabTitle } from '@/lib/use-tab-title';
@@ -61,6 +68,7 @@ export default function CustomerProfilePage() {
 }
 
 function ProfileView() {
+  const [tab, setTab] = useState<CustomerTab>('overview');
   const params = useParams<{ id: string }>();
   const id = params?.id ?? '';
   const router = useRouter();
@@ -124,6 +132,9 @@ function ProfileView() {
   }
 
   const profile = query.data;
+  // THE CURRENCY THE TABS FORMAT IN, read from the customer's own invoices exactly as the
+  // account section below reads it: an amount formatted without its code is a guess.
+  const currency = profile.invoices[0]?.currency_code ?? 'EGP';
   const c = profile.customer;
 
   // An erased person has nothing to show, and the page says so instead of drawing five empty
@@ -176,14 +187,39 @@ function ProfileView() {
         actions={back}
       />
 
-      <IdentitySection customerId={id} profile={profile} />
-      <ClinicalSection customerId={id} profile={profile} />
-      <AccountSection profile={profile} />
-      <PurchasesSection profile={profile} />
-      <PrescriptionsSection profile={profile} />
-      <ReturnsSection profile={profile} />
-      <LedgerSection profile={profile} />
-      <LoyaltySection profile={profile} />
+      {/* THE TABS ARE THE QUESTIONS, THE PAGE IS THE PERSON. Overview is the record as it was;
+          the other three are the questions it could not answer: what did they buy, what happened,
+          what do the numbers say. */}
+      <CustomerTabBar active={tab} onChange={setTab} />
+
+      {tab === 'overview' ? (
+        <>
+          <IdentitySection customerId={id} profile={profile} />
+          <ClinicalSection customerId={id} profile={profile} />
+          <AccountSection profile={profile} />
+          {profile.history_withheld ? (
+            /* AN EMPTY LIST THAT COULD MEAN TWO THINGS IS A SCREEN THAT LIES BY OMISSION. The
+               headers stay because a cashier taking a payment needs the number, the status and
+               what is owed; the medicine lines are withheld because what a person bought is
+               health data, and this says which of the two happened. */
+            <Card>
+              <CardContent>
+                <p className="text-sm text-ink-muted">
+                  {t('customers.profile.history_withheld')}
+                </p>
+              </CardContent>
+            </Card>
+          ) : null}
+          <PurchasesSection profile={profile} />
+          <PrescriptionsSection profile={profile} />
+          <ReturnsSection profile={profile} />
+          <LedgerSection profile={profile} />
+          <LoyaltySection profile={profile} />
+        </>
+      ) : null}
+      {tab === 'medicines' ? <MedicinesPanel customerId={id} currency={currency} /> : null}
+      {tab === 'timeline' ? <TimelinePanel customerId={id} currency={currency} /> : null}
+      {tab === 'analytics' ? <AnalyticsPanel customerId={id} /> : null}
     </div>
   );
 }

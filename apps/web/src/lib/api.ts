@@ -2266,6 +2266,16 @@ export interface CustomerProfile {
   customer: CustomerDetail;
   is_anonymised: boolean;
   erased_at: string | null;
+  /**
+   * TRUE WHEN THE CALLER MAY NOT READ THE PURCHASE HISTORY.
+   *
+   * The API withholds the invoice LINES, the prescriptions and the return lines from a caller
+   * without customers.history.view, and keeps the headers: a cashier taking a payment needs the
+   * number, the status and what is owed. Without this flag the screen would draw an empty list
+   * and the reader would conclude the person never bought anything - the two states are not the
+   * same and only one of them is true.
+   */
+  history_withheld: boolean;
   account: {
     credit_limit: string | null;
     balance: string;
@@ -2307,6 +2317,121 @@ export function revealCustomerIdentifiers(id: string) {
 export function getCustomerProfile(id: string) {
   return apiFetch<CustomerProfile>(`/api/v1/customers/${id}/profile`);
 }
+
+/** What this person has bought, per medicine, newest purchase first.
+ *
+ * GATED ON customers.history.view, not customers.view: the endpoint refuses a cashier, so a
+ * screen that renders this must also check the permission before it asks - the API is the
+ * enforcement, the check here is only to avoid drawing a guaranteed failure.
+ *
+ * Quantities arrive in SMALLEST UNITS with `smallest_unit` naming them. They are not summed
+ * across medicines, because 30 tablets and 30 millilitres are not the same thing.
+ */
+export function getCustomerMedications(id: string) {
+  return apiFetch<CustomerMedicationRow[]>(`/api/v1/customers/${id}/medications`);
+}
+
+/** Everything that happened with this person, newest first, in the shared timeline's shape. */
+export function getCustomerTimeline(id: string, params: { limit?: number; offset?: number } = {}) {
+  const search = new URLSearchParams();
+  if (params.limit !== undefined) search.set('limit', String(params.limit));
+  if (params.offset !== undefined) search.set('offset', String(params.offset));
+  const query = search.toString();
+  return apiFetch<CustomerTimeline>(`/api/v1/customers/${id}/timeline${query ? `?${query}` : ''}`);
+}
+
+/** This customer's figures. `not_computable` lists what the records cannot answer, and why. */
+export function getCustomerAnalytics(id: string) {
+  return apiFetch<CustomerAnalytics>(`/api/v1/customers/${id}/analytics`);
+}
+
+export type CustomerMedicationRow = {
+  medication_id: string;
+  name: string;
+  name_en: string | null;
+  scientific_name: string | null;
+  strength: string | null;
+  dosage_form: string | null;
+  as_sold: boolean;
+  quantity_smallest_total: string;
+  smallest_unit: string | null;
+  value_total: string;
+  times_purchased: number;
+  line_count: number;
+  returned_smallest_total: string;
+  first_purchased_at: string;
+  last_purchased_at: string;
+};
+
+export type CustomerTimelineEntry = {
+  id: string;
+  chain_seq: number | null;
+  at: string;
+  action: string;
+  family: string;
+  role: string;
+  actor: { id: string; username: string; full_name: string | null } | null;
+  approver: { id: string; username: string; full_name: string | null } | null;
+  reason: string | null;
+  entity: { type: string; id: string | null; reference: string | null };
+  links: Array<{ entity_type: string; entity_id: string; relation: string }>;
+  amount: string | null;
+  currency_code: string | null;
+  amount_direction: string | null;
+  branch: { id: string; name: string | null } | null;
+  ip_address: string | null;
+  metadata: Record<string, unknown>;
+  tiebreak: string;
+};
+
+export type CustomerTimeline = {
+  entity: { type: string; id: string };
+  window: { since: string | null; until: string | null };
+  entries: CustomerTimelineEntry[];
+  total: number;
+  next_offset: number | null;
+};
+
+export type CustomerAnalytics = {
+  /** The currency every amount in this payload is in. Sent, not assumed. */
+  currency_code: string;
+  customer_id: string;
+  relationship: {
+    first_purchase_at: string | null;
+    last_purchase_at: string | null;
+    visit_days: number;
+    invoices: number;
+    cancelled_invoices: number;
+    average_days_between_visits: number | null;
+  };
+  spending: { gross: string; returned: string; net: string; average_invoice: string | null };
+  returns: { count: number; value: string };
+  account: {
+    balance: string;
+    credit_charged: string;
+    collected: string;
+    payments: number;
+    last_payment_at: string | null;
+    settled_share: string | null;
+  };
+  rhythm: {
+    busiest_weekday: { weekday: number; label: string; visits: number } | null;
+    busiest_month: { month: number; label: string; visits: number } | null;
+  };
+  top_medicines_by_value: CustomerAnalyticsMedicine[];
+  top_medicines_by_times: CustomerAnalyticsMedicine[];
+  not_computable: Array<{ metric: string; reason: string }>;
+};
+
+export type CustomerAnalyticsMedicine = {
+  medication_id: string;
+  name: string;
+  times_purchased: number;
+  value_total: string;
+  quantity_smallest_total: string;
+  smallest_unit: string | null;
+  last_purchased_at: string;
+};
 
 /** The same person, already on file. Asked before the form is submitted, not after. */
 export function findDuplicateCustomers(opts: { phone?: string; nationalId?: string }) {

@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Medication, Role, User
+from pharmaos_api.models import Branch, Medication, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services.shortage_service import (
     SUBSTITUTE_MATCH_REVIEW,
@@ -67,24 +67,27 @@ def test_unknown_does_not_hide_a_known_mismatch_on_the_other_attribute():
 # ------------------------------ API + DB ------------------------------
 
 
-async def _seed_admin(db_session: AsyncSession) -> str:
+async def _seed_admin(db_session: AsyncSession, branch_id: uuid.UUID) -> str:
     role = (await db_session.execute(select(Role).where(Role.code == "super_admin"))).scalar_one()
     username = f"sa_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name="م",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name="م",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):
-    username = await _seed_admin(db_session)
+async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch):
+    username = await _seed_admin(db_session, branch.id)
     r = await client.post(
         "/api/v1/auth/login", json={"username": username, "password": "T3st@user!"}
     )

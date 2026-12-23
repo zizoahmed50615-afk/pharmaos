@@ -14,24 +14,27 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Medication, MedicationPackaging, Role, User
+from pharmaos_api.models import Branch, Medication, MedicationPackaging, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password
 from tests.drawer_support import open_drawer_for_username
 
 FUTURE = (dt.date.today() + dt.timedelta(days=400)).isoformat()
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
@@ -46,7 +49,7 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 @pytest.fixture
 async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch):  # type: ignore[no-untyped-def]
-    username = await _seed_user(db_session, "super_admin")
+    username = await _seed_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, username)
     # A sale belongs to an open drawer (17 Dec): the client that posts needs one.
     await open_drawer_for_username(db_session, username, branch.id)

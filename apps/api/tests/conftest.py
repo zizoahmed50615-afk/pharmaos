@@ -286,8 +286,9 @@ async def db_session() -> AsyncIterator[object]:
         yield session
 
 
-# no-branch seed: super_admin is GLOBAL by the product's own rule (F-001) - it is the one role that holds
-# no branch and reaches every branch, so a membership row here would be a row the rule says does not exist.
+# no-branch seed: super_admin is GLOBAL by the product's own rule (F-001) - it is the one role
+# that holds no branch and reaches every branch, so a membership row here would be a row the rule
+# says does not exist.
 @pytest.fixture
 async def seeded_user(db_session) -> dict[str, str]:  # type: ignore[no-untyped-def]
     """A fresh active user with a known password and the super_admin role."""

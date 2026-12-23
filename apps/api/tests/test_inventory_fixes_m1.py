@@ -294,7 +294,9 @@ async def test_adjust_locked_no_lost_update_vs_concurrent_sale(
     from pharmaos_api.services import inventory_service, sales_service
     from pharmaos_api.services.sales_service import SaleLine
 
-    barcode, batch_id, med_id = await _sellable_setup(db_session, branch, await _actor(db_session, branch))
+    barcode, batch_id, med_id = await _sellable_setup(
+        db_session, branch, await _actor(db_session, branch)
+    )
 
     actor = await _actor(db_session, branch)
     # A sale belongs to an open drawer (17 Dec); the sale below runs on its own

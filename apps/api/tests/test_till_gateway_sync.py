@@ -500,7 +500,11 @@ def test_the_helper_is_called_with_a_fixed_argv_and_no_shell(tmp_path: Path) -> 
     """
     settings = Settings(
         pharmaos_env="test",
-        till_caddyfile_path=tmp_path / "caddy dir; rm -rf /" / "Caddyfile.tills",
+        # A space and a semicolon, and no path separator: the payload has to be a name
+        # this platform can create, or the test fails at mkdir on Windows before it has
+        # exercised a single argv entry. A trailing "/" is a separator there, so the
+        # directory it named never existed and the write failed.
+        till_caddyfile_path=tmp_path / "caddy dir; rm -rf ." / "Caddyfile.tills",
         till_caddy_helper=tmp_path / "till-gateway" / till_gateway_service.HELPER_NAME,
     )
     helper = _install_helper(settings)

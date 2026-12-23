@@ -1106,7 +1106,11 @@ async def test_the_issued_uuid_is_the_hash_a_fresh_process_computes(
         [sys.executable, "-c", script],
         input=row.document_json,
         capture_output=True,
+        # encoding, because text=True uses the host's locale codec in both directions and
+        # cp1252 cannot encode the Arabic in a receipt document. The child is Python, which
+        # reads and writes UTF-8 on stdin/stdout regardless of the console.
         text=True,
+        encoding="utf-8",
         env={**os.environ, "PYTHONPATH": os.environ.get("PYTHONPATH", "src")},
         check=False,
     )

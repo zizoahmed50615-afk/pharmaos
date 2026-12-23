@@ -113,7 +113,9 @@ def _migration_function_names() -> set[str]:
     )
     names: set[str] = set()
     for path in sorted(default_migrations_dir().glob("*.sql")):
-        names.update(match.lower() for match in pattern.findall(path.read_text()))
+        # encoding, because the host default codec on Windows is cp1252 and the SQL in
+        # this tree carries Arabic literals it cannot decode.
+        names.update(match.lower() for match in pattern.findall(path.read_text(encoding="utf-8")))
     return names
 
 

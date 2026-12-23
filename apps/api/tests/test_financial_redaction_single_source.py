@@ -556,7 +556,7 @@ def test_probe_e_translation_keys_are_not_the_rule() -> None:
     i18n = pathlib.Path(REPO / "apps/web/scripts/check-i18n.mjs")
     if i18n.is_file():
         assert (
-            _ts_filtering_functions(i18n.read_text()) == []
+            _ts_filtering_functions(i18n.read_text(encoding="utf-8")) == []
         ), "the i18n gate was reported as a second copy of the financial redaction rule"
 
 

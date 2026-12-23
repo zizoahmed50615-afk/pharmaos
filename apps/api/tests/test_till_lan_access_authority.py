@@ -232,6 +232,25 @@ async def test_damage_to_the_mirror_never_re_admits_the_tills(
     reloader = RecordingReloader()
     state = await till_gateway_service.apply(db_session, settings=gateway, reloader=reloader)
 
+    if kind == "chmod_000" and os.name == "nt":
+        # WINDOWS HAS NO POSIX PERMISSION BITS. chmod 000 leaves the file readable, so this
+        # damage cannot be produced on this platform and the unreadable-mirror case is not
+        # observable here. What is still worth asserting, and all this branch asserts, is
+        # that the service does not invent a recovery it never needed: the mirror reads, the
+        # admission stays where the database put it, the edge is not reloaded, and the audit
+        # row says the switch was set rather than that the file came loose.
+        assert _read(mirror)
+        assert state.lan_access is False
+        assert state.addresses == ()
+        assert state.applied is False
+        assert not reloader.calls
+        assert await _stored_switch(db_session) == "disabled"
+        audit = await _newest_lan_audit(db_session)
+        assert audit is not None
+        assert audit["cause"] == "set", audit
+        assert audit["enabled"] is False
+        return
+
     # 1. the resulting admission: nobody, not everybody. Before the fix this same
     #    apply re-derived admission from the damaged file, rewrote the config to
     #    admit every till and reloaded the edge; now the config it renders is the

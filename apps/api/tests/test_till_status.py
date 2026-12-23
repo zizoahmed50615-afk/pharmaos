@@ -182,14 +182,17 @@ async def test_a_literal_secret_the_owner_alone_can_read_is_reported_ok(
 
     data = await _status(client)
     if os.name == "nt":
-        # A mode cannot prove owner-only on Windows, so the product reports "unknown"
-        # and the screen stays DEGRADED rather than claiming a check it did not do.
+        # A mode cannot prove owner-only on Windows, so the product reports "unknown" and
+        # the screen stays DEGRADED rather than claiming a check it did not do - the same
+        # rule the sibling test above follows. The detail names the ACL the installer checks.
         assert data["secret"]["state"] == "unknown"
+        assert "ACL" in data["secret"]["detail"]
         assert data["state"] == {"name": "DEGRADED", "reason": "secret_unverified"}
     else:
         assert data["secret"]["state"] == "ok"
-    assert "0600" in data["secret"]["detail"]
-    assert data["state"] == {"name": "RUNNING", "reason": None}
+        # The mode is what makes it owner-only, and the detail says which mode it found.
+        assert "0600" in data["secret"]["detail"]
+        assert data["state"] == {"name": "RUNNING", "reason": None}
 
 
 async def test_a_secret_the_api_cannot_find_is_never_a_pass(

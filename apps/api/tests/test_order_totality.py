@@ -95,7 +95,9 @@ def _relative(path: Path) -> str:
 def _all_offenders() -> dict[str, list[tuple[int, str]]]:
     out = {}
     for path in sorted(PACKAGE.rglob("*.py")):
-        hits = offenders(path.read_text())
+        # encoding, because a read with no encoding uses the host's default codec and on
+        # Windows that is cp1252, which cannot decode the Arabic in this tree.
+        hits = offenders(path.read_text(encoding="utf-8"))
         if hits:
             out[_relative(path)] = hits
     return out

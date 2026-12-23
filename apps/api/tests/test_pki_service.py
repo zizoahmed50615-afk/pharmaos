@@ -10,6 +10,7 @@ What this proves without a Windows host or a device:
 
 import datetime as dt
 import json
+import os
 import stat
 
 import pytest
@@ -24,8 +25,18 @@ def test_init_creates_a_ca_and_keeps_the_key_private(tmp_path) -> None:
     root = x509.load_pem_x509_certificate((tmp_path / "root.crt").read_bytes())
     assert root.extensions.get_extension_for_class(x509.BasicConstraints).value.ca is True
     assert pki_service.ROOT_CN in root.subject.rfc4514_string()
-    mode = stat.S_IMODE((tmp_path / "root.key").stat().st_mode)
-    assert mode == 0o600, oct(mode)
+    # WINDOWS CANNOT ANSWER THIS ONE, AND SAYS SO. st_mode is 0o666 for every file on
+    # Windows, so asserting 0o600 there would be asserting a number the platform does not
+    # mean - it would pass only if the file were world-writable, which is what it always
+    # reports. What is still assertable here is that the key exists, is a private key, and
+    # that on a device the ACL is what restricts it (installer/verify checks that; see the
+    # same rule in till_gateway_service.secret_posture).
+    key_path = tmp_path / "root.key"
+    assert key_path.is_file()
+    assert b"PRIVATE KEY" in key_path.read_bytes()
+    if os.name != "nt":
+        mode = stat.S_IMODE(key_path.stat().st_mode)
+        assert mode == 0o600, oct(mode)
     assert info["spki_sha256"] == pki_service.spki_sha256(root)
 
 

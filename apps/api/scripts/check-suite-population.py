@@ -76,8 +76,12 @@ def tracked_files() -> set[str]:
     miss a tracked file and cannot invent an untracked one. A gate whose population is
     a walk is a gate that agrees with itself.
     """
+    # NOT ["/usr/bin/env", "git", ...]: /usr/bin/env does not exist on Windows, so the guard
+    # this test holds to the writer could not run there at all - FileNotFoundError, not a
+    # population. git is resolved from PATH on both platforms, which is what the prefix was
+    # there to do.
     out = subprocess.run(
-        ["/usr/bin/env", "git", "ls-files", "--", "tests"],
+        ["git", "ls-files", "--", "tests"],
         cwd=TESTS.parent,
         capture_output=True,
         text=True,

@@ -184,6 +184,16 @@ if ($pgVersion -notmatch '\b17\.') {
     Die "PostgreSQL 17 is required (found: $pgVersion). The migrations and the backup tests assume 17."
 }
 
+# The product's own resolver (pharmaos_api.pg_bin) reads PG_BIN_DIR first and falls back to
+# PATH, and the app inherits neither from this script. On the first Windows run nine tests
+# failed with "pg_dump not found on PATH - on a device, PG_BIN_DIR must point at the bundled
+# PostgreSQL binaries", while this script had already found that same bin directory and
+# started a cluster from it. The harness knew where the binaries were; the process it starts
+# was never told. Both, because a device bundle sets PG_BIN_DIR and a dev machine finds it on
+# PATH, and this script is the one place that has already resolved which it is.
+$env:PG_BIN_DIR = $PgBin
+$env:PATH = "$PgBin$([System.IO.Path]::PathSeparator)$env:PATH"
+
 # The venv, from tools/qa-env.ps1: kept OUTSIDE the checkout at a stable path keyed by
 # a hash of the dependency inputs, installed from a local wheelhouse with --no-index.
 # An ordinary run therefore installs nothing and downloads nothing; only -Prime touches

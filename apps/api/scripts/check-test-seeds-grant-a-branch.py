@@ -166,8 +166,8 @@ def main() -> int:
     # This check does not follow call sites into test bodies, so it says so here rather than implying
     # the callers are covered.
     print(
-        "note: a declaration covers the helper only - this check does not follow its callers, so a "
-        "branch-free seed used by a branch-scoped test is not detected here."
+        "note: a declaration covers the helper only - this check does not follow its callers, "
+        "so a branch-free seed used by a branch-scoped test is not detected here."
     )
     for key in new:
         print(f"FAIL  {key}  {offenders[key]}")

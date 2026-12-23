@@ -54,16 +54,36 @@ async def branch(db_session: AsyncSession) -> Branch:
     return b
 
 
+def _unique_identifiers() -> tuple[str, str, str]:
+    """A phone, a national id and an insurance number no other test has used.
+
+    WHY GENERATED RATHER THAN FIXED. These three are UNIQUE in the schema, and the suite's database is
+    shared across the tests in this file, so two tests that each created "01000000123" meant the second
+    one failed with CUSTOMER_DUPLICATE - a failure about the fixture, reported as a failure of the
+    product. Nine tests in this file call _customer with the defaults, so the collision was guaranteed
+    on every run after the first. A test that creates what it reads cannot collide with a test that has
+    not run yet, and the assertions below read the values back off the row they created.
+    """
+    n = uuid.uuid4().int
+    # 11 digits starting 01 (an Egyptian mobile), 14 starting 2 (a national id), both unique.
+    return f"01{n % 10**9:09d}", f"2{n % 10**13:013d}", f"INS-{n % 10**8:08d}"
+
+
 async def _customer(
     db_session: AsyncSession,
     actor: User,
     *,
     name: str = "منى عبد الرحمن",
-    phone: str = "01000000123",
-    national_id: str = "29901011201234",
-    insurance_number: str = "INS-55120",
+    phone: str | None = None,
+    national_id: str | None = None,
+    insurance_number: str | None = None,
     notes: str = "ابنة الجيران",
 ) -> Customer:
+    phone, national_id, insurance_number = (
+        _unique_identifiers()
+        if phone is None or national_id is None or insurance_number is None
+        else (phone, national_id, insurance_number)
+    )
     return await customer_service.create_customer(
         db_session,
         actor=actor,
@@ -81,11 +101,14 @@ async def _customer(
 async def test_identifiers_live_on_the_subject_not_the_transaction_row(
     db_session: AsyncSession, actor: User
 ) -> None:
-    customer = await _customer(db_session, actor)
+    phone, national_id, insurance = _unique_identifiers()
+    customer = await _customer(
+        db_session, actor, phone=phone, national_id=national_id, insurance_number=insurance
+    )
 
     subject = customer.subject
     assert subject.full_name == "منى عبد الرحمن"
-    assert subject.phone == "01000000123"
+    assert subject.phone == phone
     assert subject.status == "active" and subject.anonymised_at is None
     assert len(subject.subject_token) == 32
 
@@ -114,8 +137,18 @@ async def test_identifiers_live_on_the_subject_not_the_transaction_row(
     # decrypted, read through the subject.
     view = customer_service.detail(customer)
     assert view["name"] == "منى عبد الرحمن"
-    assert view["phone"] == "01000000123"
-    assert view["national_id"] == "29901011201234"
+    assert view["phone"] == phone
+    # THE IDENTIFIER IS WITHHELD FROM A READ THAT DID NOT ASK TO REVEAL, and this assertion used to
+    # claim the opposite: it expected the national id from a plain detail() call, which the service
+    # documents as returning None unless `reveal_pii` is set (customer_service.detail). It never failed
+    # because the test died earlier on the duplicate-identifier fixture - the collision hid a wrong
+    # assertion behind a broken one. The claim worth making is both halves: withheld by default,
+    # decrypted through the subject when the caller asks.
+    assert view["national_id"] is None
+    assert view["identifiers_withheld"] is True
+    revealed = customer_service.detail(customer, reveal_pii=True)
+    assert revealed["national_id"] == national_id
+    assert revealed["insurance_number"] == insurance
     assert view["is_anonymised"] is False
     assert view["subject_id"] == str(subject.id)
 
@@ -246,7 +279,11 @@ async def test_an_erased_person_cannot_be_edited_back(
 async def test_access_export_answers_what_we_hold_in_one_document(
     db_session: AsyncSession, actor: User
 ) -> None:
-    customer = await _customer(db_session, actor)
+    national_id, insurance = _unique_identifiers()[1:]
+    customer = await _customer(
+        db_session, actor, phone=_unique_identifiers()[0], national_id=national_id,
+        insurance_number=insurance,
+    )
     subject = customer.subject
 
     await privacy_service.record_consent(
@@ -262,8 +299,8 @@ async def test_access_export_answers_what_we_hold_in_one_document(
     document = await privacy_service.build_access_export(db_session, subject=subject)
 
     assert document["subject"]["name"] == "منى عبد الرحمن"
-    assert document["subject"]["national_id"] == "29901011201234"
-    assert document["subject"]["insurance_number"] == "INS-55120"
+    assert document["subject"]["national_id"] == national_id
+    assert document["subject"]["insurance_number"] == insurance
     assert len(document["accounts"]) == 1
     assert document["consents"][0]["notice_version"] == 1
     # Every class the pharmacy keeps is named, including the ones it has no period for.

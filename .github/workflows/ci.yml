@@ -349,6 +349,11 @@ jobs:
           # list so a truncated view can never again be mistaken for the population.
           abstained+=("${timed_out[@]}")
           measured=$(( ${#ran[@]} - ${#failed[@]} - ${#abstained[@]} ))
+          # THE COUNTS GO TO THE LOG AS WELL AS THE SUMMARY. The table below is written to
+          # GITHUB_STEP_SUMMARY, which is only visible on the run page - so a reader of the job log (and the
+          # API, and anything that greps a log) saw the FAILED GATES line and never the population it was
+          # taken over. Measured 23 Dec 2026: the step's log ended with the abstention error and no counts.
+          echo "static register gates: measured ${measured}, failed ${#failed[@]}, not measured ${#abstained[@]}, of ${#ran[@]} run of ${#declared[@]} declared" 
           {
             echo "### Static register gates"
             echo ""

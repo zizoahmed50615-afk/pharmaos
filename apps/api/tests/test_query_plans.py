@@ -116,10 +116,20 @@ async def test_batch_status_report_is_index_backed(db_session: AsyncSession) -> 
     assert "idx_batches_branch_status" in plan, plan
 
 
-#: The trigram arm of the customer search, exactly as `customer_service.list_customers`
-#: writes it. The test below asserts this text is IN the statement the service builds, so
-#: the query it explains cannot drift away from the query the product runs.
-_CUSTOMER_NAME_ARM = "normalize_arabic(data_subjects.full_name) % normalize_arabic("
+#: The name arm of the customer search, exactly as `customer_service.list_customers` writes it.
+#: The test below asserts this text is IN the statement the service builds, so the query it
+#: explains cannot drift away from the query the product runs.
+_CUSTOMER_NAME_ARM = "data_subjects.name_search_grams @@ arabic_char_query("
+
+#: The arm that was there before and cannot work on the shipped collation. It must be gone, not
+#: merely unused: a `%` predicate that matches nothing is a search that returns no rows.
+_CUSTOMER_NAME_ARM_THAT_CANNOT_WORK = "normalize_arabic(data_subjects.full_name) %"
+
+#: The folded ILIKE floor, the second pass that runs when the indexed arm returns nothing. It is
+#: the correctness argument, not a fallback nobody expects to fire: a char-gram phrase match can
+#: miss a row a substring match finds, and a search that answers nothing because of a collation or
+#: a missing article is broken in a way that looks like an empty register.
+_CUSTOMER_FLOOR_ARM = "arabic_search_fold(data_subjects.full_name) ILIKE"
 
 
 class _StatementCapturedError(Exception):
@@ -127,46 +137,63 @@ class _StatementCapturedError(Exception):
 
 
 class _StatementCapture:
-    """A session stand-in that answers the count and captures the page query."""
+    """A session stand-in that answers each COUNT and captures the page query that follows it.
 
-    def __init__(self) -> None:
+    THE TWO-PASS DESIGN BRANCHES ON THE COUNT, so this fake's first answer decides which pass a
+    test sees: answer non-zero and the service builds pass 1 (the indexed arm) and the page query
+    this captures is that one; answer 0 and the service builds pass 2 (the folded ILIKE floor) and
+    the page query this captures is the floor. A fake that answers 0 is therefore testing pass 2 by
+    construction - which is exactly the mistake the first version of this test made while asserting
+    about the index, so the answer is a parameter and both passes have their own case below.
+
+    The call order per pass is COUNT then page, and a second pass only runs when the first answered
+    zero, so the sequence is count -> page, or count -> count -> page.
+    """
+
+    def __init__(self, first_count: int = 1) -> None:
+        self.first_count = first_count
         self.statements: list[object] = []
+        self._counts_answered = 0
+        self._expecting_page = False
 
     async def execute(self, statement: object, params: object = None) -> object:
         self.statements.append(statement)
-        if len(self.statements) == 1:  # the COUNT(*) — answer it, keep going
+        if self._expecting_page:
+            raise _StatementCapturedError
+        answer = self.first_count if self._counts_answered == 0 else 1
+        self._counts_answered += 1
+        # A non-zero count means the service goes on to page through this pass; a zero count means
+        # it builds the next pass's count instead.
+        self._expecting_page = answer > 0
 
-            class _Zero:
-                def scalar_one(self) -> int:
-                    return 0
+        class _Count:
+            def scalar_one(self) -> int:
+                return answer
 
-            return _Zero()
-        raise _StatementCapturedError
+        return _Count()
 
 
 async def test_customer_name_search_is_index_backed(db_session: AsyncSession) -> None:
-    """P2-M5 / PDPL — the customer list's Arabic-name search must hit the trigram GIN
-    index on the normalised name, idx_data_subjects_name_trgm.
+    """P2-M5 / PDPL — the customer list's Arabic-name search must hit the index that can serve
+    it, idx_data_subjects_name_charfts.
 
-    THE STATEMENT IS THE SERVICE'S, NOT A COPY OF IT. This test used to explain a
-    hand-written `SELECT id FROM customers WHERE normalize_arabic(name) % ...`. The name
-    moved to data_subjects in the PDPL split, so that query stopped being valid and the
-    test has been red - measuring nothing - ever since. Had `customers.name` survived as a
-    dead column instead of being dropped, the same query would have gone on being green
-    while covering a search the product no longer runs, which is the worse failure of the
-    two. So this compiles the statement `customer_service.list_customers` builds for a name
-    search, requires the indexed arm to be in it, and explains that arm.
+    THE STATEMENT IS THE SERVICE'S, NOT A COPY OF IT: this compiles the statement
+    `customer_service.list_customers` builds for a name search, requires the indexed arm to be in
+    it, and explains that arm.
 
-    The arm, not the whole statement: the search is three OR'd predicates, and only the
-    trigram one is served by this index (the GIN index is on normalize_arabic(full_name),
-    so the two ILIKE arms cannot use it and the planner takes a sequential scan for the
-    disjunction). Explaining the whole statement would measure the ILIKE arms.
+    WHY THE OLD ARM IS ASSERTED OUT. The previous version of this test guarded a GIN trigram
+    index over normalize_arabic(full_name). On the collation the product ships
+    (initdb --locale-provider=builtin --builtin-locale=C.UTF-8) pg_trgm extracts no trigrams
+    from Arabic at all - show_trgm('بانادول') is {} and 'بانادول' % 'بانادول' is false - so the
+    index held nothing for the rows this search exists for. The test stayed green because a GIN
+    index with no keys still answers "scan everything", and because CI ran on a glibc cluster
+    where byte trigrams happen to exist. A `%` arm is therefore a defect, not an alternative.
     """
     from sqlalchemy.dialects import postgresql
 
     from pharmaos_api.services import customer_service
 
-    capture = _StatementCapture()
+    capture = _StatementCapture(first_count=1)
     with pytest.raises(_StatementCapturedError):
         await customer_service.list_customers(
             capture,  # type: ignore[arg-type]
@@ -181,16 +208,202 @@ async def test_customer_name_search_is_index_backed(db_session: AsyncSession) ->
     # The pyformat dialect doubles a literal % for the driver; EXPLAIN wants the SQL.
     built = built.replace("%%", "%")
     assert _CUSTOMER_NAME_ARM in built, (
-        "the customer search no longer filters on the normalised subject name, so the "
-        f"index this test guards is not the one that serves it: {built}"
+        "the customer search no longer filters on the stored character grams, so the index this "
+        f"test guards is not the one that serves it: {built}"
+    )
+    assert _CUSTOMER_NAME_ARM_THAT_CANNOT_WORK not in built, (
+        "the trigram arm is back: on the shipped collation it matches nothing for Arabic, so a "
+        f"search would return no rows rather than use an index: {built}"
     )
 
     plan = await _plan(
         db_session,
         "EXPLAIN SELECT id FROM data_subjects "
-        "WHERE normalize_arabic(full_name) % normalize_arabic('محمد')",
+        "WHERE name_search_grams @@ arabic_char_query('محمد')",
     )
-    assert "idx_data_subjects_name_trgm" in plan, plan
+    assert "idx_data_subjects_name_charfts" in plan, plan
+
+
+async def test_customer_name_search_falls_back_to_the_folded_floor() -> None:
+    """A miss in the indexed arm must answer slowly rather than emptily.
+
+    The two-pass design branches on the count: pass 1 is the char-gram phrase arm, and only when it
+    returns nothing does the folded ILIKE run over the same scope. This case answers the first count
+    with 0 - the state pass 1 is in when it found nothing - and asserts the statement that follows
+    is that floor. Without it the floor is untested, and the floor is what makes a miss slow
+    instead of empty.
+    """
+    from sqlalchemy.dialects import postgresql
+
+    from pharmaos_api.services import customer_service
+
+    capture = _StatementCapture(first_count=0)
+    with pytest.raises(_StatementCapturedError):
+        await customer_service.list_customers(
+            capture,  # type: ignore[arg-type]
+            search="محمد",
+            limit=5,
+        )
+    built = str(
+        capture.statements[-1].compile(  # type: ignore[attr-defined]
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+    built = built.replace("%%", "%")
+    assert _CUSTOMER_FLOOR_ARM in built, (
+        "the second pass is not the folded ILIKE floor, so a miss in the indexed arm would return "
+        f"nothing instead of the rows a substring match finds: {built}"
+    )
+
+
+async def _generated_expression(db_session: AsyncSession, column: str) -> str:
+    """The generated-column expression the real table uses, so a change to it is measured."""
+    row = (
+        await db_session.execute(
+            text(
+                "SELECT pg_get_expr(d.adbin, d.adrelid) FROM pg_attribute a "
+                "JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum "
+                "WHERE a.attrelid = 'data_subjects'::regclass AND a.attname = :column"
+            ),
+            {"column": column},
+        )
+    ).scalar_one_or_none()
+    assert row is not None, f"data_subjects.{column} is not a generated column"
+    return row
+
+
+async def test_customer_search_holds_at_fifty_thousand_rows(db_session: AsyncSession) -> None:
+    """At 50,000 customers, with statistics and the planner free to choose, both arms are
+    index-backed — and the name arm matches exactly the rows the folded ILIKE matches.
+
+    THE PLAN IS MEASURED ON A POPULATION THIS TEST OWNS. On the QA database the customer tables
+    hold a few dozen rows, which is the one size where a Seq Scan is always the right answer and
+    therefore proves nothing; the original finding for this defect was taken at exactly that
+    size. So the real generated-column expressions and the real index definitions are copied onto
+    a seeded 50,000-row temporary table and the plan is read there. The real index stays the
+    subject: the temp index is built from pg_get_indexdef of it, so a change to its columns or
+    its predicate changes what this test measures.
+    """
+    expressions = {
+        column: await _generated_expression(db_session, column)
+        for column in ("name_search_grams", "phone_search_digits")
+    }
+    await db_session.execute(
+        text(
+            "CREATE TEMP TABLE subject_search_probe ("
+            "  id uuid,"
+            "  full_name text,"
+            "  phone text,"
+            "  name_search_grams tsvector GENERATED ALWAYS AS "
+            f"({expressions['name_search_grams']}) STORED,"
+            "  phone_search_digits text GENERATED ALWAYS AS "
+            f"({expressions['phone_search_digits']}) STORED"
+            ") ON COMMIT DROP"
+        )
+    )
+    for index_name in ("idx_data_subjects_name_charfts", "idx_data_subjects_phone_digits_trgm"):
+        definition = (
+            await db_session.execute(
+                text("SELECT pg_get_indexdef(to_regclass(:name))"), {"name": index_name}
+            )
+        ).scalar_one()
+        probe_definition = definition.replace(
+            " ON public.data_subjects ", " ON subject_search_probe "
+        ).replace(f"INDEX {index_name} ", f"INDEX subject_search_probe_{index_name} ")
+        assert "subject_search_probe" in probe_definition, probe_definition
+        await db_session.execute(text(probe_definition))
+
+    # The population: names built the way the till sees them - a first name, a second name and a
+    # family name, so a two-word query is selective and a single common name is not.
+    await db_session.execute(
+        text(
+            "INSERT INTO subject_search_probe (id, full_name, phone) "
+            "SELECT gen_random_uuid(), "
+            "       (ARRAY['أحمد','محمد','محمود','مصطفى','إبراهيم','فاطمة','علياء','حسن',"
+            "              'يوسف','كريم'])[1 + (g % 10)] || ' ' || "
+            "       (ARRAY['علي','سيد','حسن','إبراهيم','عبد الله','محمود','فؤاد','سمير',"
+            "              'كمال','رشاد'])[1 + ((g / 10) % 10)] || ' ' || "
+            "       (ARRAY['الشرقاوي','الغزالي','النجار','الحداد','السيد','عبد الرحمن'])"
+            "[1 + ((g / 100) % 6)], "
+            "       '01' || (g % 3)::text || lpad(((g * 7919) % 100000000)::text, 8, '0') "
+            "FROM generate_series(1, 50000) AS g"
+        )
+    )
+    await db_session.execute(text("ANALYZE subject_search_probe"))
+
+    name_plan = await _plan(
+        db_session,
+        "EXPLAIN SELECT id FROM subject_search_probe "
+        "WHERE name_search_grams @@ arabic_char_query('رشاد الشرقاوي')",
+    )
+    assert "subject_search_probe_idx_data_subjects_name_charfts" in name_plan, name_plan
+    assert "Seq Scan on subject_search_probe" not in name_plan, name_plan
+
+    phone_plan = await _plan(
+        db_session,
+        "EXPLAIN SELECT id FROM subject_search_probe "
+        "WHERE phone_search_digits LIKE '%' || '01119999' || '%'",
+    )
+    assert "subject_search_probe_idx_data_subjects_phone_digits_trgm" in phone_plan, phone_plan
+    assert "Seq Scan on subject_search_probe" not in phone_plan, phone_plan
+
+    both_plan = await _plan(
+        db_session,
+        "EXPLAIN SELECT id FROM subject_search_probe "
+        "WHERE name_search_grams @@ arabic_char_query('رشاد الشرقاوي') "
+        "OR phone_search_digits LIKE '%' || '1234' || '%'",
+    )
+    assert "subject_search_probe_idx_data_subjects_name_charfts" in both_plan, both_plan
+    assert "subject_search_probe_idx_data_subjects_phone_digits_trgm" in both_plan, both_plan
+
+    # THE COUNT MUST BE IDENTICAL, NOT CLOSE. The char-gram phrase and the folded ILIKE are two
+    # spellings of one question; a term that one finds and the other misses is a search that
+    # changes its answer when the plan changes.
+    for term in ("محمد", "احمد", "أحمد", "رشاد الشرقاوي", "شرق", "الشرقاوي", "ززز"):
+        ilike_count, grams_count = (
+            await db_session.execute(
+                text(
+                    "SELECT (SELECT count(*) FROM subject_search_probe "
+                    "        WHERE arabic_search_fold(full_name) "
+                    "              ILIKE '%' || arabic_search_fold(:q) || '%'), "
+                    "       (SELECT count(*) FROM subject_search_probe "
+                    "        WHERE name_search_grams @@ arabic_char_query(:q))"
+                ),
+                {"q": term},
+            )
+        ).one()
+        assert ilike_count == grams_count, (
+            f"{term!r}: the folded ILIKE finds {ilike_count} row(s) and the indexed arm finds "
+            f"{grams_count}"
+        )
+
+    # THE ONE DIVERGENCE, PINNED RATHER THAN COMMENTED. A term that ends in punctuation finds
+    # MORE than the folded ILIKE: the tsvector parser drops the punctuation, so the phrase is the
+    # bare characters and 'محمد.' matches what 'محمد' matches. The direction is what makes it
+    # acceptable - a superset can find a person the ILIKE misses and can never lose one - and the
+    # next person to change the tokenizer gets a failure here instead of a pharmacy that cannot
+    # find a customer.
+    for term in ("محمد.", "محمد-", "محمد!"):
+        ilike_count, grams_count = (
+            await db_session.execute(
+                text(
+                    "SELECT (SELECT count(*) FROM subject_search_probe "
+                    "        WHERE arabic_search_fold(full_name) "
+                    "              ILIKE '%' || arabic_search_fold(:q) || '%'), "
+                    "       (SELECT count(*) FROM subject_search_probe "
+                    "        WHERE name_search_grams @@ arabic_char_query(:q))"
+                ),
+                {"q": term},
+            )
+        ).one()
+        assert grams_count >= ilike_count, (
+            f"{term!r}: the indexed arm finds {grams_count} row(s) and the folded ILIKE finds "
+            f"{ilike_count} - punctuation must only ever widen the search, never narrow it"
+        )
+        assert grams_count > ilike_count, (
+            f"{term!r}: the punctuation is being kept as a token, so the indexed arm has stopped "
+            "being the superset this test pins"
+        )
 
 
 async def test_controlled_substance_log_medication_scan_is_index_backed(

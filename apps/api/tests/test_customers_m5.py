@@ -173,6 +173,41 @@ async def test_search_by_arabic_name_and_phone(db_session: AsyncSession, actor: 
     assert "national_id" not in by_phone[0]
 
 
+async def test_search_finds_the_same_person_however_the_till_types_it(
+    db_session: AsyncSession, actor: User
+) -> None:
+    """The three ways a counter spells one customer, and the one that must find nobody.
+
+    The search is a disjunction whose arms are indexed, so what it MATCHES is the thing that can
+    break while the plan looks perfect. These are the cases the old trigram arm was supposed to
+    cover and did not, because pg_trgm produces no trigrams for Arabic on the collation the
+    device ships.
+    """
+    tag = uuid.uuid4().hex[:6]
+    phone = f"0122{uuid.uuid4().int % 10**7:07d}"
+    await customer_service.create_customer(
+        db_session, actor=actor, name=f"أحمد {tag}", phone=phone
+    )
+    await customer_service.create_customer(db_session, actor=actor, name=f"سعاد {tag}")
+
+    # The pack says أحمد; the counter types احمد. Folding is what makes those one person.
+    plain, plain_total = await customer_service.list_customers(db_session, search=f"احمد {tag}")
+    assert plain_total >= 1 and any(row["name"] == f"أحمد {tag}" for row in plain)
+
+    # The phone is a digit run: "0122 123 4567" and "01221234567" are the same search, and the
+    # answer is one person, not every customer whose name contains a digit.
+    spaced = f"{phone[:4]} {phone[4:7]} {phone[7:]}"
+    for typed in (phone, spaced):
+        found, total = await customer_service.list_customers(db_session, search=typed)
+        assert total == 1, (typed, total)
+        assert found[0]["name"] == f"أحمد {tag}"
+
+    # A name that matches nobody returns nobody. This is the arm that used to be able to turn
+    # into "match every row" once the phone was reduced to digits.
+    none, none_total = await customer_service.list_customers(db_session, search="زززززز")
+    assert none_total == 0 and none == []
+
+
 # ------------------------------ loyalty accrual ------------------------------
 
 

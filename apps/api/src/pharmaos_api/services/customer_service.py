@@ -444,7 +444,7 @@ async def list_customers(
     limit: int = 50,
     allowed_branch_ids: Collection[uuid.UUID] | None = None,
 ) -> tuple[list[dict[str, object]], int]:
-    """Customers with Arabic-name (trigram/ILIKE) + phone search; no PII."""
+    """Customers with Arabic-name (character-gram) + digit-run phone search; no PII."""
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
     conditions: list[Any] = [Customer.is_deleted.is_(False)]
     if allowed_branch_ids is not None:
@@ -462,6 +462,14 @@ async def list_customers(
             conditions.append(text("FALSE"))
     if active_only:
         conditions.append(Customer.is_active.is_(True))
+    # THE SEARCH IS TWO STATEMENTS' WORTH OF WORK, NOT ONE.
+    #
+    # The arms an index can serve run first. If they find nothing, the folded ILIKE runs over
+    # the table: slow, but it finds the row. A search that returns the right rows in 60ms is a
+    # slow search; one that returns nothing because the cluster's collation disagreed with the
+    # index is a broken one, and this is the difference between the two.
+    indexed_search: Any | None = None
+    floor_search: Any | None = None
     if search and search.strip():
         # The name and the phone live on the subject now; the search follows them there.
         # The national ID is encrypted, so it is matched through its keyed digest - exact
@@ -474,36 +482,63 @@ async def list_customers(
         # never as data: the fourteen digits travel as :q_digest, the sentence around them does
         # not travel at all. (A concatenation of strings into `text()` is what the A03 gate
         # refuses, and it is right to refuse it even when the pieces are constants.)
-        digest_clause = (
-            " OR data_subjects.national_id_lookup_hash = :q_digest" if digest else ""
-        )
-        conditions.append(
-            text(
-                f"(normalize_arabic(data_subjects.full_name) % normalize_arabic(:q) "
-                f"OR data_subjects.full_name ILIKE '%' || :q || '%' "
-                f"OR data_subjects.phone ILIKE '%' || :q || '%'{digest_clause})"
-            ).bindparams(**({"q": term, "q_digest": digest} if digest else {"q": term}))
-        )
-    total = (
-        await session.execute(select(func.count(Customer.id)).join(DataSubject).where(*conditions))
-    ).scalar_one()
-    rows = (
-        (
-            await session.execute(
-                select(Customer)
-                .join(DataSubject)
-                .where(*conditions)
-                # A person with no name (an erased one) sorts last rather than first: the list
-                # is a place to find somebody, and "no name" is not somebody to find.
-                .order_by(DataSubject.full_name.nulls_last(), Customer.id)
-                .offset(max(skip, 0))
-                .limit(capped)
+        digest_clause = " OR data_subjects.national_id_lookup_hash = :q_digest" if digest else ""
+        # A PHONE NUMBER IS A DIGIT RUN, NOT A SUBSTRING OF A NAME. The arm runs only for a term
+        # that carries digits and no letters, so "احمد" never becomes "%" over every phone in the
+        # branch, and "0100 123 4567" and "01001234567" are the same search. The digits come out
+        # of the same fold the stored column is built with, so the two cannot disagree about
+        # Arabic-Indic digits or a stray space.
+        phone_clause = ""
+        if not any(character.isalpha() for character in term) and any(
+            character.isdigit() for character in term
+        ):
+            phone_clause = (
+                " OR data_subjects.phone_search_digits LIKE '%' || "
+                "regexp_replace(arabic_search_fold(:q), '[^0-9]', '', 'g') || '%'"
             )
+        bind = {"q": term, "q_digest": digest} if digest else {"q": term}
+        indexed_search = text(
+            "(data_subjects.name_search_grams @@ arabic_char_query(:q)"
+            f"{phone_clause}{digest_clause})"
+        ).bindparams(**bind)
+        # THE FLOOR: the folded name, substring-matched, no index. It is what the search means
+        # when nothing clever answers, and it is the arm that keeps a collation from turning a
+        # search into silence.
+        floor_search = text(
+            "(arabic_search_fold(data_subjects.full_name) "
+            "ILIKE '%' || arabic_search_fold(:q) || '%'"
+            f"{phone_clause}{digest_clause})"
+        ).bindparams(**bind)
+
+    async def _page(search_clause: Any | None) -> tuple[list[dict[str, object]], int]:
+        where = [*conditions, search_clause] if search_clause is not None else list(conditions)
+        found = (
+            await session.execute(select(func.count(Customer.id)).join(DataSubject).where(*where))
+        ).scalar_one()
+        if not found:
+            return [], 0
+        page = (
+            (
+                await session.execute(
+                    select(Customer)
+                    .join(DataSubject)
+                    .where(*where)
+                    # A person with no name (an erased one) sorts last rather than first: the
+                    # list is a place to find somebody, and "no name" is not somebody to find.
+                    .order_by(DataSubject.full_name.nulls_last(), Customer.id)
+                    .offset(max(skip, 0))
+                    .limit(capped)
+                )
+            )
+            .scalars()
+            .all()
         )
-        .scalars()
-        .all()
-    )
-    return [summary(c) for c in rows], int(total)
+        return [summary(c) for c in page], int(found)
+
+    rows, total = await _page(indexed_search)
+    if total == 0 and floor_search is not None:
+        rows, total = await _page(floor_search)
+    return rows, total
 
 
 async def get_customer_branch_ids(session: AsyncSession, customer_id: uuid.UUID) -> list[uuid.UUID]:

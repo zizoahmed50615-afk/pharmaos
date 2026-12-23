@@ -69,12 +69,61 @@ $CatalogTools = Join-Path '..' (Join-Path '..' 'tools\catalog-egypt')
 $Started = Get-Date
 $Scratch = $null
 $ClusterStarted = $false
+# Every step's outcome, so the run can answer the four questions a reader asks of a
+# suite: what ran, what passed, what failed, and what never ran. On the first Windows
+# run (24 Dec) the answers had to be counted by hand off the step lines, because the
+# script threw before it printed anything.
+$script:steps = @()
+# The reason the run stopped before the steps finished. A run that refuses early has no
+# passes and no failures, and a summary of nothing reads as green.
+$script:aborted = $null
 
 function Phase([string]$Name) {
     Write-Host "`n=== $Name ===" -ForegroundColor Cyan
 }
 function Note([string]$Line) { Write-Host "  $Line" }
-function Die([string]$Line) { Write-Host "  REFUSING: $Line" -ForegroundColor Red; throw $Line }
+function Die([string]$Line) {
+    $script:aborted = $Line
+    Write-Host "  REFUSING: $Line" -ForegroundColor Red
+    throw $Line
+}
+
+function Write-SuiteVerdict {
+    # The four counts, then every step's outcome next to them. 'not run' is its own
+    # column: a step that could not run is not a pass, and a run that cannot say which
+    # steps never ran is not reporting a verdict, it is reporting silence.
+    $elapsed = [math]::Round(((Get-Date) - $Started).TotalSeconds, 1)
+    $ok = @($script:steps | Where-Object { $_.Outcome -eq 'ok' })
+    $failed = @($script:steps | Where-Object { $_.Outcome -eq 'failed' })
+    $skipped = @($script:steps | Where-Object { $_.Outcome -eq 'not run' })
+    $green = ($failed.Count -eq 0) -and ($null -eq $script:aborted)
+    Write-Host ''
+    if ($green) {
+        Write-Host "=== local suite green in ${elapsed}s ===" -ForegroundColor Green
+    }
+    else {
+        Write-Host "=== LOCAL SUITE FAILED in ${elapsed}s ===" -ForegroundColor Red
+    }
+    Write-Host ("  ran: {0}  passed: {1}  failed: {2}  not run: {3}" -f
+        $script:steps.Count, $ok.Count, $failed.Count, $skipped.Count)
+    foreach ($step in $script:steps) {
+        $line = '  {0,-8} {1} ({2}s)' -f $step.Outcome, $step.Name, $step.Elapsed
+        switch ($step.Outcome) {
+            'ok' { Write-Host $line -ForegroundColor Green }
+            'failed' { Write-Host $line -ForegroundColor Red }
+            default { Write-Host $line -ForegroundColor Yellow }
+        }
+    }
+    if ($null -ne $script:aborted) {
+        Write-Host "  stopped before the steps finished: $($script:aborted)" -ForegroundColor Red
+    }
+    if (-not $green) {
+        Write-Host '  Fix these before pushing. The rehearsal costs fifty minutes and finds one defect per run.' -ForegroundColor Red
+        exit 1
+    }
+    Write-Host '  This does not replace the launch rehearsal: it proves the code against a scratch database, not the installed product on Windows.' -ForegroundColor Yellow
+    exit 0
+}
 
 . (Join-Path $PSScriptRoot 'ps-native.ps1')
 . (Join-Path $PSScriptRoot 'qa-env.ps1')
@@ -168,7 +217,7 @@ try {
     # ASCII key pharmaos_search_key(), which is ctype-independent. The old form gives
     # datlocprovider='b', datlocale='C.UTF-8', datcollate/datctype='C' on
     # both platforms, which is what the Arabic search tests need.
-    $initDb = Invoke-Native -FilePath $InitDb -Label 'initdb' -TimeoutSeconds 300 -Arguments @(
+    $initDbRun = Invoke-Native -FilePath $InitDb -Label 'initdb' -TimeoutSeconds 300 -Arguments @(
         '-D', $Scratch, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8',
         # The same contract the installer uses (backup_service._init_staging): ICU
         # ar-EG and no --locale. builtin C.UTF-8 gave a ctype of C, which made Arabic
@@ -177,7 +226,7 @@ try {
         # nothing about Arabic search.
         '--locale-provider=icu', '--icu-locale=ar-EG'
     )
-    if ($initDb.Code -ne 0) {
+    if ($initDbRun.Code -ne 0) {
         # initdb writes straight to this log, so its own words are a few lines above.
         # A gate that replaces the reason with a guess costs a whole run to understand,
         # and a gate that swallows the reason costs two.
@@ -187,11 +236,16 @@ try {
 
     # -w waits for the server to accept connections; the port is the QA port the
     # suite's guard insists on.
-    $started = Invoke-Native -FilePath $PgCtl -Label 'pg_ctl start' -TimeoutSeconds 120 -Arguments @(
+    # NOT $started: PowerShell variable names are case-insensitive, so a $started here
+    # is the same variable as the $Started timestamp at the top of the file, and this
+    # assignment replaced it with a PSCustomObject. The closing elapsed-time line then
+    # threw 'Cannot find an overload for op_Subtraction and the argument count: 2' and
+    # the run lost its verdict block - which is why the first Windows run had no counts.
+    $pgStart = Invoke-Native -FilePath $PgCtl -Label 'pg_ctl start' -TimeoutSeconds 120 -Arguments @(
         '-D', $Scratch, '-l', (Join-Path $Scratch 'server.log'),
         '-o', "-p $Port -c listen_addresses=127.0.0.1", '-w', 'start'
     )
-    if ($started.Code -ne 0) {
+    if ($pgStart.Code -ne 0) {
         $log = if (Test-Path (Join-Path $Scratch 'server.log')) { Get-Content (Join-Path $Scratch 'server.log') -Tail 20 | Out-String } else { 'no server log' }
         Die "the scratch cluster did not start:`n$log"
     }
@@ -349,27 +403,38 @@ async def main() -> None:
 
 asyncio.run(main())
 "@
-    $searchProbe = @(& $VenvPython $SearchProbe)
-    foreach ($line in $searchProbe) { Note ("  probe: " + $line) }
-    if (@($searchProbe | Where-Object { $_ -match '^SEARCH-KEY(-DISTINCT)? fail' }).Count -gt 0) {
-        Die ("the Arabic search path does not fold as the product requires:`n" + ($searchProbe -join "`n"))
+    $probeLines = @(& $VenvPython $SearchProbe)
+    foreach ($line in $probeLines) { Note ("  probe: " + $line) }
+    if (@($probeLines | Where-Object { $_ -match '^SEARCH-KEY(-DISTINCT)? fail' }).Count -gt 0) {
+        Die ("the Arabic search path does not fold as the product requires:`n" + ($probeLines -join "`n"))
     }
 
     # ------------------------------------------------------------------ the checks
     $failures = @()
     function Run-Step([string]$Name, [string]$WorkingDir, [string[]]$Command) {
         Phase $Name
-        $started = Get-Date
+        $stepStart = Get-Date
         Push-Location $WorkingDir
         try { & $Command[0] @($Command[1..($Command.Count - 1)]) }
         finally { Pop-Location }
         $code = $LASTEXITCODE
-        $elapsed = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
-        if ($code -ne 0) {
+        $elapsed = [math]::Round(((Get-Date) - $stepStart).TotalSeconds, 1)
+        # 78 is EX_CONFIG: the step is saying 'I could not run here' and naming what is
+        # missing. That is neither a pass nor a failure, and collapsing it into either is
+        # how a gate that never ran gets read as green.
+        if ($code -eq 78) {
+            Write-Host "  NOT RUN $Name (exit 78, ${elapsed}s)" -ForegroundColor Yellow
+            $script:steps += [pscustomobject]@{ Name = $Name; Outcome = 'not run'; Elapsed = $elapsed }
+        }
+        elseif ($code -ne 0) {
             Write-Host "  FAILED $Name (exit $code, ${elapsed}s)" -ForegroundColor Red
             $script:failures += "$Name (exit $code)"
+            $script:steps += [pscustomobject]@{ Name = $Name; Outcome = 'failed'; Elapsed = $elapsed }
         }
-        else { Write-Host "  ok $Name (${elapsed}s)" -ForegroundColor Green }
+        else {
+            Write-Host "  ok $Name (${elapsed}s)" -ForegroundColor Green
+            $script:steps += [pscustomobject]@{ Name = $Name; Outcome = 'ok'; Elapsed = $elapsed }
+        }
     }
 
     if (-not $SkipLint) {
@@ -380,6 +445,12 @@ asyncio.run(main())
         # has no pyproject.toml, and the check would run at line-length 88.
         Run-Step 'black --check (catalogue tools)' $ApiDir @($VenvPython, '-m', 'black', '--check', '--config', 'pyproject.toml', $CatalogTools)
         Run-Step 'mypy' $ApiDir @($VenvPython, '-m', 'mypy', 'src')
+    }
+    else {
+        foreach ($skippedName in @('ruff', 'black --check', 'black --check (catalogue tools)', 'mypy')) {
+            Write-Host "  NOT RUN $skippedName (-SkipLint)" -ForegroundColor Yellow
+            $script:steps += [pscustomobject]@{ Name = $skippedName; Outcome = 'not run'; Elapsed = 0 }
+        }
     }
 
     # -ra, NOT ONLY -q. A log that names failures and stays silent about everything else cannot say
@@ -398,25 +469,17 @@ finally {
     # then refuses to start, which looks like a broken script rather than a leftover.
     if ($ClusterStarted) {
         Phase 'teardown'
-        $stopped = Invoke-Native -FilePath $PgCtl -Label 'pg_ctl stop' -TimeoutSeconds 120 -Arguments @(
+        $pgStop = Invoke-Native -FilePath $PgCtl -Label 'pg_ctl stop' -TimeoutSeconds 120 -Arguments @(
             '-D', $Scratch, '-m', 'fast', '-w', 'stop'
         )
-        Note "cluster stopped (pg_ctl exit $($stopped.Code))"
+        Note "cluster stopped (pg_ctl exit $($pgStop.Code))"
     }
     if (-not $Keep -and $Scratch -and (Test-Path $Scratch)) {
         Remove-Item -Recurse -Force $Scratch -ErrorAction SilentlyContinue
         Note 'scratch cluster deleted'
     }
     elseif ($Keep -and $Scratch) { Note "kept: $Scratch" }
+    # Last, and inside the finally: a Die() throws, so anything after the try/finally is
+    # skipped on the runs that most need a verdict - the ones that stopped early.
+    Write-SuiteVerdict
 }
-
-$total = [math]::Round(((Get-Date) - $Started).TotalSeconds, 1)
-if ($failures.Count -gt 0) {
-    Write-Host "`n=== LOCAL SUITE FAILED in ${total}s ===" -ForegroundColor Red
-    foreach ($f in $failures) { Write-Host "  - $f" -ForegroundColor Red }
-    Write-Host '  Fix these before pushing. The rehearsal costs fifty minutes and finds one defect per run.' -ForegroundColor Red
-    exit 1
-}
-Write-Host "`n=== local suite green in ${total}s ===" -ForegroundColor Green
-Write-Host '  This does not replace the launch rehearsal: it proves the code against a scratch database, not the installed product on Windows.' -ForegroundColor Yellow
-exit 0

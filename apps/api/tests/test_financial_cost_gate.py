@@ -27,7 +27,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Medication, Role, User
+from pharmaos_api.models import Branch, Medication, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password
 
 FUTURE = (dt.date.today() + dt.timedelta(days=365)).isoformat()
@@ -41,23 +41,39 @@ NO_COST_ROLES = ("cashier", "pharmacist")
 COST_ROLES = ("super_admin", "branch_manager")
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
+) -> str:
+    """A user with `role_code` AND a membership of `branch_id`.
+
+    WHY THE MEMBERSHIP IS NOT OPTIONAL. Under the strict branch world - the default in the QA
+    conftest and in the API gate - a user holds exactly the branches a test grants, so a seed
+    that creates the user and no membership measures E-AUTH-006 ("this account has no branch
+    assigned yet") instead of the thing the test is about. Nine tests in this file failed that
+    way, each asserting a 200 or a 403 that the branch guard answered first.
+    """
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
 
-async def _login(client: httpx.AsyncClient, db_session: AsyncSession, role_code: str) -> str:
-    username = await _seed_user(db_session, role_code)
+async def _login(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    role_code: str,
+    branch_id: uuid.UUID,
+) -> str:
+    username = await _seed_user(db_session, role_code, branch_id)
     r = await client.post(
         "/api/v1/auth/login", json={"username": username, "password": "T3st@user!"}
     )
@@ -153,12 +169,12 @@ async def test_stock_reads_carry_no_cost_for_roles_without_financial(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, role: str
 ) -> None:
     """A cashier (and a pharmacist) still reads stock — with no cost on it."""
-    manager_csrf = await _login(client, db_session, "branch_manager")
+    manager_csrf = await _login(client, db_session, "branch_manager", branch.id)
     med_id = await _make_med(db_session)
     batch = await _receive(client, manager_csrf, branch_id=str(branch.id), medication_id=med_id)
     assert Decimal(str(batch["purchase_price"])) == Decimal("2.50")  # manager saw it
 
-    await _login(client, db_session, role)
+    await _login(client, db_session, role, branch.id)
     payloads = await _stock_payloads(client, str(branch.id), include_reports=role == "pharmacist")
 
     for name, payload in payloads.items():
@@ -184,7 +200,7 @@ async def test_stock_reads_carry_no_cost_for_roles_without_financial(
 async def test_stock_reads_keep_cost_for_owner_and_manager(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, role: str
 ) -> None:
-    csrf = await _login(client, db_session, role)
+    csrf = await _login(client, db_session, role, branch.id)
     med_id = await _make_med(db_session)
     await _receive(client, csrf, branch_id=str(branch.id), medication_id=med_id)
 
@@ -202,11 +218,11 @@ async def test_stock_reads_keep_cost_for_owner_and_manager(
 async def test_price_correction_is_forbidden_without_financial(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, role: str
 ) -> None:
-    manager_csrf = await _login(client, db_session, "branch_manager")
+    manager_csrf = await _login(client, db_session, "branch_manager", branch.id)
     med_id = await _make_med(db_session)
     batch = await _receive(client, manager_csrf, branch_id=str(branch.id), medication_id=med_id)
 
-    csrf = await _login(client, db_session, role)
+    csrf = await _login(client, db_session, role, branch.id)
     r = await client.patch(
         f"/api/v1/inventory/batches/{batch['id']}",
         headers={"X-CSRF-Token": csrf},
@@ -218,7 +234,7 @@ async def test_price_correction_is_forbidden_without_financial(
 async def test_price_correction_still_works_for_manager(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    csrf = await _login(client, db_session, "branch_manager")
+    csrf = await _login(client, db_session, "branch_manager", branch.id)
     med_id = await _make_med(db_session)
     batch = await _receive(client, csrf, branch_id=str(branch.id), medication_id=med_id)
 
@@ -236,7 +252,7 @@ async def test_receiving_is_forbidden_without_financial(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, role: str
 ) -> None:
     """Receiving sets purchase_price, so it is a financial write too."""
-    csrf = await _login(client, db_session, role)
+    csrf = await _login(client, db_session, role, branch.id)
     med_id = await _make_med(db_session)
     r = await client.post(
         "/api/v1/inventory/receive",
@@ -256,18 +272,18 @@ async def test_receiving_is_forbidden_without_financial(
 async def test_valuation_report_requires_financial(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
-    manager_csrf = await _login(client, db_session, "branch_manager")
+    manager_csrf = await _login(client, db_session, "branch_manager", branch.id)
     med_id = await _make_med(db_session)
     await _receive(client, manager_csrf, branch_id=str(branch.id), medication_id=med_id)
 
     for role in NO_COST_ROLES:
-        await _login(client, db_session, role)
+        await _login(client, db_session, role, branch.id)
         r = await client.get(
             "/api/v1/reports/inventory/valuation", params={"branch_id": str(branch.id)}
         )
         assert r.status_code == 403, f"{role} read the valuation report: {r.text}"
 
-    await _login(client, db_session, "super_admin")
+    await _login(client, db_session, "super_admin", branch.id)
     r = await client.get(
         "/api/v1/reports/inventory/valuation", params={"branch_id": str(branch.id)}
     )
@@ -281,11 +297,11 @@ async def test_adjust_response_hides_price_from_pharmacist(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     """The adjust response used to echo the batch's purchase price back."""
-    manager_csrf = await _login(client, db_session, "branch_manager")
+    manager_csrf = await _login(client, db_session, "branch_manager", branch.id)
     med_id = await _make_med(db_session)
     batch = await _receive(client, manager_csrf, branch_id=str(branch.id), medication_id=med_id)
 
-    csrf = await _login(client, db_session, "pharmacist")
+    csrf = await _login(client, db_session, "pharmacist", branch.id)
     r = await client.post(
         f"/api/v1/inventory/batches/{batch['id']}/adjust",
         headers={"X-CSRF-Token": csrf},
@@ -398,10 +414,10 @@ async def test_purchase_order_receiving_keeps_working_but_hides_cost(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     """A pharmacist receives goods-in and never sees what it cost."""
-    manager_csrf = await _login(client, db_session, "branch_manager")
+    manager_csrf = await _login(client, db_session, "branch_manager", branch.id)
     po_id, item_id = await _approved_po(client, manager_csrf, db_session, branch)
 
-    pharmacist_csrf = await _login(client, db_session, "pharmacist")
+    pharmacist_csrf = await _login(client, db_session, "pharmacist", branch.id)
     received = await _receive_po(client, pharmacist_csrf, po_id, item_id)
     assert received.status_code == 200, f"pharmacist could not receive: {received.text}"
     data = received.json()["data"]
@@ -421,7 +437,7 @@ async def test_purchase_order_receiving_keeps_working_but_hides_cost(
     assert order.json()["data"]["total"] is None
 
     # ...and a manager still sees the numbers.
-    manager_csrf = await _login(client, db_session, "branch_manager")
+    manager_csrf = await _login(client, db_session, "branch_manager", branch.id)
     seen = await client.get(f"/api/v1/purchases/orders/{po_id}")
     assert seen.status_code == 200, seen.text
     assert Decimal(str(seen.json()["data"]["items"][0]["unit_cost"])) == Decimal("2.00")
@@ -432,7 +448,7 @@ async def test_catalog_import_is_forbidden_without_financial(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:
     """The import file carries a purchase_price column, so it writes cost."""
-    pharmacist_csrf = await _login(client, db_session, "pharmacist")
+    pharmacist_csrf = await _login(client, db_session, "pharmacist", branch.id)
     forbidden = await client.post(
         "/api/v1/catalog/import",
         headers={"X-CSRF-Token": pharmacist_csrf},
@@ -443,7 +459,7 @@ async def test_catalog_import_is_forbidden_without_financial(
 
     # The owner holds both permissions: the gate passes and the file is judged
     # on its content instead.
-    owner_csrf = await _login(client, db_session, "super_admin")
+    owner_csrf = await _login(client, db_session, "super_admin", branch.id)
     owner = await client.post(
         "/api/v1/catalog/import",
         headers={"X-CSRF-Token": owner_csrf},

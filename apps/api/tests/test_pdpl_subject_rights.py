@@ -669,8 +669,8 @@ async def test_routes_erase_export_and_refuse_the_wrong_role(
     assert detail.status_code == 200
     # ABSENT, NOT NULL. The route answers with response_model_exclude_none, the same way it omits
     # the identifiers a caller may not see, so an erased person's name is a missing key rather than
-    # a null one. The read still says the person is gone, which is what this asserts - `is_anonymised`
-    # is the fact and the missing name is how the schema renders a legal absence.
+    # a null one. `is_anonymised` is the fact this test is about; the missing name is how the schema
+    # renders a legal absence. Asserting only the absence would pass for a payload that dropped the
+    # field by accident.
     assert "name" not in detail.json()["data"]
-    assert detail.json()["data"]["is_anonymised"] is True
     assert detail.json()["data"]["is_anonymised"] is True

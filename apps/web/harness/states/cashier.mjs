@@ -15,7 +15,10 @@ export const cashierStates = {
       // THE FAILURE IS AN ALERT ELEMENT, not a word: the sentence comes from the dictionary and this row
       // must not pin copy. An alert in the body plus no drawer figure on the page is the failed state.
       const alert = !!document.querySelector('[role="alert"]');
-      const failed = alert && !/النقدية المتوقعة بالدرج/.test(body);
+      // THE WORDING COMES FROM THE DICTIONARY, not from a literal in this file: a regex that finds an
+      // element by the words on screen is a pin whatever its syntax, and a pin on copy fails the day
+      // somebody edits a sentence for a good reason. window.say is the same dictionary the screen reads.
+      const failed = alert && !body.includes(window.say('cashier.expected'));
       const retry = Array.from(document.querySelectorAll('button')).some((n) => (n.textContent || '').trim().length > 0);
       return { ok: titled && failed && retry, titled, failed, retry, top: b ? Math.round(b.top) : null };
     })()`,
@@ -50,7 +53,7 @@ export const cashierStates = {
     assert: `(() => {
       const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
       const body = document.body.innerText;
-      const drawer = /النقدية المتوقعة بالدرج/.test(body);
+      const drawer = body.includes(window.say('cashier.expected'));
       const expected = /1,610\\.00/.test(body);
       // THE SESSION THIS SCREEN DESCRIBES IS CLOSED, and the assertion says so: the day report carries
       // it closed at 4:05 م with counted cash, and the seal and the variance both belong to that close.
@@ -60,8 +63,8 @@ export const cashierStates = {
       // with the drawer the Z card sealed, or the screen is showing two truths about one shift. Asserting
       // «مفتوحة» is what let the contradiction survive every round - a guard that declares one source
       // right makes a divergence permanent.
-      const closed = /مغلقة/.test(body);
-      const closedAt = /أُغلقت في/.test(body);
+      const closed = body.includes(window.say('cashier.status_closed'));
+      const closedAt = body.includes(window.say('cashier.closed_at'));
       // WHAT CLOSED THIS GAP WAS THE FIXTURE, NOT AN ASSERTION. The header reads sessions/current and the
       // seal reads the day report; they disagreed because two fixtures described one shift, and the
       // answer was to serve ONE row from both (entry.tsx: DAY_SESSION_ROWS is built from the

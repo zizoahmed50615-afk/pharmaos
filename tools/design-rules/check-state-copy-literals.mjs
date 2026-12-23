@@ -145,7 +145,16 @@ const arabicDominant = (value) => {
 };
 // A REGEX IS A LOOKUP TOO. Only a pattern carrying Arabic can be keyed on this product's copy; the line has to
 // read rendered text, which is what keeps a division sign or a URL out of the population.
-const REGEX_LITERAL = /\/((?:[^/\\\n[|\\.|\[(?:[^\]\\]|\\.)*\])+)\/[gimsuy]*/g;
+// A JS REGEX LITERAL, as it appears in source: a slash, then a body made of escaped characters, of
+// character classes, or of any character that is not a slash, a backslash or a newline, then a slash
+// and its flags.
+//
+// This was `[^/\\\n[|\\.|\[(?:...` - a character class with a stray `|` inside it, and one unmatched
+// paren, so the FILE DID NOT PARSE. Three gates went down with it (this one, harness-parses and the
+// register, because the last two parse every harness module), and the shape is the one this register
+// keeps finding: a member that cannot be read was being counted by the two gates that report on
+// parseability while the gate that would have measured it reported nothing at all.
+const REGEX_LITERAL = /\/((?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n])+)\/[gimsuy]*/g;
 
 /**
  * EVERY KEY THAT CARRIES A VALUE, not the last one read. Two entries with the same sentence are one sentence to

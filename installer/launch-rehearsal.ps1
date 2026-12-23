@@ -54,6 +54,11 @@ $FailedSteps = New-Object 'System.Collections.Generic.List[int]'
 $NotRunSteps = New-Object 'System.Collections.Generic.List[int]'
 $StepFailures = @{}
 $StepSkips = @{}
+# The check being made right now, and any cleanup that failed. Both exist so a failed run can say
+# WHICH CHECK it died on and whether its own cleanup also broke - two facts the transcript could not
+# state on 51398973503, where step 1 printed ten OK lines, no failing check, and a verdict.
+$CurrentCheck = $null
+$CleanupFailures = @()
 $ExpectedSteps = 11
 $CurrentStep = 'rehearsal startup'
 $StepIndex = -1
@@ -121,8 +126,47 @@ function Get-StepPrereqFailure([int[]]$Needs) {
     }
     return $null
 }
-function Assert([bool]$Condition, [string]$Message) {
-    if (-not $Condition) { throw "Assertion failed: $Message" }
+function Assert($Condition, [string]$Message) {
+    # THE CONDITION IS UNTYPED ON PURPOSE, AND A BAD CALL NAMES ITS CALLER.
+    #
+    # It used to declare [bool]$Condition. Run 51398973503 step 1 handed it a string at line 1029 -
+    # `Assert ($dataDir)`, a non-empty check written as a truthiness check - and the failure happened
+    # in the PARAMETER BINDER, before this function ran. The transcript printed
+    #   Cannot process argument transformation on parameter 'Condition' ...
+    # with no call site, no message, and no way to tell which of the step's checks had failed, under a
+    # verdict that read "rehearsal FAILED at 1". A run was spent finding a one-line defect.
+    #
+    # A parameter type is a claim about every caller, and nothing was checking that claim. This does,
+    # at the call site, by name. So the next instance says "Assert at <file>:<line> was handed a
+    # System.String" instead of a type error with no subject.
+    $script:CurrentCheck = $Message
+    $caller = 'an unnamed call site'
+    try {
+        $frames = Get-PSCallStack
+        if ($frames.Count -ge 2) {
+            $caller = "$($frames[1].ScriptName):$($frames[1].ScriptLineNumber)"
+        }
+    }
+    catch { }
+
+    $ok = $false
+    if ($Condition -is [bool]) {
+        $ok = $Condition
+    }
+    elseif ($Condition -is [string]) {
+        throw "Assert at $caller was handed a System.String ('$Condition'), which this function will not read as true or false. A non-empty check on a string is Assert ([bool]`$x) or Assert (-not [string]::IsNullOrWhiteSpace(`$x)). The check it was trying to make: $Message"
+    }
+    elseif ($null -eq $Condition) {
+        $ok = $false
+    }
+    elseif ($Condition -is [int] -or $Condition -is [long] -or $Condition -is [double]) {
+        $ok = ($Condition -ne 0)
+    }
+    else {
+        throw "Assert at $caller was handed a $($Condition.GetType().FullName), which is neither a boolean nor a number, so it cannot be tested. The check it was trying to make: $Message"
+    }
+
+    if (-not $ok) { throw "Assertion failed: $Message" }
     Write-Host "  OK   $Message" -ForegroundColor Green
 }
 
@@ -1026,7 +1070,9 @@ try {
     # writable by this account, and the store file is either absent or non-empty - and a ZERO-BYTE
     # file is still the defect it was when f90207bc named it.
     $dataDir = [string]$deviceHealth.data_dir
-    Assert ($dataDir) "device-health reports the data directory it reads"
+    # A NON-EMPTY CHECK, NOT A TRUTHINESS CHECK. `Assert ($dataDir)` handed Assert a string, and the
+    # parameter binder rejected it before the check could run - see the comment on Assert.
+    Assert (-not [string]::IsNullOrWhiteSpace($dataDir)) "device-health reports the data directory it reads"
     Assert (Test-Path -LiteralPath $dataDir -PathType Container) `
         "the data directory exists: $dataDir"
     $writeProbe = Join-Path $dataDir '.rehearsal-write-probe'
@@ -1768,16 +1814,41 @@ finally {
             Stop-Process -Force -ErrorAction SilentlyContinue
     }
     catch { Write-Warning "could not stop the API: $($_.Exception.Message)" }
+    # CLEANUP REPORTS ITS OWN OUTCOME. On 51398973503 this block printed "WAIT pg_ctl-stop" and then
+    # nothing: the result was piped to Out-Null, so the transcript could not say whether the cluster
+    # stopped. A step whose cleanup fails and a step whose check fails printed the same verdict, and
+    # they mean opposite things - the product may be fine and the harness wrong. So: the stop's exit
+    # code, the status afterwards, and a named cleanup failure in the summary.
     try {
         if ($PgBin -and $PgData -and (Test-Path (Join-Path $PgData 'postmaster.pid'))) {
             # Capped like every other native call, and outside the budget: stopping
             # the server is cleanup, and it has to run even when the budget is spent.
-            Invoke-NativeCapped -Executable (Join-Path $PgBin 'pg_ctl.exe') `
+            $stop = Invoke-NativeCapped -Executable (Join-Path $PgBin 'pg_ctl.exe') `
                 -Arguments ('-D "{0}" stop -m fast' -f $PgData) `
-                -Operation 'pg_ctl-stop' -TimeoutSeconds 60 -NoBudget | Out-Null
+                -Operation 'pg_ctl-stop' -TimeoutSeconds 60 -NoBudget
+            if ($stop.ExitCode -eq 0) {
+                Write-Host "  OK   cleanup: the cluster is stopped (pg_ctl stop exited 0)" -ForegroundColor Green
+            }
+            else {
+                $CleanupFailures += "pg_ctl stop exited $($stop.ExitCode)"
+                Write-Host "  WARN cleanup: pg_ctl stop exited $($stop.ExitCode) - the cluster may still be running" -ForegroundColor Yellow
+            }
+            $statusAfter = Invoke-NativeCapped -Executable (Join-Path $PgBin 'pg_ctl.exe') `
+                -Arguments ('-D "{0}" status' -f $PgData) `
+                -Operation 'pg_ctl-status-after-stop' -TimeoutSeconds 30 -NoBudget
+            Write-Host "  cleanup: pg_ctl status after the stop exited $($statusAfter.ExitCode) (3 = not running, which is what a clean stop leaves)" -ForegroundColor Gray
+            if ($statusAfter.ExitCode -ne 3 -and $stop.ExitCode -eq 0) {
+                $CleanupFailures += "the cluster is still running after a stop that reported success"
+            }
+        }
+        else {
+            Write-Host "  cleanup: no cluster was running under this data directory, so there was nothing to stop" -ForegroundColor Gray
         }
     }
-    catch { Write-Warning "could not stop PostgreSQL: $($_.Exception.Message)" }
+    catch {
+        $CleanupFailures += "the stop raised: $($_.Exception.Message)"
+        Write-Warning "could not stop PostgreSQL: $($_.Exception.Message)"
+    }
 
     # Cancellation may reach finally without reaching catch. Success is earned
     # only after the last explicit pass and an uninterrupted run to the end.
@@ -1821,6 +1892,28 @@ finally {
     else {
         Write-Host "`n=== rehearsal FAILED at $CurrentStep ($($PassedSteps.Count)/$ExpectedSteps passed) ===" -ForegroundColor Red
         Write-Host "  $FailureDetail" -ForegroundColor Red
+        # WHICH CHECK. Without this the transcript gives a verdict and no subject: step 1 on
+        # 51398973503 printed ten OK lines and then a type error, and nothing said what the step was
+        # in the middle of asserting when it died.
+        $lastCheck = if ($CurrentCheck) { $CurrentCheck } else { 'none - the failure did not come from a check' }
+        Write-Host "  the last check attempted: $lastCheck" -ForegroundColor Red
+        if ($CleanupFailures.Count -gt 0) {
+            Write-Host "  AND THE CLEANUP FAILED TOO: $($CleanupFailures -join '; ')" -ForegroundColor Yellow
+            Write-Host "    A failed check is a product verdict; a failed cleanup is a harness verdict. This run has both, so fix the harness before reading the product one." -ForegroundColor Yellow
+        }
+        else {
+            Write-Host "  the cleanup itself succeeded, so this verdict is about the step and not about the harness" -ForegroundColor Gray
+        }
+        # The cluster's own log is the only witness to what the server did with the stop, and it
+        # otherwise stays on a runner that is about to be deleted.
+        if ($PgLog -and (Test-Path -LiteralPath $PgLog)) {
+            Write-Host "  pg.log, last 20 lines:" -ForegroundColor Gray
+            Get-Content -LiteralPath $PgLog -Tail 20 -ErrorAction SilentlyContinue |
+                ForEach-Object { Write-Host "    $_" -ForegroundColor Gray }
+        }
+        else {
+            Write-Host "  pg.log: not found at '$PgLog', so the server's own account of the stop is not in this transcript" -ForegroundColor Gray
+        }
     }
     Stop-Transcript | Out-Null
 }

@@ -6155,6 +6155,11 @@ export type TamperCause =
   // unknown sentence - which says nothing about the one thing that is true, that nothing was cleared.
   | 'key_unavailable'
   | 'chain_unreadable'
+  // THE MIRROR THAT DOES NOT CARRY THIS DEVICE'S SIGNATURE. Found by check:cause-arms after the two
+  // above: the API raises it (licensing/recovery.py:594) when the high-water mirror's signature is
+  // not this device's, and the screen had no arm - so the one case that is not a restore at all, and
+  // needs a recovery licence, fell through to the sentence that says nothing.
+  | 'mirror_forged'
   | 'unknown';
 
 export interface TamperRefusal {
@@ -6205,6 +6210,7 @@ const CAUSE_ALIASES: Record<string, TamperCause> = {
   clock_behind: 'clock_behind',
   key_unavailable: 'key_unavailable',
   chain_unreadable: 'chain_unreadable',
+  mirror_forged: 'mirror_forged',
 };
 
 const asCause = (v: unknown): TamperCause => {

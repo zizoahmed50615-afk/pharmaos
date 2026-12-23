@@ -3088,6 +3088,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'سجل الترخيص على هذا الجهاز لا يمكن قراءته، فلا يمكن التحقق منه. لم يُمسح شيء.',
     'settings.software_license.tamper_support_generic':
       'تواصل مع الدعم واذكر كود الجهاز الظاهر أدناه.',
+    'settings.software_license.tamper_cause_mirror_forged':
+      'نسخة السجل العالية على هذا الجهاز لا تحمل توقيعه، فهي ليست استعادة يمكن لهذه الشاشة أن تقبلها. لم يُمسح شيء.',
+    'settings.software_license.tamper_support_mirror_forged':
+      'هذه الحالة تحتاج ترخيص استرداد من الدعم؛ لا تُعرض هنا أي خطوة قبول.',
     'settings.software_license.tamper_accept_chain_title': 'قبول السجل التالف (فعل منفصل)',
     'settings.software_license.tamper_accept_chain_body':
       'القبول يعني الثقة بالسجل من القيد {seq} فصاعدًا، وأن ما قبله لا يمكن التحقق منه. اكتب رقم القيد للتأكيد، ثم كلمة سرك وسببًا مكتوبًا؛ يُسجَّل الفعل باسمك في سجل التدقيق.',
@@ -7777,6 +7781,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'The licence record on this device cannot be read, so it cannot be checked. Nothing was cleared.',
     'settings.software_license.tamper_support_generic':
       'Contact support and quote the device code shown below.',
+    'settings.software_license.tamper_cause_mirror_forged':
+      'The high-water record on this device does not carry its signature, so it is not a restore this screen can accept. Nothing was cleared.',
+    'settings.software_license.tamper_support_mirror_forged':
+      'This state needs a recovery licence from support; no acceptance step is offered here.',
     'settings.software_license.tamper_accept_chain_title':
       'Accept the damaged record (a separate act)',
     'settings.software_license.tamper_accept_chain_body':

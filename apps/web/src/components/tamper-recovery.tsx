@@ -459,14 +459,18 @@ function TamperCause({ refusal, onAccepted }: { refusal: TamperRefusal; onAccept
                   ? t('settings.software_license.tamper_cause_key')
                   : refusal.cause === 'chain_unreadable'
                     ? t('settings.software_license.tamper_cause_unreadable')
-                    : t('settings.software_license.tamper_cause_unknown')}
+                    : refusal.cause === 'mirror_forged'
+                      ? t('settings.software_license.tamper_cause_mirror_forged')
+                      : t('settings.software_license.tamper_cause_unknown')}
       </p>
 
       {supportOnly ? (
         <p className="mt-2 text-sm font-medium text-danger-ink">
           {refusal.cause === 'key_unavailable' || refusal.cause === 'chain_unreadable'
             ? t('settings.software_license.tamper_support_generic')
-            : t('settings.software_license.tamper_corrupt_support')}
+            : refusal.cause === 'mirror_forged'
+              ? t('settings.software_license.tamper_support_mirror_forged')
+              : t('settings.software_license.tamper_corrupt_support')}
         </p>
       ) : (
         <div className="mt-3 space-y-2">

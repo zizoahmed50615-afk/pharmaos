@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""A seed helper that creates a user must grant a branch, and must not be able to forget it.
+
+WHY THIS EXISTS. Under the strict branch world - the default in the QA conftest and in the API
+gate -
+a user holds exactly the branches a test grants. A seed that creates the user and no membership does
+not fail in the seed: it fails later, in whatever the test asserts, as E-AUTH-006 "this account
+has no
+branch assigned yet". The test then measures the branch guard instead of the thing it is named
+for, and
+because the assertion is usually about a status code the failure reads like a product defect. Two
+files
+lost fifteen tests to this in one night (test_financial_cost_gate, test_numbering_idempotency).
+
+THE RULE, and why it is about the seed helper rather than about every user. Not every test user
+belongs
+to a branch: a lockout test, a login refusal and the branch-isolation suite all need a user with
+none,
+and a rule over every `User(` flags fifty-seven of them and is wrong about most. The shape that
+causes
+the silent failure is narrower - a seed helper that TAKES a branch and lets the caller omit it:
+
+    async def _seed_user(db_session, role_code, branch_id: UUID | None = None)   # the defect
+    async def _seed_user(db_session, role_code)                                  # the other defect
+
+So the population is the `_seed*` helpers that construct a `User`, and the requirement is that
+each one
+names a branch and requires it. tests/scenario_support.py::user_with_role is the shape to copy.
+
+THE RATCHET. The helpers that still carry the defect are listed in scripts/test-seed-
+branch.ratchet.json
+with the reason, and the list may only fall: an entry that is no longer an offender fails, and an
+offender that is not listed fails. Fixing one means deleting its entry in the same commit, which
+is how
+a ratchet stays a count of work rather than a permission.
+
+THE POPULATION IS ASSERTED. A scan that finds no seed helpers has found nothing to check, and says
+so
+rather than reporting success - the failure mode this repository keeps producing.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve()
+TESTS = HERE.parents[1] / "tests"
+RATCHET = HERE.parent / "test-seed-branch.ratchet.json"
+
+
+def seed_helpers(path: pathlib.Path) -> list[tuple[str, int, str]]:
+    """(function, line, reason) for every seed helper that constructs a User in this file."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    found: list[tuple[str, int, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        name = node.name.lstrip("_")
+        # A SEED HELPER, not every helper that makes a user. The narrower name is deliberate: a
+        # `_user(...)` in a lockout or login-refusal test is a user with NO branch on purpose, and
+        # a rule
+        # that flagged those would be wrong about most of them. A `_seed*` helper is the thing
+        # callers
+        # reach for when they want a working user, which is exactly the one that must not be
+        # forgettable.
+        if not name.startswith("seed"):
+            continue
+        calls = {
+            call.func.id
+            for call in ast.walk(node)
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+        }
+        if "User" not in calls:
+            continue
+        args = [a.arg for a in node.args.args]
+        if "branch_id" not in args:
+            found.append((node.name, node.lineno, "creates a user and takes no branch"))
+            continue
+        names = [a.arg for a in node.args.args[-len(node.args.defaults):]]
+        defaults = dict(zip(names, node.args.defaults, strict=True)) if node.args.defaults else {}
+        default = defaults.get("branch_id")
+        if default is not None and isinstance(default, ast.Constant) and default.value is None:
+            found.append((node.name, node.lineno, "branch_id defaults to None"))
+    return found
+
+
+def main() -> int:
+    if not TESTS.is_dir():
+        print(
+            f"REFUSING: {TESTS} does not exist, so this check has nothing to read",
+            file=sys.stderr,
+        )
+        return 2
+    files = sorted(TESTS.glob("*.py"))
+    if not files:
+        print(f"REFUSING: no test files under {TESTS}", file=sys.stderr)
+        return 2
+
+    helpers = 0
+    offenders: dict[str, str] = {}
+    for path in files:
+        for fn_name, line, reason in seed_helpers(path):
+            helpers += 1
+            offenders[f"{path.name}::{fn_name}"] = f"line {line}: {reason}"
+
+    if helpers == 0:
+        print(
+            f"REFUSING: scanned {len(files)} test file(s) and found no seed helper that creates a "
+            "user. A check whose population is empty has not passed, it has abstained.",
+            file=sys.stderr,
+        )
+        return 2
+
+    pinned = json.loads(RATCHET.read_text(encoding="utf-8"))["exempt"] if RATCHET.is_file() else {}
+    new = sorted(k for k in offenders if k not in pinned)
+    stale = sorted(k for k in pinned if k not in offenders)
+
+    print(
+        f"seed helpers that create a user: {helpers} in {len(files)} file(s); "
+        f"{len(offenders)} without a required branch, {len(pinned)} of those pinned, {len(new)} new"
+    )
+    for key in new:
+        print(f"FAIL  {key}  {offenders[key]}")
+    for key in stale:
+        print(f"FAIL  {key}  is pinned in the ratchet but no longer an offender - delete its entry")
+    if new or stale:
+        print(
+            "A seed that can be called without a branch is a test that will measure E-AUTH-006 "
+            "instead of what it is named for. Make branch_id required, or pin it with a reason.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -340,6 +340,15 @@ if ! "$PY" "$REPO/apps/api/scripts/check-sale-session.py"; then
   exit 1
 fi
 
+# The same shape one layer out: a seed helper that can be called without a branch does not fail in the
+# seed, it fails later as E-AUTH-006 in whatever the test asserts, and the test measures the branch guard
+# instead of its own subject. Two files lost fifteen tests to that in one night. The ratchet in
+# scripts/test-seed-branch.ratchet.json names the twenty-five-odd that still can, and may only fall.
+if ! "$PY" "$REPO/apps/api/scripts/check-test-seeds-grant-a-branch.py"; then
+  echo "FAIL  api gate: a seed helper creates a user who belongs to no branch, so its tests measure E-AUTH-006 rather than what they are named for"
+  exit 1
+fi
+
 # The harness-contract pre-check below reports and continues; this one does not, because this one
 # can be decided in two seconds and cannot be made true by any chunk passing.
 if [ "${LINT_DEFS_OK:-1}" != 1 ]; then

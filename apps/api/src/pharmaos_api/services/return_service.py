@@ -55,10 +55,6 @@ from pharmaos_api.models import (
     User,
 )
 from pharmaos_api.models.privacy import DataSubject
-
-#: The replacement sale of an exchange, aliased because `Invoice` is already joined for the
-#: credit note's own original invoice. Two invoices in one statement, told apart by name.
-NewInvoice = aliased(Invoice)
 from pharmaos_api.services import (
     audit_service,
     cashier_service,
@@ -74,6 +70,12 @@ from pharmaos_api.services import (
 )
 from pharmaos_api.services.compliance import ereceipt_service
 from pharmaos_api.timeutil import pharmacy_today
+
+#: The replacement sale of an exchange, aliased because `Invoice` is already joined for the credit
+#: note's own original invoice. Two invoices in one statement, told apart by name. Declared after
+#: the imports rather than between them: an assignment in the middle of an import block makes every
+#: later import an E402, which is how this file failed the lint step an hour after it landed.
+NewInvoice = aliased(Invoice)
 
 _CENTS = Decimal("0.01")
 _QTY = Decimal("0.001")
@@ -1392,7 +1394,15 @@ async def list_returns(
             exchange=exchange,
             new_invoice_number=new_number,
         )
-        for r, invoice_number, customer_name, eta_uuid, original_eta_uuid, exchange, new_number in rows
+        for (
+            r,
+            invoice_number,
+            customer_name,
+            eta_uuid,
+            original_eta_uuid,
+            exchange,
+            new_number,
+        ) in rows
     ], int(total)
 
 

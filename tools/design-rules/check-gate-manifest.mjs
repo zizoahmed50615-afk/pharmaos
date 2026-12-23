@@ -220,19 +220,6 @@ const declaredManual = {
   'apps/web/harness/check-table-columns.mjs':
     'cd apps/web && npm run check:table-columns - reads the rendered tables for their column contract. ' +
     'Exits 78 against a stale bundle, same class as check-cash-movements.',
-  // AND ONE THAT IS RED ON CONTENT, NOT ON A MISSING BUNDLE. check-copy-register is green on its walk and
-  // red on 12 strings: eleven POS/analytics keys are written in Egyptian colloquial where the gate reads a
-  // block that sets a formal register. Rewording them is a voice decision, not a mechanical fix - the gate
-  // names each key and the exact word - so it is declared here with its findings counted rather than
-  // silently absent or wired as a red gate that would say nothing new each run.
-  'tools/design-rules/check-copy-register.mjs':
-    'node tools/design-rules/check-copy-register.mjs - red on content, not on a bundle: 12 findings, 11 keys ' +
-    'written in Egyptian colloquial inside blocks the gate reads as formal (analytics.returns_no_approver; ' +
-    'pos.pay_blocked_unresolved, pos.below_cost_policy_title, pos.price_changed_body, pos.price_changed_was, ' +
-    'pos.price_changed_now, pos.unresolved_title, pos.unresolved_body, pos.unresolved_check_failed, ' +
-    'pos.unresolved_not_found, pos.unresolved_charge_again). Each finding names the offending word, so the ' +
-    'reword is mechanical once the register is decided; the register is the owner\'s call, so this stays ' +
-    'declared with its count until that call is made.',
   'tools/design-rules/check-error-chrome.mjs':
     'node tools/design-rules/check-error-chrome.mjs [--self-test] [--inventory] - NOT IN THE RUNNER YET, and the wiring is the ' +
     "release queue's. The rule is the harness README's: a screen that returns an error branch still renders its own h1. It " +

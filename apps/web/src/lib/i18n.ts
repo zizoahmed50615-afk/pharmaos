@@ -2455,7 +2455,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.empty_cart': 'السلة فارغة. امسح أول صنف',
     'pos.pay_blocked_empty': 'السلة فارغة',
     'pos.pay_blocked_unresolved':
-      'فيه محاولة بيع سابقة لسه نتيجتها مش معروفة، لازم تتحقق منها الأول قبل أي بيع جديد',
+      'توجد محاولة بيع سابقة نتيجتها غير معروفة؛ تحقّق منها قبل أي بيع جديد.',
     // THE PRICE MOVED UNDER THE CART (409 E-PRC-001). Every sentence here is about a figure the
     // customer has already been told, so each one says what changed and what happens next.
     'pos.below_cost_title': 'صنف أقل من تكلفته',
@@ -2464,27 +2464,27 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.below_cost_confirm': 'اعتمد السعر وكمّل',
     'pos.below_cost_line': 'السعر {price}',
     'pos.below_cost_line_loss': 'السعر {price}، والخسارة {loss}',
-    'pos.below_cost_policy_title': 'الفرع مش بيبيع بأقل من التكلفة',
+    'pos.below_cost_policy_title': 'الفرع لا يبيع بأقل من التكلفة',
     'pos.below_cost_policy_body':
       'ده إعداد الفرع، ومفيش اعتماد بيعده. صحّح سعر السطر أو كلّم صاحب الصيدلية قبل ما تبيع.',
     'pos.price_changed_title': 'السعر اتغير قبل الدفع',
     'pos.price_changed_body':
-      'سعر صنف في السلة اتغير بعد ما الإجمالي اتحسب. مش هيتخصم أي مبلغ قبل ما تراجع الفرق وتأكده.',
-    'pos.price_changed_was': 'الإجمالي اللي قلته للعميل',
-    'pos.price_changed_now': 'الإجمالي دلوقتي',
+      'تغيّر سعر صنف في السلة بعد حساب الإجمالي. لن يُخصم أي مبلغ قبل مراجعة الفرق وتأكيده.',
+    'pos.price_changed_was': 'الإجمالي المذكور للعميل',
+    'pos.price_changed_now': 'الإجمالي الآن',
     'pos.price_changed_no_line': 'الإجمالي اتغير من غير ما سعر أي صنف يتغير (خصم أو ضريبة).',
     'pos.price_changed_review': 'راجع وادفع بالإجمالي الجديد',
-    'pos.unresolved_title': 'محاولة بيع نتيجتها مش معروفة',
+    'pos.unresolved_title': 'محاولة بيع بلا نتيجة معروفة',
     'pos.unresolved_body':
-      'آخر محاولة بيع خرجت من الجهاز ومش معروف وصلت للسيرفر ولا لأ. مفيش بيع جديد هيبدأ قبل ما نتحقق، عشان مايتسجلش فاتورتين لنفس البيع.',
+      'آخر محاولة بيع خرجت من الجهاز، ولا يُعرف إن كانت وصلت إلى السيرفر. لن يبدأ بيع جديد قبل التحقّق، حتى لا تُسجَّل فاتورتان لنفس البيع.',
     'pos.unresolved_checking': 'بنسأل السيرفر...',
     'pos.unresolved_check_failed':
-      'السؤال نفسه مارجعش بجواب. النتيجة لسه مش معروفة، جرّب تتحقق تاني.',
+      'لم يرجع السؤال بجواب. النتيجة ما زالت غير معروفة؛ أعد التحقّق.',
     'pos.unresolved_found': 'البيع اتسجل فعلاً، ودي الفاتورة:',
-    'pos.unresolved_not_found': 'البيع ماسجلش. السلة زي ما هي، وتقدر تحاسب تاني.',
+    'pos.unresolved_not_found': 'لم يُسجَّل البيع. السلة كما هي، ويمكنك المحاسبة مرة أخرى.',
     'pos.unresolved_check': 'تحقق من السيرفر',
     'pos.unresolved_new_sale': 'ابدأ بيع جديد',
-    'pos.unresolved_charge_again': 'احاسب تاني',
+    'pos.unresolved_charge_again': 'المحاسبة مرة أخرى',
     'pos.empty_cart_hint': 'امسح باركود صنف أو ابحث عنه لإضافته إلى السلة.',
     'pos.unit': 'الوحدة',
     'pos.qty': 'الكمية',
@@ -3760,7 +3760,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'analytics.returns_by_employee': 'الموظفون المنفذون',
     'analytics.returns_by_approver': 'الموظفون المعتمدون',
     'analytics.returns_no_approver':
-      '{count} مرتجعًا بلا معتمد منفصل: اللي نفّذه كان معاه الصلاحية بنفسه.',
+      '{count} مرتجعًا بلا معتمد منفصل: من نفّذه كان يملك الصلاحية بنفسه.',
     'analytics.returns_top_products': 'المنتجات الأكثر إرجاعًا',
     'analytics.returns_rank_value': 'بالقيمة',
     'analytics.returns_rank_count': 'بالعدد',

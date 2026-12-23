@@ -99,6 +99,13 @@ const GATES = [
   // A QUALIFIER IN A LABEL DOES NOT BREAK ACROSS LINES. "(net of refunds)" joined by ordinary spaces wraps
   // mid-phrase at 390, so the qualifier lands on a second line and reads as a second label. Four labels were
   // breakable; they are joined with non-breaking spaces and this gate reads the rendered label population.
+  // THE PRODUCT SPEAKS FORMAL ARABIC IN WRITING, EVERYWHERE. It prints receipts, invoices, Z-reports,
+  // credit notes, licence documents and a tax-authority e-receipt, and a product that says one fact one way
+  // on screen and another on the paper reads as unfinished to the pharmacist handing it over. Eleven keys
+  // were colloquial inside blocks this gate reads as formal; they are reworded short, not ornate, because
+  // the reason colloquial feels better at a counter is sentence length and a cashier under time pressure
+  // is reading for length.
+  'check:copy-register',
   'check:label-parentheticals',
   'check:enum-in-dom',
   // A LIST THAT CANNOT SHOW ITS LAST ROW IS BROKEN AND LOOKED FINE. The gate scrolls each page's own

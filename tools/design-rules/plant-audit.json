@@ -1063,5 +1063,9 @@
   "check:enum-in-dom": {
     "script": "node tools/design-rules/check-enum-in-dom.mjs",
     "plant": "PROVEN 2026-12-23 on feat/enterprise-transformation. Appended a line containing `{sale.status}` to apps/web/src/app/(app)/pos/page.tsx: exits 1, \"an enum value reaches the DOM without a word: apps/web/src/app/(app)/pos/page.tsx:7760 {sale.status}\", 1 new site and 0 already baselined. Reverted, exits 0: \"109 screen file(s), 0 baselined site(s), no new raw enum\". The pattern is a field of a known set interpolated straight into JSX with no enumLabel() around it."
+  },
+  "check:copy-register": {
+    "script": "node tools/design-rules/check-copy-register.mjs",
+    "plant": "PROVEN 2026-12-23 on feat/enterprise-transformation, both directions. As found: exit 1, \"12 finding(s)\" - eleven POS/analytics keys in Egyptian colloquial inside blocks the gate reads as formal. After the rewording: exit 0, \"3940 Arabic strings, none mixing voices, none giving an instruction twice. 67 colloquial string(s) recorded and waiting for their screen's review\". Re-planted by putting pos.below_cost_policy_title back to \"الفرع مش بيبيع بأقل من التكلفة\": exit 1, \"pos.below_cost_policy_title: new colloquial string (مش) - write it in فصحى\"."
   }
 }

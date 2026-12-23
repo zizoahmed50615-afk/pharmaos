@@ -1583,7 +1583,9 @@ async def profile(
                     # zero when nothing came back, and a client that printed the raw string
                     # would show "0" on one line and "0.000" on the next.
                     "returned_quantity": str(
-                        Decimal(line["returned_quantity"]).quantize(Decimal("0.001"))
+                        Decimal(line["returned_quantity"]).quantize(
+                            Decimal("0.001"), rounding=ROUND_HALF_UP
+                        )
                     ),
                     "as_sold": bool(line["as_sold"]),
                 }

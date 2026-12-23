@@ -47,6 +47,7 @@ from pharmaos_api.models import (
     LoyaltyTransaction,
     User,
 )
+from pharmaos_api.money import to_piastre
 from pharmaos_api.services import audit_service
 from pharmaos_api.timeutil import pharmacy_today
 
@@ -157,7 +158,7 @@ async def _move_balance(
         )
     # Whatever the documents could not claim - a customer in credit - moves as one row with no
     # document, because no invoice can own it.
-    residual = (balance - moved).quantize(Decimal("0.01"))
+    residual = to_piastre(balance - moved)
     if residual != 0:
         session.add(
             CustomerLedgerEntry(

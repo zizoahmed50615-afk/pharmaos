@@ -153,9 +153,25 @@ for (const [key, value] of strings) {
   }
 }
 
+// NOT-YET-REVIEWED AND KEPT-ON-PURPOSE ARE TWO DIFFERENT FACTS, and a single count cannot tell them apart.
+// A recorded string is `waiting` until its screen is reviewed and the string is converted; `kept` means the
+// screen was reviewed and the colloquial wording was chosen, which needs a written reason because the
+// product speaks formal in writing everywhere. Without that field the queue and a decision to keep look
+// identical in six months, which is a ratchet wearing a new coat.
+const recordOf = (key) => {
+  const raw = recorded[key];
+  return typeof raw === 'string' ? { text: raw, status: 'waiting' } : raw;
+};
+const recText = (key) => recordOf(key)?.text;
 const added = colloquial.filter((c) => !(c.key in recorded));
-const changed = colloquial.filter((c) => c.key in recorded && recorded[c.key] !== c.text);
+const changed = colloquial.filter((c) => c.key in recorded && recText(c.key) !== c.text);
 const paid = Object.keys(recorded).filter((key) => !colloquial.some((c) => c.key === key));
+const badStatus = Object.keys(recorded).filter((k) => !['waiting', 'kept'].includes(recordOf(k)?.status));
+const keptNoReason = Object.keys(recorded).filter(
+  (k) => recordOf(k)?.status === 'kept' && !String(recordOf(k)?.reason ?? '').trim(),
+);
+const waiting = Object.keys(recorded).filter((k) => recordOf(k)?.status === 'waiting');
+const kept = Object.keys(recorded).filter((k) => recordOf(k)?.status === 'kept');
 
 const failures = [];
 if (mixed.length)
@@ -175,6 +191,22 @@ if (outliers.length)
   );
 if (added.length)
   failures.push(...added.map((a) => `${a.key}: new colloquial string (${a.markers.join(', ')}) - write it in فصحى`));
+if (badStatus.length)
+  failures.push(
+    ...badStatus.map((k) => `${k}: recorded with status ${JSON.stringify(recordOf(k)?.status)} - use waiting or kept`),
+  );
+if (keptNoReason.length)
+  failures.push(
+    ...keptNoReason.map(
+      (k) => `${k}: kept colloquial with no reason written - the product speaks formal in writing, so keeping one needs a stated exception`,
+    ),
+  );
+if (paid.length)
+  failures.push(
+    ...paid.map(
+      (k) => `${k}: no longer colloquial - delete its recorded entry, or the queue stops measuring what is left`,
+    ),
+  );
 if (changed.length)
   failures.push(
     ...changed.map((c) => `${c.key}: colloquial text changed since it was recorded - the new text needs a decision`),
@@ -187,7 +219,6 @@ if (failures.length) {
 
 console.log(
   `✓ copy register: ${strings.size} Arabic strings, none mixing voices, none giving an instruction twice. ` +
-    `${colloquial.length} colloquial string(s) recorded and waiting for their screen's review` +
-    (paid.length ? `, ${paid.length} converted since they were recorded` : '') +
+    `${waiting.length} colloquial string(s) waiting for their screen's review, ${kept.length} kept with a written reason` +
     '.',
 );

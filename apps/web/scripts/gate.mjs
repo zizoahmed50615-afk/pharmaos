@@ -207,7 +207,6 @@ const GATES = [
   'check:date-inputs',
   'check:statehierarchy',
   'check:used-font',
-  'check:route-coverage',
   'check:font-legibility',
 
   'typecheck',

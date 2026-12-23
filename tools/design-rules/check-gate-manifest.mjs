@@ -142,6 +142,10 @@ if (!block) {
   process.exit(2);
 }
 const gated = [...block[1].matchAll(/^\s*'([^']+)',/gm)].map((m) => m[1]);
+// A GATE LISTED TWICE RUNS TWICE, and it inflates every count taken over this list. check:route-coverage sat
+// in the runner twice on 23 Dec 2026: once bare, once under the comment that explained it, so the register
+// said 112 gates over 111 names and the plant ratchet disagreed with the tree by exactly one.
+const gateDuplicates = [...new Set(gated.filter((name, i) => gated.indexOf(name) !== i))];
 
 /**
  * THE ARM THAT RUNS THEM. Everything else in this file is a statement about the lists; this one is a statement
@@ -478,7 +482,68 @@ if (Object.keys(audit).length > 0) {
   if (unproven.length > 0) console.log(`  UNPROVEN: ${unproven.join(', ')}`);
 }
 
+// A PLANT ENTRY IS PROSE, AND PROSE CAN CLAIM A TEST THAT WAS NEVER RUN. The manifest proves the gate
+// exists and the plant proves it can fail; nothing proved the plant itself happened. An entry now counts as
+// in measured form only when it names the command that was run AND the exit code that was observed. The
+// entries written before this rule are not re-measured here - that is a hundred gates' worth of work, not a
+// patch - so they are named in a ratchet whose number may only fall: a new gate must arrive in measured
+// form, and an old entry leaves the ratchet the moment it names a command and an exit code.
+const COMMAND = /(node |npm run |npx |pwsh |gh |uv )/;
+const OBSERVED = /(exits? (code )?[1-9]|exit(s|ed)? [1-9]|EXIT=[1-9]|exit code [1-9])/i;
+const measured = (entry) => COMMAND.test(entry?.plant ?? '') && OBSERVED.test(entry?.plant ?? '');
+const UNMEASURED = join(ROOT, 'tools/design-rules/plant-audit-unmeasured.json');
+let unmeasuredRatchet = [];
+try {
+  unmeasuredRatchet = JSON.parse(readFileSync(UNMEASURED, 'utf8')).gates ?? [];
+} catch {
+  unmeasuredRatchet = [];
+}
+const ratchet = new Set(unmeasuredRatchet);
+const audited = gated.filter((name) => name in audit && !(audit[name]?.plant ?? '').startsWith('UNPROVEN'));
+const inForm = audited.filter((name) => measured(audit[name]));
+const notInForm = audited.filter((name) => !measured(audit[name]));
+const newOffenders = notInForm.filter((name) => !ratchet.has(name));
+const staleRatchet = unmeasuredRatchet.filter((name) => !notInForm.includes(name));
+// A DISCREPANCY BETWEEN THE RATCHET AND THE TREE IS ITS OWN FINDING. A ceiling of 102 printed beside a
+// measured 103 is the shape that lets a ratchet drift: the number on the line is not the number the gate
+// counted, and the difference is exactly one entry nobody will look for.
+const ratchetDrift = ratchet.size - notInForm.length;
+console.log(
+  `plant entries: ${audited.length} audited, ${inForm.length} name a command and an observed exit code, ` +
+    `${notInForm.length} not yet in that form (ratchet ceiling ${unmeasuredRatchet.length})`,
+);
+
 let failed = 0;
+if (gateDuplicates.length > 0) {
+  failed = 1;
+  console.log(`\nA gate is listed twice in the runner: ${gateDuplicates.join(', ')}`);
+  console.log('It runs twice, and every count over the runner is one too high per duplicate. Keep one row.');
+}
+if (newOffenders.length > 0) {
+  failed = 1;
+  console.log(
+    `\nA plant entry names neither the command that was run nor an observed exit code: ${newOffenders.join(', ')}`,
+  );
+  console.log(
+    'An entry that is prose is a claim; an entry with a command and an exit code is evidence. Add both, or the gate arrives with an untested premise.',
+  );
+}
+if (ratchetDrift !== 0) {
+  failed = 1;
+  console.log(
+    `\nThe plant ratchet and the tree disagree: ceiling ${ratchet.size}, measured ${notInForm.length}, difference ${ratchetDrift}.`,
+  );
+  console.log(`  in the tree and not in the ratchet: ${notInForm.filter((n) => !ratchet.has(n)).join(', ') || 'none'}`);
+  console.log(`  in the ratchet and not in the tree: ${staleRatchet.join(', ') || 'none'}`);
+  console.log('Regenerate the ratchet in the same commit as the change that moved it.');
+}
+if (staleRatchet.length > 0) {
+  failed = 1;
+  console.log(
+    `\nThese plant entries are in measured form now, so their ratchet lines are allowances nobody can spend: ${staleRatchet.join(', ')}`,
+  );
+  console.log(`Delete them from ${UNMEASURED}. A ratchet that does not fall when the work is done is a tolerance.`);
+}
 if (unaudited.length > 0) {
   failed = 1;
   console.log(`\nA gate has no entry in plant-audit.json: ${unaudited.join(', ')}`);

@@ -127,14 +127,14 @@ class PurchaseReceiptKey(MandatoryColumnsMixin, Base):
     it is written down here so the next person does not "tidy" it into a column
     that has nothing to hang on.
 
-    WHAT THIS TABLE DOES NOT CARRY: a fingerprint. The other movements store the
-    digest of the request and answer 409 when the same key arrives with a different
-    payload. Here a replay with a different payload is answered as a plain no-op,
-    so a receipt that was meant to add more goods is swallowed and reported as
-    success. Closing that needs one column and a migration; it is deliberately not
-    bundled with the header plumbing, because the key is inert in practice today
-    (the desktop receive screen sends none) and an untested migration is a worse
-    trade than a documented gap. See docs/design-rounds or the F-05 follow-up.
+    WHAT THIS TABLE CARRIES, AND WHY IT IS NOT JUST A KEY: a fingerprint of the payload.
+    The other movements store the digest of the request and answer 409 when the same key
+    arrives with a different payload. A goods-in did not (20261223001300), so a replay that
+    was meant to add or correct goods was answered as a plain no-op and reported as
+    success - the receipt was swallowed and the stock never recorded. `payload_hash` closes
+    that: same key and same payload is the retry the key exists for, same key and a
+    different payload is a 409 E-SYN-001. NULL means the receipt was written before that
+    migration and carries no evidence, which the service refuses rather than guesses at.
     """
 
     __tablename__ = "purchase_receipt_keys"
@@ -144,3 +144,7 @@ class PurchaseReceiptKey(MandatoryColumnsMixin, Base):
         UUID(as_uuid=True), ForeignKey("purchase_orders.id"), nullable=False
     )
     key: Mapped[str] = mapped_column(String(80), nullable=False)
+    #: sha256 of the canonical receipt payload (services/idempotency.fingerprint). A key may
+    #: only be reused with the same payload; a different one is a 409. NULL only on receipts
+    #: written before 20261223001300.
+    payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)

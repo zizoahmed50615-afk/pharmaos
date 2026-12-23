@@ -45,6 +45,7 @@ from pharmaos_api.models import (
 from pharmaos_api.services import (
     audit_service,
     catalog_service,
+    idempotency,
     inventory_service,
     numbering,
     receipt_price_service,
@@ -536,6 +537,62 @@ async def cancel(session: AsyncSession, *, actor: User, po: PurchaseOrder) -> Pu
     return po
 
 
+async def _lock_for_receive(session: AsyncSession, po_id: uuid.UUID) -> PurchaseOrder:
+    """The order, held until this transaction ends.
+
+    SELECT ... FOR UPDATE, because the cumulative cap below is a read-then-write. Without
+    it two receives of one order both read the same qty_received, both pass the check and
+    both write their own absolute sum, so the batches double while the line records one
+    receipt - and the CHECK constraint cannot see it, because each stored value is inside
+    the bound. Measured on the unfixed path on 2026-12-23: two concurrent full receipts of
+    a 15-unit order answered [200, 200] and left 30 units in two batches against 15.000
+    recorded. The lock is what makes the second request read what the first committed.
+    """
+    po = (
+        await session.execute(
+            select(PurchaseOrder)
+            .where(PurchaseOrder.id == po_id, PurchaseOrder.is_deleted.is_(False))
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if po is None:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Purchase order not found.")
+    return po
+
+
+def _canonical_decimal(value: Decimal) -> str:
+    """One spelling per quantity, so 5, 5.0 and 5.000 are the same receipt line."""
+    return format(Decimal(value).normalize(), "f")
+
+
+def _receipt_payload(po_id: uuid.UUID, receipts: list[ReceiptLineIn]) -> str:
+    """Canonical digest of everything the client controls in a goods-in request.
+
+    The same encoding as every other keyed movement (services/idempotency.fingerprint),
+    over the order and the lines the request named. Lines are sorted, so a request that
+    reorders its own lines is still the same request; a changed quantity, batch, expiry,
+    serial set or public price is not.
+    """
+    lines = sorted(
+        (
+            {
+                "purchase_item_id": str(line.purchase_item_id),
+                "quantity": _canonical_decimal(line.quantity),
+                "batch_number": line.batch_number,
+                "expiry_date": line.expiry_date.isoformat(),
+                "gtin": line.gtin,
+                "serials": sorted(line.serials),
+                "public_price": (
+                    None if line.public_price is None else _canonical_decimal(line.public_price)
+                ),
+            }
+            for line in receipts
+        ),
+        key=lambda line: (line["purchase_item_id"], line["batch_number"]),
+    )
+    return idempotency.fingerprint({"purchase_order_id": str(po_id), "receipts": lines})
+
+
 async def receive(
     session: AsyncSession,
     *,
@@ -564,24 +621,64 @@ async def receive(
       value and a batch the supplier never invoiced.
     - An idempotency key makes a repeated receipt (double-click, retried request
       after a lost response) a no-op answer instead of a second receipt.
+    - The key remembers the payload it received (20261223001300), so a reuse with a
+      different receipt is a 409 instead of a no-op that reported a corrected
+      double-receive as success and never recorded the stock.
+    - The order is locked for the rest of the transaction before the cumulative cap is
+      read (_lock_for_receive), because the cap is a read-then-write and two tills
+      receiving the same order is the race it could not survive. The database holds the
+      same rule in chk_po_item_qty, which is what a direct write meets.
     """
-    _require_status(po, _OPEN_FOR_RECEIVE)
+    # ONE RECEIPT AT A TIME PER ORDER (see _lock_for_receive): the cumulative check below
+    # is a read-then-write, and two tills receiving the same order is exactly the race it
+    # could not survive without the row lock.
+    po = await _lock_for_receive(session, po.id)
     if not receipts:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="No receipt lines.")
 
+    payload_hash: str | None = None
     if idempotency_key is not None:
+        # THE SAME KEY IS THE SAME RECEIPT OR IT IS A CONFLICT, never a shrug. The key
+        # remembers the payload it received (20261223001300), so a reuse with different
+        # quantities is refused instead of being answered as a no-op - which reported a
+        # corrected double-receive as success and never recorded the stock. This runs
+        # BEFORE the status check so a retry of a receipt that filled the order answers
+        # with the order as it stands, which is what the key is for.
+        payload_hash = _receipt_payload(po.id, receipts)
         already = (
             await session.execute(
-                select(PurchaseReceiptKey.id).where(
+                select(PurchaseReceiptKey).where(
                     PurchaseReceiptKey.purchase_order_id == po.id,
                     PurchaseReceiptKey.key == idempotency_key,
                 )
             )
         ).scalar_one_or_none()
         if already is not None:
+            if already.payload_hash is None:
+                raise ApiError(
+                    ErrorCode.SYNC_CONFLICT,
+                    409,
+                    message=(
+                        "This receipt key was used by a receipt recorded before receipts "
+                        "kept a fingerprint, so it cannot be matched to this request. "
+                        "Check the order; if the goods are not on it, retry with a new key."
+                    ),
+                    details={"purchase_order_id": str(po.id), "key": idempotency_key},
+                )
+            if already.payload_hash != payload_hash:
+                raise ApiError(
+                    ErrorCode.SYNC_CONFLICT,
+                    409,
+                    message=(
+                        "This receipt key was already used for a different receipt; "
+                        "nothing was received by this request."
+                    ),
+                    details={"purchase_order_id": str(po.id), "key": idempotency_key},
+                )
             # The same receipt already applied: answer with the PO as it stands.
             return po, await get_items(session, po.id)
 
+    _require_status(po, _OPEN_FOR_RECEIVE)
     items = {item.id: item for item in await get_items(session, po.id)}
 
     # A request may name the same line twice; the cap is on the CUMULATIVE
@@ -626,11 +723,33 @@ async def receive(
                     PurchaseReceiptKey(
                         purchase_order_id=po.id,
                         key=idempotency_key,
+                        payload_hash=payload_hash,
                         created_by=actor.id,
                     )
                 )
                 await session.flush()
         except IntegrityError:
+            # Two identical requests in flight: the loser reads the winner's row and answers
+            # the way a retry would - the order as it stands, or a 409 when the payload it
+            # carries is not the one that landed.
+            winner = (
+                await session.execute(
+                    select(PurchaseReceiptKey).where(
+                        PurchaseReceiptKey.purchase_order_id == po.id,
+                        PurchaseReceiptKey.key == idempotency_key,
+                    )
+                )
+            ).scalar_one_or_none()
+            if winner is not None and winner.payload_hash not in (None, payload_hash):
+                raise ApiError(
+                    ErrorCode.SYNC_CONFLICT,
+                    409,
+                    message=(
+                        "This receipt key was already used for a different receipt; "
+                        "nothing was received by this request."
+                    ),
+                    details={"purchase_order_id": str(po.id), "key": idempotency_key},
+                ) from None
             return po, await get_items(session, po.id)
 
     # What this receipt adds to what we owe the supplier. Accumulated here

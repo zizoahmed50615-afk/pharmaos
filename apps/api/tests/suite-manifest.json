@@ -298,6 +298,7 @@
     "test_product_create_and_never_received.py",
     "test_profit_documents_m12.py",
     "test_purchase_price_precision.py",
+    "test_purchase_receive_guards.py",
     "test_purchase_return_cost_redaction.py",
     "test_purchase_return_supplier_m12.py",
     "test_purchase_returns.py",
@@ -775,6 +776,7 @@
       "test_purchase_price_precision.py",
       "test_purchase_return_cost_redaction.py",
       "test_purchase_return_supplier_m12.py",
+      "test_purchase_receive_guards.py",
       "test_purchase_returns.py",
       "test_purchase_settlement.py",
       "test_purchases_m1.py",
@@ -1025,7 +1027,8 @@
       "test_the_pharmacy_day_is_the_products_day.py",
       "test_users_list_filters.py",
       "catalog/test_packaging_levels.py",
-      "test_packaging_levels_release.py"
+      "test_packaging_levels_release.py",
+      "test_purchase_receive_guards.py"
     ],
     "hand_added_note": "These files were placed by file count, not by measurement: run-suite-manifest.sh --write refuses to partition without timings, which is correct, and the chunks above were packed from measurements.json. A real repack has to time each of these and re-pack to the budget; until then the manifest is complete but its chunk balance is not measured for these entries."
   }

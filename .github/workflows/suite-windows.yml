@@ -64,26 +64,27 @@ jobs:
     # licence CLI are counted. The old 60-minute cap had no margin and would have
     # killed a healthy run at the wire (49393185323 was still going at 45 minutes).
     timeout-minutes: 180
-    env:
-      # NO TZ HERE, and the absence is deliberate. This job carried `TZ: Africa/Cairo` with the note
-      # "the suite asserts local-day semantics against a device in Cairo" until 2026-12-23, and it did
-      # nothing: on Windows, Python's `date.today()` reads the OS zone, not the TZ environment variable,
-      # so the suite ran in whatever zone the runner happened to be in. Two runs of the same commit
-      # reported different failures because of it (run 1 crossed 22:00 UTC, where the host's day and
-      # the pharmacy's day differ, mid-run). A line that looks like it sets a fact and does not is
-      # worse than no line, because it stops the next person looking. The product's day comes from
-      # `pharmacy_today()` (timeutil) and the suite's tests are being moved onto it; the gate for that
-      # is apps/api/tests/test_no_naive_today.py plus its ratchet, and
-      # apps/api/tests/test_the_pharmacy_day_is_the_products_day.py for the five product call sites.
+    # NO JOB-LEVEL env AT ALL. This job carried `env:` with nothing under it but comments, which is a null
+    # mapping and not a workflow GitHub accepts: three runs tonight died as "workflow file issue" with
+    # zero jobs and zero steps, so the suite has never executed a step in its life.
+    #
+    # NO TZ EITHER, and that is deliberate. This job carried `TZ: Africa/Cairo` with the note "the suite
+    # asserts local-day semantics against a device in Cairo" until 2026-12-23, and it did nothing: on
+    # Windows, Python's `date.today()` reads the OS zone, not the TZ variable, so the suite ran in whatever
+    # zone the runner happened to be in. Two runs of one commit reported different failures because of it.
+    # A line that looks like it sets a fact and does not is worse than no line, because it stops the next
+    # person looking. The product's day comes from `pharmacy_today()` (timeutil) and the suite's tests are
+    # being moved onto it; the gates for that are apps/api/tests/test_no_naive_today.py plus its ratchet,
+    # and apps/api/tests/test_the_pharmacy_day_is_the_products_day.py for the five product call sites.
     steps:
       - uses: actions/checkout@v5
 
       # actions/setup-python is gone on purpose. On 15 Dec 2026 this runner could not
-      # download its archive twice in a row - three 100-second HttpClient timeouts on
+    # download its archive twice in a row - three 100-second HttpClient timeouts on
       # 1.53 MB - while actions/checkout's 492 KB arrived both times, so the suite
-      # never reached its first step. The runner already holds Python 3.12 in its tool
+    # never reached its first step. The runner already holds Python 3.12 in its tool
       # directory from earlier runs; this resolves that interpreter, proves it is 3.12
-      # and puts it first on PATH. It never falls back to whatever python is on PATH.
+    # and puts it first on PATH. It never falls back to whatever python is on PATH.
       - name: Resolve the runner's own Python 3.12
         shell: pwsh
         run: |
@@ -118,11 +119,11 @@ jobs:
           Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path -Parent $python.Path)
 
       # tools/test-local.ps1 owns the whole thing and refuses to start unless the QA
-      # port is free and the scratch directory is under %TEMP%. It creates a cluster
+    # port is free and the scratch directory is under %TEMP%. It creates a cluster
       # on 55444, asserts the server's own data_directory is that cluster, applies
-      # every migration and the seeds, runs ruff / black --check / mypy, the API
+    # every migration and the seeds, runs ruff / black --check / mypy, the API
       # suite and the licence CLI suite, then stops and deletes the cluster. It never
-      # touches the installed product's cluster on 55433 or %ProgramData%.
+    # touches the installed product's cluster on 55433 or %ProgramData%.
       - name: Run the full suite against a scratch cluster
         shell: pwsh
         run: |

@@ -120,12 +120,18 @@ try {
     # Modify only to the installing/daily account below.  Without this explicit
     # ACL activation can appear to work in the current process, but the next API
     # boot fails when it tries to reseed the file store and reports E-LIC-007.
+    # THE DIRECTORY, NOT THE FILE. This used to New-Item an EMPTY license-store.json here, so that
+    # the ACL step below had something to grant on - and the API's first boot then read a present,
+    # unparseable store, logged "programdata:corrupt" and set it aside as absent. There was no key
+    # in the file to disagree with; the installer was creating a store the product could only call
+    # corrupt. The product writes the file itself when it has a record to put in it
+    # (licensing/external_stores.py write_store), and the directory is what needs to exist first.
     $step = 'create-license-store'
     Write-Status "step=$step"
-    $licenseStore = Join-Path $data 'license-store.json'
-    if (-not (Test-Path $licenseStore)) {
-        New-Item -ItemType File -Force -Path $licenseStore | Out-Null
-        Assert-Exit 'New-Item license-store'
+    $licenseStoreDir = $data
+    if (-not (Test-Path $licenseStoreDir)) {
+        New-Item -ItemType Directory -Force -Path $licenseStoreDir | Out-Null
+        Assert-Exit 'New-Item license-store directory'
     }
 
     # Users (S-1-5-32-545): Modify on the data dirs the app writes into; the

@@ -352,12 +352,32 @@ async def _evaluate(
         # it can still be inspected. Writing an audit row here would need a session and a
         # transaction on a boot that may have no licence at all, and would put a rollback
         # record in a fresh install's ledger for something that never happened.
+        # A ZERO-BYTE STORE IS ABSENT-BEFORE-FIRST-WRITE, NOT CORRUPT - but only when this
+        # installation has never synced that provider. install-steps.ps1 used to create
+        # %ProgramData%\PharmaOS\license-store.json as an empty file before the API ever ran, and
+        # loads_strict() raises on unparseable bytes, so every fresh install logged
+        # "programdata:corrupt" on its first boot and sent the next reader looking for a key
+        # problem that did not exist - there was no key in the file to disagree with. The narrow
+        # rule matters: a store this installation synced and then emptied IS evidence (sync_state
+        # remembers it), and that case keeps the warning and the incident below.
+        never_synced = set(dict(row.external_sync_state) if row is not None else {})
         records: dict[str, dict[str, Any] | None] = {}
         for provider in external_providers:
             try:
                 records[provider.name] = read_store(provider, resolved_ext_key)
             except LicensingError as exc:
                 records[provider.name] = None
+                if (
+                    exc.reason == f"{provider.name}:corrupt"
+                    and provider.name not in never_synced
+                    and provider.read_raw() == b""
+                ):
+                    logger.info(
+                        "licensing boot: %s store exists and is empty - nothing written to it yet, "
+                        "so it is absent rather than corrupt",
+                        provider.name,
+                    )
+                    continue
                 logger.warning(
                     "licensing boot: %s store does not authenticate under this data dir's "
                     "key (%s) — treated as absent here, not as a rollback",

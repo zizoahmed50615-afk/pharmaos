@@ -6447,16 +6447,43 @@ export interface AnalyticsReturns {
     exchange_new_value: string;
   };
   by_refund_method: AnalyticsMethodBucket[];
-  by_employee: Array<{ employee_id: string | null; name: string | null; count: number; total: string }>;
-  top_products: Array<{
-    medication_id: string;
-    name: string;
-    name_ar: string | null;
-    qty_smallest: string;
-    value: string;
-  }>;
+  /** Who performed the return (`created_by`). Money the customer got back is `refund_paid`:
+   *  `total` is the credit, part of which an exchange may have absorbed instead of cash. */
+  by_executor: AnalyticsReturnsEmployee[];
+  /** Who authorized a SEPARATE approval (`approved_by`). Returns the performer's own
+   *  `sales.return` covered carry no approver and are counted in `self_authorized`. */
+  by_approver: AnalyticsReturnsEmployee[];
+  self_authorized: { count: number; total: string; refund_paid: string };
+  top_products_by_value: AnalyticsReturnsProduct[];
+  top_products_by_count: AnalyticsReturnsProduct[];
   by_reason: Array<{ reason: string; count: number; total: string }>;
   by_condition: Array<{ condition: string; count: number; qty_smallest: string }>;
+  /** Named, not silent: voided credit notes are soft-deleted rows the figures leave out. */
+  excluded: { voided_count: number; voided_value: string };
+}
+
+export interface AnalyticsReturnsEmployee {
+  employee_id: string | null;
+  name: string | null;
+  count: number;
+  total: string;
+  refund_paid: string;
+  drill: AnalyticsDrill;
+}
+
+export interface AnalyticsReturnsProduct {
+  medication_id: string;
+  name: string;
+  name_ar: string | null;
+  /** Return lines carrying this product - the ranking that matters for "stop stocking it". */
+  count: number;
+  qty_smallest: string;
+  value: string;
+  /** The dominant STATED reason on the returns that carried it, with its own count, and the
+   *  lines whose return recorded no reason. Never one reason presented as if it were all. */
+  reason: string | null;
+  reason_count: number;
+  reason_unstated: number;
 }
 
 export interface AnalyticsDebts {

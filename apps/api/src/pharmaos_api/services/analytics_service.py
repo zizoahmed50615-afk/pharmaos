@@ -769,29 +769,117 @@ async def returns_report(
                 """).bindparams(**params)  # noqa: S608
         )
     ).all()
-    by_employee = (
+    # WHO PERFORMED IT and WHO AUTHORIZED IT are two questions, and the report keeps them
+    # apart instead of blending them into one "person" (20261223000600). `created_by` is the
+    # performer; `approved_by` is a SEPARATE approval and is NULL when the performer acted
+    # under their own `sales.return` - the normal case, not a missing approval. So the two
+    # lists do not add up to the total, and the remainder is stated as its own row.
+    by_executor = (
         await session.execute(
             text(f"""
-                SELECT r.created_by, u.full_name, COUNT(*) AS n, COALESCE(SUM(r.total), 0) AS total
+                SELECT r.created_by, u.full_name, COUNT(*) AS n,
+                       COALESCE(SUM(r.total), 0) AS total,
+                       COALESCE(SUM(r.total - r.exchange_credit), 0) AS refund_paid
                 FROM returns r LEFT JOIN users u ON u.id = r.created_by
-                WHERE {window} GROUP BY r.created_by, u.full_name ORDER BY total DESC
+                WHERE {window} GROUP BY r.created_by, u.full_name ORDER BY total DESC, n DESC
                 """).bindparams(**params)  # noqa: S608
         )
     ).all()
-    top_products = (
+    by_approver = (
         await session.execute(
             text(f"""
+                SELECT r.approved_by, u.full_name, COUNT(*) AS n,
+                       COALESCE(SUM(r.total), 0) AS total,
+                       COALESCE(SUM(r.total - r.exchange_credit), 0) AS refund_paid
+                FROM returns r JOIN users u ON u.id = r.approved_by
+                WHERE {window} AND r.approved_by IS NOT NULL
+                GROUP BY r.approved_by, u.full_name ORDER BY total DESC, n DESC
+                """).bindparams(**params)  # noqa: S608
+        )
+    ).all()
+    self_authorized = (
+        await session.execute(
+            text(f"""
+                SELECT COUNT(*) AS n, COALESCE(SUM(r.total), 0) AS total,
+                       COALESCE(SUM(r.total - r.exchange_credit), 0) AS refund_paid
+                FROM returns r WHERE {window} AND r.approved_by IS NULL
+                """).bindparams(**params)  # noqa: S608
+        )
+    ).one()
+    # A voided credit note is a soft-deleted row, and the figures above leave it out. This is
+    # what they left out, so the report says it rather than leaving it to be discovered.
+    excluded = (
+        await session.execute(
+            text("""
+                SELECT COUNT(*) AS n, COALESCE(SUM(r.total), 0) AS total
+                FROM returns r
+                WHERE r.branch_id = :b AND r.is_deleted
+                  AND r.business_day >= :f AND r.business_day <= :t
+                """).bindparams(**params)
+        )
+    ).one()
+    # TWO RANKINGS, because they answer two questions. Money: which product costs the most in
+    # credit notes. Stocking: which product comes back most often - and that one carries the
+    # reason, because "stop stocking it" needs a why. Both aggregate the whole filtered set;
+    # the LIMIT applies to the ranking, never to the aggregate.
+    # THE WINDOW IS WRITTEN OUT HERE rather than interpolated, so this statement is a literal:
+    # a fragment built by an f-string inside an assignment cannot carry a noqa (the comment would
+    # land inside the SQL), and the conditions are three binds that the surrounding queries use too.
+    product_aggregate = """
                 SELECT ri.medication_id, m.trade_name, m.trade_name_ar,
+                       COUNT(*) AS n,
                        COALESCE(SUM(ri.qty_smallest), 0) AS qty,
                        COALESCE(SUM(ri.line_total), 0) AS value
                 FROM return_items ri JOIN returns r ON r.id = ri.return_id
                 JOIN medications m ON m.id = ri.medication_id
-                WHERE {window} AND NOT ri.is_deleted
+                WHERE r.branch_id = :b AND NOT r.is_deleted
+                  AND r.business_day >= :f AND r.business_day <= :t
+                  AND NOT ri.is_deleted
                 GROUP BY ri.medication_id, m.trade_name, m.trade_name_ar
-                ORDER BY value DESC, qty DESC LIMIT 10
-                """).bindparams(**params)  # noqa: S608
+                """
+    top_products_by_value = (
+        await session.execute(
+            text(product_aggregate + " ORDER BY value DESC, n DESC LIMIT 10").bindparams(
+                **params
+            )  # noqa: S608
         )
     ).all()
+    top_products_by_count = (
+        await session.execute(
+            text(product_aggregate + " ORDER BY n DESC, value DESC LIMIT 10").bindparams(
+                **params
+            )  # noqa: S608
+        )
+    ).all()
+    # The reason behind each of the most-returned products. Grouped in the database, reduced
+    # here: the dominant STATED reason is named with how many lines carried it, and the lines
+    # with no reason are counted separately rather than folded into it.
+    reason_rows: list[tuple] = []
+    count_ids = [row[0] for row in top_products_by_count]
+    if count_ids:
+        reason_params = {**params, **{f"m{i}": mid for i, mid in enumerate(count_ids)}}
+        placeholders = ", ".join(f":m{i}" for i in range(len(count_ids)))
+        reason_rows = (
+            await session.execute(
+                text(f"""
+                    SELECT ri.medication_id,
+                           COALESCE(NULLIF(BTRIM(r.reason), ''), '(not stated)') AS reason,
+                           COUNT(*) AS n
+                    FROM return_items ri JOIN returns r ON r.id = ri.return_id
+                    WHERE {window} AND NOT ri.is_deleted
+                      AND ri.medication_id IN ({placeholders})
+                    GROUP BY 1, 2 ORDER BY 1, n DESC, 2
+                    """).bindparams(**reason_params)  # noqa: S608
+            )
+        ).all()
+
+    def _reason_of(medication_id: object) -> tuple[str | None, int, int]:
+        rows = [row for row in reason_rows if row[0] == medication_id]
+        stated = [row for row in rows if row[1] != "(not stated)"]
+        unstated = next((int(row[2]) for row in rows if row[1] == "(not stated)"), 0)
+        if not stated:
+            return None, 0, unstated
+        return str(stated[0][1]), int(stated[0][2]), unstated
     by_reason = (
         await session.execute(
             text(f"""
@@ -825,6 +913,20 @@ async def returns_report(
         )
     ).one()
 
+    def _product(row: tuple) -> dict[str, object]:
+        reason, reason_count, reason_unstated = _reason_of(row[0])
+        return {
+            "medication_id": str(row[0]),
+            "name": row[1],
+            "name_ar": row[2],
+            "count": int(row[3]),
+            "qty_smallest": str(row[4]),
+            "value": str(_q2(row[5])),
+            "reason": reason,
+            "reason_count": reason_count,
+            "reason_unstated": reason_unstated,
+        }
+
     return {
         "date_from": date_from.isoformat(),
         "date_to": date_to.isoformat(),
@@ -851,25 +953,57 @@ async def returns_report(
         "by_refund_method": [
             {"method": r[0], "count": int(r[1]), "total": str(_q2(r[2]))} for r in by_method
         ],
-        "by_employee": [
+        "by_executor": [
             {
                 "employee_id": str(r[0]) if r[0] else None,
                 "name": r[1],
                 "count": int(r[2]),
                 "total": str(_q2(r[3])),
+                "refund_paid": str(_q2(r[4])),
+                "drill": _drill(
+                    "return",
+                    {
+                        "branch_id": branch_id,
+                        "date_from": date_from,
+                        "date_to": date_to,
+                        "employee_id": r[0],
+                        "role": "executor",
+                    },
+                ),
             }
-            for r in by_employee
+            for r in by_executor
         ],
-        "top_products": [
+        "by_approver": [
             {
-                "medication_id": str(r[0]),
+                "employee_id": str(r[0]),
                 "name": r[1],
-                "name_ar": r[2],
-                "qty_smallest": str(r[3]),
-                "value": str(_q2(r[4])),
+                "count": int(r[2]),
+                "total": str(_q2(r[3])),
+                "refund_paid": str(_q2(r[4])),
+                "drill": _drill(
+                    "return",
+                    {
+                        "branch_id": branch_id,
+                        "date_from": date_from,
+                        "date_to": date_to,
+                        "employee_id": r[0],
+                        "role": "approver",
+                    },
+                ),
             }
-            for r in top_products
+            for r in by_approver
         ],
+        "self_authorized": {
+            "count": int(self_authorized[0]),
+            "total": str(_q2(self_authorized[1])),
+            "refund_paid": str(_q2(self_authorized[2])),
+        },
+        "top_products_by_value": [_product(r) for r in top_products_by_value],
+        "top_products_by_count": [_product(r) for r in top_products_by_count],
+        "excluded": {
+            "voided_count": int(excluded[0]),
+            "voided_value": str(_q2(excluded[1])),
+        },
         "by_reason": [
             {"reason": r[0], "count": int(r[1]), "total": str(_q2(r[2]))} for r in by_reason
         ],
@@ -886,17 +1020,25 @@ async def return_operations(
     date_from: dt.date,
     date_to: dt.date,
     employee_id: uuid.UUID | None = None,
+    role: Literal["executor", "approver"] = "executor",
     skip: int = 0,
     limit: int = DEFAULT_PAGE,
 ) -> dict[str, object]:
-    """The credit notes behind a returns figure, with totals for the whole set."""
+    """The credit notes behind a returns figure, with totals for the whole set.
+
+    `role` says which of the two employee figures this drill opens: the notes the person
+    PERFORMED (`created_by`) or the notes they AUTHORIZED (`approved_by`). Two different
+    sets, so a drill that ignored it would open the wrong rows and still look like proof.
+    """
+    if role not in ("executor", "approver"):
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown returns role.")
     params: dict[str, object] = {"b": branch_id, "f": date_from, "t": date_to}
     where = (
         "r.branch_id = :b AND NOT r.is_deleted "
         "AND r.business_day >= :f AND r.business_day <= :t"
     )
     if employee_id is not None:
-        where += " AND r.created_by = :emp"
+        where += " AND r.approved_by = :emp" if role == "approver" else " AND r.created_by = :emp"
         params["emp"] = employee_id
     capped = min(max(limit, 1), MAX_PAGE)
     offset = max(skip, 0)

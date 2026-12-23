@@ -153,14 +153,35 @@ class ReturnsEmployeeData(BaseModel):
     name: str | None
     count: int
     total: str
+    refund_paid: str
+    drill: DrillData
+
+
+class ReturnsSelfAuthorizedData(BaseModel):
+    """Returns with no separate approver: the performer's own `sales.return` was the authority."""
+
+    count: int
+    total: str
+    refund_paid: str
 
 
 class ReturnsProductData(BaseModel):
     medication_id: str
     name: str
     name_ar: str | None
+    count: int
     qty_smallest: str
     value: str
+    reason: str | None
+    reason_count: int
+    reason_unstated: int
+
+
+class ReturnsExcludedData(BaseModel):
+    """What the figures leave out, named: a voided credit note is a soft-deleted row."""
+
+    voided_count: int
+    voided_value: str
 
 
 class ReturnsReasonData(BaseModel):
@@ -181,10 +202,18 @@ class ReturnsReportData(BaseModel):
     figures: dict[str, FigureData]
     summary: ReturnsSummaryData
     by_refund_method: list[MethodBucketData]
-    by_employee: list[ReturnsEmployeeData]
-    top_products: list[ReturnsProductData]
+    #: Who PERFORMED the return (`created_by`) and who AUTHORIZED it (`approved_by`) are two
+    #: lists on purpose: a cashier taking the goods back and a manager approving the money
+    #: back are different facts, and one merged list would answer neither question.
+    by_executor: list[ReturnsEmployeeData]
+    by_approver: list[ReturnsEmployeeData]
+    self_authorized: ReturnsSelfAuthorizedData
+    #: Two rankings of the same lines: by credit value (money) and by count (stocking).
+    top_products_by_value: list[ReturnsProductData]
+    top_products_by_count: list[ReturnsProductData]
     by_reason: list[ReturnsReasonData]
     by_condition: list[ReturnsConditionData]
+    excluded: ReturnsExcludedData
 
 
 class ReturnsReportOut(BaseModel):
@@ -512,6 +541,7 @@ async def return_operations(
     date_from: dt.date = Query(),
     date_to: dt.date = Query(),
     employee_id: uuid.UUID | None = Query(default=None),
+    role: Literal["executor", "approver"] = Query(default="executor"),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=svc.DEFAULT_PAGE, ge=1, le=svc.MAX_PAGE),
     session: AsyncSession = Depends(get_session, scope="function"),
@@ -523,6 +553,7 @@ async def return_operations(
         date_from=date_from,
         date_to=date_to,
         employee_id=employee_id,
+        role=role,
         skip=skip,
         limit=limit,
     )
@@ -630,8 +661,10 @@ def _as_table(report: dict[str, object]) -> tuple[list[str], list[list[str]]]:
     for key in (
         "employees",
         "customers",
-        "by_employee",
-        "top_products",
+        "by_executor",
+        "by_approver",
+        "top_products_by_value",
+        "top_products_by_count",
         "by_reason",
         "by_condition",
     ):
@@ -642,6 +675,15 @@ def _as_table(report: dict[str, object]) -> tuple[list[str], list[list[str]]]:
             for item in section:
                 if isinstance(item, dict):
                     rows.append([str(item.get(k, "")) for k in item])
+    # `self_authorized` and `excluded` are single rows, not lists, and they are the two the
+    # export would otherwise drop: the returns with no separate approver, and what the figures
+    # left out. A file that omits them states figures the screen never states.
+    for key in ("self_authorized", "excluded"):
+        section = report.get(key)
+        if isinstance(section, dict) and section:
+            rows.append([])
+            rows.append([key])
+            rows.append([str(section.get(k, "")) for k in section])
     return ["figure", "value"], rows
 
 

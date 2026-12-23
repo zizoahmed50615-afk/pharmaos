@@ -49,7 +49,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { enumLabel, operationCount } from '@/lib/enums';
-import { formatAmount, formatDate, formatMoney, todayKey } from '@/lib/format';
+import { formatAmount, formatCount, formatDate, formatMoney, todayKey } from '@/lib/format';
 import { t } from '@/lib/i18n';
 
 type AnalyticsTab = 'executive' | 'employees' | 'returns' | 'debts';
@@ -794,6 +794,212 @@ export default function AnalyticsPage() {
               />
             ))}
           </div>
+
+          {/* WHO TOOK THE GOODS BACK and WHO APPROVED THE MONEY BACK are two lists, not one.
+              A cashier performing a return and a manager authorizing it are different facts,
+              and a single "person" column would answer neither question. */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardContent className="space-y-2 pt-5">
+                <div className="text-sm font-semibold text-ink">
+                  {t('analytics.returns_by_employee')}
+                </div>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-xs text-ink-muted">
+                      <th className="py-1 text-start">{t('analytics.employee')}</th>
+                      <th className="py-1 text-end">{t('analytics.refund_count')}</th>
+                      <th className="py-1 text-end">{t('analytics.total')}</th>
+                      <th className="py-1 text-end">{t('analytics.returns_refund_paid')}</th>
+                      <th className="py-1 text-end" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {returns.data.by_executor.map((row) => (
+                      <tr
+                        key={row.employee_id ?? 'unknown'}
+                        className="border-t border-border-subtle"
+                      >
+                        <td className="py-1">{row.name ?? '—'}</td>
+                        <td className="py-1 text-end tabular-nums">{row.count}</td>
+                        <td className="py-1 text-end tabular-nums">{formatAmount(row.total)}</td>
+                        <td className="py-1 text-end tabular-nums">
+                          {formatAmount(row.refund_paid)}
+                        </td>
+                        <td className="py-1 text-end">
+                          <button
+                            type="button"
+                            className="text-xs text-primary-700 underline-offset-4 hover:underline"
+                            onClick={() =>
+                              setDrill({
+                                drill: row.drill,
+                                label: row.name ?? t('analytics.employee'),
+                              })
+                            }
+                          >
+                            {t('analytics.open_drill')}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {returns.data.by_executor.length === 0 && (
+                  <p className="text-xs text-ink-muted">{t('analytics.no_rows')}</p>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="space-y-2 pt-5">
+                <div className="text-sm font-semibold text-ink">
+                  {t('analytics.returns_by_approver')}
+                </div>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-xs text-ink-muted">
+                      <th className="py-1 text-start">{t('analytics.employee')}</th>
+                      <th className="py-1 text-end">{t('analytics.refund_count')}</th>
+                      <th className="py-1 text-end">{t('analytics.total')}</th>
+                      <th className="py-1 text-end">{t('analytics.returns_refund_paid')}</th>
+                      <th className="py-1 text-end" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {returns.data.by_approver.map((row) => (
+                      <tr key={row.employee_id} className="border-t border-border-subtle">
+                        <td className="py-1">{row.name ?? '—'}</td>
+                        <td className="py-1 text-end tabular-nums">{row.count}</td>
+                        <td className="py-1 text-end tabular-nums">{formatAmount(row.total)}</td>
+                        <td className="py-1 text-end tabular-nums">
+                          {formatAmount(row.refund_paid)}
+                        </td>
+                        <td className="py-1 text-end">
+                          <button
+                            type="button"
+                            className="text-xs text-primary-700 underline-offset-4 hover:underline"
+                            onClick={() =>
+                              setDrill({
+                                drill: row.drill,
+                                label: row.name ?? t('analytics.employee'),
+                              })
+                            }
+                          >
+                            {t('analytics.open_drill')}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {/* The remainder, stated: a return performed under the performer's own
+                    permission has no approver, and it belongs to no name in this table. */}
+                {returns.data.self_authorized.count > 0 && (
+                  <p className="text-xs text-ink-muted">
+                    {t('analytics.returns_no_approver', {
+                      count: returns.data.self_authorized.count,
+                    })}
+                  </p>
+                )}
+                {returns.data.by_approver.length === 0 &&
+                  returns.data.self_authorized.count === 0 && (
+                    <p className="text-xs text-ink-muted">{t('analytics.no_rows')}</p>
+                  )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* TWO RANKINGS of the same lines. Value answers "what costs us most"; count answers
+              "what comes back most", and that one carries the reason, because the decision it
+              feeds is whether to keep stocking it. */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardContent className="space-y-2 pt-5">
+                <div className="text-sm font-semibold text-ink">
+                  {t('analytics.returns_top_products')}{' '}
+                  <span className="text-xs font-normal text-ink-muted">
+                    {t('analytics.returns_rank_value')}
+                  </span>
+                </div>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-xs text-ink-muted">
+                      <th className="py-1 text-start">{t('reports.medication')}</th>
+                      <th className="py-1 text-end">{t('returns.qty_to_return')}</th>
+                      <th className="py-1 text-end">{t('analytics.total')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {returns.data.top_products_by_value.map((row) => (
+                      <tr key={row.medication_id} className="border-t border-border-subtle">
+                        <td className="py-1">{row.name_ar ?? row.name}</td>
+                        <td className="py-1 text-end tabular-nums">{formatCount(Number(row.qty_smallest))}</td>
+                        <td className="py-1 text-end tabular-nums">{formatAmount(row.value)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {returns.data.top_products_by_value.length === 0 && (
+                  <p className="text-xs text-ink-muted">{t('analytics.no_rows')}</p>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="space-y-2 pt-5">
+                <div className="text-sm font-semibold text-ink">
+                  {t('analytics.returns_top_products')}{' '}
+                  <span className="text-xs font-normal text-ink-muted">
+                    {t('analytics.returns_rank_count')}
+                  </span>
+                </div>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-xs text-ink-muted">
+                      <th className="py-1 text-start">{t('reports.medication')}</th>
+                      <th className="py-1 text-end">{t('analytics.returns_times')}</th>
+                      <th className="py-1 text-end">{t('returns.qty_to_return')}</th>
+                      <th className="py-1 text-end">{t('analytics.total')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {returns.data.top_products_by_count.map((row) => (
+                      <tr key={row.medication_id} className="border-t border-border-subtle">
+                        <td className="py-1">
+                          {row.name_ar ?? row.name}
+                          <span className="block text-xs text-ink-muted">
+                            {row.reason
+                              ? `${t('analytics.reason')}: ${row.reason} (${row.reason_count})`
+                              : t('analytics.reason_none')}
+                            {row.reason_unstated > 0
+                              ? ` · ${t('analytics.returns_reason_unstated', { count: row.reason_unstated })}`
+                              : ''}
+                          </span>
+                        </td>
+                        <td className="py-1 text-end tabular-nums">{row.count}</td>
+                        <td className="py-1 text-end tabular-nums">{formatCount(Number(row.qty_smallest))}</td>
+                        <td className="py-1 text-end tabular-nums">{formatAmount(row.value)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {returns.data.top_products_by_count.length === 0 && (
+                  <p className="text-xs text-ink-muted">{t('analytics.no_rows')}</p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* What the figures leave out, in the slot it belongs to. */}
+          {returns.data.excluded.voided_count > 0 && (
+            <p className="text-xs text-ink-muted">
+              {t('analytics.returns_voided_note', {
+                count: returns.data.excluded.voided_count,
+                value: formatAmount(returns.data.excluded.voided_value),
+              })}
+            </p>
+          )}
+
           <Card>
             <CardContent className="space-y-2 pt-5">
               <div className="text-sm font-semibold text-ink">{t('analytics.returns_by_reason')}</div>

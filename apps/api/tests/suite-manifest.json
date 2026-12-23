@@ -352,6 +352,7 @@
     "test_returns_condition.py",
     "test_returns_cost_integrity.py",
     "test_returns_m7.py",
+    "test_returns_report.py",
     "test_review2_discount_governance.py",
     "test_review3_hardening.py",
     "test_role_refusal_names_codes.py",
@@ -972,7 +973,8 @@
       "test_customer_timeline.py",
       "test_customer_merge.py",
       "test_customer_profile_privacy.py",
-      "test_sale_attempt_api.py"
+      "test_sale_attempt_api.py",
+      "test_returns_report.py"
     ]
   ],
   "meta": {

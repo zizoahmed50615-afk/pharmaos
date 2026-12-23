@@ -1633,15 +1633,19 @@
     "/api/v1/reports/analytics/returns": {
       "kind": "object",
       "properties": [
+        "by_approver",
         "by_condition",
-        "by_employee",
+        "by_executor",
         "by_reason",
         "by_refund_method",
         "date_from",
         "date_to",
+        "excluded",
         "figures",
+        "self_authorized",
         "summary",
-        "top_products"
+        "top_products_by_count",
+        "top_products_by_value"
       ]
     },
     "/api/v1/reports/customers/analytics": {

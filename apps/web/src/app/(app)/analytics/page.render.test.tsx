@@ -93,10 +93,14 @@ vi.mock('@/lib/api', async () => {
         exchange_new_value: '0.00',
       },
       by_refund_method: [],
-      by_employee: [],
-      top_products: [],
+      by_executor: [],
+      by_approver: [],
+      self_authorized: { count: 1, total: '50.00', refund_paid: '50.00' },
+      top_products_by_value: [],
+      top_products_by_count: [],
       by_reason: [],
       by_condition: [],
+      excluded: { voided_count: 0, voided_value: '0.00' },
     })),
     getAnalyticsDebts: vi.fn(async () => ({
       as_of: '2026-12-22',
@@ -124,7 +128,16 @@ vi.mock('@/lib/api', async () => {
         date_from: '2026-12-01',
         date_to: '2026-12-22',
         filters: {},
-        totals: { invoice_count: 42, gross_sales: '1250.00', discount_total: '0.00', cancelled_count: 0 },
+        totals: {
+          invoice_count: 42,
+          gross_sales: '1250.00',
+          discount_total: '0.00',
+          cancelled_count: 0,
+          // The drill panel states the returns leg and the net beside the gross, because a net
+          // figure opened here must not show gross under a net label. The API sends all three.
+          refunds_total: '50.00',
+          net_sales: '1200.00',
+        },
         pagination: { skip: 0, limit: 50, total: 42 },
         operations: [
           {

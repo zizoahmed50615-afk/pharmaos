@@ -57,11 +57,11 @@ async def branch(db_session: AsyncSession) -> Branch:
 def _unique_identifiers() -> tuple[str, str, str]:
     """A phone, a national id and an insurance number no other test has used.
 
-    WHY GENERATED RATHER THAN FIXED. These three are UNIQUE in the schema, and the suite's database is
-    shared across the tests in this file, so two tests that each created "01000000123" meant the second
-    one failed with CUSTOMER_DUPLICATE - a failure about the fixture, reported as a failure of the
-    product. Nine tests in this file call _customer with the defaults, so the collision was guaranteed
-    on every run after the first. A test that creates what it reads cannot collide with a test that has
+    WHY GENERATED RATHER THAN FIXED. These three are UNIQUE in the schema, and the suite's database
+    is shared across the tests in this file, so two tests that each created "01000000123" meant the
+    second failed with CUSTOMER_DUPLICATE - a failure about the fixture, reported as a failure of
+    the product. Nine tests here call _customer with the defaults, so the collision was sure on
+    every run after the first. A test that creates what it reads cannot collide with a test that has
     not run yet, and the assertions below read the values back off the row they created.
     """
     n = uuid.uuid4().int
@@ -140,8 +140,8 @@ async def test_identifiers_live_on_the_subject_not_the_transaction_row(
     assert view["phone"] == phone
     # THE IDENTIFIER IS WITHHELD FROM A READ THAT DID NOT ASK TO REVEAL, and this assertion used to
     # claim the opposite: it expected the national id from a plain detail() call, which the service
-    # documents as returning None unless `reveal_pii` is set (customer_service.detail). It never failed
-    # because the test died earlier on the duplicate-identifier fixture - the collision hid a wrong
+    # documents as returning None unless `reveal_pii` is set (customer_service.detail). It never
+    # failed because the test died earlier on the duplicate-identifier fixture - the collision hid a
     # assertion behind a broken one. The claim worth making is both halves: withheld by default,
     # decrypted through the subject when the caller asks.
     assert view["national_id"] is None

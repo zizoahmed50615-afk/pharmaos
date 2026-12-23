@@ -58,7 +58,7 @@ async def branch(db_session: AsyncSession) -> Branch:
 
 @pytest.fixture
 async def seller(db_session: AsyncSession, branch: Branch) -> User:
-    username = await _seed_role_user(db_session, "super_admin")
+    username = await _seed_role_user(db_session, "super_admin", branch.id)
     await open_drawer_for_username(db_session, username, branch.id)
     return (await db_session.execute(select(User).where(User.username == username))).scalar_one()
 
@@ -289,7 +289,7 @@ async def test_the_http_sale_route_accepts_a_wallet_line(
     from tests.drawer_support import open_drawer_for_username as _open
     from tests.test_pos_api import _login, _make_pos_med
 
-    username = await _seed_role_user(db_session, "super_admin")
+    username = await _seed_role_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, username)
     await _open(db_session, username, branch.id)
     ids = await _make_pos_med(db_session)

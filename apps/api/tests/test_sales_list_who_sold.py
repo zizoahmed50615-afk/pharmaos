@@ -44,7 +44,7 @@ async def _user(db_session: AsyncSession, username: str) -> User:
 
 async def _seller(db_session: AsyncSession, branch: Branch) -> tuple[str, User]:
     """A super_admin with a membership of the branch and an open drawer."""
-    username = await _seed_role_user(db_session, "super_admin")
+    username = await _seed_role_user(db_session, "super_admin", branch.id)
     await open_drawer_for_username(db_session, username, branch.id)
     return username, await _user(db_session, username)
 
@@ -149,7 +149,7 @@ async def test_the_list_narrows_by_seller_customer_day_and_method(
     # A second seller who holds no drawer of their own: the branch has exactly one open
     # session, so the sale lands in it (the till-handover rule) while the row still
     # records WHO sold it.
-    other_username = await _seed_role_user(db_session, "super_admin")
+    other_username = await _seed_role_user(db_session, "super_admin", branch.id)
     second = await _user(db_session, other_username)
     customer = await new_customer(db_session, name="عميل الفلترة")
 

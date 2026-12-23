@@ -50,7 +50,7 @@ async def branch(db_session: AsyncSession) -> Branch:
 
 
 async def _seller(db_session: AsyncSession, branch: Branch) -> tuple[str, User]:
-    username = await _seed_role_user(db_session, "super_admin")
+    username = await _seed_role_user(db_session, "super_admin", branch.id)
     await open_drawer_for_username(db_session, username, branch.id)
     user = (await db_session.execute(select(User).where(User.username == username))).scalar_one()
     return username, user

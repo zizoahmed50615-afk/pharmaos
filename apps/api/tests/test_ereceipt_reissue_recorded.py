@@ -177,7 +177,7 @@ async def test_a_recorded_invalid_answer_is_reissued_through_the_route_and_the_r
     invalid_row_id = row.id
 
     # 2. THE SCREEN'S ACTION, over HTTP, as the person who holds the permission.
-    manager = await _seed_user(db_session, "branch_manager")
+    manager = await _seed_user(db_session, "branch_manager", branch.id)
     csrf = await _login(client, manager)  # type: ignore[arg-type]
     response = await client.post(  # type: ignore[attr-defined]
         f"/api/v1/compliance/ereceipts/{invalid_row_id}/reissue",

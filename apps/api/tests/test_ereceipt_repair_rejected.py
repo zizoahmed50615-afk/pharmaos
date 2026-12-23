@@ -123,7 +123,7 @@ async def test_a_refused_receipt_is_not_sent_again_until_the_document_changes(
     row, _ = await _refused_sale(db_session, actor, branch, monkeypatch)
     refused_uuid = row.eta_uuid
 
-    csrf = await _login(client, await _seed_user(db_session, "branch_manager"))  # type: ignore[arg-type]
+    csrf = await _login(client, await _seed_user(db_session, "branch_manager", branch.id))  # type: ignore[arg-type]
     response = await client.post(  # type: ignore[attr-defined]
         f"/api/v1/compliance/ereceipts/{row.id}/repair",
         headers={"X-CSRF-Token": csrf},
@@ -166,7 +166,7 @@ async def test_a_corrected_receipt_is_sent_again_in_its_own_chain_position(
     )
     await db_session.commit()
 
-    manager = await _seed_user(db_session, "branch_manager")
+    manager = await _seed_user(db_session, "branch_manager", branch.id)
     csrf = await _login(client, manager)  # type: ignore[arg-type]
     response = await client.post(  # type: ignore[attr-defined]
         f"/api/v1/compliance/ereceipts/{row.id}/repair",
@@ -256,7 +256,7 @@ async def test_the_repair_is_refused_in_words_a_pharmacist_can_act_on(
     """
     row, _ = await _refused_sale(db_session, actor, branch, monkeypatch)
 
-    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier"))  # type: ignore[arg-type]
+    cashier_csrf = await _login(client, await _seed_user(db_session, "cashier", branch.id))  # type: ignore[arg-type]
     denied = await client.post(  # type: ignore[attr-defined]
         f"/api/v1/compliance/ereceipts/{row.id}/repair",
         headers={"X-CSRF-Token": cashier_csrf},
@@ -293,7 +293,7 @@ async def test_the_two_repairs_are_not_interchangeable(
 ) -> None:
     """Each route refuses the other's state with the sentence that names the right repair."""
     row, _ = await _refused_sale(db_session, actor, branch, monkeypatch)
-    csrf = await _login(client, await _seed_user(db_session, "branch_manager"))  # type: ignore[arg-type]
+    csrf = await _login(client, await _seed_user(db_session, "branch_manager", branch.id))  # type: ignore[arg-type]
 
     # A refused receipt is not "re-issued": the authority holds nothing to name.
     wrong_route = await client.post(  # type: ignore[attr-defined]
@@ -367,7 +367,7 @@ async def test_a_later_receipt_in_the_chain_stops_the_repair_and_says_why(
     db_session.add(later)
     await db_session.commit()
 
-    csrf = await _login(client, await _seed_user(db_session, "branch_manager"))  # type: ignore[arg-type]
+    csrf = await _login(client, await _seed_user(db_session, "branch_manager", branch.id))  # type: ignore[arg-type]
     response = await client.post(  # type: ignore[attr-defined]
         f"/api/v1/compliance/ereceipts/{row.id}/repair",
         headers={"X-CSRF-Token": csrf},

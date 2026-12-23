@@ -195,12 +195,19 @@ async def for_entity(
     actions: tuple[str, ...] | None = None,
     limit: int = DEFAULT_LIMIT,
     offset: int = 0,
+    allowed: frozenset[uuid.UUID] | None = None,
 ) -> dict[str, object]:
     """Everything the ledger says touched one record, newest first.
 
     One query for the page and one for the links on it, not one per entry: a timeline that costs a
     query per row is the N+1 the specification names, and it shows as a slow employee page on a
     pharmacy with two years of history.
+
+    `allowed` is the caller's branches, and it filters the EVENT rather than the person: an entry
+    carries the branch the act happened in, and a manager reading a colleague who works in two
+    shops reads only the acts in their own. A row with NO branch is kept - an account-level act (a
+    sign-in, a permission change) belongs to the person and not to a branch, and dropping it would
+    answer "what happened to this record" with a history that has holes in it.
     """
     if limit < 1 or limit > MAX_LIMIT:
         raise ApiError(
@@ -230,6 +237,9 @@ async def for_entity(
     if actions:
         event_where.append("a.action = ANY(:actions)")
         params["actions"] = list(actions)
+    if allowed is not None:
+        event_where.append("(a.branch_id IS NULL OR a.branch_id = ANY(:allowed))")
+        params["allowed"] = sorted(allowed)
     link_clause = " AND ".join(link_where)
     event_clause = (" AND " + " AND ".join(event_where)) if event_where else ""
 
@@ -322,6 +332,7 @@ async def for_employee(
     actions: tuple[str, ...] | None = None,
     limit: int = DEFAULT_LIMIT,
     offset: int = 0,
+    allowed: frozenset[uuid.UUID] | None = None,
 ) -> dict[str, object]:
     """One person's timeline: what they did, what they approved, and what was done to their record.
 
@@ -339,4 +350,5 @@ async def for_employee(
         actions=actions,
         limit=limit,
         offset=offset,
+        allowed=allowed,
     )

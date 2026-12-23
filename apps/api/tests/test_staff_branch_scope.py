@@ -273,6 +273,33 @@ async def test_the_analytics_endpoint_carries_the_same_boundary(
     assert other.status_code == 404, other.text
 
 
+async def test_the_timeline_carries_the_same_boundary(
+    client: httpx.AsyncClient, db_session: AsyncSession, scope_world: dict
+) -> None:
+    """The chain is filtered on the branch the act happened in, not only on the person.
+
+    The shared person sold in both branches, so the ledger has entries in both. The manager of the
+    first branch reads entries, and every one of them is either their own branch or carries no
+    branch at all - an account-level act belongs to the person, not to a branch.
+    """
+    both = scope_world["cashier_both"]
+    await _login(client, scope_world["manager"])
+    response = await client.get(f"{STAFF_URL}/{both.id}/timeline", params={"limit": 100})
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    entries = data["entries"]
+    assert entries, data  # a boundary asserted over an empty history proves nothing
+    branches = {entry["branch"]["id"] for entry in entries}
+    assert str(scope_world["branch_a"].id) in branches, branches
+    assert str(scope_world["branch_b"].id) not in branches, [
+        entry for entry in entries if entry["branch"]["id"] == str(scope_world["branch_b"].id)
+    ]
+    assert branches - {None} == {str(scope_world["branch_a"].id)}, branches
+
+    other = await client.get(f"{STAFF_URL}/{scope_world['cashier_b'].id}/timeline")
+    assert other.status_code == 404, other.text
+
+
 async def test_a_person_in_none_of_the_callers_branches_is_refused(
     client: httpx.AsyncClient, scope_world: dict
 ) -> None:

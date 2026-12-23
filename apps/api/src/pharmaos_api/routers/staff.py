@@ -159,6 +159,7 @@ async def staff_timeline(
     offset: int = Query(default=0, ge=0),
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
+    allowed: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _guard,
 ) -> dict[str, object]:
     """One person's whole chain: what they did, what they approved, and what was done to them.
@@ -168,8 +169,13 @@ async def staff_timeline(
     would be slow for everybody to make one screen complete. The entries carry `role` (actor,
     approver, subject), `reason`, `approver` and `amount_direction`, and are ordered by the source's
     sequence — never by the clock, because rows written in one transaction share it.
+
+    BRANCH-SCOPED ON THE EVENT, and on the person like every other route here. A person who works in
+    two branches has acts in both; a manager reads the ones in the branches they can reach, plus the
+    rows that carry no branch at all, because an account-level act (a sign-in, a permission change)
+    belongs to the person rather than to a branch.
     """
-    user = await staff_service.person(session, user_id)
+    user = await staff_service.person(session, user_id, allowed)
     return success_envelope(
         await timeline_service.for_employee(
             session,
@@ -178,6 +184,7 @@ async def staff_timeline(
             date_to=date_to,
             limit=limit,
             offset=offset,
+            allowed=allowed,
         )
     )
 

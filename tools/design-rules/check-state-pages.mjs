@@ -45,8 +45,18 @@ if (!pagesBlock) {
   console.error('state pages: cannot find the PAGES map in harness/entry.tsx');
   process.exit(2);
 }
+// A KEY MAY BE WRITTEN AS AN IDENTIFIER OR QUOTED. The registry's page names are identifiers
+// (`designStage`) and one route-derived name is not (`customers-detail`, which the state files and
+// target-size-pages.json both use for the route /customers/[id]). The parser used to accept only the
+// identifier form, so a page registered under its route-derived name was read as a page the harness
+// does not have - the gate reporting its own syntax as a missing page. Both forms are keys of the
+// same object; the parse accepts both, and an empty registry is still a refusal below.
 const harnessPages = new Set(
-  [...pagesBlock[1].matchAll(/^\s{2}([A-Za-z][A-Za-z0-9]*):/gm)].map((m) => m[1]),
+  [
+    ...pagesBlock[1].matchAll(
+      /^\s{2}(?:'([A-Za-z][A-Za-z0-9-]*)'|"([A-Za-z][A-Za-z0-9-]*)"|([A-Za-z][A-Za-z0-9]*)):/gm,
+    ),
+  ].map((m) => m[1] ?? m[2] ?? m[3]),
 );
 if (harnessPages.size === 0) {
   console.error(

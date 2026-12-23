@@ -43,7 +43,7 @@ async def test_unit_cost_is_absent_for_a_caller_without_the_financial_permission
     today = dt.date.today().isoformat()
     url = f"/api/v1/reports/inventory/oversell/lines?branch_id={branch.id}&date_from={today}&date_to={today}"
 
-    await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     me = await client.get("/api/v1/auth/me")
     assert me.status_code == 200, me.text
     perms = me.json()["data"]["user"]["permissions"]
@@ -64,7 +64,7 @@ async def test_unit_cost_is_absent_for_a_caller_without_the_financial_permission
         assert item["unit_cost_source"]
         assert item["shortfall"], "the count is not money and must stay"
 
-    await _login(client, await _seed_role_user(db_session, "branch_manager"))
+    await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     with_money = await client.get(url)
     assert with_money.status_code == 200, with_money.text
     shown = with_money.json()["data"]["items"]

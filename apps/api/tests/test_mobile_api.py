@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Medication, Role, User
+from pharmaos_api.models import Branch, Medication, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.timeutil import pharmacy_today
 
@@ -335,14 +335,14 @@ async def test_mobile_branch_isolation(
     )
     db_session.add(user)
     await db_session.commit()
+    # The caller holds ONE branch - its own - and then names another. Without the first the
+    # request is refused with E-AUTH-006 "no branch assigned", which is a different refusal from
+    # "not a member of that branch" and not the one this test is named for.
+    home = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
     other = Branch(name=f"فرع آخر {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
-    db_session.add(other)
+    db_session.add_all([home, other])
     await db_session.commit()
-    await db_session.execute(
-        text("DELETE FROM user_branches WHERE user_id = :u AND branch_id = :b").bindparams(
-            u=user.id, b=other.id
-        )
-    )
+    db_session.add(UserBranch(user_id=user.id, branch_id=home.id))
     await db_session.commit()
     headers = await mobile_headers(db_session, username)
     r = await client.get(

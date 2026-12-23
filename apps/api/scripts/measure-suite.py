@@ -50,33 +50,56 @@ def files() -> list[str]:
     return sorted(str(p.relative_to(TESTS)) for p in TESTS.rglob("test_*.py"))
 
 
-def run_pytest(args: list[str], dsn: str | None, cap: int | None) -> tuple[int, float, bool]:
+def run_pytest(
+    args: list[str], dsn: str | None, cap: int | None, log_path: Path
+) -> tuple[int, float, bool, str]:
+    """Run one file and KEEP ITS OUTPUT.
+
+    This used to pass stdout=DEVNULL and stderr=DEVNULL, and that one line is how a measurement
+    runner produced an empty log for a file it had timed out on - and produced it silently. On
+    2026-12-23 a decision to exclude tests/test_catalog_io.py from a 185-chunk sweep was taken on
+    a zero-byte log that turned out to be the harness discarding the output, not the file
+    producing none. A runner that keeps nothing cannot tell "produced nothing" from "we threw it
+    away", so every chunk now writes its own log and the row names it.
+    """
     env = dict(os.environ)
     if dsn:
         env["TEST_DATABASE_URL"] = dsn
-    env.setdefault("PYTEST_ADDOPTS", "-q -p no:cacheprovider")
+    # ONE -q, FROM pyproject, NOT TWO. pyproject already sets `addopts = "-q"`, so adding another
+    # here ran every chunk at -qq - and pytest at -qq prints no counts line at all: the log ended on
+    # the dots. A log that cannot say "45 passed in 100.4s" is a log that cannot be read as evidence,
+    # and the verdict is the exit code, so the line is what makes the file worth keeping.
+    env.setdefault("PYTEST_ADDOPTS", "-p no:cacheprovider")
     started = time.monotonic()
-    try:
-        proc = subprocess.run(
-            [sys.executable, "-m", "pytest", *args],
-            cwd=API_DIR,
-            env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=cap,
-        )
-        return proc.returncode, round(time.monotonic() - started, 1), False
-    except subprocess.TimeoutExpired:
-        return 124, round(time.monotonic() - started, 1), True
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    # Opened as a file, not captured in memory: a chunk that is killed at its cap still leaves
+    # whatever it printed before the kill, which is exactly the case this is here for.
+    with log_path.open("wb") as log:
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "pytest", *args],
+                cwd=API_DIR,
+                env=env,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                timeout=cap,
+            )
+            return proc.returncode, round(time.monotonic() - started, 1), False, str(log_path)
+        except subprocess.TimeoutExpired:
+            log.write(f"\n[measure-suite] killed at the {cap}s cap; the output above is what it "
+                      f"printed before the kill\n".encode())
+            return 124, round(time.monotonic() - started, 1), True, str(log_path)
 
 
 def collect_ids(name: str, dsn: str | None) -> list[str]:
     env = dict(os.environ)
     if dsn:
         env["TEST_DATABASE_URL"] = dsn
-    env.setdefault("PYTEST_ADDOPTS", "-q -p no:cacheprovider")
+    env.setdefault("PYTEST_ADDOPTS", "-p no:cacheprovider")
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", f"tests/{name}", "--collect-only", "-q"],
+        # No -q on this command line either: pyproject's -q is already in effect, and a second one
+        # would suppress the id list this function exists to read.
+        [sys.executable, "-m", "pytest", f"tests/{name}", "--collect-only"],
         cwd=API_DIR,
         env=env,
         capture_output=True,
@@ -108,8 +131,9 @@ def measure(args: argparse.Namespace) -> int:
     for name in files():
         if name in done:
             continue
-        rc, seconds, over = run_pytest([f"tests/{name}"], args.dsn, args.cap)
-        row = {"file": name, "seconds": seconds, "rc": rc, "over_cap": over}
+        log_path = Path(args.log_dir) / (name.replace("/", "__") + ".log")
+        rc, seconds, over, log_file = run_pytest([f"tests/{name}"], args.dsn, args.cap, log_path)
+        row = {"file": name, "seconds": seconds, "rc": rc, "over_cap": over, "log": log_file}
         if over:
             ids = collect_ids(name, args.dsn)
             row["node_ids"] = ids
@@ -190,6 +214,9 @@ def main() -> int:
     ap.add_argument("--cap", type=int, default=240, help="a file slower than this is split into test ids")
     ap.add_argument("--budget", type=int, default=90, help="target measured seconds per chunk")
     ap.add_argument("--out", default="/tmp/suite-manifest/measurements.json")
+    ap.add_argument("--log-dir", default="/tmp/suite-manifest/logs",
+                    help="one log per measured file, kept so a chunk that printed nothing can be "
+                         "told apart from a chunk whose output was thrown away")
     ap.add_argument("--measurements", default="/tmp/suite-manifest/measurements.json")
     args = ap.parse_args()
     if args.measure:

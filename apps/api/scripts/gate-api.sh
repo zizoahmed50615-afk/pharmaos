@@ -120,6 +120,16 @@ export LD_LIBRARY_PATH="$PGBIN/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 #   PHARMAOS_QA_STRICT_BRANCHES=0 bash scripts/gate-api.sh
 export PHARMAOS_QA_STRICT_BRANCHES="${PHARMAOS_QA_STRICT_BRANCHES:-1}"
 CHUNK_TIMEOUT="${API_GATE_CHUNK_TIMEOUT:-180}"
+# A SLOW FILE GETS ITS OWN CHUNK AND ITS OWN BUDGET, NOT AN EXCLUSION. tests/test_catalog_io.py
+# costs 100.4s on a database rebuilt from zero and passes 45 of 45 there; it was taken out of a
+# 185-chunk sweep on a zero-byte log, and the zero bytes turned out to be measure-suite.py throwing
+# every chunk's output away. An exclusion taken on a symptom is not a measurement, and a chunk that
+# runs slowly and reports "45 passed" is worth more than a chunk nobody ran. So: its own chunk, first
+# in the plan, so its cost does not depend on how many rows the chunks before it left behind; a cap
+# above its measured cost with headroom; and its measured duration printed in the summary and written
+# into the record beside the number.
+SLOW_CHUNK_FILES="${API_GATE_SLOW_FILES:-tests/test_catalog_io.py}"
+SLOW_CHUNK_CAP="${API_GATE_SLOW_CHUNK_CAP:-110}"
 FAILED_CHUNKS=0
 FIRST_FAILURE=""
 # A run that can only finish when the environment is generous is a gate that runs twice a month.
@@ -599,7 +609,7 @@ PLAN="$WORK/plan.txt"
 # produces a number at all. Excluding it by name is honest only if the number is stated with the
 # exclusion in the same sentence, so the exclusion is printed where the plan is built and it names
 # the files it dropped. It is not a silent skip: an excluded file is a chunk nobody measured.
-"$PY" - "$PLAN" "$COLLECT_OUT" "${API_GATE_EXCLUDE:-}" <<'PYEOF'
+"$PY" - "$PLAN" "$COLLECT_OUT" "${API_GATE_EXCLUDE:-}" "$SLOW_CHUNK_FILES" <<'PYEOF'
 import sys, pathlib
 plan_path, collect_out = sys.argv[1], sys.argv[2]
 # The excluded files STAY in the plan: the plan's bytes are the resume key (sha256 of this file),
@@ -615,12 +625,27 @@ for line in rows.splitlines():
             files.append((f, int(c)))
 if excluded:
     print("EXCLUDED BY NAME, NOT MEASURED: " + ", ".join(sorted(excluded)))
-chunks, cur, n = [], [], 0
+slow = {e.strip() for e in (sys.argv[4] if len(sys.argv) > 4 else "").split(",") if e.strip()}
+chunks, slow_chunks, cur, n = [], [], [], 0
 for f, c in files:
+    if f in slow:
+        # Its own chunk: a budget is a statement about one file's cost, and it is only that
+        # file's cost if nothing else shares the chunk.
+        if cur:
+            chunks.append(cur); cur, n = [], 0
+        slow_chunks.append([f])
+        continue
     if n + c > 20 and cur:
         chunks.append(cur); cur, n = [], 0
     cur.append(f); n += c
 if cur: chunks.append(cur)
+if slow_chunks:
+    # FIRST, WHILE THE DATABASE IS STILL THE ONE THE MIGRATIONS MADE. The file's cost climbs with
+    # every row the chunks before it leave behind (20,090 medications took it past 600s), which is
+    # a defect in the file's isolation and is on the list after the reds - it must not decide
+    # whether the sweep can measure it at all.
+    chunks = slow_chunks + chunks
+    print("SLOW, ITS OWN CHUNK AND FIRST IN THE PLAN: " + ", ".join(c[0] for c in slow_chunks))
 pathlib.Path(sys.argv[1]).write_text("\n".join(" ".join(c) for c in chunks) + "\n")
 print(f"{len(chunks)} chunks over {sum(c for _, c in files)} tests in {len(files)} files")
 PYEOF
@@ -811,12 +836,26 @@ PYEOF
     local chunk_cap="${API_GATE_CHUNK_CAP:-100}"
     [ "$CHUNK_TIMEOUT" -lt "$chunk_cap" ] && chunk_cap="$CHUNK_TIMEOUT"
   fi
+  # IS THIS THE SLOW CHUNK? Its cap is its own, above what it costs, and its duration is recorded
+  # rather than inferred from the summary's shape.
+  local is_slow=0 f
+  for f in $chunk; do
+    case " ${SLOW_CHUNK_FILES} " in *" $f "*) is_slow=1 ;; esac
+  done
+  if [ "$is_slow" = 1 ] && [ "$SLOW_CHUNK_CAP" -gt "$chunk_cap" ]; then
+    chunk_cap="$SLOW_CHUNK_CAP"
+    echo "api gate: chunk $index carries ${SLOW_CHUNK_FILES} and gets its own ${chunk_cap}s cap"
+  fi
   attempt=0
   rc=1
   while :; do
     attempt=$((attempt + 1))
+    local chunk_t0 chunk_t1
+    chunk_t0=$(date +%s%N)
     out=$(timeout "$chunk_cap" "$PY" -m pytest $chunk -q --tb=line -rf 2>&1)
     rc=$?
+    chunk_t1=$(date +%s%N)
+    CHUNK_MS=$(( (chunk_t1 - chunk_t0) / 1000000 ))
     if [ "$rc" -eq 124 ] && [ "$attempt" -lt 2 ] && [ "$BATCHED" = 0 ]; then
       echo "api gate: chunk $index timed out at ${chunk_cap}s; retrying once (this is attempt $attempt)"
       continue
@@ -876,9 +915,10 @@ PYEOF
     fi
     echo "api gate: output kept at $fail_log"
   fi
-  "$PY" - "$RESUME_FILE" "$index" "$rc" "$attempt" "$first" "$fail_log" <<'PYEOF'
+  "$PY" - "$RESUME_FILE" "$index" "$rc" "$attempt" "$first" "$fail_log" "$CHUNK_MS" "$chunk" "$is_slow" <<'PYEOF'
 import json, os, sys
 path, index, rc, attempt, first, fail_log = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6]
+chunk_ms, chunk_files, is_slow = int(sys.argv[7]), sys.argv[8], sys.argv[9] == "1"
 state = json.load(open(path))
 status = "green" if rc == 0 else ("retryable" if rc == 124 else
           ("killed" if rc in (124, 137, 143) else "red"))
@@ -912,6 +952,12 @@ state["chunks"][index] = {
     "first_failure": first,
     "output": fail_log or None,
     "history": history,
+    # WHAT THE CHUNK COST, not what it was expected to cost. A slow chunk's budget is only honest
+    # if the run says what the chunk actually took.
+    "milliseconds": chunk_ms,
+    "seconds": round(chunk_ms / 1000.0, 1),
+    "files": chunk_files,
+    "slow": is_slow,
 }
 tmp = path + ".tmp"
 with open(tmp, "w") as fh:
@@ -952,8 +998,8 @@ PYEOF
   exit 0
 fi
 
-SUMMARY=$("$PY" - "$RESUME_FILE" <<'PYEOF'
-import json, sys
+SUMMARY=$(SLOW_CHUNK_CAP="$SLOW_CHUNK_CAP" "$PY" - "$RESUME_FILE" <<'PYEOF'
+import json, os, sys
 state = json.load(open(sys.argv[1]))
 chunks = state["chunks"]
 green = sum(1 for c in chunks.values() if c["status"] == "green")
@@ -985,6 +1031,14 @@ if excluded:
         "EXCLUDED, NEVER MEASURED: chunk(s) "
         + ", ".join(str(i) for i in excluded)
         + " - excluded by name; this run does not cover them"
+    )
+# A SLOW CHUNK'S COST IS PART OF THE NUMBER, NOT A FOOTNOTE TO IT. Printed from the state file's own
+# measurement, so a budget can never be reported as a cost.
+slow = sorted((int(i), c) for i, c in chunks.items() if c.get("slow"))
+for i, c in slow:
+    print(
+        f"SLOW CHUNK {i} ({c.get('files')}): took {c.get('seconds')}s of its "
+        f"{os.environ.get('SLOW_CHUNK_CAP')}s budget, status {c['status']}"
     )
 print("COMPLETE" if green + len(excluded) == state["total"] else "INCOMPLETE")
 PYEOF
@@ -1086,6 +1140,25 @@ if [ -n "$RECORD_NOW" ] && [ "$RECORD_NOW" != "$HEAD_NOW" ]; then
     echo "  (no diff could be computed - the recorded commit is not in this history)"
   fi
 fi
+# The slow chunk's cost goes into the record, not only into the log: a certificate that says "every
+# chunk green" and does not say that one of them costs a hundred seconds is a certificate a reader
+# cannot budget against.
+SLOW_NOTE=$(SLOW_CHUNK_CAP="$SLOW_CHUNK_CAP" "$PY" - "$RESUME_FILE" <<'PYEOF'
+import json, os, sys
+state = json.load(open(sys.argv[1]))
+rows = sorted((int(i), c) for i, c in state["chunks"].items() if c.get("slow"))
+if not rows:
+    print("no chunk in this run was marked slow")
+else:
+    print(
+        "; ".join(
+            f"chunk {i} ({c.get('files')}) took {c.get('seconds')}s of its "
+            f"{os.environ.get('SLOW_CHUNK_CAP')}s budget and was {c['status']}"
+            for i, c in rows
+        )
+    )
+PYEOF
+)
 RECORD_BEFORE="$(mktemp)"
 if [ -f "$REPO/apps/api/scripts/gate-api-last-green.txt" ]; then
   cp "$REPO/apps/api/scripts/gate-api-last-green.txt" "$RECORD_BEFORE"
@@ -1095,7 +1168,8 @@ fi
   printf '%s\n' \
     "# Recorded by the run that certified this commit, at $(date -u +%Y-%m-%dT%H:%M:%SZ)." \
     "# Every other chunk was green in that run, and this record test was re-run against this file immediately after it was written - so the record is written BY the run it certifies, not before it." \
-    "# The first line is the commit and nothing else. The notes below it are not part of the sha; a reader that takes the whole file as a sha is reading prose as a commit."
+    "# The first line is the commit and nothing else. The notes below it are not part of the sha; a reader that takes the whole file as a sha is reading prose as a commit." \
+    "# Slow chunk, measured rather than excluded: $SLOW_NOTE"
 } > "$REPO/apps/api/scripts/gate-api-last-green.txt"
 echo "api gate: recorded $(git -C "$REPO" rev-parse --short HEAD) as the last full green run"
 # Writing a file is not proving it parses. The check that reads this record is a test in this

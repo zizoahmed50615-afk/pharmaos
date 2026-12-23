@@ -5,7 +5,7 @@
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
       "object": 247,
-      "list": 40,
+      "list": 41,
       "map-of-records": 1
     }
   },
@@ -84,6 +84,19 @@
         "danger",
         "total",
         "warning"
+      ]
+    },
+    "/api/v1/audit/access-events": {
+      "kind": "list",
+      "properties": [
+        "action",
+        "actor_user_id",
+        "actor_username",
+        "created_at",
+        "entity_id",
+        "entity_type",
+        "id",
+        "metadata"
       ]
     },
     "/api/v1/audit/actors": {

@@ -52,16 +52,35 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 _SEED_FILE = _REPO_ROOT / "packages" / "db" / "seeds" / "rbac_seed.sql"
 
 
+#: How long the seed may take before it is called blocked. A seed that waits on a lock is not a
+#: slow seed, it is a stopped one, and a stopped one with no timeout is a hung chunk with no
+#: message: this fixture ran for 46.9s at its slowest test and had no bound of its own at all.
+_SEED_TIMEOUT = int(os.environ.get("PHARMAOS_SEED_TIMEOUT", "300"))
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _fresh_rbac_seed() -> None:
     """Boot migrations are skipped in the test env, so a test DB migrated
     before the latest permissions.ts change would 403 super_admin on the new
     codes. The seed is idempotent ("code wins") — apply it like test_rbac."""
-    subprocess.run(
-        ["psql", os.environ["DATABASE_URL"], "-v", "ON_ERROR_STOP=1", "-q", "-f", str(_SEED_FILE)],
-        check=True,
-        capture_output=True,
-    )
+    try:
+        subprocess.run(
+            ["psql", os.environ["DATABASE_URL"], "-v", "ON_ERROR_STOP=1", "-q",
+             "-f", str(_SEED_FILE)],
+            check=True,
+            capture_output=True,
+            timeout=_SEED_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"the rbac seed did not finish in {_SEED_TIMEOUT}s: psql {_SEED_FILE} is blocked - "
+            "another session holds a lock, or the database cannot take the seed. A blocked seed "
+            "is a named failure, not a chunk that hangs until the gate kills it."
+        ) from exc
+    except subprocess.CalledProcessError as exc:
+        stderr = (exc.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+        detail = " | ".join(stderr[-3:]) if stderr else f"exit {exc.returncode}"
+        raise RuntimeError("the rbac seed failed: " + detail) from exc
 
 
 async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:

@@ -318,7 +318,11 @@ describe('reports screen: branch lookup status', () => {
     plan.branchFails = 1;
     await renderOnReports('inventory');
     expect(container.textContent).toContain(t('reports.branch_read_error'));
-    expect(container.textContent).not.toContain(t('inventory.no_branch'));
+    // THE SENTENCE THIS ASSERTION NAMES IS THE ONE THE SCREEN ACTUALLY SAYS. It read
+    // t('inventory.no_branch') until that key was deleted as copy for a retired paragraph; the
+    // claim it makes - a failed branch read is not the no-branch state - is about no_branch.title,
+    // which is what NoBranchState renders now.
+    expect(container.textContent).not.toContain(t('no_branch.title'));
     const retry = [...container.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === t('common.retry'),
     );

@@ -117,9 +117,10 @@ def _window(
             422,
             message="date_from must be on or before date_to.",
         )
-    start = date_from or date_to
-    end = date_to or date_from
-    assert start is not None and end is not None
+    start = date_from if date_from is not None else date_to
+    end = date_to if date_to is not None else date_from
+    if start is None or end is None:  # one of them is not None: _window's caller guarantees it
+        return None
     return (
         dt.datetime.combine(start, dt.time.min),
         dt.datetime.combine(end + dt.timedelta(days=1), dt.time.min),

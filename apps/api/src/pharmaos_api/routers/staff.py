@@ -14,15 +14,16 @@ import datetime as dt
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.db import get_session
 from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import success_envelope
 from pharmaos_api.models import User
-from pharmaos_api.services import staff_service
+from pharmaos_api.security.csrf import enforce_csrf
+from pharmaos_api.services import employment_service, staff_service
 
 router = APIRouter(prefix="/api/v1/staff", tags=["staff"])
 
@@ -54,5 +55,72 @@ async def staff_summary(
     return success_envelope(
         await staff_service.summary(
             session, actor=actor, user_id=user_id, date_from=date_from, date_to=date_to
+        )
+    )
+
+class EmploymentIn(BaseModel):
+    """The job record a manager may change, and why.
+
+    `reason` is required by the route even when nothing changes: an empty post is refused rather
+    than silently doing nothing, because a screen that says "saved" for a request that changed
+    nothing is how a manager comes to believe a correction landed.
+    """
+
+    hire_date: dt.date | None = None
+    job_title: str | None = Field(default=None, max_length=100)
+    employment_status: Literal[
+        "active", "probation", "on_leave", "suspended", "terminated"
+    ] | None = None
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class EmploymentOut(BaseModel):
+    success: Literal[True]
+    data: dict[str, object]
+
+
+@router.get("/{user_id}/employment", response_model=EmploymentOut)
+async def get_employment(
+    user_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _guard,
+) -> dict[str, object]:
+    """The job record and its history, read from the ledger.
+
+    Gated on `settings.users`, the same permission that governs the rest of the employee page: the
+    person who may read a colleague's sales may read when they were hired.
+    """
+    user = await staff_service.person(session, user_id)
+    return success_envelope(await employment_service.get(session, user.id))
+
+
+@router.put("/{user_id}/employment", response_model=EmploymentOut)
+async def put_employment(
+    user_id: uuid.UUID,
+    body: EmploymentIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _guard,
+) -> dict[str, object]:
+    """Record a hire date, a job title, or a change of employment status.
+
+    Terminating employment deactivates the account in the same transaction; setting the status
+    back to active does NOT re-enable it (`employment_service` explains why the asymmetry is
+    deliberate). Both facts are in the answer, so the screen does not have to infer either.
+    """
+    enforce_csrf(request)
+    user = await staff_service.person(session, user_id)
+    return success_envelope(
+        await employment_service.update(
+            session,
+            actor=actor,
+            user=user,
+            hire_date=body.hire_date,
+            job_title=body.job_title,
+            employment_status=body.employment_status,
+            reason=body.reason,
+            commit=False,
         )
     )

@@ -27,6 +27,7 @@ from pharmaos_api.models.catalog_pipeline import (
     CatalogBatchRow,
 )
 from pharmaos_api.models.compliance import EReceiptQueue, TtEvent
+from pharmaos_api.models.employment import EmployeeEmployment
 from pharmaos_api.models.event_link import AuditEventLink
 from pharmaos_api.models.customer import (
     Customer,
@@ -142,6 +143,7 @@ __all__ = [
     "DdiOverrideReason",
     "DdiReview",
     "EReceiptQueue",
+    "EmployeeEmployment",
     "Expense",
     "ExpenseCategory",
     "DiscountApproval",

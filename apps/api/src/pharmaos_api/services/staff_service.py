@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, CashSession, Invoice, Return, User, UserBranch
+from pharmaos_api.services import employment_service
 from pharmaos_api.services.user_service import safe_get_user_phone
 from pharmaos_api.timeutil import pharmacy_today
 
@@ -58,6 +59,12 @@ async def _person(session: AsyncSession, user_id: uuid.UUID) -> User:
         # about an account the pharmacy has removed.
         raise ApiError(ErrorCode.NOT_FOUND, 404, message="User not found.")
     return user
+
+
+async def person(session: AsyncSession, user_id: uuid.UUID) -> User:
+    """The person a page is about, or a refusal. Public because the employment routes need the
+    same rule the summary uses: a soft-deleted account is not readable, and a 404 is the answer."""
+    return await _person(session, user_id)
 
 
 def _window(
@@ -303,6 +310,9 @@ async def summary(
             "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,
             "branches": await _branches(session, user.id),
         },
+        # The job record (20261223000400), separate from the account: hire date, job title,
+        # status, and the history of how the status got here.
+        "employment": await employment_service.get(session, user.id),
         "window": {"date_from": start.isoformat(), "date_to": end.isoformat()},
         "sales": await _sales(session, user_id=user.id, start=start, end=end),
         "drawers": await _drawers(session, user_id=user.id),

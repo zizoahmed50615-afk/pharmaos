@@ -68,7 +68,7 @@ FAMILIES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     ("purchases", ("purchase_order.", "purchase_return.", "supplier.")),
     ("compliance", ("ereceipt.", "tt_event.", "eta.")),
-    ("people", ("user.", "role.", "customer.")),
+    ("people", ("user.", "role.", "customer.", "employee.")),
     (
         "settings",
         (

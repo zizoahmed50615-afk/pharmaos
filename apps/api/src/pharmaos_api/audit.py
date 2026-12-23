@@ -114,6 +114,13 @@ class AuditAction:
     # The user changed their own password (not an admin reset).
     USER_PASSWORD_CHANGED = "user.password_changed"  # noqa: S105  audit action name, not a secret
     USER_PROFILE_CHANGED = "user.profile_changed"
+    # The employment record (20261223000400): the job, not the account. Three codes because they
+    # are three different acts - somebody was hired, somebody's status changed, somebody corrected
+    # the record - and a page that shows "employment updated" for all of them tells a manager
+    # nothing about whether a person left.
+    EMPLOYEE_HIRED = "employee.hired"
+    EMPLOYEE_STATUS_CHANGED = "employee.status_changed"
+    EMPLOYMENT_UPDATED = "employee.employment_updated"
     # Finance
     EXPENSE_DELETED = "expense.deleted"
     CUSTOMER_BRANCHES_CHANGED = "customer.branches_changed"

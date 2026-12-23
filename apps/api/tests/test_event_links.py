@@ -26,7 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Role, User
+from pharmaos_api.models import User
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import event_log, timeline_service
 from pharmaos_api.timeutil import pharmacy_today

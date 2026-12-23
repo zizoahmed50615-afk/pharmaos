@@ -23,6 +23,7 @@ from pharmaos_api.models import (
     Role,
     TtEvent,
     User,
+    UserBranch,
 )
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import inventory_service, sales_service
@@ -191,17 +192,20 @@ async def test_import_backfills_pending_events(
 # ------------------------------ API layer ------------------------------
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
@@ -222,12 +226,12 @@ async def test_tt_api_permissions_and_csrf(
     await _receive(db_session, actor, branch, med_id, gtin=g, serials=[f"X-{uuid.uuid4().hex[:8]}"])
 
     # data_entry lacks compliance.tt_report.
-    await _login(client, await _seed_user(db_session, "data_entry"))
+    await _login(client, await _seed_user(db_session, "data_entry", branch.id))
     denied = await client.get("/api/v1/compliance/tt-events", params={"branch_id": str(branch.id)})
     assert denied.status_code == 403
 
     # pharmacist HAS compliance.tt_report.
-    ph_csrf = await _login(client, await _seed_user(db_session, "pharmacist"))
+    ph_csrf = await _login(client, await _seed_user(db_session, "pharmacist", branch.id))
     listed = await client.get("/api/v1/compliance/tt-events", params={"branch_id": str(branch.id)})
     assert listed.status_code == 200 and len(listed.json()["data"]) >= 1
 

@@ -10,7 +10,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.gs1 import GS, Gs1ParseError, parse_gs1
-from pharmaos_api.models import Role, User
+from pharmaos_api.models import Branch, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password
 
 # ------------------------------ GS1 parser ------------------------------
@@ -50,17 +50,20 @@ def test_gs1_rejects_malformed() -> None:
 # ------------------------------ API fixtures ------------------------------
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
@@ -74,8 +77,17 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):
-    csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+async def branch(db_session: AsyncSession) -> Branch:
+    """The branch the seeded users belong to: a seed cannot create a user without one."""
+    b = Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(b)
+    await db_session.commit()
+    return b
+
+
+@pytest.fixture
+async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch):
+    csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     return client, csrf
 
 
@@ -279,9 +291,11 @@ async def test_gs1_endpoint_resolves_gtin(admin):
     assert data["medication"] is not None and data["medication"]["gtin"] == gtin
 
 
-async def test_permission_tiers(client: httpx.AsyncClient, db_session: AsyncSession):
+async def test_permission_tiers(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+):
     """data_entry may add (inventory.add) but not edit (inventory.edit)."""
-    csrf = await _login(client, await _seed_user(db_session, "data_entry"))
+    csrf = await _login(client, await _seed_user(db_session, "data_entry", branch.id))
     created = await client.post(
         "/api/v1/medications",
         headers={"X-CSRF-Token": csrf},

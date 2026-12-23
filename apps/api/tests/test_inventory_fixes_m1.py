@@ -29,23 +29,27 @@ from pharmaos_api.models import (
     MedicationPackaging,
     Role,
     User,
+    UserBranch,
 )
 from pharmaos_api.security.passwords import hash_password
 
 FUTURE = (dt.date.today() + dt.timedelta(days=365)).isoformat()
 
 
-async def _seed_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_user(db_session: AsyncSession, role_code: str, branch_id: uuid.UUID) -> str:
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
@@ -59,8 +63,8 @@ async def _login(client: httpx.AsyncClient, username: str) -> str:
 
 
 @pytest.fixture
-async def admin(client: httpx.AsyncClient, db_session: AsyncSession):
-    csrf = await _login(client, await _seed_user(db_session, "super_admin"))
+async def admin(client: httpx.AsyncClient, db_session: AsyncSession, branch):
+    csrf = await _login(client, await _seed_user(db_session, "super_admin", branch.id))
     return client, csrf
 
 
@@ -208,9 +212,9 @@ async def test_adjust_active_positive_delta_cache_unchanged_semantics(
 # --------------------------------- F2 ---------------------------------
 
 
-async def _actor(db_session: AsyncSession) -> User:
+async def _actor(db_session: AsyncSession, branch) -> User:
     """A real super_admin row to pass to service-level calls (no HTTP auth)."""
-    username = await _seed_user(db_session, "super_admin")
+    username = await _seed_user(db_session, "super_admin", branch.id)
     return (await db_session.execute(select(User).where(User.username == username))).scalar_one()
 
 
@@ -290,9 +294,9 @@ async def test_adjust_locked_no_lost_update_vs_concurrent_sale(
     from pharmaos_api.services import inventory_service, sales_service
     from pharmaos_api.services.sales_service import SaleLine
 
-    barcode, batch_id, med_id = await _sellable_setup(db_session, branch, await _actor(db_session))
+    barcode, batch_id, med_id = await _sellable_setup(db_session, branch, await _actor(db_session, branch))
 
-    actor = await _actor(db_session)
+    actor = await _actor(db_session, branch)
     # A sale belongs to an open drawer (17 Dec); the sale below runs on its own
     # connection, so the drawer is committed first.
     from tests.drawer_support import open_drawer
@@ -360,7 +364,7 @@ async def test_low_stock_alert_uses_shared_threshold(db_session: AsyncSession, b
 
     from pharmaos_api.services import alerts_service, inventory_service
 
-    actor = await _actor(db_session)
+    actor = await _actor(db_session, branch)
     med = Medication(trade_name=f"FixF3 {uuid.uuid4().hex[:6]}", trade_name_ar="دواء اختبار")
     db_session.add(med)
     await db_session.flush()

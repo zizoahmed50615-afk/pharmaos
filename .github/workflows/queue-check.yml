@@ -35,7 +35,13 @@ name: Queue check
 
 on:
   push:
-    branches: [main]
+    # THE BRANCH THAT SHIPS IS A BRANCH THIS WORKFLOW RUNS ON. It fired on main, on pull requests and on
+    # dispatch - and main is frozen, so the API suite had no automatic run on feat/enterprise-transformation
+    # at all. Measured 23 Dec 2026: the newest "API gate (container)" run was on 22 Dec at 01032edf, a day
+    # before every landing that night, and Queue check's newest was a dispatch rather than a push. The
+    # workflow existed, the suite existed, and nothing connected them on the branch the work is on - which
+    # is the same shape as the Dec 15 finding that CI green was false because the jobs never ran.
+    branches: [main, feat/enterprise-transformation]
   # A PULL REQUEST, BECAUSE THIS NOW RUNS ON AN EPHEMERAL HOSTED RUNNER.
   #
   # The trigger was removed while this job ran on the maintainer's own Windows machine:

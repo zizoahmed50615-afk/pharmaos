@@ -163,8 +163,8 @@ def main() -> int:
     # AND THE DECLARATION COVERS THE HELPER, NOT ITS CALLERS. A genuinely branch-free helper
     # can still be called from a test that reaches a branch-scoped route, and that test is the
     # defect.
-    # This check does not follow call sites into test bodies, so it says so here rather than implying
-    # the callers are covered.
+    # This check does not follow call sites into test bodies, so it says so here rather than
+    # implying the callers are covered.
     print(
         "note: a declaration covers the helper only - this check does not follow its callers, "
         "so a branch-free seed used by a branch-scoped test is not detected here."

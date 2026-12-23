@@ -352,9 +352,13 @@ async def test_daily_reports_meet_the_3s_budget_at_pilot_scale(
     # 2 sale lines per invoice (strip @30.00 = 10 tablets of a 2.00 batch).
     await db_session.execute(
         text(
+            # sold_name is NOT NULL on a migrated database (20261223000800), so a hand-built sale
+            # line names the medicine the way the till does.
             "INSERT INTO invoice_items (branch_id, invoice_id, medication_id, packaging_id, "
-            "batch_id, quantity, qty_smallest, unit_price, line_total, unit_cost) "
-            "SELECT i.branch_id, i.id, :m, :p, :ba, 1, 10, 30.00, 30.00, 2.00 "
+            "batch_id, quantity, qty_smallest, unit_price, line_total, unit_cost, sold_name) "
+            "SELECT i.branch_id, i.id, :m, :p, :ba, 1, 10, 30.00, 30.00, 2.00, "
+            "       (SELECT COALESCE(NULLIF(btrim(m.trade_name_ar), ''), m.trade_name) "
+            "          FROM medications m WHERE m.id = :m) "
             "FROM invoices i, generate_series(1, 2) g "
             "WHERE i.branch_id = :b AND i.invoice_number LIKE 'PERF-%'"
         ),

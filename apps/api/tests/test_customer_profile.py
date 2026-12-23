@@ -208,10 +208,14 @@ async def test_the_profile_returns_the_invoice_lines_not_only_the_invoice_header
     )
     await db_session.execute(
         text(
+            # sold_name is NOT NULL on a migrated database (20261223000800): a sale line records
+            # the name it was sold under, and this fixture is a sale line.
             "INSERT INTO invoice_items (branch_id, invoice_id, medication_id, packaging_id, "
             "quantity, qty_smallest, unit_price, line_total, unit_cost, line_no, "
-            "       unbatched_quantity) "
-            "VALUES (:branch, :invoice, :med, :pkg, 2, 2, 45.00, 90.00, 12.50, 1, 2)"
+            "       unbatched_quantity, sold_name) "
+            "VALUES (:branch, :invoice, :med, :pkg, 2, 2, 45.00, 90.00, 12.50, 1, 2, "
+            "        (SELECT COALESCE(NULLIF(btrim(m.trade_name_ar), ''), m.trade_name) "
+            "           FROM medications m WHERE m.id = :med))"
         ),
         {
             "branch": branch,

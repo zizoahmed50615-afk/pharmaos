@@ -243,12 +243,21 @@ async def test_log_rotation_and_latest_job_and_receipt_limits(
         """,
             branch,
         )
+        # invoices.created_by is NOT NULL and the database this fixture builds has no users of its
+        # own, so the invoice below needs an author that exists in THIS database - a scalar subquery
+        # over an empty users table is null, which is how the first attempt failed.
+        author = await conn.fetchval(
+            "INSERT INTO users (username, full_name, password_hash, role_id) "
+            "SELECT 'qa-diagnostics', 'qa', 'x', id FROM roles LIMIT 1 RETURNING id"
+        )
         await conn.execute(
             """
             WITH invoices_in AS (
                 INSERT INTO public.invoices (branch_id, invoice_number, currency_code, subtotal,
-                                             total, created_at, business_day)
-                SELECT $1, $2 || n, 'EGP', 0, 0,
+                                             total, created_by, created_at, business_day)
+                -- created_by is NOT NULL: an invoice has an author, and a hand-built row has to
+                -- name one rather than leave the column to a default that does not exist.
+                SELECT $1, $2 || n, 'EGP', 0, 0, $4,
                     '2026-12-16T00:00:00Z'::timestamptz + n * interval '1 minute',
                     -- a document records the day it belongs to; a hand-built row sets it too
                     ('2026-12-16T00:00:00Z'::timestamptz + n * interval '1 minute')::date
@@ -263,6 +272,7 @@ async def test_log_rotation_and_latest_job_and_receipt_limits(
             branch,
             INVOICE,
             JOB_ERROR,
+            author,
         )
     finally:
         await conn.close()

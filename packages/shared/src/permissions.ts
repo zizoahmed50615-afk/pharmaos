@@ -108,6 +108,21 @@ export const PERMISSIONS: Record<string, readonly SystemRoleCode[]> = {
   // and a branch manager is not a revealer - decided 2026-12-22 and recorded in the customer lane.
   'customers.identifiers.view': ['super_admin', 'pharmacist'],
 
+  // A MEDICINE PURCHASE HISTORY IS HEALTH DATA, and section 5.6 of the transformation spec says
+  // so in as many words: what a person bought from a pharmacy reveals what they are being
+  // treated for. `customers.view` is every role, because finding somebody at the counter is the
+  // job. Reading the ARCHIVE of what they bought - the per-medicine history, the timeline, the
+  // analytics - is a separate grant, because a cashier serving a queue does not need it and a
+  // data-entry clerk has no reason to hold it. The owner, the branch manager and the pharmacist
+  // do: they are the people a patient asks, and the people who check a substitution.
+  'customers.history.view': ['super_admin', 'branch_manager', 'pharmacist'],
+  // MERGING TWO ACCOUNTS IS NOT EDITING ONE. It moves a balance, a debt, a loyalty balance and
+  // a medicine history from one record onto another and marks the first one dead, and the two
+  // records are frequently two people who share a phone number. That is a manager's decision
+  // with a written reason, not a counter action, so it is its own grant and it is not in
+  // customers.edit.
+  'customers.merge': ['super_admin', 'branch_manager'],
+
   // =================== الخصوصية وحقوق أصحاب البيانات (PDPL) ===================
   // What we hold, why, and for how long. view is the read every pharmacist may make, because
   // a patient asks the person behind the counter. erase is a manager's act: it destroys the

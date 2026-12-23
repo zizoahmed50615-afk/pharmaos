@@ -19,13 +19,14 @@ from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import success_envelope
 from pharmaos_api.models import User
 from pharmaos_api.security.csrf import enforce_csrf
-from pharmaos_api.services import idempotency
+from pharmaos_api.services import cancellation_service, idempotency
 from pharmaos_api.services import return_service as svc
 
 router = APIRouter(prefix="/api/v1", tags=["returns"])
 
 _view = Depends(require_permission("sales.view"))
 _return = Depends(require_permission("sales.return"))
+_cancel = Depends(require_permission("sales.cancel"))
 
 
 class ReturnLineIn(BaseModel):
@@ -263,3 +264,49 @@ async def get_return(
     _: None = _view,
 ) -> dict[str, object]:
     return success_envelope(await svc.get_return(session, return_id))
+
+
+class CancelInvoiceIn(BaseModel):
+    """Why the sale is being undone, and who authorized it when the seller is the one undoing it."""
+
+    reason: str = Field(min_length=3, max_length=500)
+    #: Required when the caller sold the invoice: the seller may not approve their own
+    #: cancellation (`services/cancellation_service.py`), and the database holds the same rule.
+    approved_by_username: str | None = Field(default=None, max_length=50)
+
+
+class CancelInvoiceOut(BaseModel):
+    success: Literal[True]
+    data: dict[str, object]
+
+
+@router.post("/invoices/{invoice_id}/cancel", response_model=CancelInvoiceOut)
+async def cancel_invoice(
+    invoice_id: uuid.UUID,
+    body: CancelInvoiceIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _cancel,
+) -> dict[str, object]:
+    """Cancel an invoice that should not have been issued.
+
+    Stock back to its lot, one negative payment per tender, loyalty points back where they were,
+    and the reason and the approver on the cancellation record and in the ledger. An invoice with
+    a credit note, a debt, store credit or a submitted e-receipt is refused with the document to
+    use instead — see the service for why each of those is a different flow.
+
+    It lives beside the return route on purpose: both answer "this sale was wrong", and a caller
+    should find the two answers in one place rather than one here and one under /pos.
+    """
+    enforce_csrf(request)
+    return success_envelope(
+        await cancellation_service.cancel_invoice(
+            session,
+            actor=actor,
+            invoice_id=invoice_id,
+            reason=body.reason,
+            approved_by_username=body.approved_by_username,
+            commit=False,
+        )
+    )

@@ -1618,7 +1618,8 @@ async def list_invoices(
     tenders: dict[uuid.UUID, list[dict[str, str]]] = {}
     if rows:
         found = await session.execute(
-            select(Payment.invoice_id, Payment.method, Payment.amount).where(
+            select(Payment.invoice_id, Payment.method, Payment.amount)
+            .where(
                 Payment.invoice_id.in_([r.id for r in rows]),
                 Payment.is_deleted.is_(False),
             )
@@ -1755,3 +1756,4 @@ async def print_invoice(
             "missing_glyphs": missing_glyphs,
         }
     )
+

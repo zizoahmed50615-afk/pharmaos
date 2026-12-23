@@ -733,6 +733,97 @@ async def reverse_for_return(
     return reverse
 
 
+async def reverse_earned_for_cancellation(
+    session: AsyncSession,
+    *,
+    actor: User,
+    customer_id: uuid.UUID,
+    invoice_id: uuid.UUID,
+    total: Decimal,
+) -> int:
+    """Take back the points a cancelled sale granted — NO commit.
+
+    A cancellation is the whole sale, so the whole accrual goes back, clamped to the balance: a
+    customer who already spent the points has none to take, and a negative balance is not a debt
+    anybody agreed to. The row references the INVOICE, not a credit note, because no credit note
+    exists for a cancellation.
+    """
+    customer = (
+        await session.execute(
+            select(Customer)
+            .where(Customer.id == customer_id, Customer.is_deleted.is_(False))
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if customer is None:
+        return 0
+    reverse = min(points_for_amount(total), int(customer.loyalty_points))
+    if reverse <= 0:
+        return 0
+    await _apply_loyalty(
+        session,
+        actor=actor,
+        customer=customer,
+        points_delta=-reverse,
+        txn_type="adjust",
+        reason="invoice cancelled",
+        reference_type="invoice",
+        reference_id=invoice_id,
+    )
+    return reverse
+
+
+async def restore_redeemed_for_cancellation(
+    session: AsyncSession,
+    *,
+    actor: User,
+    customer_id: uuid.UUID,
+    invoice_id: uuid.UUID,
+) -> int:
+    """Give back every point the cancelled sale spent — NO commit.
+
+    Read from the redeem rows on that invoice rather than recomputed from a discount: the ledger is
+    what happened, and a redemption whose discount was rounded at the till must come back as the
+    points it took, not as the money it was worth.
+    """
+    customer = (
+        await session.execute(
+            select(Customer)
+            .where(Customer.id == customer_id, Customer.is_deleted.is_(False))
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if customer is None:
+        return 0
+    redeemed = int(
+        (
+            await session.execute(
+                select(func.coalesce(func.sum(LoyaltyTransaction.points_delta), 0)).where(
+                    LoyaltyTransaction.customer_id == customer_id,
+                    LoyaltyTransaction.txn_type == "redeem",
+                    LoyaltyTransaction.reference_type == "invoice",
+                    LoyaltyTransaction.reference_id == invoice_id,
+                    LoyaltyTransaction.is_deleted.is_(False),
+                )
+            )
+        ).scalar_one()
+    )
+    restored = max(-redeemed, 0)
+    if restored == 0:
+        return 0
+    await _apply_loyalty(
+        session,
+        actor=actor,
+        customer=customer,
+        points_delta=restored,
+        txn_type="adjust",
+        reason="invoice cancelled",
+        reference_type="invoice",
+        reference_id=invoice_id,
+    )
+    return restored
+
+
 async def reverse_redeemed_for_return(
     session: AsyncSession,
     *,

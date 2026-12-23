@@ -889,3 +889,34 @@ class ReceiptPriceCheck(MandatoryColumnsMixin, Base):
     verdict: Mapped[str] = mapped_column(String(20), nullable=False)
     verdict_basis: Mapped[str] = mapped_column(String(10), nullable=False)
     corroboration: Mapped[str] = mapped_column(String(20), nullable=False)
+
+
+class InvoiceCancellation(MandatoryColumnsMixin, Base):
+    """A sale that was undone (20261223000500).
+
+    The invoice row itself only moves to `status = 'cancelled'`; everything that happened — who,
+    when, why, who approved — is here, and this row is append-only. `total` and `currency_code` are
+    frozen snapshots of what the cancellation reversed, because the invoice's amounts are immutable
+    and a report reading this table later must still say what was undone.
+    """
+
+    __tablename__ = "invoice_cancellations"
+
+    branch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("branches.id"), nullable=False
+    )
+    invoice_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("invoices.id"), nullable=False, unique=True
+    )
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    total: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    currency_code: Mapped[str] = mapped_column(String(3), nullable=False)
+    cancelled_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )
+    cancelled_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("NOW()")
+    )
+    approved_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )

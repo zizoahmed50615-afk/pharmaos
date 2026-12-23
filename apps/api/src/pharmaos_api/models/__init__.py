@@ -60,6 +60,7 @@ from pharmaos_api.models.operations import (
     DiscountApproval,
     Exchange,
     Invoice,
+    InvoiceCancellation,
     InvoiceItem,
     MedicationBatch,
     Notification,

@@ -275,6 +275,27 @@ function plant() {
 function main() {
   if (flag('--plant')) return plant();
 
+  // A SHALLOW CLONE CANNOT ANSWER THIS QUESTION, AND PASSING IS THE WORST THING IT COULD DO.
+  // `modifications()` compares each migration with the commit that created it. In a depth-1 clone there is
+  // no such commit, so it found nothing to compare and PASSED - on the one gate whose job is to catch an
+  // edit that never runs. Measured 23 Dec 2026: it passed in CI's shallow checkout while failing on the
+  // same commit in a full clone, and the edit it missed was that day's licence fix. The population here is
+  // history, so a shallow clone is a population the gate cannot measure, and it says so and refuses.
+  let shallow = 'false';
+  try {
+    shallow = git(['rev-parse', '--is-shallow-repository']);
+  } catch {
+    shallow = 'unknown';
+  }
+  if (shallow !== 'false') {
+    console.error(
+      `NOT MEASURED  history is shallow here (${shallow}), so immutability cannot be checked. ` +
+        'Fetch the full history (actions/checkout with fetch-depth: 0, or git fetch --unshallow) - ' +
+        'a comparison this gate did not make is not a clean tree.',
+    );
+    return 78;
+  }
+
   if (!existsSync(ALLOW)) {
     console.error(
       `COULD NOT RUN  ${ALLOW} is missing, so there is no record of which files may be edited.`,

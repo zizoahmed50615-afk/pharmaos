@@ -118,9 +118,24 @@ async def test_unknown_filter_value_is_rejected(db_session: AsyncSession, branch
 async def test_branch_resolution_requires_a_choice_when_several(
     db_session: AsyncSession, actor: User
 ) -> None:
+    # THE CALLER HAS TO HOLD THE BRANCHES IT IS ASKED TO CHOOSE BETWEEN. Creating them and holding
+    # none is the third case, not the second: an account with no branch gets "no branch assigned",
+    # and the list of choices comes back empty. Under the permissive world the shim granted every
+    # user every branch, which is why this test never had to say so.
+    held = []
     for _ in range(2):
-        db_session.add(
+        held.append(
             Branch(name=f"فرع {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+        )
+        db_session.add(held[-1])
+    await db_session.commit()
+    for branch in held:
+        await db_session.execute(
+            text(
+                "INSERT INTO user_branches (user_id, branch_id) VALUES (:u, :b) "
+                "ON CONFLICT (user_id, branch_id) DO NOTHING"
+            ),
+            {"u": actor.id, "b": branch.id},
         )
     await db_session.commit()
     # seeded_user is super_admin (global) — make it branch-scoped for this test.

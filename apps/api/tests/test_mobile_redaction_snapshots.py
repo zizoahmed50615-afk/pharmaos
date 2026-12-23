@@ -100,7 +100,9 @@ class Device:
         )
 
 
-async def _role_user(db_session: AsyncSession, role_code: str) -> dict[str, str]:
+async def _role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
+) -> dict[str, str]:
     role_id = (
         await db_session.execute(
             text("SELECT id FROM roles WHERE code = :c AND NOT is_deleted"), {"c": role_code}
@@ -121,18 +123,11 @@ async def _role_user(db_session: AsyncSession, role_code: str) -> dict[str, str]
             },
         )
     ).scalar_one()
-    # THE USER HOLDS A BRANCH. Without a membership every branch-scoped mobile route answers
-    # E-AUTH-006 "no branch assigned" - a 403 for a reason that has nothing to do with the role the
-    # snapshot is about.
-    branch_id = (
-        await db_session.execute(
-            text(
-                "INSERT INTO branches (name, country_code, currency_code) "
-                "VALUES (:n, 'EG', 'EGP') RETURNING id"
-            ),
-            {"n": f"snap {uuid.uuid4().hex[:6]}"},
-        )
-    ).scalar_one()
+    # THE USER HOLDS THE BRANCH THE PROBE ASKS FOR. Without a membership every branch-scoped mobile
+    # route answers E-AUTH-006 "no branch assigned"; with a membership in some OTHER branch it
+    # answers E-AUTH-002, because the probe passes the fixture's branch_id and the branch guard
+    # refuses a branch the caller does not hold. Both are 403s for reasons that have nothing to do
+    # with the role this snapshot pins, and the first version of this fix made the second mistake.
     await db_session.execute(
         text(
             "INSERT INTO user_branches (user_id, branch_id) VALUES (:u, :b) "
@@ -251,7 +246,7 @@ async def branch_id(db_session: AsyncSession) -> uuid.UUID:
 async def test_a_pharmacist_never_sees_a_financial_key(
     client: httpx.AsyncClient, db_session: AsyncSession, branch_id: uuid.UUID
 ) -> None:
-    user = await _role_user(db_session, "pharmacist")
+    user = await _role_user(db_session, "pharmacist", branch_id)
     token = await _mobile_token(client, db_session, user)
     seen = await _probe(client, token, branch_id)
 
@@ -264,7 +259,7 @@ async def test_a_pharmacist_never_sees_a_financial_key(
 async def test_a_manager_does_see_them_so_the_check_has_teeth(
     client: httpx.AsyncClient, db_session: AsyncSession, branch_id: uuid.UUID
 ) -> None:
-    user = await _role_user(db_session, "branch_manager")
+    user = await _role_user(db_session, "branch_manager", branch_id)
     token = await _mobile_token(client, db_session, user)
     seen = await _probe(client, token, branch_id)
     assert any(entry["signals"] for entry in seen.values()), (
@@ -278,7 +273,7 @@ async def test_the_shape_of_each_route_per_role_is_pinned(
 ) -> None:
     observed: dict[str, dict[str, object]] = {}
     for role_code in ("pharmacist", "branch_manager"):
-        user = await _role_user(db_session, role_code)
+        user = await _role_user(db_session, role_code, branch_id)
         token = await _mobile_token(client, db_session, user)
         observed[role_code] = await _probe(client, token, branch_id)
 

@@ -21,6 +21,13 @@
 
 name: Suite (self-hosted Windows)
 
+# THIS FILE HAS NO PUSH TRIGGER, AND THE API STILL SHOWS PUSH-EVENT RUNS FOR IT.
+# Measured 23 Dec 2026: the twelve most recent runs of this workflow are six workflow_dispatch runs with
+# one job and six steps each, and six records with event=push, zero jobs and zero steps, named with this
+# file's path instead of the workflow's name. The push records correspond to pushes to
+# feat/enterprise-transformation and nothing in this file asks for them; nobody has explained them from
+# the API. They are listed here so the next reader does not take them for this workflow's history: read
+# a run's jobs, not its event. A run with no jobs has executed nothing.
 on:
   workflow_dispatch:
     inputs:

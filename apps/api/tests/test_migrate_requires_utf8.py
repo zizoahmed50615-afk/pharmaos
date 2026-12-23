@@ -53,7 +53,18 @@ async def _table_count(url: str) -> int:
 
 def test_a_non_utf8_database_is_refused_before_anything_is_applied() -> None:
     name = f"pharmaos_review_qa_ascii_{uuid.uuid4().hex[:8]}"
-    asyncio.run(_admin(f"CREATE DATABASE \"{name}\" WITH ENCODING 'SQL_ASCII' TEMPLATE template0"))
+    # THE PROVIDER IS NAMED BECAUSE ICU REFUSES SQL_ASCII OUTRIGHT. The gate's cluster is
+    # initialised with ICU ar-EG (the installer's contract), and on it
+    # `CREATE DATABASE ... ENCODING 'SQL_ASCII'` fails with "encoding SQL_ASCII is not supported
+    # with ICU provider" - so the fixture could not be built at all and this test could never run
+    # where the product is built. libc with the C locale accepts the encoding, which is all this
+    # test needs: a database whose encoding is not UTF8.
+    asyncio.run(
+        _admin(
+            f"CREATE DATABASE \"{name}\" WITH ENCODING 'SQL_ASCII' TEMPLATE template0 "
+            "LOCALE_PROVIDER libc LOCALE 'C'"
+        )
+    )
     url = _with_database(_owner_url(), name)
     try:
         refusal = _encoding_refusal(url)

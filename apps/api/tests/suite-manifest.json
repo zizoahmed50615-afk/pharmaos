@@ -104,6 +104,7 @@
     "test_credit_counts_unapproved_opening.py",
     "test_critical_path_journey.py",
     "test_crypto.py",
+    "test_customer_analytics.py",
     "test_customer_balance_totals.py",
     "test_customer_branch_scope.py",
     "test_customer_identifiers.py",
@@ -973,6 +974,7 @@
       "test_customer_timeline.py",
       "test_customer_merge.py",
       "test_customer_profile_privacy.py",
+      "test_customer_analytics.py",
       "test_sale_attempt_api.py",
       "test_returns_report.py"
     ]

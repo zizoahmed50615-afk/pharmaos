@@ -30,6 +30,7 @@ from pharmaos_api.egypt_ids import national_id_problem, normalise_phone, phone_p
 from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.models import Branch, User
 from pharmaos_api.security.csrf import enforce_csrf
+from pharmaos_api.services import customer_analytics as analytics_service
 from pharmaos_api.services import customer_merge_service as merge_service
 from pharmaos_api.services import customer_service as svc
 from pharmaos_api.services import customer_timeline as timeline
@@ -546,6 +547,107 @@ class CustomerMergeOut(BaseModel):
     success: Literal[True]
     data: CustomerMergeData
 
+class AnalyticsRelationshipData(BaseModel):
+    """When this person first came, how often, and how many documents there are.
+
+    `average_days_between_visits` is measured between VISIT DAYS and is null for a customer with
+    one visit - a rate computed from a single point is not a rate.
+    """
+
+    first_purchase_at: str | None
+    last_purchase_at: str | None
+    visit_days: int
+    invoices: int
+    cancelled_invoices: int
+    average_days_between_visits: float | None
+
+
+class AnalyticsSpendingData(BaseModel):
+    """`net` is gross minus what came back, and `average_invoice` divides that by the completed
+    invoices - so a customer whose only sale was returned reads a net of zero rather than a
+    flattering average."""
+
+    gross: str
+    returned: str
+    net: str
+    average_invoice: str | None
+
+
+class AnalyticsReturnsData(BaseModel):
+    count: int
+    value: str
+
+
+class AnalyticsAccountData(BaseModel):
+    """`settled_share` is the percentage of credit charged that has been collected, and is null
+    when nothing was ever charged on credit. It is NOT "on time": no due date is stored."""
+
+    balance: str
+    credit_charged: str
+    collected: str
+    payments: int
+    last_payment_at: str | None
+    settled_share: str | None
+
+
+class AnalyticsWeekdayData(BaseModel):
+    weekday: int
+    label: str
+    visits: int
+
+
+class AnalyticsMonthData(BaseModel):
+    month: int
+    label: str
+    visits: int
+
+
+class AnalyticsRhythmData(BaseModel):
+    busiest_weekday: AnalyticsWeekdayData | None
+    busiest_month: AnalyticsMonthData | None
+
+
+class AnalyticsMedicineData(BaseModel):
+    medication_id: str
+    name: str
+    times_purchased: int
+    value_total: str
+    quantity_smallest_total: str
+    smallest_unit: str | None
+    last_purchased_at: str
+
+
+class NotComputableData(BaseModel):
+    """A figure the records cannot answer, with the reason.
+
+    SENT RATHER THAN OMITTED. A screen that draws a blank where "payment punctuality" would go
+    has told the reader the customer is fine; this says the question cannot be answered from what
+    the pharmacy records, which is different and true.
+    """
+
+    metric: str
+    reason: str
+
+
+class CustomerAnalyticsData(BaseModel):
+    customer_id: str
+    # EVERY AMOUNT BELOW IS IN THIS CURRENCY, sent rather than assumed: the screen formats money
+    # and cannot know the code from a string of digits. Read from the customer's own sales.
+    currency_code: str
+    relationship: AnalyticsRelationshipData
+    spending: AnalyticsSpendingData
+    returns: AnalyticsReturnsData
+    account: AnalyticsAccountData
+    rhythm: AnalyticsRhythmData
+    top_medicines_by_value: list[AnalyticsMedicineData]
+    top_medicines_by_times: list[AnalyticsMedicineData]
+    not_computable: list[NotComputableData]
+
+
+class CustomerAnalyticsOut(BaseModel):
+    success: Literal[True]
+    data: CustomerAnalyticsData
+
 
 class ClinicalFlagIn(BaseModel):
     kind: Literal["allergy", "condition"]
@@ -1005,6 +1107,28 @@ async def customer_medication_history(
     customer = await svc.get_customer(session, customer_id)
     return success_envelope(
         await svc.medication_history(session, customer, allowed_branch_ids=scope, limit=limit)
+    )
+
+
+@router.get("/customers/{customer_id}/analytics", response_model=CustomerAnalyticsOut)
+async def customer_analytics(
+    customer_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    scope: frozenset[uuid.UUID] | None = Depends(request_scope),
+    _: None = _history,
+) -> dict[str, object]:
+    """This customer's figures: what they buy, how often, what they owe and what comes back.
+
+    Gated on customers.history.view, like the medicine history and the timeline: every number
+    here is derived from what the person bought, which is the health data section 5.6 names.
+
+    Every total is an aggregate the database computes over the whole filtered set - no figure is
+    summed from a page. What the records cannot answer is listed in `not_computable` with the
+    reason rather than approximated.
+    """
+    customer = await svc.get_customer(session, customer_id)
+    return success_envelope(
+        await analytics_service.analytics(session, customer.id, allowed_branch_ids=scope)
     )
 
 

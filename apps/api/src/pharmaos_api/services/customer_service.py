@@ -1239,6 +1239,56 @@ async def delete_clinical_flag(
 # ------------------- the medicine purchase history -------------------
 
 
+# THE PURCHASE AGGREGATE, DEFINED ONCE.
+#
+# "What this person bought" is a question two reads answer: the profile's medicine history
+# (a page, newest first) and the analytics rankings (the top few over EVERYTHING). If each
+# wrote its own CTE the two would drift, and the drift would surface as a number nobody could
+# reproduce. The aggregate lives here and both reads compose it with an f-string, which is
+# the documented-safe shape for the A03 gate: a module constant, never a caller's value.
+#
+# Contract: the fragment takes :cid and :scope_branches.
+_PURCHASE_AGG_CTE = (
+    "WITH sold AS ("
+    "  SELECT ii.medication_id, ii.qty_smallest, ii.line_total, ii.invoice_id, "
+    "         i.created_at, "
+    "         COALESCE(ii.sold_name, m.trade_name_ar, m.trade_name) AS name, "
+    "         m.trade_name AS name_en, "
+    "         m.scientific_name, "
+    "         m.strength, "
+    "         m.dosage_form, "
+    "         (ii.sold_name IS NOT NULL) AS as_sold "
+    "  FROM invoice_items ii "
+    "  JOIN invoices i ON i.id = ii.invoice_id AND i.is_deleted = FALSE "
+    "  JOIN medications m ON m.id = ii.medication_id "
+    # A VOIDED SALE IS NOT A PURCHASE. The history counted the lines of a
+    # cancelled invoice, so a sale rung by mistake and cancelled a minute later
+    # still told the pharmacist this person had bought the medicine - and it
+    # inflated every figure derived from the history. The invoice LIST still
+    # shows the cancelled document, because a reader is entitled to see that it
+    # happened; the history of what they bought is not.
+    "  WHERE i.customer_id = :cid AND ii.is_deleted = FALSE "
+    "    AND i.status = 'completed' "
+    "    AND (CAST(:scope_branches AS uuid[]) IS NULL "
+    "         OR i.branch_id = ANY(CAST(:scope_branches AS uuid[]))) "
+    "), agg AS ("
+    "  SELECT medication_id, "
+    "         sum(qty_smallest) AS quantity_smallest_total, "
+    "         sum(line_total) AS value_total, "
+    "         count(DISTINCT invoice_id) AS times_purchased, "
+    "         count(*) AS line_count, "
+    "         min(created_at) AS first_purchased_at, "
+    "         max(created_at) AS last_purchased_at, "
+    "         (array_agg(name ORDER BY created_at DESC))[1] AS name, "
+    "         (array_agg(name_en ORDER BY created_at DESC))[1] AS name_en, "
+    "         (array_agg(scientific_name ORDER BY created_at DESC))[1] "
+    "             AS scientific_name, "
+    "         (array_agg(strength ORDER BY created_at DESC))[1] AS strength, "
+    "         (array_agg(dosage_form ORDER BY created_at DESC))[1] AS dosage_form, "
+    "         bool_and(as_sold) AS as_sold "
+    "  FROM sold GROUP BY medication_id)"
+)
+
 async def medication_history(
     session: AsyncSession,
     customer: Customer,
@@ -1276,38 +1326,8 @@ async def medication_history(
         (
             await session.execute(
                 text(
-                    "WITH sold AS ("
-                    "  SELECT ii.medication_id, ii.qty_smallest, ii.line_total, ii.invoice_id, "
-                    "         i.created_at, "
-                    "         COALESCE(ii.sold_name, m.trade_name_ar, m.trade_name) AS name, "
-                    "         m.trade_name AS name_en, "
-                    "         m.scientific_name, "
-                    "         m.strength, "
-                    "         m.dosage_form, "
-                    "         (ii.sold_name IS NOT NULL) AS as_sold "
-                    "  FROM invoice_items ii "
-                    "  JOIN invoices i ON i.id = ii.invoice_id AND i.is_deleted = FALSE "
-                    "  JOIN medications m ON m.id = ii.medication_id "
-                    "  WHERE i.customer_id = :cid AND ii.is_deleted = FALSE "
-                    "    AND (CAST(:scope_branches AS uuid[]) IS NULL "
-                    "         OR i.branch_id = ANY(CAST(:scope_branches AS uuid[]))) "
-                    "), agg AS ("
-                    "  SELECT medication_id, "
-                    "         sum(qty_smallest) AS quantity_smallest_total, "
-                    "         sum(line_total) AS value_total, "
-                    "         count(DISTINCT invoice_id) AS times_purchased, "
-                    "         count(*) AS line_count, "
-                    "         min(created_at) AS first_purchased_at, "
-                    "         max(created_at) AS last_purchased_at, "
-                    "         (array_agg(name ORDER BY created_at DESC))[1] AS name, "
-                    "         (array_agg(name_en ORDER BY created_at DESC))[1] AS name_en, "
-                    "         (array_agg(scientific_name ORDER BY created_at DESC))[1] "
-                    "             AS scientific_name, "
-                    "         (array_agg(strength ORDER BY created_at DESC))[1] AS strength, "
-                    "         (array_agg(dosage_form ORDER BY created_at DESC))[1] AS dosage_form, "
-                    "         bool_and(as_sold) AS as_sold "
-                    "  FROM sold GROUP BY medication_id"
-                    "), returned AS ("
+                    f"{_PURCHASE_AGG_CTE} "  # noqa: S608 - module constant CTE, no user input
+                    ", returned AS ("
                     "  SELECT ii.medication_id, sum(ri.qty_smallest) AS quantity_smallest "
                     "  FROM return_items ri "
                     "  JOIN invoice_items ii ON ii.id = ri.invoice_item_id "
@@ -1362,6 +1382,78 @@ async def medication_history(
         }
         for row in rows
     ]
+
+
+async def medication_rankings(
+    session: AsyncSession,
+    customer_id: uuid.UUID,
+    *,
+    allowed_branch_ids: Collection[uuid.UUID] | None = None,
+    top_n: int = 5,
+) -> dict[str, list[dict[str, object]]]:
+    """The top medicines by value and by times bought, over EVERYTHING this person bought.
+
+    WHY THIS IS NOT medication_history(). The history is a PAGE - newest purchase first, capped
+    at PROFILE_SECTION_LIMIT - because the profile shows a list a person scrolls. Ranking a page
+    answers a different question than the one asked: for a customer with more than a page of
+    distinct medicines, "top by value" is the top of the most recent hundred purchases, and a
+    medicine they spent a fortune on two years ago never appears. Raising the cap is the same
+    defect with a bigger number, and it gets slower as the pharmacy gets older.
+
+    So the database orders the whole aggregate, each list with its own LIMIT, and both travel in
+    ONE statement: a screen cannot then show a value ranking from one moment beside a times
+    ranking from another.
+
+    The aggregate is `_PURCHASE_AGG_CTE`, shared with the history, so a cancelled invoice or a
+    returned pack is treated the same way in both.
+    """
+    capped = min(max(top_n, 1), 50)
+    scope_branches = None if allowed_branch_ids is None else [str(b) for b in allowed_branch_ids]
+    rows = (
+        (
+            await session.execute(
+                text(
+                    f"{_PURCHASE_AGG_CTE}, "  # noqa: S608 - module constant CTE, no user input
+                    "by_value AS ("
+                    "  SELECT a.*, 'value' AS kind FROM agg a "
+                    "  ORDER BY a.value_total DESC, a.medication_id LIMIT :n"
+                    "), by_times AS ("
+                    "  SELECT a.*, 'times' AS kind FROM agg a "
+                    "  ORDER BY a.times_purchased DESC, a.value_total DESC, a.medication_id "
+                    "  LIMIT :n"
+                    "), ranked AS ("
+                    "  SELECT * FROM by_value UNION ALL SELECT * FROM by_times"
+                    ") "
+                    "SELECT r.kind, r.medication_id, r.name, r.value_total, r.times_purchased, "
+                    "       r.quantity_smallest_total, r.last_purchased_at, "
+                    "       su.name_ar AS smallest_unit "
+                    "FROM ranked r "
+                    "LEFT JOIN LATERAL ("
+                    "  SELECT mp.name_ar FROM medication_packaging mp "
+                    "  WHERE mp.medication_id = r.medication_id AND mp.is_deleted = FALSE "
+                    "  ORDER BY mp.level DESC LIMIT 1"
+                    ") su ON TRUE"
+                ),
+                {"cid": str(customer_id), "n": capped, "scope_branches": scope_branches},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    out: dict[str, list[dict[str, object]]] = {"by_value": [], "by_times": []}
+    for row in rows:
+        out["by_value" if row["kind"] == "value" else "by_times"].append(
+            {
+                "medication_id": str(row["medication_id"]),
+                "name": row["name"],
+                "times_purchased": int(row["times_purchased"]),
+                "value_total": str(to_piastre(Decimal(row["value_total"]))),
+                "quantity_smallest_total": str(row["quantity_smallest_total"]),
+                "smallest_unit": row["smallest_unit"],
+                "last_purchased_at": row["last_purchased_at"].isoformat(),
+            }
+        )
+    return out
 
 
 # ------------------------------- the profile -------------------------------

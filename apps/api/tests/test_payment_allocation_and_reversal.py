@@ -255,3 +255,50 @@ async def test_a_collection_cannot_be_reversed_twice(
         )
     assert "already been reversed" in str(refused.value)
     await db_session.rollback()
+
+
+async def test_two_entries_written_in_one_transaction_keep_the_order_they_were_written(
+    db_session: AsyncSession, branch: Branch
+) -> None:
+    """The tie the allocation rule used to break with a random uuid.
+
+    `created_at` is server_default NOW(), the transaction's start time, so two entries one request
+    writes carry the same value to the microsecond and the old read fell through to `id` - a random
+    uuid. Here the SECOND-written row is given the SMALLER id on purpose, so the old order and the
+    written order disagree every time instead of half the time. On the tree before 20261223001100
+    this test fails, and it fails for the reason it names; with the sequence column it passes
+    because the read now asks the rows what order they were written in.
+
+    Why it matters beyond a list: `_walk_ledger` allocates a collection oldest-document-first, so an
+    order that comes from a coin toss settles a different invoice on a different run.
+    """
+    customer = await new_customer(
+        db_session, name="عميل ترتيب الدفتر", credit_limit=Decimal("500.00")
+    )
+    # Unique per run (the ledger is append-only and a run leaves its rows behind), and the top bit
+    # is forced so the FIRST-written row always carries the HIGHER id: the old order and the written
+    # order then disagree every time rather than half the time.
+    first_written = uuid.UUID(int=uuid.uuid4().int | (1 << 126))
+    second_written = uuid.UUID(int=uuid.uuid4().int & ~(1 << 126))
+    day = pharmacy_today()
+    # One transaction, one business_day: nothing but the sequence can order these two rows.
+    for entry_id, amount in (
+        (first_written, Decimal("-100.00")),
+        (second_written, Decimal("-50.00")),
+    ):
+        await db_session.execute(
+            text(
+                "INSERT INTO customer_ledger_entries (id, branch_id, customer_id, entry_type, "
+                "amount, method, business_day) VALUES (:id, :b, :c, 'collection', :a, 'cash', "
+                "CAST(:d AS date))"
+            ).bindparams(id=entry_id, b=branch.id, c=customer.id, a=amount, d=day)
+        )
+    await db_session.commit()
+
+    rows = await receivables_service._ledger_rows(  # noqa: SLF001 - the read under test
+        db_session, customer.id
+    )
+    assert [row.id for row in rows] == [first_written, second_written], (
+        "the ledger is not in the order it was written, so a collection can settle a different "
+        "document on a different run"
+    )

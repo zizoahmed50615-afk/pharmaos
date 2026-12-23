@@ -62,9 +62,10 @@ _RAW = re.compile(r"ORDER BY ([^\"'\n;]*?)(?=\s+LIMIT\b|\s+OFFSET\b|\s+FOR\b|\"|
 #: A key that cannot tie. `id` is the primary key everywhere; `code` is unique on the
 #: tables that use it; `chain_seq` is a dense sequence; `host` is unique on audit rows;
 #: `session_id` is the primary key of `device_sessions` (20261208000100), which is the one
-#: table in this tree whose key is not called `id`. Named here because the guard has to be
-#: able to say "that one is total" about a real column, not because a query wanted out.
-_UNIQUE = re.compile(r"(\bid\b|\bcode\b|chain_seq|\bhost\b|\bsession_id\b)")
+#: table in this tree whose key is not called `id`. `seq` is the dense sequence a ledger row records
+#: its write order in (20261223001100). Named here because the guard has to be able to say "that one
+#: is total" about a real column, not because a query wanted out.
+_UNIQUE = re.compile(r"(\bid\b|\bcode\b|chain_seq|\bhost\b|\bsession_id\b|\bseq\b)")
 
 
 def offenders(source: str) -> list[tuple[int, str]]:
@@ -140,5 +141,10 @@ def test_the_guard_catches_a_tie_and_passes_a_total_order() -> None:
     # have widened it past a real tie: a timestamp and nothing else is still a finding.
     assert offenders('text("SELECT 1 ORDER BY opened_at DESC, session_id DESC")') == []
     assert offenders('text("SELECT 1 ORDER BY opened_at DESC")') == [(1, "ORDER BY opened_at DESC")]
+    # `seq` is a key that cannot tie, so a trailing timestamp beside it is decoration, not a hole:
+    # with a unique key in the clause the order is total whatever follows it. What must still fail
+    # is a clause where the timestamp is the ONLY key.
+    assert offenders('text("SELECT 1 ORDER BY seq, created_at")') == []
+    assert offenders('text("SELECT 1 ORDER BY created_at, seq")') == []
     # A comment that quotes a query is not a query.
     assert offenders("# ORDER BY created_at is wrong here\nselect(X).order_by(X.id)") == []

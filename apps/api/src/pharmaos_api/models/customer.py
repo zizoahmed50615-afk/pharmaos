@@ -110,6 +110,13 @@ class CustomerLedgerEntry(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     )
     method: Mapped[str | None] = mapped_column(String(20), nullable=True)
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: THE ORDER THIS ROW WAS WRITTEN IN (20261223001100). Dense, from one sequence, and the only
+    #: ordering the allocation rule may use: `created_at` is the transaction's start time, so rows
+    #: written by one request share it and cannot be told apart by it. Unique, so two writers can
+    #: never agree on a number.
+    seq: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default=text("nextval('customer_ledger_entries_seq')")
+    )
     #: On a `collection_reversal`, the collection it undoes (20261222000500). NULL on
     #: every ordinary row. A unique partial index allows one reversal per collection,
     #: so the pair can never be applied twice.

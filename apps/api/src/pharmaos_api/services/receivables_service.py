@@ -764,11 +764,11 @@ async def _ledger_rows(
                     CustomerLedgerEntry.customer_id == customer_id,
                     CustomerLedgerEntry.is_deleted.is_(False),
                 )
-                .order_by(
-                    CustomerLedgerEntry.business_day,
-                    CustomerLedgerEntry.created_at,
-                    CustomerLedgerEntry.id,
-                )
+                # ONE ORDER, AND IT IS THE ONE THE ROWS WERE WRITTEN IN (20261223001100). Ordering
+                # by created_at could not express it: NOW() is the transaction's start time, so
+                # entries written by one request tie, and the tie was broken by a random uuid - the
+                # oldest-first rule then settled a different document on a different run.
+                .order_by(CustomerLedgerEntry.seq)
             )
         )
         .scalars()

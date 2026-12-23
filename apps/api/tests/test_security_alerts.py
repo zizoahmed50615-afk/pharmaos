@@ -251,6 +251,9 @@ async def test_a_branch_alert_list_includes_the_device_wide_alerts(
     assert listed["pagination"]["total"] >= len(page)
 
 
+# no-branch seed: every alert this file asserts on is DEVICE-WIDE (branch_id IS NULL) - a failed login,
+# a permission refusal - so the users here are about the account, and the assertions check that the rows
+# have no branch. Granting one would change the rows the tests are about.
 async def _seed_role_user(session: AsyncSession, role_code: str) -> str:
     """A fresh active user holding one of the built-in roles."""
     role = (await session.execute(select(Role).where(Role.code == role_code))).scalar_one()

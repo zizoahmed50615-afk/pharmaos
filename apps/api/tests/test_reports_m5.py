@@ -33,7 +33,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.errors import ApiError
 from pharmaos_api.models import (
     Branch,
-    Customer,
     Invoice,
     Medication,
     MedicationBarcode,
@@ -590,7 +589,7 @@ async def test_customer_analytics_refund_only_customer(
 
 
 async def _seed_role_user(
-    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID | None = None
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
 ) -> str:
     """A user with `role_code` and, when given, a REAL membership of `branch_id`."""
     from pharmaos_api.security.passwords import hash_password

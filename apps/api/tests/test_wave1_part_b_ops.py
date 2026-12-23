@@ -349,19 +349,25 @@ async def test_disk_space_low_alert_lifecycle(
 # ------------------------------ R-07 health endpoint ------------------------------
 
 
-async def _seed_role_user(db_session: AsyncSession, role_code: str) -> str:
+async def _seed_role_user(
+    db_session: AsyncSession, role_code: str, branch_id: uuid.UUID
+) -> str:
+    from pharmaos_api.models import UserBranch
     from pharmaos_api.security.passwords import hash_password
 
     role = (await db_session.execute(select(Role).where(Role.code == role_code))).scalar_one()
     username = f"{role_code}_{uuid.uuid4().hex[:8]}"
-    db_session.add(
-        User(
-            username=username,
-            full_name=f"م {role_code}",
-            password_hash=hash_password("T3st@user!"),
-            role_id=role.id,
-        )
+    user = User(
+        username=username,
+        full_name=f"م {role_code}",
+        password_hash=hash_password("T3st@user!"),
+        role_id=role.id,
     )
+    db_session.add(user)
+    await db_session.flush()
+    # THE MEMBERSHIP IS THE POINT: the strict branch world grants exactly what a test grants, so a
+    # seed that creates the user and no membership measures E-AUTH-006, not what the test is about.
+    db_session.add(UserBranch(user_id=user.id, branch_id=branch_id))
     await db_session.commit()
     return username
 
@@ -379,13 +385,13 @@ async def test_health_details_requires_settings_view(
     params = {"branch_id": str(branch.id)}
     assert (await client.get("/api/v1/system/health-details", params=params)).status_code == 401
 
-    await _login(client, await _seed_role_user(db_session, "cashier"))
+    await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     assert (await client.get("/api/v1/system/health-details", params=params)).status_code == 403
 
-    await _login(client, await _seed_role_user(db_session, "pharmacist"))
+    await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     assert (await client.get("/api/v1/system/health-details", params=params)).status_code == 403
 
-    await _login(client, await _seed_role_user(db_session, "super_admin"))
+    await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
     ok = await client.get("/api/v1/system/health-details", params=params)
     assert ok.status_code == 200, ok.text
 
@@ -406,7 +412,7 @@ async def test_health_details_report_shape_and_honesty(
     monkeypatch.setattr(settings, "compliance_simulator_enabled", False)
     monkeypatch.setattr(backup_service, "default_backup_dir", lambda: tmp_path)
     monkeypatch.setattr(shutil, "disk_usage", _fake_usage(100, 0.5))
-    await _login(client, await _seed_role_user(db_session, "super_admin"))
+    await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
     r = await client.get("/api/v1/system/health-details", params={"branch_id": str(branch.id)})
     assert r.status_code == 200, r.text
     data = r.json()["data"]
@@ -460,7 +466,7 @@ async def test_health_details_report_the_simulator_as_the_simulator(
     monkeypatch.setattr(settings, "compliance_simulator_enabled", True)
     monkeypatch.setattr(backup_service, "default_backup_dir", lambda: tmp_path)
     monkeypatch.setattr(shutil, "disk_usage", _fake_usage(100, 60))
-    await _login(client, await _seed_role_user(db_session, "super_admin"))
+    await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
     r = await client.get("/api/v1/system/health-details", params={"branch_id": str(branch.id)})
     assert r.status_code == 200, r.text
     sections = r.json()["data"]["sections"]
@@ -509,7 +515,7 @@ async def test_health_details_report_a_provisioned_eta_adapter(
     monkeypatch.setattr(keystore, "get_secret", eta_secrets)
     monkeypatch.setattr(backup_service, "default_backup_dir", lambda: tmp_path)
     monkeypatch.setattr(shutil, "disk_usage", _fake_usage(100, 60))
-    await _login(client, await _seed_role_user(db_session, "super_admin"))
+    await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
     r = await client.get("/api/v1/system/health-details", params={"branch_id": str(branch.id)})
     assert r.status_code == 200, r.text
     sections = r.json()["data"]["sections"]
@@ -569,7 +575,7 @@ async def test_an_eda_endpoint_without_a_transport_is_not_a_configured_channel(
     monkeypatch.setattr(eda_tt_adapter, "get_adapter", eda_tt_adapter.HttpEdaTtAdapter)
     monkeypatch.setattr(backup_service, "default_backup_dir", lambda: tmp_path)
     monkeypatch.setattr(shutil, "disk_usage", _fake_usage(100, 60))
-    await _login(client, await _seed_role_user(db_session, "super_admin"))
+    await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
 
     sections = (
         await client.get("/api/v1/system/health-details", params={"branch_id": str(branch.id)})
@@ -599,7 +605,7 @@ async def test_health_details_green_with_fresh_backup_and_space(
     backup_service.write_checksum(fresh)
     backup_service.record_backup_success(tmp_path, fresh)
 
-    await _login(client, await _seed_role_user(db_session, "super_admin"))
+    await _login(client, await _seed_role_user(db_session, "super_admin", branch.id))
     r = await client.get("/api/v1/system/health-details", params={"branch_id": str(branch.id)})
     assert r.status_code == 200, r.text
     sections = r.json()["data"]["sections"]

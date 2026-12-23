@@ -79,8 +79,13 @@ const FINDING_LINE = /^\s*[-•✖×]\s+(.+)$/;
  * that report the same defect must produce the same key, or the baseline cannot tell new from old.
  */
 function keysOf(text) {
-  const keys = new Set();
-  for (const match of text.matchAll(FINDING)) keys.add(`${match[1]}:${match[2]}`);
+  // A MULTISET, NOT A SET. Two findings of one rule in one file, or two utilities on one line, produced the
+  // SAME key and the Set collapsed them - so the wrapper named 2 of the 3 findings print-styles printed and
+  // 12 of the 14 spacing printed. The population line called that "truncated by the suite", which was
+  // wrong: the suite printed everything and the wrapper lost the duplicates. A count per file is only
+  // honest if every printed finding is counted, so the keys are collected with repeats.
+  const keys = [];
+  for (const match of text.matchAll(FINDING)) keys.push(`${match[1]}:${match[2]}`);
   for (const line of text.split('\n')) {
     const finding = line.match(FINDING_LINE);
     if (!finding) continue;
@@ -91,11 +96,11 @@ function keysOf(text) {
     // defect of the same rule in the same file is one finding and not a silent duplicate.
     const rule = body.match(/^\[([^\]]+)\]/);
     if (bare.length > 0) {
-      for (const file of bare) keys.add(`msg:${rule ? rule[1] : '-'}:${file}`);
+      for (const file of bare) keys.push(`msg:${rule ? rule[1] : '-'}:${file}`);
       continue;
     }
     // No file at all: the normalized message IS the finding.
-    keys.add(`msg:${body.replace(/\s+/g, ' ').slice(0, 180)}`);
+    keys.push(`msg:${body.replace(/\s+/g, ' ').slice(0, 180)}`);
   }
   // THE TRUNCATION LINE IS NOT A FINDING. This used to be recorded as a key, `more:<n>`, which made the
   // baseline move whenever the size of a suite's output shifted - a number with no defect behind it, and
@@ -105,6 +110,38 @@ function keysOf(text) {
   // keyed, so the baseline covers the printed ones and the count is the only trace of the rest. Fixing
   // that means every suite printing its full list or a machine-readable one, and it is not this commit.
   return keys;
+}
+
+/**
+ * A FINDING'S IDENTITY IS A COUNT PER FILE, NOT A LINE NUMBER.
+ *
+ * The baseline keyed a finding by path:line. pos/page.tsx grew above its findings, every line number moved,
+ * and the gate reported 27 NEW findings that were the same violations in a file that had gained lines. "27
+ * new" was one fact about the key, not 27 facts about the tree.
+ *
+ * The tree already answers this shape everywhere else - check:states, check:colour, check:direction,
+ * check:primitives, check:dateformat and ruff all say "no file is above its ratchet". So: a suite's
+ * baseline is a count per file, the printed locations stay as the diagnostic, and the count is what the
+ * gate compares. A line move changes no count. An added violation raises one and fails. A fixed violation
+ * lowers one and asks for the ceiling to be lowered with it.
+ */
+function fileOf(key) {
+  if (key.startsWith('msg:')) {
+    const rest = key.slice(4);
+    const parts = rest.split(':');
+    if (parts.length >= 2 && /\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json)$/.test(parts[1])) return parts[1];
+    return '(no file named)';
+  }
+  const cut = key.lastIndexOf(':');
+  return cut === -1 ? key : key.slice(0, cut);
+}
+function countsByFile(keys) {
+  const counts = {};
+  for (const key of keys) {
+    const file = fileOf(key);
+    counts[file] = (counts[file] ?? 0) + 1;
+  }
+  return counts;
 }
 
 const results = [];
@@ -132,12 +169,12 @@ for (const suite of SUITES) {
         : null;
   const keys = notRun ? new Map() : keysOf(text);
   const countMatch = text.match(COUNT);
-  const count = notRun ? 0 : countMatch ? Number(countMatch[1]) : keys.size;
-  // SEEN AGAINST NAMED. `count` is what the suite says it found; `keys.size` is how many of those the
+  const count = notRun ? 0 : countMatch ? Number(countMatch[1]) : keys.length;
+  // SEEN AGAINST NAMED. `count` is what the suite says it found; `keys.length` is how many of those the
   // wrapper could actually name. When the suite truncates its own output the two disagree, and the
   // baseline then covers a smaller population than its name suggests. Reporting both is the condition
   // for trusting the number: 480 findings that mean 480 PRINTED findings is a different claim.
-  results.push({ suite, status: run.status, keys, count, text, named: keys.size, notRun });
+  results.push({ suite, status: run.status, keys, count, text, named: keys.length, notRun });
 
 }
 
@@ -159,40 +196,56 @@ for (const { suite, status, keys, count, notRun } of results) {
     lines.push(`  NOT RUN ${suite.id.padEnd(18)} ${notRun} - nothing in this run says anything about it`);
     continue;
   }
-  const prior = baseline.suites[suite.id] ?? { keys: [], count: 0 };
-  const known = new Set(prior.keys);
-  const fresh = [...keys].filter((key) => !known.has(key));
-  // A suite that prints no path: the COUNT is the finding, so a count above the baseline is new.
-  const countFresh = keys.size === 0 && count > (prior.count ?? 0) ? count - (prior.count ?? 0) : 0;
+  const prior = baseline.suites[suite.id] ?? { counts: {}, count: 0 };
+  const now = countsByFile(keys);
+  const ceiling = prior.counts ?? {};
+  const files = new Set([...Object.keys(now), ...Object.keys(ceiling)]);
+  const fresh = [];
+  const fell = [];
+  for (const file of files) {
+    const was = ceiling[file] ?? 0;
+    const is = now[file] ?? 0;
+    if (is > was) fresh.push({ file, now: is, was });
+    else if (is < was) fell.push({ file, now: is, was });
+  }
 
   if (update) {
-    baseline.suites[suite.id] = { keys: [...keys].sort(), count };
+    baseline.suites[suite.id] = { counts: now, count, named: keys.length };
     continue;
   }
 
   seenTotal += count;
-  namedTotal += keys.size;
-  if (count > keys.size) narrowSuites.push(`${suite.id} (${keys.size} of ${count})`);
-  const freshTotal = fresh.length + countFresh;
-  knownFindings += known.size;
+  namedTotal += keys.length;
+  if (count > keys.length) narrowSuites.push(`${suite.id} (${keys.length} of ${count})`);
+  const freshTotal = fresh.reduce((sum, f) => sum + (f.now - f.was), 0);
+  knownFindings += Object.values(ceiling).reduce((sum, n) => sum + n, 0);
   if (freshTotal > 0) {
     newFindings += freshTotal;
-    lines.push(`  NEW   ${suite.id.padEnd(20)} ${freshTotal} finding(s) not in the baseline`);
-    for (const key of fresh.slice(0, 10)) lines.push(`          ${key}`);
-    if (fresh.length > 10) lines.push(`          ... and ${fresh.length - 10} more`);
-    if (countFresh > 0) lines.push(`          count ${count}, baseline ${prior.count ?? 0}`);
+    lines.push(`  NEW   ${suite.id.padEnd(20)} ${freshTotal} finding(s) above the ceiling`);
+    for (const f of fresh.slice(0, 10))
+      lines.push(`          ${f.file} holds ${f.now}, ceiling ${f.was}`);
+    if (fresh.length > 10) lines.push(`          ... and ${fresh.length - 10} more file(s)`);
   } else if (status !== 0) {
-    knownFindings += 0;
-    lines.push(`  KNOWN ${suite.id.padEnd(20)} ${known.size} finding(s), 0 new`);
+    lines.push(`  KNOWN ${suite.id.padEnd(20)} ${Object.values(ceiling).reduce((sum, n) => sum + n, 0)} finding(s) at or below their ceilings, 0 new`);
   } else {
     lines.push(`  PASS  ${suite.id.padEnd(20)} clean`);
+  }
+  // A CEILING ABOVE THE COUNT IS AN ALLOWANCE NOBODY CAN SPEND. It is reported so the ceiling can be
+  // lowered in the same commit that fixed the violation - the ratchet's own instruction, not a failure of
+  // the fix.
+  if (fell.length > 0) {
+    lines.push(`  LOWER ${suite.id.padEnd(20)} ${fell.length} file(s) below their ceiling`);
+    for (const f of fell.slice(0, 10)) lines.push(`          ${f.file} holds ${f.now}, ceiling ${f.was}`);
   }
 }
 
 if (update) {
   baseline.recorded_on = new Date().toISOString().slice(0, 10);
   writeFileSync(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`);
-  const total = Object.values(baseline.suites).reduce((sum, entry) => sum + entry.keys.length, 0);
+  const total = Object.values(baseline.suites).reduce(
+    (sum, entry) => sum + Object.values(entry.counts ?? {}).reduce((n, v) => n + v, 0),
+    0,
+  );
   console.log(`rescued guards: baseline written to tools/design-rules/rescued-guards.baseline.json`);
   console.log(`  ${Object.keys(baseline.suites).length} suite(s), ${total} finding(s) recorded`);
   process.exit(0);

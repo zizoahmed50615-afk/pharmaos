@@ -142,7 +142,19 @@ live = [k for k, v in VENDOR_LICENSE_PUBLIC_KEYS.items() if v]
 print(VENDOR_KID or "<no-kid>")
 print(len(live))
 '@
-    $probeOut = & $PythonExe -c $probe 2>&1
+    # THE PROBE GOES THROUGH A FILE, NOT THROUGH -c. PowerShell strips the embedded double quotes
+    # from an argument handed to a native executable, so `print(VENDOR_KID or "<no-kid>")` reached
+    # Python as `print(VENDOR_KID or <no-kid>)` and the build died on a SyntaxError inside the gate
+    # that exists to say whether the artifact can start - a gate reporting its own transport as a
+    # product defect. Run 51374711339 failed exactly there, at 8afefa38, with the vendor key baked.
+    # A file has no quoting to lose, so the probe is written out and read back.
+    $probePath = Join-Path ([System.IO.Path]::GetTempPath()) "pharmaos-vendor-probe-$([guid]::NewGuid().ToString('N')).py"
+    Set-Content -LiteralPath $probePath -Value $probe -Encoding UTF8
+    try {
+        $probeOut = & $PythonExe $probePath 2>&1
+    } finally {
+        Remove-Item -LiteralPath $probePath -Force -ErrorAction SilentlyContinue
+    }
     if ($LASTEXITCODE -ne 0) {
         throw "the vendor trust set could not be read at all, so this build cannot say whether it will start: $($probeOut -join ' ')"
     }

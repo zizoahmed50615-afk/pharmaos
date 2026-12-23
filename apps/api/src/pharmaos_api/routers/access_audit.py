@@ -90,7 +90,11 @@ async def access_events(
     allowed = await accessible_branch_ids(session, current_user)
     if allowed is not None:
         stmt = stmt.where(AuditLog.branch_id.in_(allowed))
-    rows = (await session.execute(stmt.order_by(desc(AuditLog.created_at)).limit(limit))).scalars()
+    rows = (
+        await session.execute(
+            stmt.order_by(desc(AuditLog.created_at), desc(AuditLog.id)).limit(limit)
+        )
+    ).scalars()
     return success_envelope(
         [
             {

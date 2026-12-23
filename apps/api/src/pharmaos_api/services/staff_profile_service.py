@@ -672,7 +672,7 @@ async def sessions(session: AsyncSession, *, user_id: uuid.UUID) -> dict[str, An
                        s.expires_at
                   FROM device_sessions s
                  WHERE s.user_id = :u AND s.state = 'active' AND s.expires_at > NOW()
-                 ORDER BY s.last_seen_at DESC NULLS LAST, s.issued_at DESC
+                 ORDER BY s.last_seen_at DESC NULLS LAST, s.issued_at DESC, s.session_id DESC
             """),
             {"u": user_id},
         )
@@ -686,7 +686,7 @@ async def sessions(session: AsyncSession, *, user_id: uuid.UUID) -> dict[str, An
                   FROM cash_sessions s
                   JOIN branches b ON b.id = s.branch_id
                  WHERE s.cashier_id = :u AND NOT s.is_deleted AND s.status = 'open'
-                 ORDER BY s.opened_at DESC
+                 ORDER BY s.opened_at DESC, s.id DESC
             """),
             {"u": user_id},
         )

@@ -1073,7 +1073,7 @@ async def add_clinical_flag(
             await session.execute(
                 select(Branch.id)
                 .where(Branch.is_deleted.is_(False), Branch.is_active.is_(True))
-                .order_by(Branch.created_at)
+                .order_by(Branch.created_at, Branch.id)
                 .limit(1)
             )
         ).scalar_one_or_none()

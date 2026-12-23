@@ -807,6 +807,7 @@ async def _recorded_allocations(
             .order_by(
                 CustomerPaymentAllocation.collection_entry_id,
                 CustomerPaymentAllocation.created_at,
+                CustomerPaymentAllocation.id,
             )
         )
     ).all()

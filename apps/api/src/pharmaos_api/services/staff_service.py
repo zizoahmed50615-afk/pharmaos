@@ -143,7 +143,7 @@ async def _sales(
                 Invoice.business_day >= start,
                 Invoice.business_day <= end,
             )
-            .order_by(Invoice.business_day.desc(), Invoice.created_at.desc())
+            .order_by(Invoice.business_day.desc(), Invoice.created_at.desc(), Invoice.id.desc())
             .limit(RECENT_LIMIT)
         )
     ).all()
@@ -190,7 +190,7 @@ async def _drawers(session: AsyncSession, *, user_id: uuid.UUID) -> dict[str, ob
                 CashSession.status,
             )
             .where(CashSession.cashier_id == user_id, CashSession.is_deleted.is_(False))
-            .order_by(CashSession.opened_at.desc())
+            .order_by(CashSession.opened_at.desc(), CashSession.id.desc())
             .limit(RECENT_LIMIT)
         )
     ).all()

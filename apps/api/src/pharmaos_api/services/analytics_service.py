@@ -331,7 +331,7 @@ async def invoice_detail(session: AsyncSession, *, invoice_id: uuid.UUID) -> dic
                 LEFT JOIN exchanges e ON e.return_id = r.id
                 LEFT JOIN invoices ni ON ni.id = e.new_invoice_id
                 WHERE r.original_invoice_id = :id AND NOT r.is_deleted
-                ORDER BY r.business_day, r.created_at
+                ORDER BY r.business_day, r.created_at, r.id
                 """).bindparams(id=invoice_id)
         )
     ).all()

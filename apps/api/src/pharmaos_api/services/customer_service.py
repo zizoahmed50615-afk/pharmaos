@@ -1154,7 +1154,11 @@ async def list_clinical_flags(
                     CustomerClinicalFlag.customer_id == customer_id,
                     CustomerClinicalFlag.is_deleted.is_(False),
                 )
-                .order_by(CustomerClinicalFlag.kind, CustomerClinicalFlag.created_at)
+                .order_by(
+                    CustomerClinicalFlag.kind,
+                    CustomerClinicalFlag.created_at,
+                    CustomerClinicalFlag.id,
+                )
             )
         )
         .scalars()
@@ -1556,7 +1560,7 @@ async def profile(
                         "JOIN medications m ON m.id = ii.medication_id "
                         "LEFT JOIN medication_packaging p ON p.id = ii.packaging_id "
                         "WHERE ii.invoice_id = ANY(CAST(:ids AS uuid[])) AND ii.is_deleted = FALSE "
-                        "ORDER BY ii.line_no NULLS LAST, ii.created_at"
+                        "ORDER BY ii.line_no NULLS LAST, ii.created_at, ii.id"
                     ),
                     {"ids": invoice_ids},
                 )
@@ -1625,7 +1629,7 @@ async def profile(
                     "JOIN medications m ON m.id = pi.medication_id "
                     "WHERE pi.prescription_id = ANY(CAST(:ids AS uuid[])) "
                     "AND pi.is_deleted = FALSE "
-                    "ORDER BY pi.created_at"
+                    "ORDER BY pi.created_at, pi.id"
                 ),
                 {"ids": rx_ids},
             )
@@ -1708,7 +1712,7 @@ async def profile(
                     "       SUM(amount) OVER () AS ledger_total "
                     "FROM customer_ledger_entries "
                     "WHERE customer_id = :cid AND is_deleted = FALSE "
-                    "ORDER BY created_at DESC LIMIT :lim"
+                    "ORDER BY created_at DESC, id DESC LIMIT :lim"
                 ),
                 {"cid": cid, "lim": capped},
             )
@@ -1737,7 +1741,7 @@ async def profile(
                     "       SUM(amount) OVER () AS store_total "
                     "FROM customer_store_credit_entries "
                     "WHERE customer_id = :cid AND is_deleted = FALSE "
-                    "ORDER BY created_at DESC LIMIT :lim"
+                    "ORDER BY created_at DESC, id DESC LIMIT :lim"
                 ),
                 {"cid": cid, "lim": capped},
             )

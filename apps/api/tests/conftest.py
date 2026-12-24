@@ -848,6 +848,25 @@ def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001, ARG001
     while _SYNC_CONN:
         with contextlib.suppress(Exception):
             _SYNC_CONN.pop().close()
+    # A PARTIAL RUN MUST NOT READ AS A FULL ONE. On 24 Dec 2026 (run 51571783411) the suite stopped
+    # at a hung test and the only way to learn that 1031 of 3403 tests had never run was to count
+    # the PASSED lines by hand. This line states the denominator every time the session ends, and
+    # gap by name: a run that executes 2372 of 3403 says so instead of printing its passes and
+    # the gap by name. When the run is killed instead of finishing - pytest-timeout calls os._exit,
+    # so this hook never runs - the Timeout block names the test it stopped on, which is the gap.
+    reporter = session.config.pluginmanager.getplugin("terminalreporter")
+    stats = getattr(reporter, "stats", {}) if reporter is not None else {}
+    executed = sum(
+        len(stats.get(outcome, []))
+        for outcome in ("passed", "failed", "error", "skipped", "xfailed", "xpassed")
+    )
+    collected = session.testscollected
+    print(
+        f"\nSUITE: collected {collected}, executed {executed}, "
+        f"passed {len(stats.get('passed', []))}, "
+        f"failed {len(stats.get('failed', []))}, errored {len(stats.get('error', []))}, "
+        f"skipped {len(stats.get('skipped', []))}, NOT EXECUTED {max(collected - executed, 0)}"
+    )
 
 
 # A LEAK GUARD THAT NAMES THE OWNER, NOT THE VICTIM.

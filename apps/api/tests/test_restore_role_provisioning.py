@@ -90,8 +90,36 @@ def _require_cluster_tools() -> tuple[str, str, str, str]:
     return str(initdb), str(pg_ctl), str(dump), str(restore)
 
 
-def _run(cmd: list[str], *, input: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(cmd, capture_output=True, input=input, check=False)  # noqa: S603
+def _run(
+    cmd: list[str], *, input: bytes | None = None, timeout: float = 180.0, capture: bool = True
+) -> subprocess.CompletedProcess[bytes]:
+    """Run one cluster tool. Bounded, because an unbounded one is a silence, not a failure.
+
+    THE DEADLINE IS NOT THE FIX FOR THE HANG OF 24 DEC 2026, the redirect is. `pg_ctl start` on
+    Windows leaves the started server holding the inherited stdout and stderr handles, so
+    communicate() waits for an EOF that arrives only when the server stops - which it does not. The
+    call sat there for 900 seconds until pytest-timeout killed the run (51571783411, test
+    test_a_clean_cluster_without_app_user_restores_with_its_acl_intact). The start now passes
+    -l <data>/server.log, so the server writes to a file instead of the parent's pipes, and this
+    deadline turns any other stuck child into a named failure instead of a wait. -l ALONE WAS NOT
+    ENOUGH: pg_ctl was still handed pipes by capture_output, and something it leaves behind held
+    both of them open - the stack showed two _readerthreads blocked in fh.read(). So the start
+    command is run with capture=False, which is DEVNULL on all three streams: no pipe exists for a
+    descendant to inherit, and the failure path already reads the tail of server.log instead.
+    """
+    if not capture:
+        return subprocess.run(  # noqa: S603
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            input=input,
+            check=False,
+            timeout=timeout,
+        )
+    return subprocess.run(  # noqa: S603
+        cmd, capture_output=True, input=input, check=False, timeout=timeout
+    )
 
 
 def _cluster(tmp_path: Path, name: str, port: int, pg_ctl: str) -> Path:
@@ -122,7 +150,9 @@ def _cluster(tmp_path: Path, name: str, port: int, pg_ctl: str) -> Path:
             str(data / "server.log"),
             "-w",
             "start",
-        ]
+        ],
+        # No pipe for the server to inherit: see the docstring of _run.
+        capture=False,
     )
     # THE SERVER'S OWN LOG, NOT pg_ctl's ADVICE. pg_ctl says "could not start server / Examine the
     # log output" and nothing else, so this assertion used to fail with the one sentence that says

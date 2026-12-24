@@ -122,3 +122,52 @@ def test_the_scan_sees_an_unbounded_call() -> None:
     calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and _is_spawn(n)]
     assert len(calls) == 1
     assert not _has_timeout(calls[0])
+
+
+# --------------------------------------------------------------------------------------------------
+# THE HARNESS IS NOT EXEMPT, AND IT IS WHERE THE SUITE ACTUALLY HUNG.
+#
+# 24 Dec 2026, run 51571783411: test_restore_role_provisioning.py called `pg_ctl start` through
+# subprocess.run(capture_output=True) with no deadline. On Windows the started server held the
+# inherited pipes, communicate() waited for an EOF that never came, and the test sat for 900 seconds
+# until pytest-timeout killed the run. The scan above could not see it: its population is `src`, and
+# the call is in `tests`. A gate whose population does not contain its subject is the defect it
+# exists to catch, sitting inside it - for the third time today.
+#
+# So the tests tree is scanned too, with the count recorded rather than the debt ignored: the number
+# below is what the harness carries today, the list is printed on every run, and it may only fall.
+TESTS = Path(__file__).resolve().parents[1] / "tests"
+RECORDED_UNBOUNDED_IN_TESTS = (
+    16  # measured 24 Dec 2026; the list prints on every run and may only fall
+)
+
+
+def _test_sites() -> list[tuple[Path, int, ast.Call, str]]:
+    sites: list[tuple[Path, int, ast.Call, str]] = []
+    for path in sorted(TESTS.rglob("*.py")):
+        source = path.read_text(encoding="utf-8", errors="replace")
+        tree = ast.parse(source, filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and _is_spawn(node):
+                sites.append((path, node.lineno, node, ast.get_source_segment(source, node) or ""))
+    return sites
+
+
+def test_the_scan_reaches_the_harness() -> None:
+    """The population has to contain the harness, which is where the hang was."""
+    assert _test_sites(), "the scan found no subprocess call under tests/ - it is not looking there"
+
+
+def test_unbounded_subprocesses_in_the_harness_only_fall() -> None:
+    unbounded = [
+        f"{path.relative_to(TESTS.parent)}:{line}"
+        for path, line, node, _segment in _test_sites()
+        if not _has_timeout(node)
+    ]
+    print(f"harness subprocess calls with no timeout: {len(unbounded)} {unbounded}")
+    assert len(unbounded) <= RECORDED_UNBOUNDED_IN_TESTS, (
+        f"the harness gained an unbounded subprocess call ({len(unbounded)} against a recorded "
+        f"{RECORDED_UNBOUNDED_IN_TESTS}): {unbounded}. A child with no deadline is a silence, not "
+        "failure - pass timeout= and, if it starts a server, capture=False so nothing it leaves "
+        "behind can hold the pipe."
+    )

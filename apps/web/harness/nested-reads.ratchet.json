@@ -1,7 +1,7 @@
 {
-  "max": 40,
-  "measured_at_commit": "7bd1b205c1f888844f902c066e3c8adf122075be",
-  "measured_at_utc": "2026-12-19T19:46:00Z",
+  "max": 39,
+  "measured_at_commit": "85e7319e4aa45c4cbcb09ee123212bfaa283c60d",
+  "measured_at_utc": "2026-12-25T01:05:00Z",
   "command": "node harness/sweep-nested-reads.mjs",
-  "note": "A RATCHET: it may only go down. Measured on 7bd1b205 over src/**/*.tsx excluding tests, 40 unguarded nested reads of a Query.data payload - 6 in app/(app)/tills/page.tsx alone, which is the screen whose blank is the reason this sweep exists. Raising this number is a regression; lowering it belongs in the same commit as the fix. The sweep cannot see two shapes: a nested read through a variable that was reassigned, and a read inside a callback whose guard is in the enclosing scope - both are named in its header."
+  "note": "A RATCHET: it may only go down. 39 measured on 85e7319e over src/**/*.tsx excluding tests. TWO THINGS MOVED AND ONLY ONE OF THEM IS WORK. The old number was 40, measured at 7bd1b205 with a guard window that could not see a `?.` sitting to the LEFT of a read on its own line, so a read written inline behind its own guard was counted as unguarded - re-measured with the corrected window, that same tree carries 39. And six reads were then actually fixed on the tip: the staff page's two profile hops, the plan tab's meta hops, the Z report's supplier_payments and sessions hoisted to one optional hop each, the medication editor's barcodes, and the tills card's device_default. So the number is 39 for both reasons at once, and a reader who takes it as progress should know that half of it was the instrument getting honest. The sweep cannot see two shapes: a nested read through a variable that was reassigned, and a read inside a callback whose guard is in the enclosing scope - both are named in its header."
 }

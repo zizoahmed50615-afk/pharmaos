@@ -193,7 +193,7 @@ export function MedicationEditor({
       addBarcode(medId, {
         barcode: newBarcode.trim(),
         barcode_type: newBarcodeType,
-        is_primary: (detail?.barcodes.length ?? 0) === 0,
+        is_primary: (detail?.barcodes?.length ?? 0) === 0,
       }),
     onSuccess: () => {
       setNewBarcode('');

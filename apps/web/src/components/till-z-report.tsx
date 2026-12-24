@@ -111,6 +111,13 @@ export function TillZReport({
 
   const { reportQuery, sealQuery, postClose } = useTillPostClose(branchId, tillId, currency);
   const report = reportQuery.data;
+  // THE SECOND HOP, NAMED ONCE. `report.supplier_payments.total` is a read two levels into a
+  // fetched payload: if the response is a 200 of the wrong shape, `supplier_payments` is undefined
+  // and the read throws - the shape that blanked the cashier and the tills screen on 2026-12-19.
+  // Hoisted to one optional hop, the sections below read a value that is either there or not, and
+  // the sheet can say which instead of throwing. Same for the session table.
+  const supplierPayments = report?.supplier_payments;
+  const sessions = report?.sessions;
   // A SPINNER WITH NO WORDS AND NO WAY OUT IS A HANG, NOT A LOADING STATE. The point card answered a
   // slow request with a bare spinner while the shift card beside it said what had failed and offered a
   // retry, so the one card that could still be waited on was the one that looked stuck. The sentence is
@@ -403,7 +410,7 @@ export function TillZReport({
                 this statement is what stops an inspector, or the pharmacist filing it, mistaking a
                 document with a gap for a document without one. It says what was not provided rather
                 than that something went wrong, because nothing errored - a field was absent. */}
-            {!report.supplier_payments ? (
+            {!supplierPayments ? (
               <p className="till-z-not-provided mb-3 rounded border border-danger/40 bg-danger/5 p-2 text-xs text-danger">
                 {t('cashier.till_z_not_provided_notice')}
               </p>
@@ -453,14 +460,14 @@ export function TillZReport({
                   went, and the owner's first question about a short drawer is whether the pharmacy
                   paid a distributor out of it. The figure is part of cash_out above, not in addition
                   to it, and the note says so. */}
-              {report.supplier_payments ? (
+              {supplierPayments ? (
                 <Stat
                   label={t('cashier.supplier_payments')}
-                  value={formatMoney(report.supplier_payments.total, currency)}
-                  rawValue={report.supplier_payments.total}
+                  value={formatMoney(supplierPayments.total, currency)}
+                  rawValue={supplierPayments.total}
                   count={t('cashier.supplier_payments_note', {
-                    count: report.supplier_payments.count,
-                    suppliers: report.supplier_payments.suppliers.length,
+                    count: supplierPayments.count,
+                    suppliers: supplierPayments.suppliers.length,
                   })}
                 />
               ) : (
@@ -497,7 +504,7 @@ export function TillZReport({
                 figures are the three figures already printed at the top of this card, and a seat
                 reading the frame called that what it is: the same reconciliation twice, forty pixels
                 apart. The table earns its place only when there are two sessions to tell apart. */}
-            {report.sessions.length > 1 ? (
+            {(sessions?.length ?? 0) > 1 ? (
               <table className="w-full text-xs">
                 <thead className="text-ink-muted">
                   <tr>
@@ -509,7 +516,7 @@ export function TillZReport({
                   </tr>
                 </thead>
                 <tbody className="tabular-nums">
-                  {report.sessions.map((row) => (
+                  {(sessions ?? []).map((row) => (
                     <tr key={row.session_id} className="border-t border-border">
                       <td className="p-1">{formatDateTime(row.opened_at)}</td>
                       <td className="p-1">

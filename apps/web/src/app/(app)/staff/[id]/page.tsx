@@ -119,7 +119,7 @@ function StaffPersonView() {
   // The tab reads the employee's name once the read lands; «موظف» until then (tab-titles.ts).
   // The username is the hint: two employees can share a full name, and it is the one short fact the
   // people screen already shows beside the name.
-  useTabTitle(data?.profile.full_name ?? null, data?.profile.username ?? null);
+  useTabTitle(data?.profile?.full_name ?? null, data?.profile?.username ?? null);
 
   const roleChange = useMutation({
     mutationFn: () => changeUserRole(id, roleCode),
@@ -185,7 +185,7 @@ function StaffPersonView() {
   // a different number of times depending on the request's state.
   // THE ROLE LOOKUPS ARE HOOK-FREE, but they are read by the diff memo below, so they are declared
   // with the other values the render needs rather than after the early returns.
-  const currentRole = rolesQuery.data?.find((role) => role.code === data?.profile.role);
+  const currentRole = rolesQuery.data?.find((role) => role.code === data?.profile?.role);
   const targetRole = rolesQuery.data?.find((role) => role.code === roleCode);
 
   // THE DIFF A MANAGER SEES BEFORE PRESSING. From the same effective-permission read the page

@@ -877,8 +877,8 @@ function TillsScreen() {
             </div>
           </div>
           <p className="text-xs text-ink-muted">
-            {status?.device_default.printer_host
-              ? `${t('tills.printer_device_default')}: ${status.device_default.printer_host}:${status.device_default.printer_port}`
+            {status?.device_default?.printer_host
+              ? `${t('tills.printer_device_default')}: ${status.device_default?.printer_host}:${status.device_default?.printer_port}`
               : t('tills.printer_device_default_unset')}
           </p>
           <p className="text-xs text-ink-muted">{t('tills.printer_discovery_note')}</p>

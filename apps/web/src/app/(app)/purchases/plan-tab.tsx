@@ -303,8 +303,8 @@ export function PlanTab() {
   ];
 
   const live = liveQuery.data;
-  const population = live?.meta.population ?? 0;
-  const needsAction = live?.meta.total ?? 0;
+  const population = live?.meta?.population ?? 0;
+  const needsAction = live?.meta?.total ?? 0;
 
   // THE BUYER'S NUMBER, per line, in the pack the row names. The engine says why the product is on
   // the page and what the shelf and the window look like; how much to buy is the person's call until

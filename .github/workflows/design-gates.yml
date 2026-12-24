@@ -1,0 +1,123 @@
+# THE DESIGN AND QUALITY GATES, IN THEIR OWN WORKFLOW, BECAUSE A RED BURIED IN JOB 6 OF 9 IS A RED NOBODY WORKS ON.
+#
+# This job used to be the `aggregates` job inside ci.yml, and it was red on every run: the register it runs
+# measures 113 gates and the whole design surface at once, so while it sat inside CI the entire pipeline read
+# as failing and nobody could see which of the seven reds was which. Splitting is not skipping - the steps are
+# the same steps, nothing is relaxed, there is no continue-on-error - and the project's green is not "CI is
+# green": it is every workflow green, which means this one too. CI can now be green on its own merits (build,
+# lint, tests, migrations, artifacts, android) while this one is worked on until it is green, and the two
+# sentences are different sentences.
+#
+# WHY THE SEVEN REDS ARE SEVEN LINES AND NOT ONE STEP: check:register is a single process that spawns each of
+# the 64 gates in check:all as a child, so the CI UI shows one step whatever happens inside. The runner writes
+# a job-summary table with one row per gate (verdict, milliseconds, the first line of its reason), which is
+# what makes them workable one at a time. A result nobody can see separately is a result nobody can work on
+# separately.
+name: Design and quality gates
+
+on:
+  push:
+    branches: [main, integration, feat/enterprise-transformation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Scoped like ci.yml: the work branch supersedes its own runs, main and integration keep their records.
+concurrency:
+  group: design-gates-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/feat/enterprise-transformation' }}
+
+jobs:
+  register:
+    # THE TWO QUESTIONS THE GATE LOOP CANNOT ASK. check:register runs the same steps check:all runs, and
+    # check:populations runs every row that declares a population sentence - so inside a loop that runs
+    # gates, each one runs the register again. Measured 23 Dec 2026: both were killed at that loop's
+    # 900-second ceiling and the step reported "NOT A GREEN RUN: 2 gate(s) abstained" with no defect
+    # behind either. They are the two gates that answer "does the whole register run, in order, without a
+    # kill" - a real question with a real failure mode (a killed run reported 140 PASS lines and no FAIL
+    # while lint, the tests and the whole tail had not run at all) - so they get a job and a ceiling of
+    # their own instead of being measured against a ceiling meant for a single gate.
+    name: The register's aggregates — does the whole register run in order without a kill
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
+    # They RUN the register, so the ceiling has to cover a whole register rather than a gate.
+    timeout-minutes: 90
+    concurrency:
+      group: design-gates-register-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      # A gate that reads history needs history: check:migration-immutability compares each migration with
+      # the commit that created it and passes in a shallow clone because it finds nothing to compare.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: The release ref the trust-set gate reads, fetched by name
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # THE PAGE THE RENDERED GATES MEASURE HAS TO EXIST IN THIS JOB TOO. On the first run that got past
+      # the recursion (51462537422, 77aa2a84) the register reached step 27 and check:weights refused:
+      # "REFUSING a verdict - no bundle at /tmp/harness/dist/page.html". 33 gates in this chain read that
+      # page, and this job had never built it - the loop's job above renders it in its own step, and the
+      # fix there was the same one. Same step, same HARNESS_BUILD_ONLY=1, so there is one way to render a
+      # bundle and not two.
+      - name: Render the harness bundle the rendered gates measure
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          export HARNESS_BUILD_ONLY=1
+          export HARNESS_ALLOW_BARE_FRAMES=1
+          export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          node harness/render.mjs
+          test -s /tmp/harness/dist/page.html
+          echo "bundle written before the gates that read it: $(wc -c < /tmp/harness/dist/page.html) bytes of page.html"
+
+      # check:register runs check:all's steps in order, so it needs the build and the test toolchain the
+      # loop's job also prepares. Its own progress file is what makes a killed run readable, and the step
+      # refuses to leave that file in the checkout.
+      - name: check:register — the register, in order, with its progress file
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          pnpm check:register || rc=$?
+          rc=${rc:-0}
+          echo "check:register exit ${rc}"
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error title=tree-dirty::check:register wrote into the checkout: $dirty"
+            exit 1
+          fi
+          exit "$rc"
+      # check:populations is the other aggregate: it runs every row that declares a population sentence,
+      # which is why it cannot be a row in the runner. It comes second because check:register is the one
+      # whose interruption mode this job exists for.
+      # if: always(), BECAUSE TWO AGGREGATES ARE NOT A CHAIN. check:populations has never run in its
+      # life, in any job, because it sits behind check:register and that chain stops at the first red -
+      # measured 24 Dec 2026, four aggregate runs and four times skipped. An aggregate reachable only
+      # through a green aggregate is not a second aggregate. The job still fails if either failed:
+      # a failed step fails the job, and this step's own verdict is now always its own.
+      - name: check:populations — every row that declares a population sentence
+        if: always()
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          pnpm check:populations || rc=$?
+          rc=${rc:-0}
+          echo "check:populations exit ${rc}"
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error title=tree-dirty::check:populations wrote into the checkout: $dirty"
+            exit 1
+          fi
+          exit "$rc"

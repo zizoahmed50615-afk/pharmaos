@@ -21,7 +21,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,8 +127,8 @@ if (from && start === 0 && steps[0] !== from) {
 const progress = existsSync(progressPath)
   ? JSON.parse(readFileSync(progressPath, 'utf8'))
   : { commit: sha, started_at: new Date().toISOString(), steps: [], cut: null };
-const record = (step, code, ms) => {
-  progress.steps.push({ step, code, ms });
+const record = (step, code, ms, firstLine = '') => {
+  progress.steps.push({ step, code, ms, first_line: firstLine });
   writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
 };
 
@@ -186,7 +186,12 @@ for (let i = start; i < steps.length; i += 1) {
   const said = `${run.stdout ?? ''}${run.stderr ?? ''}`;
   if (said) process.stdout.write(said.endsWith('\n') ? said : `${said}\n`);
   const code = run.status ?? 1;
-  record(step, code, ms);
+  record(
+    step,
+    code,
+    ms,
+    (said.split('\n').find((line) => line.trim().length > 0) ?? '').trim().slice(0, 200),
+  );
   if (code !== 0) {
     const notRun = steps.slice(i + 1);
     // A GATE THAT COULD NOT RUN HAS NOT SAID THE TREE IS RED. 2 is "could not run" and 78 is
@@ -256,6 +261,40 @@ for (let i = start; i < steps.length; i += 1) {
     continue;
   }
 }
+
+// ONE ROW PER GATE, IN THE JOB SUMMARY, BECAUSE THE CI UI SHOWS ONE STEP.
+// check:register is a single process that spawns each of check:all's steps as a child, so GitHub renders
+// one step whatever happens inside it: seven red gates look like one red step, and a reader cannot take
+// them one at a time because they cannot see them one at a time. The summary is the cheapest place to put
+// them where a person looks, and it is written from the same record the verdict comes from, so it cannot
+// disagree with it.
+const writeSummary = () => {
+  const out = process.env.GITHUB_STEP_SUMMARY;
+  if (!out) return;
+  const lines = [];
+  lines.push('### check:register — one row per gate');
+  lines.push('');
+  lines.push(`\`${sha}\` — ${progress.steps.length} ran of ${steps.length} declared, ` +
+    `${progress.steps.filter((s) => s.code === 0).length} green, ` +
+    `${progress.steps.filter((s) => s.code !== 0).length} not green`);
+  lines.push('');
+  lines.push('| # | gate | verdict | ms | first line of what it said |');
+  lines.push('| - | ---- | ------- | -- | -------------------------- |');
+  steps.forEach((name, i) => {
+    const row = progress.steps.find((s) => s.step === name);
+    const verdict = row === undefined ? 'did not run' : row.code === 0 ? 'pass' : `exit ${row.code}`;
+    const ms = row?.ms ?? '';
+    const said = (row?.first_line ?? '').replace(/\|/g, '\\|').slice(0, 160);
+    lines.push(`| ${i + 1} | ${name} | ${verdict} | ${ms} | ${said} |`);
+  });
+  try {
+    appendFileSync(out, `${lines.join('\n')}\n`);
+  } catch {
+    // A summary that cannot be written must not change the verdict.
+  }
+};
+
+writeSummary();
 
 const green = progress.steps.filter((s) => s.code === 0).length;
 const excluded = (progress.excluded ?? []).length;

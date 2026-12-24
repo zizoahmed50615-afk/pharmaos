@@ -130,6 +130,12 @@ class DrawerSummaryData(BaseModel):
     cash_in_total: str
     cash_out_count: int
     cash_out_total: str
+    #: The part of cash_out_total that settled a distributor's invoice (20261225000400), and how many
+    #: payments made it. `session_summary` computes both and this model did not declare them, so the
+    #: drawer screen could not say where the cash went - the same drop the day report had, found by
+    #: the same structural check one route family over.
+    supplier_payment_count: int
+    supplier_payments: str
     tendered_total: str
     change_total: str
     # For a closed drawer this is the expected it was closed against, and post_close_cash is what

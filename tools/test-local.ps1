@@ -481,11 +481,21 @@ asyncio.run(main())
     # artifact could not show it, because pytest prints passed and skipped names only under -ra.
     # A run whose log cannot answer "did this test run, and how did it end" is an instrument that
     # reports silence, and silence reads as fine.
-    $pytest = @($VenvPython, '-m', 'pytest', 'tests', '-q', '-ra')
+    # PYTEST'S OWN TEMP ROOT MOVES OUT OF %TEMP%. Measured 24 Dec 2026 on the Windows suite: initdb,
+    # asked to create .../pytest-of-runneradmin/pytest-0/<test>/pgdata, failed with
+    #   could not create directory ".../pytest-of-runneradmin/pytest-0": File exists
+    # - naming its great-grandparent, a directory pytest had already made. Whether the cause is an
+    # ACL the child does not inherit or a path it cannot traverse, the answer is the same: put the
+    # clusters where this script owns the tree, and print where that is so the next reader can look.
+    $pytestBase = Join-Path (Get-QaHome) 'pytest-run'
+    if (Test-Path -LiteralPath $pytestBase) { Remove-Item -Recurse -Force -LiteralPath $pytestBase -ErrorAction SilentlyContinue }
+    New-Item -ItemType Directory -Force -Path $pytestBase | Out-Null
+    Note "pytest basetemp: $pytestBase (clusters are created here, not under %TEMP%)"
+    $pytest = @($VenvPython, '-m', 'pytest', 'tests', '-q', '-ra', "--basetemp=$pytestBase")
     if ($Only) { $pytest += @('-k', $Only) }
     if ($PytestArgs) { $pytest += $PytestArgs.Split(' ') }
     Run-Step 'pytest (apps/api)' $ApiDir $pytest
-    Run-Step 'pytest (tools/license-cli)' (Join-Path $RepoRoot 'tools\license-cli') @($VenvPython, '-m', 'pytest', 'tests', '-q', '-ra')
+    Run-Step 'pytest (tools/license-cli)' (Join-Path $RepoRoot 'tools\license-cli') @($VenvPython, '-m', 'pytest', 'tests', '-q', '-ra', "--basetemp=$pytestBase-licence")
 }
 finally {
     # Always. A scratch cluster left running holds the QA port and the next run

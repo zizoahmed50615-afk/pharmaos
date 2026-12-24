@@ -107,7 +107,14 @@ export const staffFixtures: Record<string, unknown> = {
         ],
       },
       permissions: null,
-      management: { can_manage: null },
+      // can_manage IS TRUE HERE BECAUSE THIS FRAME IS A MANAGER'S VIEW. The real endpoint answers
+      // `management.can_manage` from the caller's staff.manage permission, and a fixture that says
+      // null renders the page with no role-change control at all - measured 24 Dec 2026: the
+      // dialog was declared and its row read "no visible, enabled trigger matched" for a reason
+      // that was about this field and not about the dialog. Nothing here is invented: true is what
+      // the endpoint returns for an administrator, and the frame is that administrator's screen.
+      // The unprivileged reading is still worth a frame of its own, with null, and is not this one.
+      management: { can_manage: true },
       iam: false,
       employment: {
         hire_date: '2025-04-02',

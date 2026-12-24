@@ -49,7 +49,8 @@
       "name": "staff/role-change",
       "page": "staff-detail",
       "open": "text:تغيير الدور",
-      "why": "changing a person's role is a permission decision on a person's record: the dialog sets the role code and, when it changes what they can reach, a required reason. Declared because the call site appeared on 2026-12-22 (a8b179fe) with no assertion behind it, and the page it lives on (staff-detail) is in this harness - the row measures whether its footer is reachable at 390 and 1440 like every other declared dialog."
+      "why": "changing a person's role is a permission decision on a person's record: the dialog sets the role code and, when it changes what they can reach, a required reason. Declared because the call site appeared on 2026-12-22 (a8b179fe) with no assertion behind it. The page is a client component that reads useParams, and the harness's useParams answers from ?id=, NOT from the route (harness/shims/next-navigation.ts): a state carrying only a route mounted the page with id undefined, it answered /api/v1/staff/undefined, and the row read 'no visible, enabled trigger matched' - a verdict about the state, not about the dialog. The id is the one the staff fixture answers for (harness/fixtures/staff.ts, STAFF_ID).",
+      "state": "router=1&route=/staff/3f9a1c22-7d64-4b18-9e30-5c8b2a6d4f71&id=3f9a1c22-7d64-4b18-9e30-5c8b2a6d4f71"
     },
     {
       "name": "pos/below-cost",

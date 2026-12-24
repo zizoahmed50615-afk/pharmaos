@@ -1,6 +1,6 @@
 {
   "note": "The register's gates that no machine runs. Measured 24 Dec 2026 by reading EVERY `declared=(...)` array in ci.yml, not the first one: the manifest used to read one array, so the design-gates loop - which runs check:money, check:contrast, check:format and check:tables - was invisible and its gates were reported as running nowhere. The number fell from 66 to 24 because the measurement got better, not because anything was wired. The number may only fall; a gate added to a step and a ceiling that does not move in the same commit are two facts that contradict each other.",
-  "ceiling": 48,
+  "ceiling": 47,
   "gates": [
     "check:copy-register",
     "check:label-parentheticals",
@@ -18,7 +18,6 @@
     "check:text-guards",
     "check:body-attr",
     "check:api-tests",
-    "check:licence-activation",
     "check:web-tests",
     "check:tabs",
     "check:dialog-reach",

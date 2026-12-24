@@ -767,6 +767,19 @@ jobs:
           set -euo pipefail
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet -e apps/api
+      # THE ROW THAT HAD NO TEST, ON THE MACHINE THAT CAN RUN IT. check:licence-activation needs
+      # Python, pytest and a PostgreSQL on a port nothing else uses; this job has all three, and it
+      # is the only job that does. The gate brings up its own cluster on 55446, migrates it, and
+      # activates a licence against it - so a fresh install that cannot activate is red here rather
+      # than discovered by a pharmacy. It fails the job: there is no continue-on-error and no `|| true`.
+      - name: Licence activation on a fresh database, on a port nothing else uses
+        env:
+          PG_HOME: /usr/lib/postgresql/17
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet pytest pytest-asyncio pytest-timeout
+          node tools/design-rules/check-licence-activation.mjs
+
       - name: Models match migrations (the JS job cannot run this - it needs Python)
         working-directory: apps/web
         # node, not pnpm: this job never installs pnpm, and a gate that fails on "pnpm: command not

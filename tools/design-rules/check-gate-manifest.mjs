@@ -630,7 +630,10 @@ const CI_ARRAY = (() => {
         for (const [name, command] of Object.entries(scripts)) {
           if (!name.startsWith('check:')) continue;
           for (const path of String(command).matchAll(/([\w./-]*check-[\w-]+\.mjs)/g)) {
-            map.set(path[1].replace(/^\.\//, ''), name);
+            // BY BASENAME, because the same script is written `../../tools/design-rules/check-x.mjs`
+            // in package.json and `tools/design-rules/check-x.mjs` in a workflow step, and a counter
+            // that compares the strings misses the second form - the fifth way a running gate hides.
+            map.set(path[1].split('/').pop(), name);
           }
         }
         return map;
@@ -641,8 +644,7 @@ const CI_ARRAY = (() => {
     for (const line of yml.split('\n')) {
       if (/^\s*#/.test(line)) continue;
       for (const call of line.matchAll(/node\s+([\w./-]*check-[\w-]+\.mjs)/g)) {
-        const path = call[1].replace(/^\.\//, '');
-        const gate = byScript.get(path) ?? byScript.get(path.replace(/^.*?((?:apps\/web\/)?(?:scripts|harness|tools)\/)/, '$1'));
+        const gate = byScript.get(call[1].split('/').pop());
         if (gate && !names.includes(gate)) names.push(gate);
       }
     }

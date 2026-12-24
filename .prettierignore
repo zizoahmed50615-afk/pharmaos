@@ -23,3 +23,13 @@ evidence/
 # that test fail, and re-running the script undoes the formatting: the two rules cannot
 # both hold, so the generator owns this file. Same reasoning as runtime-manifest.json.
 apps/web/harness/api-contract.json
+
+# The two purchasing specifications are VERBATIM copies of documents Mostafa wrote and sent:
+# reformatting them would edit a specification the product is held to. Any correction belongs in a
+# separate document that says what it corrects, not in the text of the original.
+docs/purchasing/2026-12-24-smart-purchasing-report-ar.md
+docs/purchasing/2026-12-24-smart-purchasing-study-ar.md
+
+# The two catalogue routing specifications, verbatim for the same reason as the purchasing ones.
+docs/catalog/2026-12-24-spec-01-person-queue-and-reject-list-ar.md
+docs/catalog/2026-12-24-spec-02-supplies-list-ar.md

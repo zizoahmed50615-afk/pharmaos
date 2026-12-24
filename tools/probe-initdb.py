@@ -21,6 +21,14 @@ cycle:
   A2  the same shape at C:\\pgprobe   C:\\pgprobe\\a\\b             (parent pre-created, A's control)
   B   a parent made with os.mkdir    %TEMP%\\pgprobe-<hex>\\fresh\\source-parent\\source
   D   a parent made by mkdtemp       <tempfile.mkdtemp()>\\source    (what pytest's tmp_path does)
+  F   the TARGET pre-created empty    %TEMP%\\pgprobe-<hex>\\precreated\\target
+
+F is the one the fix depends on and none of the others answers it: initdb accepts an existing
+EMPTY directory ("Present but empty, fix permissions and use it", initdb.c create_data_directory
+case 1), and that path never calls pg_mkdir_p - the function whose EEXIST tolerance is refusing
+us. If F is green, creating the empty staging directory ourselves is confirmed as behaviour we
+can rely on; if F is red, the earlier reading stands and this needs another route, not a
+workaround.
 
 A and A2 differ only in the ancestor that is missing, so if they disagree the ingredient is a
 missing ancestor rather than a fresh one - a different fix. B and D differ only in the creator,
@@ -176,15 +184,16 @@ def main() -> int:
     c_root = Path("C:/pgprobe") if os.name == "nt" else Path("/pgprobe")
     mkdtemp_parent = Path(tempfile.mkdtemp(prefix="pgprobe-mkdtemp-"))
 
-    arms: list[tuple[str, Path, Path]] = [
-        ("A nothing pre-created", root / "a" / "b", root),
-        ("A2 C:/pgprobe, parent pre-created", c_root / "a" / "b", c_root),
+    arms: list[tuple[str, Path, bool]] = [
+        ("A nothing pre-created", root / "a" / "b", False),
+        ("A2 C:/pgprobe, parent pre-created", c_root / "a" / "b", False),
         (
             "B parent made with os.mkdir",
             root / "fresh" / "source-parent" / "source",
-            root,
+            False,
         ),
-        ("D parent made by mkdtemp", mkdtemp_parent / "source", mkdtemp_parent),
+        ("D parent made by mkdtemp", mkdtemp_parent / "source", False),
+        ("F target pre-created empty", root / "precreated" / "target", True),
     ]
     # A2's control: the parent of the target exists, made a moment before. This is A with one
     # fewer missing ancestor, so a difference between A and A2 is about the missing ancestor.
@@ -200,9 +209,18 @@ def main() -> int:
     (root / "fresh" / "source-parent").mkdir(parents=True)
 
     failures = 0
-    for name, target, created_root in arms:
+    for name, target, pre_create in arms:
         print(f"ARM {name}")
         print(f"  target {target}")
+        if pre_create:
+            # THE TARGET ITSELF, EMPTY, MADE BY US A MOMENT BEFORE THE EXEC. This is the shape the
+            # fix would ship: initdb adopts an empty directory instead of creating one.
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.mkdir()
+                print("  pre-created the target as an empty directory: yes")
+            except OSError as exc:
+                print(f"  pre-created the target: FAILED {exc}")
         print(f"  parent {target.parent}  {describe(target.parent)}")
         for step in ancestors(target.parent):
             print(f"    ancestor {step}  {describe(step)}")

@@ -24,7 +24,17 @@ from pharmaos_license_cli import keys as keys_mod
 EVERYONE = "S-1-1-0"
 BUILTIN_USERS = "S-1-5-32-545"
 AUTHENTICATED_USERS = "S-1-5-11"
-OWNER_ONLY = ["S-1-5-18", "S-1-5-32-544", "S-1-5-21-1-2-3-1001"]
+OWNER = "S-1-5-21-1-2-3-1001"
+# A descriptor as Get-Acl renders it: owner, group, then the DACL. SDDL names the well-known
+# trustees by alias - WD is Everyone on every locale - which is why this route works where a
+# comparison against the localised name did not.
+OWNER_ONLY_SDDL = f"O:{OWNER}G:{OWNER}D:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;;FA;;;{OWNER})"
+EVERYONE_SDDL = f"O:{OWNER}G:{OWNER}D:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;;FR;;;WD)"
+USERS_SDDL = f"O:{OWNER}G:{OWNER}D:AI(A;;FR;;;BU)"
+AUTHENTICATED_SDDL = f"O:{OWNER}G:{OWNER}D:AI(A;;FR;;;AU)"
+# A deny ace for Everyone is not a grant, and a SACL is about auditing rather than reading.
+DENY_EVERYONE_SDDL = f"O:{OWNER}G:{OWNER}D:AI(D;;FR;;;WD)(A;;FA;;;{OWNER})"
+AUDIT_EVERYONE_SDDL = f"O:{OWNER}G:{OWNER}D:AI(A;;FA;;;{OWNER})S:(AU;SA;FR;;;WD)"
 
 # What an Arabic Windows prints for the same descriptor an English one prints as "Everyone:(R)".
 # The names are localised; the SIDs they translate to are not.
@@ -44,31 +54,31 @@ def windows(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     return monkeypatch
 
 
-def _acl_is(monkeypatch: pytest.MonkeyPatch, sids: list[str]) -> None:
-    monkeypatch.setattr(cli, "_windows_acl_sids", lambda path: list(sids))
+def _acl_is(monkeypatch: pytest.MonkeyPatch, sddl: str) -> None:
+    monkeypatch.setattr(cli, "_windows_acl_sddl", lambda path: sddl)
 
 
 def test_a_key_everyone_can_read_is_refused(
     windows: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    _acl_is(windows, [EVERYONE, *OWNER_ONLY])
+    _acl_is(windows, EVERYONE_SDDL)
     with pytest.raises(keys_mod.KeyFileError) as refused:
         cli._require_private(tmp_path / "vendor.pem")
     assert "Everyone" in str(refused.value)
     assert EVERYONE in str(refused.value), "the refusal must name the SID it found"
 
 
-@pytest.mark.parametrize("sid", [BUILTIN_USERS, AUTHENTICATED_USERS])
+@pytest.mark.parametrize("sddl", [USERS_SDDL, AUTHENTICATED_SDDL])
 def test_every_broad_principal_is_refused(
-    windows: pytest.MonkeyPatch, tmp_path: Path, sid: str
+    windows: pytest.MonkeyPatch, tmp_path: Path, sddl: str
 ) -> None:
-    _acl_is(windows, [sid, *OWNER_ONLY])
+    _acl_is(windows, sddl)
     with pytest.raises(keys_mod.KeyFileError):
         cli._require_private(tmp_path / "vendor.pem")
 
 
 def test_an_owner_only_acl_passes(windows: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    _acl_is(windows, OWNER_ONLY)
+    _acl_is(windows, OWNER_ONLY_SDDL)
     cli._require_private(tmp_path / "vendor.pem")  # does not raise
 
 
@@ -77,10 +87,10 @@ def test_an_unreadable_acl_is_refused_rather_than_assumed_private(
 ) -> None:
     """Fail closed: an unverified key is not a private key."""
 
-    def _cannot_read(path: Path) -> list[str]:
+    def _cannot_read(path: Path) -> str:
         raise keys_mod.KeyFileError("cannot read the ACL")
 
-    windows.setattr(cli, "_windows_acl_sids", _cannot_read)
+    windows.setattr(cli, "_windows_acl_sddl", _cannot_read)
     with pytest.raises(keys_mod.KeyFileError):
         cli._require_private(tmp_path / "vendor.pem")
 
@@ -100,5 +110,22 @@ def test_the_english_names_the_check_used_to_match_find_nothing_on_an_arabic_win
         "a name comparison was blind"
     )
     assert "الجميع" in ARABIC_ICACLS_LISTING
-    # And the SID the localised name stands for is the one the check refuses.
-    assert cli._broad_sids_in([EVERYONE]) == [EVERYONE]
+    # And the trustee the localised name stands for is the one the check refuses: Everyone is
+    # "WD" in SDDL, which is the same two letters on every locale.
+    assert cli._broad_aces_in(EVERYONE_SDDL) == [EVERYONE]
+
+
+def test_a_deny_ace_for_everyone_is_not_a_grant(
+    windows: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Only an ALLOW ace grants read. A deny is the opposite, and it must not be read as one."""
+    _acl_is(windows, DENY_EVERYONE_SDDL)
+    cli._require_private(tmp_path / "vendor.pem")
+
+
+def test_a_sacl_for_everyone_is_not_a_read_grant(
+    windows: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A SACL says who is AUDITED, not who can read: it must not trip the check."""
+    _acl_is(windows, AUDIT_EVERYONE_SDDL)
+    cli._require_private(tmp_path / "vendor.pem")

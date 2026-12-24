@@ -3,8 +3,8 @@
 import argparse
 import base64
 import os
+import re
 import sys
-from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -86,29 +86,53 @@ _WINDOWS_BROAD_SIDS = {
     "S-1-5-11": "NT AUTHORITY\\Authenticated Users",
 }
 
+# SDDL spells the well-known trustees as two-letter aliases, and the aliases are fixed by the
+# format rather than by the locale - which is the whole reason this route works where a name
+# comparison did not.
+_WINDOWS_BROAD_ALIASES = {
+    "WD": "S-1-1-0",
+    "BU": "S-1-5-32-545",
+    "AU": "S-1-5-11",
+}
 
-def _broad_sids_in(sids: Iterable[str]) -> list[str]:
-    """The broad principals among these SIDs, in a stable order. Pure, so a test can feed it."""
-    seen = {sid.strip().upper() for sid in sids if sid.strip()}
-    return sorted(sid for sid in _WINDOWS_BROAD_SIDS if sid in seen)
+
+def _dacl_part(sddl: str) -> str:
+    """The DACL section of an SDDL string. A SACL is about auditing, not about who can read."""
+    start = sddl.find("D:")
+    if start == -1:
+        return ""
+    rest = sddl[start + 2 :]
+    end = rest.find("S:")
+    return rest if end == -1 else rest[:end]
 
 
-def _windows_acl_sids(path: Path) -> list[str]:
-    """Every principal in the file's DACL, as SIDs.
+def _broad_aces_in(sddl: str) -> list[str]:
+    """The broad trustees with an ALLOW ace in this DACL, as SIDs. Pure, so a test can feed it."""
+    found: set[str] = set()
+    for ace in re.findall(r"\(([^)]*)\)", _dacl_part(sddl)):
+        fields = ace.split(";")
+        if len(fields) < 6 or fields[0] != "A":
+            continue
+        trustee = fields[5].strip()
+        sid = _WINDOWS_BROAD_ALIASES.get(trustee, trustee)
+        if sid in _WINDOWS_BROAD_SIDS:
+            found.add(sid)
+    return sorted(found)
 
-    Get-Acl reads the descriptor and Translate resolves each IdentityReference to its
-    SecurityIdentifier, which is the same value on every locale. PowerShell ships with Windows;
-    icacls does not print SIDs, which is why it could not answer this question.
+
+def _windows_acl_sddl(path: Path) -> str:
+    """The file's security descriptor as SDDL.
+
+    SDDL NAMES PRINCIPALS BY ALIAS, NOT BY LOCALISED NAME: Everyone is "WD" on every Windows.
+    Get-Acl reads the descriptor and .Sddl renders it. The earlier route - Translate each
+    IdentityReference to a SID - exited 1 on the runner (24 Dec 2026: "Get-Acl exit 1", four pem
+    tests refused) because one ACE that cannot be translated fails the whole pipeline; the alias
+    form has nothing to translate.
     """
     import subprocess
 
     quoted = str(path).replace("'", "''")
-    script = (
-        "$ErrorActionPreference='Stop';"
-        f"$a = Get-Acl -LiteralPath '{quoted}';"
-        "$a.Access | ForEach-Object { $_.IdentityReference.Translate("
-        "[System.Security.Principal.SecurityIdentifier]).Value }"
-    )
+    script = f"(Get-Acl -LiteralPath '{quoted}').Sddl"
     try:
         done = subprocess.run(  # noqa: S603 - fixed argv, powershell ships with Windows
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
@@ -121,17 +145,17 @@ def _windows_acl_sids(path: Path) -> list[str]:
         raise keys_mod.KeyFileError(
             f"cannot read the ACL of {path} ({exc}); refusing to treat an unverified key as private"
         ) from exc
-    if done.returncode != 0:
+    if done.returncode != 0 or not (done.stdout or "").strip():
         raise keys_mod.KeyFileError(
             f"cannot read the ACL of {path} (Get-Acl exit {done.returncode}); "
             "refusing to treat an unverified key as private"
         )
-    return [line.strip() for line in (done.stdout or "").splitlines() if line.strip()]
+    return done.stdout.strip()
 
 
 def _is_windows() -> bool:
     """Which permission model applies. A function, so a test can ask for the Windows branch
-    without patching os.name - patching that breaks pathlib, which is how this was found.
+    without patching os.name - patching that makes pathlib refuse to build a PosixPath.
     """
     return os.name == "nt"
 
@@ -145,7 +169,7 @@ def _require_private(path: Path) -> None:
                 f"{path} is readable by group or others (mode {mode:03o}); a private key must be 0600"
             )
         return
-    broad = _broad_sids_in(_windows_acl_sids(path))
+    broad = _broad_aces_in(_windows_acl_sddl(path))
     if broad:
         named = ", ".join(f"{_WINDOWS_BROAD_SIDS[sid]} ({sid})" for sid in broad)
         raise keys_mod.KeyFileError(

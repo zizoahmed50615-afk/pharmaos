@@ -61,6 +61,12 @@ const REPORT = {
   cash_out_total: '0.00',
   opening_float_total: '100.00',
   cash_expenses_total: '0.00',
+  // THE SUPPLIER-PAYMENTS LINE THE SHEET NOW PRINTS. The API declares it on the till Z response
+  // (`supplier_payments: CountTotalData`, required), so a fixture without it is not a report the server
+  // can send - and the component threw on it, which is how this test found the omission rather than the
+  // product. Zero here on purpose: the money paid to suppliers out of the drawer is part of cash_out
+  // above (0.00), and the equation this file asserts is the drawer's own.
+  supplier_payments: { total: '0.00', count: 0, suppliers: [] },
   expected_cash: '370.00',
   counted_cash: '370.00',
   unattributed_sessions: 2,

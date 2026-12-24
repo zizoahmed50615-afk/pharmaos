@@ -72,6 +72,10 @@ export const ERROR_CODES = {
   SESSION_REQUIRED_FOR_SALE: 'E-CSH-005', // لا توجد وردية مفتوحة، فلا يمكن تسجيل البيع
   SESSION_AMBIGUOUS_FOR_SALE: 'E-CSH-006', // أكثر من وردية مفتوحة ولا يمكن تحديد الدرج
   CLOSE_DISCREPANCY_REASON_REQUIRED: 'E-CSH-007', // فرق الدرج يحتاج سببًا مكتوبًا قبل الإقفال
+  // دفع المورد نقدًا يخرج من الدرج، فلا بد من وردية مفتوحة
+  SUPPLIER_PAYMENT_NEEDS_A_DRAWER: 'E-CSH-008',
+  // بند خطة الشراء اتُّخذ فيه قرار بالفعل، والقرار لا يُستبدل
+  PLAN_LINE_ALREADY_DECIDED: 'E-PLN-001',
   EXCHANGE_NOT_ALLOWED: 'E-EXC-001', // الفاتورة لم تُسدد على الكاشير — استخدم مرتجعًا وبيعًا جديدًا
   EXCHANGE_EMPTY: 'E-EXC-002', // الاستبدال يحتاج أصنافًا مرتجعة وأصنافًا بديلة
   EXCHANGE_DIFFERENCE_UNSETTLED: 'E-EXC-003', // فرق الاستبدال يجب تسويته

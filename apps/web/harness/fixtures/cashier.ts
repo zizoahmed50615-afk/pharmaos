@@ -194,6 +194,14 @@ export const cashierFixtures: Record<string, unknown> = {
         customer_name: null,
         eta_uuid: null,
         original_eta_uuid: null,
+        // THE CONTRACT CARRIES THREE MORE AND THE LIST ROW OMITTED THEM. `kind` and `exchange_credit` are
+        // declared with defaults and `exchange` is nullable, so the row the API actually sends always has
+        // all three; a fixture without them is a shape the server cannot produce. This one paid the money
+        // back in cash and is not an exchange - which is what `return_only` and a zero credit say, and
+        // what `refund_method: 'cash'` above already said in a field the contract test cannot read.
+        kind: 'return_only',
+        exchange_credit: '0.00',
+        exchange: null,
       },
     ],
   },

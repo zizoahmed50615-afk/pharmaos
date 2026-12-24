@@ -119,6 +119,15 @@ Proven by planting a sixth: an unpinned `quantize(PIASTRE)` was added to
       src/pharmaos_api/services/packaging_levels.py:375: value.quantize(PIASTRE)  [exponent is not a literal: this check cannot see what it rounds]
 
 exit 1. Removed, and the same command answered `OK: 278 files, every money quantize names its
-rounding mode`, exit 0. The five it found on the first run are pinned: the pack price rounds
+rounding mode`, exit 0.
+
+**This record is temporary, and its permanent home is pending.** It belongs in
+`tools/design-rules/plant-audit.json` beside the other plants. That file is cross-checked against
+the npm script list by `check-gate-manifest`, and this gate is a python script in
+`apps/api/scripts` wired through `gate-api.sh` rather than an npm script, so the entry is added in
+the batch that runs that check. Until then this paragraph is the only record of the plant, and a
+plant recorded in a file nothing checks is weaker than one in the file that does.
+
+The five it found on the first run are pinned: the pack price rounds
 `ROUND_HALF_UP` like every other money value, and the allocation rounds `ROUND_FLOOR` so unit prices
 can never add up to more than the pack price.

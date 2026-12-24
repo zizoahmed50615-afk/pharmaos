@@ -25,6 +25,7 @@ restore never silently generates a key (decision 10).
 """
 
 import asyncio
+import ctypes
 import datetime as dt
 import hashlib
 import io
@@ -251,19 +252,27 @@ def default_backup_dir() -> Path:
 def _run(
     cmd: list[str], *, input: bytes | None = None, timeout: int = 600
 ) -> subprocess.CompletedProcess[bytes]:
-    """Run a postgres client tool; raise with its stderr on failure."""
-    # THE ARGV IS LOGGED, because on 24 Dec 2026 a failure could not be read without it.
-    # initdb was given .../<test>/pgdata and answered "could not create directory .../<test>:
-    # File exists" - the PARENT of the path it was handed. Either the argv is not what the
-    # caller believes, or initdb on Windows names the parent when the child exists, and
-    # reading the code cannot decide between them. This prints what the child was told.
+    """Run a postgres client tool; raise with its stderr - and its stdout - on failure.
+
+    Both streams, because they answer different halves of one question. initdb writes
+    ``creating directory <target> ...`` to STDOUT before it tries, and its complaint to
+    STDERR; the failure carried only stderr, so the target it was actually working on was
+    the one fact the message did not contain. On 24 Dec 2026 that gap cost a suite cycle:
+    initdb was handed ``<test>/source`` and named ``<test>`` in its message, and nobody
+    could say whether the argument or initdb's reporting was the odd one.
+    """
+    # THE ARGV IS LOGGED too, but the log is not the instrument: pytest captures at
+    # WARNING, so the INFO lines written for this failure printed nothing in the run that
+    # had them. Everything the failure needs travels in the exception text.
     logger.info("exec argv: %r", cmd)
     result = subprocess.run(  # noqa: S603
         cmd, capture_output=True, check=False, input=input, timeout=timeout
     )
     if result.returncode != 0:
         stderr_head = result.stderr.decode(errors="replace")[:500]
-        raise BackupError(f"{cmd[0]} failed (rc={result.returncode}): {stderr_head}")
+        stdout_tail = result.stdout.decode(errors="replace")[-400:].strip()
+        detail = f"{stderr_head} | stdout: {stdout_tail}" if stdout_tail else stderr_head
+        raise BackupError(f"{cmd[0]} failed (rc={result.returncode}): {detail}")
     return result
 
 
@@ -1304,6 +1313,52 @@ def _fallback_secret_dir(staging_dir: Path) -> Path | None:
     return None
 
 
+def _describe_initdb_target(staging_dir: Path) -> str:
+    """What initdb was told and what was on disk when it was told, as one line.
+
+    This is the instrument for a message that did not add up: initdb reported
+    ``could not create directory "<parent>": File exists`` for a target one level below
+    the path in its own message. Two readings fit that - initdb reports an ancestor, or
+    the parent itself refused - and reading either codebase cannot choose between them,
+    so the failure prints the facts instead of an argument:
+
+      given, resolved, exists, parent, whether the parent is a directory, the parent's
+      listing (is our ``.pg-secret-*`` in it?), and, on Windows, GetFileAttributesW for
+      both paths - the call pg_mkdir_p's own EEXIST tolerance depends on.
+
+    It goes into the exception, not into a log line. The three logger.info lines written
+    for this failure on 24 Dec 2026 printed nothing at all: pytest captures at WARNING,
+    so the probe was in the run and invisible in the output.
+    """
+    parent = staging_dir.parent
+    facts = [
+        f"given={staging_dir}",
+        f"resolved={staging_dir.resolve()}",
+        f"exists={staging_dir.exists()}",
+        f"parent={parent}",
+        f"parent_is_dir={parent.is_dir()}",
+        f"parent_writable={os.access(parent, os.W_OK)}",
+    ]
+    try:
+        facts.append(f"parent_mode={oct(parent.stat().st_mode)}")
+    except OSError as exc:
+        facts.append(f"parent_stat_failed={exc!r}")
+    try:
+        facts.append(f"parent_listing={sorted(p.name for p in parent.iterdir())[:10]}")
+    except OSError as exc:
+        facts.append(f"parent_listing_failed={exc!r}")
+    if _WINDOWS:  # pragma: no cover - Windows-only diagnostic
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        get_attrs = kernel32.GetFileAttributesW
+        get_attrs.restype = ctypes.c_uint32
+        get_attrs.argtypes = [ctypes.c_wchar_p]
+        for label, path in (("parent", parent), ("target", staging_dir)):
+            attrs = get_attrs(str(path))
+            error = ctypes.get_last_error() if attrs == 0xFFFFFFFF else 0
+            facts.append(f"GetFileAttributesW({label})={attrs:#010x} err={error}")
+    return " ".join(facts)
+
+
 def _init_staging(
     staging_dir: Path, *, db_user: str, db_password: str, port: int = STAGING_PORT
 ) -> None:
@@ -1378,22 +1433,10 @@ def _init_staging(
             str(pw_dir.resolve()).startswith(str(Path(tempfile.gettempdir()).resolve())),
             "~" in str(pw_dir),
         )
-        # THE TARGET AND ITS NEIGHBOURS, AT THE MOMENT OF THE EXEC. initdb naming the PARENT while
-        # being given the child means either it reports an ancestor or something in that parent made
-        # it refuse - and `.pg-secret-*` is created there before initdb runs, which is the one thing
-        # in that directory this product put there. All three facts, in the run that fails.
-        logger.info(
-            "initdb target: given=%s resolved=%s exists=%s parent=%s",
-            str(staging_dir),
-            staging_dir.resolve(),
-            staging_dir.exists(),
-            staging_dir.parent,
-        )
-        try:
-            neighbours = sorted(p.name for p in staging_dir.parent.iterdir())
-        except OSError as exc:  # pragma: no cover - the diagnostic itself
-            neighbours = [f"<cannot list: {exc}>"]
-        logger.info("initdb parent contents: %s", neighbours)
+        # THE TARGET AND ITS NEIGHBOURS, AT THE MOMENT OF THE EXEC - and in the exception,
+        # where a failing run can actually read them (see _describe_initdb_target).
+        target_facts = _describe_initdb_target(staging_dir)
+        logger.info("initdb target: %s", target_facts)
         try:
             _run(_cmd(pwfile))
         except BackupError as first:
@@ -1411,13 +1454,17 @@ def _init_staging(
             report = _secret_report([pw_dir, pwfile] + ([fallback] if fallback else []))
             logger.warning("initdb failed with the %%TEMP%% secret: %s; %s", first, report)
             if fallback is None:
-                raise BackupError(f"{first} | no fallback secret location: {report}") from first
+                raise BackupError(
+                    f"{first} | initdb target: {target_facts} | "
+                    f"no fallback secret location: {report}"
+                ) from first
             shutil.rmtree(staging_dir, ignore_errors=True)
             try:
                 _run(_cmd(fallback))
             except BackupError as second:
                 raise BackupError(
-                    f"{first} | retry from {fallback_dir} also failed: {second} | {report}"
+                    f"{first} | retry from {fallback_dir} also failed: {second} | "
+                    f"initdb target: {target_facts} | {report}"
                 ) from second
             logger.warning(
                 "initdb succeeded from %s after failing from %%TEMP%% (%s); %s",

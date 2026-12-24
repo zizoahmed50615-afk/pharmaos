@@ -625,6 +625,19 @@ const CI_ARRAY = (() => {
         if (!names.includes(call[1])) names.push(call[1]);
       }
     }
+    // AND A GATE A STEP CALLS BY ITS BARE SCRIPT NAME. `pnpm lint`, `pnpm test` and `pnpm typecheck` name
+    // three register gates without the `check:` prefix, so every reader above missed them and all three sat
+    // in the run-nowhere list while the JS job ran them on every push. A bare name counts only when it is a
+    // gate the register knows - `pnpm install` and `pnpm build` are steps, not gates, and must not become
+    // gates by being seen here.
+    const gateNames = new Set(gated);
+    for (const line of yml.split('\n')) {
+      if (/^\s*#/.test(line)) continue;
+      for (const call of line.matchAll(/(?:pnpm|npm)\s+(?:run\s+(?:-s\s+)?)?([a-z][\w:-]*)/g)) {
+        const name = call[1];
+        if (gateNames.has(name) && !names.includes(name)) names.push(name);
+      }
+    }
     // AND A GATE A STEP REACHES BY ITS SCRIPT PATH. `node scripts/check-x.mjs` names no gate, so the two
     // lines in this file that call one that way were invisible - the fourth form to hide a running gate.
     // The path is mapped back through package.json, where the gate's name and its script are the same row.

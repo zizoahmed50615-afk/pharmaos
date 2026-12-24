@@ -432,7 +432,11 @@ if (unthemed.length > UNTHEMED_BASELINE) {
 // file actually emits, so a file that emits nothing says so instead of looking clean.
 if (!process.argv.includes('--no-per-file')) {
   const emittedByFile = new Map();
-  for (const [, , file] of emitted) emittedByFile.set(file, (emittedByFile.get(file) ?? 0) + 1);
+  for (const [fg, bg, file] of emitted) {
+    const list = emittedByFile.get(file) ?? new Map();
+    list.set(`${bare(fg)} on ${bare(bg)}`, true);
+    emittedByFile.set(file, list);
+  }
   const failedByFile = new Map();
   for (const file of harvestFailures) failedByFile.set(file, (failedByFile.get(file) ?? 0) + 1);
   // A palette pair is a finding in this gate too: it keeps a light fill in dark mode, which is the defect
@@ -440,11 +444,22 @@ if (!process.argv.includes('--no-per-file')) {
   // measurement below 4.5:1.
   for (const { file } of unthemed) failedByFile.set(file, (failedByFile.get(file) ?? 0) + 1);
   for (const file of scannedFiles) {
-    const pairs = emittedByFile.get(file) ?? 0;
+    const named = emittedByFile.get(file) ?? new Map();
+    const pairs = named.size;
     const bad = failedByFile.get(file) ?? 0;
-    console.log(
-      `  ${String(pairs).padStart(3)} pair(s)  ${file}${bad === 0 ? '  (clean)' : `  (${bad} finding(s))`}`,
-    );
+    // NAME THE PAIRS. "(clean)" beside a count is a claim the reader cannot check: it cannot tell a file
+    // whose two pairs both measured 7:1 from a file whose pairs were never resolved against a theme token
+    // (those print as "not measured" above, and silence is not a pass). The audit read "(clean)" on every
+    // file and could not say what any of them had measured - so the line now carries the pairs it
+    // compared, and a file with none says that in words.
+    const what = pairs === 0 ? 'nothing emitted' : [...named.keys()].join(', ');
+    const verdict =
+      pairs === 0
+        ? '(no pairs emitted - nothing measured, not clean)'
+        : bad === 0
+          ? `(clean: ${what})`
+          : `(${bad} finding(s): ${what})`;
+    console.log(`  ${String(pairs).padStart(3)} pair(s)  ${file}  ${verdict}`);
   }
 }
 

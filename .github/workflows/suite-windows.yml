@@ -35,6 +35,10 @@ on:
         description: 'Fill the QA wheelhouse from the network once (the only mode that downloads)'
         type: boolean
         default: false
+      probe:
+        description: 'Diagnostic: run tools/probe-initdb.py before the suite (initdb by hand, four arms, ACLs beside them)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -133,6 +137,20 @@ jobs:
     # every migration and the seeds, runs ruff / black --check / mypy, the API
       # suite and the licence CLI suite, then stops and deletes the cluster. It never
     # touches the installed product's cluster on 55433 or %ProgramData%.
+      # THE PROBE THAT ANSWERS WHERE A PYTEST-CREATED PARENT FAILS. Four arms on one machine:
+      # nothing pre-created, the same shape at C:\pgprobe with its parent pre-created, a parent made
+      # with os.mkdir, and a parent made with tempfile.mkdtemp - what pytest's tmp_path does. Plus
+      # icacls for each shape, side by side with the workflow's own pharmaos-qa directory, because a
+      # creator writes an ACL as well as a directory and that is the other candidate.
+      # It exits 0 whatever initdb does: a probe that fails the build when its subject fails cannot
+      # report a finding. Run it with -f probe=true, and read the SUMMARY line and the ACLs.
+      - name: initdb probe — four arms, one machine, the ACLs beside them
+        if: ${{ inputs.probe == 'true' }}
+        shell: pwsh
+        run: |
+          python tools\probe-initdb.py
+          if ($LASTEXITCODE -ne 0) { throw "the initdb probe exited $LASTEXITCODE" }
+
       - name: Run the full suite against a scratch cluster
         shell: pwsh
         run: |

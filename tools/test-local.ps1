@@ -61,6 +61,26 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# A CI SCRIPT MUST NEVER BE ABLE TO ASK A QUESTION. On 24 Dec 2026 (run 51539320533) the job was
+# cancelled while pytest was running, and this script ended in the debugger:
+#
+#   At D:\a\pharmaos\pharmaos\tools\test-local.ps1:429 char:19
+#   +         finally { Pop-Location }
+#   Entering debug mode. Use h or ? for help.
+#   [DBG]: PS D:\a\pharmaos\pharmaos\apps\api>>
+#
+# The cancel had already delivered its answer; what came back was a prompt, and the step waited
+# for a human until the job's 180-minute cap expired. Nothing in this file sets a breakpoint or
+# turns on tracing - the interrupt reached the finally in Run-Step and the host offered the
+# debugger for it. So the host is told it may not ask: the workflow passes -NonInteractive to
+# pwsh, and the two things that can stop a script to ask something are settled here.
+$ConfirmPreference = 'None'
+# And if something still ends the script, end it here with a code rather than unwinding to the
+# host, which is what offered the prompt above.
+trap {
+    Write-Host "  ABORTED: $($_.Exception.GetType().Name): $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $ApiDir = Join-Path $RepoRoot 'apps\api'
 # The catalogue build toolchain: Python in this repository, so it answers to the

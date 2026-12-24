@@ -165,7 +165,10 @@ jobs:
         if: ${{ !inputs.probe }}
         shell: pwsh
         run: |
-          $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-local.ps1')
+          # -NonInteractive: a cancelled job must not end at a prompt. See the note at the top of
+          # tools/test-local.ps1 - this step's last act on run 51539320533 was to sit at a
+          # debugger prompt until the cap expired.
+          $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-local.ps1')
           if ('${{ inputs.prime }}' -eq 'true') {
               Write-Host 'PRIME requested: this run fills the wheelhouse from the network.'
               $arguments += '-Prime'

@@ -33,7 +33,6 @@ import logging
 import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -41,7 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from pharmaos_api.errors import ErrorCode
 from pharmaos_api.licensing import chain as chain_mod
-from pharmaos_api.licensing import highwater, revocation
+from pharmaos_api.licensing import revocation
 from pharmaos_api.licensing.canonical import iso_z
 from pharmaos_api.licensing.errors import LicensingError
 from pharmaos_api.licensing.event import LicenseClockEventV1
@@ -307,22 +306,6 @@ async def activate_license(
         persisted = (await session.execute(select(LicenseState).limit(1))).scalar_one_or_none()
         _require_persisted(persisted)
 
-        # --- the authorised mark: authority for a mark that may go DOWN -------
-        # AFTER the row commit, deliberately: the mark is only authoritative once the
-        # state it describes is durable. A failure here raises rather than reporting a
-        # cure that is not one - the next boot would find the row lowered and no
-        # authority, and the pharmacy would be told "activated" and then find a locked
-        # till in the morning.
-        if new_activation:
-            await record_authorised(
-                session_factory,
-                clock_key=clock_key,
-                mark=container.payload.issued_at,
-                license_id=container.payload.license_id,
-                observed_at=now,
-                anomaly_count=anomaly_count,
-            )
-
     # --- external stores: post-activation record (MAC'd), best-effort --------
     record = {
         "high_water": iso_z(high_water) if high_water is not None else None,
@@ -376,70 +359,6 @@ async def activate_license(
         valid_until=container.payload.valid_until,
         grace_until=container.payload.valid_until + timedelta(days=GRACE_DAYS),
     )
-
-
-async def record_authorised(
-    session_factory: async_sessionmaker[AsyncSession],
-    *,
-    clock_key: bytes,
-    mark: datetime,
-    license_id: str,
-    observed_at: datetime,
-    anomaly_count: int,
-) -> int:
-    """Append this device's AUTHORITATIVE high-water mark and lower the mirror to it.
-
-    THE ONLY LOWERING WRITE IN THIS MODULE, and it has exactly one caller:
-    activate_license, inside the `new_activation` branch - a file that verified under
-    the vendor key and whose rank outranks every rank the device has seen (the last
-    on-chain activation and every MAC-authenticated external store). Boot,
-    reconciliation, the periodic check and every other route can raise the high-water
-    and cannot lower it.
-
-    WHY AN EVENT AND NOT AN EDIT. The clock chain is append-only because a record saying
-    "the clock claimed X at some moment" is evidence, and evidence that can be rewritten
-    cannot catch a deliberate rollback - which is a real licence-evasion technique. But
-    evidence is not an authoritative floor, and treating it as one makes one bad boot
-    permanent. So the authorisation is appended as its own event: the chain keeps the
-    poisoned row forever, the audit shows a deliberate lowering beside the activation
-    that authorised it (who, when, and the mark it replaced are all readable), and
-    state.py reads the newest authorised mark as the floor.
-
-    WHAT MAKES IT UNREACHABLE FOR EVERY OTHER CALLER is chain.verify_chain: a
-    mark_authorised row counts only when the row IMMEDIATELY BEFORE it is an activation
-    of the same licence carrying the same mark. Anything else that can write a row
-    writes a row that lowers nothing.
-    """
-    seq, _ = await chain_mod.append_clock_event(
-        None,  # the chain-writer role, exactly as the activation event above
-        clock_key=clock_key,
-        event=LicenseClockEventV1(
-            event_type="mark_authorised",
-            origin="activation",
-            observed_at=observed_at,
-            high_water_utc=mark,
-            ref=license_id,
-            anomaly_count=anomaly_count,
-        ),
-    )
-    # The file follows the authority in the same step: the mirror is what re-raises the
-    # mark on the next boot, so an authorisation that left it 3650 days ahead would be a
-    # cure the next boot undoes.
-    highwater.record_authorised(_state_dir(), mark, clock_key)
-    logger.warning(
-        "licensing: authorised mark %s recorded for %s at seq %s - a deliberate lowering "
-        "on a new activation, not a rollback",
-        mark.isoformat(),
-        license_id,
-        seq,
-    )
-    return seq
-
-
-def _state_dir() -> Path:
-    from pharmaos_api.config import license_state_dir
-
-    return license_state_dir()
 
 
 def _require_persisted(row: Any) -> None:

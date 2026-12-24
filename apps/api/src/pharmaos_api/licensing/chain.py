@@ -110,12 +110,6 @@ class ChainVerification:
     head_high_water_utc: datetime | None
     last_activation_rank: tuple[datetime, int, int] | None
     db_high_water_utc: datetime | None
-    # The newest AUTHORISED mark: a 'mark_authorised' event whose immediately preceding
-    # row is an activation of the same licence carrying the same mark (see the query in
-    # verify_chain). This is the floor the clock rule reads; None means no reactivation
-    # has ever authorised one, and the max high-water is the only reading available.
-    last_authorised_mark: datetime | None = None
-    last_authorised_seq: int | None = None
     # WHY verification failed, in its own field (never parsed out of text): one of
     # anchor_missing, genesis_has_prev_hash, missing_prev_hash, linkage_broken,
     # unreadable_event, hash_mismatch. None when ok.
@@ -174,37 +168,6 @@ async def verify_chain(
             await session.execute(text("SELECT max(high_water_utc) FROM license_clock_events"))
         ).scalar_one_or_none()
 
-        # --- the authorised mark (authority, not evidence) ---------------------
-        # A record saying "the clock claimed X at some moment" is evidence and stays
-        # append-only: that is what catches a deliberate rollback. It is not an
-        # authoritative floor, and treating it as one makes a single bad boot permanent.
-        # So an authorised reactivation appends its own event, and that event - not the
-        # max high-water - is what the clock rule trusts (state.py).
-        #
-        # THE PAIRING IS THE GUARD, and it is why this is not "whoever can write a row
-        # can lower the mark". A mark_authorised row counts only when the row immediately
-        # before it is an `activation` of the same licence carrying the same mark. The
-        # only writer that produces that pair is activation.record_authorised, reached
-        # from a new activation that outranks every rank the device has seen; boot,
-        # reconciliation and the periodic check never append one, so a row they could add
-        # lowers nothing and the device stays where it was.
-        last_authorised = (
-            await session.execute(
-                text(
-                    "SELECT m.seq, m.high_water_utc FROM license_clock_events m "
-                    "JOIN license_clock_events a ON a.seq = m.seq - 1 "
-                    "WHERE m.event_type = 'mark_authorised' "
-                    "AND a.event_type = 'activation' "
-                    "AND a.ref = m.ref "
-                    "AND a.high_water_utc = m.high_water_utc "
-                    "ORDER BY m.seq DESC LIMIT 1"
-                )
-            )
-        ).first()
-        authorised_mark = (
-            _aware(last_authorised.high_water_utc) if last_authorised is not None else None
-        )
-
     def _fail(bad_seq: int | None, why: str) -> ChainVerification:
         return ChainVerification(
             ok=False,
@@ -260,8 +223,6 @@ async def verify_chain(
         head_high_water_utc=head[2] if head is not None else None,
         last_activation_rank=last_activation_rank,
         db_high_water_utc=_aware(db_high_water),
-        last_authorised_mark=authorised_mark,
-        last_authorised_seq=int(last_authorised.seq) if last_authorised is not None else None,
     )
 
 

@@ -183,17 +183,13 @@ def test_the_migration_check_lists_every_event_type_the_schema_allows() -> None:
 
     from pharmaos_api.licensing.event import EVENT_TYPES
 
-    # THE RUNNER'S OWN RULE, NOT THE FILE WHERE THE CONSTRAINT WAS FIRST WRITTEN. Every
-    # migration that adds an event type drops and re-adds chk_license_clock_event_type, so
-    # a test pinned to one filename stops testing the constraint the database actually has
-    # the moment the next type is added. Read the LAST migration that declares it.
-    migrations = sorted(
-        path
-        for path in (Path(__file__).resolve().parents[4] / "supabase" / "migrations").glob("*.sql")
-        if "chk_license_clock_event_type" in path.read_text(encoding="utf-8")
+    migration = (
+        Path(__file__).resolve().parents[4]
+        / "supabase"
+        / "migrations"
+        / "20261217000150_license_device_binding.sql"
     )
-    assert migrations, "no migration declares chk_license_clock_event_type"
-    sql = migrations[-1].read_text(encoding="utf-8")
+    sql = migration.read_text(encoding="utf-8")
     check_block = sql.split("chk_license_clock_event_type CHECK (", 1)[1]
     for event_type in EVENT_TYPES:
         assert (

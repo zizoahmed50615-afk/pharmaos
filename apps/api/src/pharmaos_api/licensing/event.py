@@ -32,13 +32,6 @@ EVENT_TYPES = (
     # lets a pharmacy keep selling while a new file travels is anchored on this
     # event, so a copy cannot restart it by copying the folder again.
     "device_mismatch",
-    # The AUTHORITATIVE mark, appended by an authorised reactivation
-    # (activation.record_authorised). Evidence says what the clock claimed at some
-    # moment; this says what the licence says the device's floor is, and it is the one
-    # event the clock rule reads as authority (state.py). It is authority only when the
-    # row IMMEDIATELY BEFORE it is an activation of the same licence carrying the same
-    # mark (chain.verify_chain), so a row appended by any other caller lowers nothing.
-    "mark_authorised",
 )
 ORIGINS = ("boot", "activation", "periodic", "reconciliation")
 
@@ -58,7 +51,6 @@ class LicenseClockEventV1(BaseModel):
         "activation",
         "state_changed",
         "device_mismatch",
-        "mark_authorised",
     ]
     observed_at: datetime
     high_water_utc: datetime

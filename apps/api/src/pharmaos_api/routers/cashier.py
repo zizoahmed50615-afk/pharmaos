@@ -196,6 +196,10 @@ class DayReportData(BaseModel):
     total_expenses: str
     drawer_cash_in: CountTotalData
     drawer_cash_out: CountTotalData
+    #: The part of drawer_cash_out that settled a distributor's invoice (20261225000400). Declared
+    #: here for the same reason as the tenders below: `day_report` computes it, and a response model
+    #: that does not name a field drops it, so the Z report could not say where the cash went.
+    supplier_payments: CountTotalData
     cash_in_session: CountTotalData
     card_in_session: CountTotalData
     cash_outside_sessions: CountTotalData

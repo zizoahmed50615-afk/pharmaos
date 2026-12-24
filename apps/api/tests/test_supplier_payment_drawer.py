@@ -268,25 +268,33 @@ async def test_the_database_refuses_half_a_payment(
             ).bindparams(b=branch.id, s=supplier.id)
         )
     ).scalar_one()
+    # Read the ids ONCE. A rollback expires every loaded object, and reading env.drawer.id again
+    # afterwards issues IO from a place the async session cannot await - a MissingGreenlet that
+    # replaced the schema refusals this test exists to make.
+    drawer_id = env.drawer.id
+    branch_id = branch.id
+
+    # A SAVEPOINT PER REFUSAL, not a session-wide rollback: these inserts fail on purpose, and a
+    # full rollback would also discard the supplier_ledger_entries row this test just created -
+    # which is how the legitimate insert below came to violate the very foreign key it satisfied.
+    with pytest.raises((IntegrityError, DBAPIError)):
+        async with db_session.begin_nested():
+            await db_session.execute(
+                text(
+                    "INSERT INTO cash_movements (branch_id, cash_session_id, direction, amount,"
+                    " reason_code) VALUES (:b, :c, 'out', -10, 'supplier_payment')"
+                ).bindparams(b=branch_id, c=drawer_id)
+            )
 
     with pytest.raises((IntegrityError, DBAPIError)):
-        await db_session.execute(
-            text(
-                "INSERT INTO cash_movements (branch_id, cash_session_id, direction, amount,"
-                " reason_code) VALUES (:b, :c, 'out', -10, 'supplier_payment')"
-            ).bindparams(b=branch.id, c=env.drawer.id)
-        )
-    await db_session.rollback()
-
-    with pytest.raises((IntegrityError, DBAPIError)):
-        await db_session.execute(
-            text(
-                "INSERT INTO cash_movements (branch_id, cash_session_id, direction, amount,"
-                " reason_code, supplier_ledger_entry_id)"
-                " VALUES (:b, :c, 'out', -10, 'safe_drop', :e)"
-            ).bindparams(b=branch.id, c=env.drawer.id, e=entry)
-        )
-    await db_session.rollback()
+        async with db_session.begin_nested():
+            await db_session.execute(
+                text(
+                    "INSERT INTO cash_movements (branch_id, cash_session_id, direction, amount,"
+                    " reason_code, supplier_ledger_entry_id)"
+                    " VALUES (:b, :c, 'out', -10, 'safe_drop', :e)"
+                ).bindparams(b=branch_id, c=drawer_id, e=entry)
+            )
 
     # The legitimate row goes in; the second copy of the same payment does not.
     await db_session.execute(
@@ -294,14 +302,14 @@ async def test_the_database_refuses_half_a_payment(
             "INSERT INTO cash_movements (branch_id, cash_session_id, direction, amount,"
             " reason_code, supplier_ledger_entry_id)"
             " VALUES (:b, :c, 'out', -10, 'supplier_payment', :e)"
-        ).bindparams(b=branch.id, c=env.drawer.id, e=entry)
+        ).bindparams(b=branch_id, c=drawer_id, e=entry)
     )
     with pytest.raises((IntegrityError, DBAPIError)):
-        await db_session.execute(
-            text(
-                "INSERT INTO cash_movements (branch_id, cash_session_id, direction, amount,"
-                " reason_code, supplier_ledger_entry_id)"
-                " VALUES (:b, :c, 'out', -10, 'supplier_payment', :e)"
-            ).bindparams(b=branch.id, c=env.drawer.id, e=entry)
-        )
-    await db_session.rollback()
+        async with db_session.begin_nested():
+            await db_session.execute(
+                text(
+                    "INSERT INTO cash_movements (branch_id, cash_session_id, direction, amount,"
+                    " reason_code, supplier_ledger_entry_id)"
+                    " VALUES (:b, :c, 'out', -10, 'supplier_payment', :e)"
+                ).bindparams(b=branch_id, c=drawer_id, e=entry)
+            )

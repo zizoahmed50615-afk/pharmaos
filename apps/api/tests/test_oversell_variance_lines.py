@@ -10,7 +10,6 @@ sale and a real return. A test that compiled against a stub would prove nothing 
 
 from __future__ import annotations
 
-import datetime as dt
 import pathlib
 import sys
 from decimal import Decimal
@@ -24,6 +23,7 @@ from pharmaos_api.models import Branch, InvoiceItem, Medication, ReturnItem, Use
 from pharmaos_api.services import inventory_service, return_service, sales_service
 from pharmaos_api.services.return_service import ReturnLine
 from pharmaos_api.services.sales_service import SaleLine
+from pharmaos_api.timeutil import pharmacy_today
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 # The sale fixtures and the medication builder live in the skeleton-sale suite, which is the
@@ -72,7 +72,7 @@ async def test_the_reader_returns_the_sale_the_medicine_and_the_three_quantities
     barcode, _uid = await _make_medication(db_session, branch, batches=[("B1", 1, 300)])
     invoice, unbatched = await _oversell(db_session, branch, cashier, barcode=barcode, boxes=4)
 
-    today = dt.date.today()
+    today = pharmacy_today()
     before = await inventory_service.oversell_variance_lines(
         db_session, branch_id=branch.id, date_from=today, date_to=today
     )
@@ -132,7 +132,7 @@ async def test_the_drug_filter_narrows_the_totals_and_the_rows_together(
     med_a = (
         await db_session.execute(select(Medication).where(Medication.id == item_a.medication_id))
     ).scalar_one()
-    today = dt.date.today()
+    today = pharmacy_today()
 
     everything = await inventory_service.oversell_variance_lines(
         db_session, branch_id=branch.id, date_from=today, date_to=today
@@ -162,7 +162,7 @@ async def test_money_is_omitted_for_a_caller_who_may_not_see_it_and_never_zeroed
     """
     barcode, _ = await _make_medication(db_session, branch, batches=[("B1", 1, 300)])
     await _oversell(db_session, branch, cashier, barcode=barcode, boxes=2)
-    today = dt.date.today()
+    today = pharmacy_today()
 
     hidden = await inventory_service.oversell_variance_lines(
         db_session, branch_id=branch.id, date_from=today, date_to=today, include_money=False
@@ -193,7 +193,7 @@ async def test_pagination_reports_the_filtered_total_not_the_page(
     barcode, _ = await _make_medication(db_session, branch, batches=[("B1", 1, 300)])
     for _ in range(3):
         await _oversell(db_session, branch, cashier, barcode=barcode, boxes=2)
-    today = dt.date.today()
+    today = pharmacy_today()
 
     page = await inventory_service.oversell_variance_lines(
         db_session, branch_id=branch.id, date_from=today, date_to=today, skip=0, limit=2
@@ -276,7 +276,7 @@ async def test_a_return_larger_than_the_unbatched_line_is_refused_by_the_sold_ca
         f"item.quantity={unbatched.quantity}"
     )
 
-    today = dt.date.today()
+    today = pharmacy_today()
     before = await inventory_service.oversell_variance_lines(
         db_session, branch_id=branch.id, date_from=today, date_to=today
     )

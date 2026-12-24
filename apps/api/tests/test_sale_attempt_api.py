@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import inventory_service
+from pharmaos_api.timeutil import pharmacy_today
 from tests.drawer_support import open_drawer
 from tests.pos_catalog_support import make_pos_med
 
@@ -88,7 +89,7 @@ async def _sell(
         branch_id=branch.id,
         medication_id=uuid.UUID(ids["med_id"]),
         batch_number=f"RCV-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(10),
         purchase_price=Decimal("2.00"),
     )

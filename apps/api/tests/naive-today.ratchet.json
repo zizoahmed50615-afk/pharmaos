@@ -1,9 +1,9 @@
 {
   "_meta": {
-    "taken_at": "2026-12-23",
+    "taken_at": "2026-12-24",
     "command": "python - <<'PY' (grep for date.today() / now(UTC).date() over apps/api/tests)",
     "why": "A calendar date in a test must be the pharmacy's day, not the host's. Until every file below is converted to pharmacy_today(), this is the backlog: a file above its number, or a file that is not listed at all, fails the gate. It may only fall. Counted over code only - comments and strings are stripped - so a sentence about date.today() is not an offender.",
-    "total": 136
+    "total": 132
   },
   "files": {
     "tests/scenario_support.py": 1,
@@ -39,7 +39,6 @@
     "tests/test_operation_idempotency.py": 3,
     "tests/test_oversell_lines_route_redaction.py": 1,
     "tests/test_oversell_reader_rounding.py": 1,
-    "tests/test_oversell_variance_lines.py": 4,
     "tests/test_pack_serials_m3.py": 3,
     "tests/test_pos_api.py": 4,
     "tests/test_pos_discount_vat.py": 1,

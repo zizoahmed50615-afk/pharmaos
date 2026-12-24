@@ -22,7 +22,6 @@ These run against a real PostgreSQL (the QA cluster), like the rest of the presc
 the predicate is Arabic folding in SQL, and a stub would prove nothing about it.
 """
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -33,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch, Medication, MedicationPackaging, Prescription, User
 from pharmaos_api.services import customer_service, prescription_service
+from pharmaos_api.timeutil import pharmacy_today
 from tests.test_alerts_m6 import _login, _seed_role_user
 
 REGISTER_URL = "/api/v1/prescriptions"
@@ -111,7 +111,7 @@ async def _prescription(
         customer_id=customer_id,
         doctor_name=doctor,
         doctor_license_no="LIC-123",
-        prescription_date=dt.date.today(),
+        prescription_date=pharmacy_today(),
         notes=None,
         items=[
             prescription_service.NewPrescriptionItem(

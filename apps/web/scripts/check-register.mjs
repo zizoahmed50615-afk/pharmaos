@@ -34,15 +34,50 @@ if (!chain) {
   console.error('check register: package.json has no check:all to read the steps from');
   process.exit(2);
 }
-const steps = chain
-  .split('&&')
-  .map((s) => s.trim().replace(/^npm run (-s )?/, ''))
-  .filter(Boolean);
+// A STEP NAME IS A SCRIPT NAME, AND `npm test` IS NOT ONE. The strip below used to match `npm run -s x`
+// only, so the piece `npm test` in check:all survived as the step "npm test" and the runner asked npm
+// for a script of that literal name - `npm run -s "npm test"`. npm answers a missing script with exit 1
+// and, under -s, NOT ONE BYTE of output, so on the aggregate job the row read
+//   FAIL  "npm test" exited 1 after 72ms WITHOUT A REASON - it printed no FAIL line
+// while the thing it was supposed to run, the vitest suite, was never invoked on any machine: 1811
+// tests in 186 files that the register counted as a step and never measured. 72ms is npm failing to
+// find a script, not a suite failing. So the prefix strip covers both spellings of the same command,
+// and the resolved names are checked against package.json before anything runs (below).
+const stepName = (piece) => {
+  const t = piece.trim();
+  const m = /^npm\s+(?:run\s+(?:-s\s+)?)?(\S.*)$/.exec(t);
+  return m ? m[1].trim() : t;
+};
+const steps = chain.split('&&').map(stepName).filter(Boolean);
 if (steps.length < 10) {
   console.error(
     `check register: read only ${steps.length} step(s) out of check:all - refusing to run a register that is mostly missing`,
   );
   process.exit(2);
+}
+// A STEP WHOSE SCRIPT DOES NOT EXIST DID NOT RUN, AND SAYING SO IS NOT A RED. npm exits 1 with no
+// output for a name it cannot find, which the register used to report as a failing gate - a check that
+// does not exist counted as a defect in the product, and the real suite silently absent from the
+// population. Named here, before the loop, with the file it looked in and the count it checked.
+// AN INSTRUMENT THAT CAN SAY WHAT IT WILL RUN. `--list` prints the parsed steps and whether each names
+// a script, so the population can be read before a 40-minute run rather than inferred from the tail of
+// one - and so a name mangled by the chain parse is visible as a name rather than as a silent red.
+if (process.argv.includes('--list')) {
+  console.log(`check register: ${steps.length} step(s) read from check:all`);
+  steps.forEach((s, i) =>
+    console.log(`${String(i + 1).padStart(2)}. ${s}${s in (pkg.scripts ?? {}) ? '' : '   <-- NO SUCH SCRIPT'}`),
+  );
+  process.exit(0);
+}
+const AGGREGATE_NAMES = new Set(['check:register', 'check:all']);
+const absent = steps.filter((s) => !AGGREGATE_NAMES.has(s) && !(s in (pkg.scripts ?? {})));
+if (absent.length > 0) {
+  console.error(
+    `check register: NOT RUN - ${absent.length} of ${steps.length} step(s) name no script in ` +
+      `${join(WEB, 'package.json')}: ${absent.join(', ')}. A step npm cannot find exits 1 and prints ` +
+      'nothing, which reads as a red gate; the register did not measure these, so it makes no verdict on the tree.',
+  );
+  process.exit(78);
 }
 
 const arg = (name, fallback = null) => {
@@ -81,7 +116,7 @@ const progressPath = resolve(arg('--progress', join(progressDir, `progress-${sha
 // the job's 90-minute ceiling. The process tree 75 seconds into a local run showed three nested
 // `node scripts/check-register.mjs`. ci.yml's JS loop already excludes the aggregates for this reason
 // and says so; this runner did not.
-const AGGREGATES = new Set(['check:register', 'check:all']);
+const AGGREGATES = AGGREGATE_NAMES;
 const from = arg('--from');
 const start = from ? Math.max(0, steps.indexOf(from)) : 0;
 if (from && start === 0 && steps[0] !== from) {
@@ -201,6 +236,14 @@ for (let i = start; i < steps.length; i += 1) {
       console.error(
         `\nFAIL  "${step}" ${how} after ${ms}ms WITHOUT A REASON - it printed no FAIL line. ` +
           `Last line it printed: ${last.trim().slice(0, 300)}`,
+      );
+      // A SILENT NON-ZERO EXIT HAS TO SAY WHAT WAS ASKED. The script name was checked against
+      // package.json before the loop, so a step that gets here exists - which means a failure with no
+      // output is npm or the toolchain refusing, not the gate. Naming the exact command, its directory
+      // and its exit code is the difference between a row someone can act on and a row people learn
+      // to scroll past.
+      console.error(
+        `      what was run: npm run -s "${step}" in ${WEB} (exit ${code}${run.signal ? `, signal ${run.signal}` : ''}) - the script exists in package.json, so the refusal is npm or the toolchain, not the gate`,
       );
       console.error(
         `      carrying on: the register runs to the end and reports every red at once, because a register that stops at the first one never measures the other ${notRun.length}`,

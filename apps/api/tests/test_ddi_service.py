@@ -5,6 +5,8 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
 from pharmaos_api.services import ddi_service
 from pharmaos_api.services.ddi_service import DdiDataset
 
@@ -213,7 +215,16 @@ def test_production_dataset_loads_seven_approved_pairs_and_meets_latency() -> No
         / "normalized-v0.3.0"
     )
     if not (dataset_dir / "manifest.json").is_file():
-        return
+        # NAMED, NOT RETURNED. This test used to return here, which is green without
+        # measuring: the dataset is a build artifact that is not in the tree, so on every
+        # clone and on the runner this row certified a loader it never called, and nothing
+        # in the output said so. A skip says what was not measured and why; a return says
+        # nothing at all.
+        pytest.skip(
+            "the approved DDI dataset is not in this tree: "
+            f"{(dataset_dir / 'manifest.json')} does not exist, so this gate cannot measure "
+            "the loader against the shipped pairs. Build or copy the dataset to run it."
+        )
 
     # First load warms cache; repeat checks must stay well under 50ms.
     ddi_service.check_basket(dataset_dir, ingredient_ids=["ing_rxcui_6809", "ing_rxcui_38404"])

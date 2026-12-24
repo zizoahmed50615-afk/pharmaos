@@ -153,9 +153,13 @@ def test_the_gate_has_a_full_green_run_on_this_commit() -> None:
     matched = head.startswith(recorded) or recorded.startswith(head)
     if not matched and _record_commit_for(head, recorded):
         # The certificate was written by the pass that ran on the parent, and this commit
-        # carries nothing but the certificate.
-        print(f"this commit is the record commit for {recorded[:12]}")
-        return
+        # carries nothing but the certificate. NAMED, NOT RETURNED: a return here is a pass
+        # with no measurement behind it, and the suite counts it as green.
+        pytest.skip(
+            f"this commit ({head[:12]}) carries nothing but the last-green record for "
+            f"{recorded[:12]}: the certificate was written by the pass on its parent, so "
+            "there is no run of this commit to compare against"
+        )
     assert matched, (
         f"this commit has never had a full green pass: the last one was {recorded[:12]} "
         f"at {_when(recorded)}. HEAD is {head[:12]}. Run the gate on this commit "

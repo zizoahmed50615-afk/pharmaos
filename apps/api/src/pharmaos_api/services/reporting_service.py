@@ -288,11 +288,20 @@ async def sales_report(
                 SELECT r.refund_method,
                        COUNT(*) AS n,
                        COALESCE(SUM(r.total), 0) AS total,
-                       COALESCE(SUM(COALESCE(rel.amt, 0)), 0) AS relief,
-                       COUNT(*) FILTER (WHERE COALESCE(rel.amt, 0) > 0) AS relief_n
+                       COALESCE(SUM(COALESCE(rel.credit_amt, 0)), 0) AS relief,
+                       COUNT(*) FILTER (WHERE COALESCE(rel.credit_amt, 0) > 0) AS relief_n,
+                       COALESCE(SUM(COALESCE(rel.exchange_amt, 0)), 0) AS exchange,
+                       COUNT(*) FILTER (WHERE COALESCE(rel.exchange_amt, 0) > 0) AS exchange_n
                 FROM returns r
                 LEFT JOIN (
-                    SELECT return_id, -SUM(amount) AS amt
+                    -- TWO MOVEMENTS, TWO COLUMNS. `credit` cancels debt and no money moves;
+                    -- `exchange` keeps the money and moves goods. Summed together they made one
+                    -- line called debt_relief that was true of only one of them - a row whose
+                    -- label was narrower than its population, in a money report, which is worse
+                    -- figure because a reader trusts the label.
+                    SELECT return_id,
+                           -SUM(amount) FILTER (WHERE method = 'credit') AS credit_amt,
+                           -SUM(amount) FILTER (WHERE method = 'exchange') AS exchange_amt
                     FROM payments
                     WHERE method IN ('credit', 'exchange') AND return_id IS NOT NULL
                       AND NOT is_deleted
@@ -309,6 +318,8 @@ async def sales_report(
     refund_count = 0
     relief_total = _ZERO
     relief_count = 0
+    exchange_total = _ZERO
+    exchange_count = 0
     for method in REFUND_METHODS:
         r = ref_seen.get(method)
         if r is None:
@@ -317,10 +328,15 @@ async def sales_report(
         n = int(r[1])
         note_total = Decimal(str(r[2]))
         relief = Decimal(str(r[3]))
-        by_refund.append({"method": method, "count": n, "total": str(_q2(note_total - relief))})
+        exchange = Decimal(str(r[5]))
+        by_refund.append(
+            {"method": method, "count": n, "total": str(_q2(note_total - relief - exchange))}
+        )
         refunds_total += note_total
         relief_total += relief
         relief_count += int(r[4])
+        exchange_total += exchange
+        exchange_count += int(r[6])
         refund_count += n
     # THE TABLE MUST ADD UP TO THE FIGURE ABOVE IT. A return of a sale on account cancels
     # debt instead of paying it, so it sits in no method's money-out column; left out, the
@@ -329,6 +345,16 @@ async def sales_report(
     if relief_total != _ZERO:
         by_refund.append(
             {"method": "debt_relief", "count": relief_count, "total": str(_q2(relief_total))}
+        )
+    # THE EXCHANGE IS ITS OWN LINE, because it is its own movement: the note was applied to a
+    # replacement sale, so the money stayed in the drawer and the goods moved. Its label says so.
+    if exchange_total != _ZERO:
+        by_refund.append(
+            {
+                "method": "exchange_applied",
+                "count": exchange_count,
+                "total": str(_q2(exchange_total)),
+            }
         )
 
     # 4) Time trend, bucketed by the requested granularity. `granularity` is
@@ -394,6 +420,7 @@ async def sales_report(
             "tax_rate_status": tax_rate_status,
             "refunds_total": str(_q2(refunds_total)),
             "refunds_debt_relief": str(_q2(relief_total)),
+            "refunds_exchange_applied": str(_q2(exchange_total)),
             "net_sales": str(_q2(net)),
             "invoice_count": invoice_count,
             "refund_count": refund_count,

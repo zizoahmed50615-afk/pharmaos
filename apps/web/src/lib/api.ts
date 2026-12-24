@@ -3998,6 +3998,14 @@ export interface SalesSummary {
   // Older appliances omit this field. Absence is not evidence that a zero is exempt.
   tax_rate_status?: SalesTaxRateStatus;
   refunds_total: string;
+  /**
+   * The parts of `refunds_total` that did not leave the drawer, named separately: `debt_relief` is
+   * a return of a sale on account (the debt is cancelled), `exchange_applied` is a note applied to a
+   * replacement sale (the money stays and the goods move). They were summed into one field whose
+   * label was true of only one of them.
+   */
+  refunds_debt_relief?: string;
+  refunds_exchange_applied?: string;
   net_sales: string;
   invoice_count: number;
   refund_count: number;

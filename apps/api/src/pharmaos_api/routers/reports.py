@@ -87,8 +87,14 @@ class SalesSummaryData(BaseModel):
     refunds_total: str
     #: The part of `refunds_total` that cancelled debt instead of paying money out
     #: (a return of a sale on account). `by_refund_method` is money out per method, so
-    #: the identity is: Σ by_refund_method + refunds_debt_relief == refunds_total.
+    #: the identity is: Σ by_refund_method + refunds_debt_relief + refunds_exchange_applied
+    #: == refunds_total.
     refunds_debt_relief: str
+    #: The part applied to a REPLACEMENT SALE. It used to be summed into `refunds_debt_relief`,
+    #: which made that label narrower than its population: `credit` cancels debt and no money
+    #: moves, `exchange` keeps the money and moves goods, and one line cannot be true of both.
+    #: Declared here as well as computed, or the response model drops it.
+    refunds_exchange_applied: str
     net_sales: str
     invoice_count: int
     refund_count: int

@@ -41,6 +41,11 @@ from pharmaos_api.services.sales_service import PaymentLine, SaleLine
 from pharmaos_api.timeutil import pharmacy_today
 from tests.business_day_support import issued_on
 from tests.customer_support import new_customer
+from tests.test_receivables_w2 import (  # noqa: F401  the HTTP env the exchange needs
+    _env,
+    _post,
+    _sale,
+)
 
 
 @pytest.fixture
@@ -292,6 +297,7 @@ COMPARED: dict[str, str] = {
     "refunds_cash": "sales_report.by_refund_method['cash']",
     "refunds_card": "sales_report.by_refund_method['card']",
     "refunds_debt_relief": "sales_report.summary.refunds_debt_relief",
+    "refunds_exchange": "sales_report.summary.refunds_exchange_applied",
     "total_expenses": "profit_loss_report.summary.expenses_total",
     "cash_in_session": "sales_report.by_payment_method['cash'] (whole day)",
     "card_in_session": "sales_report.by_payment_method['card'] (whole day)",
@@ -309,6 +315,17 @@ COMPARED: dict[str, str] = {
     "bank_transfer_outside_sessions": "sales_report.by_payment_method['bank_transfer'] (whole day)",
 }
 NOT_STATED: dict[str, str] = {
+    # THE REVERSALS CAME WITH THE DRAWER CHECK (24 Dec). A reversed collection hands money back
+    # out of the drawer, so the till states it per method beside the collections that brought it
+    # in. No report states it yet: the receivables ageing read answers "what is still owed", not
+    # "what was handed back today", and a reversal is not a refund of a sale - it undoes a debt
+    # payment. Named here rather than netted into collections, for the same reason the day report
+    # prints two lines: 60 in and 60 back out is two movements, not nothing.
+    "collection_reversals_cash": "no report states it yet; the receivables report owes it",
+    "collection_reversals_card": "no report states it yet; the receivables report owes it",
+    "collection_reversals_wallet": "no report states it yet; the receivables report owes it",
+    "collection_reversals_bank_transfer": "no report states it yet; the receivables report owes it",
+    "supplier_payments": "no report yet; the P&L names expenses by category, not drawer outflows",
     "drawer_cash_in": "no report; a drawer movements report is named in the audit as planned work",
     "drawer_cash_out": "no report; a drawer movements report is named in the audit as planned work",
     "expenses_cash": "P&L states the total only; per-method expenses are not reported",
@@ -581,3 +598,76 @@ async def test_the_collections_figures_equal_the_tills(
     by_method = {r["method"]: r["total"] for r in debts["collections_by_method"]}
     assert by_method.get("cash", "0.00") == _bucket_total(z, "collections_cash") == "20.00"
     assert by_method.get("card", "0.00") == _bucket_total(z, "collections_card") == "0.00"
+
+
+async def test_an_exchange_is_its_own_line_and_not_debt_relief(
+    client, db_session: AsyncSession, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """An exchange keeps the money and moves goods; a return on account cancels debt.
+
+    They were summed into `refunds_debt_relief`, so the label was true of one of the two and a
+    reader had no way to tell a cancelled debt from a swap. This test states the split on both
+    sides: the till names `refunds_exchange`, the report names `refunds_exchange_applied`, and
+    neither of them claims the exchange cancelled any debt.
+    """
+    from pharmaos_api.services import exchange_service, return_service, sales_service
+
+    env = await _env(client, db_session, branch)
+    sale = await _post(client, env, _sale(branch, env, [{"method": "cash"}]))
+    assert sale.status_code == 200, sale.text
+    invoice = sale.json()["data"]
+    item_id = (
+        await db_session.execute(
+            text("SELECT id FROM invoice_items WHERE invoice_id = :i"),
+            {"i": uuid.UUID(invoice["invoice_id"])},
+        )
+    ).scalar_one()
+
+    # The replacement is the same product at the same price, so the note covers it in full and
+    # no money changes hands: that is what makes this an exchange rather than a refund.
+    await exchange_service.create_exchange(
+        db_session,
+        actor=env.seller,
+        branch_id=branch.id,
+        original_invoice_id=uuid.UUID(invoice["invoice_id"]),
+        return_lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item_id, quantity=Decimal("1"), condition="sound"
+            )
+        ],
+        new_lines=[
+            sales_service.SaleLine(
+                medication_id=uuid.UUID(env.ids["med_id"]),
+                packaging_id=uuid.UUID(env.ids["strip_id"]),
+                quantity=Decimal("1"),
+            )
+        ],
+        payments=[],
+        refund_method="cash",
+    )
+    await db_session.commit()
+
+    today = pharmacy_today()
+    z = await cashier_service.day_report(db_session, branch_id=branch.id, day=today)
+    sales = await reporting_service.sales_report(
+        db_session, branch_id=branch.id, date_from=today, date_to=today
+    )
+    summary = sales["summary"]
+    by_refund = {r["method"]: r["total"] for r in sales["by_refund_method"]}
+
+    exchange_amount = _bucket_total(z, "refunds_exchange")
+    assert Decimal(exchange_amount) > 0, "the till states no exchange, so this test proves nothing"
+    assert summary["refunds_exchange_applied"] == exchange_amount, (
+        "the report's exchange line is the till's exchange figure"
+    )
+    assert Decimal(str(summary["refunds_debt_relief"])) == Decimal("0.00"), (
+        "an exchange is not a cancelled debt"
+    )
+    assert by_refund.get("exchange_applied") == exchange_amount, (
+        "and the table carries it as its row"
+    )
+    # The identity the split rests on: what left the drawer plus what did not equals the credit.
+    rows_total = sum(Decimal(str(r["total"])) for r in sales["by_refund_method"])
+    assert rows_total == Decimal(str(summary["refunds_total"])), (
+        "the refund rows sum to the credit given, so the table reconciles on its face"
+    )

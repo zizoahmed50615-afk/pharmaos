@@ -68,7 +68,7 @@ def test_the_icu_probe_says_yes_when_the_environment_can_do_it() -> None:
 
 
 def test_a_temp_directory_it_cannot_write_is_named_as_the_environment(
-    monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The refusal branch: the directory, the OS error, and that it is not a locale failure."""
     from pathlib import Path as _Path

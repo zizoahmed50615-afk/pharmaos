@@ -370,14 +370,12 @@ class PurchasePack:
     source: str
 
 
-_PURCHASE_PACK_SQL = text(
-    """
+_PURCHASE_PACK_SQL = text("""
     SELECT medication_id, id, level, name_ar, qty_in_parent
     FROM medication_packaging
     WHERE medication_id = ANY(:medication_ids) AND is_deleted = FALSE
     ORDER BY medication_id, level
-    """
-)
+    """)
 
 
 async def purchase_packs(

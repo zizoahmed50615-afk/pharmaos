@@ -162,20 +162,22 @@ async def test_the_oldest_document_walk_stays_inside_the_collecting_branch(
     )
 
     allocation = (
-        await db_session.execute(
-            select(CustomerPaymentAllocation.invoice_id).where(
-                CustomerPaymentAllocation.collection_entry_id == uuid.UUID(result["entry_id"])
+        (
+            await db_session.execute(
+                select(CustomerPaymentAllocation.invoice_id).where(
+                    CustomerPaymentAllocation.collection_entry_id == uuid.UUID(result["entry_id"])
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert allocation == [here.id], "the money settled this branch's invoice, not the older one"
 
     outstanding = await receivables_service.outstanding_by_invoice(
         db_session, [older_elsewhere.id, here.id]
     )
-    assert outstanding.get(older_elsewhere.id) == Decimal("60.00"), (
-        "the other branch's debt stands"
-    )
+    assert outstanding.get(older_elsewhere.id) == Decimal("60.00"), "the other branch's debt stands"
     assert here.id not in outstanding, "and this branch's invoice is settled"
 
 

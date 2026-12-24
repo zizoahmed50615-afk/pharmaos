@@ -115,9 +115,7 @@ async def _collect(
     )
 
 
-async def _close(
-    db_session: AsyncSession, actor: User, drawer: Any, counted: str
-) -> Any:
+async def _close(db_session: AsyncSession, actor: User, drawer: Any, counted: str) -> Any:
     return await cashier_service.close_session(
         db_session, actor=actor, cash_session=drawer, counted_cash=Decimal(counted)
     )
@@ -169,9 +167,9 @@ async def test_a_reversal_pays_cash_out_of_a_drawer_that_never_held_it(
     await db_session.refresh(actor)
 
     summary = await cashier_service.session_summary(db_session, drawer_two)
-    assert summary["expected_cash"] == "0.00", (
-        "the reversal was refused, so the drawer equation must not have moved"
-    )
+    assert (
+        summary["expected_cash"] == "0.00"
+    ), "the reversal was refused, so the drawer equation must not have moved"
 
     # THE CONTROL: the same 60.00 out of the same drawer, as a drawer movement,
     # is refused by the choke point the module docstring promises every outflow
@@ -213,9 +211,10 @@ async def test_a_cash_collection_with_no_drawer_open_is_refused(
     cust = await _debt_of(db_session, actor, branch)
     await _close(db_session, actor, drawer, "0.00")
     await db_session.commit()
-    assert await cashier_service.get_open_session(
-        db_session, branch_id=branch.id, cashier_id=actor.id
-    ) is None
+    assert (
+        await cashier_service.get_open_session(db_session, branch_id=branch.id, cashier_id=actor.id)
+        is None
+    )
 
     cust_id = cust.id
     with pytest.raises(ApiError) as refused:

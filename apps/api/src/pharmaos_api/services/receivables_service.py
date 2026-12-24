@@ -828,11 +828,7 @@ async def debtors(
     # total fell. A customer whose documents are all settled was then listed as a debtor on
     # the strength of movement alone, and the list carried people who owed nothing. The walk
     # is the same one the ageing read and the sales list use, so all three answer together.
-    candidates = (
-        await session.execute(
-            base.order_by(DataSubject.full_name)
-        )
-    ).all()
+    candidates = (await session.execute(base.order_by(DataSubject.full_name))).all()
     living: list[dict[str, Any]] = []
     for r in candidates:
         # THE WHOLE ACCOUNT, THEN THIS BRANCH'S DOCUMENTS. The customer's ledger is walked

@@ -71,12 +71,10 @@ async def test_the_migrations_built_this_database() -> None:
             ).scalar_one()
     finally:
         await engine.dispose()
-    assert int(applied) > 100, (
-        f"only {applied} migrations recorded - this is not a migrated database"
-    )
-    assert int(tables) > 50, (
-        f"only {tables} tables in public - the migrations did not build this"
-    )
+    assert (
+        int(applied) > 100
+    ), f"only {applied} migrations recorded - this is not a migrated database"
+    assert int(tables) > 50, f"only {tables} tables in public - the migrations did not build this"
 
 
 async def test_a_licence_activates_against_it(monkeypatch: pytest.MonkeyPatch) -> None:

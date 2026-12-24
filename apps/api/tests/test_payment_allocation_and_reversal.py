@@ -228,9 +228,10 @@ async def test_reversing_a_collection_is_a_movement_and_the_original_stays(
     # out is two movements, and count 2 / total 0.00 says nothing happened twice.
     day = await cashier_service.day_report(db_session, branch_id=branch.id, day=pharmacy_today())
     assert day["collections_wallet"] == {"count": 1, "total": "60.00"}, "what came in"
-    assert day["collection_reversals_wallet"] == {"count": 1, "total": "60.00"}, (
-        "what went back out"
-    )
+    assert day["collection_reversals_wallet"] == {
+        "count": 1,
+        "total": "60.00",
+    }, "what went back out"
 
 
 async def test_a_collection_cannot_be_reversed_twice(

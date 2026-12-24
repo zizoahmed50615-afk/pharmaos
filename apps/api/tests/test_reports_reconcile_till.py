@@ -657,17 +657,17 @@ async def test_an_exchange_is_its_own_line_and_not_debt_relief(
 
     exchange_amount = _bucket_total(z, "refunds_exchange")
     assert Decimal(exchange_amount) > 0, "the till states no exchange, so this test proves nothing"
-    assert summary["refunds_exchange_applied"] == exchange_amount, (
-        "the report's exchange line is the till's exchange figure"
-    )
-    assert Decimal(str(summary["refunds_debt_relief"])) == Decimal("0.00"), (
-        "an exchange is not a cancelled debt"
-    )
-    assert by_refund.get("exchange_applied") == exchange_amount, (
-        "and the table carries it as its row"
-    )
+    assert (
+        summary["refunds_exchange_applied"] == exchange_amount
+    ), "the report's exchange line is the till's exchange figure"
+    assert Decimal(str(summary["refunds_debt_relief"])) == Decimal(
+        "0.00"
+    ), "an exchange is not a cancelled debt"
+    assert (
+        by_refund.get("exchange_applied") == exchange_amount
+    ), "and the table carries it as its row"
     # The identity the split rests on: what left the drawer plus what did not equals the credit.
     rows_total = sum(Decimal(str(r["total"])) for r in sales["by_refund_method"])
-    assert rows_total == Decimal(str(summary["refunds_total"])), (
-        "the refund rows sum to the credit given, so the table reconciles on its face"
-    )
+    assert rows_total == Decimal(
+        str(summary["refunds_total"])
+    ), "the refund rows sum to the credit given, so the table reconciles on its face"

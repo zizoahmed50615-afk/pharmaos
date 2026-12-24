@@ -5,7 +5,7 @@
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
       "object": 252,
-      "list": 41,
+      "list": 42,
       "map-of-records": 1
     }
   },
@@ -1509,6 +1509,39 @@
         "count",
         "lines",
         "run"
+      ]
+    },
+    "/api/v1/purchases/replenishment": {
+      "kind": "list",
+      "properties": [
+        "awaiting_approval_quantity",
+        "days_of_cover",
+        "days_of_cover_basis",
+        "days_to_expiry",
+        "demand_days",
+        "demand_units",
+        "demand_window_days",
+        "expired_quantity",
+        "expiring_quantity",
+        "max_stock_level",
+        "medication_id",
+        "min_stock_level",
+        "next_expected_date",
+        "next_expiry_date",
+        "on_order_quantity",
+        "open_order_count",
+        "position_quantity",
+        "reasons",
+        "reorder_point",
+        "reorder_threshold",
+        "returned_units",
+        "sellable_quantity",
+        "severity",
+        "shelf_location",
+        "sold_units",
+        "trade_name",
+        "trade_name_ar",
+        "units_to_reorder_point"
       ]
     },
     "/api/v1/purchases/returns": {

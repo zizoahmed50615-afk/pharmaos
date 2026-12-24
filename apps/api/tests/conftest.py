@@ -34,6 +34,7 @@ import asyncio
 import contextlib
 import os
 import signal
+import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -831,7 +832,8 @@ def pytest_sessionstart(session):  # noqa: ANN001, ARG001
             "WHERE datname = current_database() AND pid <> pg_backend_pid() "
             # %% because psycopg2 reads a bare % as a placeholder once parameters are
             # passed; without it this sweep raised, was suppressed, and terminated nothing.
-            "AND state LIKE 'idle in transaction%%' " "AND extract(epoch FROM backend_start) < %s",
+            "AND state LIKE 'idle in transaction%%' "
+            "AND extract(epoch FROM backend_start) < %s",
             (_SESSION_STARTED_AT[0],),
         )
 
@@ -980,6 +982,84 @@ def pytest_runtest_setup(item):  # noqa: ANN001, ARG001
 
 
 _install_checkout_recorder()
+
+# ---------------------------------------------------------------- the tmp_path DACL initdb refuses
+# A DIRECTORY MADE THE WAY PYTEST MAKES ITS TEMP DIRECTORIES CARRIES AN ACL initdb CANNOT USE.
+# Measured 24 Dec 2026 on the Windows suite, probe run 51515374835, same binaries, same volume,
+# same account - only the creator differed:
+#
+#   made by Path.mkdir()      SYSTEM, BUILTIN\\Administrators, <account>:(OI)(CI)(F)    initdb rc=0
+#   made by tempfile.mkdtemp  SYSTEM, BUILTIN\\Administrators, OWNER RIGHTS:(OI)(CI)(F) initdb rc=1
+#     initdb: error: could not create directory "<parent>": File exists
+#
+# No ACE names the account running the process, so initdb cannot traverse that directory even
+# though Python - which owns it - writes inside it happily. That asymmetry is what made eleven
+# restore rows red for two days: the message names the parent because pg_mkdir_p leaves its
+# buffer truncated at the component that refused, and the component was the pytest temp
+# directory itself. Pre-creating the target does NOT help (arm G, rc=1); granting the account on
+# the directory DOES (arm H, rc=0), and that is what this fixture does.
+#
+# It is a harness fact, not a product one: a device's data directory is made by the installer with
+# an ACE for the daily user, so the product's restore path never had this problem. The tests hand
+# the product a tmp_path, and pytest's tmp_path is mkdtemp-shaped, so the grant belongs here.
+#
+# THE POPULATION IS THE MODULES THAT START A CLUSTER, named rather than guessed: a module that
+# hands a tmp_path to initdb or to the product's restore is listed here, and a new one must be
+# added. The list is every module in tests/ that calls restore_in_place, restore_to_cluster,
+# _init_staging or _init_cluster (grepped, 24 Dec 2026).
+_CLUSTER_TEMP_MODULES = frozenset(
+    {
+        "test_backup_pgdata_guard",
+        "test_backup_restore_cluster",
+        "test_initdb_secret_location",
+        "test_numbering_across_restore",
+        "test_restore_catalog_fidelity",
+        "test_restore_durable_state",
+        "test_restore_maintenance_lock",
+        "test_restore_review_wiring",
+        "test_restore_rollback_reason",
+    }
+)
+
+
+def grant_tmp_path_to_initdb(path: Path) -> str:
+    """Give the running account an inheritable ACE on `path`. Windows only, best effort."""
+    if os.name != "nt":
+        return f"{path}: not needed on this platform"
+    account = os.environ.get("USERNAME")
+    domain = os.environ.get("USERDOMAIN")
+    if not account:
+        return f"{path}: no USERNAME to grant"
+    who = f"{domain}\\{account}" if domain else account
+    try:
+        done = subprocess.run(  # noqa: S603, S607 - icacls ships with Windows
+            ["icacls", str(path), "/grant", f"{who}:(OI)(CI)F"],
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except OSError as exc:  # pragma: no cover - icacls is present on Windows
+        return f"{path}: grant failed ({exc})"
+    detail = " ".join((done.stdout or done.stderr or b"").decode(errors="replace").split())
+    return f"{path}: rc={done.returncode} {detail}"
+
+
+@pytest.fixture(autouse=True)
+def _initdb_can_traverse_tmp_path(request: pytest.FixtureRequest) -> None:
+    """Grant the account on the test's tmp_path for the modules that start a cluster.
+
+    `tmp_path` is requested lazily, so a test in any other module pays nothing - not a directory
+    and not an icacls call. A module added to _CLUSTER_TEMP_MODULES without a cluster is harmless;
+    a cluster module left out of it fails with initdb naming the parent, which is the message
+    this comment exists to explain.
+    """
+    module = getattr(request.node, "module", None)
+    name = module.__name__.rsplit(".", 1)[-1] if module is not None else ""
+    if name not in _CLUSTER_TEMP_MODULES:
+        return
+    path = request.getfixturevalue("tmp_path")
+    print(f"\n[qa] {grant_tmp_path_to_initdb(path)}")
+
 
 # ---------------------------------------------------------------- the host-clock gate
 # THE HOST'S DAY, PUT A WHOLE DAY BEHIND THE PHARMACY'S. On the CI runner the host is UTC and the

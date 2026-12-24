@@ -42,6 +42,7 @@ from pharmaos_api.services.backup_service import (
     _pg_ctl_start,
     _wait_ready,
 )
+from tests import conftest
 
 _DB_USER = "pharmaos"
 _DB_PASSWORD = "R3store!Fidelity#7"
@@ -135,6 +136,12 @@ async def _create_database(port: int, name: str) -> None:
 def restored_pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[str, str]:
     """Source database from this tree, backed up and restored the way the device does."""
     root = tmp_path_factory.mktemp("restore-fidelity")
+    # A DIRECTORY FROM tmp_path_factory IS mkdtemp-SHAPED, and initdb refuses it: measured 24 Dec
+    # 2026 (probe run 51515374835, arm D rc=1, arm H rc=0), the DACL carries SYSTEM, Administrators
+    # and OWNER RIGHTS with no ACE naming the account, so initdb cannot traverse it while Python
+    # can write inside it. conftest grants on tmp_path for the tmp_path-shaped modules; this fixture
+    # builds its own root, so it grants on its own root, and the children inherit it.
+    print(f"\n[qa] {conftest.grant_tmp_path_to_initdb(root)}")
     source_dir = root / "source"
     restore_dir = root / "restore"
     dump = root / "tree.dump"
@@ -265,9 +272,9 @@ def test_restore_reproduces_the_catalog(restored_pair: tuple[str, str]) -> None:
     )
 
     unexpected_cosmetic = set(cosmetic) - TEXT_ONLY_CATEGORIES
-    assert (
-        not unexpected_cosmetic
-    ), f"cast-annotation difference in a category that does not allow it: {unexpected_cosmetic}"
+    assert not unexpected_cosmetic, (
+        f"cast-annotation difference in a category that does not allow it: {unexpected_cosmetic}"
+    )
 
 
 def test_text_only_index_predicates_agree_row_by_row(restored_pair: tuple[str, str]) -> None:
@@ -279,7 +286,7 @@ def test_text_only_index_predicates_agree_row_by_row(restored_pair: tuple[str, s
         )
     )
     assert len(results) == len(KNOWN_TEXT_ONLY_INDEXES), (
-        "the probe did not run for every allowed index: " f"{sorted(r['index'] for r in results)}"
+        f"the probe did not run for every allowed index: {sorted(r['index'] for r in results)}"
     )
     for result in results:
         assert result["rows"] > 0, f"{result['index']}: the probe generated no rows"

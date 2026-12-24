@@ -402,12 +402,37 @@ async def owner_session() -> AsyncIterator[AsyncSession]:
 # DB without memberships. These QA-database-only triggers grant every user
 # membership of every live branch (the pre-F-001 behaviour), so the legacy tests keep
 # testing what they test. tests/test_branch_isolation.py uses the `strict_branches`
-# fixture, which DISABLES the triggers to exercise the real rule. They are created
+# fixture, which switches the shim off to exercise the real rule. They are created
 # only in the `_qa_` test database (guarded at the top of this file).
-# ---------------------------------------------------------------------------
+#
+# THE SHIM IS INSTALLED ONCE AND ASKS A SESSION SETTING. IT IS NEVER ENABLED OR DISABLED WITH DDL.
+#
+# It used to be three triggers toggled with ALTER TABLE ... DISABLE/ENABLE TRIGGER. ENABLE takes a
+# ShareRowExclusiveLock on users, branches and customers, so a test that left a transaction open on
+# any of them made the fixture's teardown wait for as long as that transaction lived - and the
+# wait was in fixture teardown, where the per-test alarm cannot see it. That is how
+# test_customers_m5 hung on 23 Dec and read as a product lock: the harness was waiting on its own
+# ALTER.
+#
+# So the triggers are created once, always fire, and their body returns immediately unless the
+# setting says the permissive world was asked for. Turning strict on costs one catalog write and no
+# table lock, and there is nothing for teardown to wait for.
+#
+# THE SETTING IS FAIL-CLOSED: only the literal 'off' turns the grants on. Unset, empty,
+# misspelled or stale all measure the REAL rule. The old world was permissive whenever nothing had
+# set the switch - on 22 Dec nothing did, and 2496 tests measured a database with no branch
+# isolation at all while the header said nothing about it. A default that fails towards the real
+# rule cannot repeat that.
+_QA_STRICT_SETTING = "pharmaos.qa.strict_branches"
+_QA_PERMISSIVE_VALUE = "off"
+
 _QA_SHIM_SQL = """
 CREATE OR REPLACE FUNCTION qa_grant_user_branches() RETURNS trigger AS $f$
 BEGIN
+    -- Strict (the default): the compatibility shim does nothing and the real rule applies.
+    IF coalesce(current_setting('pharmaos.qa.strict_branches', true), '') <> 'off' THEN
+        RETURN NEW;
+    END IF;
     IF TG_TABLE_NAME = 'users' THEN
         INSERT INTO user_branches (user_id, branch_id)
         SELECT NEW.id, b.id FROM branches b WHERE NOT b.is_deleted
@@ -423,22 +448,33 @@ BEGIN
     END IF;
     RETURN NEW;
 END $f$ LANGUAGE plpgsql;
-DROP TRIGGER IF EXISTS trg_qa_users_grant ON users;
-CREATE TRIGGER trg_qa_users_grant AFTER INSERT ON users
-    FOR EACH ROW EXECUTE FUNCTION qa_grant_user_branches();
-DROP TRIGGER IF EXISTS trg_qa_branches_grant ON branches;
-CREATE TRIGGER trg_qa_branches_grant AFTER INSERT ON branches
-    FOR EACH ROW EXECUTE FUNCTION qa_grant_user_branches();
-DROP TRIGGER IF EXISTS trg_qa_customers_grant ON customers;
-CREATE TRIGGER trg_qa_customers_grant AFTER INSERT ON customers
-    FOR EACH ROW EXECUTE FUNCTION qa_grant_user_branches();
-"""
 
-
-_QA_SHIM_DROP_SQL = """
-DROP TRIGGER IF EXISTS trg_qa_users_grant ON users;
-DROP TRIGGER IF EXISTS trg_qa_branches_grant ON branches;
-DROP TRIGGER IF EXISTS trg_qa_customers_grant ON customers;
+-- CREATE, never DROP-and-CREATE: the steady state takes no lock on the three tables at all, and a
+-- table lock is what this whole arrangement exists to keep out of the harness.
+DO $do$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_trigger
+        WHERE tgname = 'trg_qa_users_grant' AND tgrelid = 'users'::regclass
+    ) THEN
+        EXECUTE 'CREATE TRIGGER trg_qa_users_grant AFTER INSERT ON users '
+                'FOR EACH ROW EXECUTE FUNCTION qa_grant_user_branches()';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_trigger
+        WHERE tgname = 'trg_qa_branches_grant' AND tgrelid = 'branches'::regclass
+    ) THEN
+        EXECUTE 'CREATE TRIGGER trg_qa_branches_grant AFTER INSERT ON branches '
+                'FOR EACH ROW EXECUTE FUNCTION qa_grant_user_branches()';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_trigger
+        WHERE tgname = 'trg_qa_customers_grant' AND tgrelid = 'customers'::regclass
+    ) THEN
+        EXECUTE 'CREATE TRIGGER trg_qa_customers_grant AFTER INSERT ON customers '
+                'FOR EACH ROW EXECUTE FUNCTION qa_grant_user_branches()';
+    END IF;
+END $do$;
 """
 
 
@@ -467,6 +503,100 @@ def _run_sql(sql: str) -> None:
     asyncio.run(_go())
 
 
+# THE WORLD IS PUT ON EACH CONNECTION AS IT IS OPENED, NOT ON THE DATABASE.
+#
+# A connect event sees every connection the app opens before its first statement, so the setting
+# is there for the inserts the shim cares about without a catalog write, without ALTER DATABASE,
+# and without terminating or severing a connection anything is using.
+_BRANCH_WORLD: list[bool] = [False]  # True = permissive (the shim's grants fire)
+_BRANCH_WORLD_HOOKED: list[bool] = [False]
+
+
+def _apply_branch_world(dbapi_connection: object, _record: object) -> None:
+    """Set this run's branch world on a connection as it opens.
+
+    asyncpg's adapter exposes the driver connection and the greenlet's await helper; a sync driver
+    has a cursor. Both paths run one statement, before the connection is handed to anybody.
+    """
+    sql = (
+        f"SET {_QA_STRICT_SETTING} = '{_QA_PERMISSIVE_VALUE}'"
+        if _BRANCH_WORLD[0]
+        else f"RESET {_QA_STRICT_SETTING}"
+    )
+    await_ = getattr(dbapi_connection, "await_", None)
+    driver = getattr(dbapi_connection, "driver_connection", None)
+    if await_ is not None and driver is not None:
+        await_(driver.execute(sql))
+        return
+    cursor = dbapi_connection.cursor()  # type: ignore[attr-defined]
+    try:
+        cursor.execute(sql)
+    finally:
+        cursor.close()
+
+
+def _install_branch_world_hook() -> None:
+    """Register the connect hook once, on the engine the suite actually uses."""
+    if _BRANCH_WORLD_HOOKED[0]:
+        return
+    from sqlalchemy import event
+
+    from pharmaos_api.db import get_engine
+
+    event.listen(get_engine().sync_engine, "connect", _apply_branch_world)
+    _BRANCH_WORLD_HOOKED[0] = True
+
+
+def _set_branch_world(*, permissive: bool) -> None:
+    """Change the world for connections opened from now on, and retire the open ones.
+
+    The hook decides at connect time, so a connection opened before the change keeps the world it
+    was opened in. Disposing the pool retires those without severing anything mid-statement: the
+    next checkout opens a fresh connection, which goes through the hook.
+    """
+    _BRANCH_WORLD[0] = permissive
+    _dispose_pool()
+
+
+def _dispose_pool() -> None:
+    import asyncio
+
+    from pharmaos_api.db import get_engine
+
+    try:
+        asyncio.run(get_engine().dispose())
+    except RuntimeError as exc:
+        raise RuntimeError(
+            "the QA pool could not be retired when the branch world changed "
+            f"({exc}). Its connections belong to the session's event loop and a sync fixture "
+            "disposes from outside it; run PHARMAOS_QA_STRICT_BRANCHES=1 (the default), which "
+            "never changes the world mid-session."
+        ) from exc
+
+
+def _shim_function_present() -> bool:
+    """Is the shim's trigger function actually installed in this QA database?
+
+    A shim that was never installed and a shim that grants permissively look identical from the
+    outside, so the session proves the function exists rather than assuming the install ran.
+    """
+    import asyncio
+
+    import asyncpg
+
+    async def _go() -> bool:
+        conn = await asyncpg.connect(_TEST_DB)
+        try:
+            present = await conn.fetchval(
+                "SELECT to_regprocedure('qa_grant_user_branches()') IS NOT NULL"
+            )
+            return bool(present)
+        finally:
+            await conn.close()
+
+    return asyncio.run(_go())
+
+
 _SHIM_TRIGGERS = (
     "trg_qa_users_grant",
     "trg_qa_branches_grant",
@@ -474,13 +604,13 @@ _SHIM_TRIGGERS = (
 )
 
 # PHARMAOS_QA_STRICT_BRANCHES=1 runs the whole session under the real rule: the
-# compatibility triggers are DROPPED, not merely not-created.
+# compatibility triggers are installed but inert, and the setting says so.
 #
-# Why it is a drop and not a skip: the triggers are schema objects, so they outlive
-# the pytest process that created them. A switch that only skipped creating them
-# would leave the previous run's triggers in place and report "strict" while every
-# user still had every branch - a measurement that depends on the previous run
-# having been polite is not a measurement.
+# Why it is installed in both worlds and switched by a setting, and not dropped: the triggers are
+# schema objects, so they outlive the pytest process that created them. A switch that only skipped
+# creating them would leave the previous run's triggers in place and report "strict" while every
+# user still had every branch - a measurement that depends on the previous run having been polite
+# is not a measurement. Installed always and read per session, the world is a property of THIS run.
 # STRICT IS THE DEFAULT, HERE AND IN gate-api.sh. Measured on 22 Dec: nothing set this switch,
 # so all 2496 test functions ran in a world where every user (and every customer) held every
 # branch, and branch isolation was measured only where a test opted in. One world everywhere: a
@@ -535,14 +665,21 @@ def pytest_report_header(config) -> str:
 
 @pytest.fixture(scope="session", autouse=True)
 def _qa_branch_membership_shim() -> None:
+    """Install the shim ONCE, then put the session in the world it says it measures.
+
+    The shim is never dropped and never enabled or disabled with DDL: it exists in both worlds
+    and its body decides. Strict is the default, so the strict world costs one catalog write
+    here and nothing per test.
+    """
+    _install_branch_world_hook()
+    _run_sql(_QA_SHIM_SQL)
+    _set_branch_world(permissive=not _STRICT_BRANCH_MODE)
     if _STRICT_BRANCH_MODE:
-        _run_sql(_QA_SHIM_DROP_SQL)
         print(
             "branch world: STRICT - the real rule; a user holds exactly the branches a test grants "
             "(PHARMAOS_QA_STRICT_BRANCHES=0 asks for the permissive world)"
         )
         return
-    _run_sql(_QA_SHIM_SQL)
     print(
         "branch world: PERMISSIVE - the QA shim is on; every user and every customer "
         "holds every live "
@@ -555,53 +692,61 @@ def _qa_branch_membership_shim() -> None:
 def _assert_branch_shim_state(_qa_branch_membership_shim: None) -> None:
     """The session states which world it is in, and this proves it before any test runs.
 
-    Both directions matter. In the default mode the triggers MUST be there, or a test
-    that relies on them silently measures the real rule. In strict mode they must be
-    ABSENT, or a converted file passes for the old reason. Either way the answer comes
-    from pg_trigger, not from the environment variable that was supposed to arrange it.
+    Both directions matter. The shim's triggers must be installed in BOTH worlds - they are the
+    thing that carries the setting, and a missing trigger is a world that depends on what the last
+    run left in the database. And the setting a new connection reads must be the one the header
+    claims: in the strict world anything but 'off', in the permissive world exactly 'off'. Either
+    answer comes from the database, not from the environment variable that was supposed to
+    arrange it.
     """
     present = _shim_triggers_present()
-    if _STRICT_BRANCH_MODE:
-        assert not present, (
-            "PHARMAOS_QA_STRICT_BRANCHES is set but the compatibility triggers are still "
-            f"installed: {sorted(present)}. Every user would still hold every branch."
-        )
-    else:
-        assert present == set(_SHIM_TRIGGERS), (
-            "the QA branch-membership shim is not installed "
-            f"(present: {sorted(present)}). Branch-scoped tests would be measuring the "
-            "real rule while believing they run under the compatibility shim."
-        )
+    assert present == set(_SHIM_TRIGGERS), (
+        "the QA branch-membership shim is not installed "
+        f"(present: {sorted(present)}). The world this run measures would depend on whatever the "
+        "last run left in the database."
+    )
+    # A shim that was never installed and a shim that grants permissively look identical from the
+    # outside, so the install is proved here rather than assumed. That the setting actually reaches
+    # a connection is proved end to end, on a real connection, in test_branch_shim_installed.py.
+    assert _shim_function_present(), (
+        f"the shim's trigger function is not installed in this database, so {_QA_STRICT_SETTING} "
+        "would be read by nothing and every test would measure the real rule while the header "
+        "says PERMISSIVE."
+    )
+    assert _BRANCH_WORLD[0] == (not _STRICT_BRANCH_MODE), (
+        f"the session is in the {'strict' if _STRICT_BRANCH_MODE else 'permissive'} world but the "
+        "connect hook would set the other one on every new connection"
+    )
 
 
 @pytest.fixture
 def strict_branches() -> Iterator[None]:
-    """Disable the compatibility shim: memberships are exactly what a test inserts.
+    """Measure the real rule for this test: the shim's grants must not fire.
 
-    Under PHARMAOS_QA_STRICT_BRANCHES the triggers are already gone for the whole
-    session, so there is nothing to toggle."""
+    Strict is the session's world by default, so this is a no-op there. In the permissive world
+    it flips the setting for the duration of the test and puts it back: a catalog write on the
+    database, no ALTER TABLE, no lock on users/branches/customers, and nothing for teardown to
+    wait on.
+    """
     if _STRICT_BRANCH_MODE:
         yield
         return
-    _run_sql(
-        "ALTER TABLE users DISABLE TRIGGER trg_qa_users_grant;"
-        "ALTER TABLE branches DISABLE TRIGGER trg_qa_branches_grant;"
-        "ALTER TABLE customers DISABLE TRIGGER trg_qa_customers_grant;"
+    # A test asking for strict must not already hold a session: a connection opened before the
+    # world changes keeps the setting it was opened with, so its inserts would still be granted
+    # every branch and the test would measure the permissive world while asking for the real one.
+    from pharmaos_api.db import get_engine
+
+    checked_out = get_engine().pool.checkedout()
+    assert checked_out == 0, (
+        f"{checked_out} connection(s) were already checked out when `strict_branches` started, so "
+        "they would keep the permissive setting for the whole test. Take `strict_branches` as a "
+        "fixture argument before anything opens a session."
     )
+    _set_branch_world(permissive=False)
     try:
         yield
     finally:
-        # A bounded wait, because the unbounded one was a silent hang. ENABLE TRIGGER needs a lock
-        # that a transaction the test left open still holds, and the wait happens in fixture
-        # teardown, where the per-test alarm cannot see it: the suite stalls for as long as the lock
-        # lives (measured with pg_locks on 22 Dec, not guessed). With lock_timeout the toggle fails
-        # loudly and names the backend, which is a leak to fix in the test rather than a mystery.
-        _run_sql(
-            "SET lock_timeout = '10s';"
-            "ALTER TABLE users ENABLE TRIGGER trg_qa_users_grant;"
-            "ALTER TABLE branches ENABLE TRIGGER trg_qa_branches_grant;"
-            "ALTER TABLE customers ENABLE TRIGGER trg_qa_customers_grant;"
-        )
+        _set_branch_world(permissive=True)
 
 
 # ---------------------------------------------------------------------------
@@ -765,7 +910,9 @@ class _SuiteLock:
         asyncio.set_event_loop(loop)
 
         async def hold() -> None:
-            conn = await asyncpg.connect(self._dsn)
+            conn = await asyncpg.connect(
+                self._dsn, server_settings={"application_name": "pharmaos-suite-lock"}
+            )
             # A BOUNDED WAIT, NOT AN INFINITE ONE. Blocking forever is the wrong failure: a suite
             # killed with -9 leaves no lock, but a suite that is merely stuck holds one, and an
             # unbounded wait turns "someone else is running" into "this run hangs with no output".

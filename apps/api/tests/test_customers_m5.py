@@ -59,10 +59,10 @@ async def _memberships_are_explicit(strict_branches: None, db_session: AsyncSess
     permission verdicts and the isolation assertions mean what they say.
     """
     yield
-    # End any transaction this test left open BEFORE strict_branches re-enables the triggers.
-    # "ALTER TABLE customers ENABLE TRIGGER" needs a lock that a lingering transaction holds, and
-    # the wait happens in fixture teardown where the per-test alarm cannot see it: the run stalls
-    # for as long as the lock lives. Measured with pg_locks, not guessed.
+    # End any transaction this test left open BEFORE strict_branches puts the permissive world
+    # back. The fixture no longer takes a table lock (the shim reads a session setting), but a
+    # connection still inside a transaction is not idle, so it is not recycled, and it would
+    # carry the strict setting into the next test.
     await db_session.rollback()
 
 

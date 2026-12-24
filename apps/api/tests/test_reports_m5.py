@@ -89,8 +89,9 @@ async def _memberships_are_explicit(strict_branches: None, db_session: AsyncSess
     what they say.
     """
     yield
-    # End any transaction this test left open before strict_branches re-enables the triggers;
-    # otherwise the ALTER waits on that transaction's lock (see conftest).
+    # End any transaction this test left open before strict_branches puts the permissive world
+    # back: a connection still inside a transaction is not idle, so it is not recycled, and it
+    # would carry the strict setting into the next test (see conftest).
     await db_session.rollback()
 
 

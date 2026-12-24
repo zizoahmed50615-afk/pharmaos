@@ -60,8 +60,29 @@ if (files.length === 0) {
   process.exit(1);
 }
 
+// A GATE'S OWN SELF-TEST IS NOT A FIXTURE (24 Dec). check-receipt-print.mjs carries cases like
+// `row('1,250.00', ['ج.م', 'الإجمالي'])` whose whole purpose is to prove that grouped money is CAUGHT -
+// the grouped string is the subject of that assertion, not a value anything parses. This gate reported
+// them as two findings, which is the same mistake as planting outside a gate's subject: it measured the
+// instrument instead of the tree. Files named check-*.mjs under harness/ are gates, and they are counted
+// and named here rather than silently skipped.
+const isGate = (file) => /(^|\/)check-[^/]*\.mjs$/.test(file);
+const gateFiles = files.filter(isGate);
+const fixtureFiles = files.filter((file) => !isGate(file));
+if (fixtureFiles.length === 0) {
+  console.error(
+    'fixture money FAILED: every file the walk found is a gate, so there is no fixture population left and "no grouped amount" would be a statement about nothing.',
+  );
+  process.exit(1);
+}
+console.log(
+  `${fixtureFiles.length} fixture file(s) measured; ${gateFiles.length} gate file(s) skipped, because a ` +
+    "gate's own self-test cases are its subject, not fixture data" +
+    (gateFiles.length ? ` (${gateFiles.slice(0, 3).map((f) => f.slice(ROOT.length)).join(', ')}${gateFiles.length > 3 ? ', ...' : ''})` : ''),
+);
+
 const hits = [];
-for (const file of files) {
+for (const file of fixtureFiles) {
   const lines = readFileSync(file, 'utf8').split('\n');
   lines.forEach((line, i) => {
     if (line.trimStart().startsWith('//') || line.trimStart().startsWith('*')) return;
@@ -150,7 +171,10 @@ if (process.env.HARNESS_TRIPLE_SELFTEST === '1') {
 }
 
 const tripleProblems = [];
-for (const file of files) {
+// The same population as the grouped-money scan, for the same reason: a gate's self-test literals are
+// planted on purpose - this file's own negative control writes a triple that disagrees so the rule can
+// be seen to fire - and reading them as fixture data reports the instrument as the defect.
+for (const file of fixtureFiles) {
   tripleProblems.push(...tripleHits(readFileSync(file, 'utf8'), file.slice(ROOT.length)));
 }
 if (tripleProblems.length) {

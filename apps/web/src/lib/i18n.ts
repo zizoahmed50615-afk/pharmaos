@@ -3695,6 +3695,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.cash_expenses': 'مصروفات نقدية من الدرج',
     'cashier.cash_in': 'نقد مُودَع في الدرج',
     'cashier.cash_out': 'نقد مسحوب من الدرج',
+    'cashier.supplier_payments': 'مدفوعات الموردين من الدرج',
+    'cashier.supplier_payments_note':
+      'منها {count} دفعة إلى {suppliers} مورد. داخلة في إجمالي النقد المسحوب، ومطروحة من النقد المتوقع.',
     'cashier.cash_in_action': 'إيداع نقد في الدرج',
     'cashier.cash_out_action': 'سحب نقد من الدرج',
     'cashier.cash_move_amount': 'المبلغ',
@@ -3707,6 +3710,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.reason_safe_drop': 'توريد للخزنة/البنك',
     'cashier.reason_change_purchase': 'شراء فكّة',
     'cashier.reason_other_out': 'أخرى (اكتب ملاحظة)',
+    'cashier.reason_supplier_payment': 'سداد مورد من الدرج',
     'errors.E-CSH-005':
       'لا توجد وردية مفتوحة، فلا يمكن تسجيل البيع. افتح وردية أولًا ثم أعد المحاولة.',
     'errors.E-CSH-006':
@@ -3714,6 +3718,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CSH-003': 'الدرج لا يحوي هذا المبلغ من النقد',
     'errors.E-CSH-004': 'السبب لا يناسب هذه الحركة (و«أخرى» تتطلب ملاحظة)',
     'errors.E-CSH-007': 'الدرج مش مطابق للنقد المتوقع، ولازم تكتب سبب قبل ما تقفل',
+    'errors.E-CSH-008':
+      'سداد المورد نقدًا يخرج من الدرج، فلازم تكون فيه وردية مفتوحة. افتح وردية، أو سدّد بتحويل بنكي أو شيك.',
     'errors.E-CSH-007-short': 'الدرج ناقص {amount}',
     'errors.E-CSH-007-over': 'الدرج زايد {amount}',
     'cashier.total_expenses': 'إجمالي المصروفات',
@@ -8406,6 +8412,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.cash_expenses': 'Cash expenses from drawer',
     'cashier.cash_in': 'Cash paid into the drawer',
     'cashier.cash_out': 'Cash paid out of the drawer',
+    'cashier.supplier_payments': 'Supplier payments from the drawer',
+    'cashier.supplier_payments_note':
+      '{count} payment(s) to {suppliers} supplier(s). Included in cash out and deducted from expected cash.',
     'cashier.cash_in_action': 'Pay cash into the drawer',
     'cashier.cash_out_action': 'Pay cash out of the drawer',
     'cashier.cash_move_amount': 'Amount',
@@ -8418,6 +8427,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.reason_safe_drop': 'Safe / bank drop',
     'cashier.reason_change_purchase': 'Buying change',
     'cashier.reason_other_out': 'Other (note required)',
+    'cashier.reason_supplier_payment': 'Supplier payment from the drawer',
     'errors.E-CSH-005':
       'No shift is open, so the sale cannot be recorded. Open a shift first, then try again.',
     'errors.E-CSH-006':
@@ -8425,6 +8435,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CSH-003': 'The drawer does not hold that much cash',
     'errors.E-CSH-004': 'The reason does not fit this movement ("Other" needs a note)',
     'errors.E-CSH-007':
+    'errors.E-CSH-008':
+      'A cash payment to a supplier comes out of the drawer, so a shift must be open. Open a shift, or pay by bank transfer or cheque.',
       'The drawer does not match its expected cash, and closing it needs a written reason',
     'errors.E-CSH-007-short': 'The drawer is short {amount}',
     'errors.E-CSH-007-over': 'The drawer is over {amount}',

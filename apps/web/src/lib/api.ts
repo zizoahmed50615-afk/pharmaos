@@ -2662,6 +2662,16 @@ export interface TillZReport {
   card_total: string;
   cash_in_total: string;
   cash_out_total: string;
+  /**
+   * The part of cash_out_total that settled distributor invoices, named on its own line: a generic
+   * outflow does not say where the money went, and the owner's first question about a short drawer
+   * is whether the pharmacy paid a supplier out of it.
+   */
+  supplier_payments: {
+    count: number;
+    total: string;
+    suppliers: { supplier_id: string; name: string | null; count: number; total: string }[];
+  };
   /** Money already in the drawer when the shift opened — no sale explains it. */
   opening_float_total: string;
   /** Cash paid out of the drawer as an expense (card expenses are not here). */

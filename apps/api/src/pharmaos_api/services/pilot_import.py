@@ -1565,7 +1565,7 @@ async def post_supplier_payment(
     method: str,
     note: str = "",
     reference: str = "",
-) -> None:
+) -> uuid.UUID:
     """We paid a distributor: the debt goes down by an ordinary negative entry.
 
     Without this the supplier balance only ever grows, which makes the
@@ -1575,6 +1575,11 @@ async def post_supplier_payment(
 
     The method is required by the source constraint on purpose: money left the
     pharmacy one way or another, and "we paid" with no route is not a fact.
+
+    RETURNS THE ROW'S ID, because this row is one half of a payment. A cash payment also takes
+    the money out of a drawer (20261225000400), and the movement that records it names this row;
+    supplier_service.pay_supplier is the only caller that needs the id, and it needs it to write
+    both halves in one transaction. Nothing about the ledger row itself changed.
     """
 
     from sqlalchemy import text
@@ -1583,12 +1588,13 @@ async def post_supplier_payment(
         raise ValueError("a payment must be positive; it is stored as a negative entry")
     if method not in ("cash", "bank", "cheque"):
         raise ValueError("a supplier payment needs a method: cash, bank or cheque")
-    await session.execute(  # type: ignore[attr-defined]
+    row = await session.execute(  # type: ignore[attr-defined]
         text(
             "INSERT INTO supplier_ledger_entries"
             " (branch_id, supplier_id, entry_type, amount, method, note, reference,"
             "  business_day, created_by)"
             " VALUES (:b, :s, 'supplier_payment', :a, :m, :note, :ref, :d, :u)"
+            " RETURNING id"
         ).bindparams(
             b=branch_id,
             s=supplier_id,
@@ -1600,3 +1606,4 @@ async def post_supplier_payment(
             d=pharmacy_today(),
         )
     )
+    return row.scalar_one()

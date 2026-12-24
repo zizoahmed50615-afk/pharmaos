@@ -118,6 +118,12 @@ class CashMovement(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     reason_code: Mapped[str] = mapped_column(String(30), nullable=False)
     note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    #: The supplier_ledger_entries row this movement settles (20261225000400). Set on
+    #: `supplier_payment` movements and on nothing else: the payment and the cash leaving the
+    #: drawer are one fact, and the constraint in the migration makes them inseparable.
+    supplier_ledger_entry_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("supplier_ledger_entries.id"), nullable=True
+    )
 
 
 class Invoice(MandatoryColumnsMixin, Base):

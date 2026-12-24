@@ -426,12 +426,22 @@ async def session_summary(session: AsyncSession, cash_session: CashSession) -> d
                 SELECT COUNT(*) FILTER (WHERE amount > 0),
                        COALESCE(SUM(amount) FILTER (WHERE amount > 0), 0),
                        COUNT(*) FILTER (WHERE amount < 0),
-                       COALESCE(-SUM(amount) FILTER (WHERE amount < 0), 0)
+                       COALESCE(-SUM(amount) FILTER (WHERE amount < 0), 0),
+                       COUNT(*) FILTER (WHERE reason_code = 'supplier_payment'),
+                       COALESCE(-SUM(amount) FILTER (WHERE reason_code = 'supplier_payment'), 0)
                 FROM cash_movements
                 WHERE cash_session_id = :s AND NOT is_deleted
                 """).bindparams(s=cash_session.id))).one()
     movements_in = Decimal(mv_row[1])
     movements_out = Decimal(mv_row[3])
+    # CASH OUT TO SUPPLIERS IS ALREADY INSIDE cash_out_total AND INSIDE expected_cash - it is one
+    # of the outflows the drawer equation subtracts. It is returned separately because the shift's
+    # close has to be able to say "of which 4,000.00 went to distributors": a generic "cash out"
+    # line answers what left the till, not where the money went, and the owner reads the sheet for
+    # the second question. Subtracting it from cash_out_total instead would break the printed
+    # equation (float + cash - expenses + in - out = expected), which is checked on paper.
+    supplier_payment_count = int(mv_row[4])
+    supplier_payments = Decimal(mv_row[5])
     expected = _q2(
         cash_session.opening_float + cash_total - cash_expenses + movements_in - movements_out
     )
@@ -474,6 +484,9 @@ async def session_summary(session: AsyncSession, cash_session: CashSession) -> d
         "cash_in_total": str(_q2(movements_in)),
         "cash_out_count": int(mv_row[2]),
         "cash_out_total": str(_q2(movements_out)),
+        # The part of cash_out_total that settled a distributor's invoice (20261225000400).
+        "supplier_payment_count": supplier_payment_count,
+        "supplier_payments": str(_q2(supplier_payments)),
         "tendered_total": str(_q2(Decimal(tc_row[0]))),
         "change_total": str(_q2(Decimal(tc_row[1]))),
         "expected_cash": str(expected),
@@ -484,6 +497,58 @@ MOVEMENT_REASONS: dict[str, tuple[str, ...]] = {
     "in": ("float_topup", "owner_deposit", "other_in"),
     "out": ("safe_drop", "change_purchase", "other_out"),
 }
+
+#: THE REASON A SUPPLIER PAYMENT CARRIES OUT OF THE DRAWER (20261225000400).
+#:
+#: It is in the drawer's closed set - the database constraint lists it beside the four above - but
+#: it is deliberately NOT in MOVEMENT_REASONS, because it is not a reason a bare drawer movement may
+#: choose. A movement with this reason settles a supplier_ledger_entries row, and the migration
+#: makes that link compulsory in both directions: a supplier_payment without a ledger row is
+#: refused, and a movement that names a ledger row must be a supplier_payment. The only writer is
+#: supplier_service.pay_supplier, which writes the ledger row and the movement in one transaction.
+#:
+#: A cashier who needs to record "I handed 4,000 to the distributor's rep" must therefore do it as a
+#: supplier payment, not as an outflow with a note: the note would never reach the supplier's
+#: balance, and the balance is the other half of the same fact.
+SUPPLIER_PAYMENT_REASON = "supplier_payment"
+
+
+async def drawer_for_supplier_payment(
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    cashier_id: uuid.UUID,
+    till_id: uuid.UUID | None = None,
+) -> CashSession:
+    """The locked drawer a cash supplier payment leaves, or a refusal that says what to do.
+
+    The drawer is resolved by the SALE resolver (till before person, then the seller's own, then the
+    branch's single open one) rather than by "the caller's session": the money comes out of the
+    till the person is standing at, which is the same reason a sale lands there. A supplier payment
+    recorded by a manager with no session of their own at a counter that has one must reduce THAT
+    counter's drawer, or the two drawers are each out by half the payment in opposite directions.
+
+    Its two refusals are translated rather than passed through: E-CSH-005/006 tell the reader to
+    open a shift "so the sale can be recorded", and this is not a sale. The detail keeps which case
+    it was, because "no drawer is open" and "three are open and I cannot tell which is yours" are
+    two different jobs for the person at the counter.
+    """
+    try:
+        return await resolve_sale_drawer(
+            session, branch_id=branch_id, cashier_id=cashier_id, till_id=till_id
+        )
+    except ApiError as exc:
+        if exc.code == ErrorCode.SESSION_REQUIRED_FOR_SALE:
+            raise ApiError(
+                ErrorCode.SUPPLIER_PAYMENT_NEEDS_A_DRAWER, 409, details=[{"reason": "none_open"}]
+            ) from exc
+        if exc.code == ErrorCode.SESSION_AMBIGUOUS_FOR_SALE:
+            raise ApiError(
+                ErrorCode.SUPPLIER_PAYMENT_NEEDS_A_DRAWER,
+                409,
+                details=[{"reason": "several_open"}],
+            ) from exc
+        raise
 
 
 async def record_movement(
@@ -496,6 +561,7 @@ async def record_movement(
     reason_code: str,
     note: str | None,
     idempotency_key: str | None = None,
+    supplier_ledger_entry_id: uuid.UUID | None = None,
 ) -> CashMovement:
     """Pay cash into / out of an OPEN drawer (B-16).
 
@@ -505,8 +571,19 @@ async def record_movement(
     choke point (lock_session + require_drawer_covers), which a cash refund and a
     cash expense take too, so the check is race-free against every outflow — not
     only against another movement.
+
+    `supplier_ledger_entry_id` is the only way to post a `supplier_payment`, and it is required
+    for that reason (20261225000400): the movement and the supplier's ledger row are one payment,
+    so a bare outflow cannot claim to be one and a supplier payment cannot be written without it.
     """
-    if direction not in MOVEMENT_REASONS or reason_code not in MOVEMENT_REASONS[direction]:
+    allowed = MOVEMENT_REASONS.get(direction, ())
+    if supplier_ledger_entry_id is not None and direction == "out":
+        allowed = (*allowed, SUPPLIER_PAYMENT_REASON)
+    if direction not in MOVEMENT_REASONS or reason_code not in allowed:
+        raise ApiError(ErrorCode.CASH_MOVEMENT_REASON_INVALID, 422)
+    if reason_code == SUPPLIER_PAYMENT_REASON and supplier_ledger_entry_id is None:
+        # Reachable only if a caller finds the constant and passes it without a ledger row. The
+        # database refuses it too (chk_cash_movement_supplier_link); this is the sentence.
         raise ApiError(ErrorCode.CASH_MOVEMENT_REASON_INVALID, 422)
     value = _q2(amount)
     if value <= 0:
@@ -558,6 +635,7 @@ async def record_movement(
         amount=value if direction == "in" else -value,
         reason_code=reason_code,
         note=clean_note,
+        supplier_ledger_entry_id=supplier_ledger_entry_id,
         created_by=actor.id,
         updated_by=actor.id,
         idempotency_key=idempotency_key,
@@ -578,6 +656,9 @@ async def record_movement(
             "amount": str(value),
             "reason_code": reason_code,
             "note": clean_note,
+            "supplier_ledger_entry_id": (
+                str(supplier_ledger_entry_id) if supplier_ledger_entry_id else None
+            ),
         },
     )
     await session.flush()
@@ -1057,6 +1138,16 @@ async def day_report(
                 WHERE m.branch_id = :b AND NOT m.is_deleted AND cs.business_day = :d
                 """).bindparams(b=branch_id, d=day))).one()
 
+    # CASH PAID TO DISTRIBUTORS OUT OF THE DAY'S DRAWERS (20261225000400), named on its own line.
+    # It is already inside drawer_cash_out below; this is the split the owner reads for.
+    supplier_row = (await session.execute(text("""
+                SELECT COUNT(*), COALESCE(-SUM(m.amount), 0)
+                FROM cash_movements m
+                JOIN cash_sessions cs ON cs.id = m.cash_session_id
+                WHERE m.branch_id = :b AND NOT m.is_deleted AND cs.business_day = :d
+                  AND m.reason_code = 'supplier_payment'
+                """).bindparams(b=branch_id, d=day))).one()
+
     cash_exp_n, cash_exp = _expense_bucket("cash")
     card_exp_n, card_exp = _expense_bucket("card")
     bank_exp_n, bank_exp = _expense_bucket("bank_transfer")
@@ -1144,6 +1235,11 @@ async def day_report(
         "total_expenses": str(total_expenses),
         "drawer_cash_in": {"count": int(mv[0]), "total": str(_q2(Decimal(mv[1])))},
         "drawer_cash_out": {"count": int(mv[2]), "total": str(_q2(Decimal(mv[3])))},
+        # Part of drawer_cash_out, printed beside it so the Z answers "where did the cash go".
+        "supplier_payments": {
+            "count": int(supplier_row[0]),
+            "total": str(_q2(Decimal(supplier_row[1]))),
+        },
         "cash_in_session": {"count": cash_in_n, "total": str(cash_in)},
         "card_in_session": {"count": card_in_n, "total": str(card_in)},
         "cash_outside_sessions": {"count": cash_out_n, "total": str(cash_out)},
@@ -1230,6 +1326,8 @@ async def till_day_report(
     expected_total = _ZERO
     post_close_total = _ZERO
     counted_total = _ZERO
+    supplier_total = _ZERO
+    supplier_count = 0
     rows: list[dict[str, object]] = []
     closer_names = await closed_by_display(session, {s.closed_by for s in sessions})
     for cash_session in sessions:
@@ -1245,6 +1343,12 @@ async def till_day_report(
         expected_total += expected
         post_close_total += post_close
         counted_total += Decimal(str(cash_session.counted_cash or 0))
+        # CASH OUT TO DISTRIBUTORS, per shift. Inside cash_out_total and inside this session's
+        # expected_cash already; carried on the row because "which shift paid the distributor" is a
+        # question about one row, and the day total cannot answer it.
+        session_supplier = Decimal(str(summary["supplier_payments"]))
+        supplier_total += session_supplier
+        supplier_count += int(summary["supplier_payment_count"])
         rows.append(
             {
                 "session_id": str(cash_session.id),
@@ -1256,6 +1360,9 @@ async def till_day_report(
                 "closed_by_name": closer_names.get(cash_session.closed_by),
                 "cash_total": str(summary["cash_total"]),
                 "card_total": str(summary["card_total"]),
+                "cash_out_total": str(summary["cash_out_total"]),
+                "supplier_payments": str(_q2(session_supplier)),
+                "supplier_payment_count": int(summary["supplier_payment_count"]),
                 "expected_cash": str(expected),
                 "post_close_cash": str(_q2(post_close)),
                 "counted_cash": (
@@ -1284,6 +1391,33 @@ async def till_day_report(
         ).scalar_one()
     )
 
+    # WHO THE CASH WENT TO, not only how much. The Z's supplier line answers "4,000.00 out to
+    # distributors"; the owner's next question is which ones, and a total that cannot be broken
+    # down is a number they have to go and reconcile elsewhere. One query for the day (or the
+    # counter's day), grouped by supplier.
+    supplier_where = [
+        "m.branch_id = :b",
+        "NOT m.is_deleted",
+        "m.reason_code = 'supplier_payment'",
+        "cs.branch_id = :b",
+        "NOT cs.is_deleted",
+        "date(cs.opened_at) = :d",
+    ]
+    supplier_params: dict[str, object] = {"b": branch_id, "d": day}
+    if till_id is not None:
+        supplier_where.append("cs.till_id = :t")
+        supplier_params["t"] = till_id
+    supplier_rows = (await session.execute(text(f"""
+                SELECT s.id, s.name, COUNT(*), COALESCE(-SUM(m.amount), 0)
+                FROM cash_movements m
+                JOIN cash_sessions cs ON cs.id = m.cash_session_id
+                JOIN supplier_ledger_entries e ON e.id = m.supplier_ledger_entry_id
+                JOIN suppliers s ON s.id = e.supplier_id
+                WHERE {" AND ".join(supplier_where)}
+                GROUP BY s.id, s.name
+                ORDER BY 4 DESC, s.name
+                """).bindparams(**supplier_params))).all()  # noqa: S608 (fragments are constant)
+
     return {
         "till": (
             {"id": str(till.id), "code": till.code, "label": till.label}
@@ -1297,6 +1431,21 @@ async def till_day_report(
         "card_total": str(_q2(card_total)),
         "cash_in_total": str(_q2(cash_in_total)),
         "cash_out_total": str(_q2(cash_out_total)),
+        # The part of cash_out_total that settled distributor invoices, named. A shift's close
+        # prints it as its own line because a generic outflow does not say where the money went.
+        "supplier_payments": {
+            "count": supplier_count,
+            "total": str(_q2(supplier_total)),
+            "suppliers": [
+                {
+                    "supplier_id": str(r[0]),
+                    "name": r[1],
+                    "count": int(r[2]),
+                    "total": str(_q2(Decimal(r[3]))),
+                }
+                for r in supplier_rows
+            ],
+        },
         # The drawer equation's own terms, so the printed block can be added up on
         # paper and land on expected_cash: float + cash - expenses + in - out. A
         # paper that omits the opening float reads as if the till were over by

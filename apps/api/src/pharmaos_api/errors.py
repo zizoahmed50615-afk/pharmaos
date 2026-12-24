@@ -140,6 +140,12 @@ class ErrorCode:
     # reason for any cash difference. Refused before anything is frozen, so the
     # cashier keeps an open session and the count they typed, and can explain it.
     CLOSE_DISCREPANCY_REASON_REQUIRED = "E-CSH-007"
+    # A CASH PAYMENT TO A DISTRIBUTOR LEAVES THE DRAWER, SO IT NEEDS ONE. Its own code rather than
+    # E-CSH-005: that message tells the cashier to open a shift "so the sale can be recorded", and
+    # the person reading this one is paying a supplier. The alternative it names is real - money
+    # that did not come out of the till is a bank or cheque payment - which is why this refusal is
+    # a question the operator can answer in one step rather than a dead end.
+    SUPPLIER_PAYMENT_NEEDS_A_DRAWER = "E-CSH-008"
     # WAVE 2 / B19 — exchange (الاستبدال)
     EXCHANGE_NOT_ALLOWED = "E-EXC-001"
     EXCHANGE_EMPTY = "E-EXC-002"
@@ -464,6 +470,11 @@ _FALLBACK_MESSAGES: dict[str, str] = {
     ErrorCode.CASH_MOVEMENT_REASON_INVALID: "The reason does not fit this cash movement.",
     ErrorCode.CLOSE_DISCREPANCY_REASON_REQUIRED: (
         "The drawer does not match its expected cash and a written reason is required."
+    ),
+    ErrorCode.SUPPLIER_PAYMENT_NEEDS_A_DRAWER: (
+        "Cash paid to a distributor comes out of the drawer, so a shift has to be open to record "
+        "it. Open the drawer first - or record the payment as a bank transfer or a cheque if the "
+        "money did not come from the till."
     ),
     ErrorCode.EXCHANGE_NOT_ALLOWED: (
         "This invoice was not paid at the counter; use a return and a new sale."

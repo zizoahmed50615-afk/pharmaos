@@ -424,6 +424,7 @@
     "test_suite_population_sources_agree.py",
     "test_supplier_documents_m12.py",
     "test_supplier_ledger_receiving.py",
+    "test_supplier_payment_drawer.py",
     "test_support_diagnostics.py",
     "test_tax_inspection_bundle.py",
     "test_temporary_password.py",

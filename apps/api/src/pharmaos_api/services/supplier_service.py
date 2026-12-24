@@ -13,6 +13,7 @@ Notes:
 """
 
 import uuid
+from decimal import Decimal
 
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -137,3 +138,162 @@ async def update_supplier(
     await session.flush()
     await session.refresh(supplier)
     return supplier
+
+
+# --------------------------- paying a distributor ---------------------------
+#
+# ONE PAYMENT IS ONE CASH MOVEMENT AND ONE LEDGER ROW, OR IT IS NOTHING.
+#
+# The defect this closes (20261225000400): post_supplier_payment wrote the ledger row and nothing
+# else, so a cash payment to a distributor left the drawer's expected cash untouched. The shift then
+# closed short by exactly the payment and the shortfall was frozen against the cashier - a person
+# accused of taking money they handed to a supplier's rep. There is no reporting fix for that: the
+# number the drawer is compared against has to include the money that left it.
+#
+# Both rows are written in the caller's transaction, so a refusal anywhere (no drawer open, the
+# drawer does not hold that much) leaves neither behind. The database holds the same rule from the
+# other side: chk_cash_movement_supplier_link refuses a supplier_payment movement with no ledger
+# row and a ledger-linked movement with any other reason, and uq_cash_movements_supplier_entry
+# refuses two movements for one payment.
+
+PAYMENT_METHODS = ("cash", "bank", "cheque")
+
+
+async def pay_supplier(
+    session: AsyncSession,
+    *,
+    actor: User,
+    branch_id: uuid.UUID,
+    supplier_id: uuid.UUID,
+    amount: Decimal,
+    method: str,
+    note: str = "",
+    reference: str = "",
+    till_id: uuid.UUID | None = None,
+) -> dict[str, object]:
+    """Record money paid to a distributor, and take it out of the drawer when it was cash.
+
+    The order is drawer first, ledger second, movement third, and it is deliberate: the drawer is
+    the only thing here that can refuse for a reason the operator can fix (no shift open, not
+    enough cash), so asking it before writing anything means the refusal arrives with nothing to
+    undo. A bank transfer or a cheque touches no drawer and is the ledger row alone.
+    """
+    from sqlalchemy import text
+
+    from pharmaos_api.services import cashier_service, pilot_import
+
+    if method not in PAYMENT_METHODS:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED, 422, message="A supplier payment is cash, bank or cheque."
+        )
+    value = Decimal(str(amount))
+    if value <= 0:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Amount must be positive.")
+
+    drawer = None
+    if method == "cash":
+        drawer = await cashier_service.drawer_for_supplier_payment(
+            session, branch_id=branch_id, cashier_id=actor.id, till_id=till_id
+        )
+
+    entry_id = await pilot_import.post_supplier_payment(
+        session,
+        actor=actor,
+        branch_id=branch_id,
+        supplier_id=supplier_id,
+        amount=value,
+        method=method,
+        note=note,
+        reference=reference,
+    )
+
+    movement_id: str | None = None
+    if drawer is not None:
+        movement = await cashier_service.record_movement(
+            session,
+            actor=actor,
+            cash_session=drawer,
+            direction="out",
+            amount=value,
+            reason_code=cashier_service.SUPPLIER_PAYMENT_REASON,
+            note=note.strip() or None,
+            supplier_ledger_entry_id=entry_id,
+        )
+        movement_id = str(movement.id)
+
+    balance = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(SUM(amount), 0) FROM supplier_ledger_entries"
+                " WHERE supplier_id = :s AND NOT is_deleted"
+            ).bindparams(s=supplier_id)
+        )
+    ).scalar_one()
+    return {
+        "supplier_id": str(supplier_id),
+        "balance": str(balance),
+        "ledger_entry_id": str(entry_id),
+        "cash_session_id": str(drawer.id) if drawer is not None else None,
+        "movement_id": movement_id,
+    }
+
+
+async def cash_payments_without_a_drawer(
+    session: AsyncSession, *, branch_id: uuid.UUID, limit: int = 50
+) -> dict[str, object]:
+    """Cash paid to distributors BEFORE this fix, which no drawer ever saw. Named, not corrected.
+
+    HISTORY IS NOT MIGRATED, AND THE REASON IS THAT THE MISSING HALF CANNOT BE DERIVED. A
+    cash_movements row must name the session that held the cash, and nothing on the old row says
+    which one it was: supplier_ledger_entries carries a business_day and a created_at, and a branch
+    can have several sessions in one day. Worse, the session that would receive it is CLOSED, and a
+    close is a record - record_movement refuses a closed drawer, expected_cash and discrepancy are
+    frozen on the row, and the financial guard refuses to edit it. A backfill would therefore have
+    to invent a session or rewrite a frozen one, which is the same thing as inventing history.
+
+    What is left is the honest figure: how much cash was paid to distributors that never appeared in
+    a drawer, with the rows behind it. The owner can see the size of the hole and decide what to do
+    about the shifts it touched - that decision is theirs, and it is about money already counted.
+    """
+    from sqlalchemy import text
+
+    base = (
+        " WHERE e.branch_id = :b AND NOT e.is_deleted"
+        "   AND e.entry_type = 'supplier_payment' AND e.method = 'cash'"
+        "   AND NOT EXISTS (SELECT 1 FROM cash_movements m"
+        "                    WHERE m.supplier_ledger_entry_id = e.id)"
+    )
+    params = {"b": branch_id}
+    totals = (
+        await session.execute(text(f"""
+                SELECT COUNT(*), COALESCE(-SUM(e.amount), 0), MIN(e.business_day),
+                       MAX(e.business_day)
+                FROM supplier_ledger_entries e
+                {base}
+                """).bindparams(**params))  # noqa: S608 (fragments are constant; values are bound)
+    ).one()
+    rows = (await session.execute(text(f"""
+                SELECT e.id, e.supplier_id, s.name, e.amount, e.business_day, e.reference
+                FROM supplier_ledger_entries e
+                JOIN suppliers s ON s.id = e.supplier_id
+                {base}
+                ORDER BY e.created_at DESC, e.id DESC
+                LIMIT :n
+                """).bindparams(n=limit, **params))).all()  # noqa: S608 (fragments are constant)
+    return {
+        "count": int(totals[0]),
+        "total": str(Decimal(str(totals[1])).quantize(Decimal("0.01"))),
+        "first_day": totals[2].isoformat() if totals[2] is not None else None,
+        "last_day": totals[3].isoformat() if totals[3] is not None else None,
+        "rows": [
+            {
+                "ledger_entry_id": str(r[0]),
+                "supplier_id": str(r[1]),
+                "supplier_name": r[2],
+                "amount": str(abs(Decimal(str(r[3])))),
+                "business_day": r[4].isoformat(),
+                "reference": r[5],
+            }
+            for r in rows
+        ],
+    }

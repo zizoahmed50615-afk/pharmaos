@@ -23,8 +23,9 @@ from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import success_envelope
 from pharmaos_api.models import User
 from pharmaos_api.routers.inventory import hide_cost_fields
+from pharmaos_api.security.client_identity import client_address
 from pharmaos_api.security.csrf import enforce_csrf
-from pharmaos_api.services import idempotency
+from pharmaos_api.services import idempotency, till_service
 from pharmaos_api.services import purchase_return_service as prsvc
 from pharmaos_api.services import purchase_service as posvc
 from pharmaos_api.services import purchasing_engine as eng
@@ -123,6 +124,11 @@ class SupplierBalanceData(BaseModel):
 class SupplierPaymentRecordedData(BaseModel):
     supplier_id: str
     balance: str
+    #: Which ledger row this payment is, and - when it was cash - which drawer it left. Both are
+    #: returned so the caller can prove the two halves exist instead of trusting that they do.
+    ledger_entry_id: str
+    cash_session_id: str | None
+    movement_id: str | None
 
 
 class SettlementData(BaseModel):
@@ -322,15 +328,23 @@ async def record_supplier_payment(
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _manage,
+    __: None = Depends(require_permission("cashier.cash_movement")),
 ) -> dict[str, object]:
     """Record money paid to a distributor: the negative entry that makes the
-    balance fall. Without it the supplier ledger only ever grows."""
-    from sqlalchemy import text
+    balance fall. Without it the supplier ledger only ever grows.
 
-    from pharmaos_api.services import pilot_import
+    A CASH PAYMENT ALSO LEAVES THE DRAWER, so it needs both permissions: it writes the ledger row
+    (purchases.create) and a cash movement (cashier.cash_movement). Every role that holds the first
+    also holds the second today, so this removes nothing from anyone who could already do it - it
+    only stops a role customised to take cash out of a drawer without the drawer permission from
+    doing it through the supplier screen instead.
 
+    The till is resolved from the client's address, not from the body, for the reason the sale
+    resolves it that way: it decides WHICH drawer the notes came out of.
+    """
     enforce_csrf(request)
-    await pilot_import.post_supplier_payment(
+    till = await till_service.get_by_address(session, client_address(request))
+    paid = await svc.pay_supplier(
         session,
         actor=actor,
         branch_id=body.branch_id,
@@ -339,17 +353,36 @@ async def record_supplier_payment(
         method=body.method,
         note=body.note,
         reference=body.reference,
+        till_id=till.id if till is not None else None,
     )
     await session.flush()
-    balance = (
-        await session.execute(
-            text(
-                "SELECT COALESCE(SUM(amount), 0) FROM supplier_ledger_entries"
-                " WHERE supplier_id = :s AND NOT is_deleted"
-            ).bindparams(s=supplier_id)
-        )
-    ).scalar_one()
-    return success_envelope({"supplier_id": str(supplier_id), "balance": str(balance)})
+    return success_envelope(paid)
+
+
+class SupplierCashWithoutADrawerOut(BaseModel):
+    success: Literal[True]
+    data: dict[str, object]
+
+
+@router.get(
+    "/purchases/supplier-payments/without-a-drawer",
+    response_model=SupplierCashWithoutADrawerOut,
+)
+async def supplier_payments_without_a_drawer(
+    branch_id: uuid.UUID = Query(),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    _: None = _view,
+) -> dict[str, object]:
+    """Cash paid to distributors that no drawer ever saw, recorded before 20261225000400.
+
+    READ-ONLY, AND DELIBERATELY NOT A BACKFILL. Those payments belong to shifts that are closed,
+    and a close is a record: the session that held the money is not derivable from the ledger row
+    (a branch can open several sessions in a day), and a movement cannot be posted to a closed
+    drawer at all. So this names the gap - count, total, the days it spans and the rows - instead
+    of writing history that would silently rewrite what a shift's frozen figures were built from.
+    Zero rows is the answer that says the pharmacy's cash payments all went through a drawer.
+    """
+    return success_envelope(await svc.cash_payments_without_a_drawer(session, branch_id=branch_id))
 
 
 @router.patch("/purchases/suppliers/{supplier_id}", response_model=SupplierOut)

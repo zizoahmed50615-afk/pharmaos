@@ -439,6 +439,19 @@ export function TillZReport({
                 value={formatMoney(report.cash_out_total, currency)}
                 rawValue={report.cash_out_total}
               />
+              {/* WHERE THE CASH WENT, ON THE SHEET. A generic outflow does not say where the money
+                  went, and the owner's first question about a short drawer is whether the pharmacy
+                  paid a distributor out of it. The figure is part of cash_out above, not in addition
+                  to it, and the note says so. */}
+              <Stat
+                label={t('cashier.supplier_payments')}
+                value={formatMoney(report.supplier_payments.total, currency)}
+                rawValue={report.supplier_payments.total}
+                count={t('cashier.supplier_payments_note', {
+                  count: report.supplier_payments.count,
+                  suppliers: report.supplier_payments.suppliers.length,
+                })}
+              />
             </div>
             {/* THE DISAGREEMENT, SAID OUT LOUD. The shift card above shouts when its terms do not
                 reach its stored figure; this card used to hide the same disagreement by drawing its
@@ -620,9 +633,12 @@ function Stat({
   rawValue,
   highlight = false,
   span = false,
+  count,
 }: {
   label: string;
   value: string;
+  /** The line under the figure: how many movements the figure is made of, when it is a count. */
+  count?: string;
   // THE NUMBER THE STRING WAS MADE FROM. Two tiles can show the same formatted amount and be two
   // facts about two periods; they can also be one amount collapsed into one string twice, which is
   // a defect. The capture gate can only tell those apart if the value travels beside its text.
@@ -654,7 +670,7 @@ function Stat({
           count under the figure and these did not, so the point card's tiles were 96px against the other
           two cards' 121 and the page ran three tile heights (seat 3, round 12). Same slot, same reserved
           height, so all three cards are one height - and a tile with no count still leaves the line. */}
-      <div className="text-xs text-ink-faint"> </div>
+      <div className="text-xs text-ink-faint">{count ?? ' '}</div>
       {/* 700 IS THE ONE LINE A SCREEN EXISTS TO MAKE YOU READ, and on the cashier screen that
           line is the expected cash: the drawer is counted against it. It was written as a bold
           class and nothing else, so the weight gate counted a fourth voice on the page - 400, 500,

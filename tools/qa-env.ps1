@@ -239,6 +239,9 @@ function Initialize-QaEnv {
         [Parameter(Mandatory)][string]$RepoRoot,
         [Parameter(Mandatory)][string]$Python,
         [switch]$Prime,
+        # A metered machine can forbid filling the wheelhouse. Nothing else should: on a
+        # GitHub-hosted runner there is no meter and nothing persists between jobs.
+        [switch]$NoPrime,
         [switch]$Refresh,
         [string]$QaHome = ''
     )
@@ -303,8 +306,20 @@ function Initialize-QaEnv {
         if ($LASTEXITCODE -ne 0) { throw 'could not create the virtualenv' }
     }
 
-    if ($Prime) {
+    # PRIME ON DEMAND, NOT ON A FLAG SOMEONE HAS TO REMEMBER.
+    #
+    # 24 Dec 2026: two suite runs failed 23 seconds in with "the wheelhouse ... is missing
+    # setuptools/wheel - run with -Prime once". The dependency key was the same one a primed run had
+    # built 73 minutes earlier - because suite-windows.yml runs on windows-latest, which is a fresh
+    # VM for every job. Nothing persists there by design, so an ordinary run can never work, and the
+    # flag that was supposed to be exceptional was the only way to run at all. A flag that must be
+    # remembered is a flag that gets forgotten at the worst moment, and the failure mode is a run
+    # that refuses after a forty-minute queue. So the script decides: if the wheelhouse cannot
+    # satisfy the environment, fill it and say so. -NoPrime is the opt-out for a metered machine, and
+    # the cost is printed as a number - seconds and megabytes - rather than left as a surprise.
+    $primeWheelhouse = {
         Write-Host "  PRIMING the wheelhouse (this is the only mode that uses the network)"
+        $primeStarted = Get-Date
         New-Item -ItemType Directory -Force -Path $wheelhouse | Out-Null
         $steps = @(
             # The runtime set, hash-pinned.
@@ -327,6 +342,21 @@ function Initialize-QaEnv {
             if ($LASTEXITCODE -ne 0) { throw "priming failed: python $($step -join ' ')" }
         }
         Write-Host "  wheelhouse now holds $(Get-QaWheelhouseReport -Wheelhouse $wheelhouse)" -ForegroundColor Green
+        Write-Host "  priming took $([math]::Round(((Get-Date) - $primeStarted).TotalSeconds, 1))s"
+    }
+    if ($Prime) { & $primeWheelhouse }
+
+    # THE WHEELHOUSE HAS TO BE ABLE TO ANSWER BEFORE IT IS ASKED. A hosted runner starts with
+    # neither a venv nor a wheelhouse, so this is the normal path there and the exception on a
+    # machine that keeps both.
+    $hasWheels = (Test-Path -LiteralPath $wheelhouse) -and
+        [bool](Get-ChildItem -LiteralPath $wheelhouse -Filter 'setuptools-*.whl' -ErrorAction SilentlyContinue)
+    if (-not $hasWheels -and -not $Prime) {
+        if ($NoPrime) {
+            throw "the wheelhouse at $wheelhouse is empty or incomplete and -NoPrime forbids filling it"
+        }
+        Write-Host "  the wheelhouse is empty or incomplete on this machine - filling it before installing"
+        & $primeWheelhouse
     }
 
     # From here on: no index, no network. A missing wheel fails loudly and says how to

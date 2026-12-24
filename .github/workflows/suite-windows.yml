@@ -12,12 +12,19 @@
 # will queue in front of it, and both of those matter more):
 #   gh workflow run suite-windows.yml --ref main
 #
-# The one exception is a genuine dependency change: tools/qa-env.ps1 installs only
-# from a local wheelhouse, so a new dependency set needs one run that fills it from
-# the network. That run is a visible dispatch, not a manual command:
+# PRIMING IS THE SCRIPT'S DECISION NOW, NOT THE CALLER'S. This comment used to say the
+# wheelhouse persists on the self-hosted runner and that prime was only for a dependency
+# change, with "never pass it otherwise - the device is on a metered connection". Both
+# halves were about a machine this workflow no longer runs on: it runs on windows-latest
+# (the log's account is runneradmin, the hosted image's), which is a fresh VM for every
+# job, so NOTHING persists - and a hosted runner has no meter. Measured 24 Dec 2026: two
+# runs died 23 seconds in, "the wheelhouse ... is missing setuptools/wheel", on the same
+# dependency key a primed run had built 73 minutes earlier.
+#
+# So tools/qa-env.ps1 fills an empty or incomplete wheelhouse itself, prints how long it
+# took and how much it holds, and -NoPrime is the opt-out for a machine that really is
+# metered. The -f prime=true input still exists for a visible, deliberate fill:
 #   gh workflow run suite-windows.yml --ref main -f prime=true
-# Never pass it otherwise: the device that runs this suite is on a metered
-# connection, and the ordinary run is offline by design.
 
 name: Suite (self-hosted Windows)
 

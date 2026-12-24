@@ -643,9 +643,16 @@ jobs:
             # unactivated device refuses a login by design - scoring those sections would report the
             # product failing checks it never ran. That is NOT MEASURED, which is its own outcome and
             # is announced as a warning; every other non-zero exit still fails the step.
+            # THE MARKER IT PRINTS, not the one it throws. The first version of this matched
+            # REHEARSAL_STOPPED_FOR_UNPROVEN_ACTIVATION and never fired, because that string is the
+            # exception the rehearsal raises internally and the child never prints it - run
+            # 51663101011's log carries it only inside this script's own comments. What the rehearsal
+            # DOES print, and printed there, is its own verdict line. Matching on what a program says
+            # beats matching on what it throws.
             $stoppedForActivation =
               (-not $env:PHARMAOS_REHEARSAL_LICENSE) -and
-              (Select-String -LiteralPath $rehearsalLog -Pattern 'REHEARSAL_STOPPED_FOR_UNPROVEN_ACTIVATION' -SimpleMatch -Quiet)
+              (Select-String -LiteralPath $rehearsalLog -Pattern 'NOT MEASURED:' -SimpleMatch -Quiet) -and
+              (Select-String -LiteralPath $rehearsalLog -Pattern 'needs an activated device' -SimpleMatch -Quiet)
             if ($stoppedForActivation) {
               Write-Host "::warning::the launch rehearsal stopped for unproven activation: sections 0 and 1 ran, everything behind section 2 was NOT MEASURED, and this is not a pass."
               Write-Host "REHEARSAL OUTCOME: NOT MEASURED - stopped for unproven activation (no PHARMAOS_REHEARSAL_LICENSE in this run)"

@@ -138,7 +138,9 @@ def restored_pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[str, str]:
     source_dir = root / "source"
     restore_dir = root / "restore"
     dump = root / "tree.dump"
-    source_dir.mkdir()
+    # source_dir IS NOT CREATED: initdb makes it, and on Windows it refuses a directory that
+    # already exists. restore_dir stays because it is the product's pgdata target, and the
+    # restore creates its staging directory inside it.
     restore_dir.mkdir()
 
     source_dsn = _dsn(_DB_USER, _DB_PASSWORD, _SOURCE_PORT, "pharmaos")

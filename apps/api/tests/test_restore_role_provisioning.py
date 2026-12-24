@@ -96,7 +96,8 @@ def _run(cmd: list[str], *, input: bytes | None = None) -> subprocess.CompletedP
 
 def _cluster(tmp_path: Path, name: str, port: int, pg_ctl: str) -> Path:
     data = tmp_path / name
-    data.mkdir(parents=True)
+    # NOT mkdir'D: initdb makes it. It accepts a path that does not exist on both platforms and
+    # refuses one that does on Windows - the same line the restore tests died on.
     initdb = _bin("initdb")
     assert initdb is not None
     created = _run([initdb, "-D", str(data), "-U", "pharmaos", "--auth=trust", "-E", "UTF8"])

@@ -163,8 +163,9 @@ def test_full_cluster_restore_lifecycle(tmp_path: Path, monkeypatch: pytest.Monk
     # create_backup bundles it (keys.json) and initdb uses it (SCRAM).
     monkeypatch.setattr(keystore, "get_db_password", lambda: _DB_PASSWORD)
 
+    # NOT mkdir'D: initdb makes it. On Windows initdb refuses a directory that already
+    # exists, which is the line every restore test died on until 24 Dec 2026.
     live_dir = tmp_path / "pgdata"
-    live_dir.mkdir()
     try:
         _init_staging(live_dir, db_user="pharmaos", db_password=_DB_PASSWORD, port=_LIVE_PORT)
         _pg_ctl_start(live_dir, tmp_path / "pg-live.log")
@@ -342,8 +343,9 @@ def test_restore_preserves_all_record_counts(
     )
 
     monkeypatch.setattr(keystore, "get_db_password", lambda: _DB_PASSWORD)
+    # NOT mkdir'D: initdb makes it. On Windows initdb refuses a directory that already
+    # exists, which is the line every restore test died on until 24 Dec 2026.
     live_dir = tmp_path / "pgdata"
-    live_dir.mkdir()
     try:
         _init_staging(live_dir, db_user="pharmaos", db_password=_DB_PASSWORD, port=_LIVE_PORT)
         _pg_ctl_start(live_dir, tmp_path / "pg-live.log")
@@ -567,7 +569,9 @@ def test_restore_running_cluster_without_writing_pgdata_parent(
     live_dir = data_root / "pgdata"
     logs_dir = data_root / "logs"
     backups_dir = data_root / "backups"
-    live_dir.mkdir(parents=True)
+    # live_dir IS NOT CREATED HERE: initdb makes it, and on Windows it refuses a directory that
+    # already exists. logs_dir and backups_dir are the product's to find, so they stay.
+    data_root.mkdir(parents=True)
     logs_dir.mkdir()
     backups_dir.mkdir()
 
@@ -785,8 +789,9 @@ def test_a_restored_cluster_is_usable_not_only_countable(
     )
 
     monkeypatch.setattr(keystore, "get_db_password", lambda: _DB_PASSWORD)
+    # NOT mkdir'D: initdb makes it. On Windows initdb refuses a directory that already
+    # exists, which is the line every restore test died on until 24 Dec 2026.
     live_dir = tmp_path / "pgdata"
-    live_dir.mkdir()
     try:
         _init_staging(live_dir, db_user="pharmaos", db_password=_DB_PASSWORD, port=_LIVE_PORT)
         _pg_ctl_start(live_dir, tmp_path / "pg-live.log")

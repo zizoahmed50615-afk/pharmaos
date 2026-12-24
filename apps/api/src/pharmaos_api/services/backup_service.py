@@ -1843,7 +1843,12 @@ def _restore_to_cluster_locked(
     promoting_marker = pgdata_dir / _PROMOTING_MARKER_NAME
     swapped = False
     try:
-        staging_dir.mkdir(parents=True)
+        # NOT mkdir'D FIRST, AND THIS IS THE LAUNCH BLOCKER IT FIXES. initdb accepts a directory
+        # that does not exist on both platforms, and on Windows it refuses one that does:
+        #   initdb: error: could not create directory ".../.restore-staging-1a2b3c4d": File exists
+        # A restore on a Windows device therefore failed at its first step - the pharmacy could not
+        # get back to selling from its own backup - and a Linux history could never have seen it,
+        # because there an existing empty directory is accepted. initdb makes the directory.
         _init_staging(
             staging_dir,
             db_user=db_user,

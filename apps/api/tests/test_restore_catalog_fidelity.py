@@ -298,9 +298,9 @@ def test_restore_reproduces_the_catalog(restored_pair: tuple[str, str]) -> None:
     )
 
     unexpected_cosmetic = set(cosmetic) - TEXT_ONLY_CATEGORIES
-    assert not unexpected_cosmetic, (
-        f"cast-annotation difference in a category that does not allow it: {unexpected_cosmetic}"
-    )
+    assert (
+        not unexpected_cosmetic
+    ), f"cast-annotation difference in a category that does not allow it: {unexpected_cosmetic}"
 
 
 def test_text_only_index_predicates_agree_row_by_row(restored_pair: tuple[str, str]) -> None:
@@ -311,9 +311,9 @@ def test_text_only_index_predicates_agree_row_by_row(restored_pair: tuple[str, s
             source_dsn, restored_dsn, sorted(KNOWN_TEXT_ONLY_INDEXES)
         )
     )
-    assert len(results) == len(KNOWN_TEXT_ONLY_INDEXES), (
-        f"the probe did not run for every allowed index: {sorted(r['index'] for r in results)}"
-    )
+    assert len(results) == len(
+        KNOWN_TEXT_ONLY_INDEXES
+    ), f"the probe did not run for every allowed index: {sorted(r['index'] for r in results)}"
     for result in results:
         assert result["rows"] > 0, f"{result['index']}: the probe generated no rows"
         assert result["disagree"] == 0, (

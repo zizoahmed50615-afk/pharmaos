@@ -832,8 +832,7 @@ def pytest_sessionstart(session):  # noqa: ANN001, ARG001
             "WHERE datname = current_database() AND pid <> pg_backend_pid() "
             # %% because psycopg2 reads a bare % as a placeholder once parameters are
             # passed; without it this sweep raised, was suppressed, and terminated nothing.
-            "AND state LIKE 'idle in transaction%%' "
-            "AND extract(epoch FROM backend_start) < %s",
+            "AND state LIKE 'idle in transaction%%' " "AND extract(epoch FROM backend_start) < %s",
             (_SESSION_STARTED_AT[0],),
         )
 

@@ -39,7 +39,7 @@ STATUS = {
     # receipt as a pharmacist and walks every money value in the body, so it proves the blanking
     # rather than the intent.
     "POST /api/v1/purchases/orders/{po_id}/receive": (
-        "covered: test_purchase_order_receiving_keeps_working_but_hides_cost"
+        "covered: tests/test_financial_cost_gate.py::test_purchase_order_receiving_keeps_working_but_hides_cost reads the receive response as a pharmacist and walks every money value in the body, so the delivery document's line costs are proved blank rather than assumed: routers/purchases.py passes the receipt through financial_redaction with _RECEIPT_COST_FIELDS"
     ),
     "PATCH /api/v1/inventory/batches/{batch_id}": "covered: test_financial_cost_gate",
     "POST /api/v1/inventory/batches/{batch_id}/adjust": "covered: test_financial_cost_gate",
@@ -50,7 +50,6 @@ STATUS = {
     "POST /api/v1/purchases/orders/{po_id}/submit": "covered: test_financial_cost_gate",
     "POST /api/v1/purchases/orders/{po_id}/approve": "covered: test_financial_cost_gate",
     "POST /api/v1/purchases/orders/{po_id}/cancel": "covered: test_financial_cost_gate",
-    "POST /api/v1/purchases/orders/{po_id}/receive": "covered: test_financial_cost_gate",
     "GET /api/v1/catalog/workbook-imports/{job_id}/reconciliation": "unprobeable: needs a completed import job",
     # The purchase-return family: the proof is the HTTP body read as a pharmacist (purchases.view
     # without the financial permission) and the branch-manager control beside it.
@@ -60,6 +59,38 @@ STATUS = {
     "POST /api/v1/purchases/returns/{return_id}/cancel": "covered: test_a_pharmacist_reads_the_return_without_its_cost",
 
     "POST /api/v1/catalog/workbook-imports/{job_id}/reconciliation": "unprobeable: needs a completed import job",
+    # The purchasing surfaces this evening's work added. Their proofs are written here verbatim so a
+    # regeneration reproduces them instead of refusing.
+    "GET /api/v1/purchases/orders/{po_id}/receipts": (
+        "covered: tests/test_financial_cost_gate.py::test_the_delivery_documents_lines_hide_their_cost_from_a_pharmacist reads the receipts list over HTTP as a pharmacist and walks every money value in the body, and as a manager for the contrast"
+    ),
+    "GET /api/v1/purchases/plan": (
+        "covered: tests/test_purchase_plan.py::test_the_plan_blanks_money_for_a_pharmacist_and_shows_it_to_a_manager reads GET /api/v1/purchases/plan over HTTP as a pharmacist and as a manager: routers/purchase_plan.py passes every line through redact_fields with _PLAN_COST_FIELDS, so the money is blanked by the one rule in services/financial_redaction.py"
+    ),
+    "GET /api/v1/reports/analytics/invoices/{invoice_id}": (
+        "test: tests/test_analytics_drill.py::test_the_invoice_detail_withholds_cost_from_a_caller_who_may_not_see_it (a role with reports.sales and no reports.financial gets null; a branch manager gets the number)"
+    ),
+    "GET /api/v1/reports/inventory/oversell/lines": (
+        "tests/test_oversell_lines_route_redaction.py reads the body over HTTP as a pharmacist (reports.inventory, no reports.financial) and as a branch manager: the pharmacist's rows carry no unit_cost key at all, the manager's do"
+    ),
+    "GET /api/v1/transfers": (
+        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+    ),
+    "GET /api/v1/transfers/{transfer_id}": (
+        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+    ),
+    "POST /api/v1/transfers": (
+        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+    ),
+    "POST /api/v1/transfers/{transfer_id}/cancel": (
+        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+    ),
+    "POST /api/v1/transfers/{transfer_id}/receive": (
+        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+    ),
+    "POST /api/v1/transfers/{transfer_id}/send": (
+        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+    ),
 }
 
 surfaces = walk_cost_surfaces(app.openapi())
@@ -76,7 +107,30 @@ document = {
         for operation, paths in sorted(surfaces.items())
     },
 }
-OUT.write_text(json.dumps(document, indent=1) + "\n", encoding="utf-8")
+# A REGENERATOR THAT BLANKS WHAT IT DOES NOT KNOW DESTROYS THE THING IT MEASURES. This script
+# rewrote 31 recorded proofs to UNPROBED on 2026-12-24 because its STATUS table did not carry them:
+# the proofs for the transfers and the oversell report were long, specific, and gone. A better
+# STATUS table is not the fix - the next field will not be in it either. The fix is to refuse:
+# if this run would change a proof that is already recorded, write NOTHING and exit non-zero, so a
+# person reconciles the two by hand. Upgrading UNPROBED to a proof is allowed; replacing a proof is
+# not.
+if OUT.exists():
+    previous = json.loads(OUT.read_text(encoding="utf-8")).get("operations", {})
+    clobbered = []
+    for operation, entry in sorted(previous.items()):
+        was = entry.get("proved_by")
+        now = STATUS.get(operation, "UNPROBED")
+        if was in (None, "", "UNPROBED") or was == now:
+            continue
+        clobbered.append((operation, was, now))
+    if clobbered:
+        print("REFUSING TO WRITE: this run would replace proofs that are already recorded.")
+        print("Carry each one into STATUS (or fix the entry by hand) and run again:")
+        for operation, was, now in clobbered:
+            print(f"  {operation}\n    recorded: {was}\n    this run: {now}")
+        raise SystemExit(1)
+
+OUT.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 unprobed = [op for op, entry in document["operations"].items() if entry["proved_by"] == "UNPROBED"]
 print(f"wrote {OUT} with {len(surfaces)} operation(s)")
 if unprobed:

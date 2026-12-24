@@ -93,6 +93,29 @@ function render(tills = [TILL], sessionTillId: string | null = TILL.id): string 
   );
 }
 
+// THE BRANCH THIS FILE NOW EXISTS FOR AS WELL: a response without supplier_payments. The API declares
+// the field required, so this only happens when something upstream is already wrong - and the sheet's
+// answer is decided: keep the line, say «لم تُذكر», and state at the top of the figures that the report
+// is incomplete. 0.00 is the answer that was rejected, because a plausible number on a fiscal document
+// is filed as fact.
+it('says a figure was not provided instead of printing zero, and marks the sheet incomplete', () => {
+  setI18nLocale('ar');
+  const { supplier_payments: _omitted, ...partial } = REPORT;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['till-z', 'b1', TILL.id], partial);
+  client.setQueryData(['till-z-seal', 's1'], { session: { id: 's1' }, summary: {}, audit_seal: SEAL });
+  const markup = renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <TillZReport branchId="b1" tills={[TILL]} sessionTillId={TILL.id} currency="EGP" />
+    </QueryClientProvider>,
+  );
+  expect(markup).toContain(t('cashier.till_z_not_provided'));
+  expect(markup).toContain(t('cashier.till_z_not_provided_notice'));
+  // The control: the same sheet WITH the field says none of it, so a green here is not a green there.
+  const whole = render();
+  expect(whole).not.toContain(t('cashier.till_z_not_provided_notice'));
+});
+
 // Optional artifact for the manual visual check (Chrome at 80mm):
 // PHARMAOS_RENDER_OUT=<path> vitest run.
 afterAll(() => {

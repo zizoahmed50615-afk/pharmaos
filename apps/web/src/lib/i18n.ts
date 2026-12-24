@@ -3654,6 +3654,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       '{count} حركة نقدية بعد إغلاق هذا الدرج بمبلغ {amount}، آخر حركة حتى {at}. الأرقام المحفوظة وقت الإغلاق لا تتغيّر، وهذه الحركة تحتاج مراجعتك',
     'cashier.till_z_unattributed': 'فيه {n} على الفرع مش مرتبطة بنقطة بيع، ومش بتتحسب هنا',
     'cashier.till_z_no_tills': 'مفيش نقاط بيع مسجّلة على الفرع ده لسه',
+    'cashier.till_z_not_provided': 'لم تُذكر',
+    'cashier.till_z_not_provided_notice':
+      'أرقام لم تُذكر في هذا التقرير: مدفوعات الموردين. التقرير ناقص ولا يُقرأ كإقفال كامل.',
     'cashier.till_z_drawer': 'الدرج',
     'cashier.till_z_not_in_drawer': 'غير داخل الدرج',
     'cashier.till_z_total': 'النقدية المتوقعة بالدرج',
@@ -8413,6 +8416,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.till_z_unattributed':
       '{n} session(s) on this branch belong to no counter and are not counted here',
     'cashier.till_z_no_tills': 'No counters are registered on this branch yet',
+    'cashier.till_z_not_provided': 'Not provided',
+    'cashier.till_z_not_provided_notice':
+      'Figures this report did not provide: supplier payments. The report is incomplete and must not be read as a full close.',
     'cashier.till_z_drawer': 'Drawer',
     'cashier.till_z_not_in_drawer': 'not in the drawer',
     'cashier.till_z_total': 'Expected cash in drawer',

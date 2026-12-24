@@ -398,6 +398,16 @@ export function TillZReport({
                 tile was the session count, which is not a money figure and does not belong in a row of
                 them; it is a caption under the title now. The six that remain are the six facts this
                 card exists to state, and six divides at every width. */}
+            {/* A PARTIAL Z IS NOT A COMPLETE ONE, AND THE READER HAS TO SEE THAT BEFORE THE FIGURES.
+                One line saying «لم تُذكر» fixes the line it is on and leaves the sheet looking closed;
+                this statement is what stops an inspector, or the pharmacist filing it, mistaking a
+                document with a gap for a document without one. It says what was not provided rather
+                than that something went wrong, because nothing errored - a field was absent. */}
+            {!report.supplier_payments ? (
+              <p className="till-z-not-provided mb-3 rounded border border-danger/40 bg-danger/5 p-2 text-xs text-danger">
+                {t('cashier.till_z_not_provided_notice')}
+              </p>
+            ) : null}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {/* THE DAY'S OWN LABELS, AND THE BASIS WHERE THERE IS ONE. A label has to name its
                   period, its subject and its basis. Five of these measures also sit on the shift card
@@ -443,15 +453,29 @@ export function TillZReport({
                   went, and the owner's first question about a short drawer is whether the pharmacy
                   paid a distributor out of it. The figure is part of cash_out above, not in addition
                   to it, and the note says so. */}
-              <Stat
-                label={t('cashier.supplier_payments')}
-                value={formatMoney(report.supplier_payments.total, currency)}
-                rawValue={report.supplier_payments.total}
-                count={t('cashier.supplier_payments_note', {
-                  count: report.supplier_payments.count,
-                  suppliers: report.supplier_payments.suppliers.length,
-                })}
-              />
+              {report.supplier_payments ? (
+                <Stat
+                  label={t('cashier.supplier_payments')}
+                  value={formatMoney(report.supplier_payments.total, currency)}
+                  rawValue={report.supplier_payments.total}
+                  count={t('cashier.supplier_payments_note', {
+                    count: report.supplier_payments.count,
+                    suppliers: report.supplier_payments.suppliers.length,
+                  })}
+                />
+              ) : (
+                // A FIGURE THE RESPONSE DID NOT CARRY IS NOT ZERO. The API declares supplier_payments
+                // required, so this line only prints when something upstream is already wrong - and
+                // on a fiscal sheet the two wrong answers are opposite: 0.00 is a plausible number a
+                // reader will file as fact, and refusing the sheet costs the pharmacy the document it
+                // closes the day with. So the line stays and says the figure was not provided, and
+                // the sheet carries a statement of its own above the figures (below) so a partial Z
+                // cannot be mistaken for a complete one.
+                <Stat
+                  label={t('cashier.supplier_payments')}
+                  value={t('cashier.till_z_not_provided')}
+                />
+              )}
             </div>
             {/* THE DISAGREEMENT, SAID OUT LOUD. The shift card above shouts when its terms do not
                 reach its stored figure; this card used to hide the same disagreement by drawing its

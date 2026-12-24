@@ -35,6 +35,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -1374,21 +1375,19 @@ def _describe_initdb_target(staging_dir: Path) -> str:
                 facts.append("child_mkdir_probe=created-and-removed")
             except OSError as exc:  # pragma: no cover - the probe itself
                 facts.append(f"child_mkdir_probe=created-but-not-removed({exc!r})")
-    if _WINDOWS:  # pragma: no cover - Windows-only diagnostic
-        # getattr rather than ctypes.WinDLL: mypy reads the stubs of the platform it runs on, and
-        # the POSIX stubs have neither WinDLL nor get_last_error, so naming them directly added two
-        # type errors that exist only on the platform this product does not ship to. Measured 24 Dec
-        # 2026: 3 errors in this file on Linux against a budget of 1 - one the pre-existing
-        # int(object) in _as_major, two from these names. Behaviour is unchanged.
-        win_dll = getattr(ctypes, "WinDLL")
-        get_last_error = getattr(ctypes, "get_last_error")
-        kernel32 = win_dll("kernel32", use_last_error=True)
+    # sys.platform, not _WINDOWS, and the difference is the type checker: mypy narrows a literal
+    # comparison against sys.platform and skips this block on the platform whose stubs have no
+    # WinDLL, which is the only platform where these names are an error. _WINDOWS is the same test
+    # at runtime (os.name == "nt"). Measured 24 Dec 2026: naming them behind _WINDOWS gave 3 errors
+    # in this file on Linux against a budget of 1.
+    if sys.platform == "win32":  # pragma: no cover - Windows-only diagnostic
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         get_attrs = kernel32.GetFileAttributesW
         get_attrs.restype = ctypes.c_uint32
         get_attrs.argtypes = [ctypes.c_wchar_p]
         for label, path in (("parent", parent), ("target", staging_dir)):
             attrs = get_attrs(str(path))
-            error = get_last_error() if attrs == 0xFFFFFFFF else 0
+            error = ctypes.get_last_error() if attrs == 0xFFFFFFFF else 0
             facts.append(f"GetFileAttributesW({label})={attrs:#010x} err={error}")
     return " ".join(facts)
 

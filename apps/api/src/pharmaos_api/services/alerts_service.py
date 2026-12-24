@@ -175,7 +175,7 @@ async def _eval_low_stock(session: AsyncSession, branch_id: uuid.UUID) -> list[F
     items only. The threshold fragment, the comparison and the F4 tracked gate
     all come from that one module, so the alert, the stock list and the phone's
     card cannot disagree about which items are low."""
-    threshold = inventory_service.LOW_STOCK_THRESHOLD_SQL
+    threshold = stock_rules.LOW_STOCK_THRESHOLD_SQL
     rows = (
         await session.execute(
             text(

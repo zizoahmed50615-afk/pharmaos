@@ -2009,7 +2009,7 @@ def _doctor_report() -> dict[str, object]:
     version = "absent"
     if bundled:
         try:
-            import tzdata  # type: ignore[import-not-found]
+            import tzdata  # type: ignore[import-untyped]
 
             version = str(
                 getattr(tzdata, "IANA_VERSION", None)

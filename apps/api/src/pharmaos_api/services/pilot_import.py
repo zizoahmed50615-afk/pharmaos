@@ -771,8 +771,9 @@ async def _queue_duplicate_candidate(
                 "   AND NOT m.is_deleted "
                 " ORDER BY m.created_at, m.id"
             ).bindparams(
-                f=fold, new=medication.id
-            )  # type: ignore[attr-defined]
+                f=fold,
+                new=medication.id,  # type: ignore[attr-defined]
+            )
         )
     ).all()
 

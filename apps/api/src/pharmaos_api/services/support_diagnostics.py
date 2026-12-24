@@ -535,7 +535,12 @@ async def make_report(
 
 def write_report(directory: Path, report: JSON) -> Path:
     """Publish one JSON atomically in a preselected user-profile directory."""
-    if os.name == "nt":
+    # sys.platform, not os.name: mypy narrows a literal sys.platform comparison, so this else
+    # branch is not analysed on the platform whose stubs have no os.getuid - which is the only
+    # platform where the direct call is a type error, and a platform this branch never runs on.
+    # _prepare_windows_directory already refuses anything that is not win32, so the guard now says
+    # the same thing the callee does.
+    if sys.platform == "win32":
         _prepare_windows_directory(directory)
     else:
         directory.mkdir(mode=0o700, exist_ok=True)

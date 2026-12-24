@@ -58,6 +58,22 @@ if (!python) {
   process.exit(78);
 }
 
+// WHAT TOOL ANSWERED, RECORDED SO THE NEXT RUN CAN REFUSE A COMPARISON ACROSS A CHANGE. The budget
+// was recorded on 18 Dec and re-measured on 24 Dec: mypy 2.2.0 reports 76 errors in 27 files at the
+// very commit that recorded 98 in 25, so every comparison between those two numbers was between two
+// instruments. check_ruff.py already refuses that comparison for ruff; this gate was the odd one out.
+const toolVersion = (args) => {
+  try {
+    return execFileSync(python, args, { encoding: 'utf8' }).trim();
+  } catch {
+    return 'unknown';
+  }
+};
+const mypyVersion = (toolVersion(['-m', 'mypy', '--version']).match(/\d+\.\d+\.\d+/) ?? [
+  'unknown',
+])[0];
+const pythonVersion = toolVersion(['-c', 'import sys; print("%d.%d.%d" % sys.version_info[:3])']);
+
 let output = '';
 try {
   output = execFileSync(python, ['-m', 'mypy', 'src/pharmaos_api'], {
@@ -79,11 +95,26 @@ try {
 // 43 files". A gate that cannot see a finding is worse than a gate that is red: it reports the one
 // number nobody can argue with - zero.
 const normalised = output.replaceAll('\\', '/');
-const counts = {};
+// IDENTITIES, NOT ONLY COUNTS. A count says the debt went up by two and cannot say which two, so
+// "which errors rose" needed a checkout of the old tree and a second mypy run to answer. Each error
+// is recorded as its code and its message - the line is kept for the report, but it is not the
+// identity, because a line number changes whenever anything above it moves.
+const errorsByFile = {};
 for (const line of normalised.split('\n')) {
-  const m = line.match(/^(src\/[^\s:]+\.py):\d+: error:/);
-  if (m) counts[m[1]] = (counts[m[1]] ?? 0) + 1;
+  const m = line.match(/^(src\/[^\s:]+\.py):(\d+): error: (.*)$/);
+  if (!m) continue;
+  const coded = m[3].match(/^(.*?)\s+\[([a-z-]+)\]$/);
+  const entry = {
+    line: Number(m[2]),
+    code: coded ? coded[2] : 'unknown',
+    message: coded ? coded[1] : m[3],
+  };
+  (errorsByFile[m[1]] ??= []).push(entry);
 }
+for (const list of Object.values(errorsByFile)) list.sort((a, b) => a.line - b.line);
+const counts = Object.fromEntries(
+  Object.entries(errorsByFile).map(([file, list]) => [file, list.length]),
+);
 const total = Object.values(counts).reduce((a, b) => a + b, 0);
 
 if (update) {
@@ -91,8 +122,18 @@ if (update) {
     measured_at: new Date().toISOString().slice(0, 10),
     command: 'mypy src/pharmaos_api (apps/api/pyproject.toml, strict)',
     scope: 'src/pharmaos_api only; the test tree is not yet analysable (see the gate header)',
+    _meta: {
+      mypy: mypyVersion,
+      python: pythonVersion,
+      platform: process.platform,
+      recorded_by: 'node tools/design-rules/check-api-types.mjs --update',
+    },
     total,
-    files: Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))),
+    files: Object.fromEntries(
+      Object.entries(errorsByFile)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([file, list]) => [file, { count: list.length, errors: list }]),
+    ),
   };
   writeFileSync(BUDGET, `${JSON.stringify(budget, null, 2)}\n`);
   console.log(
@@ -108,67 +149,119 @@ if (!existsSync(BUDGET)) {
   process.exit(1);
 }
 const budget = JSON.parse(readFileSync(BUDGET, 'utf8'));
+const meta = budget._meta ?? {};
 
-// The plant: a fabricated rise must fail the comparison. A budget gate that cannot fail is a number in a file.
-const measured = plant
-  ? {
-      ...counts,
-      'src/pharmaos_api/licensing/vendor_key.py':
-        (counts['src/pharmaos_api/licensing/vendor_key.py'] ?? 0) + 1,
-    }
-  : counts;
-const measuredTotal = Object.values(measured).reduce((a, b) => a + b, 0);
-
-const problems = [];
-for (const [file, count] of Object.entries(measured)) {
-  const allowed = budget.files[file] ?? 0;
-  if (count > allowed) {
-    problems.push(
-      `${file}: ${count} type error(s), budget ${allowed}${allowed === 0 ? ' (new)' : ''} - the debt went up`,
-    );
+// THE SAME INSTRUMENT, OR NO VERDICT. A budget recorded by one mypy and compared against another is
+// the defect this guard exists for: the 18 Dec file says 98 in 25 files, and mypy 2.2.0 reports 76
+// in 27 at that very commit. Refusing is EX_CONFIG - the step is saying it cannot answer here, not
+// that the code is bad, and --update is how the answer is re-recorded by the tool that will check it.
+if (meta.mypy && meta.mypy !== mypyVersion) {
+  console.error(
+    `FAIL check-api-types: NOT RUN - the budget was recorded by mypy ${meta.mypy} and this interpreter has mypy ${mypyVersion}.`,
+  );
+  console.error(
+    '  A count from one mypy is not comparable with a count from another. Re-record with --update in the commit that changes the toolchain, and say in the message which tool the old numbers came from.',
+  );
+  process.exit(78);
+}
+// THE PLATFORM IS NAMED RATHER THAN REFUSED, and that is a deliberate half. mypy resolves
+// platform-conditional code against the stubs of the host, so the counts can differ: measured 24 Dec
+// 2026, the one difference between win32 and linux on this tree was os.getuid in
+// support_diagnostics, one error. Refusing on the platform would leave this gate NOT RUN on the
+// runner that runs it, because the budget can only be re-recorded on the machine that runs the gate
+// and nobody can run node on that Windows box from here. So it says which platform recorded it and
+// compares, and --strict-platform turns the warning into the refusal.
+if (meta.platform && meta.platform !== process.platform) {
+  const line = `the budget was recorded on ${meta.platform} and this run is ${process.platform}`;
+  if (argv.includes('--strict-platform')) {
+    console.error(`FAIL check-api-types: NOT RUN - ${line}.`);
+    process.exit(78);
   }
-}
-if (measuredTotal > budget.total) {
-  problems.push(`total ${measuredTotal}, budget ${budget.total} - the debt went up`);
+  console.log(`  PLATFORM: ${line}. The counts may differ by a platform-only name; see _meta.`);
 }
 
-const paid = Object.entries(budget.files).filter(([f, n]) => (measured[f] ?? 0) < n).length;
+const recordedErrors = (file) => {
+  const entry = budget.files[file];
+  if (!entry || typeof entry === 'number') return [];
+  return entry.errors ?? [];
+};
+const recordedCount = (file) => {
+  const entry = budget.files[file];
+  if (entry === undefined) return 0;
+  if (typeof entry === 'number') return entry;
+  return entry.count ?? (entry.errors ?? []).length;
+};
+const identity = (e) => `${e.code}|${e.message}`;
 
-// THE TABLE, ON EVERY RUN. The summary prints a total and the FAIL lines name only the files that
-// rose, so the two questions a reader actually has - which files are below budget, and does this
-// count agree with the other platform's - could not be answered from a run: on 24 Dec 2026 the gate
-// said "8 file(s) are below budget" and named none of them, and the only way to find out which was
-// to run mypy by hand. One line per file, measured against recorded, is that denominator.
+const measured = Object.fromEntries(
+  Object.entries(errorsByFile).map(([file, list]) => [file, [...list]]),
+);
+if (plant) {
+  const file = 'src/pharmaos_api/licensing/vendor_key.py';
+  (measured[file] ??= []).push({
+    line: 1,
+    code: 'plant',
+    message: 'a fabricated rise, planted by --plant',
+  });
+}
+const measuredTotal = Object.values(measured).reduce((a, list) => a + list.length, 0);
+
+// WHICH N ROSE, NAMED. This is what a count cannot do and what cost a checkout of 742ec987 and a
+// second mypy run: "the count went from 3 to 5" is a question, "these two lines appeared" is either
+// a fix or a reason.
+const added = [];
+const gone = [];
+for (const [file, list] of Object.entries(measured)) {
+  const recorded = new Set(recordedErrors(file).map(identity));
+  for (const e of list) if (!recorded.has(identity(e))) added.push({ file, ...e });
+}
+for (const [file, entry] of Object.entries(budget.files)) {
+  const seen = new Set((measured[file] ?? []).map(identity));
+  for (const e of entry?.errors ?? []) if (!seen.has(identity(e))) gone.push({ file, ...e });
+}
+
+// THE TABLE, ON EVERY RUN. The summary prints a total and the FAIL lines name only what rose, so
+// "which files are below budget" and "does this count agree with the other platform" could not be
+// answered from a run: on 24 Dec 2026 the gate said "8 file(s) are below budget" and named none.
 const table = [...new Set([...Object.keys(measured), ...Object.keys(budget.files)])]
   .sort()
   .map((f) => {
-    const got = measured[f] ?? 0;
-    const allowed = budget.files[f] ?? 0;
+    const got = (measured[f] ?? []).length;
+    const allowed = recordedCount(f);
     const state = got > allowed ? 'ABOVE' : got < allowed ? 'below' : 'equal';
     return `  ${state.padEnd(5)} ${String(got).padStart(3)} / ${String(allowed).padStart(3)}  ${f}`;
   });
 
 if (plant) {
-  const planted = problems.length > 0 ? 'CAUGHT' : 'NOT CAUGHT';
-  // The table is a diagnostic, so the plant exercises it: the fabricated rise must show up in it.
+  // Both arms are diagnostics, so the plant exercises both: the fabricated rise must be NAMED and
+  // must appear in the table.
+  const named = added.some((e) => e.file.endsWith('licensing/vendor_key.py'));
   const shown = table.some((l) => l.startsWith('  ABOVE') && l.includes('licensing/vendor_key.py'));
   console.log(
-    `self-test: a fabricated rise ${planted}${shown ? '' : ', and the per-file table did not show it'}`,
+    `self-test: a fabricated rise ${named ? 'CAUGHT and named' : 'NOT CAUGHT'}${shown ? ', and shown in the per-file table' : ', but the per-file table did not show it'}`,
   );
-  process.exit(planted === 'CAUGHT' && shown ? 0 : 1);
+  process.exit(named && shown ? 0 : 1);
 }
 
 console.log(
-  `  mypy strict (${python}): ${measuredTotal} error(s) in ${Object.keys(measured).length} file(s), budget ${budget.total}`,
+  `  mypy strict (${python}, mypy ${mypyVersion}): ${measuredTotal} error(s) in ${Object.keys(measured).length} file(s), budget ${budget.total}`,
 );
-if (paid > 0)
-  console.log(
-    `  ${paid} file(s) are below budget - lower them with --update in the commit that fixes them`,
-  );
 console.log(`  per-file, measured / recorded (${table.length} file(s)):`);
 for (const line of table) console.log(line);
-if (problems.length > 0) {
-  for (const p of problems) console.error(`FAIL ${p}`);
-  process.exit(1);
+if (gone.length > 0) {
+  console.log(
+    `  gone: ${gone.length} recorded error(s) are not reported any more - lower the budget in the commit that fixed them`,
+  );
+  for (const e of gone.slice(0, 12))
+    console.log(`    ${e.file}:${e.line} [${e.code}] ${e.message}`);
 }
-console.log('check-api-types: OK - no file above its recorded type debt');
+for (const e of added) {
+  console.error(`FAIL ${e.file}:${e.line} [${e.code}] ${e.message} - not in the recorded debt`);
+}
+if (measuredTotal > budget.total) {
+  console.error(`FAIL total ${measuredTotal}, budget ${budget.total} - the debt went up`);
+}
+if (added.length > 0 || measuredTotal > budget.total) process.exit(1);
+console.log(
+  'check-api-types: OK - no error outside the recorded debt, and the total is not above the budget',
+);

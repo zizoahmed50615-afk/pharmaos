@@ -252,6 +252,12 @@ def _run(
     cmd: list[str], *, input: bytes | None = None, timeout: int = 600
 ) -> subprocess.CompletedProcess[bytes]:
     """Run a postgres client tool; raise with its stderr on failure."""
+    # THE ARGV IS LOGGED, because on 24 Dec 2026 a failure could not be read without it.
+    # initdb was given .../<test>/pgdata and answered "could not create directory .../<test>:
+    # File exists" - the PARENT of the path it was handed. Either the argv is not what the
+    # caller believes, or initdb on Windows names the parent when the child exists, and
+    # reading the code cannot decide between them. This prints what the child was told.
+    logger.info("exec argv: %r", cmd)
     result = subprocess.run(  # noqa: S603
         cmd, capture_output=True, check=False, input=input, timeout=timeout
     )
@@ -1372,6 +1378,22 @@ def _init_staging(
             str(pw_dir.resolve()).startswith(str(Path(tempfile.gettempdir()).resolve())),
             "~" in str(pw_dir),
         )
+        # THE TARGET AND ITS NEIGHBOURS, AT THE MOMENT OF THE EXEC. initdb naming the PARENT while
+        # being given the child means either it reports an ancestor or something in that parent made
+        # it refuse - and `.pg-secret-*` is created there before initdb runs, which is the one thing
+        # in that directory this product put there. All three facts, in the run that fails.
+        logger.info(
+            "initdb target: given=%s resolved=%s exists=%s parent=%s",
+            str(staging_dir),
+            staging_dir.resolve(),
+            staging_dir.exists(),
+            staging_dir.parent,
+        )
+        try:
+            neighbours = sorted(p.name for p in staging_dir.parent.iterdir())
+        except OSError as exc:  # pragma: no cover - the diagnostic itself
+            neighbours = [f"<cannot list: {exc}>"]
+        logger.info("initdb parent contents: %s", neighbours)
         try:
             _run(_cmd(pwfile))
         except BackupError as first:

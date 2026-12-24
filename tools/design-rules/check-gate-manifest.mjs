@@ -734,5 +734,29 @@ if (staleDeclarations.length > 0) {
 }
 
 if (!gateParses) failed = 1;
+
+// THE HEADER IS PART OF THE LIST. scripts/gate.mjs opens with a header that states how many gates the
+// register holds and how many ran on a machine, and `scripts/register-header.mjs --check` is the only
+// thing that compares it with the register and the last measurement. On 2026-12-24 that check exited 1
+// while THIS file exited 0, because nothing here invoked it: a certifying gate that never runs the
+// check it is certifying is a comment with a shell script around it. It runs here now, and its exit
+// code is this file's.
+{
+  const headerCheck = spawnSync(
+    process.execPath,
+    [resolve(ROOT, 'apps/web/scripts/register-header.mjs'), '--check'],
+    { cwd: resolve(ROOT, 'apps/web'), encoding: 'utf8' },
+  );
+  const said = `${headerCheck.stdout ?? ''}${headerCheck.stderr ?? ''}`.trim();
+  if (headerCheck.status !== 0) {
+    failed = 1;
+    console.log(`\nThe register header does not match the register: exit ${headerCheck.status}`);
+    if (said) console.log(said);
+    console.log('Run `node scripts/register-header.mjs --write` and commit it.');
+  } else if (said) {
+    console.log(said);
+  }
+}
+
 if (failed === 0) console.log('\ngate-manifest: the list and the scripts agree');
 process.exit(failed);

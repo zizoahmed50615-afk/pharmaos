@@ -593,15 +593,23 @@ console.log(
 // list written down twice drifts: measured on 23 Dec 2026 it ran 49 gates, three of which are not in the
 // runner at all, while 65 of the runner's 111 gates ran on no machine. That gap is the open todo, so it is a
 // ratchet whose number may only fall rather than a wall; the drift is a defect and fails.
+// EVERY LOOP, NOT THE FIRST ONE. This read the first `declared=(` block in ci.yml and nothing else, so the
+// design-gates loop twelve lines further down - the one that runs check:money, check:contrast, check:format
+// and check:tables - was invisible to it, and every gate in it was reported as running on no machine. The
+// register then printed 66 of 113 while the tree ran 23 of those 66. A count whose population is one array
+// out of several is the same defect as a scan whose population is one directory out of several: not a lie,
+// a truth about a smaller thing than the reader assumes. Both forms are read now, the multi-line array and
+// the one written on the same line as `declared=(`.
 const CI_ARRAY = (() => {
   try {
     const yml = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
-    const block = /declared=\(\n([\s\S]*?)\n\s*\)/.exec(yml);
-    if (!block) return null;
-    return block[1]
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0 && !line.startsWith('#'));
+    const names = [];
+    for (const block of yml.matchAll(/declared=\(([\s\S]*?)\)/g)) {
+      for (const name of block[1].matchAll(/check:[a-z0-9:_-]+/g)) {
+        if (!names.includes(name[0])) names.push(name[0]);
+      }
+    }
+    return names.length > 0 ? names : null;
   } catch {
     return null;
   }

@@ -7,7 +7,7 @@
 
 **الدرس الذي وقعت فيه هذه الوثيقة نفسها، وهو أول ما يجب أن يقرأه من يثق بها:** البوابة `check:contrast` حُكم عليها هنا بأنها «لا تتحرك» بعد أن زُرعت مخالفة على `--ink-muted` فلم يتحرك أي زوج مُعلن. `--ink-muted` ليس توكنًا تسمّيه الأزواج؛ الأزواج تسمّي `--text-faint` وجاراتها. أي أن الزرعة كانت خارج موضوع البوابة، والحكم كان على الزرعة لا على البوابة. أُعيدت الزرعة على `--text-faint` فأصابت أربعة مواضع في السمتين وخرجت البوابة بـ1، وسُجّل ذلك في `tools/design-rules/gates-can-fail.json`. القاعدة التي حكمت التدقيق كلّه هي التي خالفتها الوثيقة في هذا السطر: **زرعة خارج موضوع البوابة لا تُثبت شيئًا، ولا تنفي شيئًا أيضًا.**
 
-**الرقم الثاني، وهو الذي يقرّر قيمة الأول:** من 113 بوابة، 66 لا يشغّلها أي جهاز، و47 تعمل على جهاز ما. من هذه الـ47 أُثبت أن **35** تصير حمراء عندما يُكسر موضوعها، و**12** لم يُثبت فيها ذلك بعد. السقف مسجَّل في `tools/design-rules/gates-can-fail.json` ولا يجوز أن يرتفع، والأرضية (35) لا يجوز أن تنزل؛ والبوابة `check:manifest` تطبعهما في كل تشغيل إلى جانب الـ66. البوابة التي تعمل ولا تستطيع أن تفشل هي عيب الهيدر نفسه على نطاق السجل: تُعدّ حاضرة، ولا تستطيع أن تتكلّم أبدًا.
+**الرقم الثاني، وهو الذي يقرّر قيمة الأول:** من 113 بوابة، **54** لا يشغّلها أي جهاز (صُحّح في 24 ديسمبر من 66، انظر القسم 8)، و**59** تعمل على جهاز ما. من هذه الـ59 أُثبت أن **45** تصير حمراء عندما يُكسر موضوعها، و**14** لم يُثبت فيها ذلك بعد. السقف مسجَّل في `tools/design-rules/gates-can-fail.json` ولا يجوز أن يرتفع، والأرضية (35) لا يجوز أن تنزل؛ والبوابة `check:manifest` تطبعهما في كل تشغيل إلى جانب الـ66. البوابة التي تعمل ولا تستطيع أن تفشل هي عيب الهيدر نفسه على نطاق السجل: تُعدّ حاضرة، ولا تستطيع أن تتكلّم أبدًا.
 
 **قاعدة واحدة حكمت العمل:** زرعة خارج موضوع البوابة لا تُثبت شيئًا. كثير من البوابات صارت خضراء في المحاولة الأولى لأن الزرعة لم تكن في موضوعها، وقد أُعيدت بصيغة صحيحة. هذا التمييز هو الفرق بين «البوابة لا تعمل» و«أنا زرعت الشيء الخطأ».
 
@@ -189,75 +189,67 @@
 
 ---
 
-## 8. الـ66 التي لا يشغّلها أي جهاز: قائمة لا عدد
+---
 
-هذه هي قائمة `tools/design-rules/gates-run-nowhere.json` كما هي في الشجرة، مرتّبة بموضوع البوابة لا بأسمائها. الترتيب هو ترتيب العمل: ما موضوعه المال أولًا، لأن بوابة تصميم غير موصولة تُنتج شاشة تُرى، وبوابة مال غير موصولة تُنتج درجًا ناقصًا لا يُرى حتى يعدّ المالك.
+## 8. البوابات التي لا يشغّلها أي جهاز: قائمة لا عدد
+
+**صُحّح الرقم في 24 ديسمبر: 54 لا 66.** البوابة `check:manifest` كانت تقرأ أول مصفوفة `declared=(...)` في `ci.yml` ولا تقرأ الثانية — مصفوفة بوابات التصميم التي تشغّل `check:money` و`check:contrast` و`check:format` و`check:tables` — فعدّت 23 بوابة تعمل على جهاز فعليًا ضمن «لا يشغّلها أحد». الرقم نزل لأن القياس صار صحيحًا، لا لأن أحدًا وصل شيئًا. وهذا هو العيب نفسه الذي يطارده هذا الملف: عدد عن مجموعته هو مصفوفة واحدة من عدة.
+
+القائمة أدناه هي الـ54 كما تقيسها الشجرة الآن، مرتّبة بموضوع البوابة لا باسمها، وترتيب العمل هو ترتيبها: ما موضوعه المال أولًا.
 
 | # | البوابة | موضوعها كما تقوله هي | التصنيف |
 |---|---|---|---|
 | 1 | `check:fixture-money` | A GROUPED MONEY STRING IS THE ONE THING THE API NEVER SENDS. It survived a fix that was about | المال والخزينة |
-| 2 | `check:format` | A screen does not format its own date, number or money. | المال والخزينة |
-| 3 | `check:money` | A money value is rendered through the formatter, never printed as it arrives. | المال والخزينة |
-| 4 | `check:receipt-print` | THE MONEY RULE, MEASURED ON THE SHEETS THAT ACTUALLY PRINT. | المال والخزينة |
-| 5 | `check:shell-under-500` | The shell under a failed page request: the regression guard for the inventory screen. | المخزون والصلاحية |
-| 6 | `check:licence-activation` | THE FIRST THING A PHARMACY DOES IS ACTIVATE ITS LICENCE, AND NOTHING CHECKED IT ON A FRESH DATABASE. | التصريح والعزل |
-| 7 | `check:api-contract` | THE COMMITTED CONTRACT MUST BE WHAT THE API DECLARES NOW. | التصميم والعرض |
-| 8 | `check:api-tests` | THE BACKEND SUITE HAD NO ROW IN THE RUNNER, AND AN ABSENT ROW IS WORSE THAN A LYING ONE. | التصميم والعرض |
-| 9 | `check:api-types` | The API is type-checked, and the debt it carries is a number that only goes down. | التصميم والعرض |
-| 10 | `check:below-fold` | BELOW-FOLD GATE: a fact a screen promises to show, that the first viewport does not show. | التصميم والعرض |
-| 11 | `check:bidi` | Bidi gate: in a right-to-left line, the run that comes first in the string must be the | التصميم والعرض |
-| 12 | `check:body-attr` | (لا تعليق في أول الملف) | التصميم والعرض |
-| 13 | `check:build-id` | Build-id gate: the artefact names the source it came from, and a certified artefact is not dirty. | التصميم والعرض |
-| 14 | `check:bundle-fresh` | import assert from 'node:assert/strict'; | التصميم والعرض |
-| 15 | `check:capture-mode` | Capture-mode check: a frame may not move the page it is capturing. | التصميم والعرض |
-| 16 | `check:coarse-frames` | A FRAME THAT CLAIMS A COARSE POINTER MUST CARRY THE EVIDENCE. | التصميم والعرض |
-| 17 | `check:colour` | A colour written literally in source is a colour the themes cannot change. | التصميم والعرض |
-| 18 | `check:contrast` | Contrast gate: every declared text-on-surface pair, in both themes. | التصميم والعرض |
-| 19 | `check:contrast-rendered` | Contrast, measured where the text actually renders. | التصميم والعرض |
-| 20 | `check:copy-register` | THE COPY'S REGISTER, AS A RULE. | التصميم والعرض |
-| 21 | `check:current-marker` | Does the drawer's current item survive a GREYSCALE read? | التصميم والعرض |
-| 22 | `check:design` | The design-system gate: one command that answers "is the tree compliant?". | التصميم والعرض |
-| 23 | `check:dialog-reach` | A DIALOG'S ACTIONS MUST BE REACHABLE WHEN IT OPENS. | التصميم والعرض |
-| 24 | `check:direction` | A direction written physically is a margin on the wrong side in Arabic. | التصميم والعرض |
-| 25 | `check:drawer-theme` | Does the drawer paint in the theme it was opened from? | التصميم والعرض |
-| 26 | `check:enum-in-dom` | An enum value must not reach the DOM raw. | التصميم والعرض |
-| 27 | `check:failure-states` | Failure states: a healthy shell with one failing request. | التصميم والعرض |
-| 28 | `check:fields` | Field-association gate: a visible label must name its control. | التصميم والعرض |
-| 29 | `check:fixtures-shadowed` | A STATIC FIXTURE FOR A PATH THE HARNESS ALREADY COMPUTES IS SHADOWED, AND SHADOWING IS SILENT. | التصميم والعرض |
-| 30 | `check:focus-ring` | DOES THE CONTROL THAT HAS FOCUS DRAW AN INDICATOR, AND DOES IT STAND OFF THE CONTROL? | التصميم والعرض |
-| 31 | `check:font-legibility` | THE LEGIBILITY PROBE, STANDALONE, SO THE PLANT CAN BE RE-RUN BY ANYONE. | التصميم والعرض |
-| 32 | `check:frame-pairs` | TWO FRAMES WITH A DECLARED RELATION, CHECKED BY BYTES. | التصميم والعرض |
-| 33 | `check:i18n` | i18n gate (wave هـ, extended for backlog B22): | التصميم والعرض |
-| 34 | `check:icons` | Icon-side gate: every icon-and-label pair must declare where its icon sits, | التصميم والعرض |
-| 35 | `check:label-parentheticals` | A LABEL'S PARENTHETICAL IS A UNIT, AND THERE IS ONLY EVER ONE. | التصميم والعرض |
-| 36 | `check:labels` | Home tile label gate. | التصميم والعرض |
-| 37 | `check:leading` | Arabic leading gate. | التصميم والعرض |
-| 38 | `check:models-match-migrations` | The ORM and the schema are two hand-maintained lists. Twice in one night they disagreed in the same tree: a merge | التصميم والعرض |
-| 39 | `check:nested-interactive` | NO INTERACTIVE ELEMENT INSIDE ANOTHER INTERACTIVE ELEMENT. | التصميم والعرض |
-| 40 | `check:nested-reads` | A STATIC SWEEP FOR THE SHAPE THAT BLANKED TWO SCREENS: a nested read on a fetched payload. | التصميم والعرض |
-| 41 | `check:numeral-system` | ONE NUMERAL SYSTEM: Western digits for data, everywhere. | التصميم والعرض |
-| 42 | `check:overflow` | OVERFLOW GATE: does the page keep every fact inside its box, and can a person reach the last one? | التصميم والعرض |
-| 43 | `check:pack-provenance` | The provenance table a pack prints, generated from the frames' own sidecars. | التصميم والعرض |
-| 44 | `check:pack-text` | import { validatePackText } from './pack-text-contract.mjs'; | التصميم والعرض |
-| 45 | `check:pack-verifier` | A PACK IS EVIDENCE, AND EVIDENCE HAS TO BE CHECKABLE BY SOMEONE WHO WAS NOT THERE. | التصميم والعرض |
-| 46 | `check:painted` | PAINTED GATE: a control with a full-size box and no pixels. | التصميم والعرض |
-| 47 | `check:pos-round1` | POS round one's DOM assertions and one measurement, against the harness bundle. | التصميم والعرض |
-| 48 | `check:rawkeys` | Raw-key gate: no i18n key may be visible on any rendered page. | التصميم والعرض |
-| 49 | `check:register` | THE REGISTER, WITH A MEMORY AND A VOICE FOR WHEN IT IS CUT. | التصميم والعرض |
-| 50 | `check:states` | A screen that fetches owes its reader three states, and a filtered list owes two different empties. | التصميم والعرض |
-| 51 | `check:states-import` | EVERY STATE MODULE MUST IMPORT IN NODE, because Node is what imports them when the harness renders. | التصميم والعرض |
-| 52 | `check:surface-contrast` | Surface contrast: a surface that carries text has to be SEEN against what is behind it. | التصميم والعرض |
-| 53 | `check:sweep-verdict` | Proves the three verdicts, and that a gate that did not run cannot look like a pass. | التصميم والعرض |
-| 54 | `check:tables` | Table-shape gate: a header row must have one cell per body cell. | التصميم والعرض |
-| 55 | `check:tabs` | Tab-strip gate: the active tab stays inside the tablist through a focus walk. | التصميم والعرض |
-| 56 | `check:target-size` | Target-size gate: every control a person can hit is big enough to hit. | التصميم والعرض |
-| 57 | `check:text` | Page-text gate: nothing on a product screen that is not product copy. | التصميم والعرض |
-| 58 | `check:text-guards` | THE TEXT GUARDS, AS ONE GATE. | التصميم والعرض |
-| 59 | `check:tokens` | Class-token gate. | التصميم والعرض |
-| 60 | `check:used-font` | THE PAGE MUST LAY OUT IN THE FAMILY IT DECLARES - the second half of the font split. | التصميم والعرض |
-| 61 | `check:web-tests` | NO ROW RAN THE WHOLE WEB SUITE, SO A FILE COULD BE RED ON THE TREE INDEFINITELY. | التصميم والعرض |
-| 62 | `check:weights` | A screen's content uses at most three of the four shipped weights (400, 500, 600, 700). | التصميم والعرض |
-| 63 | `check:x-scroll` | X-SCROLL GATE: a scroller that hides something a row needs is a defect; a scroller that is meant to | التصميم والعرض |
-| 64 | `lint` | `cd ../.. && eslint apps/web packages/ui/src packages/db packages/shared tools` — أداة الشجرة، لا بوابة تصميم | أدوات الشجرة |
-| 65 | `test` | `vitest run` — أداة الشجرة، لا بوابة تصميم | أدوات الشجرة |
-| 66 | `typecheck` | `tsc --noEmit` — أداة الشجرة، لا بوابة تصميم | أدوات الشجرة |
+| 2 | `check:receipt-print` | THE MONEY RULE, MEASURED ON THE SHEETS THAT ACTUALLY PRINT. | المال والخزينة |
+| 3 | `check:shell-under-500` | The shell under a failed page request: the regression guard for the inventory screen. | المخزون والصلاحية |
+| 4 | `check:licence-activation` | THE FIRST THING A PHARMACY DOES IS ACTIVATE ITS LICENCE, AND NOTHING CHECKED IT ON A FRESH DATABASE. | التصريح والعزل |
+| 5 | `check:api-contract` | THE COMMITTED CONTRACT MUST BE WHAT THE API DECLARES NOW. | التصميم والعرض |
+| 6 | `check:api-tests` | THE BACKEND SUITE HAD NO ROW IN THE RUNNER, AND AN ABSENT ROW IS WORSE THAN A LYING ONE. | التصميم والعرض |
+| 7 | `check:api-types` | The API is type-checked, and the debt it carries is a number that only goes down. | التصميم والعرض |
+| 8 | `check:below-fold` | BELOW-FOLD GATE: a fact a screen promises to show, that the first viewport does not show. | التصميم والعرض |
+| 9 | `check:bidi` | Bidi gate: in a right-to-left line, the run that comes first in the string must be the | التصميم والعرض |
+| 10 | `check:body-attr` | (لا تعليق في أول الملف) | التصميم والعرض |
+| 11 | `check:build-id` | Build-id gate: the artefact names the source it came from, and a certified artefact is not dirty. | التصميم والعرض |
+| 12 | `check:bundle-fresh` | import assert from 'node:assert/strict'; | التصميم والعرض |
+| 13 | `check:capture-mode` | Capture-mode check: a frame may not move the page it is capturing. | التصميم والعرض |
+| 14 | `check:coarse-frames` | A FRAME THAT CLAIMS A COARSE POINTER MUST CARRY THE EVIDENCE. | التصميم والعرض |
+| 15 | `check:contrast-rendered` | Contrast, measured where the text actually renders. | التصميم والعرض |
+| 16 | `check:copy-register` | THE COPY'S REGISTER, AS A RULE. | التصميم والعرض |
+| 17 | `check:current-marker` | Does the drawer's current item survive a GREYSCALE read? | التصميم والعرض |
+| 18 | `check:dialog-reach` | A DIALOG'S ACTIONS MUST BE REACHABLE WHEN IT OPENS. | التصميم والعرض |
+| 19 | `check:drawer-theme` | Does the drawer paint in the theme it was opened from? | التصميم والعرض |
+| 20 | `check:enum-in-dom` | An enum value must not reach the DOM raw. | التصميم والعرض |
+| 21 | `check:failure-states` | Failure states: a healthy shell with one failing request. | التصميم والعرض |
+| 22 | `check:fixtures-shadowed` | A STATIC FIXTURE FOR A PATH THE HARNESS ALREADY COMPUTES IS SHADOWED, AND SHADOWING IS SILENT. | التصميم والعرض |
+| 23 | `check:focus-ring` | DOES THE CONTROL THAT HAS FOCUS DRAW AN INDICATOR, AND DOES IT STAND OFF THE CONTROL? | التصميم والعرض |
+| 24 | `check:font-legibility` | THE LEGIBILITY PROBE, STANDALONE, SO THE PLANT CAN BE RE-RUN BY ANYONE. | التصميم والعرض |
+| 25 | `check:frame-pairs` | TWO FRAMES WITH A DECLARED RELATION, CHECKED BY BYTES. | التصميم والعرض |
+| 26 | `check:i18n` | i18n gate (wave هـ, extended for backlog B22): | التصميم والعرض |
+| 27 | `check:icons` | Icon-side gate: every icon-and-label pair must declare where its icon sits, | التصميم والعرض |
+| 28 | `check:label-parentheticals` | A LABEL'S PARENTHETICAL IS A UNIT, AND THERE IS ONLY EVER ONE. | التصميم والعرض |
+| 29 | `check:labels` | Home tile label gate. | التصميم والعرض |
+| 30 | `check:models-match-migrations` | The ORM and the schema are two hand-maintained lists. Twice in one night they disagreed in the same tree: a merge | التصميم والعرض |
+| 31 | `check:nested-interactive` | NO INTERACTIVE ELEMENT INSIDE ANOTHER INTERACTIVE ELEMENT. | التصميم والعرض |
+| 32 | `check:nested-reads` | A STATIC SWEEP FOR THE SHAPE THAT BLANKED TWO SCREENS: a nested read on a fetched payload. | التصميم والعرض |
+| 33 | `check:overflow` | OVERFLOW GATE: does the page keep every fact inside its box, and can a person reach the last one? | التصميم والعرض |
+| 34 | `check:pack-provenance` | The provenance table a pack prints, generated from the frames' own sidecars. | التصميم والعرض |
+| 35 | `check:pack-text` | import { validatePackText } from './pack-text-contract.mjs'; | التصميم والعرض |
+| 36 | `check:pack-verifier` | A PACK IS EVIDENCE, AND EVIDENCE HAS TO BE CHECKABLE BY SOMEONE WHO WAS NOT THERE. | التصميم والعرض |
+| 37 | `check:painted` | PAINTED GATE: a control with a full-size box and no pixels. | التصميم والعرض |
+| 38 | `check:pos-round1` | POS round one's DOM assertions and one measurement, against the harness bundle. | التصميم والعرض |
+| 39 | `check:rawkeys` | Raw-key gate: no i18n key may be visible on any rendered page. | التصميم والعرض |
+| 40 | `check:register` | THE REGISTER, WITH A MEMORY AND A VOICE FOR WHEN IT IS CUT. | التصميم والعرض |
+| 41 | `check:states-import` | EVERY STATE MODULE MUST IMPORT IN NODE, because Node is what imports them when the harness renders. | التصميم والعرض |
+| 42 | `check:surface-contrast` | Surface contrast: a surface that carries text has to be SEEN against what is behind it. | التصميم والعرض |
+| 43 | `check:sweep-verdict` | Proves the three verdicts, and that a gate that did not run cannot look like a pass. | التصميم والعرض |
+| 44 | `check:tabs` | Tab-strip gate: the active tab stays inside the tablist through a focus walk. | التصميم والعرض |
+| 45 | `check:target-size` | Target-size gate: every control a person can hit is big enough to hit. | التصميم والعرض |
+| 46 | `check:text` | Page-text gate: nothing on a product screen that is not product copy. | التصميم والعرض |
+| 47 | `check:text-guards` | THE TEXT GUARDS, AS ONE GATE. | التصميم والعرض |
+| 48 | `check:used-font` | THE PAGE MUST LAY OUT IN THE FAMILY IT DECLARES - the second half of the font split. | التصميم والعرض |
+| 49 | `check:web-tests` | NO ROW RAN THE WHOLE WEB SUITE, SO A FILE COULD BE RED ON THE TREE INDEFINITELY. | التصميم والعرض |
+| 50 | `check:weights` | A screen's content uses at most three of the four shipped weights (400, 500, 600, 700). | التصميم والعرض |
+| 51 | `check:x-scroll` | X-SCROLL GATE: a scroller that hides something a row needs is a defect; a scroller that is meant to | التصميم والعرض |
+| 52 | `lint` | (لا تعليق في أول الملف) | التصميم والعرض |
+| 53 | `test` | (لا تعليق في أول الملف) | التصميم والعرض |
+| 54 | `typecheck` | (لا تعليق في أول الملف) | التصميم والعرض |

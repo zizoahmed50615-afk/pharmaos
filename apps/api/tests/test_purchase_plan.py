@@ -288,12 +288,17 @@ async def test_a_rejection_records_its_reason_and_one_without_a_reason_is_refuse
     recorded = await _record(db_session, cashier, branch, _recommendation(med, box))
     await db_session.commit()
     line = await _only_line(db_session, recorded)
+    # THE ID IS TAKEN BEFORE THE ROLLBACK THAT EXPIRES THE INSTANCE. A rollback expires every ORM
+    # object in the session, so reading line.id afterwards re-fetches it lazily - outside the async
+    # context - and the test dies with MissingGreenlet before it asserts anything about the
+    # rejection. The id is a value, not a row: hold it.
+    line_id = line.id
 
     with pytest.raises(ApiError):
         await purchase_plan_service.decide(
             db_session,
             actor=cashier,
-            line_id=line.id,
+            line_id=line_id,
             action="reject",
             accepted_qty=None,
             reason="   ",
@@ -303,7 +308,7 @@ async def test_a_rejection_records_its_reason_and_one_without_a_reason_is_refuse
     await purchase_plan_service.decide(
         db_session,
         actor=cashier,
-        line_id=line.id,
+        line_id=line_id,
         action="reject",
         accepted_qty=None,
         reason="المورد مش بيوفر العلبة، والبديل أرخص",
@@ -311,7 +316,7 @@ async def test_a_rejection_records_its_reason_and_one_without_a_reason_is_refuse
     await db_session.commit()
     row = (
         await db_session.execute(
-            select(PurchasePlanDecision).where(PurchasePlanDecision.line_id == line.id)
+            select(PurchasePlanDecision).where(PurchasePlanDecision.line_id == line_id)
         )
     ).scalar_one()
     assert row.action == "reject"

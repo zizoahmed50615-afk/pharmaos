@@ -504,11 +504,13 @@ asyncio.run(main())
         }
         else { Note "no $oldRoot on this runner - the previous failure had a different temp root" }
     }
-    $pytest = @($VenvPython, '-m', 'pytest', 'tests', '-q', '-ra', "--basetemp=$pytestBase")
+    # No -q on this line: -v comes from [tool.pytest.ini_options] addopts, and a -q here would
+    # cancel it back to dots - measured, not assumed (see that comment).
+    $pytest = @($VenvPython, '-m', 'pytest', 'tests', '-ra', "--basetemp=$pytestBase")
     if ($Only) { $pytest += @('-k', $Only) }
     if ($PytestArgs) { $pytest += $PytestArgs.Split(' ') }
     Run-Step 'pytest (apps/api)' $ApiDir $pytest
-    Run-Step 'pytest (tools/license-cli)' (Join-Path $RepoRoot 'tools\license-cli') @($VenvPython, '-m', 'pytest', 'tests', '-q', '-ra', "--basetemp=$pytestBase-licence")
+    Run-Step 'pytest (tools/license-cli)' (Join-Path $RepoRoot 'tools\license-cli') @($VenvPython, '-m', 'pytest', 'tests', '-ra', "--basetemp=$pytestBase-licence")
 }
 finally {
     # Always. A scratch cluster left running holds the QA port and the next run

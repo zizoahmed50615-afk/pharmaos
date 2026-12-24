@@ -43,6 +43,12 @@ cloud = [
 ]
 dev = [
     "pytest==9.1.1",
+    # A TEST THAT BLOCKS MUST NAME ITSELF. Nothing else bounds one test: addopts is "-q", and the
+    # SIGALRM guard in tests/conftest.py is POSIX-only, so the Windows suite job had no per-test
+    # ceiling at all. Measured 24 Dec 2026, run 51539320533: pytest printed its last progress line
+    # at 76% and then produced nothing for 2h37m until the job's 180-minute cap killed it, naming
+    # no test. The bound and its method are in [tool.pytest.ini_options] below.
+    "pytest-timeout==2.4.0",
     "pytest-asyncio==1.4.0",
     "ruff==0.15.21",
     "black==26.5.1",
@@ -161,7 +167,23 @@ module = "pharmaos_api.celery_app"
 disallow_untyped_decorators = false
 
 [tool.pytest.ini_options]
-addopts = "-q"
+# NAMES, NOT DOTS. -q here plus the -q tools/test-local.ps1 passed on the command line meant one
+# character per test and no name anywhere until the summary - which a run that is cut short never
+# prints. That is how run 51539320533 died with 18 failures and 3,403 tests and not one test name
+# in the log. Measured on pytest 9.1.1: -v in addopts with -q on the command line nets back to
+# dots, so the CLI -q is gone from the script in the same commit. -rfE names failed and errored
+# tests in the summary too.
+addopts = "-v -rfE"
+# A CEILING PER TEST, SET ABOVE THE SLOWEST LEGITIMATE ONE. The restore rows build two clusters
+# each and the catalogue fixture builds two more, dumps one and restores it - minutes, not seconds -
+# so this is generous on purpose: it exists to bound a hang, not to police a slow test.
+timeout = 900
+# thread, not signal, because Windows has no SIGALRM. What the thread method does is in the
+# plugin's own source (timeout_timer): it prints the captured output, dumps the stack of every
+# thread - the test's own line included - and then calls os._exit(1). So the run stops at the
+# hung test rather than continuing past it. That is the trade: 15 minutes and the test's name,
+# against 180 minutes and nothing.
+timeout_method = "thread"
 asyncio_mode = "auto"
 # One event loop for the whole session — the async engine is process-cached.
 asyncio_default_fixture_loop_scope = "session"

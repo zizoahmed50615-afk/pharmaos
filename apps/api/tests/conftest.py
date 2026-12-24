@@ -617,9 +617,16 @@ def strict_branches() -> Iterator[None]:
 #
 # So the timeout lives here, one test at a time, and it says which test it was.
 # PHARMAOS_TEST_TIMEOUT overrides the seconds; 0 disables it for a deliberate
-# long run. signal.SIGALRM is POSIX only, so on a platform without it this hook
-# prints that the guard is INACTIVE rather than pretending: the API gate runs on
-# Linux, where it is active.
+# long run.
+#
+# This guard is the second line, not the bound, and on the machine that runs the suite it has
+# never been active. signal.SIGALRM is POSIX only, so the hook reports itself INACTIVE elsewhere -
+# and this comment used to finish "the API gate runs on Linux, where it is active", which was
+# false: the gate runs on the Windows suite job. That is how a suite that normally takes 25
+# minutes came to have no per-test bound at all. On 24 Dec 2026 (run 51539320533) pytest printed
+# its last progress line at 76% and then produced nothing for 2h37m until the job's 180-minute cap
+# killed it, naming no test. The bound that works on every platform is pytest-timeout, set in
+# pyproject.toml; this one stays as the tighter POSIX-only line.
 _TEST_TIMEOUT_SECONDS = float(os.environ.get("PHARMAOS_TEST_TIMEOUT", "150"))
 _TIMEOUT_ARMED = hasattr(signal, "SIGALRM") and _TEST_TIMEOUT_SECONDS > 0
 

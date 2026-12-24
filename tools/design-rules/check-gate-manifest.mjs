@@ -620,6 +620,32 @@ const CI_ARRAY = (() => {
         if (!names.includes(call[1])) names.push(call[1]);
       }
     }
+    // AND A GATE A STEP REACHES BY ITS SCRIPT PATH. `node scripts/check-x.mjs` names no gate, so the two
+    // lines in this file that call one that way were invisible - the fourth form to hide a running gate.
+    // The path is mapped back through package.json, where the gate's name and its script are the same row.
+    const byScript = (() => {
+      try {
+        const scripts = JSON.parse(readFileSync(PKG, 'utf8')).scripts ?? {};
+        const map = new Map();
+        for (const [name, command] of Object.entries(scripts)) {
+          if (!name.startsWith('check:')) continue;
+          for (const path of String(command).matchAll(/([\w./-]*check-[\w-]+\.mjs)/g)) {
+            map.set(path[1].replace(/^\.\//, ''), name);
+          }
+        }
+        return map;
+      } catch {
+        return new Map();
+      }
+    })();
+    for (const line of yml.split('\n')) {
+      if (/^\s*#/.test(line)) continue;
+      for (const call of line.matchAll(/node\s+([\w./-]*check-[\w-]+\.mjs)/g)) {
+        const path = call[1].replace(/^\.\//, '');
+        const gate = byScript.get(path) ?? byScript.get(path.replace(/^.*?((?:apps\/web\/)?(?:scripts|harness|tools)\/)/, '$1'));
+        if (gate && !names.includes(gate)) names.push(gate);
+      }
+    }
     return names.length > 0 ? names : null;
   } catch {
     return null;
@@ -686,6 +712,20 @@ const populationProof = (() => {
       }
     }
   }
+  // THE SELF-CHECK: every check:* mentioned on a non-comment line of ci.yml must be one this counter
+  // reached. If one is not, the counter still has an unread form and the number is still a lower bound.
+  const unread = [];
+  for (const line of ciText.split('\n')) {
+    if (/^\s*#/.test(line)) continue;
+    // A NAME IN PROSE IS NOT AN INVOCATION. A line that echoes "3 declared NOT RUN in this job:
+    // check:api-contract, check:api-types, check:coarse-frames" names three gates it does not run, and
+    // counting those as unread forms would make the counter's own self-check lie in the safe direction -
+    // which is the direction that never gets fixed. Only a line that invokes something counts.
+    if (!/\b(?:pnpm|npm|node)\b/.test(line)) continue;
+    for (const m of line.matchAll(/check:[a-z0-9:_-]+/g)) {
+      if (!runs.has(m[0]) && !unread.includes(m[0])) unread.push(m[0]);
+    }
+  }
   const inRegister = new Set(gated);
   const scriptOutsideRegister = scriptNames.filter((name) => !inRegister.has(name) && !(name in NOT_IN_RUNNER));
   // The register's gates that NO source reaches: the ones that genuinely run on no machine. They are named
@@ -700,6 +740,7 @@ const populationProof = (() => {
     runs,
     scriptOutsideRegister,
     listedButNeverMentioned,
+    unread,
   };
 })();
 console.log('\npopulation proof - what this counter read:');
@@ -717,6 +758,11 @@ if (populationProof.scriptOutsideRegister.length > 0) {
     `  check:* scripts outside the register (${populationProof.scriptOutsideRegister.length}): ${populationProof.scriptOutsideRegister.join(', ')}`,
   );
 }
+console.log(
+  populationProof.unread.length === 0
+    ? '  every form this file uses is read: declared arrays, direct pnpm/npm calls, node <script> paths, and the package.json closure. The number below is a count, not a lower bound.'
+    : `  STILL UNREAD (${populationProof.unread.length}): ${populationProof.unread.join(', ')} - the number below is a lower bound until these are read.`,
+);
 console.log(
   '  THIS NUMBER IS A LOWER BOUND: it is what these sources can see, and this counter has been wrong in the same direction three times in one night (the first declared=() array, then all arrays, then direct calls). Read it as "at least N run on no machine", never as a fact.',
 );

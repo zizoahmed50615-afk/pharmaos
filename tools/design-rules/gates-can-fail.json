@@ -59,7 +59,7 @@
     "check:title-facts"
   ],
   "unproven_running_ceiling": 17,
-  "proven_running_floor": 47,
+  "proven_running_floor": 48,
   "not_measured": [
     "check:font-legibility"
   ],

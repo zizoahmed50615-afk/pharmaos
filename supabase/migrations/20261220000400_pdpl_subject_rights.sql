@@ -161,11 +161,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_customers_subject ON customers (subject_id)
 -- erased before the rollback has no identifiers to copy back, and that is the point of the
 -- feature, not a defect in the rollback.
 ALTER TABLE customers
-    DROP COLUMN IF EXISTS name,
-    DROP COLUMN IF EXISTS phone,
-    DROP COLUMN IF EXISTS national_id_encrypted,
-    DROP COLUMN IF EXISTS insurance_number_encrypted,
-    DROP COLUMN IF EXISTS notes;
+    DROP COLUMN IF EXISTS name,  -- allow-destructive: PDPL erasure: the identifiers move to data_subjects, and the down re-adds them
+    DROP COLUMN IF EXISTS phone,  -- allow-destructive: PDPL erasure: the identifiers move to data_subjects, and the down re-adds them
+    DROP COLUMN IF EXISTS national_id_encrypted,  -- allow-destructive: PDPL erasure: the identifiers move to data_subjects, and the down re-adds them
+    DROP COLUMN IF EXISTS insurance_number_encrypted,  -- allow-destructive: PDPL erasure: the identifiers move to data_subjects, and the down re-adds them
+    DROP COLUMN IF EXISTS notes;  -- allow-destructive: PDPL erasure: the identifiers move to data_subjects, and the down re-adds them
 
 COMMENT ON COLUMN customers.subject_id IS
     'The person this account belongs to. Identifiers live on data_subjects; this row is the account (loyalty, credit, branch scope) that invoices, returns, prescriptions and parked carts point at.';

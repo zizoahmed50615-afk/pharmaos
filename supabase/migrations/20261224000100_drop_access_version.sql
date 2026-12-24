@@ -27,4 +27,4 @@
 -- Not reversible in spirit: a database that runs the down below has the column back with no reader,
 -- which is where this started.
 
-ALTER TABLE users DROP COLUMN IF EXISTS access_version;
+ALTER TABLE users DROP COLUMN IF EXISTS access_version;  -- allow-destructive: the column has no reader; the down restores it

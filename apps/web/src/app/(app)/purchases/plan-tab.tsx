@@ -37,6 +37,7 @@ import {
   ApiRequestError,
   decidePlanLine,
   getBuyingPlan,
+  getReplenishmentPlan,
   listInventoryBranches,
   type PlanLine,
 } from '@/lib/api';
@@ -86,6 +87,14 @@ export function PlanTab() {
   const planQuery = useQuery({
     queryKey: ['buying-plan', branchId],
     queryFn: () => getBuyingPlan(branchId),
+    enabled: branchId !== '',
+  });
+
+  // The buyer's question - "what should I order now" - answered by the engine, not by the last
+  // decision somebody recorded. The recorded run below is what a person decided on a day.
+  const liveQuery = useQuery({
+    queryKey: ['replenishment-plan', branchId],
+    queryFn: () => getReplenishmentPlan(branchId),
     enabled: branchId !== '',
   });
 
@@ -290,8 +299,49 @@ export function PlanTab() {
     },
   ];
 
+  const live = liveQuery.data;
+  const population = live?.meta.population ?? 0;
+  const needsAction = live?.meta.total ?? 0;
+
   return (
     <div className="space-y-4">
+      {/* THE LIVE PLAN, AND OUT OF HOW MANY. A count without its population reads as "this many
+          products in this pharmacy"; the population is what turns it into "12 of 840". And an empty
+          plan says which kind of empty it is: 0 of 0 is an untracked catalogue, 0 of 840 is a good
+          morning. */}
+      <Card>
+        <CardContent>
+          <p className="text-sm font-medium text-ink">{t('plan.live_title')}</p>
+          {liveQuery.isLoading ? (
+            <p className="mt-1 text-sm text-ink-muted">{t('plan.live_loading')}</p>
+          ) : liveQuery.isError ? (
+            <p className="mt-1 text-sm text-ink-muted">
+              {formatApiErrorMessage({
+                code:
+                  liveQuery.error instanceof ApiRequestError
+                    ? liveQuery.error.code
+                    : 'E-SYS-001',
+              })}
+            </p>
+          ) : population === 0 ? (
+            <p className="mt-1 text-sm text-ink-muted">{t('plan.live_none_tracked')}</p>
+          ) : needsAction === 0 ? (
+            <p className="mt-1 text-sm text-ink-muted">
+              {t('plan.live_nothing_needed', { population: String(population) })}
+            </p>
+          ) : (
+            <p className="mt-1 text-sm text-ink-muted">
+              {t('plan.live_count', {
+                total: String(needsAction),
+                population: String(population),
+              })}
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <p className="text-sm font-medium text-ink">{t('plan.history_title')}</p>
+
       {plan?.run ? (
         <p className="text-sm text-ink-muted">
           {t('plan.rule_line', { rule: plan.run.rule_name, version: plan.run.rule_version })}

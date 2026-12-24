@@ -3118,6 +3118,65 @@ export function getBuyingPlan(branchId: string) {
   return apiFetch<BuyingPlan>(`/api/v1/purchases/plan?${params.toString()}`);
 }
 
+/**
+ * THE LIVE PLAN: what needs ordering today, computed now.
+ *
+ * `meta.population` is how many tracked products the read covered, so "12 need action" reads as
+ * "12 of 840" rather than as a count of the pharmacy - and 0 of 0 (nothing is tracked, so the
+ * catalogue is the problem) is a different morning from 0 of 840 (nothing needed). `meta.total` is
+ * the exception count, not the length of the page it arrived on.
+ */
+export interface ReplenishmentRow {
+  medication_id: string;
+  trade_name: string;
+  trade_name_ar: string | null;
+  shelf_location: string | null;
+  sellable_quantity: string;
+  expired_quantity: string;
+  expiring_quantity: string;
+  next_expiry_date: string | null;
+  days_to_expiry: number | null;
+  on_order_quantity: string;
+  awaiting_approval_quantity: string;
+  open_order_count: number;
+  next_expected_date: string | null;
+  reorder_point: string | null;
+  min_stock_level: string | null;
+  max_stock_level: string | null;
+  reorder_threshold: string | null;
+  position_quantity: string;
+  units_to_reorder_point: string | null;
+  sold_units: string;
+  returned_units: string;
+  demand_units: string;
+  demand_days: number;
+  demand_window_days: number;
+  days_of_cover: string | null;
+  days_of_cover_basis: string;
+  reasons: string[];
+  severity: number;
+}
+
+export interface ReplenishmentMeta {
+  page: number;
+  total: number;
+  per_page: number;
+  population: number;
+  as_of_day: string;
+  window_days: number;
+  expiry_days: number;
+}
+
+export async function getReplenishmentPlan(
+  branchId: string,
+): Promise<{ rows: ReplenishmentRow[]; meta: ReplenishmentMeta }> {
+  const params = new URLSearchParams({ branch_id: branchId });
+  const { data, meta } = await apiFetchWithMeta<ReplenishmentRow[]>(
+    `/api/v1/purchases/replenishment?${params.toString()}`,
+  );
+  return { rows: data, meta: meta as unknown as ReplenishmentMeta };
+}
+
 /** Accept, change or reject one line. One decision per line, ever: a second is refused. */
 export function decidePlanLine(
   lineId: string,

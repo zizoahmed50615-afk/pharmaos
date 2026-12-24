@@ -189,7 +189,7 @@
   },
   "check:api-types": {
     "script": "node ../../tools/design-rules/check-api-types.mjs",
-    "plant": "--plant: a fabricated one-error rise in a file at budget is CAUGHT (run 2026-12-18); and an interpreter without mypy exits 1 with NOT RUN rather than passing",
+    "plant": "--plant: a fabricated one-error rise in a file at budget is CAUGHT and must also appear in the per-file table the gate now prints on every run (run 2026-12-24); an interpreter without mypy exits 78 with NOT RUN rather than passing",
     "ci": "NOT RUN in the static-register job (exit 78 there): mypy is absent on the runner and the gate abstains by design rather than passing on nothing. Its plant row above is the proof the detector works where the interpreter exists; this job records an abstention."
   },
   "check:use-before-define": {

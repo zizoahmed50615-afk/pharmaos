@@ -133,10 +133,29 @@ if (measuredTotal > budget.total) {
 }
 
 const paid = Object.entries(budget.files).filter(([f, n]) => (measured[f] ?? 0) < n).length;
+
+// THE TABLE, ON EVERY RUN. The summary prints a total and the FAIL lines name only the files that
+// rose, so the two questions a reader actually has - which files are below budget, and does this
+// count agree with the other platform's - could not be answered from a run: on 24 Dec 2026 the gate
+// said "8 file(s) are below budget" and named none of them, and the only way to find out which was
+// to run mypy by hand. One line per file, measured against recorded, is that denominator.
+const table = [...new Set([...Object.keys(measured), ...Object.keys(budget.files)])]
+  .sort()
+  .map((f) => {
+    const got = measured[f] ?? 0;
+    const allowed = budget.files[f] ?? 0;
+    const state = got > allowed ? 'ABOVE' : got < allowed ? 'below' : 'equal';
+    return `  ${state.padEnd(5)} ${String(got).padStart(3)} / ${String(allowed).padStart(3)}  ${f}`;
+  });
+
 if (plant) {
   const planted = problems.length > 0 ? 'CAUGHT' : 'NOT CAUGHT';
-  console.log(`self-test: a fabricated rise ${planted}`);
-  process.exit(planted === 'CAUGHT' ? 0 : 1);
+  // The table is a diagnostic, so the plant exercises it: the fabricated rise must show up in it.
+  const shown = table.some((l) => l.startsWith('  ABOVE') && l.includes('licensing/vendor_key.py'));
+  console.log(
+    `self-test: a fabricated rise ${planted}${shown ? '' : ', and the per-file table did not show it'}`,
+  );
+  process.exit(planted === 'CAUGHT' && shown ? 0 : 1);
 }
 
 console.log(
@@ -146,6 +165,8 @@ if (paid > 0)
   console.log(
     `  ${paid} file(s) are below budget - lower them with --update in the commit that fixes them`,
   );
+console.log(`  per-file, measured / recorded (${table.length} file(s)):`);
+for (const line of table) console.log(line);
 if (problems.length > 0) {
   for (const p of problems) console.error(`FAIL ${p}`);
   process.exit(1);

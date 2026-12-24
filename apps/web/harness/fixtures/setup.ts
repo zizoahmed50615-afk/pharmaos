@@ -165,6 +165,10 @@ export const setupFixtures: Record<string, unknown> = {
       show_pharmacist_signature: true,
       show_qr_code: false,
       max_discount_percent: 10,
+      // Nullable with no sentinel: a site that is not registered with EDA has no code, and a value
+      // invented here would be a document the authority rejects. The harness shoots the honest
+      // default - an unregistered site - and there is no query variant for the registered one yet.
+      eda_location_code: null,
     } satisfies BranchSettings,
   },
   // The tamper card's own read (GET /license/tamper, commit 323aab76): what the screen needs

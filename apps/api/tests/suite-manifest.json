@@ -139,6 +139,7 @@
     "test_duplicate_definitions_check.py",
     "test_egypt_ids.py",
     "test_employee_employment.py",
+    "test_eptts_location_code.py",
     "test_ereceipt_m10.py",
     "test_ereceipt_missing_counter.py",
     "test_ereceipt_readiness_route.py",
@@ -930,6 +931,7 @@
       "test_trading_day_m12.py",
       "test_transaction_boundary.py",
       "test_tt_events_m11.py",
+      "test_eptts_location_code.py",
       "test_update_manifest.py"
     ],
     [
@@ -1005,6 +1007,7 @@
       "test_branch_shim_installed.py",
       "test_debt_ageing.py",
       "test_employee_employment.py",
+      "test_eptts_location_code.py",
       "test_event_links.py",
       "test_gate_external_chunks.py",
       "test_invoice_cancellation.py",

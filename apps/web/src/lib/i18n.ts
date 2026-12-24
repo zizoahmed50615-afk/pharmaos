@@ -1885,6 +1885,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'settings.eta_seller_block': 'بيانات الإيصال الإلكتروني (ETA)',
     'settings.eta_seller_hint':
       'تُنقل هذه البيانات كما هي من تسجيل الفرع في بوابة مصلحة الضرائب. الإيصال الإلكتروني لا يُصدر قبل اكتمالها، ولا يكتمل تفعيل التسجيل بدونها.',
+    'settings.eda_section': 'تتبّع الأدوية (EDA)',
+    'settings.eda_location_code': 'كود الموقع في EPTTS (GLN)',
+    'settings.eda_location_hint':
+      'كود الموقع الذي سجّلته الصيدلية في منظومة تتبّع الأدوية: 13 رقمًا، ويُطلب للموقع من هيئة الدواء. بدونه لا يمكن الإبلاغ عن أي صرف، وتبقى عمليات الصرف في الطابور حتى يُدخل.',
     'settings.eta_branch_code': 'كود الفرع',
     'settings.eta_activity_code': 'كود النشاط (4772 لصيدلية تجزئة)',
     'settings.eta_address_country': 'الدولة (EG)',
@@ -6633,6 +6637,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'settings.eta_seller_block': 'E-receipt seller details (ETA)',
     'settings.eta_seller_hint':
       'Copy these from the branch registration on the tax authority portal. An e-receipt cannot be issued until they are complete, and enrollment cannot succeed without them.',
+    'settings.eda_section': 'EDA track & trace',
+    'settings.eda_location_code': 'EPTTS location code (GLN)',
+    'settings.eda_location_hint':
+      'The location code the pharmacy registered with EDA track-and-trace: 13 digits, obtained for this site. Without it no dispense can be reported, and dispenses stay queued until it is entered.',
     'settings.eta_branch_code': 'Branch code',
     'settings.eta_activity_code': 'Activity code (4772 for a retail pharmacy)',
     'settings.eta_address_country': 'Country (EG)',

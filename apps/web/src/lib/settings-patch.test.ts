@@ -23,6 +23,7 @@ const form = (over: Partial<SettingsForm> = {}): SettingsForm => ({
   eta_address_region_city: 'المنصورة',
   eta_address_street: 'شارع الجيش',
   eta_address_building_number: '14',
+  eda_location_code: '6285555000009',
   return_policy: 'المرتجع خلال 14 يومًا',
   thank_you_message: 'شكرًا لزيارتكم',
   paper_size: '80mm',

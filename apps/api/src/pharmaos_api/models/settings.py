@@ -62,3 +62,11 @@ class Settings(MandatoryColumnsMixin, Base):
     eta_address_region_city: Mapped[str | None] = mapped_column(Text, nullable=True)
     eta_address_street: Mapped[str | None] = mapped_column(Text, nullable=True)
     eta_address_building_number: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # EDA track & trace: the branch's EPTTS location code — the GLN of this site, obtained for the
+    # site and registered with EDA (20261224000200_eptts_location_code.sql). Nullable for the same
+    # reason as the seller block: a site that is not registered yet has no code, and the drain
+    # refuses to report a dispense by name (compliance/tt_service.py: _LOCATION_CODE_SENTENCE)
+    # rather than sending it with the location missing. Read at REPORT time and never frozen onto
+    # the event, so a code entered after a dispense still makes that dispense reportable.
+    eda_location_code: Mapped[str | None] = mapped_column(Text, nullable=True)

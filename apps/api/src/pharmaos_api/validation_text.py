@@ -25,6 +25,13 @@ UNPRINTABLE_TEXT = "unprintable_text"
 TAX_REGISTRATION_FORMAT = "tax_registration_format"
 #: A code the authority's own list does not contain (ETA activity codes are four digits).
 CODE_LIST_FORMAT = "code_list_format"
+#: A location code that is not the shape the authority's identifier has (a GLN is 13 digits).
+GLN_FORMAT = "gln_format"
+
+#: GS1 GLN, which is what EPTTS calls the location code: EDREX:GL.CIP/PPMA.001 §2 defines it as the
+#: identifier of one geographical site, and EDREX.NP.CIP.006 §5.5 registers a branch with "its name,
+#: location code (GLN), and address". Every GLN in EDREX:NP.CIP.004 Appendix A is 13 digits.
+GLN_LENGTH = 13
 
 
 _TAX_REGISTRATION_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
@@ -49,6 +56,28 @@ def normalize_tax_registration_no(value: str | None) -> str | None:
         return None
     digits = normalize_digits(value)
     if len(digits) != 9 or not digits.isascii() or not digits.isdigit():
+        return None
+    return digits
+
+
+def normalize_gln(value: str | None) -> str | None:
+    """Normalize a 13-digit GLN, or None when the value is not one.
+
+    Arabic-Indic and Persian digits are translated for the same reason the tax number gets it: a
+    code typed on an Arabic keyboard is the code, and refusing it for its glyphs sends the manager
+    looking for a problem in the value itself.
+
+    THE GS1 CHECK DIGIT IS DELIBERATELY NOT VERIFIED. EDA's own worked example in EDREX:NP.CIP.004
+    Appendix A — the GLN 6285555000009, and the GTIN 06285555100010 printed beside it — fails the
+    mod-10 digit, so a check here would refuse the authority's own sample file and, more to the
+    point, could refuse a real code issued to a real site. Length and digits are what this refuses;
+    a transposed pair of digits is caught by neither, and that is a gap this product cannot close
+    from inside.
+    """
+    if value is None or not value.strip():
+        return None
+    digits = normalize_digits(value.strip())
+    if len(digits) != GLN_LENGTH or not digits.isascii() or not digits.isdigit():
         return None
     return digits
 

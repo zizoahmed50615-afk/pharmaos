@@ -21,6 +21,7 @@ from pharmaos_api.models import (
     Medication,
     MedicationPackaging,
     Role,
+    Settings,
     TtEvent,
     User,
     UserBranch,
@@ -54,6 +55,30 @@ async def branch(db_session: AsyncSession) -> Branch:
     db_session.add(b)
     await db_session.commit()
     return b
+
+
+@pytest.fixture(autouse=True)
+async def _registered_site(db_session: AsyncSession, branch: Branch) -> None:
+    """The branch's site is registered with EDA, so its events are reportable.
+
+    Since 20261224000200 a drain refuses to report anything for a branch with no EPTTS location
+    code, because the authority requires the dispense linked to it (EDREX:GL.CIP/PPMA.001 §11).
+    That rule and the case where the code is missing are test_eptts_location_code.py's; this file is
+    about the outbox itself - enqueue, drain, audit, backlog - so it holds the code a registered
+    pharmacy has. Without this fixture the three drain tests here would be measuring the new refusal
+    instead of the queue, and they would pass or fail for a reason that has nothing to do with them.
+    """
+    # A code of its own per branch: one location code identifies one site, and 20261224000200 makes
+    # that a unique index over the whole settings table - so a constant here would collide with the
+    # next test in this file rather than testing anything.
+    db_session.add(
+        Settings(
+            branch_id=branch.id,
+            pharmacy_name="صيدلية النور",
+            eda_location_code=f"628{uuid.uuid4().int % 10**10:010d}",
+        )
+    )
+    await db_session.commit()
 
 
 def _gtin() -> str:

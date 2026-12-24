@@ -223,6 +223,10 @@ class TtDrainData(BaseModel):
     reported: int
     failed: int
     skipped_fail_closed: int
+    #: Left pending because the branch has no EPTTS location code. Its own count rather than folded
+    #: into `failed`: nothing was attempted, nothing will change by retrying, and the repair is a
+    #: settings value — the same distinction the fail-closed count already makes.
+    blocked_location_code: int
 
 
 class TtImportData(BaseModel):

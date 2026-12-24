@@ -14,6 +14,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import and_, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.audit import AuditAction
@@ -275,6 +276,10 @@ _SETTINGS_FIELDS = (
     "eta_address_region_city",
     "eta_address_street",
     "eta_address_building_number",
+    # 20261224000200: the EDA track & trace location code. In this tuple or the settings form
+    # accepts it, validates it, and drops it on the floor — the failure this comment already
+    # records for the seven ETA fields above.
+    "eda_location_code",
     "return_policy",
     "thank_you_message",
     "paper_size",
@@ -329,6 +334,28 @@ def _validate_eta_address_country(
                 "only, and it rejects a document whose branch address names another country."
             ),
         )
+
+
+#: The index that makes one location code one site (20261224000200_eptts_location_code.sql).
+EDA_LOCATION_CODE_INDEX = "uq_settings_eda_location_code"
+
+
+def _refused_by_eda_location_code_index(exc: IntegrityError) -> bool:
+    """Whether this flush was refused by the location-code index, and not by something else.
+
+    A settings save can collide on more than one constraint — `uq_settings_branch` refuses a second
+    row for the same branch — so a bare `except IntegrityError` would answer a duplicate-branch
+    race with a sentence about EPTTS site codes. The check reads the constraint name Postgres puts
+    in the error (asyncpg exposes it as `constraint_name`, and it is also in the message), and
+    answers False when it cannot tell: an honest 500 beats a confident wrong explanation.
+    """
+    orig = getattr(exc, "orig", None)
+    name = getattr(orig, "constraint_name", None)
+    if name is None:
+        name = getattr(getattr(orig, "diag", None), "constraint_name", None)
+    if name:
+        return str(name) == EDA_LOCATION_CODE_INDEX
+    return EDA_LOCATION_CODE_INDEX in str(orig if orig is not None else exc)
 
 
 async def upsert_settings(
@@ -393,7 +420,28 @@ async def upsert_settings(
             setattr(settings, field, new_value)
             changed.append(field)
     settings.updated_by = actor.id
-    await session.flush()
+    # A savepoint, so the one constraint a manager can hit with ordinary typing — the location code
+    # already held by another branch — answers in words instead of a 500. One code identifies one
+    # geographical site (20261224000200_eptts_location_code.sql), so this is a real collision, not a
+    # technicality, and the person who typed it is the only one who can tell which branch it is.
+    try:
+        async with session.begin_nested():
+            await session.flush()
+    except IntegrityError as exc:
+        # Only the index that refused this write gets to put words in the manager's mouth. The
+        # other way a settings flush can collide is uq_settings_branch, and telling that person
+        # their site code is taken would send them to check the wrong thing entirely.
+        if not _refused_by_eda_location_code_index(exc):
+            raise
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                "This EPTTS location code is already registered to another branch. One code "
+                "identifies one site, and two branches reporting under it would both claim the "
+                "same location. Check the digits, or ask EDA which site this code belongs to."
+            ),
+        ) from exc
 
     if is_new or changed:
         await audit_service.record(

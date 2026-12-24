@@ -74,6 +74,9 @@ const BLANK: Form = {
   eta_address_region_city: '',
   eta_address_street: '',
   eta_address_building_number: '',
+  // The EDA side: the site's location code. Null/empty until the pharmacy registers the site, which
+  // is why the dispense report is refused by name rather than sent with the location missing.
+  eda_location_code: '',
   return_policy: '',
   thank_you_message: '',
   paper_size: '80mm',
@@ -443,6 +446,28 @@ export default function SettingsPage() {
                   value={form.eta_address_building_number ?? ''}
                   onChange={(v) => set('eta_address_building_number', v)}
                   disabled={!canEdit}
+                />
+              </CardContent>
+            </Card>
+
+            {/* The Drug Authority's registration, in its own card rather than an eighth field in
+                the seller block above: that block is the Tax Authority's and is filled in from a
+                different portal at a different time. A manager told "the branch has no EPTTS
+                location code" should land on a card that is about the location code. */}
+            <Card id="eda-location" className="mt-6">
+              <CardHeader>
+                <CardTitle className="text-base">{t('settings.eda_section')}</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 gap-4 pt-0 sm:grid-cols-2">
+                <p className="text-xs text-ink-muted sm:col-span-2">
+                  {t('settings.eda_location_hint')}
+                </p>
+                <FieldInput
+                  label={t('settings.eda_location_code')}
+                  value={form.eda_location_code ?? ''}
+                  onChange={(v) => set('eda_location_code', v)}
+                  disabled={!canEdit}
+                  numeric
                 />
               </CardContent>
             </Card>

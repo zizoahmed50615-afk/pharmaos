@@ -905,6 +905,7 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
     ) -> JSONResponse:
         from pharmaos_api.validation_text import (
             CODE_LIST_FORMAT,
+            GLN_FORMAT,
             TAX_REGISTRATION_FORMAT,
             UNPRINTABLE_TEXT,
         )
@@ -919,7 +920,7 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
                 "loc": [str(part) for part in err.get("loc", [])],
                 "type": err.get("type", ""),
             }
-            if err.get("type") in ("value_error", CODE_LIST_FORMAT):
+            if err.get("type") in ("value_error", CODE_LIST_FORMAT, GLN_FORMAT):
                 authored = str(err.get("msg", ""))
                 if authored.startswith("Value error, "):
                     authored = authored[len("Value error, ") :]
@@ -951,12 +952,12 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
         # validator already wrote it ("four digits from ETA's activity list, a retail pharmacy is
         # 4772"). "Validation failed" would leave a manager with no idea what to type, so the
         # authored sentence becomes the message rather than a detail nobody renders.
-        if any(err.get("type") == CODE_LIST_FORMAT for err in exc.errors()):
+        if any(err.get("type") in (CODE_LIST_FORMAT, GLN_FORMAT) for err in exc.errors()):
             authored = next(
                 (
                     str(d["message"])
                     for d in details
-                    if d["type"] == CODE_LIST_FORMAT and d.get("message")
+                    if d["type"] in (CODE_LIST_FORMAT, GLN_FORMAT) and d.get("message")
                 ),
                 "That value is not one the authority's code list contains.",
             )

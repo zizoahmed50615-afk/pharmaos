@@ -22,8 +22,10 @@ from pharmaos_api.security.csrf import enforce_csrf
 from pharmaos_api.services import config_service as svc
 from pharmaos_api.validation_text import (
     CODE_LIST_FORMAT,
+    GLN_FORMAT,
     TAX_REGISTRATION_FORMAT,
     normalize_digits,
+    normalize_gln,
     normalize_tax_registration_no,
     printable_text,
 )
@@ -65,6 +67,9 @@ def _settings(s: Settings) -> dict[str, object]:
         "eta_address_region_city": s.eta_address_region_city,
         "eta_address_street": s.eta_address_street,
         "eta_address_building_number": s.eta_address_building_number,
+        # Returned for the same reason as the seller block above: a PUT that accepts a value and a
+        # GET that does not return it is how seven columns became writable and unreadable.
+        "eda_location_code": s.eda_location_code,
         "return_policy": s.return_policy,
         "thank_you_message": s.thank_you_message,
         "paper_size": s.paper_size,
@@ -120,6 +125,13 @@ class SettingsIn(BaseModel):
     eta_address_region_city: str | None = Field(default=None, max_length=100)
     eta_address_street: str | None = Field(default=None, max_length=200)
     eta_address_building_number: str | None = Field(default=None, max_length=100)
+    # The EPTTS location code — the site's GLN. The length is checked by the validator below, not by
+    # this bound: a 14-digit paste has to reach the validator, or the manager is answered with
+    # pydantic's "at most 13 characters" — a sentence that states the number and not where the code
+    # comes from. This bound only stops a body that is not a code at all. Blank is None, because the
+    # column's NULL is this product's "not registered yet" and an empty string would read as filled
+    # in to every check that asks `if value`.
+    eda_location_code: str | None = Field(default=None, max_length=32)
     return_policy: str | None = None
     thank_you_message: str | None = Field(default=None, max_length=255)
     paper_size: str = Field(default="80mm", pattern="^(80mm|A4|A5)$")
@@ -162,6 +174,34 @@ class SettingsIn(BaseModel):
         if not text:
             return None
         return printable_text(text)
+
+    @field_validator("eda_location_code")
+    @classmethod
+    def _eda_location_code_is_a_gln(cls, value: str | None) -> str | None:
+        """The EPTTS location code is the site's 13-digit GLN, and it is the pharmacy's to supply.
+
+        The message names where the value comes from, because this is the one field on the screen
+        that a manager cannot work out for themselves: EDA defines the location code as the
+        identifier of one geographical site (EDREX:GL.CIP/PPMA.001 §2), and the pharmacy obtains it
+        for its site. A manager told "invalid" and nothing else has nowhere to go.
+
+        The GS1 check digit is not checked — see validation_text.normalize_gln for why the
+        authority's own sample would fail it.
+        """
+        if value is None:
+            return None
+        text = value.strip()
+        if not text:
+            return None
+        normalized = normalize_gln(text)
+        if normalized is None:
+            raise PydanticCustomError(
+                GLN_FORMAT,
+                "The EPTTS location code is 13 digits — the GLN of this site, as it appears on the "
+                "pharmacy's registration in EDA's track-and-trace system. Check the digits, and "
+                "ask whoever registered the pharmacy in EPTTS if you do not have it.",
+            )
+        return normalized
 
     @field_validator("eta_activity_code")
     @classmethod
@@ -286,6 +326,9 @@ class BranchSettingsData(BaseModel):
     eta_address_region_city: str | None
     eta_address_street: str | None
     eta_address_building_number: str | None
+    # The EPTTS location code, null until the site is registered. Sent so the settings screen shows
+    # what it saved, and so the same row answers the readiness question.
+    eda_location_code: str | None
     return_policy: str | None
     thank_you_message: str | None
     paper_size: str

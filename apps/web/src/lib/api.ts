@@ -873,6 +873,8 @@ export interface BranchSettings {
   eta_address_region_city: string | null;
   eta_address_street: string | null;
   eta_address_building_number: string | null;
+  /** The branch's EPTTS location code — the GLN of this site. Null until the site is registered. */
+  eda_location_code: string | null;
   return_policy: string | null;
   thank_you_message: string | null;
   paper_size: '80mm' | 'A4' | 'A5';

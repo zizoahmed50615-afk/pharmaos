@@ -144,14 +144,25 @@ jobs:
       # creator writes an ACL as well as a directory and that is the other candidate.
       # It exits 0 whatever initdb does: a probe that fails the build when its subject fails cannot
       # report a finding. Run it with -f probe=true, and read the SUMMARY line and the ACLs.
-      - name: initdb probe — four arms, one machine, the ACLs beside them
-        if: ${{ inputs.probe == 'true' }}
+      - name: initdb probe — five arms, one machine, the ACLs beside them
+        # `inputs.probe` IS A BOOLEAN, NOT A STRING. The first version compared it to 'true' and the
+        # step was silently SKIPPED - run 51508807250 dispatched with -f probe=true executed the suite
+        # and never ran the probe, and nothing in the log said so. A boolean input is truthy by itself;
+        # the prime step below gets away with a string comparison because the expression is interpolated
+        # into PowerShell text first.
+        if: ${{ inputs.probe }}
         shell: pwsh
         run: |
           python tools\probe-initdb.py
           if ($LASTEXITCODE -ne 0) { throw "the initdb probe exited $LASTEXITCODE" }
 
+      # A PROBE RUN IS NOT A SUITE RUN, and saying so in the workflow is what makes the probe's output
+      # readable: GitHub serves a run's log only when the run is COMPLETE, so a probe that sits in front of
+      # a forty-minute suite is a forty-minute wait for two minutes of measurement. With -f probe=true this
+      # step is skipped, the job ends when the probe does, and its arms are readable immediately. A dispatch
+      # without probe still runs the suite exactly as before.
       - name: Run the full suite against a scratch cluster
+        if: ${{ !inputs.probe }}
         shell: pwsh
         run: |
           $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-local.ps1')

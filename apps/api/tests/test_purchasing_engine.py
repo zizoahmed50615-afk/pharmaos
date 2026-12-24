@@ -47,16 +47,34 @@ async def _medication(db_session: AsyncSession, name: str) -> Medication:
 async def _packaging(
     db_session: AsyncSession, med: Medication, *, content_in_base_units: str = "1"
 ) -> uuid.UUID:
-    """One sellable pack. `content_in_base_units` is the pack factor the receiving path
-    multiplies by, so a test that sets it to 10 is saying "a box of ten"."""
+    """A box of `content_in_base_units`, built as the product builds it: a real two-level chain.
+
+    THE PARAMETER NAME IS KEPT AND THE COLUMN IS DELIBERATELY LEFT AT ITS DEFAULT. Until
+    20261225000200 the engine multiplied on-order by `medication_packaging.content_in_base_units`,
+    and this fixture wrote the pack factor into that column - so the test agreed with the code and
+    both were wrong for any packaging row created after 20261223001400, which is every row a
+    pharmacy makes today: the column is backfilled once and never maintained.
+
+    Now the factor is derived from the levels (box -> strip, strip -> tablets), so the chain below
+    is what makes it 10, and the column stays at 1. A regression that reads the column again gives
+    5 boxes = 5 tablets and the assertion of 50 fails, which is the case this fixture exists for.
+    """
     packaging_id = uuid.uuid4()
     await db_session.execute(
         text(
             "INSERT INTO medication_packaging (id, medication_id, level, unit_id, name_ar, "
-            "selling_price, is_default_sale, content_in_base_units) "
-            "SELECT :id, :med, 1, (SELECT id FROM units LIMIT 1), 'علبة', 45.00, TRUE, :c"
+            "selling_price, is_default_sale) "
+            "SELECT :id, :med, 2, (SELECT id FROM units LIMIT 1), 'شريط', 5.00, FALSE"
         ),
-        {"id": packaging_id, "med": med.id, "c": Decimal(content_in_base_units)},
+        {"id": uuid.uuid4(), "med": med.id},
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO medication_packaging (id, medication_id, level, unit_id, name_ar, "
+            "qty_in_parent, selling_price, is_default_sale) "
+            "SELECT :id, :med, 1, (SELECT id FROM units LIMIT 1), 'علبة', :q, 45.00, TRUE"
+        ),
+        {"id": packaging_id, "med": med.id, "q": Decimal(content_in_base_units)},
     )
     await db_session.commit()
     return packaging_id

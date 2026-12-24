@@ -58,12 +58,12 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
+from pharmaos_api.services import catalog_service
 from pharmaos_api.services.stock_rules import (
     EXPIRING_SOON_SQL,
     EXPIRY_WARNING_DAYS,
@@ -445,13 +445,11 @@ returned AS (
      GROUP BY ri.medication_id
 ),
 on_order AS (
+    -- THE QUANTITIES ARE NOT SUMMED HERE. A purchase line is ordered at its packaging level, so a
+    -- sum across pack sizes is a sum of boxes and strips and cannot be converted afterwards by any
+    -- one factor. The units are read per packaging in _open_order_units() and converted with
+    -- catalog_service.pack_factor, the same derivation the batch ledger uses.
     SELECT pi.medication_id AS medication_id,
-           COALESCE(SUM((pi.qty_ordered - pi.qty_received) * mp.content_in_base_units)
-                    FILTER (WHERE po.status IN ('approved', 'partially_received')), 0)
-               AS on_order_units,
-           COALESCE(SUM((pi.qty_ordered - pi.qty_received) * mp.content_in_base_units)
-                    FILTER (WHERE po.status = 'pending_approval'), 0)
-               AS awaiting_approval_units,
            COUNT(DISTINCT po.id) AS open_order_count,
            MIN(po.expected_date) AS next_expected_date
       FROM purchase_items pi
@@ -474,8 +472,6 @@ SELECT bi.medication_id,
        COALESCE(bt.expired_units, 0) AS expired_units,
        COALESCE(bt.expiring_units, 0) AS expiring_units,
        bt.next_expiry_date,
-       COALESCE(oo.on_order_units, 0) AS on_order_units,
-       COALESCE(oo.awaiting_approval_units, 0) AS awaiting_approval_units,
        COALESCE(oo.open_order_count, 0) AS open_order_count,
        oo.next_expected_date,
        COALESCE(d.sold_units, 0) AS sold_units,
@@ -496,7 +492,12 @@ SELECT bi.medication_id,
 """  # noqa: S608 (interpolated fragments are module constants; values are bound)
 
 
-def _facts(row: Mapping[str, Any]) -> ItemFacts:
+def _facts(
+    row: Mapping[str, object],
+    *,
+    on_order_units: Decimal = Decimal(0),
+    awaiting_approval_units: Decimal = Decimal(0),
+) -> ItemFacts:
     """One row of :data:`_PLAN_SQL` as facts. Numeric columns arrive as Decimal."""
     return ItemFacts(
         medication_id=str(row["medication_id"]),
@@ -510,8 +511,8 @@ def _facts(row: Mapping[str, Any]) -> ItemFacts:
         expired_units=Decimal(row["expired_units"]),
         expiring_units=Decimal(row["expiring_units"]),
         next_expiry_date=row["next_expiry_date"],
-        on_order_units=Decimal(row["on_order_units"]),
-        awaiting_approval_units=Decimal(row["awaiting_approval_units"]),
+        on_order_units=on_order_units,
+        awaiting_approval_units=awaiting_approval_units,
         open_order_count=int(row["open_order_count"]),
         next_expected_date=row["next_expected_date"],
         sold_units=Decimal(row["sold_units"]),
@@ -519,6 +520,62 @@ def _facts(row: Mapping[str, Any]) -> ItemFacts:
         sold_days=int(row["sold_days"]),
         first_sold_day=row["first_sold_day"],
     )
+
+
+async def _open_order_units(
+    session: AsyncSession, *, branch_id: uuid.UUID
+) -> tuple[dict[uuid.UUID, Decimal], dict[uuid.UUID, Decimal]]:
+    """What is already on order, per medication, in SMALLEST units.
+
+    Two maps, kept apart because they answer different questions: what a supplier has been told to
+    deliver, and what nobody has approved yet.
+
+    THE CONVERSION IS DERIVED, NOT READ. `medication_packaging.content_in_base_units` looks like the
+    factor and is not: it was backfilled once (20261223001400) for the rows that existed then, so a
+    packaging row created afterwards carries 1.000 whatever its chain says, and a line read
+    through it under-counts by the whole pack. The factor comes from catalog_service.pack_factor
+    over the medication's own levels - the same rule the batch ledger uses - so the two cannot
+    disagree.
+
+    A LINE WHOSE PACK SIZE IS NOT RECORDED CONTRIBUTES NOTHING and is counted in the second return
+    value, because a conversion nobody can do is not a zero: the caller reports how many lines it
+    could not convert rather than quietly shortening the figure.
+    """
+    rows = (await session.execute(text("""
+                    SELECT pi.medication_id AS medication_id,
+                           pi.packaging_id AS packaging_id,
+                           mp.level AS level,
+                           COALESCE(SUM(pi.qty_ordered - pi.qty_received) FILTER (
+                               WHERE po.status IN ('approved', 'partially_received')), 0)
+                               AS committed_packs,
+                           COALESCE(SUM(pi.qty_ordered - pi.qty_received) FILTER (
+                               WHERE po.status = 'pending_approval'), 0) AS awaiting_packs
+                      FROM purchase_items pi
+                      JOIN purchase_orders po ON po.id = pi.purchase_order_id
+                      JOIN medication_packaging mp ON mp.id = pi.packaging_id
+                     WHERE po.branch_id = :b
+                       AND NOT po.is_deleted
+                       AND po.status IN ('pending_approval', 'approved', 'partially_received')
+                       AND pi.qty_ordered > pi.qty_received
+                     GROUP BY pi.medication_id, pi.packaging_id, mp.level
+                """).bindparams(b=branch_id))).mappings().all()
+    levels = await catalog_service.levels_by_medication(
+        session, {row["medication_id"] for row in rows}
+    )
+    committed: dict[uuid.UUID, Decimal] = {}
+    awaiting: dict[uuid.UUID, Decimal] = {}
+    for row in rows:
+        medication_id = row["medication_id"]
+        factor = catalog_service.pack_factor(levels.get(medication_id, {}), int(row["level"]))
+        if factor is None:
+            continue
+        committed[medication_id] = committed.get(medication_id, Decimal(0)) + (
+            Decimal(row["committed_packs"]) * factor
+        )
+        awaiting[medication_id] = awaiting.get(medication_id, Decimal(0)) + (
+            Decimal(row["awaiting_packs"]) * factor
+        )
+    return committed, awaiting
 
 
 async def build_plan(
@@ -563,11 +620,21 @@ async def build_plan(
             },
         )
     ).mappings()
+    on_order, awaiting_approval = await _open_order_units(session, branch_id=branch_id)
     plans: list[ItemPlan] = []
     population = 0
     for row in rows:
         population += 1
-        plan = classify(_facts(row), today=day, window_days=window_days)
+        medication_id = row["medication_id"]
+        plan = classify(
+            _facts(
+                row,
+                on_order_units=on_order.get(medication_id, Decimal(0)),
+                awaiting_approval_units=awaiting_approval.get(medication_id, Decimal(0)),
+            ),
+            today=day,
+            window_days=window_days,
+        )
         if plan.is_exception:
             plans.append(plan)
     plans.sort(key=rank_key)

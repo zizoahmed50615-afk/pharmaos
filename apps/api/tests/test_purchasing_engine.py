@@ -305,6 +305,25 @@ async def _open_order(
     await db_session.commit()
 
 
+async def _raise_reorder_point(
+    db_session: AsyncSession, branch: Branch, med: Medication, *, reorder_point: str
+) -> None:
+    """Move the threshold so a healthy product becomes an exception.
+
+    The plan publishes numbers only for exceptions, so a test that wants to read a row's arithmetic
+    has to put the row on the page first. Raising the reorder point does that without touching the
+    stock, the sales or the orders the test is about.
+    """
+    await db_session.execute(
+        text(
+            "UPDATE branch_inventory SET reorder_point = :r "
+            "WHERE branch_id = :b AND medication_id = :m"
+        ),
+        {"r": Decimal(reorder_point), "b": branch.id, "m": med.id},
+    )
+    await db_session.commit()
+
+
 async def _row(rows: list[dict[str, object]], med: Medication) -> dict[str, object]:
     found = [row for row in rows if row["medication_id"] == str(med.id)]
     assert found, f"{med.trade_name} is missing from the plan"
@@ -404,6 +423,16 @@ async def test_returns_are_subtracted_from_the_window_demand(
         day=today - dt.timedelta(days=1),
     )
 
+    # THE BOUNDARY FIRST. The plan is a page of exceptions, so a healthy product is absent from it
+    # and present in the population the page reports. Asserting both is the point: a list of
+    # exceptions cannot show what it left out, and the count is the only thing that can.
+    rows, total, population = await eng.build_plan(db_session, branch_id=branch.id, today=today)
+    assert [r["medication_id"] for r in rows if r["medication_id"] == str(med.id)] == []
+    assert total == 0
+    assert population >= 1
+
+    # Then the arithmetic, which only an exception publishes.
+    await _raise_reorder_point(db_session, branch, med, reorder_point="60")
     rows, _, _ = await eng.build_plan(db_session, branch_id=branch.id, today=today)
     row = await _row(rows, med)
     assert row["sold_units"] == "10"
@@ -436,6 +465,12 @@ async def test_a_cancelled_invoice_is_not_demand(
         status="cancelled",
     )
 
+    rows, total, population = await eng.build_plan(db_session, branch_id=branch.id, today=today)
+    assert [r["medication_id"] for r in rows if r["medication_id"] == str(med.id)] == []
+    assert total == 0
+    assert population >= 1
+
+    await _raise_reorder_point(db_session, branch, med, reorder_point="60")
     rows, _, _ = await eng.build_plan(db_session, branch_id=branch.id, today=today)
     row = await _row(rows, med)
     assert row["demand_units"] == "0"
@@ -463,12 +498,25 @@ async def test_on_order_is_converted_from_packs_to_smallest_units(
         expected=pharmacy_today() + dt.timedelta(days=3),
     )
 
+    # Fifty tablets of on-order stock is above a reorder point of 20, so the product is healthy and
+    # the page - which shows exceptions only - leaves it out while the population still counts it.
+    rows, total, population = await eng.build_plan(
+        db_session, branch_id=branch.id, today=pharmacy_today()
+    )
+    assert [r["medication_id"] for r in rows if r["medication_id"] == str(med.id)] == []
+    assert total == 0
+    assert population >= 1
+
+    # Now make it an exception so the conversion is observable.
+    await _raise_reorder_point(db_session, branch, med, reorder_point="60")
     rows, _, _ = await eng.build_plan(db_session, branch_id=branch.id, today=pharmacy_today())
     row = await _row(rows, med)
     assert row["on_order_quantity"] == "50"
     assert row["open_order_count"] == 1
     assert row["position_quantity"] == "52"
-    assert row["reasons"] == []
+    # A row on the page has a reason; that is what an exception IS. The old assertion wanted
+    # reasons == [], which cannot hold on a page that exists to list reasons.
+    assert row["reasons"] != []
 
 
 async def test_lost_sales_are_listed_before_money_on_the_shelf(

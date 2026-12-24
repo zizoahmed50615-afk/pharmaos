@@ -80,7 +80,7 @@ async def test_poisoned_boot_then_authorised_reactivation_returns_the_till_to_se
 
     first = make_license(
         VENDOR,
-        license_id="LIC-2026-0000100",
+        license_id="PH-2026-000100",
         issued_at=now - timedelta(days=30),
         valid_until=now + timedelta(days=300),
     )
@@ -97,7 +97,7 @@ async def test_poisoned_boot_then_authorised_reactivation_returns_the_till_to_se
     # The cure that already existed: a NEW file that outranks every rank on the device.
     second = make_license(
         VENDOR,
-        license_id="LIC-2026-0000101",
+        license_id="PH-2026-000101",
         issued_at=now + timedelta(minutes=1),
         valid_until=now + timedelta(days=365),
     )
@@ -146,7 +146,7 @@ async def test_an_unauthorised_lowering_is_not_authority(
 
     first = make_license(
         VENDOR,
-        license_id="LIC-2026-0000200",
+        license_id="PH-2026-000200",
         issued_at=now - timedelta(days=30),
         valid_until=now + timedelta(days=300),
     )
@@ -198,7 +198,7 @@ async def test_re_importing_the_old_file_does_not_move_the_authorised_mark(
 
     first = make_license(
         VENDOR,
-        license_id="LIC-2026-0000300",
+        license_id="PH-2026-000300",
         issued_at=now - timedelta(days=30),
         valid_until=now + timedelta(days=300),
     )
@@ -207,7 +207,7 @@ async def test_re_importing_the_old_file_does_not_move_the_authorised_mark(
 
     second = make_license(
         VENDOR,
-        license_id="LIC-2026-0000301",
+        license_id="PH-2026-000301",
         issued_at=now + timedelta(minutes=1),
         valid_until=now + timedelta(days=365),
     )

@@ -39,9 +39,12 @@ import {
   getBuyingPlan,
   getReplenishmentPlan,
   listInventoryBranches,
+  recordPlanRun,
   type PlanLine,
+  type ReplenishmentRow,
 } from '@/lib/api';
 import { countedUnit } from '@/lib/arabic-count';
+import { planLinesFrom } from '@/lib/plan-lines';
 import { formatDate, formatMoney, formatQty } from '@/lib/format';
 import { formatApiErrorMessage, getLocale, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
@@ -303,6 +306,136 @@ export function PlanTab() {
   const population = live?.meta.population ?? 0;
   const needsAction = live?.meta.total ?? 0;
 
+  // THE BUYER'S NUMBER, per line, in the pack the row names. The engine says why the product is on
+  // the page and what the shelf and the window look like; how much to buy is the person's call until
+  // the engine has a rule for it, and whatever they set is recorded beside the engine's figures.
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
+
+  const record = useMutation({
+    mutationFn: () => {
+      return recordPlanRun({
+        branch_id: branchId,
+        rule_name: live?.meta.rule_name ?? '',
+        rule_version: live?.meta.rule_version ?? '',
+        as_of: live?.meta.as_of_day ?? null,
+        lines: planLinesFrom(live?.rows ?? [], quantities),
+      });
+    },
+    onSuccess: (recorded) => {
+      toast.success(t('plan.record_toast', { lines: String(recorded.lines) }));
+      setQuantities({});
+      invalidate();
+      void liveQuery.refetch();
+    },
+    onError: (error: unknown) => {
+      const code = error instanceof ApiRequestError ? error.code : 'E-SYS-001';
+      const localized = formatApiErrorMessage({ code });
+      toast.error(localized === `errors.${code}` ? t('purch.generic_error') : localized);
+    },
+  });
+
+  const liveRows = live?.rows ?? [];
+  const quantified = planLinesFrom(liveRows, quantities).length;
+
+  const liveColumns: DataTableColumn<ReplenishmentRow>[] = [
+    {
+      key: 'item',
+      header: t('plan.live_col_item'),
+      width: 'w-1/4',
+      cell: (row) => (
+        <div className="space-y-1">
+          <div className="font-medium text-ink">{row.trade_name_ar ?? row.trade_name}</div>
+          {row.shelf_location ? (
+            <div className="text-sm text-ink-muted">{row.shelf_location}</div>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'why',
+      header: t('plan.live_col_why'),
+      width: 'w-1/6',
+      cell: (row) => (
+        <div className="flex flex-wrap gap-1">
+          {row.reasons.map((code) => (
+            <Badge key={code} tone="neutral">
+              {reasonText(code)}
+            </Badge>
+          ))}
+        </div>
+      ),
+    },
+    {
+      key: 'stock',
+      header: t('plan.live_col_stock'),
+      align: 'end',
+      width: 'w-1/6',
+      cell: (row) => (
+        <div className="space-y-1 text-sm">
+          <div className="numeric">{formatQty(row.sellable_quantity)}</div>
+          {Number(row.on_order_quantity) > 0 ? (
+            <div className="text-ink-muted">
+              {t('plan.in_transit', { qty: formatQty(row.on_order_quantity) })}
+            </div>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'demand',
+      header: t('plan.live_col_demand'),
+      align: 'end',
+      width: 'w-1/6',
+      cell: (row) => (
+        <div className="space-y-1 text-sm">
+          <div className="numeric">{formatQty(row.sold_units)}</div>
+          <div className="text-ink-muted">
+            {row.days_of_cover === null
+              ? t('plan.no_history')
+              : t('plan.cover_days', { days: formatQty(row.days_of_cover) })}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'pack',
+      header: t('plan.live_col_pack'),
+      width: 'w-1/6',
+      cell: (row) => (
+        <div className="space-y-1 text-sm">
+          <div>{row.purchase_pack_name ?? t('plan.pack_none')}</div>
+          {/* WHERE THE PACK CAME FROM. "3 boxes" is a number the buyer cannot argue with; "3 boxes,
+              assumed largest pack" is one they can. */}
+          {row.purchase_pack_source === 'assumed_largest' ? (
+            <div className="text-ink-muted">{t('plan.pack_assumed')}</div>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'qty',
+      header: t('plan.live_col_qty'),
+      align: 'end',
+      width: 'w-1/8',
+      cell: (row) =>
+        row.purchase_packaging_id === null ? (
+          <span className="text-sm text-ink-muted">{t('plan.pack_none')}</span>
+        ) : (
+          <Input
+            aria-label={`${t('plan.live_col_qty')} ${row.trade_name_ar ?? row.trade_name}`}
+            inputMode="decimal"
+            value={quantities[row.medication_id] ?? ''}
+            onChange={(event) =>
+              setQuantities((previous) => ({
+                ...previous,
+                [row.medication_id]: event.target.value,
+              }))
+            }
+          />
+        ),
+    },
+  ];
+
   return (
     <div className="space-y-4">
       {/* THE LIVE PLAN, AND OUT OF HOW MANY. A count without its population reads as "this many
@@ -339,6 +472,31 @@ export function PlanTab() {
           )}
         </CardContent>
       </Card>
+
+      {liveQuery.isSuccess && liveRows.length > 0 ? (
+        <Card>
+          <CardContent>
+            <p className="mb-2 text-sm text-ink-muted">{t('plan.record_hint')}</p>
+            <DataTable
+              columns={liveColumns}
+              rows={liveRows}
+              rowKey={(row) => row.medication_id}
+              caption={t('plan.live_title')}
+            />
+            <div className="mt-3 flex items-center justify-end gap-3">
+              <span className="text-sm text-ink-muted">
+                {t('plan.record_count', { count: String(quantified) })}
+              </span>
+              <Button
+                disabled={quantified === 0 || record.isPending}
+                onClick={() => record.mutate()}
+              >
+                {t('plan.record_action')}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <p className="text-sm font-medium text-ink">{t('plan.history_title')}</p>
 

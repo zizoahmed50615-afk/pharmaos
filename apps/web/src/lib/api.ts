@@ -3187,6 +3187,48 @@ export async function getReplenishmentPlan(
   return { rows: data, meta: meta as unknown as ReplenishmentMeta };
 }
 
+/** One line a buyer quantified: the engine's figures, and the number the person decided. */
+export interface PlanRecommendationInput {
+  medication_id: string;
+  packaging_id: string;
+  on_hand_qty: string;
+  on_order_qty: string;
+  sold_qty_window: string;
+  demand_window_days: number;
+  suggested_qty: string;
+  reason_code: string;
+  reorder_point?: string | null;
+  days_of_cover?: string | null;
+  inputs?: Record<string, unknown>;
+}
+
+export interface PlanRecorded {
+  run_id: string;
+  as_of: string;
+  rule_name: string;
+  rule_version: string;
+  lines: number;
+}
+
+/**
+ * Save the plan a person decided: the engine's figures AND the buyer's number, line by line.
+ *
+ * Both travel because the decision trail exists to compare them later - "we recommended 40, the
+ * buyer ordered 25" is unanswerable if the record keeps only one of the two.
+ */
+export function recordPlanRun(input: {
+  branch_id: string;
+  rule_name: string;
+  rule_version: string;
+  as_of?: string | null;
+  lines: PlanRecommendationInput[];
+}) {
+  return apiFetch<PlanRecorded>('/api/v1/purchases/plan/runs', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 /** Accept, change or reject one line. One decision per line, ever: a second is refused. */
 export function decidePlanLine(
   lineId: string,

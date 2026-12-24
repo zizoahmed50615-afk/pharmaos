@@ -620,15 +620,51 @@ const ciUnknown = CI_ARRAY
   ? CI_ARRAY.filter((name) => !gated.includes(name) && !(name in NOT_IN_RUNNER))
   : [];
 const runNowhere = CI_ARRAY ? gated.filter((name) => !CI_ARRAY.includes(name)) : [];
+// Collected here and applied after `failed` exists: the block below prints before the counter is declared.
+const canFailProblems = [];
 if (CI_ARRAY) {
   console.log(
     `\nCI step: ${CI_ARRAY.length} gate(s) named, ${CI_ARRAY.length - ciUnknown.length} of them in the runner; ` +
       `${runNowhere.length} of the runner's ${gated.length} run on no machine (ceiling ${ciRatchet.ceiling ?? 0})`,
   );
   if (ciUnknown.length > 0) console.log(`  in CI and not in the runner: ${ciUnknown.join(', ')}`);
+
+  // WHAT THE OTHER 47 ARE WORTH. The line above says how much of the register no machine runs; this one says
+  // how many of the gates that DO run have been shown able to fail. A gate that runs and cannot fail is the
+  // register-header defect at scale - counted as present, never able to speak - so the two numbers belong
+  // together, and the second is the one that says whether the first is the only problem left.
+  let canFail = { proven_red: [], proven_running_floor: 0, unproven_running_ceiling: 0 };
+  try {
+    canFail = JSON.parse(readFileSync(join(ROOT, 'tools/design-rules/gates-can-fail.json'), 'utf8'));
+  } catch {
+    canFail = { proven_red: [], proven_running_floor: 0, unproven_running_ceiling: 0 };
+  }
+  const running = gated.filter((name) => !runNowhere.includes(name));
+  const provenRunning = running.filter((name) => canFail.proven_red.includes(name));
+  const unprovenRunning = running.length - provenRunning.length;
+  console.log(
+    `  of the ${running.length} that run on some machine, ${provenRunning.length} are proven able to fail and ` +
+      `${unprovenRunning} are not (proven floor ${canFail.proven_running_floor ?? 0}, unproven ceiling ${
+        canFail.unproven_running_ceiling ?? 0
+      })`,
+  );
+  if (provenRunning.length < (canFail.proven_running_floor ?? 0)) {
+    canFailProblems.push(
+      `\nFewer gates are proven able to fail than the register recorded: ${provenRunning.length} against ${canFail.proven_running_floor}. A proof does not expire; if a gate can no longer be made to fail, that is the finding.`,
+    );
+  }
+  if (unprovenRunning > (canFail.unproven_running_ceiling ?? 0)) {
+    canFailProblems.push(
+      `\nMore gates run without ever being shown able to fail: ${unprovenRunning} against a ceiling of ${canFail.unproven_running_ceiling}. Plant a violation inside the gate's subject, or record why it cannot be planted.`,
+    );
+  }
 }
 
 let failed = 0;
+if (canFailProblems.length > 0) {
+  failed = 1;
+  for (const problem of canFailProblems) console.log(problem);
+}
 if (ciUnknown.length > 0) {
   failed = 1;
   console.log(

@@ -106,7 +106,14 @@ for (const path of SWEPT) {
       if (lines[j].trimStart().startsWith('//')) continue;
       const read = new RegExp(`\\b${name}(\\??)\\.(\\w+)\\.(\\w+)`).exec(lines[j]);
       if (!read) continue;
-      const above = lines.slice(Math.max(0, j - 60), j).join('\n');
+      // A GUARD ON THE SAME LINE IS A GUARD. The window was lines j-60..j-1, so a read written
+      // `{report?.till ? `${report.till.label}` : ''}` was reported as unguarded: the `?.` that
+      // protects it sits to the LEFT of the read on its own line, which the window never looked at.
+      // Measured 25 Dec 2026: one of the thirteen findings counted as new since 7bd1b205 was this
+      // exact shape, in the Z report's print header. An instrument that accuses a guarded read of
+      // being unguarded sends someone to edit code that is already right, so the window includes the
+      // read's own line up to the read itself.
+      const above = `${lines.slice(Math.max(0, j - 60), j).join('\n')}\n${lines[j].slice(0, lines[j].indexOf(read[0]))}`;
       if (GUARD(name).some((g) => new RegExp(g).test(above))) continue;
       const kind = read[1] === '?' ? 'HALF' : 'HARD';
       total += 1;

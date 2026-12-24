@@ -609,6 +609,17 @@ const CI_ARRAY = (() => {
         if (!names.includes(name[0])) names.push(name[0]);
       }
     }
+    // AND EVERY GATE A STEP CALLS DIRECTLY. A gate can run without being in any array: `pnpm run
+    // check:i18n` and `npm run check:register` are single lines in their own steps, and five gates
+    // reach a machine that way. The arrays alone would still have called those five unrun - the same
+    // defect one form further out. Comments are skipped, because a gate named in a comment explaining
+    // why it is NOT run is not a gate that runs.
+    for (const line of yml.split('\n')) {
+      if (/^\s*#/.test(line)) continue;
+      for (const call of line.matchAll(/(?:pnpm|npm)\s+(?:run\s+)?(check:[a-z0-9:_-]+)/g)) {
+        if (!names.includes(call[1])) names.push(call[1]);
+      }
+    }
     return names.length > 0 ? names : null;
   } catch {
     return null;

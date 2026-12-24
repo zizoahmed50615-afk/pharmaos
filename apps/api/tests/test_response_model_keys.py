@@ -17,6 +17,14 @@ them with the fields its model declares. Three rules, all of them fatal:
 
 The counts are printed on every run, pass or fail. A check that compares nothing and passes is the
 failure mode this whole file exists to end, and the only way to see it is the number.
+
+AND THE RULE THIS FILE IS AN INSTANCE OF, written here because it took three failures in one night
+to learn: EVERY CHECK THAT EXISTS HAS TO BE ABLE TO STOP THE THING IT GUARDS, OR IT IS A COMMENT
+WITH A SHELL SCRIPT AROUND IT. The three that did not, all on 2026-12-24: a register header check
+that exits 1 while the gate certifying the register never calls it; a regenerator that rewrote the
+proofs it could not reproduce, because nothing made it stop; and a commit chain that printed a
+failing tsc and ran the commit anyway. This file is the counter-example - its failure is the thing
+that blocks the merge - and the rule is worth more than any one of them.
 """
 
 from __future__ import annotations

@@ -310,6 +310,9 @@ export function PlanTab() {
   // the page and what the shelf and the window look like; how much to buy is the person's call until
   // the engine has a rule for it, and whatever they set is recorded beside the engine's figures.
   const [quantities, setQuantities] = useState<Record<string, string>>({});
+  // Set when a record succeeds, so the history below stops calling itself "the last recorded run" and
+  // says what it now is: the plan this person just saved, waiting for a decision.
+  const [justRecorded, setJustRecorded] = useState(false);
 
   const record = useMutation({
     mutationFn: () => {
@@ -324,6 +327,7 @@ export function PlanTab() {
     onSuccess: (recorded) => {
       toast.success(t('plan.record_toast', { lines: String(recorded.lines) }));
       setQuantities({});
+      setJustRecorded(true);
       invalidate();
       void liveQuery.refetch();
     },
@@ -498,7 +502,9 @@ export function PlanTab() {
         </Card>
       ) : null}
 
-      <p className="text-sm font-medium text-ink">{t('plan.history_title')}</p>
+      <p className="text-sm font-medium text-ink">
+        {justRecorded ? t('plan.history_title_after_record') : t('plan.history_title')}
+      </p>
 
       {plan?.run ? (
         <p className="text-sm text-ink-muted">

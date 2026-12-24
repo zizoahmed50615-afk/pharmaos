@@ -139,7 +139,13 @@ def test_init_refuses_a_pem_others_can_read(
         )
         == 1
     )
-    assert "0600" in capsys.readouterr().out
+    # THE REFUSAL MUST SAY WHY, on the platform's own terms. Asserting the exit code alone would
+    # pass on any failure at all, including a crash; the message is the evidence that the ACL check
+    # is what refused. POSIX names the mode it found; on Windows the refusal names the principal
+    # icacls listed, which is the constant this CLI matches on and therefore English on any locale.
+    out = capsys.readouterr().out
+    expected = "0600" if os.name != "nt" else "readable by Everyone"
+    assert expected in out, f"the refusal must say why the key is refused; it printed: {out!r}"
     assert not key_file.exists()
 
 

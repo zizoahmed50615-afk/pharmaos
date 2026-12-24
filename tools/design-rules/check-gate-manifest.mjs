@@ -671,7 +671,59 @@ try {
 const ciUnknown = CI_ARRAY
   ? CI_ARRAY.filter((name) => !gated.includes(name) && !(name in NOT_IN_RUNNER))
   : [];
-const runNowhere = CI_ARRAY ? gated.filter((name) => !CI_ARRAY.includes(name)) : [];
+// A GATE RUNS IF A MACHINE EXECUTES IT, WHATEVER NAMES IT. This was `!CI_ARRAY.includes(name)`, i.e.
+// "the name does not appear as a token in ci.yml" - and the machine that runs most of this register does
+// not name the gates at all: check:register reads check:all's chain and spawns each step as its own child
+// process. So every gate whose only home was check:all was counted as running nowhere while the aggregates
+// job ran it nightly. Measured 25 Dec 2026: three of them were checked against the register's own log from
+// run 51675181525 and all three had printed their verdict inside it - check:pack-verifier's
+// "self-test: 5 of 5 arms", check:tabs' "tab strip: 27 measurement(s), 0 failure(s)", and check:overflow
+// arriving in its argument-less form. The number below had been wrong in this direction seven times; this
+// is the seventh fix and it is the first one that asks the machine instead of the YAML.
+// WHAT A MACHINE ACTUALLY EXECUTES. Built here, before the counter, because the counter's whole question
+// is "did a machine run this?" and the answer is not in the YAML: check:register spawns every step of
+// check:all as its own child process, so a gate whose only home is check:all is executed whenever the
+// register is. The set starts from the gates ci.yml names and closes over package.json: a script that calls
+// another gate runs it, transitively.
+const machineRuns = (() => {
+  let scripts = {};
+  try {
+    scripts = JSON.parse(readFileSync(join(ROOT, 'apps/web/package.json'), 'utf8')).scripts ?? {};
+  } catch {
+    scripts = {};
+  }
+  const set = new Set(CI_ARRAY ?? []);
+  const mentions = new Map();
+  for (const [name, command] of Object.entries(scripts)) {
+    const calls = new Set([...String(command).matchAll(/check:[a-z0-9:_-]+/g)].map((m) => m[0]));
+    if (calls.size > 0) mentions.set(name, calls);
+  }
+  if (set.has('check:register') && mentions.has('check:all')) {
+    for (const gate of mentions.get('check:all')) set.add(gate);
+  }
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [name, called] of mentions) {
+      if (!set.has(name)) continue;
+      for (const gate of called) {
+        if (!set.has(gate)) {
+          set.add(gate);
+          grew = true;
+        }
+      }
+    }
+  }
+  return set;
+})();
+const runNowhere = CI_ARRAY ? gated.filter((name) => !machineRuns.has(name)) : [];
+// THE RECONCILIATION, PRINTED. A count that falls for the seventh time needs the list of what moved and
+// which parent was credited, or the next reader cannot tell a correction from a celebration.
+const creditedThroughAStep = CI_ARRAY
+  ? gated.filter((name) => !CI_ARRAY.includes(name) && machineRuns.has(name))
+  : [];
+// THE RECONCILIATION, PRINTED. A count that falls for the seventh time needs the list of what moved and
+// which parent was credited, or the next reader cannot tell a correction from a celebration.
 // Collected here and applied after `failed` exists: the block below prints before the counter is declared.
 const canFailProblems = [];
 // THE POPULATION PROOF. A number is only a fact if the counter can say it read everything that could mention a
@@ -855,6 +907,14 @@ if (CI_ARRAY) {
     `\nCI step: ${CI_ARRAY.length} gate(s) named, ${CI_ARRAY.length - ciUnknown.length} of them in the runner; ` +
       `${runNowhere.length} of the runner's ${gated.length} run on no machine (ceiling ${ciRatchet.ceiling ?? 0})`,
   );
+  console.log(`  run on no machine (${runNowhere.length}): ${runNowhere.join(', ')}`);
+  if (creditedThroughAStep.length > 0) {
+    console.log(
+      `  credited through a step rather than a workflow token (${creditedThroughAStep.length}): ` +
+        `${creditedThroughAStep.join(', ')} - check:register spawns every step of check:all, so these run ` +
+        'whenever the aggregates job runs, and the counter now asks the machine instead of the YAML.',
+    );
+  }
   if (ciUnknown.length > 0) console.log(`  in CI and not in the runner: ${ciUnknown.join(', ')}`);
 
   // WHAT THE OTHER 47 ARE WORTH. The line above says how much of the register no machine runs; this one says

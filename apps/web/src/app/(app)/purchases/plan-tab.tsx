@@ -40,8 +40,9 @@ import {
   listInventoryBranches,
   type PlanLine,
 } from '@/lib/api';
+import { countedUnit } from '@/lib/arabic-count';
 import { formatDate, formatMoney, formatQty } from '@/lib/format';
-import { formatApiErrorMessage, t } from '@/lib/i18n';
+import { formatApiErrorMessage, getLocale, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 
@@ -331,8 +332,13 @@ export function PlanTab() {
         <div className="space-y-4">
           <p className="text-sm text-ink-muted">
             {t('plan.change_body', {
-              suggested: formatQty(editing?.suggested_qty),
-              unit: editing?.packaging_name_ar ?? '',
+              // The unit is part of the count, not a token after it: Arabic agrees the noun with
+              // the number, and "5 علبة" is the wrong word for five. countedUnit builds the phrase.
+              suggested: countedUnit(
+                Number(editing?.suggested_qty ?? 0),
+                editing?.packaging_name_ar ?? '',
+                getLocale(),
+              ),
             })}
           </p>
           <div className="space-y-1">

@@ -121,8 +121,15 @@ class CashMovement(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     #: The supplier_ledger_entries row this movement settles (20261225000400). Set on
     #: `supplier_payment` movements and on nothing else: the payment and the cash leaving the
     #: drawer are one fact, and the constraint in the migration makes them inseparable.
+    #:
+    #: NO ForeignKey() HERE, DELIBERATELY. supplier_ledger_entries has no mapped class - the
+    #: ledger is written through raw SQL in supplier_service - and a ForeignKey() to a table with
+    #: no model cannot be resolved when SQLAlchemy configures its mappers: it raises
+    #: NoReferencedTableError for every process that touches CashMovement, which is the whole API.
+    #: The reference is enforced where it belongs: the migration's FK and the
+    #: chk_cash_movement_supplier_link constraint apply to every writer, including this one.
     supplier_ledger_entry_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("supplier_ledger_entries.id"), nullable=True
+        UUID(as_uuid=True), nullable=True
     )
 
 

@@ -539,6 +539,25 @@ async def reverse_collection(
     open_session = await cashier_service.get_open_session(
         session, branch_id=entry.branch_id, cashier_id=actor.id
     )
+    # A REVERSAL IS A FOURTH CASH OUTFLOW, and it takes the same pair every other one takes: the
+    # drawer's row lock, then the balance check inside that lock. A drawer movement
+    # (cashier_service.py:630), a cash refund (return_service.py:1199) and a cash expense
+    # (expense_service.py:205) all do it, and cashier_service's own module docstring states the rule
+    # as absolute. This path did neither, so a customer handing the cash back could drive the drawer
+    # to -60.00 while the same 60.00 leaving the same drawer as a movement was refused E-CSH-003:
+    # the difference was the check, not the money, and at close the shortage had no pay-out line to
+    # explain it - so a cashier wrote a reason for a shortage that was really a reversal.
+    if open_session is not None and (entry.method or "cash") == "cash":
+        locked = await cashier_service.lock_session(session, open_session.id)
+        if locked is not None and locked.status == "open":
+            open_session = locked
+            # THE MAGNITUDE, NOT THE LEDGER SIGN. A collection's ledger amount is negative - it
+            # reduces what the customer owes - and the money leaving the drawer is the reversal's
+            # positive 60.00. Passing the entry's own sign would ask whether a drawer covers minus
+            # sixty, which every drawer does, and the check would pass while the cash left.
+            await cashier_service.require_drawer_covers(
+                session, drawer=locked, amount=_q2(-entry.amount), outflow="collection reversal"
+            )
     reversal = CustomerLedgerEntry(
         branch_id=entry.branch_id,
         customer_id=entry.customer_id,

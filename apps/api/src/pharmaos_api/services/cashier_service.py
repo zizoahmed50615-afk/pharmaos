@@ -206,8 +206,8 @@ async def require_drawer_covers(
     `drawer` MUST already be row-locked by the caller (lock_open_session /
     lock_session) and still open; the balance is read inside that lock, which is
     what makes the check race-free against every other outflow. `outflow` names
-    the caller (movement | refund | expense) so the refusal says which path was
-    stopped.
+    the caller (movement | refund | expense | collection reversal) so the refusal
+    says which path was stopped.
     """
     summary = await session_summary(session, drawer)
     available = Decimal(str(summary["expected_cash"]))

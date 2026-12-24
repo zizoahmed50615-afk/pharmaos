@@ -8435,9 +8435,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CSH-003': 'The drawer does not hold that much cash',
     'errors.E-CSH-004': 'The reason does not fit this movement ("Other" needs a note)',
     'errors.E-CSH-007':
+      'The drawer does not match its expected cash, and closing it needs a written reason',
     'errors.E-CSH-008':
       'A cash payment to a supplier comes out of the drawer, so a shift must be open. Open a shift, or pay by bank transfer or cheque.',
-      'The drawer does not match its expected cash, and closing it needs a written reason',
     'errors.E-CSH-007-short': 'The drawer is short {amount}',
     'errors.E-CSH-007-over': 'The drawer is over {amount}',
     'cashier.total_expenses': 'Total expenses',

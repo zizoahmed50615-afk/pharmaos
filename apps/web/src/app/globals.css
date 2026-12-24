@@ -927,6 +927,22 @@ input[type='date']::-webkit-calendar-picker-indicator {
   margin: 0 0 1.5mm;
   font-size: 8pt;
 }
+/* A FIGURE THE RESPONSE DID NOT CARRY IS WORDS, NOT A NUMBER, AND IT HAS TO LOOK LIKE ONE.
+   The «لم تُذكر» value sits in a column of money. If it inherits the column's tabular figures and
+   full-strength ink it reads as a figure at a glance, which is the whole defect the branch exists to
+   avoid: a reader must not be able to mistake "not provided" for a number on a fiscal sheet. So it is
+   muted, proportional rather than tabular, and slightly smaller - a sentence in the place a number
+   would be. This is a real rule rather than a rename because check:tokens was right: the class was
+   applied in the JSX and no stylesheet rule matched it, which is a style somebody meant to write. */
+.till-z-not-provided {
+  font-variant-numeric: normal;
+  font-feature-settings: normal;
+  font-family: inherit;
+  color: color-mix(in oklab, currentColor 62%, transparent);
+  font-size: 0.95em;
+  font-style: normal;
+}
+
 /* The total is the line the cashier reconciles against the counted drawer, so it
    carries a rule above it and cannot be read as one more term. */
 .till-z-print .till-z-total th,

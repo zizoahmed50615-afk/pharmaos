@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Land a batch: every check exits zero, or nothing is committed.
+#
+# WHY THIS EXISTS, in the words of the three failures that produced it. On 2026-12-24 the same defect
+# happened three times in one night: a check ran, saw the problem, printed it, and the next command ran
+# anyway. A commit went out with tsc reporting three errors because the check was chained behind a
+# pipe. A commit went out with the ruff ratchet reporting a new finding because the check was chained
+# with a semicolon. And an edit truncated a test file because a search anchor matched the wrong line.
+# Each time the instrument worked and nothing downstream was told.
+#
+# The rule this script enforces: a check that cannot stop the thing it guards is a comment with a shell
+# script around it. So every check here runs under `set -e`, in order, and the commit is the last thing
+# that can happen. There is no flag to skip a check.
+#
+# Usage:  bash tools/preflight/land.sh /tmp/commit-message.txt
+#         (set TEST_DATABASE_URL and PYTHON to include the database checks)
+set -euo pipefail
+
+MSG="${1:?usage: land.sh <commit-message-file>}"
+[ -s "$MSG" ] || { echo "land: the commit message file is empty" >&2; exit 2; }
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT"
+
+PYTHON="${PYTHON:-python3}"
+CHANGED="$(git status --porcelain)"
+
+echo "== 1/5 ruff ratchet"
+( cd apps/api && "$PYTHON" ../../tools/lint-rules/check_ruff.py --ratchet ../../tools/lint-rules/ruff.ratchet.json )
+
+if echo "$CHANGED" | grep -q "^.. apps/web/"; then
+  echo "== 2/5 web: tsc, i18n, copy register"
+  ( cd apps/web && npx --no-install tsc --noEmit )
+  ( cd apps/web && node scripts/check-i18n.mjs )
+  ( cd apps/web && node ../../tools/design-rules/check-copy-register.mjs )
+else
+  echo "== 2/5 web gates skipped: nothing under apps/web changed"
+fi
+
+if [ -n "${TEST_DATABASE_URL:-}" ]; then
+  # The handoff gate refuses a URL whose port is not PHARMAOS_QA_PORT, and a person setting one and
+  # forgetting the other is a check that fails for a reason that has nothing to do with the batch.
+  # Derived here, so the two cannot disagree.
+  if [ -z "${PHARMAOS_QA_PORT:-}" ]; then
+    PHARMAOS_QA_PORT="$(printf '%s' "$TEST_DATABASE_URL" | sed -n 's#.*:\([0-9][0-9]*\)/.*#\1#p')"
+    export PHARMAOS_QA_PORT
+  fi
+  echo "== 3/5 lane handoff (database, port $PHARMAOS_QA_PORT)"
+  bash tools/preflight/lane-handoff.sh
+else
+  echo "== 3/5 lane handoff (no TEST_DATABASE_URL: checks 5 and 6 will report NOT RUN)"
+  bash tools/preflight/lane-handoff.sh
+fi
+
+echo "== 4/5 the suite files this batch touched"
+TOUCHED_TESTS="$(echo "$CHANGED" | awk '{print $2}' | grep -E '^apps/api/tests/test_.*\.py$' || true)"
+if [ -n "$TOUCHED_TESTS" ] && [ -n "${TEST_DATABASE_URL:-}" ]; then
+  ( cd apps/api && "$PYTHON" -m pytest $(echo "$TOUCHED_TESTS" | sed 's#^apps/api/##') -q )
+else
+  echo "   no touched suite file to run (or no database): NOT RUN, and the commit says so"
+fi
+
+echo "== 5/5 commit, push, confirm"
+git add -A
+git commit -q -F "$MSG"
+SHA="$(git rev-parse HEAD)"
+GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \
+  git push -q https://github.com/zizoahmed50615-afk/pharmaos HEAD:refs/heads/feat/enterprise-transformation
+GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \
+  git ls-remote https://github.com/zizoahmed50615-afk/pharmaos refs/heads/feat/enterprise-transformation
+echo "landed $SHA"

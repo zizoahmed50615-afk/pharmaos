@@ -641,6 +641,85 @@ const ciUnknown = CI_ARRAY
 const runNowhere = CI_ARRAY ? gated.filter((name) => !CI_ARRAY.includes(name)) : [];
 // Collected here and applied after `failed` exists: the block below prints before the counter is declared.
 const canFailProblems = [];
+// THE POPULATION PROOF. A number is only a fact if the counter can say it read everything that could mention a
+// gate, so this section names its sources, prints the two difference lists, and says out loud that the count is
+// a lower bound. It exists because this counter was wrong three times in one night in the same direction: it
+// read the first `declared=(` array, then all arrays, then direct `pnpm run check:` calls. 66 -> 54 -> 49, and
+// only one of those moves was work. A count that keeps finding more of its own population is not a measurement
+// of the tree, it is a measurement of the instrument.
+const populationProof = (() => {
+  const ciText = (() => {
+    try {
+      return readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+    } catch {
+      return '';
+    }
+  })();
+  const pkgScripts = (() => {
+    try {
+      return JSON.parse(readFileSync(PKG, 'utf8')).scripts ?? {};
+    } catch {
+      return {};
+    }
+  })();
+  const scriptNames = Object.keys(pkgScripts).filter((name) => name.startsWith('check:'));
+  // A script that calls another gate runs it: check:all is sixty of them. The closure is one level in this
+  // tree, and it is applied transitively anyway so a script calling a script calling a gate still counts.
+  const runs = new Set(CI_ARRAY ?? []);
+  const mentions = new Map();
+  for (const [name, command] of Object.entries(pkgScripts)) {
+    for (const call of String(command).matchAll(/check:[a-z0-9:_-]+/g)) {
+      if (!mentions.has(name)) mentions.set(name, new Set());
+      mentions.get(name).add(call[0]);
+    }
+  }
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [name, called] of mentions) {
+      if (!runs.has(name)) continue;
+      for (const gate of called) {
+        if (!runs.has(gate)) {
+          runs.add(gate);
+          grew = true;
+        }
+      }
+    }
+  }
+  const inRegister = new Set(gated);
+  const scriptOutsideRegister = scriptNames.filter((name) => !inRegister.has(name) && !(name in NOT_IN_RUNNER));
+  // The register's gates that NO source reaches: the ones that genuinely run on no machine. They are named
+  // one by one rather than summarised, because "49" is a number and a list of 49 is a work queue.
+  const listedButNeverMentioned = gated.filter((name) => !runs.has(name));
+  return {
+    sources: [
+      `every declared=(...) array in ci.yml (${(CI_ARRAY ?? []).length} name(s))`,
+      'every direct pnpm/npm check:* call in a non-comment line of ci.yml',
+      `every check:* script in apps/web/package.json (${scriptNames.length}), followed through the scripts that call them`,
+    ],
+    runs,
+    scriptOutsideRegister,
+    listedButNeverMentioned,
+  };
+})();
+console.log('\npopulation proof - what this counter read:');
+for (const source of populationProof.sources) console.log(`  - ${source}`);
+console.log(
+  `  register: ${gated.length} gate(s); reached by one of those sources: ${gated.filter((n) => populationProof.runs.has(n)).length}`,
+);
+if (populationProof.listedButNeverMentioned.length > 0) {
+  console.log(
+    `  register gates NOT mentioned by any source (${populationProof.listedButNeverMentioned.length}): ${populationProof.listedButNeverMentioned.join(', ')}`,
+  );
+}
+if (populationProof.scriptOutsideRegister.length > 0) {
+  console.log(
+    `  check:* scripts outside the register (${populationProof.scriptOutsideRegister.length}): ${populationProof.scriptOutsideRegister.join(', ')}`,
+  );
+}
+console.log(
+  '  THIS NUMBER IS A LOWER BOUND: it is what these sources can see, and this counter has been wrong in the same direction three times in one night (the first declared=() array, then all arrays, then direct calls). Read it as "at least N run on no machine", never as a fact.',
+);
 if (CI_ARRAY) {
   console.log(
     `\nCI step: ${CI_ARRAY.length} gate(s) named, ${CI_ARRAY.length - ciUnknown.length} of them in the runner; ` +

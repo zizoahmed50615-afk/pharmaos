@@ -4,6 +4,7 @@ import argparse
 import base64
 import os
 import sys
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -71,45 +72,89 @@ def _public_pem(private_key: Ed25519PrivateKey) -> str:
 # question "who can read this file" has a real answer and icacls reports it; the file is refused
 # a principal broader than the current user, SYSTEM or the Administrators group is granted read.
 # When icacls cannot answer, that is a refusal too - an unverified key is not a private key.
-_WINDOWS_BROAD_PRINCIPALS = (
-    "Everyone",
-    "BUILTIN\\Users",
-    "NT AUTHORITY\\Authenticated Users",
-    "Authenticated Users",
-)
+# A PRINCIPAL'S NAME IS LOCALISED. ITS SID IS NOT.
+#
+# This matched the English strings "Everyone", "BUILTIN\\Users", "NT AUTHORITY\\Authenticated Users"
+# against icacls' output. On an Arabic Windows - which is the Windows this product ships to - icacls
+# prints "الجميع", the string matched nothing, and the check ACCEPTED a key that anyone could read.
+# The fail-open it exists to prevent, arriving from the locale rather than from the ACL. Found
+# 24 Dec 2026 while proving a test fixture, not by a failing test: the fixture had already reached
+# for *S-1-1-0 because a literal "Everyone" matches nothing there either.
+_WINDOWS_BROAD_SIDS = {
+    "S-1-1-0": "Everyone",
+    "S-1-5-32-545": "BUILTIN\\Users",
+    "S-1-5-11": "NT AUTHORITY\\Authenticated Users",
+}
+
+
+def _broad_sids_in(sids: Iterable[str]) -> list[str]:
+    """The broad principals among these SIDs, in a stable order. Pure, so a test can feed it."""
+    seen = {sid.strip().upper() for sid in sids if sid.strip()}
+    return sorted(sid for sid in _WINDOWS_BROAD_SIDS if sid in seen)
+
+
+def _windows_acl_sids(path: Path) -> list[str]:
+    """Every principal in the file's DACL, as SIDs.
+
+    Get-Acl reads the descriptor and Translate resolves each IdentityReference to its
+    SecurityIdentifier, which is the same value on every locale. PowerShell ships with Windows;
+    icacls does not print SIDs, which is why it could not answer this question.
+    """
+    import subprocess
+
+    quoted = str(path).replace("'", "''")
+    script = (
+        "$ErrorActionPreference='Stop';"
+        f"$a = Get-Acl -LiteralPath '{quoted}';"
+        "$a.Access | ForEach-Object { $_.IdentityReference.Translate("
+        "[System.Security.Principal.SecurityIdentifier]).Value }"
+    )
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed argv, powershell ships with Windows
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise keys_mod.KeyFileError(
+            f"cannot read the ACL of {path} ({exc}); refusing to treat an unverified key as private"
+        ) from exc
+    if done.returncode != 0:
+        raise keys_mod.KeyFileError(
+            f"cannot read the ACL of {path} (Get-Acl exit {done.returncode}); "
+            "refusing to treat an unverified key as private"
+        )
+    return [line.strip() for line in (done.stdout or "").splitlines() if line.strip()]
+
+
+def _is_windows() -> bool:
+    """Which permission model applies. A function, so a test can ask for the Windows branch
+    without patching os.name - patching that breaks pathlib, which is how this was found.
+    """
+    return os.name == "nt"
 
 
 def _require_private(path: Path) -> None:
     """Refuse a private key file that anyone but its owner can read."""
-    if os.name != "nt":
+    if not _is_windows():
         mode = path.stat().st_mode & 0o777
         if mode & 0o077:
             raise keys_mod.KeyFileError(
                 f"{path} is readable by group or others (mode {mode:03o}); a private key must be 0600"
             )
         return
-    import subprocess
-
-    try:
-        listing = subprocess.run(  # noqa: S603 - fixed argv, icacls ships with Windows
-            ["icacls", str(path)], capture_output=True, text=True, timeout=30, check=False
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
+    broad = _broad_sids_in(_windows_acl_sids(path))
+    if broad:
+        named = ", ".join(f"{_WINDOWS_BROAD_SIDS[sid]} ({sid})" for sid in broad)
         raise keys_mod.KeyFileError(
-            f"cannot read the ACL of {path} ({exc}); refusing to treat an unverified key as private"
-        ) from exc
-    if listing.returncode != 0:
-        raise keys_mod.KeyFileError(
-            f"cannot read the ACL of {path} (icacls exit {listing.returncode}); "
-            "refusing to treat an unverified key as private"
+            f"{path} is readable by {named}; a private key must be readable by its owner only "
+            "(checked by SID, which is what NTFS has instead of a mode)"
         )
-    for principal in _WINDOWS_BROAD_PRINCIPALS:
-        if principal in listing.stdout:
-            raise keys_mod.KeyFileError(
-                f"{path} is readable by {principal}; a private key must be readable by its owner only "
-                f"(checked with icacls, which is what NTFS has instead of a mode)"
-            )
-    print(f"private key permissions: {path} readable by its owner, SYSTEM and Administrators only")
+    print(
+        f"private key permissions: {path} readable by its owner, SYSTEM and Administrators only"
+    )
 
 
 def _load_pem_private_key(path: Path) -> Ed25519PrivateKey:

@@ -262,6 +262,7 @@ def _git(repo: Path, *args: str) -> None:
         cwd=repo,
         check=True,
         capture_output=True,
+        timeout=120,
     )
 
 
@@ -338,6 +339,7 @@ def test_the_signing_command_refuses_a_joint_rotation_end_to_end(tmp_path: Path)
             **__import__("os").environ,
             "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src"),
         },
+        timeout=120,
     )
     assert run.returncode == 3, run.stdout + run.stderr
     assert "AND the update signing key" in run.stderr
@@ -392,6 +394,7 @@ def test_the_signing_command_accepts_a_release_that_rotates_nothing(tmp_path: Pa
             **__import__("os").environ,
             "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src"),
         },
+        timeout=120,
     )
     assert run.returncode == 0, run.stdout + run.stderr
     assert "previous-trust check" in run.stdout
@@ -439,6 +442,7 @@ def test_signing_without_naming_the_previous_release_is_refused(tmp_path: Path) 
             **__import__("os").environ,
             "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src"),
         },
+        timeout=120,
     )
     assert run.returncode == 2
     assert "--previous-ref" in run.stderr

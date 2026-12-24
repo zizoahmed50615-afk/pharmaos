@@ -111,9 +111,13 @@ def drill_db_url() -> str:
     admin_url = base.rsplit("/", 1)[0] + "/postgres"
     drill_url = base.rsplit("/", 1)[0] + "/pharmaos_drill_gate"
     subprocess.run(
-        ["psql", admin_url, "-qc", "DROP DATABASE IF EXISTS pharmaos_drill_gate;"], check=True
+        ["psql", admin_url, "-qc", "DROP DATABASE IF EXISTS pharmaos_drill_gate;"],
+        check=True,
+        timeout=120,
     )
-    subprocess.run(["psql", admin_url, "-qc", "CREATE DATABASE pharmaos_drill_gate;"], check=True)
+    subprocess.run(
+        ["psql", admin_url, "-qc", "CREATE DATABASE pharmaos_drill_gate;"], check=True, timeout=120
+    )
     return drill_url
 
 

@@ -80,7 +80,7 @@ def _assert_owner_only(path: Path) -> None:
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
         return
     listing = subprocess.run(  # noqa: S603 - fixed argv, no shell
-        ["icacls", str(path)], capture_output=True, text=True, check=True
+        ["icacls", str(path)], capture_output=True, text=True, check=True, timeout=60
     ).stdout
     for group in ("BUILTIN\\Users", "Everyone", "AUTHORITY\\Authenticated Users"):
         assert group not in listing, f"{path} is readable by {group}: {listing}"

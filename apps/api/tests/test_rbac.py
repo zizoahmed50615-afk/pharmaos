@@ -46,6 +46,7 @@ def _apply_seed(database_url: str) -> None:
         ["psql", database_url, "-v", "ON_ERROR_STOP=1", "-q", "-f", str(_SEED_FILE)],
         check=True,
         capture_output=True,
+        timeout=180,
     )
 
 

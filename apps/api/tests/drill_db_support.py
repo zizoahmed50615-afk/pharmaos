@@ -30,7 +30,7 @@ _PSQL_ENV = {**os.environ, "PGOPTIONS": "-c lock_timeout=2s"}
 
 
 def _psql(url: str, statement: str, *, check: bool = True) -> None:
-    subprocess.run(["psql", url, "-qc", statement], check=check, env=_PSQL_ENV)
+    subprocess.run(["psql", url, "-qc", statement], check=check, env=_PSQL_ENV, timeout=120)
 
 
 @contextlib.contextmanager

@@ -137,9 +137,15 @@ def test_the_scan_sees_an_unbounded_call() -> None:
 # So the tests tree is scanned too, with the count recorded rather than the debt ignored: the number
 # below is what the harness carries today, the list is printed on every run, and it may only fall.
 TESTS = Path(__file__).resolve().parents[1] / "tests"
-RECORDED_UNBOUNDED_IN_TESTS = (
-    16  # measured 24 Dec 2026; the list prints on every run and may only fall
-)
+RECORDED_UNBOUNDED_IN_TESTS = 0  # the harness carried 16 on 24 Dec 2026; all 16 are bounded now
+
+# Popen TAKES NO timeout KEYWORD, so "every spawn carries a deadline" cannot be the whole rule. One
+# harness site starts a live child on purpose and bounds it at the read: test_wave1_crash_safety
+# waits for that child with child.wait(timeout=30). That is a deadline, just not one on the call,
+# and the exemption names it so the exception is a decision rather than an oversight.
+ALLOWED_IN_TESTS = {
+    "test_wave1_crash_safety.py": "Popen has no timeout=; bounded at child.wait(timeout=30)",
+}
 
 
 def _test_sites() -> list[tuple[Path, int, ast.Call, str]]:
@@ -162,9 +168,12 @@ def test_unbounded_subprocesses_in_the_harness_only_fall() -> None:
     unbounded = [
         f"{path.relative_to(TESTS.parent)}:{line}"
         for path, line, node, _segment in _test_sites()
-        if not _has_timeout(node)
+        if not _has_timeout(node) and path.name not in ALLOWED_IN_TESTS
     ]
-    print(f"harness subprocess calls with no timeout: {len(unbounded)} {unbounded}")
+    print(
+        f"harness subprocess calls with no timeout: {len(unbounded)} {unbounded}"
+        f" (exempt by name: {sorted(ALLOWED_IN_TESTS)})"
+    )
     assert len(unbounded) <= RECORDED_UNBOUNDED_IN_TESTS, (
         f"the harness gained an unbounded subprocess call ({len(unbounded)} against a recorded "
         f"{RECORDED_UNBOUNDED_IN_TESTS}): {unbounded}. A child with no deadline is a silence, not "

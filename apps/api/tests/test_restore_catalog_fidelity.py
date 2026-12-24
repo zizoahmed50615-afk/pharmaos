@@ -171,6 +171,7 @@ def restored_pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[str, str]:
             ],
             check=True,
             capture_output=True,
+            timeout=300,
         )
 
         _init_cluster(restore_dir, _RESTORE_PORT, root)
@@ -201,6 +202,7 @@ def restored_pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[str, str]:
             check=False,
             capture_output=True,
             text=True,
+            timeout=300,
         )
         rendered = (
             sql_path.read_text(encoding="utf-8", errors="replace") if sql_path.is_file() else None
@@ -239,6 +241,7 @@ def restored_pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[str, str]:
             ],
             capture_output=True,
             text=True,
+            timeout=300,
         )
         assert restored.returncode == 0, f"pg_restore failed:\n{restored.stderr[:2000]}"
         assert "error:" not in restored.stderr.lower(), restored.stderr[:2000]

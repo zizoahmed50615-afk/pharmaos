@@ -38,7 +38,7 @@ def _run(tmp_path: Path, records: list[dict], plan: str = PLAN, record: bool = T
     ]
     if record:
         args.append("--record")
-    proc = subprocess.run(args, capture_output=True, text=True)
+    proc = subprocess.run(args, capture_output=True, text=True, timeout=180)
     state = json.loads(state_file.read_text(encoding="utf-8"))
     return proc, state
 

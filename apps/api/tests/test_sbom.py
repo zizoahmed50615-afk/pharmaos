@@ -173,13 +173,18 @@ def test_cli_writes_a_valid_document_and_check_mode_validates(tmp_path: Path) ->
         capture_output=True,
         text=True,
         check=False,
+        timeout=180,
     )
     assert written.returncode == 0, written.stderr
     document = json.loads(out.read_text(encoding="utf-8"))
     assert len(document["components"]) > 50
 
     checked = subprocess.run(
-        [sys.executable, str(SCRIPT), "--check"], capture_output=True, text=True, check=False
+        [sys.executable, str(SCRIPT), "--check"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=180,
     )
     assert checked.returncode == 0, checked.stderr
     assert "complete" in checked.stdout

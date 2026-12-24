@@ -621,16 +621,38 @@ jobs:
           # Two explicit invocations rather than a splatted array: an empty extra
           # argument is passed as an argument by some PowerShell versions, and a
           # rehearsal that refuses its own command line is a wasted run.
+          # THE OUTPUT IS KEPT, because the exit code alone cannot say WHY the rehearsal stopped.
+          # Run 51659014845 failed here with the rehearsal's own deliberate stop
+          # (REHEARSAL_STOPPED_FOR_UNPROVEN_ACTIVATION) and the step went red - hiding section 0 and
+          # section 1, which had both run and passed, behind a configuration gap this job cannot
+          # close: issuing a licence needs the vendor signing key, and that key must not live on a
+          # runner. The step's own comment above already promised NOT RUNNABLE rather than a red.
+          $rehearsalLog = "$env:RUNNER_TEMP\rehearsal-output.txt"
           if ('${{ inputs.collect_failures }}' -eq 'true') {
             # Diagnostic only: steps 5-10 collect failures and carry on. The strict
             # run is the gate, and the script prints that line itself.
             Write-Host "DIAGNOSTIC PASS: collecting failures between step 5 and step 10."
-            pwsh -NoProfile -ExecutionPolicy Bypass -File installer\launch-rehearsal.ps1 -InstallerLog "$env:RUNNER_TEMP\install.log" -InstallerSetup $setup.FullName -CollectFailures
+            pwsh -NoProfile -ExecutionPolicy Bypass -File installer\launch-rehearsal.ps1 -InstallerLog "$env:RUNNER_TEMP\install.log" -InstallerSetup $setup.FullName -CollectFailures 2>&1 | Tee-Object -FilePath $rehearsalLog
           }
           else {
-            pwsh -NoProfile -ExecutionPolicy Bypass -File installer\launch-rehearsal.ps1 -InstallerLog "$env:RUNNER_TEMP\install.log" -InstallerSetup $setup.FullName
+            pwsh -NoProfile -ExecutionPolicy Bypass -File installer\launch-rehearsal.ps1 -InstallerLog "$env:RUNNER_TEMP\install.log" -InstallerSetup $setup.FullName 2>&1 | Tee-Object -FilePath $rehearsalLog
           }
-          if ($LASTEXITCODE -ne 0) { throw "the rehearsal exited $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) {
+            # ONE DISTINCT OUTCOME, NOT A LOOSENED GATE. The rehearsal stops on purpose when no
+            # licence was handed in, because every section behind activation would sign in and an
+            # unactivated device refuses a login by design - scoring those sections would report the
+            # product failing checks it never ran. That is NOT MEASURED, which is its own outcome and
+            # is announced as a warning; every other non-zero exit still fails the step.
+            $stoppedForActivation =
+              (-not $env:PHARMAOS_REHEARSAL_LICENSE) -and
+              (Select-String -LiteralPath $rehearsalLog -Pattern 'REHEARSAL_STOPPED_FOR_UNPROVEN_ACTIVATION' -SimpleMatch -Quiet)
+            if ($stoppedForActivation) {
+              Write-Host "::warning::the launch rehearsal stopped for unproven activation: sections 0 and 1 ran, everything behind section 2 was NOT MEASURED, and this is not a pass."
+              Write-Host "REHEARSAL OUTCOME: NOT MEASURED - stopped for unproven activation (no PHARMAOS_REHEARSAL_LICENSE in this run)"
+              exit 0
+            }
+            throw "the rehearsal exited $LASTEXITCODE"
+          }
 
       - name: Prove the product a pharmacist opens
         # The window, the web server it spawns as a child, and the UI on 127.0.0.1:3000

@@ -94,28 +94,59 @@ try {
 // on the same tree where the plain `mypy src` step in the same venv reported "Found 130 errors in
 // 43 files". A gate that cannot see a finding is worse than a gate that is red: it reports the one
 // number nobody can argue with - zero.
-const normalised = output.replaceAll('\\', '/');
-// IDENTITIES, NOT ONLY COUNTS. A count says the debt went up by two and cannot say which two, so
-// "which errors rose" needed a checkout of the old tree and a second mypy run to answer. Each error
-// is recorded as its code and its message - the line is kept for the report, but it is not the
-// identity, because a line number changes whenever anything above it moves.
-const errorsByFile = {};
-for (const line of normalised.split('\n')) {
-  const m = line.match(/^(src\/[^\s:]+\.py):(\d+): error: (.*)$/);
-  if (!m) continue;
-  const coded = m[3].match(/^(.*?)\s+\[([a-z-]+)\]$/);
-  const entry = {
-    line: Number(m[2]),
-    code: coded ? coded[2] : 'unknown',
-    message: coded ? coded[1] : m[3],
-  };
-  (errorsByFile[m[1]] ??= []).push(entry);
-}
-for (const list of Object.values(errorsByFile)) list.sort((a, b) => a.line - b.line);
+const parseErrors = (text) => {
+  const normalised = text.replaceAll('\\', '/');
+  // IDENTITIES, NOT ONLY COUNTS. A count says the debt went up by two and cannot say which two, so
+  // "which errors rose" needed a checkout of the old tree and a second mypy run to answer. Each error
+  // is recorded as its code and its message - the line is kept for the report, but it is not the
+  // identity, because a line number changes whenever anything above it moves.
+  const byFile = {};
+  for (const line of normalised.split('\n')) {
+    const m = line.match(/^(src\/[^\s:]+\.py):(\d+): error: (.*)$/);
+    if (!m) continue;
+    const coded = m[3].match(/^(.*?)\s+\[([a-z-]+)\]$/);
+    const entry = {
+      line: Number(m[2]),
+      code: coded ? coded[2] : 'unknown',
+      message: coded ? coded[1] : m[3],
+    };
+    (byFile[m[1]] ??= []).push(entry);
+  }
+  for (const list of Object.values(byFile)) list.sort((a, b) => a.line - b.line);
+  return byFile;
+};
+
+const errorsByFile = parseErrors(output);
 const counts = Object.fromEntries(
   Object.entries(errorsByFile).map(([file, list]) => [file, list.length]),
 );
 const total = Object.values(counts).reduce((a, b) => a + b, 0);
+
+// BOTH PLATFORMS, MEASURED ON EVERY RUN, BECAUSE THE DELTA IS THE THING THAT MATTERS. mypy resolves
+// platform-conditional code against the host's stubs, so the two counts can differ - today they do
+// not (124 in 42 either way). A note in _meta that nobody reads is not a measurement, so the other
+// platform is measured here, printed beside this one, and any difference is a FAIL naming the file
+// and the error. Soft on which platform recorded the budget, hard on the platforms disagreeing.
+const PLATFORMS = ['linux', 'win32'];
+const otherPlatform = PLATFORMS.find((p) => p !== process.platform);
+let cross = null;
+if (otherPlatform && !argv.includes('--no-cross-platform')) {
+  let crossOutput = '';
+  try {
+    crossOutput = execFileSync(
+      python,
+      ['-m', 'mypy', '--platform', otherPlatform, 'src/pharmaos_api'],
+      {
+        cwd: API,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+  } catch (error) {
+    crossOutput = `${String(error.stdout ?? '')}${String(error.stderr ?? '')}`;
+  }
+  cross = { platform: otherPlatform, errors: parseErrors(crossOutput) };
+}
 
 if (update) {
   const budget = {
@@ -255,13 +286,36 @@ if (gone.length > 0) {
   for (const e of gone.slice(0, 12))
     console.log(`    ${e.file}:${e.line} [${e.code}] ${e.message}`);
 }
+const deltas = [];
+if (cross) {
+  const otherTotal = Object.values(cross.errors).reduce((a, list) => a + list.length, 0);
+  console.log(
+    `  PLATFORM: ${process.platform} ${measuredTotal} error(s) in ${Object.keys(measured).length} file(s) / ` +
+      `${cross.platform} ${otherTotal} error(s) in ${Object.keys(cross.errors).length} file(s) - both measured in this run`,
+  );
+  for (const [file, list] of Object.entries(measured)) {
+    const there = new Set((cross.errors[file] ?? []).map(identity));
+    for (const e of list)
+      if (!there.has(identity(e))) deltas.push({ file, ...e, side: process.platform });
+  }
+  for (const [file, list] of Object.entries(cross.errors)) {
+    const here = new Set((measured[file] ?? []).map(identity));
+    for (const e of list)
+      if (!here.has(identity(e))) deltas.push({ file, ...e, side: cross.platform });
+  }
+  for (const d of deltas) {
+    console.error(
+      `FAIL platform delta: ${d.file}:${d.line} [${d.code}] ${d.message} - reported on ${d.side} only`,
+    );
+  }
+}
 for (const e of added) {
   console.error(`FAIL ${e.file}:${e.line} [${e.code}] ${e.message} - not in the recorded debt`);
 }
 if (measuredTotal > budget.total) {
   console.error(`FAIL total ${measuredTotal}, budget ${budget.total} - the debt went up`);
 }
-if (added.length > 0 || measuredTotal > budget.total) process.exit(1);
+if (added.length > 0 || deltas.length > 0 || measuredTotal > budget.total) process.exit(1);
 console.log(
   'check-api-types: OK - no error outside the recorded debt, and the total is not above the budget',
 );

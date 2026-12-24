@@ -189,21 +189,26 @@ def restored_pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[str, str]:
         # CalledProcessError before the message below can say what the capture held, and an
         # empty stdout from a failed run would then read exactly like an empty stdout from a
         # successful one - moving the defect instead of naming it.
-        # NO --file=-. pg_restore writes the SQL to stdout when it is given no -f at all, and the
-        # "-" form was measured returning nothing at all on Windows (run 51522644578: stdout=None,
-        # stderr empty, with capture_output=True and text=True). Whatever the runner's pg_restore
-        # does with a file called "-", the default is unambiguous on both platforms.
-        command = [str(pg_bin.resolve("pg_restore")), str(dump)]
+        # A REAL FILE, NOT STDOUT. pg_restore requires -d or -f ("one of -d/--dbname and -f/--file
+        # must be specified", measured 24 Dec 2026, run 51530720598) and the "-" form gave this
+        # fixture nothing at all on Windows in the run before. Writing the SQL to a path and reading
+        # it back has no such ambiguity on either platform, and the assertion names which of the
+        # three things went wrong when it does.
+        sql_path = root / "tree.sql"
+        command = [str(pg_bin.resolve("pg_restore")), f"--file={sql_path}", str(dump)]
         dumped = subprocess.run(  # noqa: S603
             command,
             check=False,
             capture_output=True,
             text=True,
         )
-        rendered = dumped.stdout
+        rendered = (
+            sql_path.read_text(encoding="utf-8", errors="replace") if sql_path.is_file() else None
+        )
         assert dumped.returncode == 0 and rendered, (
-            "pg_restore did not hand back the dump's SQL on stdout, so the roles it names cannot "
-            f"be read. argv={command!r} rc={dumped.returncode} stdout={rendered!r} "
+            "pg_restore did not write the dump's SQL, so the roles it names cannot be read. "
+            f"argv={command!r} rc={dumped.returncode} sql_bytes="
+            f"{sql_path.stat().st_size if sql_path.is_file() else None} "
             f"stderr={dumped.stderr[:500]!r}"
         )
         roles = db_roles.required_roles(rendered)

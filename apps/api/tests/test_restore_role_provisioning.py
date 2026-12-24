@@ -108,7 +108,16 @@ def _cluster(tmp_path: Path, name: str, port: int, pg_ctl: str) -> Path:
             "-D",
             str(data),
             "-o",
-            f"-p {port} -k {data} -c listen_addresses=127.0.0.1 -c fsync=off",
+            # NO -k ON WINDOWS. -k is the Unix-domain socket directory, and Windows PostgreSQL has
+            # none: handed one, the server tries to bind a socket at <data>/.s.PGSQL.<port> and
+            # dies with "FATAL: could not create any Unix-domain sockets", which reads as a broken
+            # cluster rather than an option that does not apply. Measured 24 Dec 2026, run
+            # 51530720598, from the server.log this assertion now carries.
+            (
+                f"-p {port} -c listen_addresses=127.0.0.1 -c fsync=off"
+                if os.name == "nt"
+                else f"-p {port} -k {data} -c listen_addresses=127.0.0.1 -c fsync=off"
+            ),
             "-l",
             str(data / "server.log"),
             "-w",

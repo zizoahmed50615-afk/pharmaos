@@ -22,6 +22,7 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import model_validator
 from pydantic_settings import (
@@ -546,6 +547,45 @@ class Settings(BaseSettings):
                 "COOKIE_SECURE must be true when TILL_GATEWAY_ENABLED is set "
                 "(the till session crosses the LAN)."
             )
+        return self
+
+    @model_validator(mode="after")
+    def _device_timezone_must_resolve(self) -> "Settings":
+        """A CONFIGURED zone that does not resolve refuses the boot; an EMPTY one does not.
+
+        Decided 24 Dec, and the distinction is the point. A non-empty DEVICE_TIMEZONE that no
+        database can resolve is a typo - "Cairo", "Africa/Cairo ", a trailing space - and there
+        is no zone such a string could have meant. Left to run, every local-day rule in the
+        product (expiry, FEFO, the document-number day prefix, the Z-report) silently follows
+        the machine's clock instead, so a pharmacy trades on yesterday's expiry logic with one
+        warning line in a log nobody opens. The refusal is a sentence somebody can act on now,
+        and it fires HERE, when the value is loaded, not at the first sale: a till that will not
+        open at 9am is a worse morning than an installer that stopped with a reason.
+
+        An EMPTY value is a setup step, not a typo. A freshly installed machine whose installer
+        has not set the zone yet must still trade, so it keeps the documented fallback - and
+        says so in words, because an unset field somebody has not got to yet is not the same
+        defect as a field they filled in wrong, and neither may be quiet.
+        """
+        if not self.device_timezone.strip():
+            logger.warning(
+                "DEVICE_TIMEZONE is not set: no pharmacy timezone is configured, so the business "
+                "day - expiry, FEFO, document numbers and the Z-report - follows this machine's "
+                "clock until one is. Set DEVICE_TIMEZONE to the pharmacy's IANA zone "
+                "(for this market: Africa/Cairo)."
+            )
+            return self
+        try:
+            ZoneInfo(self.device_timezone)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ConfigError(
+                f"DEVICE_TIMEZONE is {self.device_timezone!r}, which is not a time zone any "
+                "database here knows: the bundled tzdata package and this machine's own zone "
+                "database both refused it. It is a typo - a valid value looks like "
+                "'Africa/Cairo'. Without this refusal the device would start and run every "
+                "local-day rule (expiry, FEFO, document numbers, the Z-report) on this machine's "
+                "clock instead, silently."
+            ) from exc
         return self
 
     @classmethod

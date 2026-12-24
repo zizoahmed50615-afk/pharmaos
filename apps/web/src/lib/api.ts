@@ -3155,6 +3155,13 @@ export interface ReplenishmentRow {
   days_of_cover_basis: string;
   reasons: string[];
   severity: number;
+  /** The pack this is bought in, and where that answer came from: `catalogue` when a
+   *  `default_purchase` flag said so, `assumed_largest` when the row is using the largest pack the
+   *  catalogue records, `none` when there is no pack to buy in (id and factor null). */
+  purchase_packaging_id: string | null;
+  purchase_pack_name: string | null;
+  pack_factor: string | null;
+  purchase_pack_source: 'catalogue' | 'assumed_largest' | 'none';
 }
 
 export interface ReplenishmentMeta {

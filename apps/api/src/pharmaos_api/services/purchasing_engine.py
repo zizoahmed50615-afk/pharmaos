@@ -55,7 +55,7 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -339,7 +339,76 @@ def _quantity(value: Decimal | None) -> str | None:
     return format(Decimal(value).normalize(), "f")
 
 
-def plan_row(plan: ItemPlan, *, window_days: int) -> dict[str, object]:
+@dataclass(frozen=True)
+class PurchasePack:
+    """The pack a pharmacy buys this product in, and WHERE THAT ANSWER CAME FROM.
+
+    `source` is the honest half of the answer. medication_packaging carries `is_default_sale`
+    (the unit a pharmacist sells by default) and no purchase equivalent, so today every product
+    answers ``assumed_largest``: the largest pack its catalogue records. When a `default_purchase`
+    flag lands, this function reads it and answers ``catalogue`` - and nothing else moves, because
+    the rule lives here and the row carries its source beside the id.
+
+    ``none`` is the cannot-be-sold class: a product with no packaging chain to buy in. The id, the
+    name and the factor stay null rather than defaulting to anything, because a pack invented here
+    would be a number the buyer could not check.
+    """
+
+    packaging_id: str | None
+    name: str | None
+    factor: Decimal | None
+    source: str
+
+
+_PURCHASE_PACK_SQL = text(
+    """
+    SELECT medication_id, id, level, name_ar, qty_in_parent
+    FROM medication_packaging
+    WHERE medication_id = ANY(:medication_ids) AND is_deleted = FALSE
+    ORDER BY medication_id, level
+    """
+)
+
+
+async def purchase_packs(
+    session: AsyncSession, medication_ids: Iterable[object]
+) -> dict[str, PurchasePack]:
+    """One query for the page: medication_id -> the pack it is bought in.
+
+    The factor is the number of smallest units in one of that pack - the product of every
+    `qty_in_parent` below it - so a suggested quantity in units can be rounded up to packs by
+    dividing. A chain with a missing `qty_in_parent` has no factor, and says so.
+    """
+    ids = [uuid.UUID(str(m)) for m in medication_ids]
+    if not ids:
+        return {}
+    rows = (await session.execute(_PURCHASE_PACK_SQL, {"medication_ids": ids})).all()
+    levels: dict[str, list[tuple[int, object, str, Decimal | None]]] = {}
+    for med_id, packaging_id, level, name, qty in rows:
+        levels.setdefault(str(med_id), []).append((int(level), packaging_id, name, qty))
+    packs: dict[str, PurchasePack] = {}
+    for med_id, chain in levels.items():
+        chain.sort(key=lambda row: row[0])
+        _level, packaging_id, name, _qty = chain[0]  # level 1 is the largest pack
+        factor = Decimal(1)
+        complete = True
+        for _lower, _pid, _name, qty in chain[1:]:
+            if qty is None:
+                complete = False
+                break
+            factor *= Decimal(qty)
+        packs[med_id] = PurchasePack(
+            packaging_id=str(packaging_id),
+            name=name,
+            factor=factor if complete else None,
+            source="assumed_largest" if complete else "none",
+        )
+    return packs
+
+
+def plan_row(
+    plan: ItemPlan, *, window_days: int, pack: PurchasePack | None = None
+) -> dict[str, object]:
     """One row of the answer, with every figure that produced the verdict.
 
     The rule this row is built to: a number nobody can explain is a number a
@@ -388,6 +457,13 @@ def plan_row(plan: ItemPlan, *, window_days: int) -> dict[str, object]:
         # The verdict, and its rank so a client can group without re-deriving the rule.
         "reasons": list(plan.reasons),
         "severity": plan.severity,
+        # THE PACK THIS IS BOUGHT IN, AND WHERE THAT ANSWER CAME FROM. A screen that prints "3
+        # boxes" cannot be argued with; "3 boxes (assumed largest pack)" can. Null everywhere when
+        # the product has no pack to buy in.
+        "purchase_packaging_id": pack.packaging_id if pack else None,
+        "purchase_pack_name": pack.name if pack else None,
+        "pack_factor": _quantity(pack.factor) if pack and pack.factor is not None else None,
+        "purchase_pack_source": pack.source if pack else "none",
     }
 
 
@@ -640,7 +716,15 @@ async def build_plan(
     plans.sort(key=rank_key)
     capped = max(1, min(int(limit), MAX_PAGE_SIZE))
     page = plans[max(0, int(skip)) : max(0, int(skip)) + capped]
-    return [plan_row(plan, window_days=window_days) for plan in page], len(plans), population
+    packs = await purchase_packs(session, [plan.facts.medication_id for plan in page])
+    return (
+        [
+            plan_row(plan, window_days=window_days, pack=packs.get(plan.facts.medication_id))
+            for plan in page
+        ],
+        len(plans),
+        population,
+    )
 
 
 __all__: list[str] = [

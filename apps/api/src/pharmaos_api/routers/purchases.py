@@ -1067,6 +1067,15 @@ class ReplenishmentRowData(BaseModel):
     days_of_cover_basis: str
     reasons: list[str]
     severity: int
+    #: The pack this product is bought in, and where that answer came from (2026-12-24):
+    #: `catalogue` when a `default_purchase` flag said so, `assumed_largest` when the row is using
+    #: the largest pack the catalogue records because nothing marks a purchase pack yet, `none`
+    #: when the product has no packaging chain to buy in - in which case the id and the factor are
+    #: null and the screen must say so rather than print a pack nobody can check.
+    purchase_packaging_id: str | None
+    purchase_pack_name: str | None
+    pack_factor: str | None
+    purchase_pack_source: str
 
 
 class ReplenishmentPageMetaData(BaseModel):

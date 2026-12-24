@@ -548,3 +548,36 @@ async def test_lost_sales_are_listed_before_money_on_the_shelf(
     assert order.index(str(demanded.id)) < order.index(str(expiring.id))
     assert (await _row(rows, demanded))["reasons"] == [eng.OUT_OF_STOCK_WITH_DEMAND]
     assert (await _row(rows, expiring))["reasons"] == [eng.EXPIRING]
+
+
+async def test_the_row_names_the_pack_it_is_bought_in_and_says_the_answer_is_assumed(
+    db_session: AsyncSession, branch: Branch
+) -> None:
+    """THERE IS NO `default_purchase` FLAG YET, SO THE ROW SAYS SO OUT LOUD.
+
+    medication_packaging carries `is_default_sale` - the unit a pharmacist sells by default - and no
+    purchase equivalent, so the engine answers `assumed_largest`: the largest pack the catalogue
+    records. The row carries the pack's id, its name and the factor that turns a quantity in
+    tablets into packs, and the source beside them, because "3 boxes" is a number the buyer cannot
+    argue with while "3 boxes, assumed largest pack" is one they can. When the flag lands the source
+    becomes `catalogue` and nothing else moves.
+    """
+    med = await _medication(db_session, "ديكلوفيناك")
+    box = await _packaging(db_session, med, content_in_base_units="10")
+    await _batch(db_session, branch, med, days_to_expiry=200, quantity="1")
+    await _cache_row(db_session, branch, med, cached="1", reorder_point="20")
+
+    rows, _, _ = await eng.build_plan(db_session, branch_id=branch.id, today=pharmacy_today())
+    row = await _row(rows, med)
+    assert row["purchase_pack_source"] == "assumed_largest"
+    assert row["purchase_packaging_id"] == str(box)
+    assert row["purchase_pack_name"] == "علبة"
+    assert row["pack_factor"] == "10"
+
+
+async def test_a_product_with_no_packaging_chain_gets_no_pack_rather_than_a_guess(
+    db_session: AsyncSession, branch: Branch
+) -> None:
+    """`none` is the cannot-be-sold class: no id, no factor, and nothing invented in their place."""
+    med = await _medication(db_session, "ميترونيدازول")
+    assert await eng.purchase_packs(db_session, [med.id]) == {}

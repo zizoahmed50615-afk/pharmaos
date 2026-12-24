@@ -108,7 +108,7 @@ if (!out) {
   console.error('probe produced no measurement - the page did not run');
   process.exit(2);
 }
-const { fam, control, measured } = JSON.parse(out);
+const { control, measured } = JSON.parse(out);
 let failed = false;
 
 // AN EMPTY ENTRY IS A DEFECT, NOT A SEPARATOR. A stack with a dangling comma used to measure the

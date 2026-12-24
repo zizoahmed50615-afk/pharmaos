@@ -13,7 +13,7 @@ Notes:
 """
 
 import uuid
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -282,7 +282,13 @@ async def cash_payments_without_a_drawer(
                 """).bindparams(n=limit, **params))).all()  # noqa: S608 (fragments are constant)
     return {
         "count": int(totals[0]),
-        "total": str(Decimal(str(totals[1])).quantize(Decimal("0.01"))),
+        # THE MODE IS NAMED BECAUSE THE DEFAULT IS HALF-EVEN, which docs/money-rounding.md
+        # forbids by name and which charges 5.02 where a receipt expects 5.03. This figure is
+        # money the pharmacy paid out of a drawer with no movement behind it - the number the
+        # owner reads to size the hole - so it rounds half-up like every other money amount.
+        # The sum of stored piastre amounts is exact, which makes the mode a statement rather
+        # than a decision; an inherited default is the thing nobody can audit later.
+        "total": str(Decimal(str(totals[1])).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         "first_day": totals[2].isoformat() if totals[2] is not None else None,
         "last_day": totals[3].isoformat() if totals[3] is not None else None,
         "rows": [

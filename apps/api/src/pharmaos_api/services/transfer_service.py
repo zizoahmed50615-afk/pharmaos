@@ -41,6 +41,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.audit import AuditAction
+from pharmaos_api.branch_access import authorize_branch
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import (
     Branch,
@@ -197,6 +198,14 @@ async def send(session: AsyncSession, *, actor: User, transfer_id: uuid.UUID) ->
     transfer = await _transfer_for_update(session, transfer_id)
     if transfer is None or transfer.is_deleted:
         raise ApiError(ErrorCode.NOT_FOUND, 404)
+    # SENDING MOVES STOCK OFF ONE BRANCH'S SHELF, SO IT TAKES MEMBERSHIP OF THAT BRANCH.
+    #
+    # The route guard treats a transfer as many-to-many - a member of either end may address the
+    # document - which is right for READING a document two branches share and wrong for these two
+    # mutations. Without this, a manager of the RECEIVING branch could send, taking stock out of a
+    # branch they are not a member of, and the same user's GET /inventory?branch_id=<sender> is
+    # refused by the guard: the guard is live for them and this route walked around it.
+    await authorize_branch(session, actor, transfer.branch_id)
     if transfer.status != STATUS_DRAFT:
         raise ApiError(
             ErrorCode.TRANSFER_INVALID_STATE,
@@ -278,6 +287,10 @@ async def receive(session: AsyncSession, *, actor: User, transfer_id: uuid.UUID)
     transfer = await _transfer_for_update(session, transfer_id)
     if transfer is None or transfer.is_deleted:
         raise ApiError(ErrorCode.NOT_FOUND, 404)
+    # RECEIVING CREATES STOCK IN THE DESTINATION, so it takes membership of the destination - the
+    # mirror of send(). The document stays addressable by either branch for reading; acting on one
+    # side of it is a different question and this is where it is answered.
+    await authorize_branch(session, actor, transfer.to_branch_id)
     if transfer.status != STATUS_SENT:
         raise ApiError(
             ErrorCode.TRANSFER_INVALID_STATE,

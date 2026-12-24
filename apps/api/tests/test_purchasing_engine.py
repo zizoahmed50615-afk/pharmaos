@@ -24,7 +24,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Medication, User
+from pharmaos_api.models import Branch, Medication
 from pharmaos_api.services import purchasing_engine as eng
 from pharmaos_api.timeutil import pharmacy_today
 
@@ -289,7 +289,16 @@ async def _row(rows: list[dict[str, object]], med: Medication) -> dict[str, obje
 
 
 @pytest.fixture
-async def seller(db_session: AsyncSession, seeded_user: dict) -> User:
+async def seller_id(db_session: AsyncSession, seeded_user: dict) -> uuid.UUID:
+    """The seeded user's id, which is what the invoice writer wants.
+
+    THIS FIXTURE USED TO BE CALLED `seller` AND ANNOTATED `-> User`, AND IT RETURNS A UUID: it
+    selects the id column and hands back the scalar. The annotation was the only thing that made
+    `.id` look right, so the three tests that take it - the only three that write a sale - raised
+    `'asyncpg.pgproto.pgproto.UUID' object has no attribute 'id'` on the runner and never reached
+    the arithmetic they were written to check. Named for what it returns, annotated for what it
+    returns, and the three call sites pass it straight through.
+    """
     return (
         await db_session.execute(
             text("SELECT id FROM users WHERE username = :u"), {"u": seeded_user["username"]}
@@ -343,7 +352,7 @@ async def test_a_branch_with_no_sales_history_still_answers(
 
 
 async def test_returns_are_subtracted_from_the_window_demand(
-    db_session: AsyncSession, branch: Branch, seller: User
+    db_session: AsyncSession, branch: Branch, seller_id: uuid.UUID
 ) -> None:
     """Ten sold, four brought back: six units of demand, not ten."""
     today = pharmacy_today()
@@ -359,7 +368,7 @@ async def test_returns_are_subtracted_from_the_window_demand(
         batch_id,
         qty_smallest="10",
         day=today - dt.timedelta(days=2),
-        seller=seller.id,
+        seller=seller_id,
     )
     await _return(
         db_session,
@@ -380,7 +389,7 @@ async def test_returns_are_subtracted_from_the_window_demand(
 
 
 async def test_a_cancelled_invoice_is_not_demand(
-    db_session: AsyncSession, branch: Branch, seller: User
+    db_session: AsyncSession, branch: Branch, seller_id: uuid.UUID
 ) -> None:
     """A cancelled invoice keeps its lines, so the status filter is part of the sum.
 
@@ -400,7 +409,7 @@ async def test_a_cancelled_invoice_is_not_demand(
         batch_id,
         qty_smallest="10",
         day=today - dt.timedelta(days=1),
-        seller=seller.id,
+        seller=seller_id,
         status="cancelled",
     )
 
@@ -440,7 +449,7 @@ async def test_on_order_is_converted_from_packs_to_smallest_units(
 
 
 async def test_lost_sales_are_listed_before_money_on_the_shelf(
-    db_session: AsyncSession, branch: Branch, seller: User
+    db_session: AsyncSession, branch: Branch, seller_id: uuid.UUID
 ) -> None:
     """Two real losses, ordered the way the owner ranked them."""
     today = pharmacy_today()
@@ -456,7 +465,7 @@ async def test_lost_sales_are_listed_before_money_on_the_shelf(
         demanded_batch,
         qty_smallest="12",
         day=today - dt.timedelta(days=1),
-        seller=seller.id,
+        seller=seller_id,
     )
 
     expiring = await _medication(db_session, "ديكلوفيناك")

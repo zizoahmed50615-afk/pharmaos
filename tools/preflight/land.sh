@@ -105,7 +105,10 @@ else
 fi
 
 echo "== 4/6 the suite files this batch touched"
-TOUCHED_TESTS="$(echo "$CHANGED" | awk '{print $2}' | grep -E '^apps/api/tests/test_.*\.py$' || true)"
+# A DELETED TEST FILE HAS NO TESTS TO RUN. The list came from `git status`, so removing a test file put
+# its path in it and pytest answered "file or directory not found ... collected 0 items" - a red with no
+# subject, on the batch that was trying to delete a file. Filtered to what is still on disk.
+TOUCHED_TESTS="$(echo "$CHANGED" | awk '{print $2}' | grep -E '^apps/api/tests/test_.*\.py$' | while read -r f; do [ -f "$f" ] && echo "$f"; done || true)"
 if [ -n "$TOUCHED_TESTS" ] && [ -n "${TEST_DATABASE_URL:-}" ]; then
   ( cd apps/api && "$PYTHON" -m pytest $(echo "$TOUCHED_TESTS" | sed 's#^apps/api/##') -q )
 else
@@ -121,11 +124,18 @@ fi
 # Not conditioned on the batch touching tests/: a gap in the manifest is a property of the tree, not of the
 # batch, and the check costs 50ms. A land that leaves the tree in a state the chunk runner cannot see is a
 # land that hid work, whether or not this batch is the one that created the file.
-echo "== 5/6 the suite manifest names every test file in the tree"
+# THE CHECK READS GIT'S TRACKED FILES, SO IT HAS TO RUN AFTER THE STAGING THAT WILL BE COMMITTED.
+# Measured on 2026-12-25: the first version of this step ran before `git add -A`, planted a test file that
+# was in no chunk, and the gate printed "OK: the manifest and git name the same 471 test files" - an
+# untracked file is invisible to `git ls-files`, so the population it compared was the tree as it was
+# before the batch. The land went through. A gate positioned before the thing it measures is the same
+# defect as a counter that reads one array: it looked, it reported success, and it was looking at the
+# wrong moment. Staging first is what makes the check's population the batch.
+echo "== 5/6 stage, then check the suite manifest names every test file in the tree"
+git add -A
 ( cd apps/api && "$PYTHON" scripts/check-suite-population.py )
 
 echo "== 6/6 commit, push, confirm"
-git add -A
 git commit -q -F "$MSG"
 SHA="$(git rev-parse HEAD)"
 GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \

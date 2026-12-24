@@ -4,7 +4,7 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 252,
+      "object": 253,
       "list": 42,
       "map-of-records": 1
     }
@@ -1503,6 +1503,13 @@
         "total"
       ]
     },
+    "/api/v1/purchases/orders/{po_id}/receipts": {
+      "kind": "object",
+      "properties": [
+        "purchase_order_id",
+        "receipts"
+      ]
+    },
     "/api/v1/purchases/plan": {
       "kind": "object",
       "properties": [
@@ -1530,7 +1537,11 @@
         "next_expiry_date",
         "on_order_quantity",
         "open_order_count",
+        "pack_factor",
         "position_quantity",
+        "purchase_pack_name",
+        "purchase_pack_source",
+        "purchase_packaging_id",
         "reasons",
         "reorder_point",
         "reorder_threshold",
@@ -2470,6 +2481,7 @@
     "/api/v1/catalog/pipeline/batches/{batch_id}/release": {
       "kind": "object",
       "properties": [
+        "allocation_remainder_total",
         "approved_at",
         "approved_by",
         "barcodes",
@@ -2481,6 +2493,8 @@
         "issue_count",
         "medications_created",
         "medications_updated",
+        "medicines_with_one_level",
+        "medicines_with_two_levels",
         "normalized_at",
         "packs",
         "prices",
@@ -2490,6 +2504,7 @@
         "rollback_reason",
         "rolled_back_at",
         "row_count",
+        "single_level_by_reason",
         "source_checksum",
         "source_kind",
         "source_ref",
@@ -3362,6 +3377,7 @@
         "notes",
         "order_date",
         "po_number",
+        "receipt",
         "settlement",
         "status",
         "subtotal",
@@ -3451,6 +3467,9 @@
       "kind": "object",
       "properties": [
         "balance",
+        "cash_session_id",
+        "ledger_entry_id",
+        "movement_id",
         "supplier_id"
       ]
     },
@@ -3763,14 +3782,19 @@
     "/api/v1/medications/{medication_id}/packaging": {
       "kind": "list",
       "properties": [
+        "content_in_base_units",
+        "content_source",
+        "derived_from_packaging_id",
         "id",
         "is_default_sale",
         "is_sellable",
         "level",
         "name_ar",
+        "price_kind",
         "price_source",
         "qty_in_parent",
         "selling_price",
+        "single_level_reason",
         "unit_id"
       ]
     },
@@ -3801,6 +3825,7 @@
     "GET /api/v1/pos/draft": "duplicate-path",
     "GET /api/v1/privacy/notices": "list-of-object",
     "GET /api/v1/privacy/retention": "map",
+    "GET /api/v1/purchases/supplier-payments/without-a-drawer": "map",
     "GET /api/v1/staff/{user_id}": "map",
     "GET /api/v1/staff/{user_id}/analytics": "map",
     "GET /api/v1/staff/{user_id}/employment": "map",

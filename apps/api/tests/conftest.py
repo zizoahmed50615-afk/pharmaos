@@ -844,6 +844,20 @@ def pytest_sessionstart(session):  # noqa: ANN001, ARG001
         )
 
 
+def pytest_runtest_logreport(report):  # noqa: ANN001, ARG001
+    """Print the reason the moment a test fails, not at the end of the run.
+
+    --tb=line formats the FAILURES section, which pytest prints when the session ends - and a run
+    that a timeout kills never ends, which is how 51571783411 left fifteen failures with no
+    reasons at all. This hook fires per report, so a failure carries its first line in the log
+    the moment it happens and no later event can remove it.
+    """
+    if report.when == "call" and report.failed:
+        first = str(report.longrepr).strip().splitlines()
+        reason = next((line for line in first if line.strip()), "no reason reported")
+        print(f"\nFAILED {report.nodeid}\n    {reason[:300]}")
+
+
 def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001, ARG001
     while _SYNC_CONN:
         with contextlib.suppress(Exception):

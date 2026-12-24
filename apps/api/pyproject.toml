@@ -173,7 +173,11 @@ disallow_untyped_decorators = false
 # in the log. Measured on pytest 9.1.1: -v in addopts with -q on the command line nets back to
 # dots, so the CLI -q is gone from the script in the same commit. -rfE names failed and errored
 # tests in the summary too.
-addopts = "-v -rfE"
+# --tb=line: one line per failure, which is what a reader scans in a suite this size. It does NOT
+# survive a killed run - --tb formats the end-of-run FAILURES section, it does not move it - so
+# conftest also prints each failure as it happens. Both, because the second is what a timeout
+# cannot take away.
+addopts = "-v -rfE --tb=line"
 # A CEILING PER TEST, SET ABOVE THE SLOWEST LEGITIMATE ONE. The restore rows build two clusters
 # each and the catalogue fixture builds two more, dumps one and restores it - minutes, not seconds -
 # so this is generous on purpose: it exists to bound a hang, not to police a slow test.

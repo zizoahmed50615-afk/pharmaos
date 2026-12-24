@@ -41,6 +41,19 @@
 #      the code is correct. If the assertion cannot tell those apart it is the same instrument as a
 #      guard with the wrong sign, and it is worse, because it reports success.
 #
+#   4. A COUNTER MUST PROVE IT READ ITS WHOLE POPULATION. Not the first array, not the first file, not the
+#      first match. check:manifest - the gate whose job is to find gates no machine runs - found the CI
+#      step's gates by matching the FIRST `declared=(` block in ci.yml, so the design-gates loop twelve
+#      lines below it was invisible and 23 gates that run every night were reported as running nowhere.
+#      The instrument that exists to detect a count over the wrong population was itself counting one, and
+#      it printed 66 as a fact. If a counter cannot say how many it expected to find, it cannot say it
+#      found them all: read every form the file uses, and name the forms it does not read.
+#
+#   5. A NUMBER THAT FALLS BECAUSE THE MEASUREMENT GOT BETTER IS NOT A NUMBER THAT FELL BECAUSE WORK WAS
+#      DONE, and the commit must say which. The 66 became 54 the night the counter was fixed - no gate was
+#      wired, no defect repaired, and 23 gates stopped being slandered. The next reader will assume a
+#      falling number means progress; when it means the opposite, say so in the same sentence.
+#
 # Usage:  bash tools/preflight/land.sh /tmp/commit-message.txt
 #         (set TEST_DATABASE_URL and PYTHON to include the database checks)
 set -euo pipefail

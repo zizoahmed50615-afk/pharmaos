@@ -162,9 +162,16 @@ jobs:
         # means "all twelve passed" rather than "nothing said otherwise".
         run: |
           set -uo pipefail
+          # check:fixture-money joined on 24 Dec: a money gate that nothing ran. Its subject is
+          # fixture data that feeds a money parser - the API sends plain decimals and a grouped
+          # string in a fixture teaches a test to expect a value the product never sends. It was
+          # red on a clean tree for a reason that was itself the same defect (it read another
+          # gate's self-test cases as fixtures, fixed in 13ee2563), and it is green and able to
+          # fail now. Money first, and the ceiling in gates-run-nowhere.json falls in this commit.
           declared=(check:design check:colour check:direction check:states
                     check:format check:numeral-system check:money check:tokens
-                    check:tables check:fields check:leading check:contrast)
+                    check:tables check:fields check:leading check:contrast
+                    check:fixture-money)
           ran=(); failed=(); timed_out=()
           for gate in "${declared[@]}"; do
             echo "== $gate"

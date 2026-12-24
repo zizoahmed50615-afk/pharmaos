@@ -2,7 +2,7 @@
 
 What a pharmacy's old system hands over on the day it switches to PharmaOS, and
 what the importer (`services/cutover_format.py` + `services/cutover_import.py`,
-run as `pharmaos-api pharmacy-export`) does with it.
+run as `pharmaos-api import-cutover`) does with it.
 
 Status: **built and proved against a synthetic file; not yet validated against a
 real pharmacy export.** That is a known limit with a reason, not a blocker: see

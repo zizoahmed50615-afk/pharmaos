@@ -1816,8 +1816,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Delete the demo stock rows (catalog, prices and batches untouched).",
     )
+    # WAS CALLED pharmacy-export, WHICH IS A COMMAND NAMED FOR ITS INPUT RATHER THAN ITS WORK. It
+    # reads a cutover workbook and imports it; anyone looking for the cutover importer would grep
+    # for "import" and find import-key, import-keys and import-recovery-kit and conclude there was
+    # none. Named for what it does now, beside the other import commands.
     c_export = sub.add_parser(
-        "pharmacy-export",
+        "import-cutover",
         help="Import a pharmacy's old-system export (items, stock, balances).",
     )
     c_export.add_argument(
@@ -2231,7 +2235,7 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: C901 (flat CLI dispatch
                 purge_demo=args.purge_demo,
             )
         )
-    if args.command == "pharmacy-export":
+    if args.command == "import-cutover":
         return asyncio.run(
             _pharmacy_export(
                 args.file,

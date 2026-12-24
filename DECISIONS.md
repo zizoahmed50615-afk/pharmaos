@@ -343,7 +343,7 @@ cutover is built against a format we define, written down in
 `docs/cutover-export-format.md`, and proved on a synthetic workbook
 (`apps/api/tools/make_cutover_sample.py`). The services that do the writing
 already existed and nothing in production called them;
-`pharmaos-api pharmacy-export` is now the caller, and
+`pharmaos-api import-cutover` is now the caller, and
 `services/cutover_import.py` is the glue that adds a reader, the pack
 conversion, per-line reporting and the re-run guard without adding a second way
 to write stock, a second ledger or a second catalogue.

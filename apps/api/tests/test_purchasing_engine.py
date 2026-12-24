@@ -38,7 +38,15 @@ async def branch(db_session: AsyncSession) -> Branch:
 
 
 async def _medication(db_session: AsyncSession, name: str) -> Medication:
-    med = Medication(trade_name=name, trade_name_ar=name)
+    # THE NONCE IS THE POINT. medications.name_key is UNIQUE while is_deleted = false
+    # (uq_medications_name_key, on a normalisation of trade_name), and this file COMMITS, so a
+    # medicine it creates outlives the test that created it. Two tests naming a medicine
+    # "سيتيريزين" therefore collide on the second one - a red that says nothing about the engine.
+    # Measured on the QA cluster: Key (name_key)=(سيتيريزين) already exists, at _medication, before
+    # any assertion. Digits and Latin are inside the key's declared alphabet, so a hex nonce is
+    # preserved by the normalisation; the Arabic name the screen reads is left exactly as written.
+    nonce = uuid.uuid4().hex[:6]
+    med = Medication(trade_name=f"{name} {nonce}", trade_name_ar=name)
     db_session.add(med)
     await db_session.commit()
     return med
@@ -59,22 +67,26 @@ async def _packaging(
     is what makes it 10, and the column stays at 1. A regression that reads the column again gives
     5 boxes = 5 tablets and the assertion of 50 fails, which is the case this fixture exists for.
     """
+    # qty_in_parent[level] is how many of THIS level fit in the level ABOVE it, so the DEEPEST
+    # level carries the count and the box carries NULL. Getting that backwards makes pack_factor()
+    # return None for the box (its only deeper level would be the NULL one) and the on-order figure
+    # silently zero - which is how this fixture failed the first time it was executed.
     packaging_id = uuid.uuid4()
     await db_session.execute(
         text(
             "INSERT INTO medication_packaging (id, medication_id, level, unit_id, name_ar, "
-            "selling_price, is_default_sale) "
-            "SELECT :id, :med, 2, (SELECT id FROM units LIMIT 1), 'شريط', 5.00, FALSE"
+            "qty_in_parent, selling_price, is_default_sale) "
+            "SELECT :id, :med, 2, (SELECT id FROM units LIMIT 1), 'شريط', :q, 5.00, FALSE"
         ),
-        {"id": uuid.uuid4(), "med": med.id},
+        {"id": uuid.uuid4(), "med": med.id, "q": Decimal(content_in_base_units)},
     )
     await db_session.execute(
         text(
             "INSERT INTO medication_packaging (id, medication_id, level, unit_id, name_ar, "
-            "qty_in_parent, selling_price, is_default_sale) "
-            "SELECT :id, :med, 1, (SELECT id FROM units LIMIT 1), 'علبة', :q, 45.00, TRUE"
+            "selling_price, is_default_sale) "
+            "SELECT :id, :med, 1, (SELECT id FROM units LIMIT 1), 'علبة', 45.00, TRUE"
         ),
-        {"id": packaging_id, "med": med.id, "q": Decimal(content_in_base_units)},
+        {"id": packaging_id, "med": med.id},
     )
     await db_session.commit()
     return packaging_id
@@ -168,6 +180,17 @@ async def _sale(
             "s": status,
             "u": seller,
         },
+    )
+    # THE TENDER ROW IS NOT OPTIONAL. The database refuses an invoice whose tender rows do not sum
+    # to its total ("a sale must be paid exactly, so the ledger and the invoice have to agree"), and
+    # this fixture used to write only the header and the line - so every test that took a sale
+    # failed on the constraint before it reached the engine. Found by running the file.
+    await db_session.execute(
+        text(
+            "INSERT INTO payments (id, branch_id, invoice_id, method, amount, created_by) "
+            "VALUES (:id, :b, :i, 'cash', 10.00, :u)"
+        ),
+        {"id": uuid.uuid4(), "b": branch.id, "i": invoice_id, "u": seller},
     )
     await db_session.execute(
         text(

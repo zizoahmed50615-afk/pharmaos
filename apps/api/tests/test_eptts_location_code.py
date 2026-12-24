@@ -187,8 +187,14 @@ async def test_a_dispense_without_a_location_code_is_not_reported(
 
     result = await tt_service.drain(db_session, branch_id=branch.id, actor=actor)
 
+    # The fixture RECEIVES the pack before selling it, and a receive queues its own track-and-trace
+    # event, so the drain sees two pending events and refuses both - EDA needs the location on the
+    # receive as well. Asserting a count of 1 here counted the receive as if it did not exist; what
+    # the product must be held to is that every event it processed was refused, and none reported.
     assert result["reported"] == 0, result
-    assert result["blocked_location_code"] == 1, result
+    assert result["failed"] == 0, result
+    assert result["blocked_location_code"] == result["processed"], result
+    assert result["blocked_location_code"] >= 1, result
     refreshed = (
         await db_session.execute(select(TtEvent).where(TtEvent.id == event.id))
     ).scalar_one()
@@ -215,7 +221,10 @@ async def test_the_refusal_names_the_setting_and_who_supplies_it(
         await db_session.execute(select(TtEvent.last_error).where(TtEvent.id == event.id))
     ).scalar_one()
     assert sentence is not None
-    assert "eda_location_code" in sentence
+    # THE SCREEN'S WORDS, NOT THE COLUMN'S. This assertion used to demand the literal
+    # `eda_location_code`, which is a column in `settings` and not a field any pharmacist opens.
+    # What the sentence must name is where in the product to fix it, and it does.
+    assert "Settings under the EPTTS location code" in sentence
     assert "EPTTS location code" in sentence
     assert "account owner" in sentence
     # The part that decides whether someone starts improvising: nothing was sent, nothing was lost.
@@ -233,7 +242,10 @@ async def test_a_code_entered_after_the_dispense_is_what_gets_reported(
     await _set_code(db_session, branch, _gln())
     result = await tt_service.drain(db_session, branch_id=branch.id, actor=actor)
 
-    assert result["reported"] == 1, result
+    # Same population as above: the receive's event is reportable now that the branch has a code,
+    # so every processed event reports and none is blocked.
+    assert result["reported"] == result["processed"], result
+    assert result["reported"] >= 1, result
     assert result["blocked_location_code"] == 0, result
     refreshed = (
         await db_session.execute(select(TtEvent).where(TtEvent.id == event.id))

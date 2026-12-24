@@ -34,6 +34,13 @@ STATUS = {
     "GET /api/v1/reports/profit-loss": "refused: 403 without reports.*",
     "GET /api/v1/purchases/orders": "refused: 403 without purchases.view",
     "POST /api/v1/inventory/receive": "covered: test_financial_cost_gate",
+    # The delivery document (20261226000100) answers each received line's unit_cost and
+    # cost_per_smallest_unit. test_purchase_order_receiving_keeps_working_but_hides_cost reads the
+    # receipt as a pharmacist and walks every money value in the body, so it proves the blanking
+    # rather than the intent.
+    "POST /api/v1/purchases/orders/{po_id}/receive": (
+        "covered: test_purchase_order_receiving_keeps_working_but_hides_cost"
+    ),
     "PATCH /api/v1/inventory/batches/{batch_id}": "covered: test_financial_cost_gate",
     "POST /api/v1/inventory/batches/{batch_id}/adjust": "covered: test_financial_cost_gate",
     "POST /api/v1/inventory/batches/{batch_id}/status": "covered: test_financial_cost_gate",

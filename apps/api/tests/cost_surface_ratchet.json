@@ -147,9 +147,11 @@
     },
     "POST /api/v1/purchases/orders/{po_id}/receive": {
       "paths": [
-        "data.items[].unit_cost"
+        "data.items[].unit_cost",
+        "data.receipt.lines[].cost_per_smallest_unit",
+        "data.receipt.lines[].unit_cost"
       ],
-      "proved_by": "covered: test_financial_cost_gate"
+      "proved_by": "covered: tests/test_financial_cost_gate.py::test_purchase_order_receiving_keeps_working_but_hides_cost reads the receive response as a pharmacist and walks every money value in the body, so the delivery document's line costs are proved blank rather than assumed: routers/purchases.py passes the receipt through financial_redaction with _RECEIPT_COST_FIELDS"
     },
     "POST /api/v1/purchases/orders/{po_id}/submit": {
       "paths": [
@@ -204,6 +206,19 @@
         "data.lines[].unit_cost"
       ],
       "proved_by": "test: tests/test_analytics_drill.py::test_the_invoice_detail_withholds_cost_from_a_caller_who_may_not_see_it (a role with reports.sales and no reports.financial gets null; a branch manager gets the number)"
+    },
+    "GET /api/v1/purchases/plan": {
+      "paths": [
+        "data.lines[].unit_cost"
+      ],
+      "proved_by": "covered: tests/test_purchase_plan.py::test_the_plan_blanks_money_for_a_pharmacist_and_shows_it_to_a_manager reads GET /api/v1/purchases/plan over HTTP as a pharmacist and as a manager: routers/purchase_plan.py passes every line through redact_fields with _PLAN_COST_FIELDS, so the money is blanked by the one rule in services/financial_redaction.py"
+    },
+    "GET /api/v1/purchases/orders/{po_id}/receipts": {
+      "paths": [
+        "data.receipts[].lines[].cost_per_smallest_unit",
+        "data.receipts[].lines[].unit_cost"
+      ],
+      "proved_by": "covered: tests/test_financial_cost_gate.py::test_the_delivery_documents_lines_hide_their_cost_from_a_pharmacist reads the receipts list over HTTP as a pharmacist and walks every money value in the body, and as a manager for the contrast"
     }
   }
 }

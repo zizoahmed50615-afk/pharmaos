@@ -442,6 +442,42 @@ async def test_purchase_order_receiving_keeps_working_but_hides_cost(
     assert Decimal(str(seen.json()["data"]["total"])) > 0
 
 
+async def test_the_delivery_documents_lines_hide_their_cost_from_a_pharmacist(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:
+    """The read a pharmacist opens when a distributor's statement disagrees.
+
+    GET /purchases/orders/{po_id}/receipts answers each received line's unit_cost and
+    cost_per_smallest_unit. The route passes the payload through hide_cost_fields with
+    _RECEIPT_COST_FIELDS, and this test is what makes that claim checkable: it receives goods-in as
+    a pharmacist and then reads the receipts back as the same caller, walking every money value in
+    the body rather than trusting the field list to be complete.
+    """
+    manager_csrf = await _login(client, db_session, "branch_manager", branch.id)
+    po_id, item_id = await _approved_po(client, manager_csrf, db_session, branch)
+    pharmacist_csrf = await _login(client, db_session, "pharmacist", branch.id)
+    received = await _receive_po(client, pharmacist_csrf, po_id, item_id)
+    assert received.status_code == 200, received.text
+
+    listed = await client.get(f"/api/v1/purchases/orders/{po_id}/receipts")
+    assert listed.status_code == 200, listed.text
+    data = listed.json()["data"]
+    assert data["receipts"], "the receipt that was just recorded is not in the list"
+    leaked = [
+        (key, value)
+        for key, value in _money_values(data)
+        if value is not None and value != "" and value != "0.00"
+    ]
+    assert leaked == [], f"pharmacist received cost on the delivery documents: {leaked}"
+    assert data["receipts"][0]["lines"][0]["unit_cost"] is None
+
+    # The manager reads the same document with the money on it.
+    manager_csrf = await _login(client, db_session, "branch_manager", branch.id)
+    seen = await client.get(f"/api/v1/purchases/orders/{po_id}/receipts")
+    assert seen.status_code == 200, seen.text
+    assert Decimal(str(seen.json()["data"]["receipts"][0]["lines"][0]["unit_cost"])) > 0
+
+
 async def test_catalog_import_is_forbidden_without_financial(
     client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
 ) -> None:

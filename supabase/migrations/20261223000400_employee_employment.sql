@@ -10,9 +10,14 @@
 --
 -- WHY A SEPARATE TABLE AND NOT COLUMNS ON users:
 --   * the account row is written by authentication on every login (failed attempts, last_login_at,
---     token_version) and by the IAM engine (access_version, account_status). Employment changes
---     on a different rhythm and by a different permission, and mixing them means an auth write and
---     an HR write contend on one row;
+--     token_version) and by account_status changes. Employment changes on a different rhythm and by
+--     a different permission, and mixing them means an auth write and an HR write contend on one
+--     row. Revocation itself is users.token_version: bumped by a role change, by a deactivation
+--     (which a termination performs in the same transaction) and by a password change, and refused
+--     per request by deps.get_current_user. Suspension is users.account_status, read per request by
+--     the IAM authorization service. There is no access_version column: it was added by
+--     20261222100000 promising a batch-concurrency guard that was never written, and dropped by
+--     20261224000100 rather than left for a reader to trust;
 --   * `users.is_deleted` is the account's tombstone. An employment that ended is NOT a deleted
 --     account: the person's sales, drawers, returns and approvals must stay attributable.
 --

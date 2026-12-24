@@ -1,0 +1,30 @@
+-- 20261224000100 — users.access_version is dropped: it promised a guard that was never built.
+--
+-- WHAT IT WAS. 20261222100000 added it as "an access version for batch concurrency": bump it on
+-- every access change and refuse a batch of permission edits made against a stale read. That
+-- refusal was never written. Nothing in the tree reads it, increments it or compares it (measured
+-- 2026-12-23 over apps/, packages/, supabase/ and tools/: three mentions, all of them the column's
+-- own declaration, its down migration, and a comment that cited it).
+--
+-- WHY DROPPING IT IS THE FIX RATHER THAN FINISHING IT. A column whose docstring promises a guard
+-- is worse than no column, because the next reader reasons from it - and one did: the comment in
+-- 20261223000400 said session revocation is enforced "by the IAM engine (access_version,
+-- account_status)". That was not true either. Revocation is token_version: it is bumped by
+-- users_admin_service.change_user_role, by set_user_active (deactivation, and therefore by a
+-- termination in employment_service) and by a password change, and deps.get_current_user refuses
+-- a token whose claim does not match the row. Suspension is account_status, read per request by
+-- iam/authorization_service.account_is_active, and it refuses every permission rather than the
+-- session.
+--
+-- WHAT IS NOT BUILT, AND IS NOW ITS OWN ITEM RATHER THAN A COLUMN THAT LOOKS LIKE IT: a
+-- set_role_permissions that refuses a save made against a stale read. Today it replaces a custom
+-- role's whole grant set and reads no version, so two managers editing one role at the same time
+-- means the second save silently overwrites the first (roles_admin_service.set_role_permissions).
+-- Not an escalation - each code is checked against what the actor may grant - and narrow enough to
+-- be its own change. If it is taken up, the cheap shape is a version on the role row, not on the
+-- user.
+--
+-- Not reversible in spirit: a database that runs the down below has the column back with no reader,
+-- which is where this started.
+
+ALTER TABLE users DROP COLUMN IF EXISTS access_version;

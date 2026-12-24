@@ -52,9 +52,15 @@ class User(MandatoryColumnsMixin, Base):
     password_change_required: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("FALSE")
     )
-    #: Bumped by every access change, so a batch of permission edits made against a stale read
-    #: is refused instead of silently overwriting somebody else's change.
-    access_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    # THERE IS NO access_version COLUMN HERE, and its absence is deliberate (20261224000100).
+    # It was added as "an access version for batch concurrency" - bump it on every access
+    # change and refuse a permission batch edited against a stale read - and no code ever
+    # read, bumped or compared it. A column whose comment promises a guard is worse than no
+    # column: the employment migration came to cite it as the thing that revokes a session,
+    # which it never was. Session invalidation is token_version below (bumped by a role
+    # change, a deactivation, a password change); a permission change needs no invalidation
+    # because nothing about permissions lives in the token - deps.request_permission_codes
+    # resolves them from the rows on every request.
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     role_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("roles.id"), nullable=True

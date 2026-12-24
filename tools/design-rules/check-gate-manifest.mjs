@@ -604,7 +604,12 @@ const CI_ARRAY = (() => {
   try {
     const yml = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
     const names = [];
-    for (const block of yml.matchAll(/declared=\(([\s\S]*?)\)/g)) {
+    // A ')' INSIDE A COMMENT CLOSES A NON-GREEDY MATCH, and that is how eight gates I had just wired
+    // were still reported as running nowhere: the comment above the array said "(24 Dec)" and the
+    // parse ended there. The array closes on a line of its own, so that is what is matched first; the
+    // single-line form is the fallback.
+    const arrays = yml.matchAll(/declared=\(([\s\S]*?)\n\s*\)/g);
+    for (const block of arrays) {
       for (const name of block[1].matchAll(/check:[a-z0-9:_-]+/g)) {
         if (!names.includes(name[0])) names.push(name[0]);
       }

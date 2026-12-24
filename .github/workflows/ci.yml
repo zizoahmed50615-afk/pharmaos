@@ -162,6 +162,13 @@ jobs:
         # means "all twelve passed" rather than "nothing said otherwise".
         run: |
           set -uo pipefail
+          # THE EIGHT DESIGN GATES THAT PASS ON A CLEAN TREE AND NEED NO BROWSER, added 24 Dec.
+          # Each was run on this tree before it was wired: exit 0, node only, no bundle, no Chrome.
+          # Wiring a gate that is already red would turn a known defect into a red step with no new
+          # information; these eight turn eight unrun guarantees into checked ones. The rest of the
+          # 47 timed out at 25 seconds, abstained for want of a bundle, or are red already and are
+          # findings rather than wiring.
+          #
           # check:fixture-money joined on 24 Dec: a money gate that nothing ran. Its subject is
           # fixture data that feeds a money parser - the API sends plain decimals and a grouped
           # string in a fixture teaches a test to expect a value the product never sends. It was
@@ -171,7 +178,10 @@ jobs:
           declared=(check:design check:colour check:direction check:states
                     check:format check:numeral-system check:money check:tokens
                     check:tables check:fields check:leading check:contrast
-                    check:fixture-money)
+                    check:fixture-money
+                    check:body-attr check:copy-register check:enum-in-dom
+                    check:fixtures-shadowed check:label-parentheticals check:pack-text
+                    check:states-import check:sweep-verdict)
           ran=(); failed=(); timed_out=()
           for gate in "${declared[@]}"; do
             echo "== $gate"

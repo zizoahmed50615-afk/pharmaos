@@ -411,7 +411,7 @@ export function TillZReport({
                 document with a gap for a document without one. It says what was not provided rather
                 than that something went wrong, because nothing errored - a field was absent. */}
             {!supplierPayments ? (
-              <p className="till-z-not-provided mb-3 rounded border border-danger/40 bg-danger/5 p-2 text-xs text-danger">
+              <p className="till-z-not-provided mb-3 rounded border border-danger-border bg-danger-soft p-2 text-xs text-danger-ink">
                 {t('cashier.till_z_not_provided_notice')}
               </p>
             ) : null}

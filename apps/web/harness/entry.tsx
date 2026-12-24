@@ -1527,6 +1527,20 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           // that said something else, and the screen printed both as if they were one day.
           cash_in_total: sumMoney('cash_in'),
           cash_out_total: sumMoney('cash_out'),
+          // THE PART OF cash_out_total THAT WENT TO A SUPPLIER, AND THE FIELD THE Z CARD READS FIRST.
+          // The API sends it (cashier_service.py:1453) and the type declares it required (api.ts:2670),
+          // and this stub did not - so the Z card threw on `report.supplier_payments.total`, the page
+          // rendered its error boundary, and check:receipt-print reported ".till-z-print is not in the
+          // document". Measured 24 Dec: the page's own console said "Cannot read properties of
+          // undefined (reading 'total')". A stub missing a required field is not a smaller fixture, it
+          // is a fixture that measures the error boundary instead of the screen.
+          supplier_payments: {
+            count: 1,
+            total: sumMoney('cash_out'),
+            suppliers: [
+              { supplier_id: 'sup1', name: 'شركة النيل', count: 1, total: sumMoney('cash_out') },
+            ],
+          },
           opening_float_total: sumMoney('opening_float'),
           cash_expenses_total: sumMoney('cash_expenses'),
           // THE IDENTITY'S OWN RESULT, not a typed total: 500.00 + 2,845.50 - 150.00 + 1,100.00

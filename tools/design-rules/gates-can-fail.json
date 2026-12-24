@@ -44,6 +44,7 @@
     "check:permissions-source",
     "check:primitives",
     "check:printed-equals-compared",
+    "check:receipt-print",
     "check:route-coverage",
     "check:state-copy-literals",
     "check:state-pages",
@@ -59,12 +60,13 @@
     "check:title-facts"
   ],
   "unproven_running_ceiling": 17,
-  "proven_running_floor": 48,
+  "proven_running_floor": 49,
   "not_measured": [
     "check:font-legibility"
   ],
   "evidence": {
     "check:contrast": "planted 24 Dec: --text-faint set to #f5f5f5 in globals.css made it print four findings in the light theme (1.04:1 on --surface, 1.00:1 on --surface-2, and two harvested component pairs at 1.04:1 and 1.09:1) and exit 1; restoring the token returned exit 0.",
-    "check:fixture-money": "planted 24 Dec, both arms: HARNESS_TRIPLE_SELFTEST=1 makes its negative control write a drawer triple that disagrees (expected 4145.50, counted 3600.00, row says -10.50) and the rule catches it while the reconciling triple passes; and on the clean tree before 13ee2563 it was red with two grouped-money findings, so the grouped-money arm fires too."
+    "check:fixture-money": "planted 24 Dec, both arms: HARNESS_TRIPLE_SELFTEST=1 makes its negative control write a drawer triple that disagrees (expected 4145.50, counted 3600.00, row says -10.50) and the rule catches it while the reconciling triple passes; and on the clean tree before 13ee2563 it was red with two grouped-money findings, so the grouped-money arm fires too.",
+    "check:receipt-print": "planted 24 Dec on its own subject: the Z report sheet's opening-float row rendered the raw figure instead of formatMoney, and the gate printed '✖ 500.00 with no currency on the row: رصيد بداية الوردية500.00' and exited 1; restored, it measures 3 sheets and 24 money figures with 0 failures."
   }
 }

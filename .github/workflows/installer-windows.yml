@@ -460,6 +460,15 @@ jobs:
           # self-test passes and fails the job. Run 49174327195 died exactly here.
           $global:LASTEXITCODE = 0
 
+      - name: Prove the licence requirement knows a persistent machine from a runner
+        shell: pwsh
+        # Two branches, and a run only ever takes one. The rule: no licence on a machine that
+        # could hold one FAILS; no licence on a hosted runner is NOT MEASURED. Asserted against
+        # the same function the rehearsal step calls, not a copy of it.
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File installer\licence-requirement.ps1 -SelfTest
+          if ($LASTEXITCODE -ne 0) { throw "the licence-requirement self-test failed (exit $LASTEXITCODE)" }
+
       - name: Prove both licence branches execute, and that no script string spans a line
         shell: pwsh
         # Step 2 has two branches and a run only ever takes one of them. On run
@@ -595,8 +604,18 @@ jobs:
             # not a message about a repository secret: the job owns this value now.
             throw "PHARMAOS_REHEARSAL_ADMIN_PASSWORD is empty after the minting step: the step that generates it did not run or did not export it, so this rehearsal would test a credential nobody created."
           }
-          if (-not $env:PHARMAOS_REHEARSAL_LICENSE) {
-            Write-Host "licence activation: NOT RUNNABLE HERE - no PHARMAOS_REHEARSAL_LICENSE secret is set, and this job cannot mint one without the vendor signing key. The pre-activation half of the rehearsal runs and reports; activation is neither a pass nor a red in this run."
+          # WHAT A MISSING LICENCE MEANS DEPENDS ON THE MACHINE (decided 24 Dec). On a hosted
+          # runner it is NOT MEASURED: a new device every run, and the licence cannot be minted
+          # here. On a machine that could hold one - a self-hosted runner, a pharmacy's box - it
+          # is a configuration gap somebody has to close, and calling that NOT MEASURED would
+          # turn "nobody activated this machine" into "there was nothing to measure".
+          . .\installer\licence-requirement.ps1
+          $licenceRequirement = Get-LicenceRequirement -HasLicence ([bool]$env:PHARMAOS_REHEARSAL_LICENSE) -RunnerEnvironment "$env:RUNNER_ENVIRONMENT"
+          if ($licenceRequirement -eq 'fail') {
+            throw "PHARMAOS_REHEARSAL_LICENSE is empty on a machine that can hold a licence (RUNNER_ENVIRONMENT='$env:RUNNER_ENVIRONMENT'). This machine persists between runs, so a licence issued for it would still be valid next time: a missing one is a gap to close, not an absence to report. Issue one with tools/license-cli for this device's HWID, or run the rehearsal where the licence lives."
+          }
+          if ($licenceRequirement -eq 'not-measured') {
+            Write-Host "licence activation: NOT RUNNABLE HERE - no PHARMAOS_REHEARSAL_LICENSE secret is set, this runner is a new device every run, and this job cannot mint one without the vendor signing key. The pre-activation half of the rehearsal runs and reports; activation is neither a pass nor a red in this run."
           }
           # pwsh (PowerShell 7) reads a BOM-less script as UTF-8; Windows PowerShell
           # 5.1 reads it as ANSI. The rehearsal script carries Arabic in a CSV row and
@@ -650,7 +669,7 @@ jobs:
             # DOES print, and printed there, is its own verdict line. Matching on what a program says
             # beats matching on what it throws.
             $stoppedForActivation =
-              (-not $env:PHARMAOS_REHEARSAL_LICENSE) -and
+              ($licenceRequirement -eq 'not-measured') -and
               (Select-String -LiteralPath $rehearsalLog -Pattern 'NOT MEASURED:' -SimpleMatch -Quiet) -and
               (Select-String -LiteralPath $rehearsalLog -Pattern 'needs an activated device' -SimpleMatch -Quiet)
             if ($stoppedForActivation) {

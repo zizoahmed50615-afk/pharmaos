@@ -1033,25 +1033,37 @@ async def day_report(
     )
 
     # Debt collected today (money IN from debtors) and debt cancelled by returns.
+    # COLLECTIONS AND THEIR REVERSALS ARE TWO LINES, NOT ONE NETTED FIGURE. They used to be summed
+    # together, so a 60.00 collection and its 60.00 reversal read as count 2, total 0.00 - the day
+    # report said nothing happened twice. The arithmetic was right and the report was unreadable: a
+    # netted figure that hides both halves of a movement is the same defect as a count without its
+    # population. Collections are negative rows (money in), reversals positive (money back out), so
+    # each total is reported as the positive amount it represents.
     collection_rows = (await session.execute(text("""
-                SELECT method, COUNT(*) AS n, COALESCE(-SUM(amount), 0) AS amount
+                SELECT method, entry_type, COUNT(*) AS n, SUM(amount) AS amount
                 FROM customer_ledger_entries
                 WHERE branch_id = :b AND NOT is_deleted
                   AND entry_type IN ('collection', 'collection_reversal')
                   AND business_day = :d
-                GROUP BY method
+                GROUP BY method, entry_type
                 """).bindparams(b=branch_id, d=day))).all()
 
-    def _collection_bucket(method: str) -> tuple[int, Decimal]:
+    def _collection_bucket(method: str, entry_type: str) -> tuple[int, Decimal]:
         for r in collection_rows:
-            if r[0] == method:
-                return int(r[1]), _q2(Decimal(r[2]))
+            if r[0] == method and r[1] == entry_type:
+                # A collection's amount is negative; the money that came in is its magnitude. A
+                # reversal's is positive; the money that went back out is the same magnitude.
+                return int(r[2]), _q2(abs(Decimal(r[3])))
         return 0, _ZERO
 
-    coll_cash_n, coll_cash = _collection_bucket("cash")
-    coll_card_n, coll_card = _collection_bucket("card")
-    coll_wallet_n, coll_wallet = _collection_bucket("wallet")
-    coll_bank_n, coll_bank = _collection_bucket("bank_transfer")
+    coll_cash_n, coll_cash = _collection_bucket("cash", "collection")
+    coll_card_n, coll_card = _collection_bucket("card", "collection")
+    coll_wallet_n, coll_wallet = _collection_bucket("wallet", "collection")
+    coll_bank_n, coll_bank = _collection_bucket("bank_transfer", "collection")
+    rev_cash_n, rev_cash = _collection_bucket("cash", "collection_reversal")
+    rev_card_n, rev_card = _collection_bucket("card", "collection_reversal")
+    rev_wallet_n, rev_wallet = _collection_bucket("wallet", "collection_reversal")
+    rev_bank_n, rev_bank = _collection_bucket("bank_transfer", "collection_reversal")
 
     # A return of a credit sale may be paid partly by cancelling debt (a negative
     # `credit` payment line); only the remainder leaves the drawer/card terminal.
@@ -1228,6 +1240,11 @@ async def day_report(
         "exchange_sales": {"count": exchange_sales_n, "total": str(exchange_sales)},
         "collections_cash": {"count": coll_cash_n, "total": str(coll_cash)},
         "collections_card": {"count": coll_card_n, "total": str(coll_card)},
+        # What came BACK OUT, beside what came in, rather than netted into it.
+        "collection_reversals_cash": {"count": rev_cash_n, "total": str(rev_cash)},
+        "collection_reversals_card": {"count": rev_card_n, "total": str(rev_card)},
+        "collection_reversals_wallet": {"count": rev_wallet_n, "total": str(rev_wallet)},
+        "collection_reversals_bank_transfer": {"count": rev_bank_n, "total": str(rev_bank)},
         "net_total_sales": str(_q2(total_sales - total_refunds)),
         "expenses_cash": {"count": cash_exp_n, "total": str(cash_exp)},
         "expenses_card": {"count": card_exp_n, "total": str(card_exp)},

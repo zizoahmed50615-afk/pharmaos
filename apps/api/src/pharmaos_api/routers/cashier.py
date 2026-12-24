@@ -195,6 +195,14 @@ class DayReportData(BaseModel):
     exchange_sales: CountTotalData
     collections_cash: CountTotalData
     collections_card: CountTotalData
+    #: Debt collected and then handed back, on separate lines (2026-12-24). Netted into one
+    #: figure a 60.00 collection and its 60.00 reversal read as count 2, total 0.00, and the
+    #: day said nothing happened twice. Declared here as well as computed, or the response
+    #: model drops them - the defect response_model_keys exists to catch.
+    collection_reversals_cash: CountTotalData
+    collection_reversals_card: CountTotalData
+    collection_reversals_wallet: CountTotalData
+    collection_reversals_bank_transfer: CountTotalData
     net_total_sales: str
     expenses_cash: CountTotalData
     expenses_card: CountTotalData

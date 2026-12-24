@@ -223,9 +223,14 @@ async def test_reversing_a_collection_is_a_movement_and_the_original_stays(
         str(second): "60.00",
     }, "the reversed collection is still being counted as paid"
 
-    # And the day's collections net to nothing, so the drawer figure tells the truth.
+    # The day report shows the collection and its reversal as two lines. This assertion used
+    # to demand they NET to 0.00, the presentation defect the split fixed: 60 in and 60 back
+    # out is two movements, and count 2 / total 0.00 says nothing happened twice.
     day = await cashier_service.day_report(db_session, branch_id=branch.id, day=pharmacy_today())
-    assert Decimal(str(day["collections_wallet"]["total"])) == Decimal("0.00")
+    assert day["collections_wallet"] == {"count": 1, "total": "60.00"}, "what came in"
+    assert day["collection_reversals_wallet"] == {"count": 1, "total": "60.00"}, (
+        "what went back out"
+    )
 
 
 async def test_a_collection_cannot_be_reversed_twice(

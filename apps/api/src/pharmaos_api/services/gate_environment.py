@@ -29,6 +29,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from pharmaos_api.pg_bin import exe_name
+
 REQUIRED_PYTHON = (3, 12)
 REQUIRED_POSTGRES_MAJOR = 17
 
@@ -37,12 +39,16 @@ def _binary(name: str) -> tuple[Path | None, str | None]:
     """The binary the product would use, and the problem if there is not one."""
     env = os.environ.get("PG_BIN_DIR")
     if env:
-        candidate = Path(env) / name
+        # THE PLATFORM'S NAME, NOT THE POSIX ONE. This asked for `initdb` in a Windows directory
+        # that holds `initdb.exe`, and reported the bundled binaries as incomplete on the runner
+        # (24 Dec 2026, four checks). The product's resolver already knew the difference; this
+        # copy of the rule did not, which is the whole cost of a rule with two implementations.
+        candidate = Path(env) / exe_name(name)
         if candidate.is_file():
             return candidate, None
         return None, (
-            f"PG_BIN_DIR={env} does not contain {name}: the bundled PostgreSQL binaries "
-            "in this image are incomplete (install postgresql-17 and postgresql-client-17)"
+            f"PG_BIN_DIR={env} does not contain {exe_name(name)}: the bundled PostgreSQL "
+            "binaries in this image are incomplete (install postgresql-17 and postgresql-client-17)"
         )
     found = shutil.which(name)
     if found is None:

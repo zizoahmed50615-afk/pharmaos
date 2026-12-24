@@ -38,7 +38,15 @@ def configured_pg_bin_dir() -> Path | None:
     return Path(raw) if raw else None
 
 
-def _exe_name(tool: str) -> str:
+def exe_name(tool: str) -> str:
+    """The name a PostgreSQL binary has on this platform.
+
+    PUBLIC because there is a second reader of the same rule: services/gate_environment.py
+    checks that PG_BIN_DIR holds the binaries the gate image needs, and it looked for the bare
+    name - so on Windows it asked for `initdb` while the directory holds `initdb.exe`, and four
+    checks failed on the runner on 24 Dec 2026 saying the bundled binaries were incomplete when
+    they were complete. One rule, one implementation; a copy of a rule is a copy that drifts.
+    """
     return f"{tool}.exe" if os.name == "nt" else tool
 
 
@@ -50,7 +58,7 @@ def resolve(tool: str) -> Path:
         raise ValueError(f"unknown PostgreSQL tool: {tool}")
     override = configured_pg_bin_dir()
     if override is not None:
-        candidate = override / _exe_name(tool)
+        candidate = override / exe_name(tool)
         if candidate.is_file():
             return candidate
         raise PgBinaryNotFoundError(

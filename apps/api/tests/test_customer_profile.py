@@ -18,7 +18,9 @@ These tests are the contract for the 22 Dec customer module:
 Every test states its own data. Nothing here depends on another test's rows.
 """
 
+import re
 import uuid
+from pathlib import Path
 
 import httpx
 import pytest
@@ -910,3 +912,27 @@ async def test_a_second_save_from_a_stale_form_is_refused(admin) -> None:
     assert stale.status_code == 409, stale.text
     assert stale.json()["error"]["code"] == "E-CUS-003"
     assert stale.json()["error"]["details"]["sync_version"] > created["sync_version"]
+
+
+def test_no_two_modules_ask_for_the_same_phone_slot() -> None:
+    """_p(n) is a GLOBAL name: one _RUN per process, one namespace, every module that imports it.
+
+    Two modules asking for the same slot build the same phone number, and the second customer is
+    refused with E-CUS-001 "a customer with this phone or national ID already exists" - a failure
+    that reads like the product's duplicate check firing and is one fixture colliding with another
+    (24 Dec 2026: test_customer_balance_totals and this file both asked for slot 32). The slots are
+    per-module by convention now, and this is the test that keeps the convention.
+    """
+    here = Path(__file__).resolve().parent
+    slots: dict[str, set[str]] = {}
+    for path in sorted(here.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"\b_p\((\d+)\)", text):
+            slots.setdefault(match.group(1), set()).add(path.name)
+    shared = {slot: sorted(names) for slot, names in slots.items() if len(names) > 1}
+    assert not shared, (
+        "two modules ask for the same phone slot, so they build the same number: "
+        f"{shared}. Give one of them a slot of its own."
+    )

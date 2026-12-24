@@ -20,6 +20,12 @@ import uuid
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+# THE SLOTS ARE 41-43, NOT 31-33. _p() draws from one per-process _RUN shared by every
+# module that imports it, so a slot is a global name: test_customer_profile already uses
+# slots 31 and 32, and two files asking for slot 32 build the SAME phone number. The second
+# customer is then refused with E-CUS-001 "a customer with this phone or national ID already
+# exists", which reads like a product
+# duplicate check firing and is one module colliding with another (24 Dec 2026, two red tests).
 from tests.test_customer_profile import (  # noqa: F401  (fixtures)
     _branch_id,
     _h,
@@ -71,7 +77,7 @@ async def test_the_balance_is_the_whole_ledger_while_the_list_stays_a_page(
 ) -> None:
     """130 collections of 1.00 is a balance of -130.00, not the -100.00 the page adds up."""
     client, csrf = admin
-    customer = await _make_customer(client, csrf, phone=_p(31))
+    customer = await _make_customer(client, csrf, phone=_p(41))
     branch = await _branch_id(db_session)
     await _ledger_entries(
         db_session,
@@ -94,7 +100,7 @@ async def test_the_store_credit_balance_is_the_whole_ledger_too(
 ) -> None:
     """Store credit is money the pharmacy holds: a balance of the newest 100 rows spends wrong."""
     client, csrf = admin
-    customer = await _make_customer(client, csrf, phone=_p(32))
+    customer = await _make_customer(client, csrf, phone=_p(42))
     branch = await _branch_id(db_session)
     seller = await _seller_id(db_session)
     invoice_id = uuid.uuid4()
@@ -145,7 +151,7 @@ async def test_an_erased_customer_still_owes_what_they_owed(
     identifier, so it survives the erasure like the invoices do.
     """
     client, csrf = admin
-    customer = await _make_customer(client, csrf, phone=_p(33))
+    customer = await _make_customer(client, csrf, phone=_p(43))
     branch = await _branch_id(db_session)
     await _ledger_entries(
         db_session, branch=branch, customer_id=uuid.UUID(customer["id"]), count=1, amount="-120.00"

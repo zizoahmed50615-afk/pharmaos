@@ -431,27 +431,61 @@ async def _evaluate(
                 incidents.append(("rollback_detected", f"{provider.name}:wiped"))
 
         # --- high-water: never lowered; DB raised to any higher source --------
-        highs = [
+        # THE CHAIN'S OWN HIGH-WATER IS EVIDENCE, NOT AUTHORITY. A record saying "the
+        # clock claimed X at some moment" is what catches a deliberate rollback, and it
+        # must stay append-only and unforgeable. But a boot with a forward clock writes X
+        # into that record, and if X is then the floor, ONE bad boot is permanent: a VM
+        # restored with a future clock, or a machine whose date was set forward once,
+        # leaves a paying pharmacy unable to sell with no route back, because the chain
+        # cannot be lowered and the row and the mirror the cure lowered are re-raised from
+        # it on the very next boot.
+        #
+        # So authority supersedes evidence without editing it. An authorised reactivation
+        # appends `mark_authorised` (activation.record_authorised) and the clock rule reads
+        # THAT as the floor. The poisoned row stays in the chain forever; it stops deciding.
+        chain_highs = [
             value
             for value in (
                 verification.db_high_water_utc,
                 head_row[2] if head_row is not None else None,
-                *(_record_high_water(record) for record in records.values() if record is not None),
             )
             if value is not None
         ]
-        trusted_high_water = max(highs) if highs else None
+        store_highs = [
+            value
+            for value in (
+                _record_high_water(record) for record in records.values() if record is not None
+            )
+            if value is not None
+        ]
+        authorised_mark = verification.last_authorised_mark if verification.ok else None
+        if authorised_mark is not None:
+            # ONLY THE CHAIN'S VALUES ARE SUPERSEDED. The durable mirror and the external
+            # stores are rewritten after an authorisation (activation lowers the mirror and
+            # writes the stores with the new mark), so a value either of them carries AHEAD
+            # of the authorised mark was written after it: that is new evidence, and it
+            # still counts. Without that rule this would be "the clock guard was removed":
+            # a clock set forward after the cure would stop raising the mark, and a rollback
+            # would stop tripping.
+            trusted_high_water: datetime | None = authorised_mark
+        else:
+            trusted_high_water = (
+                max([*chain_highs, *store_highs]) if (chain_highs or store_highs) else None
+            )
 
         # --- clock rollback (the only immediate-lock clock rule) --------------
-        # detected against the TRUSTED sources high-water, BEFORE now is folded
-        # in (a boot's own now must never mask a rollback)
+        # detected against the TRUSTED mark, BEFORE now is folded in (a boot's own
+        # now must never mask a rollback)
         if trusted_high_water is not None and now < trusted_high_water - ROLLBACK_TOLERANCE:
             incidents.append(("rollback_detected", "clock"))
 
         # --- update rule (P4 §3): high_water := max(old, now) — never lowered ---
         # folding now in is what makes a forward-poisoned clock STICK (and a
         # new-file activation is its only cure)
-        high_water = max([*highs, now])
+        if authorised_mark is not None:
+            high_water = max([now, authorised_mark, *store_highs])
+        else:
+            high_water = max([*chain_highs, *store_highs, now])
 
         # --- durable mirror: a RESTORE must not lower this ---------------------
         # The high-water used to live only in the database, so restoring an older

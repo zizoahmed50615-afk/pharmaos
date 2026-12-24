@@ -122,6 +122,27 @@ def read_checked(pgdata_dir: Path, key: bytes) -> tuple[datetime | None, str]:
     )
 
 
+def record_authorised(pgdata_dir: Path, value: datetime, key: bytes) -> None:
+    """Write the durable high-water to `value`, signed, WHETHER OR NOT that is a lowering.
+
+    THIS IS THE ONLY LOWERING WRITE IN THIS MODULE, and it has one caller:
+    activation.record_authorised, reached only from a new activation that outranks every
+    rank the device has seen and that verified under the vendor key. `record` and
+    `record_signed` keep their never-lower rule, because every other caller is evidence
+    rather than authority: a boot, a reconciliation and a periodic check must never be
+    able to move this file backwards.
+
+    It exists because the file is what re-raises the mark on the next boot. An
+    authorisation that lowered the row and the chain's authority but left the file
+    3650 days ahead would be a cure the very next boot undoes - which is exactly the
+    defect this whole change is about.
+    """
+    target = path(pgdata_dir)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    body = value.isoformat()
+    target.write_text(f"{body} {_mac(key, body)}", encoding="utf-8")
+
+
 def record_signed(pgdata_dir: Path, value: datetime | None, key: bytes) -> None:
     """Advance the durable high-water, signed. Never lowers."""
     if value is None:

@@ -28,6 +28,8 @@ PG_DATA="${PG_DATA:-/tmp/pgdata}"
 PG_PORT="${PG_PORT:-55432}"
 PG_DB="${PG_DB:-pharmaos_qa_x}"
 QA_DATA_DIR="${QA_DATA_DIR:-/tmp/qa-data}"
+# The interpreter that can import the API (SQLAlchemy, asyncpg). Override when the app lives in a venv.
+PY="${PYTHON:-python3}"
 JAR="https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64/${PG_VERSION}/embedded-postgres-binaries-linux-amd64-${PG_VERSION}.jar"
 
 export PATH="$PG_HOME/bin:$PATH"
@@ -66,7 +68,7 @@ case "${1:-start}" in
     # conftest waits for. A cluster that is not the cluster pytest expects produces the same silence
     # as no cluster at all.
     ( cd "$ROOT/apps/api" && PYTHONPATH=src PHARMAOS_DATA_DIR="$QA_DATA_DIR" PHARMAOS_ENV=test \
-        python3 scripts/gate-api-migrate.py "postgresql://postgres@localhost:$PG_PORT/$PG_DB" "$ROOT" )
+        "$PY" scripts/gate-api-migrate.py "postgresql://postgres@localhost:$PG_PORT/$PG_DB" "$ROOT" )
     ;;
   env)
     echo "export TEST_DATABASE_URL=postgresql://postgres@localhost:$PG_PORT/$PG_DB"

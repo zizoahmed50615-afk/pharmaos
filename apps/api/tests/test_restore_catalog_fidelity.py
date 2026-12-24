@@ -185,16 +185,26 @@ def restored_pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[str, str]:
         # says nothing about what pg_restore did. Measured 24 Dec 2026, run 51515753836: the cluster
         # starts now, and this is the first step after it. Whatever the capture holds, the message
         # now says it.
+        # NOT check=True: the return code is evidence. With check=True a non-zero exit raises
+        # CalledProcessError before the message below can say what the capture held, and an
+        # empty stdout from a failed run would then read exactly like an empty stdout from a
+        # successful one - moving the defect instead of naming it.
+        # NO --file=-. pg_restore writes the SQL to stdout when it is given no -f at all, and the
+        # "-" form was measured returning nothing at all on Windows (run 51522644578: stdout=None,
+        # stderr empty, with capture_output=True and text=True). Whatever the runner's pg_restore
+        # does with a file called "-", the default is unambiguous on both platforms.
+        command = [str(pg_bin.resolve("pg_restore")), str(dump)]
         dumped = subprocess.run(  # noqa: S603
-            [str(pg_bin.resolve("pg_restore")), "--file=-", str(dump)],
-            check=True,
+            command,
+            check=False,
             capture_output=True,
             text=True,
         )
         rendered = dumped.stdout
-        assert rendered, (
-            "pg_restore --file=- returned no SQL on stdout, so the dump cannot be read for the "
-            f"roles it names. stdout={dumped.stdout!r} stderr={dumped.stderr[:500]!r}"
+        assert dumped.returncode == 0 and rendered, (
+            "pg_restore did not hand back the dump's SQL on stdout, so the roles it names cannot "
+            f"be read. argv={command!r} rc={dumped.returncode} stdout={rendered!r} "
+            f"stderr={dumped.stderr[:500]!r}"
         )
         roles = db_roles.required_roles(rendered)
         assert roles, "the dump names no roles: the provisioning step would be a no-op"

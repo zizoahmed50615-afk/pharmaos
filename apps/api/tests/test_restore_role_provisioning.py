@@ -115,7 +115,22 @@ def _cluster(tmp_path: Path, name: str, port: int, pg_ctl: str) -> Path:
             "start",
         ]
     )
-    assert started.returncode == 0, started.stderr.decode()[:400]
+    # THE SERVER'S OWN LOG, NOT pg_ctl's ADVICE. pg_ctl says "could not start server / Examine the
+    # log output" and nothing else, so this assertion used to fail with the one sentence that says
+    # where to look and not what happened. Measured 24 Dec 2026, run 51522644578: initdb succeeded
+    # here for the first time and the row moved on to this line. The tail of the log is the reason.
+    if started.returncode != 0:
+        log = data / "server.log"
+        tail = ""
+        try:
+            tail = "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-25:])
+        except OSError as exc:
+            tail = f"<no server.log: {exc}>"
+        raise AssertionError(
+            f"pg_ctl could not start the cluster at {data} on port {port}: "
+            f"rc={started.returncode} stderr={started.stderr.decode(errors='replace')[:400]!r} "
+            f"server.log tail:\n{tail}"
+        )
     return data
 
 

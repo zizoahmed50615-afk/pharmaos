@@ -528,7 +528,12 @@ function StaffPersonView() {
             />
           </div>
 
-          <div className="flex justify-end gap-2">
+          {/* THE ACTION BAR IS DECLARED. check:dialog-reach finds a dialog's controls by the
+            [data-dialog-actions] bar; these two sat in a bare div, so the row refused to score them
+            ("no [data-dialog-actions] bar, and the panel has controls") rather than guessing which
+            div was the bar - measured 24 Dec 2026, run 51522645399, at 320 and 390. Same element,
+            now saying what it is, the same shape as inventory/opening and the two confirm modals. */}
+          <div data-dialog-actions className="flex justify-end gap-2 border-t border-border pt-4">
             <Button type="button" variant="outline" onClick={() => setRoleOpen(false)}>
               {t('users.cancel')}
             </Button>

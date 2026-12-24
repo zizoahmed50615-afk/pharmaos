@@ -853,9 +853,21 @@ def pytest_runtest_logreport(report):  # noqa: ANN001, ARG001
     the moment it happens and no later event can remove it.
     """
     if report.when == "call" and report.failed:
-        first = str(report.longrepr).strip().splitlines()
-        reason = next((line for line in first if line.strip()), "no reason reported")
-        print(f"\nFAILED {report.nodeid}\n    {reason[:300]}")
+        # NEVER LET THE INSTRUMENT BREAK THE RUN. This hook crashed a suite on 24 Dec 2026 (run
+        # 51583472043): a failure reason containing Arabic was printed to a cp1252 Windows console,
+        # print() raised UnicodeEncodeError inside a pytest hook, pytest turned it into an
+        # INTERNALERROR and the run stopped at test 860 of 3405 - 2545 tests lost to the thing that
+        # was added to make failures readable. So: encode to whatever stdout can carry, never raise,
+        # and if anything here goes wrong the failure is still reported by pytest itself.
+        try:
+            first = str(report.longrepr).strip().splitlines()
+            reason = next((line for line in first if line.strip()), "no reason reported")
+            text = f"\nFAILED {report.nodeid}\n    {reason[:300]}\n"
+            encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+            sys.stdout.write(text.encode(encoding, errors="backslashreplace").decode(encoding))
+            sys.stdout.flush()
+        except Exception as exc:  # noqa: BLE001 - the report must never depend on this hook
+            sys.stderr.write(f"\n(a failure reason could not be printed: {exc!r})\n")
 
 
 def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001, ARG001

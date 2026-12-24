@@ -45,15 +45,17 @@ describe('the plan a person decided', () => {
   it('carries the buyer’s number AND the engine’s figures on the same line', () => {
     const lines = planLinesFrom([row()], { 'med-1': '3' });
     expect(lines).toHaveLength(1);
-    expect(lines[0].suggested_qty).toBe('3');
+    const line = lines[0];
+    if (!line) throw new Error('the line a person quantified was not recorded');
+    expect(line.suggested_qty).toBe('3');
     // the engine's own arithmetic, so the comparison later has both halves
-    expect(lines[0].on_hand_qty).toBe('2.000');
-    expect(lines[0].on_order_qty).toBe('5.000');
-    expect(lines[0].sold_qty_window).toBe('10.000');
-    expect(lines[0].packaging_id).toBe('pack-1');
-    expect(lines[0].reason_code).toBe('below_reorder');
+    expect(line.on_hand_qty).toBe('2.000');
+    expect(line.on_order_qty).toBe('5.000');
+    expect(line.sold_qty_window).toBe('10.000');
+    expect(line.packaging_id).toBe('pack-1');
+    expect(line.reason_code).toBe('below_reorder');
     // the whole row travels as evidence
-    expect((lines[0].inputs as Record<string, unknown>).position_quantity).toBe('7.000');
+    expect((line.inputs as Record<string, unknown>).position_quantity).toBe('7.000');
   });
 
   it('does not record a line nobody quantified', () => {

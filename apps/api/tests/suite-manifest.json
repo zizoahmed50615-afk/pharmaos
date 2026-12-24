@@ -10,6 +10,7 @@
     "catalog/test_review_queue.py",
     "licensing/test_activation_over_http.py",
     "licensing/test_activation_without_a_data_directory.py",
+    "licensing/test_authorised_mark_supersedes_a_poisoned_chain.py",
     "licensing/test_clear_looks_at_the_cause.py",
     "licensing/test_device_binding.py",
     "licensing/test_flag_is_persisted_with_its_reason.py",
@@ -470,6 +471,7 @@
       "catalog/test_review_queue.py",
       "licensing/test_activation_over_http.py",
       "licensing/test_activation_without_a_data_directory.py",
+      "licensing/test_authorised_mark_supersedes_a_poisoned_chain.py",
       "licensing/test_clear_looks_at_the_cause.py",
       "licensing/test_device_binding.py",
       "licensing/test_flag_is_persisted_with_its_reason.py",
@@ -1001,6 +1003,7 @@
     "measured_from": "/workspace/pharmaos-manifest/measurements.json",
     "hand_added": [
       "catalog/test_packaging_levels.py",
+      "licensing/test_authorised_mark_supersedes_a_poisoned_chain.py",
       "licensing/test_restore_under_a_surviving_state_dir.py",
       "test_branch_shim_installed.py",
       "test_debt_ageing.py",

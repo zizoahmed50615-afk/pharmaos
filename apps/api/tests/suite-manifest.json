@@ -299,6 +299,7 @@
     "test_printing_raster_golden.py",
     "test_product_create_and_never_received.py",
     "test_profit_documents_m12.py",
+    "test_purchase_plan.py",
     "test_purchase_price_precision.py",
     "test_purchase_receive_guards.py",
     "test_purchase_return_cost_redaction.py",
@@ -938,7 +939,8 @@
       "test_transaction_boundary.py",
       "test_tt_events_m11.py",
       "test_eptts_location_code.py",
-      "test_update_manifest.py"
+      "test_update_manifest.py",
+      "test_purchase_plan.py"
     ],
     [
       "test_upload_cap.py",
@@ -1024,6 +1026,7 @@
       "test_per_person_read_indexes.py",
       "test_permission_resolution_is_cached.py",
       "test_prescriptions_search.py",
+      "test_purchase_plan.py",
       "test_purchase_receive_guards.py",
       "test_purchases_supply_terms.py",
       "test_purchasing_engine.py",

@@ -217,6 +217,10 @@ class ErrorCode:
     DISCOUNT_APPROVAL_REQUIRED = "E-DSC-001"
     DISCOUNT_APPROVAL_INVALID = "E-DSC-002"
     DISCOUNT_APPROVER_NOT_AUTHORIZED = "E-DSC-003"
+    # A buying-plan line already has a decision. Its own code rather than a validation failure:
+    # the request was well formed and the answer is "this was decided, here is the record" - the
+    # first decision is what the pharmacy acted on and a second one would replace evidence.
+    PLAN_LINE_ALREADY_DECIDED = "E-PLN-001"
 
     # First-run onboarding (installer): the catalog import job + the finish gate.
     CATALOG_IMPORT_BUSY = "E-CAT-015"

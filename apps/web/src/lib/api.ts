@@ -3021,6 +3021,108 @@ export function receivePurchaseOrder(id: string, receipts: NewReceiptLine[]) {
   });
 }
 
+// ---- Purchasing: the buying plan (recommendation, decision, outcome) ----
+
+/** What a person decided about one recommended line. Null on a line still proposed. */
+export interface PlanDecision {
+  action: 'accept' | 'change' | 'reject';
+  suggested_qty: string;
+  accepted_qty: string | null;
+  reason: string | null;
+  decided_by_name: string | null;
+  decided_at: string;
+}
+
+/**
+ * Recommended against bought, and bought against sold, for one line - in the line's own packaging
+ * units. `state` is `open` while the line's review window is still running; `purchased_qty` is null
+ * when a bought packaging level has no recorded pack size, because a figure there would be built
+ * from a factor of one.
+ */
+export interface PlanOutcome {
+  window_start: string;
+  window_end: string;
+  state: 'open' | 'closed';
+  recommended_qty: string | null;
+  purchased_qty: string | null;
+  sold_qty: string | null;
+}
+
+/**
+ * One recommendation, with everything needed to judge it. `decision` is null while the line is
+ * still proposed - there is no status field, because a line with no decision IS proposed.
+ * `days_of_cover` and `avg_daily_demand` are null when the branch has no sales history: null means
+ * unknown, never zero. `unit_cost` and `value` are null for a caller without reports.financial.
+ */
+export interface PlanLine {
+  id: string;
+  branch_id: string;
+  medication_id: string;
+  medication_name_ar: string | null;
+  medication_name: string | null;
+  packaging_id: string;
+  packaging_name_ar: string | null;
+  packaging_level: number | null;
+  supplier_id: string | null;
+  supplier_name: string | null;
+  run_id: string;
+  as_of: string;
+  rule_name: string;
+  rule_version: string;
+  on_hand_qty: string | null;
+  on_order_qty: string | null;
+  sold_qty_window: string | null;
+  demand_window_days: number;
+  avg_daily_demand: string | null;
+  days_of_cover: string | null;
+  target_days_cover: number | null;
+  reorder_point: string | null;
+  min_stock_level: string | null;
+  lead_time_days: number | null;
+  units_per_pack: string | null;
+  suggested_qty: string | null;
+  unit_cost: string | null;
+  value: string | null;
+  reason_code: string;
+  review_horizon_days: number;
+  decision: PlanDecision | null;
+  outcome: PlanOutcome;
+}
+
+/** Which run of the rule these lines came from, so a line is always traceable to its computation. */
+export interface PlanRun {
+  run_id: string;
+  as_of: string;
+  rule_name: string;
+  rule_version: string;
+}
+
+export interface BuyingPlan {
+  run: PlanRun | null;
+  lines: PlanLine[];
+  count: number;
+}
+
+export function getBuyingPlan(branchId: string) {
+  const params = new URLSearchParams({ branch_id: branchId });
+  return apiFetch<BuyingPlan>(`/api/v1/purchases/plan?${params.toString()}`);
+}
+
+/** Accept, change or reject one line. One decision per line, ever: a second is refused. */
+export function decidePlanLine(
+  lineId: string,
+  input: {
+    action: 'accept' | 'change' | 'reject';
+    accepted_qty?: string | null;
+    reason?: string | null;
+  },
+) {
+  return apiFetch<PlanDecision>(`/api/v1/purchases/plan/lines/${lineId}/decision`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 // ---- Returns / credit notes (P2-M7) ----
 
 export type RefundMethod = 'cash' | 'card' | 'store_credit';

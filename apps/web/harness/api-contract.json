@@ -4,7 +4,7 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 249,
+      "object": 252,
       "list": 41,
       "map-of-records": 1
     }
@@ -1503,6 +1503,14 @@
         "total"
       ]
     },
+    "/api/v1/purchases/plan": {
+      "kind": "object",
+      "properties": [
+        "count",
+        "lines",
+        "run"
+      ]
+    },
     "/api/v1/purchases/returns": {
       "kind": "object",
       "properties": [
@@ -2661,6 +2669,7 @@
     "/api/v1/compliance/tt-events/drain": {
       "kind": "object",
       "properties": [
+        "blocked_location_code",
         "failed",
         "processed",
         "reported",
@@ -3348,6 +3357,27 @@
         "supplier_id",
         "tax_amount",
         "total"
+      ]
+    },
+    "/api/v1/purchases/plan/lines/{line_id}/decision": {
+      "kind": "object",
+      "properties": [
+        "accepted_qty",
+        "action",
+        "decided_at",
+        "decided_by_name",
+        "reason",
+        "suggested_qty"
+      ]
+    },
+    "/api/v1/purchases/plan/runs": {
+      "kind": "object",
+      "properties": [
+        "as_of",
+        "lines",
+        "rule_name",
+        "rule_version",
+        "run_id"
       ]
     },
     "/api/v1/purchases/returns/{return_id}/cancel": {

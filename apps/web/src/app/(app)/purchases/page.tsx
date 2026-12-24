@@ -45,6 +45,7 @@ import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { formatDate, formatMoney, formatQty } from '@/lib/format';
 import { RequirePermission } from '@/components/require-permission';
 import { NoBranchState } from '@/components/no-branch-state';
+import { PlanTab } from './plan-tab';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { useAuth } from '@/lib/auth-store';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -77,10 +78,12 @@ function PurchasesShell() {
   // can be given a link instead of a description. The harness being able to reach the tab is the fourth
   // benefit, not the reason - and a click-driven state would have been a workaround for a screen that could
   // not address its own second half.
-  const [tab, setTab] = useState<'orders' | 'suppliers'>(() => {
+  const [tab, setTab] = useState<'orders' | 'suppliers' | 'plan'>(() => {
     if (typeof window === 'undefined') return 'orders';
     const wanted = new URLSearchParams(window.location.search).get('tab');
-    return wanted === 'suppliers' ? 'suppliers' : 'orders';
+    if (wanted === 'suppliers') return 'suppliers';
+    if (wanted === 'plan') return 'plan';
+    return 'orders';
   });
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -97,10 +100,11 @@ function PurchasesShell() {
           items={[
             { value: 'orders', label: t('po.tab_orders') },
             { value: 'suppliers', label: t('po.tab_suppliers') },
+            { value: 'plan', label: t('plan.tab') },
           ]}
         />
       </div>
-      {tab === 'orders' ? <OrdersTab /> : <SuppliersTab />}
+      {tab === 'orders' ? <OrdersTab /> : tab === 'suppliers' ? <SuppliersTab /> : <PlanTab />}
     </div>
   );
 }

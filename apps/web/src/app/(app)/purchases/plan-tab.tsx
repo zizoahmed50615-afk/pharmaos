@@ -1,0 +1,397 @@
+'use client';
+
+/**
+ * The buying plan: what the purchasing engine recommends, why, and what a person decided.
+ *
+ * WHY THIS IS A TAB OF THE PURCHASES SCREEN AND NOT A SCREEN OF ITS OWN. It is the same subject as
+ * the two tabs beside it - what the pharmacy is about to buy - and the owner reaches it where
+ * orders and suppliers already are. The tab is addressable (?tab=plan), so a link, a reload and the
+ * back button all land on it, the same way the other two do.
+ *
+ * WHAT EACH LINE OWES THE READER, because a recommendation nobody can judge is a number to be taken
+ * on faith: what is on the shelf, what is already on order, what sold in the window the rule looked
+ * at, the days of cover or the plain statement that there is no sales history, the reorder point it
+ * was measured against, what it suggests and in which pack, and what that is worth.
+ *
+ * THE MONEY IS BLANKED BY THE SERVER, NOT HIDDEN BY THIS FILE. A caller without reports.financial
+ * receives unit_cost: null and value: null, and the screen says so - it never re-derives a figure
+ * the API withheld.
+ */
+
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  DataTable,
+  Input,
+  Label,
+  Modal,
+  QueryState,
+  type DataTableColumn,
+} from '@pharmaos/ui';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+
+import {
+  ApiRequestError,
+  decidePlanLine,
+  getBuyingPlan,
+  listInventoryBranches,
+  type PlanLine,
+} from '@/lib/api';
+import { formatDate, formatMoney, formatQty } from '@/lib/format';
+import { formatApiErrorMessage, t } from '@/lib/i18n';
+import { toast } from '@/lib/toast-store';
+import { useSelectedBranch } from '@/lib/use-selected-branch';
+
+/** The reason the rule gave, in the reader's language. An unknown code is named, never dropped. */
+function reasonText(code: string): string {
+  switch (code) {
+    case 'below_reorder':
+      return t('plan.reason_below_reorder');
+    case 'expiring':
+      return t('plan.reason_expiring');
+    case 'out_of_stock_with_demand':
+      return t('plan.reason_out_of_stock_with_demand');
+    case 'overstock':
+      return t('plan.reason_overstock');
+    default:
+      return `${t('plan.reason_unknown')} (${code})`;
+  }
+}
+
+function statusText(line: PlanLine): string {
+  if (line.decision === null) return t('plan.status_proposed');
+  if (line.decision.action === 'reject') return t('plan.status_rejected');
+  if (line.decision.action === 'change') return t('plan.status_changed');
+  return t('plan.status_accepted');
+}
+
+function statusTone(line: PlanLine): 'neutral' | 'success' | 'warning' | 'danger' {
+  if (line.decision === null) return 'neutral';
+  if (line.decision.action === 'reject') return 'danger';
+  if (line.decision.action === 'change') return 'warning';
+  return 'success';
+}
+
+export function PlanTab() {
+  const queryClient = useQueryClient();
+  const branchesQuery = useQuery({ queryKey: ['inv-branches'], queryFn: listInventoryBranches });
+  const { branchId } = useSelectedBranch(branchesQuery.data ?? []);
+  const currency =
+    (branchesQuery.data ?? []).find((branch) => branch.id === branchId)?.currency_code ?? 'EGP';
+
+  const planQuery = useQuery({
+    queryKey: ['buying-plan', branchId],
+    queryFn: () => getBuyingPlan(branchId),
+    enabled: branchId !== '',
+  });
+
+  const [editing, setEditing] = useState<PlanLine | null>(null);
+  const [quantity, setQuantity] = useState('');
+  const [rejecting, setRejecting] = useState<PlanLine | null>(null);
+  const [reason, setReason] = useState('');
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ['buying-plan', branchId] });
+  };
+
+  const decide = useMutation({
+    mutationFn: (input: {
+      line: PlanLine;
+      action: 'accept' | 'change' | 'reject';
+      accepted_qty?: string | null;
+      reason?: string | null;
+    }) =>
+      decidePlanLine(input.line.id, {
+        action: input.action,
+        accepted_qty: input.accepted_qty ?? null,
+        reason: input.reason ?? null,
+      }),
+    onSuccess: (_data, input) => {
+      toast.success(
+        input.action === 'reject'
+          ? t('plan.toast_rejected')
+          : input.action === 'change'
+            ? t('plan.toast_changed')
+            : t('plan.toast_accepted'),
+      );
+      setEditing(null);
+      setRejecting(null);
+      invalidate();
+    },
+    onError: (error: unknown) => {
+      const code = error instanceof ApiRequestError ? error.code : 'E-SYS-001';
+      const localized = formatApiErrorMessage({ code });
+      toast.error(localized === `errors.${code}` ? t('purch.generic_error') : localized);
+    },
+  });
+
+  const plan = planQuery.data;
+  const lines = plan?.lines ?? [];
+
+  const columns: DataTableColumn<PlanLine>[] = [
+    {
+      key: 'item',
+      header: t('plan.col_item'),
+      width: 'w-1/4',
+      cell: (line) => (
+        <div className="space-y-1">
+          <div className="font-medium text-ink">
+            {line.medication_name_ar ?? line.medication_name}
+          </div>
+          <div className="text-sm text-ink-muted">{line.packaging_name_ar ?? ''}</div>
+          {line.supplier_name ? (
+            <div className="text-sm text-ink-muted">{line.supplier_name}</div>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'reason',
+      header: t('plan.col_reason'),
+      width: 'w-1/6',
+      cell: (line) => <Badge tone="neutral">{reasonText(line.reason_code)}</Badge>,
+    },
+    {
+      key: 'stock',
+      header: t('plan.col_stock'),
+      align: 'end',
+      width: 'w-1/6',
+      cell: (line) => (
+        <div className="space-y-1 text-sm">
+          <div className="numeric">{formatQty(line.on_hand_qty)}</div>
+          {Number(line.on_order_qty ?? 0) > 0 ? (
+            <div className="text-ink-muted">
+              {t('plan.in_transit', { qty: formatQty(line.on_order_qty) })}
+            </div>
+          ) : null}
+          {line.reorder_point !== null ? (
+            <div className="text-ink-muted">{formatQty(line.reorder_point)}</div>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'demand',
+      header: t('plan.col_demand'),
+      align: 'end',
+      width: 'w-1/6',
+      cell: (line) => (
+        <div className="space-y-1 text-sm">
+          <div className="numeric">{formatQty(line.sold_qty_window)}</div>
+          <div className="text-ink-muted">
+            {line.days_of_cover === null
+              ? t('plan.no_history')
+              : t('plan.cover_days', { days: formatQty(line.days_of_cover) })}
+          </div>
+          {/* The comparison, in the line's own pack: what the rule said, what was bought, what
+              the shelf gave up in the window the line named. This is what makes the engine
+              checkable rather than trusted. */}
+          <div className="text-ink-muted">
+            {t('plan.outcome_recommended', { qty: formatQty(line.outcome.recommended_qty) })}
+          </div>
+          <div className="text-ink-muted">
+            {t('plan.outcome_purchased', { qty: formatQty(line.outcome.purchased_qty) })}
+          </div>
+          <div className="text-ink-muted">
+            {t('plan.outcome_sold', { qty: formatQty(line.outcome.sold_qty) })}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'suggested',
+      header: t('plan.col_suggested'),
+      align: 'end',
+      width: 'w-1/8',
+      cell: (line) => (
+        <div className="space-y-1 text-sm">
+          <div className="numeric font-medium">{formatQty(line.suggested_qty)}</div>
+          {line.decision?.accepted_qty ? (
+            <div className="text-ink-muted">{formatQty(line.decision.accepted_qty)}</div>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'value',
+      header: t('plan.col_value'),
+      align: 'end',
+      width: 'w-1/8',
+      cell: (line) =>
+        line.value === null ? (
+          <span className="text-sm text-ink-muted">{t('plan.value_unknown')}</span>
+        ) : (
+          <span className="numeric whitespace-nowrap">{formatMoney(line.value, currency)}</span>
+        ),
+    },
+    {
+      key: 'status',
+      header: t('plan.col_status'),
+      width: 'w-1/6',
+      cell: (line) => (
+        <div className="space-y-1 text-sm">
+          <Badge tone={statusTone(line)}>{statusText(line)}</Badge>
+          {line.decision?.decided_by_name ? (
+            <div className="text-ink-muted">
+              {t('plan.decided_by', { name: line.decision.decided_by_name })}
+            </div>
+          ) : null}
+          {line.outcome.state === 'closed' ? (
+            <div className="text-ink-muted">
+              {t('plan.window_closed', { date: formatDate(line.outcome.window_end) })}
+            </div>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: t('plan.col_actions'),
+      width: 'w-1/6',
+      headerNowrap: true,
+      cell: (line) =>
+        line.decision !== null ? (
+          <span className="text-sm text-ink-muted">{t('plan.decided')}</span>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              onClick={() => decide.mutate({ line, action: 'accept' })}
+              disabled={decide.isPending}
+            >
+              {t('plan.accept')}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setQuantity(line.suggested_qty ?? '');
+                setEditing(line);
+              }}
+            >
+              {t('plan.change')}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setReason('');
+                setRejecting(line);
+              }}
+            >
+              {t('plan.reject')}
+            </Button>
+          </div>
+        ),
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {plan?.run ? (
+        <p className="text-sm text-ink-muted">
+          {t('plan.rule_line', { rule: plan.run.rule_name, version: plan.run.rule_version })}
+          {' — '}
+          <span className="numeric">{plan.count}</span> {t('plan.items_label')}
+        </p>
+      ) : null}
+
+      <Card>
+        <CardContent>
+          <QueryState
+            isLoading={branchesQuery.isLoading || planQuery.isLoading}
+            isError={planQuery.isError}
+            onRetry={() => void planQuery.refetch()}
+            isEmpty={!planQuery.isLoading && !planQuery.isError && lines.length === 0}
+            emptyText={t('plan.empty_title')}
+            emptyDescription={t('plan.empty_body')}
+            errorText={formatApiErrorMessage({
+              code: planQuery.error instanceof ApiRequestError ? planQuery.error.code : 'E-SYS-001',
+            })}
+            retryLabel={t('common.retry')}
+          >
+            <DataTable
+              columns={columns}
+              rows={lines}
+              rowKey={(line) => line.id}
+              caption={t('plan.tab')}
+            />
+          </QueryState>
+        </CardContent>
+      </Card>
+
+      <Modal
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        title={t('plan.change_title')}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-ink-muted">
+            {t('plan.change_body', {
+              suggested: formatQty(editing?.suggested_qty),
+              unit: editing?.packaging_name_ar ?? '',
+            })}
+          </p>
+          <div className="space-y-1">
+            <Label htmlFor="plan-qty">{t('plan.qty_label')}</Label>
+            <Input
+              id="plan-qty"
+              inputMode="decimal"
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setEditing(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              onClick={() => {
+                if (editing === null) return;
+                decide.mutate({ line: editing, action: 'change', accepted_qty: quantity });
+              }}
+              disabled={decide.isPending || quantity.trim() === ''}
+            >
+              {t('plan.change_confirm')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={rejecting !== null}
+        onClose={() => setRejecting(null)}
+        title={t('plan.reject_title')}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-ink-muted">{t('plan.reject_body')}</p>
+          <div className="space-y-1">
+            <Label htmlFor="plan-reason">{t('plan.reason_label')}</Label>
+            <Input
+              id="plan-reason"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setRejecting(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              onClick={() => {
+                if (rejecting === null) return;
+                decide.mutate({ line: rejecting, action: 'reject', reason });
+              }}
+              disabled={decide.isPending || reason.trim() === ''}
+            >
+              {t('plan.reject_confirm')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

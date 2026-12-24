@@ -24,6 +24,11 @@ class AuditAction:
     PURCHASE_ORDER_APPROVED = "purchase_order.approved"
     PURCHASE_ORDER_RECEIVED = "purchase_order.received"
     PURCHASE_ORDER_CANCELLED = "purchase_order.cancelled"
+    # The buying plan: a run of the rule was recorded, and a person decided one of its lines.
+    # Two actions rather than one because they have different authors - a rule wrote the first,
+    # a person wrote the second - and the trail is read to answer "who decided this".
+    PURCHASE_PLAN_RECORDED = "purchase_plan.recorded"
+    PURCHASE_PLAN_DECIDED = "purchase_plan.decided"
     # Receivables (WAVE 2 / D-03)
     CREDIT_SALE_BOOKED = "receivable.credit_sale"
     RECEIVABLE_COLLECTED = "receivable.collected"

@@ -90,6 +90,7 @@ from pharmaos_api.models.privacy import (
     SubjectErasureEvent,
     SubjectErasureRequest,
 )
+from pharmaos_api.models.purchase_plan import PurchasePlanDecision, PurchasePlanLine
 from pharmaos_api.models.purchasing import (
     PurchaseItem,
     PurchaseOrder,
@@ -178,6 +179,8 @@ __all__ = [
     "PrivacyRetentionRule",
     "PrivacyRetentionRun",
     "PurchaseItem",
+    "PurchasePlanDecision",
+    "PurchasePlanLine",
     "PurchaseOrder",
     "PurchaseReceiptKey",
     "Return",

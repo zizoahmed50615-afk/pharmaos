@@ -64,6 +64,7 @@ from pharmaos_api.routers import (
     pos_draft,
     prescriptions,
     printer_setup,
+    purchase_plan,
     purchases,
     receivables,
     reports,
@@ -876,6 +877,7 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
     app.include_router(notifications.router)
     app.include_router(cashier.router)
     app.include_router(purchases.router)
+    app.include_router(purchase_plan.router)
     app.include_router(customers.router)
     app.include_router(privacy.router)
     app.include_router(receivables.router)

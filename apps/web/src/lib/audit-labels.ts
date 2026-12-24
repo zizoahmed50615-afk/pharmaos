@@ -24,6 +24,8 @@ export const ACTION_LABEL_KEYS: Record<string, string> = {
   'invoice.discount_applied': 'audit.action.invoice.discount_applied',
   'invoice.price_overridden': 'audit.action.invoice.price_overridden',
   'return.created': 'audit.action.return.created',
+  'purchase_plan.recorded': 'audit.action.purchase_plan.recorded',
+  'purchase_plan.decided': 'audit.action.purchase_plan.decided',
   'exchange.created': 'audit.action.exchange.created',
   'parked_sale.parked': 'audit.action.parked_sale.parked',
   'parked_sale.resumed': 'audit.action.parked_sale.resumed',

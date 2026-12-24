@@ -773,6 +773,83 @@ console.log(
 console.log(
   '  THIS NUMBER IS A LOWER BOUND: it is what these sources can see, and this counter has been wrong in the same direction three times in one night (the first declared=() array, then all arrays, then direct calls). Read it as "at least N run on no machine", never as a fact.',
 );
+// THE SET COMPARISON, WHICH IS WHAT CERTIFIES THE POPULATION. Six times in one night the count moved
+// because the parse was wrong - a first array, then all arrays, then direct calls, then script paths,
+// then relative paths, then a ')' inside a comment. Every fix was a more careful regex, and a more
+// careful regex is still a regex. So the population is now certified by a comparison that cannot
+// truncate: every gate name in the tree has one shape, `check:` plus lowercase and hyphens, and the
+// question is a set question in both directions.
+//
+//   R: every gate the register declares.
+//   F: every gate-shaped token that appears ANYWHERE in ci.yml and in package.json - comments, arrays,
+//      prose, script bodies, all of it.
+//
+// R \ F names a gate the register lists and no file mentions: a typo, or a gate that exists only in
+// the register. F \ (R plus the declared allowlist) names a gate a file mentions that the register
+// does not know about. Both are printed with every name and both fail.
+const tokenScan = (() => {
+  const ci = (() => {
+    try {
+      return readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+    } catch {
+      return '';
+    }
+  })();
+  const pkgText = (() => {
+    try {
+      return readFileSync(PKG, 'utf8');
+    } catch {
+      return '';
+    }
+  })();
+  const tokens = new Set();
+  for (const text of [ci, pkgText]) {
+    for (const m of text.matchAll(/check:[a-z0-9:_-]+/g)) tokens.add(m[0]);
+  }
+  // NAMES A FILE MENTIONS WITHOUT RUNNING THEM. Short, explicit, and each with its reason - this list
+  // is the price of scanning prose instead of parsing structure, and it is cheaper to audit than a
+  // regex that tries to tell a comment from a command.
+  const MENTIONED_NOT_A_GATE = {
+    'check:api-contract': 'named in the step that explains why it runs in the API job instead of this one',
+    'check:api-types': 'named in the same explanation; it exits 78 there for want of mypy',
+    'check:coarse-frames': 'named in the same explanation; it needs a rendered pack',
+    'check:all': 'the aggregate, named wherever the reason for not using it is written',
+    'check:icons:update': 'a write mode, named beside the gate it updates',
+    'check:text:plant': 'a plant mode, named beside the gate it proves',
+  };
+  const register = new Set(gated);
+  // `lint`, `test` and `typecheck` are in the register but are not `check:` names: they are npm
+  // scripts, and the register's own header says so. They are checked by the script-existence arm.
+  const missing = gated.filter((name) => name.startsWith('check:') && !tokens.has(name));
+  const unknown = [...tokens].filter(
+    (name) => !register.has(name) && !(name in MENTIONED_NOT_A_GATE) && !(name in NOT_IN_RUNNER),
+  );
+  return { tokens, missing, unknown };
+})();
+console.log(
+  `\nset comparison: ${tokenScan.tokens.size} gate-shaped token(s) in ci.yml and package.json; ` +
+    `register ${gated.length}`,
+);
+if (tokenScan.missing.length > 0) {
+  canFailProblems.push('');
+  console.log(
+    `  IN THE REGISTER, MENTIONED BY NO FILE (${tokenScan.missing.length}): ${tokenScan.missing.join(', ')}`,
+  );
+  console.log('  A gate no file mentions is a typo or a ghost. One of the two, and both are findings.');
+}
+if (tokenScan.unknown.length > 0) {
+  canFailProblems.push('');
+  console.log(
+    `  MENTIONED BY A FILE, NOT IN THE REGISTER (${tokenScan.unknown.length}): ${tokenScan.unknown.join(', ')}`,
+  );
+  console.log(
+    '  A gate the register does not know about is outside every count it prints. Add it, or add it to MENTIONED_NOT_A_GATE with its reason.',
+  );
+}
+if (tokenScan.missing.length === 0 && tokenScan.unknown.length === 0) {
+  console.log('  both directions agree: every gate the register lists is named in a file, and every name a file uses is a gate the register knows.');
+}
+
 if (CI_ARRAY) {
   console.log(
     `\nCI step: ${CI_ARRAY.length} gate(s) named, ${CI_ARRAY.length - ciUnknown.length} of them in the runner; ` +

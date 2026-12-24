@@ -304,6 +304,10 @@ async def test_a_rejection_records_its_reason_and_one_without_a_reason_is_refuse
             reason="   ",
         )
     await db_session.rollback()
+    # The rollback expires every loaded object, and `decide` reads the actor's own columns to stamp
+    # the decision: without this refresh the second call dies in a MissingGreenlet instead of
+    # recording the rejection this test exists to prove.
+    await db_session.refresh(cashier)
 
     await purchase_plan_service.decide(
         db_session,
@@ -385,6 +389,10 @@ async def test_the_comparison_answers_recommended_bought_and_sold_for_one_line(
             )
         ],
     )
+    # Goods-in happens against an order somebody approved: receiving a draft is refused, and the
+    # refusal is the product's, not a test convenience.
+    po = await purchase_service.submit(db_session, actor=cashier, po=po)
+    po = await purchase_service.approve(db_session, actor=cashier, po=po)
     await purchase_service.receive(
         db_session,
         actor=cashier,

@@ -368,4 +368,3 @@ def allocation_for_content(pack_price: Decimal, pack_content: Decimal) -> UnitAl
     if content <= 1:
         return None
     return derive_unit_allocation(pack_price, content)
-

@@ -60,6 +60,11 @@ PRESCRIPTION = "prescription"
 # A branch transfer is a document two branches sign: the sending one hands goods over, the
 # receiving one takes them, and the number is what both quote when the counts disagree.
 TRANSFER = "transfer"
+# A goods-in is a document the pharmacy and the distributor both quote. The pharmacist writes this
+# number on the paper the driver hands over, and a dispute about a delivery starts with it
+# (20261226000100). It is numbered per branch and per the day the goods ARRIVED, which is why
+# next_number takes the day as an argument.
+PURCHASE_RECEIPT = "purchase_receipt"
 
 # kind -> (prefix, table, number column). A closed map, not an f-string built
 # from a caller's value: the SQL below interpolates the table and column names.
@@ -69,6 +74,7 @@ _SOURCES: dict[str, tuple[str, str, str]] = {
     PURCHASE_ORDER: ("PO", "purchase_orders", "po_number"),
     PRESCRIPTION: ("RX", "prescriptions", "reference"),
     TRANSFER: ("TRF", "branch_transfers", "transfer_number"),
+    PURCHASE_RECEIPT: ("RCP", "purchase_receipts", "receipt_number"),
 }
 
 # The highest sequence number the table already holds for that branch and day.

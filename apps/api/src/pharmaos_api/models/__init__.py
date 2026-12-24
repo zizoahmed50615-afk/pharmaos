@@ -94,7 +94,9 @@ from pharmaos_api.models.purchase_plan import PurchasePlanDecision, PurchasePlan
 from pharmaos_api.models.purchasing import (
     PurchaseItem,
     PurchaseOrder,
+    PurchaseReceipt,
     PurchaseReceiptKey,
+    PurchaseReceiptLine,
     Supplier,
 )
 from pharmaos_api.models.rbac import (
@@ -182,7 +184,9 @@ __all__ = [
     "PurchasePlanDecision",
     "PurchasePlanLine",
     "PurchaseOrder",
+    "PurchaseReceipt",
     "PurchaseReceiptKey",
+    "PurchaseReceiptLine",
     "Return",
     "ReturnItem",
     "Role",

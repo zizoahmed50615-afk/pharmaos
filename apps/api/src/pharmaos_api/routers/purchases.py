@@ -14,7 +14,7 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.branch_access import request_scope
@@ -46,6 +46,18 @@ _receive = Depends(require_permission("purchases.receive"))
 # cost was chosen on the order by a manager), so the RULE is applied to the
 # delivered payload instead: a caller without the financial permission gets the
 # order back with its cost fields blanked.
+# The money on a delivery document (20261226000100). A caller without the financial permission
+# gets the receipt - its number, its note, its day, who signed, what was accepted and what was
+# refused - with the money blanked, exactly as an order line is delivered (D53).
+_RECEIPT_COST_FIELDS = (
+    "unit_cost",
+    "gross_amount",
+    "discount_amount",
+    "freight_amount",
+    "payable_amount",
+    "cost_per_smallest_unit",
+)
+
 _PO_COST_FIELDS = (
     "unit_cost",
     "line_total",
@@ -224,9 +236,77 @@ class SupplierPaymentRecordedOut(BaseModel):
     data: SupplierPaymentRecordedData
 
 
+class PurchaseReceiptLineData(BaseModel):
+    """One purchase line as one delivery delivered it.
+
+    The money fields are nullable for the same reason an order line's are (D53): a caller without
+    the financial permission receives the row with the money nulled, so null means "not shown to
+    you" and never zero. The quantities and the refusal are always shown - a refusal is a fact
+    about the delivery, not a figure.
+    """
+
+    id: str
+    purchase_item_id: str
+    accepted_quantity: str
+    bonus_quantity: str
+    refused_quantity: str
+    refusal_reason: str | None
+    unit_cost: str | None
+    pack_factor: str | None
+    gross_amount: str | None
+    discount_amount: str | None
+    freight_amount: str | None
+    payable_amount: str | None
+    cost_per_smallest_unit: str | None
+    batch_id: str | None
+    is_backfilled: bool
+
+
+class PurchaseReceiptData(BaseModel):
+    """A delivery as a document: its number, its note, its day, who received it, its lines."""
+
+    id: str
+    purchase_order_id: str
+    branch_id: str
+    supplier_id: str | None
+    receipt_number: str
+    delivery_note_ref: str | None
+    received_on: str
+    received_by: str | None
+    note: str | None
+    is_backfilled: bool
+    payable_amount: str | None
+    lines: list[PurchaseReceiptLineData]
+
+
+class PurchaseReceiptsData(BaseModel):
+    purchase_order_id: str
+    receipts: list[PurchaseReceiptData]
+
+
+class PurchaseOrderReceivedData(PurchaseOrderData):
+    """The order as it now stands, plus the delivery document this goods-in wrote.
+
+    `receipt` is required here and absent on the plain order responses: the receive endpoint always
+    writes one, so a null would be a lie about the endpoint rather than a fact about the delivery.
+    """
+
+    receipt: PurchaseReceiptData
+
+
 class PurchaseOrderOut(BaseModel):
     success: Literal[True]
     data: PurchaseOrderData
+
+
+class PurchaseOrderReceivedOut(BaseModel):
+    success: Literal[True]
+    data: PurchaseOrderReceivedData
+
+
+class PurchaseReceiptsOut(BaseModel):
+    success: Literal[True]
+    data: PurchaseReceiptsData
 
 
 class PurchaseOrdersOut(BaseModel):
@@ -422,10 +502,18 @@ class PurchaseOrderCreateIn(BaseModel):
 
 
 class ReceiptLineIn(BaseModel):
+    """One line of a goods-in.
+
+    `quantity` is what was ACCEPTED: the units that go on the shelf and that the pharmacy pays
+    for. `refused_quantity` is what the driver took back, with `refusal_reason` saying why
+    (20261226000100). A line may be entirely refused - quantity 0 with a refused quantity and a
+    reason is a delivery that happened and brought nothing, which is a fact worth recording.
+    """
+
     purchase_item_id: uuid.UUID
     batch_number: str = Field(min_length=1, max_length=50)
     expiry_date: date
-    quantity: Decimal = Field(gt=0, le=_MAX, decimal_places=3)
+    quantity: Decimal = Field(ge=0, le=_MAX, decimal_places=3)
     # P2-M3: 2D-scanned pack serials + their GTIN (both optional).
     gtin: str | None = Field(default=None, max_length=14)
     serials: list[str] = Field(default_factory=list, max_length=1000)
@@ -441,6 +529,26 @@ class ReceiptLineIn(BaseModel):
     discount_amount: Decimal | None = Field(default=None, ge=0, le=_MAX, decimal_places=2)
     discount_percent: Decimal | None = Field(default=None, ge=0, le=100, decimal_places=2)
     freight_amount: Decimal = Field(default=Decimal("0"), ge=0, le=_MAX, decimal_places=2)
+    # What the driver refused, at this line's packaging level, and the reason he gave. A refusal is
+    # a fact about the delivery: it is not stock, it is not owed, and it does not touch qty_ordered
+    # (the pharmacy still wants those units).
+    refused_quantity: Decimal = Field(default=Decimal("0"), ge=0, le=_MAX, decimal_places=3)
+    refusal_reason: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def _records_what_arrived(self) -> "ReceiptLineIn":
+        """A line says what arrived: accepted units, refused units, or both.
+
+        The same rule the service and the database hold (chk_receipt_line_records_something), and
+        it is here so the shape of a request is refused before it reaches either. A line that
+        accepted nothing and refused nothing is a row about nothing.
+        """
+        if self.quantity == 0 and self.refused_quantity == 0:
+            raise ValueError(
+                "a receipt line records what arrived: send the accepted units, the refused units "
+                "with the reason, or both"
+            )
+        return self
 
 
 class ReceiveIn(BaseModel):
@@ -449,6 +557,13 @@ class ReceiveIn(BaseModel):
     # both edges of a double-click) and the second request answers with the PO as
     # it stands instead of receiving the goods again.
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=80)
+    # The delivery's own facts (20261226000100). `delivery_note_ref` is the reference printed on
+    # the driver's paper - what a pharmacist reads back when the statement disagrees - and
+    # `received_on` is the pharmacy's day the goods arrived. Omitted, the server takes the
+    # pharmacy's today; sent, it may be an earlier day (goods that arrived last night and are being
+    # entered this morning) and is refused when it has not happened yet.
+    delivery_note_ref: str | None = Field(default=None, max_length=60)
+    received_on: date | None = None
 
 
 async def _order_response(
@@ -593,7 +708,30 @@ async def cancel_order(
     return await _order_response(session, po_id)
 
 
-@router.post("/purchases/orders/{po_id}/receive", response_model=PurchaseOrderOut)
+@router.get("/purchases/orders/{po_id}/receipts", response_model=PurchaseReceiptsOut)
+async def list_order_receipts(
+    po_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _view,
+) -> dict[str, object]:
+    """Every delivery recorded against this order, with what was accepted and what was refused.
+
+    The read a pharmacist opens when a distributor's statement disagrees. The order is checked
+    first, so an unknown id is a 404 rather than an empty list that reads like "nothing arrived".
+    """
+    po = await posvc.get_purchase_order(session, po_id)
+    receipts = await posvc.receipts_for_order(session, po.id)
+    return success_envelope(
+        hide_cost_fields(
+            {"purchase_order_id": str(po.id), "receipts": receipts},
+            can_fin=await can_see_financial(session, actor),
+            extra_fields=_RECEIPT_COST_FIELDS,
+        )
+    )
+
+
+@router.post("/purchases/orders/{po_id}/receive", response_model=PurchaseOrderReceivedOut)
 async def receive_order(
     po_id: uuid.UUID,
     body: ReceiveIn,
@@ -612,7 +750,7 @@ async def receive_order(
         body_key=body.idempotency_key, header_key=request.headers.get("idempotency-key")
     )
     po = await posvc.get_purchase_order(session, po_id)
-    await posvc.receive(
+    goods_in = await posvc.receive(
         session,
         actor=actor,
         po=po,
@@ -629,12 +767,24 @@ async def receive_order(
                 discount_amount=line.discount_amount,
                 discount_percent=line.discount_percent,
                 freight_amount=line.freight_amount,
+                refused_quantity=line.refused_quantity,
+                refusal_reason=line.refusal_reason,
             )
             for line in body.receipts
         ],
         idempotency_key=idem_key,
+        delivery_note_ref=body.delivery_note_ref,
+        received_on=body.received_on,
     )
-    return await _order_response(session, po_id, actor=actor)
+    # The order as the caller may see it, plus the delivery document this goods-in wrote. The
+    # receipt is returned because its number is what a pharmacist writes on the driver's paper:
+    # a goods-in that answers only with the order leaves the one fact a human uses unsaid.
+    order = await _order_response(session, po_id, actor=actor)
+    can_fin = await can_see_financial(session, actor)
+    order["data"]["receipt"] = hide_cost_fields(
+        goods_in.receipt, can_fin=can_fin, extra_fields=_RECEIPT_COST_FIELDS
+    )
+    return order
 
 
 # --------------------------------------------------------------------------- #

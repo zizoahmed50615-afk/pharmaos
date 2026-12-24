@@ -23,6 +23,10 @@ class AuditAction:
     PURCHASE_ORDER_SUBMITTED = "purchase_order.submitted"
     PURCHASE_ORDER_APPROVED = "purchase_order.approved"
     PURCHASE_ORDER_RECEIVED = "purchase_order.received"
+    # The delivery document itself (20261226000100): a number, a delivery note, what was accepted
+    # and what the driver refused. Separate from PURCHASE_ORDER_RECEIVED because the order's status
+    # and the delivery are two facts, and the trail is read to answer "which delivery was this".
+    PURCHASE_RECEIPT_RECORDED = "purchase_receipt.recorded"
     PURCHASE_ORDER_CANCELLED = "purchase_order.cancelled"
     # The buying plan: a run of the rule was recorded, and a person decided one of its lines.
     # Two actions rather than one because they have different authors - a rule wrote the first,

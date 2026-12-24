@@ -301,6 +301,7 @@
     "test_profit_documents_m12.py",
     "test_purchase_plan.py",
     "test_purchase_price_precision.py",
+    "test_purchase_receipt_document.py",
     "test_purchase_receive_guards.py",
     "test_purchase_return_cost_redaction.py",
     "test_purchase_return_supplier_m12.py",
@@ -786,6 +787,7 @@
       "test_product_create_and_never_received.py",
       "test_profit_documents_m12.py",
       "test_purchase_price_precision.py",
+      "test_purchase_receipt_document.py",
       "test_purchase_receive_guards.py",
       "test_purchase_return_cost_redaction.py",
       "test_purchase_return_supplier_m12.py",
@@ -795,7 +797,8 @@
       "test_purchases_po_m2.py",
       "test_purchases_supply_terms.py",
       "test_purchasing_engine.py",
-      "test_purchasing_engine_rules.py"
+      "test_purchasing_engine_rules.py",
+      "test_supplier_payment_drawer.py"
     ],
     [
       "test_query_plans.py",
@@ -1028,6 +1031,7 @@
       "test_permission_resolution_is_cached.py",
       "test_prescriptions_search.py",
       "test_purchase_plan.py",
+      "test_purchase_receipt_document.py",
       "test_purchase_receive_guards.py",
       "test_purchases_supply_terms.py",
       "test_purchasing_engine.py",
@@ -1053,6 +1057,7 @@
       "test_scenario_two_cashiers_last_unit.py",
       "test_staff_profile_sections.py",
       "test_staff_query_plans.py",
+      "test_supplier_payment_drawer.py",
       "test_the_pharmacy_day_is_the_products_day.py",
       "test_users_list_filters.py"
     ],

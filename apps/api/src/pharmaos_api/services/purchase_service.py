@@ -39,7 +39,9 @@ from pharmaos_api.models import (
     MedicationPackaging,
     PurchaseItem,
     PurchaseOrder,
+    PurchaseReceipt,
     PurchaseReceiptKey,
+    PurchaseReceiptLine,
     Supplier,
     User,
 )
@@ -52,6 +54,7 @@ from pharmaos_api.services import (
     purchase_cost_service,
     receipt_price_service,
 )
+from pharmaos_api.timeutil import pharmacy_today
 
 MAX_PAGE_SIZE = 100
 _OPEN_FOR_RECEIVE = {"approved", "partially_received"}
@@ -95,6 +98,27 @@ class ReceiptLineIn:
     discount_amount: Decimal | None = None
     discount_percent: Decimal | None = None
     freight_amount: Decimal = Decimal("0")
+    # WHAT THE DRIVER TOOK BACK (20261226000100), at this line's own packaging level. `quantity`
+    # above is what was ACCEPTED - the units that go on the shelf and that the pharmacy pays for -
+    # and this is what never entered stock, with the reason it did not. A line may be entirely
+    # refused: `quantity` 0 with a refused quantity is a delivery that happened and brought
+    # nothing, which is a fact worth recording rather than a request to ignore.
+    refused_quantity: Decimal = Decimal("0")
+    refusal_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class GoodsIn:
+    """What one goods-in produced: the order as it now stands, its lines, and the delivery document.
+
+    A dataclass rather than a third tuple element because a caller that wants the order must not
+    have to remember which position the receipt is in, and because the receipt is the point of
+    20261226000100: a goods-in is a document, not a set of figures accumulated on a purchase line.
+    """
+
+    po: PurchaseOrder
+    items: list[PurchaseItem]
+    receipt: dict[str, object]
 
 
 def _po_dict(po: PurchaseOrder) -> dict[str, object]:
@@ -665,13 +689,19 @@ def _line_discount(line: ReceiptLineIn, *, gross: Decimal) -> Decimal:
     return amount
 
 
-def _receipt_payload(po_id: uuid.UUID, receipts: list[ReceiptLineIn]) -> str:
+def _receipt_payload(
+    po_id: uuid.UUID,
+    receipts: list[ReceiptLineIn],
+    *,
+    delivery_note_ref: str | None,
+    received_on: dt.date | None,
+) -> str:
     """Canonical digest of everything the client controls in a goods-in request.
 
     The same encoding as every other keyed movement (services/idempotency.fingerprint),
-    over the order and the lines the request named. Lines are sorted, so a request that
-    reorders its own lines is still the same request; a changed quantity, batch, expiry,
-    serial set or public price is not.
+    over the order, the delivery's own reference and the lines the request named. Lines are
+    sorted, so a request that reorders its own lines is still the same request; a changed
+    quantity, batch, expiry, serial set or public price is not.
 
     THE SUPPLY TERMS ARE PART OF THE PAYLOAD (20261225000100). A retry that keeps the key
     and changes the bonus, the discount or the freight is a DIFFERENT receipt: if the
@@ -680,6 +710,16 @@ def _receipt_payload(po_id: uuid.UUID, receipts: list[ReceiptLineIn]) -> str:
     quantity field was added to close. `discount_percent` is in the digest as well as the
     amount it produces, because two different percentages can round to the same money on a
     small line and the request the client sent is what the key is supposed to remember.
+
+    SO ARE THE DELIVERY'S OWN FACTS (20261226000100): what the driver refused and why, the
+    delivery-note reference and the day the goods arrived. A retry that adds a refusal is a
+    different delivery from the one that landed, and answering it as a no-op would report a
+    refusal as recorded when nothing holds it.
+
+    `received_on` enters the digest AS THE CLIENT SENT IT, NULL included. The server's default
+    (the pharmacy's today) is deliberately not in it: a retry that crosses midnight would then
+    look like a different delivery and be refused with a 409, when it is the same receipt
+    arriving twice - which is the one case the key exists for.
     """
     lines = sorted(
         (
@@ -705,12 +745,211 @@ def _receipt_payload(po_id: uuid.UUID, receipts: list[ReceiptLineIn]) -> str:
                     else _canonical_decimal(line.discount_percent)
                 ),
                 "freight_amount": _canonical_decimal(line.freight_amount),
+                "refused_quantity": _canonical_decimal(line.refused_quantity),
+                "refusal_reason": line.refusal_reason,
             }
             for line in receipts
         ),
         key=lambda line: (line["purchase_item_id"], line["batch_number"]),
     )
-    return idempotency.fingerprint({"purchase_order_id": str(po_id), "receipts": lines})
+    return idempotency.fingerprint(
+        {
+            "purchase_order_id": str(po_id),
+            "delivery_note_ref": delivery_note_ref,
+            "received_on": None if received_on is None else received_on.isoformat(),
+            "receipts": lines,
+        }
+    )
+
+
+def _refusal(line: ReceiptLineIn) -> tuple[Decimal, str | None]:
+    """What this line says the driver refused, or a 422 naming the line and why it cannot.
+
+    A refusal is a fact about the delivery, and a fact nobody can state is worse than no field at
+    all: the receipt would carry a number a pharmacist cannot answer a distributor with. So the
+    rules are checked here, before anything is written, exactly like the terms:
+
+      * a refused quantity cannot be negative;
+      * a line records what arrived - an accepted quantity, a refused one with its reason, or both;
+      * a refusal says why. A blank or whitespace reason is a field somebody tabbed past;
+      * a reason with no refusal is a client that always sends the field, and storing it would put
+        a refusal on the receipt that never happened;
+      * terms on a fully refused line would be money owed for goods the pharmacy does not have, so
+        a line with nothing accepted cannot carry a bonus, a discount or freight.
+
+    The database holds the same rules (chk_receipt_line_*), for a write that does not come
+    through here.
+    """
+    refused = Decimal(line.refused_quantity)
+    reason = (line.refusal_reason or "").strip() or None
+    if refused < 0:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="A refused quantity cannot be negative.",
+            details={"purchase_item_id": str(line.purchase_item_id)},
+        )
+    if Decimal(line.quantity) + refused <= 0:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                "A receipt line records what arrived: send the accepted units, the refused units "
+                "with the reason, or both."
+            ),
+            details={"purchase_item_id": str(line.purchase_item_id)},
+        )
+    if refused > 0 and reason is None:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                "A refused quantity must say why it was refused: the reason is what the pharmacy "
+                "answers the distributor with."
+            ),
+            details={"purchase_item_id": str(line.purchase_item_id)},
+        )
+    if refused == 0 and reason is not None:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="A refusal reason without a refused quantity describes nothing.",
+            details={"purchase_item_id": str(line.purchase_item_id)},
+        )
+    if Decimal(line.quantity) == 0 and (
+        Decimal(line.bonus_quantity) > 0
+        or Decimal(line.discount_amount or 0) > 0
+        or Decimal(line.freight_amount) > 0
+    ):
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                "A line with nothing accepted cannot carry a bonus, a discount or freight: there "
+                "are no goods for them to be supplied with."
+            ),
+            details={"purchase_item_id": str(line.purchase_item_id)},
+        )
+    return refused, reason
+
+
+def _receipt_line_dict(line: PurchaseReceiptLine) -> dict[str, object]:
+    """One receipt line as the receiving screen and the printed receipt read it."""
+    return {
+        "id": str(line.id),
+        "purchase_item_id": str(line.purchase_item_id),
+        "accepted_quantity": str(line.accepted_quantity),
+        "bonus_quantity": str(line.bonus_quantity),
+        "refused_quantity": str(line.refused_quantity),
+        "refusal_reason": line.refusal_reason,
+        "unit_cost": str(line.unit_cost),
+        "pack_factor": None if line.pack_factor is None else str(line.pack_factor),
+        "gross_amount": str(line.gross_amount),
+        "discount_amount": str(line.discount_amount),
+        "freight_amount": str(line.freight_amount),
+        "payable_amount": str(line.payable_amount),
+        "cost_per_smallest_unit": (
+            None if line.cost_per_smallest_unit is None else str(line.cost_per_smallest_unit)
+        ),
+        "batch_id": None if line.batch_id is None else str(line.batch_id),
+        "is_backfilled": line.is_backfilled,
+    }
+
+
+def _receipt_dict(receipt: PurchaseReceipt, lines: list[PurchaseReceiptLine]) -> dict[str, object]:
+    """One delivery as a document: its number, its note, its day, who received it, its lines.
+
+    `payable_amount` is the SUM of the lines rather than a stored total, so the figure on the
+    document cannot disagree with the lines printed beside it.
+    """
+    total = sum((line.payable_amount for line in lines), Decimal("0"))
+    return {
+        "id": str(receipt.id),
+        "purchase_order_id": str(receipt.purchase_order_id),
+        "branch_id": str(receipt.branch_id),
+        "supplier_id": None if receipt.supplier_id is None else str(receipt.supplier_id),
+        "receipt_number": receipt.receipt_number,
+        "delivery_note_ref": receipt.delivery_note_ref,
+        "received_on": receipt.received_on.isoformat(),
+        "received_by": None if receipt.received_by is None else str(receipt.received_by),
+        "note": receipt.note,
+        "is_backfilled": receipt.is_backfilled,
+        "payable_amount": str(total),
+        "lines": [_receipt_line_dict(line) for line in lines],
+    }
+
+
+async def receipts_for_order(session: AsyncSession, po_id: uuid.UUID) -> list[dict[str, object]]:
+    """Every delivery recorded against this order, oldest first, each with its lines.
+
+    The read a pharmacist opens when a distributor's statement disagrees: what arrived, when, on
+    which delivery note, who signed for it and what the driver took back. Two queries, not one per
+    receipt.
+    """
+    receipts = list(
+        (
+            await session.execute(
+                select(PurchaseReceipt)
+                .where(
+                    PurchaseReceipt.purchase_order_id == po_id,
+                    PurchaseReceipt.is_deleted.is_(False),
+                )
+                .order_by(
+                    PurchaseReceipt.received_on,
+                    PurchaseReceipt.receipt_number,
+                    PurchaseReceipt.created_at,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not receipts:
+        return []
+    lines = list(
+        (
+            await session.execute(
+                select(PurchaseReceiptLine)
+                .where(PurchaseReceiptLine.receipt_id.in_([r.id for r in receipts]))
+                .order_by(PurchaseReceiptLine.created_at, PurchaseReceiptLine.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    by_receipt: dict[uuid.UUID, list[PurchaseReceiptLine]] = defaultdict(list)
+    for line in lines:
+        by_receipt[line.receipt_id].append(line)
+    return [_receipt_dict(receipt, by_receipt[receipt.id]) for receipt in receipts]
+
+
+async def _receipt_for_key(
+    session: AsyncSession, key_row: PurchaseReceiptKey
+) -> dict[str, object] | None:
+    """The delivery a remembered receipt key wrote, when this tree knows which one it was.
+
+    A retry answers with the order as it stands; it should also answer with the document the
+    original request produced, because that is the number the pharmacist wrote down. NULL means the
+    key was written before receipts were documents (or before the key learned the link), which is a
+    fact about history and not an error.
+    """
+    if key_row.purchase_receipt_id is None:
+        return None
+    receipt = await session.get(PurchaseReceipt, key_row.purchase_receipt_id)
+    if receipt is None:
+        return None
+    lines = list(
+        (
+            await session.execute(
+                select(PurchaseReceiptLine)
+                .where(PurchaseReceiptLine.receipt_id == receipt.id)
+                .order_by(PurchaseReceiptLine.created_at, PurchaseReceiptLine.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return _receipt_dict(receipt, lines)
 
 
 async def receive(
@@ -720,7 +959,9 @@ async def receive(
     po: PurchaseOrder,
     receipts: list[ReceiptLineIn],
     idempotency_key: str | None = None,
-) -> tuple[PurchaseOrder, list[PurchaseItem]]:
+    delivery_note_ref: str | None = None,
+    received_on: dt.date | None = None,
+) -> GoodsIn:
     """Receive one or more lines against an approved PO — ONE atomic transaction.
 
     Each line creates a batch through the inventory receiving primitive
@@ -731,6 +972,13 @@ async def receive(
     packaging level (e.g. boxes); the batch is written in the SMALLEST unit:
     quantity = qty x factor, purchase_price = unit_cost / factor (mirrors the
     sale flow's conversion through catalog_service.smallest_unit_factor).
+
+    THE DELIVERY IS A DOCUMENT (20261226000100). Every goods-in writes one purchase_receipts row
+    - its own number (RCP-YYYYMMDD-NNNN, per branch, numbered for the day the goods ARRIVED), the
+    delivery-note reference off the driver's paper, the pharmacy's day, and who signed - and one
+    purchase_receipt_lines row per line, carrying what was accepted, what was refused and why, and
+    that delivery's own money. Before this, a delivery had no row of its own: N batches, N updated
+    lines and one payable, and nothing to argue with a distributor about.
 
     WHAT THE DELIVERY ACTUALLY CONTAINED, and the two figures it produces
     (20261225000100). A distributor's invoice is rarely quantity x unit_cost: it carries
@@ -744,16 +992,22 @@ async def receive(
     invoice, so bonus units add nothing to it. The cost per unit is the batch's
     purchase_price, so margin, COGS, stock valuation and the below-cost guard read a true
     cost, and the batch quantity is (quantity + bonus) x factor because a free box is
-    stock on the shelf. The terms accumulate on the line like qty_received does, because
-    one line can arrive in several deliveries at different terms.
+    stock on the shelf. The terms are written once per delivery, on its receipt line; the
+    purchase line keeps their SUM, which trg_purchase_receipt_line_totals enforces at commit.
 
-    Two guards the first version lacked:
+    WHAT WAS REFUSED IS NOT STOCK AND NOT DEBT. A refused quantity never reaches the batch, never
+    reaches qty_received and never reaches the payable: it is recorded on the receipt with the
+    reason the driver gave, and qty_ordered is left alone, because the pharmacy still wants those
+    units and closing the order short stays the pharmacist's decision (cancel exists for it).
+
+    Four guards on the write:
 
     - The CUMULATIVE received quantity is capped at qty_ordered. Without it a PO
       for 20 could be received 15 + 15: the first receipt sets
       partially_received, which is still open for receiving, so the guard that
       protects a second full receipt never fired. That invented 120.00 of stock
-      value and a batch the supplier never invoiced.
+      value and a batch the supplier never invoiced. Refused units are outside that cap: they
+      were never received.
     - An idempotency key makes a repeated receipt (double-click, retried request
       after a lost response) a no-op answer instead of a second receipt.
     - The key remembers the payload it received (20261223001300), so a reuse with a
@@ -771,6 +1025,24 @@ async def receive(
     if not receipts:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="No receipt lines.")
 
+    # THE PHARMACY'S DAY, NOT THE HOST'S (20261226000100). `received_on` is the day the goods
+    # arrived, which is what the receipt says and what its number is dated for. A client may send
+    # an earlier day - goods that arrived last night and are being entered this morning - and the
+    # server refuses one that has not happened yet rather than writing a document dated tomorrow.
+    note_ref = (delivery_note_ref or "").strip() or None
+    today = pharmacy_today()
+    day = received_on if received_on is not None else today
+    if day > today:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                "Goods cannot arrive on a day that has not happened: received_on is "
+                f"{day.isoformat()} and the pharmacy's day is {today.isoformat()}."
+            ),
+            details={"received_on": day.isoformat(), "pharmacy_today": today.isoformat()},
+        )
+
     payload_hash: str | None = None
     if idempotency_key is not None:
         # THE SAME KEY IS THE SAME RECEIPT OR IT IS A CONFLICT, never a shrug. The key
@@ -779,7 +1051,9 @@ async def receive(
         # corrected double-receive as success and never recorded the stock. This runs
         # BEFORE the status check so a retry of a receipt that filled the order answers
         # with the order as it stands, which is what the key is for.
-        payload_hash = _receipt_payload(po.id, receipts)
+        payload_hash = _receipt_payload(
+            po.id, receipts, delivery_note_ref=note_ref, received_on=received_on
+        )
         already = (
             await session.execute(
                 select(PurchaseReceiptKey).where(
@@ -810,8 +1084,13 @@ async def receive(
                     ),
                     details={"purchase_order_id": str(po.id), "key": idempotency_key},
                 )
-            # The same receipt already applied: answer with the PO as it stands.
-            return po, await get_items(session, po.id)
+            # The same receipt already applied: answer with the PO as it stands, and with the
+            # delivery it wrote when the key remembers which one that was.
+            return GoodsIn(
+                po=po,
+                items=await get_items(session, po.id),
+                receipt=await _receipt_for_key(session, already),
+            )
 
     _require_status(po, _OPEN_FOR_RECEIVE)
     items = {item.id: item for item in await get_items(session, po.id)}
@@ -819,22 +1098,28 @@ async def receive(
     # A request may name the same line twice; the cap is on the CUMULATIVE
     # received quantity, so aggregate the request first and check it once.
     #
-    # THE SUPPLY TERMS ARE CHECKED HERE, before anything is written, for the same reason the
-    # cap is: a receipt whose third line carries an impossible discount must refuse the whole
-    # delivery, not book two lines and then stop. The discount money is computed once and
-    # carried into the write loop, so the figure that was checked is the figure that books.
+    # THE SUPPLY TERMS AND THE REFUSALS ARE CHECKED HERE, before anything is written, for the same
+    # reason the cap is: a receipt whose third line carries an impossible discount, or a refusal
+    # with no reason, must refuse the whole delivery, not book two lines and then stop. The
+    # discount money is computed once and carried into the write loop, so the figure that was
+    # checked is the figure that books.
     requested: dict[uuid.UUID, Decimal] = {}
     discount_by_line: dict[int, Decimal] = {}
+    refusal_by_line: dict[int, tuple[Decimal, str | None]] = {}
     for index, line in enumerate(receipts):
         item = items.get(line.purchase_item_id)
         if item is None:
             raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Line is not on this PO.")
-        if line.quantity <= 0:
-            raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Quantity must be positive.")
-        requested[item.id] = requested.get(item.id, Decimal("0")) + line.quantity
-        discount_by_line[index] = _line_discount(
-            line, gross=money.to_piastre(item.unit_cost * line.quantity)
-        )
+        refusal_by_line[index] = _refusal(line)
+        if line.quantity > 0:
+            requested[item.id] = requested.get(item.id, Decimal("0")) + line.quantity
+            discount_by_line[index] = _line_discount(
+                line, gross=money.to_piastre(item.unit_cost * line.quantity)
+            )
+        else:
+            # Nothing accepted: there is no gross to discount, and _line_discount would refuse a
+            # zero gross. A fully refused line carries no money at all (checked in _refusal).
+            discount_by_line[index] = Decimal("0")
 
     for item_id, qty in requested.items():
         item = items[item_id]
@@ -857,20 +1142,20 @@ async def receive(
                 ],
             )
 
+    key_row: PurchaseReceiptKey | None = None
     if idempotency_key is not None:
         # Claim the key BEFORE writing anything, inside a savepoint: two identical
         # requests in flight serialize on the unique index, and the loser falls
         # through to the no-op answer instead of receiving the goods twice.
         try:
             async with session.begin_nested():
-                session.add(
-                    PurchaseReceiptKey(
-                        purchase_order_id=po.id,
-                        key=idempotency_key,
-                        payload_hash=payload_hash,
-                        created_by=actor.id,
-                    )
+                key_row = PurchaseReceiptKey(
+                    purchase_order_id=po.id,
+                    key=idempotency_key,
+                    payload_hash=payload_hash,
+                    created_by=actor.id,
                 )
+                session.add(key_row)
                 await session.flush()
         except IntegrityError:
             # Two identical requests in flight: the loser reads the winner's row and answers
@@ -894,84 +1179,151 @@ async def receive(
                     ),
                     details={"purchase_order_id": str(po.id), "key": idempotency_key},
                 ) from None
-            return po, await get_items(session, po.id)
+            return GoodsIn(
+                po=po,
+                items=await get_items(session, po.id),
+                receipt=None if winner is None else await _receipt_for_key(session, winner),
+            )
+
+    # THE DELIVERY ITSELF, before its lines: the number is allocated here, in this transaction,
+    # for the day the goods arrived, and this row is what every line below belongs to. A collision
+    # on the number is recovered once by numbering.insert_numbered (a restored counter), and the
+    # savepoint it uses keeps a failed attempt from taking the key claim with it.
+    receipt = await numbering.insert_numbered(
+        session,
+        branch_id=po.branch_id,
+        doc_type=numbering.PURCHASE_RECEIPT,
+        constraint="uq_purchase_receipt_number",
+        allocate=lambda: numbering.next_number(
+            session, branch_id=po.branch_id, doc_type=numbering.PURCHASE_RECEIPT, day=day
+        ),
+        build=lambda number: PurchaseReceipt(
+            branch_id=po.branch_id,
+            purchase_order_id=po.id,
+            supplier_id=po.supplier_id,
+            receipt_number=number,
+            delivery_note_ref=note_ref,
+            received_on=day,
+            received_by=actor.id,
+            created_by=actor.id,
+        ),
+        conflict_message=(
+            "The receipt number this delivery was about to take is already used; nothing was "
+            "received by this request."
+        ),
+    )
 
     # What this receipt adds to what we owe the supplier. Accumulated here
     # because the line costs are here, posted once after the loop so a delivery
     # is one payable rather than one per line.
     payable_total = Decimal("0")
+    written: list[PurchaseReceiptLine] = []
     for index, line in enumerate(receipts):
         item = items[line.purchase_item_id]
-        pkg = (
-            await session.execute(
-                select(MedicationPackaging).where(
-                    MedicationPackaging.id == item.packaging_id,
-                    MedicationPackaging.is_deleted.is_(False),
+        refused, refusal_reason = refusal_by_line[index]
+        accepted = Decimal(line.quantity)
+        batch_id: uuid.UUID | None = None
+        pack_factor: Decimal | None = None
+        cost: purchase_cost_service.LineCost | None = None
+
+        if accepted > 0:
+            pkg = (
+                await session.execute(
+                    select(MedicationPackaging).where(
+                        MedicationPackaging.id == item.packaging_id,
+                        MedicationPackaging.is_deleted.is_(False),
+                    )
                 )
+            ).scalar_one_or_none()
+            if pkg is None:
+                # Soft-deleted between PO creation and receiving — no conversion
+                # basis. A clean 422 (not a 500); the atomic transaction rolls back.
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED,
+                    422,
+                    message="Packaging level of this line is no longer available.",
+                )
+            factor = await catalog_service.smallest_unit_factor(
+                session, item.medication_id, pkg.level
             )
-        ).scalar_one_or_none()
-        if pkg is None:
-            # Soft-deleted between PO creation and receiving — no conversion
-            # basis. A clean 422 (not a 500); the atomic transaction rolls back.
-            raise ApiError(
-                ErrorCode.VALIDATION_FAILED,
-                422,
-                message="Packaging level of this line is no longer available.",
+            # THE TWO FIGURES, from the one place that computes them
+            # (services/purchase_cost_service.py). `payable` is money owed and goes to the
+            # supplier ledger; `cost_per_smallest_unit` is what the stock cost and is the
+            # batch price, so margin, COGS, valuation and the below-cost guard read a true
+            # number instead of the list price.
+            cost = purchase_cost_service.assess_line(
+                unit_cost=item.unit_cost,
+                quantity=accepted,
+                pack_factor=factor,
+                bonus_quantity=line.bonus_quantity,
+                discount_amount=discount_by_line[index],
+                freight_amount=line.freight_amount,
             )
-        factor = await catalog_service.smallest_unit_factor(session, item.medication_id, pkg.level)
-        # THE TWO FIGURES, from the one place that computes them
-        # (services/purchase_cost_service.py). `payable` is money owed and goes to the
-        # supplier ledger; `cost_per_smallest_unit` is what the stock cost and is the
-        # batch price, so margin, COGS, valuation and the below-cost guard read a true
-        # number instead of the list price.
-        cost = purchase_cost_service.assess_line(
+            batch = await inventory_service.receive_batch(
+                session,
+                actor=actor,
+                branch_id=po.branch_id,
+                medication_id=item.medication_id,
+                batch_number=line.batch_number,
+                expiry_date=line.expiry_date,
+                # A bonus box is physically on the shelf, so it is in the batch quantity. Refused
+                # units are not: they went back in the van, and the batch is what the shelf holds.
+                quantity=(cost.sellable_quantity * factor).quantize(
+                    Decimal("0.001"), rounding=ROUND_HALF_UP
+                ),
+                purchase_price=cost.cost_per_smallest_unit,
+                supplier_id=po.supplier_id,
+                reference_type="purchase_order",
+                reference_id=po.id,
+                gtin=line.gtin,
+                serials=line.serials,
+            )
+            # The same record the direct receipt writes: cost, margin and the
+            # comparison with the approved price, frozen at this receipt. It reads
+            # batch.purchase_price, which is now the effective cost of a sellable unit.
+            await receipt_price_service.assess_receipt(
+                session,
+                actor=actor,
+                batch=batch,
+                packaging_id=pkg.id,
+                pack_factor=factor,
+                selling_price=pkg.selling_price,
+                public_price_observed=line.public_price,
+                purchase_order_id=po.id,
+            )
+            batch_id = batch.id
+            pack_factor = factor
+            # The line keeps the running actuals, the way qty_received does: one line can arrive
+            # in several deliveries at different terms, and the line's own cost arithmetic is over
+            # all of them. These are the SUM of the receipts, and the database refuses the commit
+            # when they are anything else (trg_purchase_item_totals_are_receipts). qty_received
+            # counts PAID units only, so the cap against qty_ordered still means what it says, and
+            # refused units never enter it.
+            item.qty_received = item.qty_received + accepted
+            item.bonus_quantity = item.bonus_quantity + cost.bonus_quantity
+            item.discount_amount = item.discount_amount + cost.discount
+            item.freight_amount = item.freight_amount + cost.freight
+            payable_total += cost.payable
+
+        receipt_line = PurchaseReceiptLine(
+            receipt_id=receipt.id,
+            purchase_item_id=item.id,
+            accepted_quantity=accepted,
+            bonus_quantity=Decimal(line.bonus_quantity),
+            refused_quantity=refused,
+            refusal_reason=refusal_reason,
             unit_cost=item.unit_cost,
-            quantity=line.quantity,
-            pack_factor=factor,
-            bonus_quantity=line.bonus_quantity,
-            discount_amount=discount_by_line[index],
-            freight_amount=line.freight_amount,
+            pack_factor=pack_factor,
+            gross_amount=Decimal("0") if cost is None else cost.gross,
+            discount_amount=Decimal("0") if cost is None else cost.discount,
+            freight_amount=Decimal("0") if cost is None else cost.freight,
+            payable_amount=Decimal("0") if cost is None else cost.payable,
+            cost_per_smallest_unit=None if cost is None else cost.cost_per_smallest_unit,
+            batch_id=batch_id,
+            created_by=actor.id,
         )
-        batch = await inventory_service.receive_batch(
-            session,
-            actor=actor,
-            branch_id=po.branch_id,
-            medication_id=item.medication_id,
-            batch_number=line.batch_number,
-            expiry_date=line.expiry_date,
-            # A bonus box is physically on the shelf, so it is in the batch quantity.
-            quantity=(cost.sellable_quantity * factor).quantize(
-                Decimal("0.001"), rounding=ROUND_HALF_UP
-            ),
-            purchase_price=cost.cost_per_smallest_unit,
-            supplier_id=po.supplier_id,
-            reference_type="purchase_order",
-            reference_id=po.id,
-            gtin=line.gtin,
-            serials=line.serials,
-        )
-        # The same record the direct receipt writes: cost, margin and the
-        # comparison with the approved price, frozen at this receipt. It reads
-        # batch.purchase_price, which is now the effective cost of a sellable unit.
-        await receipt_price_service.assess_receipt(
-            session,
-            actor=actor,
-            batch=batch,
-            packaging_id=pkg.id,
-            pack_factor=factor,
-            selling_price=pkg.selling_price,
-            public_price_observed=line.public_price,
-            purchase_order_id=po.id,
-        )
-        # The line keeps the running actuals, the way qty_received does: one line can arrive
-        # in several deliveries at different terms, and the line's own cost arithmetic is
-        # over all of them. qty_received counts PAID units only, so the cap against
-        # qty_ordered still means what it says.
-        item.qty_received = item.qty_received + line.quantity
-        item.bonus_quantity = item.bonus_quantity + cost.bonus_quantity
-        item.discount_amount = item.discount_amount + cost.discount
-        item.freight_amount = item.freight_amount + cost.freight
-        payable_total += cost.payable
+        session.add(receipt_line)
+        written.append(receipt_line)
 
     if po.supplier_id is not None and payable_total > 0:
         # Stock arrived and so did a debt. Without this the product believes the
@@ -989,8 +1341,13 @@ async def receive(
             note=f"PO {po.po_number}",
         )
 
-    fully = all(item.qty_received >= item.qty_ordered for item in items.values())
-    po.status = "received" if fully else "partially_received"
+    # A DELIVERY THAT BROUGHT NOTHING DOES NOT ADVANCE THE ORDER (20261226000100). Every line may
+    # have been refused at the door: that is a delivery and it is recorded as one, but nothing
+    # arrived, so the order is still waiting for its goods and must not read as partially received -
+    # a status that would tell the buying plan some of this order is on the shelf.
+    if any(row.accepted_quantity > 0 for row in written):
+        fully = all(item.qty_received >= item.qty_ordered for item in items.values())
+        po.status = "received" if fully else "partially_received"
     po.updated_by = actor.id
     await audit_service.record(
         session,
@@ -1003,8 +1360,36 @@ async def receive(
             "po_number": po.po_number,
             "lines": len(receipts),
             "status": po.status,
+            "receipt_number": receipt.receipt_number,
         },
     )
+    # The delivery document gets its own entry: "which delivery was this" is a different question
+    # from "did the order arrive", and the answer is the number a pharmacist wrote on the paper.
+    await audit_service.record(
+        session,
+        AuditAction.PURCHASE_RECEIPT_RECORDED,
+        actor=actor,
+        branch_id=po.branch_id,
+        entity_type="purchase_receipt",
+        entity_id=receipt.id,
+        metadata={
+            "receipt_number": receipt.receipt_number,
+            "po_number": po.po_number,
+            "delivery_note_ref": receipt.delivery_note_ref,
+            "received_on": receipt.received_on.isoformat(),
+            "lines": len(written),
+            "refused_lines": sum(1 for row in written if row.refused_quantity > 0),
+            "payable": str(payable_total),
+        },
+    )
+    if key_row is not None:
+        # The key now points at the document it produced, so a retry can answer with the number
+        # the pharmacist wrote down rather than only with the order.
+        key_row.purchase_receipt_id = receipt.id
     await session.flush()
     await session.refresh(po)
-    return po, await get_items(session, po.id)
+    return GoodsIn(
+        po=po,
+        items=await get_items(session, po.id),
+        receipt=_receipt_dict(receipt, written),
+    )

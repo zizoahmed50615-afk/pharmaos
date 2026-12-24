@@ -136,6 +136,133 @@ class PurchaseItem(MandatoryColumnsMixin, Base):
     )
 
 
+class PurchaseReceipt(MandatoryColumnsMixin, Base):
+    """One goods-in: the delivery itself, as a document (20261226000100).
+
+    WHY THIS TABLE EXISTS. A goods-in used to write N batches, update N purchase lines and post
+    one payable, and the only row keyed to the request was `purchase_receipt_keys`. So a delivery
+    had no number, no delivery-note reference, no rejected quantity and nowhere to record what the
+    driver refused - and the supply terms accumulated on the purchase line, which is exact within
+    one delivery and a blend across several.
+
+    A pharmacy argues with a distributor about a delivery. This row is what the argument is about:
+    its `receipt_number` is what a pharmacist writes on the driver's paper, `received_on` is the
+    pharmacy's own day the goods arrived, and `received_by` is who signed for them.
+
+    IMMUTABLE ONCE WRITTEN. `trg_purchase_receipts_no_update` runs the tree's append-only guard
+    (forbid_financial_update), so a correction is a new document rather than an edit - the same
+    rule every other money row follows.
+    """
+
+    __tablename__ = "purchase_receipts"
+    __table_args__ = (
+        UniqueConstraint("branch_id", "receipt_number", name="uq_purchase_receipt_number"),
+    )
+
+    branch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("branches.id"), nullable=False
+    )
+    purchase_order_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("purchase_orders.id"), nullable=False
+    )
+    #: Copied from the order so the document stands alone: a receipt printed for a distributor
+    #: carries the supplier, and reading it must not need the order to still exist.
+    supplier_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("suppliers.id"), nullable=True
+    )
+    #: RCP-YYYYMMDD-NNNN, allocated per branch and per `received_on` day by services/numbering.py.
+    receipt_number: Mapped[str] = mapped_column(String(30), nullable=False)
+    #: The reference on the driver's own paper. NULL = nobody wrote it down, never ''.
+    delivery_note_ref: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    #: The pharmacy's day the goods arrived (timeutil.pharmacy_today), not the host's date.
+    received_on: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    #: Who signed for the goods. NULL only on a reconstructed receipt (is_backfilled).
+    received_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: TRUE on the one receipt 20261226000100 reconstructed per already-received order, so a
+    #: reader can tell a document that was recorded from one rebuilt out of a sum.
+    is_backfilled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("FALSE")
+    )
+
+
+class PurchaseReceiptLine(MandatoryColumnsMixin, Base):
+    """One purchase line as one delivery delivered it (20261226000100).
+
+    `accepted_quantity` is what went on the shelf and what the pharmacy owes for;
+    `refused_quantity` is what the driver took back, with `refusal_reason` saying why. A refusal is
+    a fact about the DELIVERY, not a correction to the order: `qty_ordered` is untouched, because
+    the pharmacy still wants those units and closing the order short stays the pharmacist's
+    decision.
+
+    THE IDENTITY THIS TABLE CARRIES. The purchase line's totals ARE the sum of these rows -
+    qty_received, bonus_quantity, discount_amount and freight_amount - and the database holds it
+    with `trg_purchase_receipt_line_totals` (deferred to commit, because the line and its receipt
+    are written in one transaction and in either order). If the identity does not hold, the
+    document is decoration.
+
+    THE MONEY IS THIS DELIVERY'S OWN. gross, discount, freight, payable and
+    `cost_per_smallest_unit` are the output of services/purchase_cost_service.py for this one
+    delivery, so the cost of a delivery can be read without re-deriving it from a blend of several.
+    """
+
+    __tablename__ = "purchase_receipt_lines"
+
+    receipt_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("purchase_receipts.id"), nullable=False
+    )
+    purchase_item_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("purchase_items.id"), nullable=False
+    )
+    #: Units that went on the shelf, at the order line's packaging level.
+    accepted_quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
+    #: Free units supplied with them, at the same level: sellable stock, not money owed.
+    bonus_quantity: Mapped[Decimal] = mapped_column(
+        Numeric(12, 3), nullable=False, server_default=text("0")
+    )
+    #: Units the driver took back: not stock, not owed, not a correction to qty_ordered.
+    refused_quantity: Mapped[Decimal] = mapped_column(
+        Numeric(12, 3), nullable=False, server_default=text("0")
+    )
+    refusal_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: The line's price at this delivery, snapshotted: a receipt must not change meaning when the
+    #: order line behind it is edited.
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+    #: Smallest units inside one unit of the order's packaging level, as this delivery converted
+    #: them. NULL when nothing was accepted, and on a reconstructed line whose movements were not
+    #: found (see the migration header: content_in_base_units is not maintained for packaging rows
+    #: created after 20261223001400, so the figure is read out of the stock ledger instead).
+    pack_factor: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True)
+    gross_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, server_default=text("0")
+    )
+    discount_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, server_default=text("0")
+    )
+    freight_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, server_default=text("0")
+    )
+    #: gross - discount + freight: what the supplier will invoice for this delivery.
+    payable_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, server_default=text("0")
+    )
+    #: payable / ((accepted + bonus) x pack_factor): the batch price this delivery wrote. NULL on a
+    #: reconstructed line, where the price the old path wrote lives in medication_batches.
+    cost_per_smallest_unit: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    #: The lot this delivery created, when it created one.
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("medication_batches.id"), nullable=True
+    )
+    #: TRUE on the lines of a reconstructed receipt. It is on the line because the two figures it
+    #: may leave out are per line and a CHECK cannot read the parent row; the trigger refuses a
+    #: line whose flag disagrees with its receipt.
+    is_backfilled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("FALSE")
+    )
+
+
 class PurchaseReceiptKey(MandatoryColumnsMixin, Base):
     """One applied goods-in request, keyed by the client's idempotency key.
 
@@ -174,3 +301,8 @@ class PurchaseReceiptKey(MandatoryColumnsMixin, Base):
     #: only be reused with the same payload; a different one is a 409. NULL only on receipts
     #: written before 20261223001300.
     payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    #: The delivery this request wrote (20261226000100). NULL on a key written before a goods-in
+    #: produced a document: the retry then answers with the order, as it always did.
+    purchase_receipt_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("purchase_receipts.id"), nullable=True
+    )

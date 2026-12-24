@@ -33,3 +33,7 @@ docs/purchasing/2026-12-24-smart-purchasing-study-ar.md
 # The two catalogue routing specifications, verbatim for the same reason as the purchasing ones.
 docs/catalog/2026-12-24-spec-01-person-queue-and-reject-list-ar.md
 docs/catalog/2026-12-24-spec-02-supplies-list-ar.md
+
+# Audit and finding documents are records of what a run produced, in the language they were
+# written in. A formatter pass over an Arabic audit report is an edit to evidence.
+docs/findings/

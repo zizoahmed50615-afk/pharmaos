@@ -128,8 +128,10 @@ function dictionaryValues(path = DICT) {
 //
 // A literal that lands in none of them is counted as neither, and the three counts still add up to
 // the file's literals, so nothing is dropped silently.
-const SELECTOR_CALL = /(querySelector|querySelectorAll|getByLabel|getByRole|getByText|locator|elementFromPoint)\s*\([^)]*$/;
-const SELECTOR_SYNTAX = /\[aria-|aria-label=|css=|type=input|type=select|select=|text=\S|data-tab=|data-testid=/;
+const SELECTOR_CALL =
+  /(querySelector|querySelectorAll|getByLabel|getByRole|getByText|locator|elementFromPoint)\s*\([^)]*$/;
+const SELECTOR_SYNTAX =
+  /\[aria-|aria-label=|css=|type=input|type=select|select=|text=\S|data-tab=|data-testid=/;
 const IDENTIFIER = /^[\x20-\x7E]+$/;
 // THE PROPERTY, NOT A FIELD LIST. A literal on a line that reads rendered text or hands itself to a matcher is
 // compared; anything else is documentation. `pattern:` is here because a duplicate declaration is matched
@@ -169,7 +171,8 @@ function dictionaryKeys(path = DICT) {
     if (!byValue.has(v)) byValue.set(v, new Set());
     byValue.get(v).add(key);
   };
-  for (const m of text.matchAll(/'([^']*\.[^']*)':\s*'((?:[^'\\]|\\.)*)'/g)) add(m[2].replace(/\\'/g, "'"), m[1]);
+  for (const m of text.matchAll(/'([^']*\.[^']*)':\s*'((?:[^'\\]|\\.)*)'/g))
+    add(m[2].replace(/\\'/g, "'"), m[1]);
   for (const m of text.matchAll(/'([^']*\.[^']*)':\s*"((?:[^"\\]|\\.)*)"/g)) add(m[2], m[1]);
   return byValue;
 }
@@ -192,7 +195,8 @@ function literalsIn(file) {
     const before = text.slice(lineStart, m.index);
     const line = text.slice(lineStart, lineEnd === -1 ? text.length : lineEnd);
     let kind = 'pin';
-    if (SELECTOR_CALL.test(before) || SELECTOR_SYNTAX.test(value) || SELECTOR_SYNTAX.test(line)) kind = 'selector';
+    if (SELECTOR_CALL.test(before) || SELECTOR_SYNTAX.test(value) || SELECTOR_SYNTAX.test(line))
+      kind = 'selector';
     else if (IDENTIFIER.test(value) && !/\s/.test(value)) kind = 'id';
     out.push({
       value,
@@ -255,7 +259,8 @@ function check(directory = STATES, dictPath = DICT) {
       if (entry.kind !== 'pin') {
         // A selector or an identifier: it is not compared to what the screen renders, so it cannot go
         // red on a copy change. Counted as neither and, with --kinds, printed with the class it landed in.
-        if (flag('--kinds')) console.log(`  ${entry.kind}\t${file.slice(ROOT.length + 1)}\t${literal.slice(0, 70)}`);
+        if (flag('--kinds'))
+          console.log(`  ${entry.kind}\t${file.slice(ROOT.length + 1)}\t${literal.slice(0, 70)}`);
         neither += 1;
         continue;
       }
@@ -269,7 +274,12 @@ function check(directory = STATES, dictPath = DICT) {
       // gate whose population is narrower than its name is the defect it exists to catch, sitting inside it.
       const owner = [...values.keys()].find((value) => value.includes(literal));
       if (owner) {
-        fragments.push({ file: file.slice(ROOT.length + 1), literal, owner, ownerKeys: named(owner) });
+        fragments.push({
+          file: file.slice(ROOT.length + 1),
+          literal,
+          owner,
+          ownerKeys: named(owner),
+        });
         continue;
       }
       // THE SECOND DIRECTION. A literal that CONTAINS a dictionary value is that sentence plus whatever the
@@ -315,7 +325,34 @@ function check(directory = STATES, dictPath = DICT) {
     );
     process.exit(78);
   }
-  return { files: files.length, literals, findings, fragments, composed, unowned, regexes, neither };
+  return {
+    files: files.length,
+    literals,
+    findings,
+    fragments,
+    composed,
+    unowned,
+    regexes,
+    neither,
+  };
+}
+
+function inventoryLines(result, owners, ratchetPath) {
+  const ownerCount = Object.keys(owners).length;
+  const lines = [
+    `record   ${ratchetPath}  ${ownerCount} owner entr${ownerCount === 1 ? 'y' : 'ies'} loaded`,
+  ];
+  for (const f of result.findings) lines.push(`pin      ${f.file}  ${f.keys}  ${f.literal}`);
+  for (const f of result.composed)
+    lines.push(
+      `composed ${f.file}:${f.lineNo}  ${f.ownerKeys}  ${f.literal}  debt: ${owners[`${f.file}|${f.literal}`] ?? 'NEW'}`,
+    );
+  for (const r of result.regexes)
+    lines.push(
+      `regex    ${r.file}:${r.lineNo}  /${r.pattern}/  debt: ${owners[`${r.file}|/${r.pattern}/`] ?? 'NEW'}`,
+    );
+  for (const u of result.unowned) lines.push(`unowned  ${u.file}:${u.lineNo}  ${u.literal}`);
+  return lines;
 }
 
 function plant() {
@@ -326,7 +363,9 @@ function plant() {
   try {
     const real = check();
     const sample = real.findings[0]?.literal ?? dictionaryValues().keys().next().value;
-    const arabic = [...dictionaryValues().entries()].find(([value]) => /[\u0600-\u06FF]/.test(value));
+    const arabic = [...dictionaryValues().entries()].find(([value]) =>
+      /[\u0600-\u06FF]/.test(value),
+    );
     const sentence = arabic?.[0] ?? sample;
     const quoted = (value) => `'${String(value).replace(/'/g, "\\'")}'`;
 
@@ -360,10 +399,25 @@ function plant() {
     console.log(
       `${regexCaught ? 'caught' : 'NOT caught'}  a regex finding an element by rendered copy (${planted.regexes[0]?.pattern ?? 'no pattern'})`,
     );
-    console.log(
-      `${caught ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  ${caught ? 'all three directions fire and name what they caught' : 'a direction did not fire, so the rule it guards is unproven'}`,
+    // THE DOCUMENTED FLAG IS EXERCISED HERE, NOT ONLY WRITTEN. Three diagnostics in one night were
+    // broken in the path a comment told the reader to use and none of them had a check: --inventory
+    // threw before printing, and once that was fixed it printed NEW for all 57 because it ran before
+    // the record loaded. A flag nobody runs in a test is a flag nobody knows the state of.
+    const recordPath = join(HERE, 'state-copy-literals.ratchet.json');
+    const record = JSON.parse(readFileSync(recordPath, 'utf8'));
+    const inventory = inventoryLines(real, record.owners ?? {}, recordPath);
+    const named = inventory.filter(
+      (line) => line.includes('debt: ') && !line.includes('debt: NEW'),
     );
-    return caught ? 0 : 1;
+    const inventoryOk = inventory.length > 1 && named.length > 0;
+    console.log(
+      `${inventoryOk ? 'caught' : 'NOT caught'}  --inventory runs and reads the record: ${inventory.length} line(s), ${named.length} naming an owner`,
+    );
+    const proven = caught && inventoryOk;
+    console.log(
+      `${proven ? 'SELF-TEST PASS' : 'SELF-TEST FAIL'}  ${proven ? 'all three directions fire and name what they caught, and the documented flag prints' : 'a direction did not fire or the documented flag printed nothing, so the rule it guards is unproven'}`,
+    );
+    return proven ? 0 : 1;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -371,6 +425,9 @@ function plant() {
 
 function main() {
   if (flag('--plant')) return plant();
+
+  // Declared before the inventory branch below reads it: see the comment there.
+  let owners = {};
 
   let result;
   try {
@@ -386,14 +443,6 @@ function main() {
     return 2;
   }
 
-  if (flag('--inventory')) {
-    for (const f of result.findings) console.log(`pin      ${f.file}  ${f.keys}  ${f.literal}`);
-    for (const f of result.composed)
-      console.log(`composed ${f.file}:${f.lineNo}  ${f.ownerKeys}  ${f.literal}  debt: ${owners[`${f.file}|${f.literal}`] ?? 'NEW'}`);
-    for (const r of result.regexes)
-      console.log(`regex    ${r.file}:${r.lineNo}  /${r.pattern}/  debt: ${owners[`${r.file}|/${r.pattern}/`] ?? 'NEW'}`);
-    for (const u of result.unowned) console.log(`unowned  ${u.file}:${u.lineNo}  ${u.literal}`);
-  }
   for (const f of result.findings.slice(0, 12)) {
     console.error(`✖ ${f.file} pins "${f.literal.slice(0, 60)}" - the dictionary's ${f.keys}`);
   }
@@ -456,10 +505,14 @@ function main() {
   let recordedFrag;
   let recordedComposed;
   let recordedRegex;
-  let owners = {};
   try {
     const record = JSON.parse(readFileSync(ratchetPath, 'utf8'));
-    if (!record.whole || typeof record.whole !== 'object' || !record.fragments || typeof record.fragments !== 'object') {
+    if (
+      !record.whole ||
+      typeof record.whole !== 'object' ||
+      !record.fragments ||
+      typeof record.fragments !== 'object'
+    ) {
       console.error(
         `COULD NOT RUN  ${ratchetPath} carries counts, not pins. A total cannot name a new pin; record the map.`,
       );
@@ -475,6 +528,17 @@ function main() {
   } catch {
     console.error(`COULD NOT RUN  ${ratchetPath} is missing, so there is no recorded population`);
     return 2;
+  }
+
+  // --inventory IS THE DOCUMENTED WAY TO SEE THE DEBT, AND IT HAS TO RUN WHERE THE RECORD IS LOADED.
+  // It sat above the ratchet read, so it threw "Cannot access 'owners' before initialization" and
+  // printed nothing - measured 24 Dec 2026 on dc728674, the first time anyone ran the flag the gate's
+  // own message tells you to use. Declaring `owners` earlier made it run and print `debt: NEW` on all
+  // 57 entries, because the record was still empty at that point: a list of unowned debt that is
+  // actually a list of owners nobody looked up. It now runs after the load, which is the only place
+  // the answer exists.
+  if (flag('--inventory')) {
+    for (const line of inventoryLines(result, owners, ratchetPath)) console.log(line);
   }
 
   const measuredWhole = tally(result.findings);
@@ -623,7 +687,12 @@ function main() {
     show(regexCmp.added, 'new', 12);
     return 1;
   }
-  if (whole.removed.length || frag.removed.length || composedCmp.removed.length || regexCmp.removed.length) {
+  if (
+    whole.removed.length ||
+    frag.removed.length ||
+    composedCmp.removed.length ||
+    regexCmp.removed.length
+  ) {
     if (whole.removed.length) show(whole.removed, 'gone', 12);
     if (frag.removed.length) show(frag.removed, 'gone', 12);
     if (composedCmp.removed.length) show(composedCmp.removed, 'gone', 12);

@@ -166,6 +166,11 @@ async def test_a_manager_of_the_sending_branch_cannot_receive_stock_into_the_rec
     )
     transfer_id = draft.id
     await db_session.commit()
+    # THE COMMIT EXPIRES EVERY ORM OBJECT, including the actor. authorize_branch() reads
+    # user.role to decide whether the actor is global, and an expired actor would load it lazily
+    # outside the async context - MissingGreenlet, from the guard rather than from the transfer.
+    # The real route gets a fully loaded actor from get_current_user; this refreshes it to match.
+    await db_session.refresh(admin)
     await transfer_service.send(db_session, actor=admin, transfer_id=transfer_id)
     await db_session.commit()
 
@@ -178,6 +183,13 @@ async def test_a_manager_of_the_sending_branch_cannot_receive_stock_into_the_rec
         404,
     ), f"the control failed: this user is not confined to branch A ({control.status_code})"
 
+    # THE BATCH NUMBER IS HELD BEFORE THE REQUEST. A refused request rolls the session back, which
+    # expires every ORM object in it, so reading batch.batch_number afterwards reloads the row
+    # lazily outside the async context and the test dies with MissingGreenlet instead of asserting
+    # that no stock landed.
+    batch_number = batch.batch_number
+    # The branch objects are expired by the same rollback, so their ids are held too.
+    receiver_id = b.id
     r = await client.post(
         f"/api/v1/transfers/{transfer_id}/receive", headers={"X-CSRF-Token": csrf}
     )
@@ -191,7 +203,7 @@ async def test_a_manager_of_the_sending_branch_cannot_receive_stock_into_the_rec
                 "SELECT COALESCE(SUM(quantity),0) FROM medication_batches"
                 " WHERE branch_id = :b AND batch_number = :n AND NOT is_deleted"
             ),
-            {"b": b.id, "n": batch.batch_number},
+            {"b": receiver_id, "n": batch_number},
         )
     ).scalar_one()
     assert Decimal(landed) == Decimal("0"), f"a refused receive created stock in branch B: {landed}"

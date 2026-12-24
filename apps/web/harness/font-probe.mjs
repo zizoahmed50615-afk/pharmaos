@@ -24,20 +24,37 @@ const STACK = (
   )?.[1] ?? ''
 ).trim();
 
+// THE STACK IS A LIST, AND EVERY ENTRY IN IT IS A CLAIM. The first version measured the stack as one
+// string and printed it, so a stack with an empty entry ("Cairo, , sans-serif") measured the fallback
+// and passed, and deleting a family from it changed nothing visible: the browser fell through to the
+// next one and the number stayed green. Both are the same defect - the probe was reporting on whatever
+// rendered rather than on what the product declares - so each family is measured on its own against a
+// control family that cannot exist. A family whose number equals the control's is not installed, and the
+// probe says so instead of counting the fallback as the declared face.
 const file = process.argv[2];
-const face = file ? `'ProbeFace'` : STACK;
+const CONTROL = 'pharmaos-no-such-face-zz9';
+const families = file
+  ? [`'ProbeFace'`]
+  : STACK.split(',')
+      .map((family) => family.trim())
+      .filter((family) => family.length > 0);
+const emptyEntries = file
+  ? 0
+  : STACK.split(',').filter((family) => family.trim().length === 0).length;
+const face = families[0] ?? '';
 const fontFace = file
   ? `@font-face{font-family:'ProbeFace';src:url(data:font/woff2;base64,${readFileSync(file).toString('base64')}) format('woff2');font-weight:400}`
   : '';
 
 const page = `<!doctype html><meta charset=utf-8><style>${fontFace}</style><pre id=out>pending</pre><script>
 const fam = ${JSON.stringify(face)};
+const fams = ${JSON.stringify(families.length ? families : [face])};
 const cv = document.createElement('canvas');
 const ctx = cv.getContext('2d', { willReadFrequently: true });
-const mask = (text, px) => {
+const mask = (text, px, family) => {
   cv.width = Math.ceil(px * 12); cv.height = Math.ceil(px * 6);
   ctx.clearRect(0, 0, cv.width, cv.height);
-  ctx.font = px + 'px ' + fam;
+  ctx.font = px + 'px ' + (family ?? fam);
   ctx.textBaseline = 'top'; ctx.fillStyle = '#000';
   ctx.fillText(text, px, px);
   const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
@@ -59,10 +76,15 @@ const mask = (text, px) => {
 // THE MEASUREMENT WAITS FOR THE FACE, and the first version of this script did not: it rasterised at
 // parse time, measured the fallback, and reported the defective Cairo as 0.561 - a PASS on the face
 // it was built to catch. The plant caught the instrument, which is the only reason to keep one.
-document.fonts.load('40px ' + fam).then(() => {
-  const A = mask('\\u0648', 40), B = mask('g', 40);
+const ratioFor = (family) => {
+  const A = mask('\\u0648', 40, family), B = mask('g', 40, family);
   let diff = 0; for (let i = 0; i < A.length; i++) diff += Math.abs(A[i] - B[i]);
-  document.getElementById('out').textContent = JSON.stringify({ fam, wawVsG: +(diff / A.length).toFixed(3) });
+  return +(diff / A.length).toFixed(3);
+};
+Promise.all(fams.map((f) => document.fonts.load('40px ' + f))).then(() => {
+  const control = ratioFor(${JSON.stringify(CONTROL)});
+  const measured = fams.map((f) => ({ fam: f, wawVsG: ratioFor(f), installed: ratioFor(f) !== control }));
+  document.getElementById('out').textContent = JSON.stringify({ fam, control, measured });
 });
 </script>`;
 
@@ -86,8 +108,49 @@ if (!out) {
   console.error('probe produced no measurement - the page did not run');
   process.exit(2);
 }
-const { fam, wawVsG } = JSON.parse(out);
-const verdict = wawVsG < FLOOR ? 'FAIL' : 'PASS';
-console.log(`${verdict} waw-vs-g ${wawVsG} (floor ${FLOOR}) in ${fam}`);
+const { fam, control, measured } = JSON.parse(out);
+let failed = false;
+
+// AN EMPTY ENTRY IS A DEFECT, NOT A SEPARATOR. A stack with a dangling comma used to measure the
+// fallback and pass; the entry is named here and the probe exits 1.
+if (emptyEntries > 0) {
+  console.error(
+    `FAIL the declared stack has ${emptyEntries} empty entr${emptyEntries === 1 ? 'y' : 'ies'} in it: ` +
+      `${JSON.stringify(STACK)}. An empty family names nothing and the browser falls through it silently.`,
+  );
+  failed = true;
+}
+
+console.log(`control: a family that cannot exist measures ${control} - anything equal to it is not installed`);
+for (const { fam: family, wawVsG, installed } of measured) {
+  const verdict = !installed ? 'not installed' : wawVsG < FLOOR ? 'FAIL' : 'PASS';
+  console.log(`  ${verdict.padEnd(13)} waw-vs-g ${String(wawVsG).padStart(6)} (floor ${FLOOR})  ${family}`);
+}
+
+// THE VERDICT COMES FROM THE FIRST FAMILY THAT IS ACTUALLY THERE. The stack's first entry is the face
+// the product intends; a machine that lacks it renders the next one, and saying which one decided the
+// number is the difference between "the declared face is legible" and "something legible rendered".
+const installed = measured.filter((entry) => entry.installed);
+if (installed.length === 0) {
+  console.error(
+    'FAIL not one family in the declared stack is installed: every number above is the browser default, ' +
+      'which is the fallback measured as if it were the product\'s face.',
+  );
+  failed = true;
+} else {
+  const decider = installed[0];
+  if (measured[0] && !measured[0].installed) {
+    console.log(
+      `  note: ${measured[0].fam} is not installed here, so the verdict comes from ${decider.fam} - the ` +
+        'declared first face was never measured on this machine',
+    );
+  }
+  if (decider.wawVsG < FLOOR) {
+    console.error(`FAIL waw-vs-g ${decider.wawVsG} below the floor ${FLOOR} in ${decider.fam}`);
+    failed = true;
+  } else {
+    console.log(`PASS waw-vs-g ${decider.wawVsG} (floor ${FLOOR}) in ${decider.fam}`);
+  }
+}
 if (file) console.log(`      file: ${file}`);
-process.exit(verdict === 'FAIL' ? 1 : 0);
+process.exit(failed ? 1 : 0);

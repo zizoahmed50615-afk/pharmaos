@@ -147,6 +147,27 @@ def ancestors(path: Path) -> list[Path]:
     return list(reversed(chain))
 
 
+def grant_account(path: Path) -> str:
+    """Give the running account an inheritable full-control ACE on `path`. Windows only."""
+    if os.name != "nt":  # pragma: no cover - the probe exists for Windows
+        return "not needed on this platform"
+    account = os.environ.get("USERNAME")
+    domain = os.environ.get("USERDOMAIN")
+    if not account:
+        return "no USERNAME to grant"
+    who = f"{domain}\\{account}" if domain else account
+    path.mkdir(parents=True, exist_ok=True)
+    completed = subprocess.run(  # noqa: S603, S607 - icacls ships with Windows
+        ["icacls", str(path), "/grant", f"{who}:(OI)(CI)F"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    detail = " ".join((completed.stdout or completed.stderr or "").split())
+    return f"{who} on {path}: rc={completed.returncode} {detail}"
+
+
 def print_acls(root: Path, mkdtemp_parent: Path) -> None:
     """icacls side by side: a pytest-shaped parent, a mkdtemp parent, the workflow's own."""
     if os.name != "nt":  # pragma: no cover - the probe exists for Windows
@@ -184,16 +205,34 @@ def main() -> int:
     c_root = Path("C:/pgprobe") if os.name == "nt" else Path("/pgprobe")
     mkdtemp_parent = Path(tempfile.mkdtemp(prefix="pgprobe-mkdtemp-"))
 
-    arms: list[tuple[str, Path, bool]] = [
-        ("A nothing pre-created", root / "a" / "b", False),
-        ("A2 C:/pgprobe, parent pre-created", c_root / "a" / "b", False),
+    # The third field is what the probe does before initdb runs:
+    #   none          hand initdb a path whose parent exists and whose target does not
+    #   precreate     make the target itself, empty, a moment before the exec
+    #   grant_parent  give the running account an inheritable ACE on the parent
+    arms: list[tuple[str, Path, str]] = [
+        ("A nothing pre-created", root / "a" / "b", "none"),
+        ("A2 C:/pgprobe, parent pre-created", c_root / "a" / "b", "none"),
         (
             "B parent made with os.mkdir",
             root / "fresh" / "source-parent" / "source",
-            False,
+            "none",
         ),
-        ("D parent made by mkdtemp", mkdtemp_parent / "source", False),
-        ("F target pre-created empty", root / "precreated" / "target", True),
+        ("D parent made by mkdtemp", mkdtemp_parent / "source", "none"),
+        (
+            "F target pre-created, plain parent",
+            root / "precreated" / "target",
+            "precreate",
+        ),
+        (
+            "G target pre-created, mkdtemp parent",
+            mkdtemp_parent / "precreated" / "target",
+            "precreate",
+        ),
+        (
+            "H mkdtemp parent, account granted on the parent",
+            mkdtemp_parent / "granted" / "target",
+            "grant_parent",
+        ),
     ]
     # A2's control: the parent of the target exists, made a moment before. This is A with one
     # fewer missing ancestor, so a difference between A and A2 is about the missing ancestor.
@@ -209,10 +248,10 @@ def main() -> int:
     (root / "fresh" / "source-parent").mkdir(parents=True)
 
     failures = 0
-    for name, target, pre_create in arms:
+    for name, target, kind in arms:
         print(f"ARM {name}")
         print(f"  target {target}")
-        if pre_create:
+        if kind in {"precreate", "grant_parent"}:
             # THE TARGET ITSELF, EMPTY, MADE BY US A MOMENT BEFORE THE EXEC. This is the shape the
             # fix would ship: initdb adopts an empty directory instead of creating one.
             try:
@@ -221,6 +260,11 @@ def main() -> int:
                 print("  pre-created the target as an empty directory: yes")
             except OSError as exc:
                 print(f"  pre-created the target: FAILED {exc}")
+        if kind == "grant_parent":
+            # THE ACCOUNT, NAMED ON THE PARENT. A directory made by tempfile.mkdtemp carries SYSTEM,
+            # Administrators and OWNER RIGHTS and no ACE for the account running the process; one made
+            # by os.mkdir carries the account explicitly. This arm says whether that is the whole cause.
+            print(f"  grant on the parent: {grant_account(target.parent)}")
         print(f"  parent {target.parent}  {describe(target.parent)}")
         for step in ancestors(target.parent):
             print(f"    ancestor {step}  {describe(step)}")

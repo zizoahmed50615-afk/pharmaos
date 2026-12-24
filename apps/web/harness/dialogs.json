@@ -1,74 +1,86 @@
 {
-  "note": "EVERY DIALOG THE HARNESS CAN OPEN, AND THE COUNT OF DIALOGS THE PRODUCT HAS. `check:dialog-reach` refuses to run when the declared count is smaller than the Modal call sites in apps/web/src, because a dialog nobody declared is a dialog nobody measured - which is how the receive dialog shipped with its actions 135 pixels below the viewport. Each entry names the page, the drive spec for the trigger, and the label of its footer actions when they are not obvious.",
-  "dialogs": [
-    {
-      "name": "inventory/receive",
-      "page": "inventory",
-      "open": "text:استلام مخزون",
-      "why": "the dialog that receives stock: its submit is a disabled primary and its three actions sat below the viewport at 390"
-    },
-    {
-      "name": "pos/discount-panel",
-      "page": "pos",
-      "open": "[data-pos-discount-open]",
-      "state": "cart=1",
-      "why": "the manual-discount panel: one input and one close control, opened by one click from a cart line. It is the trigger for the approval dialog, which is a decision about money, so the panel is shot on its own first."
-    },
-    {
-      "name": "inventory/expiry-sweep",
-      "page": "inventory",
-      "open": "text:تشغيل الحجر التلقائي",
-      "state": "tab=expiry&window=expired",
-      "why": "the auto-quarantine confirm: a ConfirmDialog whose footer declares its action bar from the primitive. The control lives in ExpiryAlertsTab, and the page reads ?tab= and ?window= from location.search (inventory/page.tsx:106-118) with 'stock' as the default tab - without the parameters the button is never rendered, and the reach check correctly reported NOT RUN for a state nobody had asked for."
-    },
-    {
-      "name": "cashier/close-session",
-      "page": "cashier",
-      "open": "text:إغلاق الوردية",
-      "why": "the close-and-count dialog: a drawer close is a money decision, and its form (counted cash, a required reason when the figures differ) is the last thing between a cashier and a short drawer. It is the first of the five money dialogs the owner's queue names."
-    },
-    {
-      "name": "cashier/cash-in",
-      "page": "cashier",
-      "open": "text:إيداع نقد في الدرج",
-      "why": "paying cash into the drawer: the same modal primitive as the close, driven from a different button. Declared separately because one primitive rendering two dialogs is not proof that both open."
-    },
-    {
-      "name": "opening/approve",
-      "page": "opening",
-      "open": "text:اعتماد الرصيد",
-      "why": "approving an opening balance posts stock into the pharmacy: a ConfirmDialog whose confirm is the commit. The customer side of the fixture is the draft, so this is the button the page renders for it."
-    },
-    {
-      "name": "opening/reverse",
-      "page": "opening",
-      "open": "text:عكس الرصيد",
-      "why": "reversing an approved opening balance moves the stock back out. It is a Modal with a required reason, declared separately from the approve because one screen rendering two dialogs is not proof that both open."
-    },
-    {
-      "name": "staff/role-change",
-      "page": "staff-detail",
-      "open": "text:تغيير الدور",
-      "why": "changing a person's role is a permission decision on a person's record: the dialog sets the role code and, when it changes what they can reach, a required reason. Declared because the call site appeared on 2026-12-22 (a8b179fe) with no assertion behind it. The page is a client component that reads useParams, and the harness's useParams answers from ?id=, NOT from the route (harness/shims/next-navigation.ts): a state carrying only a route mounted the page with id undefined, it answered /api/v1/staff/undefined, and the row read 'no visible, enabled trigger matched' - a verdict about the state, not about the dialog. The id is the one the staff fixture answers for (harness/fixtures/staff.ts, STAFF_ID).",
-      "state": "router=1&route=/staff/3f9a1c22-7d64-4b18-9e30-5c8b2a6d4f71&id=3f9a1c22-7d64-4b18-9e30-5c8b2a6d4f71"
-    },
-    {
-      "name": "pos/below-cost",
-      "page": "pos",
-      "open": "[data-pos-below-cost]",
-      "why": "a below-cost line is a decision: the pay call answers with a refusal and this modal asks the cashier to acknowledge it (2026-12-23, d0450726). IT OPENS ON A SERVER ANSWER, NOT A CLICK - there is no trigger to press, and no fixture produces the below-cost envelope yet, so the row is expected to read NOT RUN with this reason until one does. Declared rather than left undeclared so that gap is written down and countable."
-    },
-    {
-      "name": "pos/price-changed",
-      "page": "pos",
-      "open": "[data-pos-price-changed]",
-      "why": "when the catalogue price moved between the cart and the pay call, this modal prints the lines that actually moved before the sheet re-opens (2026-12-23, d923c519). It is rendered with `open` from the page's own state, so there is no trigger to click and no fixture that produces an applied price change yet: the row is expected to read NOT RUN with this reason, which is the record that it has never been measured."
-    },
-    {
-      "name": "pos/sale-unresolved",
-      "page": "pos",
-      "open": "[data-pos-sale-unresolved]",
-      "why": "a sale whose outcome is unknown - the check failed, nothing is settled - and this is the one dialog on the screen that cannot be dismissed with Escape, because every other exit leaves an unresolved attempt behind a disabled button (2026-12-23, d923c519). Rendered with `open` from the page's state, so no click opens it and no fixture produces an unresolved attempt yet: NOT RUN with this reason until one does."
-    }
-  ]
+ "note": "EVERY DIALOG THE HARNESS CAN OPEN, AND THE COUNT OF DIALOGS THE PRODUCT HAS. `check:dialog-reach` refuses to run when the declared count is smaller than the Modal call sites in apps/web/src, because a dialog nobody declared is a dialog nobody measured - which is how the receive dialog shipped with its actions 135 pixels below the viewport. Each entry names the page, the drive spec for the trigger, and the label of its footer actions when they are not obvious.",
+ "dialogs": [
+  {
+   "name": "inventory/receive",
+   "page": "inventory",
+   "open": "text:استلام مخزون",
+   "why": "the dialog that receives stock: its submit is a disabled primary and its three actions sat below the viewport at 390"
+  },
+  {
+   "name": "pos/discount-panel",
+   "page": "pos",
+   "open": "[data-pos-discount-open]",
+   "state": "cart=1",
+   "why": "the manual-discount panel: one input and one close control, opened by one click from a cart line. It is the trigger for the approval dialog, which is a decision about money, so the panel is shot on its own first."
+  },
+  {
+   "name": "inventory/expiry-sweep",
+   "page": "inventory",
+   "open": "text:تشغيل الحجر التلقائي",
+   "state": "tab=expiry&window=expired",
+   "why": "the auto-quarantine confirm: a ConfirmDialog whose footer declares its action bar from the primitive. The control lives in ExpiryAlertsTab, and the page reads ?tab= and ?window= from location.search (inventory/page.tsx:106-118) with 'stock' as the default tab - without the parameters the button is never rendered, and the reach check correctly reported NOT RUN for a state nobody had asked for."
+  },
+  {
+   "name": "cashier/close-session",
+   "page": "cashier",
+   "open": "text:إغلاق الوردية",
+   "why": "the close-and-count dialog: a drawer close is a money decision, and its form (counted cash, a required reason when the figures differ) is the last thing between a cashier and a short drawer. It is the first of the five money dialogs the owner's queue names."
+  },
+  {
+   "name": "cashier/cash-in",
+   "page": "cashier",
+   "open": "text:إيداع نقد في الدرج",
+   "why": "paying cash into the drawer: the same modal primitive as the close, driven from a different button. Declared separately because one primitive rendering two dialogs is not proof that both open."
+  },
+  {
+   "name": "opening/approve",
+   "page": "opening",
+   "open": "text:اعتماد الرصيد",
+   "why": "approving an opening balance posts stock into the pharmacy: a ConfirmDialog whose confirm is the commit. The customer side of the fixture is the draft, so this is the button the page renders for it."
+  },
+  {
+   "name": "opening/reverse",
+   "page": "opening",
+   "open": "text:عكس الرصيد",
+   "why": "reversing an approved opening balance moves the stock back out. It is a Modal with a required reason, declared separately from the approve because one screen rendering two dialogs is not proof that both open."
+  },
+  {
+   "name": "staff/role-change",
+   "page": "staff-detail",
+   "open": "text:تغيير الدور",
+   "why": "changing a person's role is a permission decision on a person's record: the dialog sets the role code and, when it changes what they can reach, a required reason. Declared because the call site appeared on 2026-12-22 (a8b179fe) with no assertion behind it. The page is a client component that reads useParams, and the harness's useParams answers from ?id=, NOT from the route (harness/shims/next-navigation.ts): a state carrying only a route mounted the page with id undefined, it answered /api/v1/staff/undefined, and the row read 'no visible, enabled trigger matched' - a verdict about the state, not about the dialog. The id is the one the staff fixture answers for (harness/fixtures/staff.ts, STAFF_ID).",
+   "state": "router=1&route=/staff/3f9a1c22-7d64-4b18-9e30-5c8b2a6d4f71&id=3f9a1c22-7d64-4b18-9e30-5c8b2a6d4f71"
+  },
+  {
+   "name": "pos/below-cost",
+   "page": "pos",
+   "open": "[data-pos-below-cost]",
+   "why": "a below-cost line is a decision: the pay call answers with a refusal and this modal asks the cashier to acknowledge it (2026-12-23, d0450726). IT OPENS ON A SERVER ANSWER, NOT A CLICK - there is no trigger to press, and no fixture produces the below-cost envelope yet, so the row is expected to read NOT RUN with this reason until one does. Declared rather than left undeclared so that gap is written down and countable."
+  },
+  {
+   "name": "pos/price-changed",
+   "page": "pos",
+   "open": "[data-pos-price-changed]",
+   "why": "when the catalogue price moved between the cart and the pay call, this modal prints the lines that actually moved before the sheet re-opens (2026-12-23, d923c519). It is rendered with `open` from the page's own state, so there is no trigger to click and no fixture that produces an applied price change yet: the row is expected to read NOT RUN with this reason, which is the record that it has never been measured."
+  },
+  {
+   "name": "pos/sale-unresolved",
+   "page": "pos",
+   "open": "[data-pos-sale-unresolved]",
+   "why": "a sale whose outcome is unknown - the check failed, nothing is settled - and this is the one dialog on the screen that cannot be dismissed with Escape, because every other exit leaves an unresolved attempt behind a disabled button (2026-12-23, d923c519). Rendered with `open` from the page's state, so no click opens it and no fixture produces an unresolved attempt yet: NOT RUN with this reason until one does."
+  },
+  {
+   "name": "purchases/plan-change",
+   "page": "purchases",
+   "open": "text:عدّل الكمية",
+   "why": "the buying-plan line's change dialog: a quantity input and a confirm that writes an accepted_qty. A Modal call site the per-file baseline counted as zero, so nothing measured whether its actions were reachable at 390 - the defect the receive dialog shipped with."
+  },
+  {
+   "name": "purchases/plan-reject",
+   "page": "purchases",
+   "open": "text:ارفض",
+   "why": "the buying-plan line's reject dialog: a written reason and a confirm. Same class and same gap - a decision about a supplier's line, opened from a button in the plan table."
+  }
+ ]
 }

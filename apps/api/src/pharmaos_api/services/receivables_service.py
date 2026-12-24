@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import (
+    Branch,
     Customer,
     CustomerBranch,
     CustomerLedgerEntry,
@@ -370,6 +371,12 @@ async def _record_collection_allocations(
             break
         if doc["outstanding"] <= 0:
             continue
+        if doc.get("branch_id") != entry.branch_id:
+            # The default walk settles THIS branch's documents only. Naming the invoice by
+            # hand is refused a few lines above; the walk that chooses one for the cashier
+            # has to obey the same rule, or the money reaches another branch's sale by rule
+            # instead of by name.
+            continue
         if doc["invoice_id"] is None:
             # An opening balance carried over from a converted system has no invoice
             # to name, so it takes its share of the money in the same oldest-first
@@ -382,6 +389,51 @@ async def _record_collection_allocations(
             continue
         apply(doc, doc["outstanding"])
     await session.flush()
+
+
+async def _assert_invoices_are_the_collecting_branchs(
+    session: AsyncSession, *, invoice_ids: list[uuid.UUID], branch_id: uuid.UUID
+) -> None:
+    """Refuse a collection that names an invoice of another branch (NO commit).
+
+    A collection is money taken at a counter, and the invoice it settles is a fact about
+    the branch that sold the goods. Letting a cashier at branch A settle branch B's
+    invoice moved one branch's debt with another branch's cash: A's report showed the
+    debt as paid, B's showed it as still owed, and the money sat in A's drawer against
+    nothing. Both branches have to be named in the refusal, because the person at the
+    counter needs to know where the invoice belongs, not only that it is not theirs.
+    """
+    rows = (
+        await session.execute(
+            select(Invoice.id, Invoice.branch_id).where(Invoice.id.in_(invoice_ids))
+        )
+    ).all()
+    found = {row[0]: row[1] for row in rows}
+    if any(iid not in found for iid in invoice_ids):
+        raise ApiError(ErrorCode.NOT_FOUND, 404)
+    foreign = sorted({b for b in found.values() if b != branch_id})
+    if not foreign:
+        return
+    names = (
+        await session.execute(
+            select(Branch.id, Branch.name).where(Branch.id.in_([branch_id, *foreign]))
+        )
+    ).all()
+    by_id = {row[0]: row[1] for row in names}
+    here = by_id.get(branch_id, str(branch_id))
+    there = ", ".join(by_id.get(b, str(b)) for b in foreign)
+    raise ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        422,
+        message=(
+            f"This collection is taken at {here}, and invoice(s) named for it belong to "
+            f"{there}. Collect the invoice at the branch that sold it."
+        ),
+        details={
+            "collecting_branch": here,
+            "invoice_branch": there,
+        },
+    )
 
 
 async def collect(
@@ -406,6 +458,12 @@ async def collect(
     if amount <= 0:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Amount must be positive.")
     await _authorize_customer_branch(session, actor, customer_id, branch_id)
+    if invoice_ids:
+        # THE SAME PREDICATE AS THE WALK BELOW, applied where a cashier names the invoice
+        # by hand: a refusal they can act on, rather than money landing in the wrong branch.
+        await _assert_invoices_are_the_collecting_branchs(
+            session, invoice_ids=invoice_ids, branch_id=branch_id
+        )
 
     # F-05: collecting a debt twice is money the customer did not owe.
     idem_fingerprint: str | None = None
@@ -758,44 +816,81 @@ async def debtors(
             CustomerLedgerEntry.branch_id == branch_id,
         )
         .group_by(Customer.id, DataSubject.full_name, DataSubject.phone, Customer.credit_limit)
-        .having(func.sum(CustomerLedgerEntry.amount) > 0)
+        # NO `having sum > 0` HERE. That was the report answering with a raw sum, and it is the
+        # same instrument one layer down: a pre-filter on movement can only hide a customer whose
+        # documents are still open, never reveal one, because the two totals are not the same
+        # number. The walk below decides who is a debtor, and it decides for the whole population.
     )
-    count = (await session.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
-    grand = (
-        await session.execute(select(func.coalesce(func.sum(base.subquery().c.balance), 0)))
-    ).scalar_one()
-    rows = (
+    # THE BALANCE IS WHAT THE WALK SAYS IS STILL OWED, NOT A RAW SUM OF THE LEDGER. A sum
+    # of the entries answers "what moved", and this report asks "what is owed": they part
+    # company the moment a collection says which invoice it settled, because a collection
+    # taken against one document leaves another document untouched even though the account's
+    # total fell. A customer whose documents are all settled was then listed as a debtor on
+    # the strength of movement alone, and the list carried people who owed nothing. The walk
+    # is the same one the ageing read and the sales list use, so all three answer together.
+    candidates = (
         await session.execute(
-            base.order_by(bal.desc(), DataSubject.full_name).offset(max(skip, 0)).limit(capped)
+            base.order_by(DataSubject.full_name)
         )
     ).all()
-    return {
-        "total": int(count),
-        "total_outstanding": str(_q2(Decimal(grand))),
-        "debtors": [
+    living: list[dict[str, Any]] = []
+    for r in candidates:
+        # THE WHOLE ACCOUNT, THEN THIS BRANCH'S DOCUMENTS. The customer's ledger is walked
+        # in full because a collection may have been taken at another branch and named one
+        # of this branch's invoices: reading only this branch's entries would leave that
+        # invoice looking open, which is the defect - a settled balance presented as
+        # outstanding. What is reported is the outstanding of the documents that belong
+        # here, and only those.
+        entries = await _ledger_rows(session, r[0])
+        recorded = await _recorded_allocations(session, r[0])
+        documents, _unapplied, _ = _walk_ledger(entries, recorded)
+        owed = _q2(
+            sum((d["outstanding"] for d in documents if d.get("branch_id") == branch_id), _ZERO)
+        )
+        if owed <= 0:
+            # The ledger moved and the account is square: not a debtor, and not counted.
+            continue
+        living.append(
             {
                 "customer_id": str(r[0]),
                 "name": r[1],
                 "phone": r[2],
                 "credit_limit": str(r[3]) if r[3] is not None else None,
-                "balance": str(_q2(Decimal(r[4]))),
+                "balance": str(owed),
             }
-            for r in rows
-        ],
+        )
+    living.sort(key=lambda d: (-Decimal(d["balance"]), d["name"] or ""))
+    start = max(skip, 0)
+    return {
+        "total": len(living),
+        "total_outstanding": str(_q2(sum((Decimal(d["balance"]) for d in living), _ZERO))),
+        "debtors": living[start : start + capped],
     }
 
 
 async def _ledger_rows(
-    session: AsyncSession, customer_id: uuid.UUID, *, exclude_entry_id: uuid.UUID | None = None
+    session: AsyncSession,
+    customer_id: uuid.UUID,
+    *,
+    exclude_entry_id: uuid.UUID | None = None,
+    branch_id: uuid.UUID | None = None,
 ) -> list[CustomerLedgerEntry]:
-    """The customer's ledger in the order it happened - the one order every read uses."""
+    """The customer's ledger in the order it happened - the one order every read uses.
+
+    `branch_id` narrows it to one branch's entries, for the reads that answer "what does
+    this customer owe HERE". The ordering is unchanged, so a branch slice walks the same
+    way the whole account does.
+    """
+    conditions = [
+        CustomerLedgerEntry.customer_id == customer_id,
+        CustomerLedgerEntry.is_deleted.is_(False),
+    ]
+    if branch_id is not None:
+        conditions.append(CustomerLedgerEntry.branch_id == branch_id)
     rows = (
         (
             await session.execute(
-                select(CustomerLedgerEntry).where(
-                    CustomerLedgerEntry.customer_id == customer_id,
-                    CustomerLedgerEntry.is_deleted.is_(False),
-                )
+                select(CustomerLedgerEntry).where(*conditions)
                 # ONE ORDER, AND IT IS THE ONE THE ROWS WERE WRITTEN IN (20261223001100). Ordering
                 # by created_at could not express it: NOW() is the transaction's start time, so
                 # entries written by one request tie, and the tie was broken by a random uuid - the
@@ -862,13 +957,24 @@ def _walk_ledger(
     unapplied = _ZERO
     allocated_by_rule = False
 
-    def pay_oldest(amount: Decimal) -> None:
+    def pay_oldest(amount: Decimal, branch_id: uuid.UUID | None = None) -> None:
+        """Settle the oldest open documents, of ONE BRANCH when a branch is named.
+
+        The default oldest-document walk used to cross branches: a collection taken at
+        branch A could settle branch B's oldest invoice because it happened to be older.
+        The money then sat in A's drawer against B's sale, A's report showed the customer
+        square and B's still showed the debt - the same defect as naming another branch's
+        invoice by hand, reached by the walk instead. The predicate belongs at the point
+        the walk CHOOSES a document, not only at the point a person names one.
+        """
         nonlocal unapplied
         remaining = amount
         for doc in documents:
             if remaining <= 0:
                 break
             if doc["outstanding"] <= 0:
+                continue
+            if branch_id is not None and doc.get("branch_id") != branch_id:
                 continue
             take = min(remaining, doc["outstanding"])
             doc["outstanding"] = _q2(doc["outstanding"] - take)
@@ -900,6 +1006,7 @@ def _walk_ledger(
             documents.append(
                 {
                     "kind": "invoice",
+                    "branch_id": entry.branch_id,
                     "invoice_id": entry.invoice_id,
                     "invoice_number": None,
                     "business_day": entry.business_day,
@@ -916,6 +1023,7 @@ def _walk_ledger(
                 documents.append(
                     {
                         "kind": "opening_balance",
+                        "branch_id": entry.branch_id,
                         "invoice_id": None,
                         "invoice_number": None,
                         "business_day": entry.business_day,
@@ -930,7 +1038,7 @@ def _walk_ledger(
             else:
                 # A negative opening balance is the pharmacy holding the customer's
                 # money on the day the books opened: a credit, like a collection.
-                pay_oldest(_q2(-entry.amount))
+                pay_oldest(_q2(-entry.amount), entry.branch_id)
         elif entry.entry_type == "return_relief":
             remaining = _q2(-entry.amount)
             doc = open_document(entry.invoice_id)
@@ -943,7 +1051,7 @@ def _walk_ledger(
                 # The debt it was cancelling is already settled, so the credit has
                 # nothing left to cancel on that invoice: it pays the rest of the
                 # account like any other credit.
-                pay_oldest(remaining)
+                pay_oldest(remaining, entry.branch_id)
         elif entry.entry_type == "collection":
             said = recorded.get(entry.id)
             remaining = _q2(-entry.amount)
@@ -963,7 +1071,7 @@ def _walk_ledger(
                 # no invoice to name, and a stale allocation can be short) is placed
                 # by the rule, and the response says so.
                 allocated_by_rule = True
-                pay_oldest(remaining)
+                pay_oldest(remaining, entry.branch_id)
         else:  # pragma: no cover - a new entry type must be taught to this read
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED,

@@ -27,6 +27,20 @@
 #      XPASS(strict) when you forget, and that is the second time in one night the same inversion was
 #      needed.
 #
+#   3. A TEST THAT ASSERTS AN ABSENCE, A ZERO OR A COUNT MUST ALSO BE ABLE TO SAY WHAT IT WOULD HAVE
+#      SEEN IF THE BEHAVIOUR WERE WRONG. This one is sharper than the two above, because it is not an
+#      instrument pointed at the wrong thing - it is an instrument pointed at the defect and calling it
+#      correct. On 2026-12-24 tests/test_payment_allocation_and_reversal.py asserted that the day's
+#      collections NET to 0.00. That test was GREEN, and it was green because it locked in the netting
+#      defect as the expected behaviour. The distinction worth carrying: the lane's proof was written
+#      to demonstrate the bug and only needed inverting, but this one was written by whoever built the
+#      feature, to pin down what they had built, and nobody ever asked whether what they had built was
+#      right. The first is caught by inverting. The second is only caught by asking, of every assertion
+#      of nothing, zero or a count: WHAT WOULD THIS HAVE SEEN IF IT WERE BROKEN? "count == 0" passes
+#      when the feature is missing, when the query is empty, when the filter matches nothing, and when
+#      the code is correct. If the assertion cannot tell those apart it is the same instrument as a
+#      guard with the wrong sign, and it is worse, because it reports success.
+#
 # Usage:  bash tools/preflight/land.sh /tmp/commit-message.txt
 #         (set TEST_DATABASE_URL and PYTHON to include the database checks)
 set -euo pipefail

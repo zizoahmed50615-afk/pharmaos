@@ -11,7 +11,7 @@ is `false` everywhere.
 | ------------------------------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `egyptian-medications.jsonl`         | 27,617 rows, 6.3 MB | the runtime identity map the DDI service reads: `medication_id`, `trade_name_en`, `ingredient_ids` (`ing_rxcui_*`), `ingredient_mapping {confidence, status, reviewed}` |
 | `global-ingredients.jsonl`           | 2,168 rows, 0.4 MB  | the ingredient spine those ids point at: `ingredient_id`, `rxcui`, `name`, source                                                                                       |
-| `import/egyptian-catalogue-seed.csv` | 27,617 rows, 4.2 MB | the 7-column CSV `pharmaos-api catalog-seed` reads (`seed_service._COLUMNS`)                                                                                            |
+| `import/egyptian-catalogue-seed.csv` | 27,617 rows, 4.2 MB | the 7-column CSV `pharmaos-api catalog-import` reads (`seed_service._COLUMNS`)                                                                                            |
 
 Regenerate all of it with `tools/catalog-egypt/` (see that README). The build is
 deterministic and takes about 4 seconds for the full 27,617 rows.
@@ -116,7 +116,7 @@ ingredient text and the source's coverage are the room.
   dataset, which shows internal consistency, not official accuracy.
 - **The seed path carries no barcode column, and neither does the seed file.** `seed_service`
   creates medication + box packaging + price history only, so no barcode reaches the database
-  through `catalog-seed` at all - there is nothing in the file to carry one. Barcodes need a
+  through `catalog-import` at all - there is nothing in the file to carry one. Barcodes need a
   barcode-bearing import (the workbook path, which has GS1 validation and a placeholder rule)
   or scanning at receiving.
 - **No route.** The source has no route column, so `route` ships empty and the

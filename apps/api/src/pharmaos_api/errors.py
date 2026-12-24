@@ -298,6 +298,13 @@ _FALLBACK_MESSAGES: dict[str, str] = {
         "This person asked for their data to be erased, so their identifiers are gone and "
         "cannot be shown again. The account still exists; the numbers do not."
     ),
+    # THE BUYING PLAN'S FIRST CODE, added by the decision-trail slice with no fallback: the web
+    # translates the code and looked right, and every other client would have read "Unexpected
+    # error." at the moment a buyer tried to change a decision the pharmacy had already acted on.
+    ErrorCode.PLAN_LINE_ALREADY_DECIDED: (
+        "This line has already been decided. The first decision is what the pharmacy acted on, and "
+        "a second one would replace that record."
+    ),
     ErrorCode.NO_BRANCH_ASSIGNED: (
         "This account has no branch assigned yet. Ask an administrator to assign one, then try again."
     ),

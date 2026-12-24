@@ -22,7 +22,7 @@ compliance-drain: branch-wide ETA/EDA outbox drain for the scheduled task —
 no actor (audit rows carry NULL actor = system, by design) and FAIL-CLOSED in
 production when only the local simulator is configured.
 
-Every maintenance command (backup/restore/migrate/catalog-seed and the
+Every maintenance command (backup/restore/migrate/catalog-import and the
 first-run flow) holds the device-wide maintenance mutex — a 02:00 scheduled
 backup can never collide with a manual restore.
 
@@ -1849,7 +1849,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Username to record as the importer (default: the first user).",
     )
 
-    c_seed = sub.add_parser("catalog-seed", help="Seed/import catalog from CSV or XLSX.")
+    c_seed = sub.add_parser(
+        "catalog-import",
+        help=(
+            "Import the catalog from CSV or XLSX (and optionally rewrite prices on existing rows)."
+        ),
+    )
     c_seed.add_argument("--file", required=True)
     c_seed.add_argument("--source", default="seed", choices=["seed", "import"])
     c_seed.add_argument(
@@ -2043,7 +2048,7 @@ def main(argv: list[str] | None = None) -> int:
         "device-init",
         "backup",
         "migrate",
-        "catalog-seed",
+        "catalog-import",
         "inventory",
         "alerts-evaluate",
         "compliance-drain",
@@ -2246,7 +2251,7 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: C901 (flat CLI dispatch
                 actor_username=args.actor,
             )
         )
-    if args.command == "catalog-seed":
+    if args.command == "catalog-import":
         return asyncio.run(_catalog_seed(args.file, args.source, args.update_prices))
     if args.command == "skeleton-sale":
         return asyncio.run(_skeleton_sale(args.barcode, args.qty, args.print_host, args.out_file))

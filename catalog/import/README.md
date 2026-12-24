@@ -2,10 +2,10 @@
 
 Two import paths exist in the API, and they are not interchangeable.
 
-## `catalog-seed` — the right path for a reference catalogue
+## `catalog-import` — the right path for a reference catalogue
 
 ```
-pharmaos-api catalog-seed --file catalog/import/egyptian-catalogue-seed.csv --price-source eg-drugs
+pharmaos-api catalog-import --file catalog/import/egyptian-catalogue-seed.csv --price-source eg-drugs
 ```
 
 - Reads `seed_service._COLUMNS`: `commercial_name_en, commercial_name_ar,

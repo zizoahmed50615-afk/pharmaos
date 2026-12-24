@@ -1,7 +1,7 @@
 """Device-wide maintenance mutex (installer decision 13).
 
 Exactly ONE maintenance operation at a time on the device: backup create /
-backup restore / migrate / catalog-seed / first-run wizard all hold this
+backup restore / migrate / catalog-import / first-run wizard all hold this
 lock, so a 02:00 scheduled backup can never collide with a manual restore
 or the first-run wizard.
 

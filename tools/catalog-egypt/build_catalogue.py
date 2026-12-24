@@ -292,7 +292,7 @@ SEED_COLUMNS = (
 
 
 def write_seed_csv(products: list[dict], path: str) -> None:
-    """The CSV seed_service.seed_catalog() reads (pharmaos-api catalog-seed)."""
+    """The CSV seed_service.seed_catalog() reads (pharmaos-api catalog-import)."""
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as handle:
         # LF, not the csv module's default CRLF: a stray CR would end up in the
@@ -358,7 +358,7 @@ def main() -> None:
     parser.add_argument(
         "--seed-csv",
         default="",
-        help="write the 7-column CSV seed_service.seed_catalog() reads (catalog-seed)",
+        help="write the 7-column CSV seed_service.seed_catalog() reads (catalog-import)",
     )
     parser.add_argument(
         "--full-jsonl",

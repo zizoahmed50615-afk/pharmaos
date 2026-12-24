@@ -96,11 +96,25 @@ def initdb_locale_problem() -> str | None:
     if problem:
         return problem
     with tempfile.TemporaryDirectory() as tmp:
+        # THE PROBE'S OWN DIRECTORY, MADE HERE AND CHECKED HERE. initdb was handed a path inside
+        # the temp directory and expected to create it; where that directory is not writable the
+        # probe failed with "Permission denied" naming a path nobody had checked, and the sentence
+        # around it read as an ICU defect. Two different facts: an image without ICU ar-EG, and a
+        # process with nowhere to write.
+        probe_dir = Path(tmp) / "icu-probe"
+        try:
+            probe_dir.mkdir(mode=0o700)
+        except OSError as error:
+            return (
+                f"the ICU probe could not create {probe_dir}: {error}. "
+                "This is the environment, not the database: the check needs a temp directory this "
+                "process can write to, and it must not be reported as a locale failure."
+            )
         result = subprocess.run(  # noqa: S603 - the path comes from PG_BIN_DIR or PATH
             [
                 str(initdb),
                 "-D",
-                str(Path(tmp) / "icu-probe"),
+                str(probe_dir),
                 "-U",
                 "probe",
                 "-A",
@@ -141,6 +155,37 @@ def client_major_problem() -> str | None:
                 f"{server_major}: pg_dump refuses a newer server, so every backup test fails "
                 f"for a reason that is not about backups. Put {binary.parent} first on PATH "
                 "or set PG_BIN_DIR to one complete build"
+            )
+    return None
+
+
+def client_tools_behind_the_server() -> str | None:
+    """The client tools' major, when it is BELOW the server's, and why that is not a failure.
+
+    A portable PostgreSQL build ships the server binaries and nothing else: this sandbox's
+    extracted build has exactly initdb, pg_ctl and postgres, so pg_dump and pg_restore come from
+    the host. When the host's client is older than the server, the backup tests cannot run -
+    pg_dump refuses a newer server - and that is a fact about the machine, not the product.
+
+    It is a SEPARATE question from client_major_problem, which stays a failure: a client NEWER than
+    the server is a configuration somebody can fix, and a missing binary is a broken image. Only
+    "older than the server, on a machine that cannot have a matching client" is the case a caller
+    must be able to tell apart from a defect, and this is the function that tells it.
+    """
+    initdb, problem = _binary("initdb")
+    if problem:
+        return None
+    server_major = _major(initdb)  # type: ignore[arg-type]
+    for tool in ("pg_dump", "pg_restore"):
+        binary, problem = _binary(tool)
+        if problem:
+            return None
+        major = _major(binary)  # type: ignore[arg-type]
+        if major is not None and server_major is not None and major < server_major:
+            return (
+                f"NOT MEASURED: {tool} is major {major} and the server binaries are major "
+                f"{server_major}. This machine has a server it cannot back up, so the backup "
+                "tests measure nothing here. They run on the runner, where both are one build."
             )
     return None
 

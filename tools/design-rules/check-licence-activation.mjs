@@ -39,7 +39,10 @@ if (!atFloor) {
 }
 
 const interpreter = atFloor[0];
-const dsn = `postgresql://postgres@127.0.0.1:${PORT}/pharmaos_activation_qa`;
+// THE DATABASE NAME CARRIES THE SUITE'S OWN MARKER. `pharmaos_activation_qa` does not contain
+// `_qa_`, which is the substring apps/api/tests/conftest.py refuses to run without - so this gate
+// named a database its own suite would not open, and could not have passed even with the test written.
+const dsn = `postgresql://postgres@127.0.0.1:${PORT}/pharmaos_activation_qa_x`;
 const tests = resolve(API, 'tests');
 const candidate = ['test_license_activation_fresh.py', 'test_license_activation.py'].find((name) =>
   existsSync(resolve(tests, name)),
@@ -53,6 +56,42 @@ if (!candidate) {
   process.exit(78);
 }
 
+// THE CLUSTER ON THE NON-DEFAULT PORT IS PART OF THE ROW, NOT A PRECONDITION SOMEBODY REMEMBERS.
+// A gate that refuses to run because a server is absent on a port nothing else uses is a gate that
+// abstains forever on every machine that did not set it up by hand - which is the state this row was
+// in. The script that stands the QA cluster up takes the port, the data directory and the database as
+// environment, so the row brings up its own and migrates it, and the test then finds a database built
+// by the migrations alone.
+const QA_CLUSTER = resolve(REPO, 'tools/preflight/qa-cluster.sh');
+const clusterEnv = {
+  ...process.env,
+  PG_PORT: PORT,
+  PG_DATA: process.env.PHARMAOS_ACTIVATION_PGDATA ?? '/tmp/pgdata-activation',
+  PG_DB: 'pharmaos_activation_qa_x',
+  QA_DATA_DIR: process.env.PHARMAOS_ACTIVATION_DATA_DIR ?? '/tmp/qa-data-activation',
+  PYTHON: interpreter,
+};
+const portAnswers = () => {
+  const probe = spawnSync('bash', ['-c', `exec 3<>/dev/tcp/127.0.0.1/${PORT}`], { timeout: 2000 });
+  return probe.status === 0;
+};
+if (!portAnswers()) {
+  const start = spawnSync('bash', [QA_CLUSTER, 'start'], { env: clusterEnv, encoding: 'utf8' });
+  if (start.status !== 0) {
+    console.error(
+      `FAIL check:licence-activation: could not stand up the cluster on port ${PORT}: ${(start.stderr || start.stdout || '').trim().split('\n').slice(-2).join(' | ')}`,
+    );
+    process.exit(1);
+  }
+  const migrate = spawnSync('bash', [QA_CLUSTER, 'migrate'], { env: clusterEnv, encoding: 'utf8' });
+  if (migrate.status !== 0) {
+    console.error(
+      `FAIL check:licence-activation: the cluster on port ${PORT} came up but the migrations did not apply: ${(migrate.stderr || migrate.stdout || '').trim().split('\n').slice(-2).join(' | ')}`,
+    );
+    process.exit(1);
+  }
+}
+
 const run = spawnSync(interpreter, ['-m', 'pytest', `tests/${candidate}`, '-q'], {
   cwd: API,
   encoding: 'utf8',
@@ -61,6 +100,8 @@ const run = spawnSync(interpreter, ['-m', 'pytest', `tests/${candidate}`, '-q'],
     PYTHONPATH: resolve(API, 'src'),
     TEST_DATABASE_URL: dsn,
     PHARMAOS_QA_PORT: PORT,
+    PHARMAOS_DATA_DIR: clusterEnv.QA_DATA_DIR,
+    PHARMAOS_ACTIVATION_DATA_DIR: clusterEnv.QA_DATA_DIR,
   },
 });
 const output = `${run.stdout ?? ''}${run.stderr ?? ''}`;

@@ -439,11 +439,19 @@ class Settings(BaseSettings):
         base = urlsplit(self.resolved_database_url)
         host = base.hostname or self.db_host
         port = base.port or self.db_port
+        # THE DATABASE NAME COMES FROM THE SAME URL, AND THAT WAS THE HALF LEFT BEHIND (24 Dec). The
+        # 2026-12-19 fix unified the host and the port and left `self.db_name` here, whose
+        # default is "pharmaos". So on a device whose DATABASE_URL names any other database,
+        # activation dialled the right host, the right port and the WRONG database, and answered
+        # "database \"pharmaos\" does not exist" - the same wall as before, one field over, and
+        # just as unreadable to the pharmacy. Found by tests/test_license_activation_fresh.py -
+        # the test this gate said did not exist.
+        database = (base.path or "").lstrip("/") or self.db_name
         # +asyncpg: SQLAlchemy would otherwise reach for psycopg2, which the device
         # does not ship.
         return (
             f"postgresql+asyncpg://chain_writer:{quote(password, safe='')}"
-            f"@{host}:{port}/{self.db_name}"
+            f"@{host}:{port}/{database}"
         )
 
     @property
@@ -458,7 +466,8 @@ class Settings(BaseSettings):
         if not url:
             return "(no chain-writer credential on this device)"
         base = urlsplit(url)
-        return f"{base.hostname or '?'}:{base.port or '?'}/{self.db_name}"
+        database = (base.path or "").lstrip("/") or self.db_name
+        return f"{base.hostname or '?'}:{base.port or '?'}/{database}"
 
     @property
     def runtime_role(self) -> str:

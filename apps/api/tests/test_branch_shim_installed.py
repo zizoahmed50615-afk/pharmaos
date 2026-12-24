@@ -21,16 +21,20 @@ from tests.conftest import (
 
 
 async def test_the_shim_function_and_its_triggers_are_installed(db_session: AsyncSession) -> None:
-    oid = (
-        await db_session.execute(text("SELECT to_regprocedure('qa_grant_user_branches()')"))
+    # to_regprocedure ANSWERS WITH A regprocedure, and asyncpg hands that back as its TEXT form -
+    # 'qa_grant_user_branches()' - not as the oid integer `pg_proc.oid` is compared against. Binding
+    # that text made the query raise DataError ("an integer is required") on the runner, so the
+    # comparison is done in SQL, where the cast happens on the database's own terms.
+    body = (
+        await db_session.execute(
+            text("SELECT prosrc FROM pg_proc WHERE oid = to_regprocedure(:name)"),
+            {"name": "qa_grant_user_branches()"},
+        )
     ).scalar()
-    assert oid is not None, (
+    assert body is not None, (
         "the QA branch-membership shim is not installed in this database: the session fixture "
         "that installs it did not run, or ran against another database"
     )
-    body = (
-        await db_session.execute(text("SELECT prosrc FROM pg_proc WHERE oid = :oid"), {"oid": oid})
-    ).scalar()
     assert _QA_STRICT_SETTING in body, (
         "the installed shim body does not read the QA setting, so it is an older copy that cannot "
         "be switched off"

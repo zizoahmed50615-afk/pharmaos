@@ -75,6 +75,7 @@
     "test_boot_migration_deadline_reason.py",
     "test_branch_guard_content_type.py",
     "test_branch_isolation.py",
+    "test_branch_shim_installed.py",
     "test_branch_transfer.py",
     "test_business_date.py",
     "test_cashier_close_reason.py",
@@ -305,6 +306,7 @@
     "test_purchase_settlement.py",
     "test_purchases_m1.py",
     "test_purchases_po_m2.py",
+    "test_qa_shim_is_qa_only.py",
     "test_query_plans.py",
     "test_rate_limit.py",
     "test_rbac.py",
@@ -534,6 +536,7 @@
     [
       "test_branch_guard_content_type.py",
       "test_branch_isolation.py",
+      "test_branch_shim_installed.py",
       "test_business_date.py",
       "test_cashier_close_reason.py",
       "test_cashier_closed_by.py",
@@ -541,7 +544,8 @@
       "test_catalog.py",
       "test_catalog_coverage_plans.py",
       "test_catalog_identity_pipeline.py",
-      "test_catalog_import_jobs.py"
+      "test_catalog_import_jobs.py",
+      "test_qa_shim_is_qa_only.py"
     ],
     [
       "test_catalog_io.py",
@@ -996,18 +1000,23 @@
     "budget_seconds": 90,
     "measured_from": "/workspace/pharmaos-manifest/measurements.json",
     "hand_added": [
+      "catalog/test_packaging_levels.py",
       "licensing/test_restore_under_a_surviving_state_dir.py",
+      "test_branch_shim_installed.py",
       "test_debt_ageing.py",
       "test_employee_employment.py",
       "test_event_links.py",
       "test_gate_external_chunks.py",
       "test_invoice_cancellation.py",
       "test_lock_probe.py",
+      "test_packaging_levels_release.py",
       "test_payment_allocation_and_reversal.py",
       "test_payment_methods_wallet_transfer.py",
       "test_per_person_read_indexes.py",
       "test_permission_resolution_is_cached.py",
       "test_prescriptions_search.py",
+      "test_purchase_receive_guards.py",
+      "test_qa_shim_is_qa_only.py",
       "test_receipt_seller_line.py",
       "test_report_cash_agreement.py",
       "test_reports_cross_layer.py",
@@ -1029,10 +1038,7 @@
       "test_staff_profile_sections.py",
       "test_staff_query_plans.py",
       "test_the_pharmacy_day_is_the_products_day.py",
-      "test_users_list_filters.py",
-      "catalog/test_packaging_levels.py",
-      "test_packaging_levels_release.py",
-      "test_purchase_receive_guards.py"
+      "test_users_list_filters.py"
     ],
     "hand_added_note": "These files were placed by file count, not by measurement: run-suite-manifest.sh --write refuses to partition without timings, which is correct, and the chunks above were packed from measurements.json. A real repack has to time each of these and re-pack to the budget; until then the manifest is complete but its chunk balance is not measured for these entries."
   }

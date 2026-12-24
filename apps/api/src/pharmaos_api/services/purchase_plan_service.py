@@ -51,7 +51,7 @@ from pharmaos_api.models import (
     Supplier,
     User,
 )
-from pharmaos_api.services import audit_service
+from pharmaos_api.services import audit_service, catalog_service
 from pharmaos_api.timeutil import pharmacy_today
 
 #: The reasons the rule emits today. Deliberately not a CHECK in the database: the engine may
@@ -105,23 +105,13 @@ def _money(value: Decimal | None) -> str | None:
 
 
 def _factor(levels: dict[int, Decimal | None], level: int) -> Decimal | None:
-    """How many smallest units one unit of `level` holds, or None when the pack size is unknown.
+    """The factor for one packaging level, from the ONE rule that defines it.
 
-    The same rule as catalog_service.smallest_unit_factor - the product of qty_in_parent over
-    every DEEPER level - restated here as a pure function over one medication's levels so the
-    comparison can be computed for a whole plan without a query per line. A test asserts the two
-    agree for a three-level medicine, because two copies of one rule are a defect waiting for the
-    day they disagree.
+    This used to restate catalog_service.smallest_unit_factor here. It now calls it, because two
+    copies of one rule are a defect on the day they disagree, and the day they disagree every
+    quantity on the plan screen is wrong in a way that still looks plausible.
     """
-    total = Decimal(1)
-    for deeper in sorted(levels):
-        if deeper <= level:
-            continue
-        parent = levels[deeper]
-        if parent is None:
-            return None
-        total *= Decimal(parent)
-    return total
+    return catalog_service.pack_factor(levels, level)
 
 
 async def _levels_by_medication(

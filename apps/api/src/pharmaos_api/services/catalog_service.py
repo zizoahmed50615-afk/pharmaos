@@ -18,7 +18,7 @@ Deletion is SOFT only; medication.deleted is an audited operation.
 """
 
 import uuid
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -504,6 +504,55 @@ async def get_barcodes(session: AsyncSession, medication_id: uuid.UUID) -> list[
         .scalars()
         .all()
     )
+
+
+def pack_factor(levels: dict[int, Decimal | None], level: int) -> Decimal | None:
+    """How many smallest units one unit of `level` holds, from a medication's own level map.
+
+    The pure form of :func:`smallest_unit_factor`: the product of ``qty_in_parent`` over every
+    DEEPER level, or None when a pack size on the way down is not recorded. Two copies of this rule
+    is a defect waiting for the day they disagree, so the SQL-shaped reader below and every caller
+    that already holds a level map come through here.
+
+    THE COLUMN IT REPLACES. ``medication_packaging.content_in_base_units`` looks like this number
+    and is not: it was backfilled once (20261223001400) for the rows that existed then, so a
+    packaging row created afterwards carries 1.000 whatever its chain says. Anything that reads it
+    multiplies a quantity by one and looks plausible. Derive, do not read.
+    """
+    total = Decimal(1)
+    for deeper in sorted(levels):
+        if deeper <= level:
+            continue
+        parent = levels[deeper]
+        if parent is None:
+            return None
+        total *= Decimal(parent)
+    return total
+
+
+async def levels_by_medication(
+    session: AsyncSession, medication_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, dict[int, Decimal | None]]:
+    """``medication_id -> {level: qty_in_parent}`` for the medications asked for, in one query."""
+    ids = set(medication_ids)
+    if not ids:
+        return {}
+    rows = (
+        await session.execute(
+            select(
+                MedicationPackaging.medication_id,
+                MedicationPackaging.level,
+                MedicationPackaging.qty_in_parent,
+            ).where(
+                MedicationPackaging.medication_id.in_(ids),
+                MedicationPackaging.is_deleted.is_(False),
+            )
+        )
+    ).all()
+    levels: dict[uuid.UUID, dict[int, Decimal | None]] = {}
+    for medication_id, level, qty_in_parent in rows:
+        levels.setdefault(medication_id, {})[level] = qty_in_parent
+    return levels
 
 
 async def smallest_unit_factor(

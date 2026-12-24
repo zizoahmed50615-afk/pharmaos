@@ -171,12 +171,26 @@ for (let i = start; i < steps.length; i += 1) {
   // exited 1 at 3a954335 after a duration swinging between 23 seconds and 13 minutes, having printed nothing
   // but PASS lines, and the register's only verdict was "STOPPED ... exited 1". The output is printed here
   // immediately after the step, in order, so the log still carries everything the gate wrote.
+  // EVERY GATE HAS A CEILING, AND A GATE THAT HITS IT IS A NAMED ROW RATHER THAN A JOB THAT NEVER ENDED.
+  // Without this the only ceiling was the workflow's, so one hung gate killed the whole run and the reader
+  // learned nothing except that the job did not finish - the same failure as a suite that hangs 155 minutes
+  // past its norm. The ceiling is per gate, generous enough for the slowest rendered sweep (measured 219s,
+  // 179s and 222s on the runner) and small enough that a hang is reported while the register still has time
+  // to run the rest: 900s, or GATE_TIMEOUT_SECONDS when a lane needs a different one.
+  const gateTimeoutMs = Number(process.env.GATE_TIMEOUT_SECONDS ?? 900) * 1000;
   const run = spawnSync('npm', ['run', '-s', step], {
     cwd: WEB,
     stdio: ['ignore', 'pipe', 'pipe'],
     encoding: 'utf8',
+    timeout: gateTimeoutMs,
+    killSignal: 'SIGTERM',
   });
-  if (run.error) {
+  // A CEILING IS NOT A MISSING TOOL. spawnSync reports its own timeout as an error with code ETIMEDOUT,
+  // which the branch below used to read as "npm cannot run" and exit the whole register at 78 - so the
+  // first gate to hang would have stopped the run instead of being named and stepped over. The two are
+  // different facts: one says the machine has no npm, the other says this gate did not finish.
+  const hitCeiling = run.error?.code === 'ETIMEDOUT';
+  if (run.error && !hitCeiling) {
     console.error(
       `\nNOT RUN  cannot run "npm run -s ${step}" (${String(run.error.message).split('\n')[0]}) - the register did not measure it`,
     );
@@ -185,7 +199,14 @@ for (let i = start; i < steps.length; i += 1) {
   const ms = Date.now() - t0;
   const said = `${run.stdout ?? ''}${run.stderr ?? ''}`;
   if (said) process.stdout.write(said.endsWith('\n') ? said : `${said}\n`);
-  const code = run.status ?? 1;
+  const timedOut = hitCeiling || (run.signal === 'SIGTERM' && ms >= gateTimeoutMs - 2000);
+  if (timedOut) {
+    console.error(
+      `\nHUNG  "${step}" hit its ${Math.round(gateTimeoutMs / 1000)}s ceiling and was killed - the gate did not ` +
+        'finish, so this row is a hang rather than a red. Every other gate still runs.',
+    );
+  }
+  const code = timedOut ? 124 : (run.status ?? 1);
   record(
     step,
     code,
@@ -193,6 +214,10 @@ for (let i = start; i < steps.length; i += 1) {
     (said.split('\n').find((line) => line.trim().length > 0) ?? '').trim().slice(0, 200),
   );
   if (code !== 0) {
+    // A HANG IS ALREADY REPORTED, and the branches below would report it a second time as "killed by
+    // SIGTERM WITHOUT A REASON" - which reads as a gate that said nothing, when what happened is that it
+    // never finished. One fact, one line.
+    if (timedOut) continue;
     const notRun = steps.slice(i + 1);
     // A GATE THAT COULD NOT RUN HAS NOT SAID THE TREE IS RED. 2 is "could not run" and 78 is
     // "not measured" in this repository's vocabulary: both mean the gate produced no verdict about
@@ -282,7 +307,14 @@ const writeSummary = () => {
   lines.push('| - | ---- | ------- | -- | -------------------------- |');
   steps.forEach((name, i) => {
     const row = progress.steps.find((s) => s.step === name);
-    const verdict = row === undefined ? 'did not run' : row.code === 0 ? 'pass' : `exit ${row.code}`;
+    const verdict =
+      row === undefined
+        ? 'did not run'
+        : row.code === 0
+          ? 'pass'
+          : row.code === 124
+            ? 'HUNG - hit its ceiling'
+            : `exit ${row.code}`;
     const ms = row?.ms ?? '';
     const said = (row?.first_line ?? '').replace(/\|/g, '\\|').slice(0, 160);
     lines.push(`| ${i + 1} | ${name} | ${verdict} | ${ms} | ${said} |`);

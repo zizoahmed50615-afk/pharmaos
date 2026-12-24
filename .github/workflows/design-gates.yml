@@ -42,7 +42,13 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     # They RUN the register, so the ceiling has to cover a whole register rather than a gate.
-    timeout-minutes: 90
+    # MEASURED, NOT ROUND. The register's own log on run 51675181525 ran from 22:06:59 to 22:20:50 - 13m51s
+    # for check:register alone, with the three rendered sweeps at 219s, 179s and 222s inside it - plus about
+    # three minutes of checkout, install and harness render, and check:populations after it. That is ~17
+    # minutes of work; 30 gives it room to be slow on a cold runner and still refuses to sit for an hour and
+    # a half. A workflow that cannot tell "slow" from "stuck" is the same instrument failure as a counter
+    # that reads half its population.
+    timeout-minutes: 30
     concurrency:
       group: design-gates-register-${{ github.ref }}
       cancel-in-progress: true
@@ -88,6 +94,10 @@ jobs:
       # refuses to leave that file in the checkout.
       - name: check:register — the register, in order, with its progress file
         working-directory: apps/web
+        # The job's ceiling is the outer bound; this one names the step. Each GATE also has its own ceiling
+        # inside the runner (GATE_TIMEOUT_SECONDS, 900 by default), so a hung gate reports as a named HUNG
+        # row and the register still runs the rest.
+        timeout-minutes: 25
         run: |
           set -uo pipefail
           pnpm check:register || rc=$?

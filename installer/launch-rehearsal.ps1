@@ -701,38 +701,51 @@ if ($SelfTestLicenceBranches) {
         $script:activated = $false
     }
 
-    # Pass 1: no licence handed in. The message must print and the step must carry
-    # on as UNPROVEN rather than throwing.
+    # Pass 1: no licence handed in. The branch prints the UNPROVEN line, marks step 2 UNPROVEN, and
+    # then STOPS THE RUN ON PURPOSE - every step behind it needs an activated device, so scoring them
+    # would report the product failing checks it never ran. This self-test used to assert the branch
+    # "carried on", which was true before that stop was added; run 51655475556 failed here for exactly
+    # that reason, and the instrument was measuring its own stale expectation rather than the branch.
     $env:PHARMAOS_REHEARSAL_LICENSE = ''
     Reset-StepState
     $before = $failed
     $threw = ''
     try { & $step } catch { $threw = $_.Exception.Message }
     $printedText = ($script:printedLines -join "`n")
+    $stoppedDeliberately = $false
     if ($threw) {
-        Write-Host "  FAIL the absent-licence branch threw: $threw" -ForegroundColor Red
-        $failed++
+        if ($threw -match [regex]::Escape('REHEARSAL_STOPPED_FOR_UNPROVEN_ACTIVATION')) {
+            $stoppedDeliberately = $true
+        }
+        else {
+            Write-Host "  FAIL the absent-licence branch threw something other than the deliberate stop: $threw" -ForegroundColor Red
+            $failed++
+        }
     }
     else {
-        if ($printedText -notmatch [regex]::Escape('device HWID: ' + $selftestHwid)) {
-            Write-Host "  FAIL the absent-licence branch did not print the device HWID" -ForegroundColor Red
-            $failed++
-        }
-        if ($printedText -notmatch [regex]::Escape('UNPROVEN licence activation: PHARMAOS_REHEARSAL_LICENSE is not set.')) {
-            Write-Host "  FAIL the absent-licence branch did not print its UNPROVEN message" -ForegroundColor Red
-            $failed++
-        }
-        if (-not $UnprovenSteps.Contains(2)) {
-            Write-Host "  FAIL the absent-licence branch did not mark step 2 UNPROVEN" -ForegroundColor Red
-            $failed++
-        }
-        if ($script:activated) {
-            Write-Host "  FAIL the absent-licence branch called activation" -ForegroundColor Red
-            $failed++
-        }
+        Write-Host "  FAIL the absent-licence branch carried on: every step behind it needs an activated device, so the run must stop here" -ForegroundColor Red
+        $failed++
     }
-    if (-not $threw -and $failed -eq $before) {
-        Write-Host "  OK   no licence: the UNPROVEN message printed and the step carried on" -ForegroundColor Green
+    # What the branch printed before it stopped is asserted either way: the stop is not a licence to
+    # skip the messages a reader depends on.
+    if ($printedText -notmatch [regex]::Escape('device HWID: ' + $selftestHwid)) {
+        Write-Host "  FAIL the absent-licence branch did not print the device HWID" -ForegroundColor Red
+        $failed++
+    }
+    if ($printedText -notmatch [regex]::Escape('UNPROVEN licence activation: PHARMAOS_REHEARSAL_LICENSE is not set.')) {
+        Write-Host "  FAIL the absent-licence branch did not print its UNPROVEN message" -ForegroundColor Red
+        $failed++
+    }
+    if (-not $UnprovenSteps.Contains(2)) {
+        Write-Host "  FAIL the absent-licence branch did not mark step 2 UNPROVEN" -ForegroundColor Red
+        $failed++
+    }
+    if ($script:activated) {
+        Write-Host "  FAIL the absent-licence branch called activation" -ForegroundColor Red
+        $failed++
+    }
+    if ($stoppedDeliberately -and $failed -eq $before) {
+        Write-Host "  OK   no licence: the UNPROVEN message printed, step 2 was marked UNPROVEN, and the run stopped on purpose" -ForegroundColor Green
     }
 
     # Pass 2: a licence handed in. The NOTE must print with the licence's own id and

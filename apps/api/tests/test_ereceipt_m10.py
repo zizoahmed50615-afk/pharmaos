@@ -1097,7 +1097,12 @@ async def test_the_issued_uuid_is_the_hash_a_fresh_process_computes(
     script = (
         "import sys\n"
         "from pharmaos_api.services.compliance import eta_canonical\n"
-        "doc = eta_canonical.load_json(sys.stdin.read())\n"
+        # BYTES, DECODED AS UTF-8. sys.stdin.read() decodes with the CHILD's locale codec - cp1252
+        # on Windows - so the Arabic in the document arrived as replacement characters and
+        # lone surrogates, and re-encoding it for the hash raised "surrogates not allowed"
+        # (24 Dec 2026: UnicodeEncodeError at eta_canonical.py:128 in a fresh interpreter). The
+        # parent already writes UTF-8; the child now reads UTF-8 instead of guessing.
+        "doc = eta_canonical.load_json(sys.stdin.buffer.read().decode('utf-8'))\n"
         "doc['header']['uuid'] = ''\n"
         "print(eta_canonical.receipt_uuid(doc))\n"
     )

@@ -446,6 +446,20 @@ async def collect(
     open_session = await cashier_service.get_open_session(
         session, branch_id=branch_id, cashier_id=actor.id
     )
+    # CASH WITH NO DRAWER OPEN IS REFUSED, the same way a cash movement is. Cash that arrives with
+    # nowhere to be counted is, at close, either short by exactly that amount or invisible, and
+    # both are worse than a refusal at the moment it happens: a refusal is a sentence the cashier
+    # can act on, and a shortage is a reason they have to invent later. It also removes the "booked
+    # against no session" state entirely rather than needing a report to compensate for it.
+    if method == "cash" and open_session is None:
+        raise ApiError(
+            ErrorCode.SESSION_NOT_OPEN,
+            409,
+            message=(
+                "A cash collection needs an open drawer: the cash has to be counted somewhere. "
+                "Open the till and take the collection again."
+            ),
+        )
     entry = CustomerLedgerEntry(
         branch_id=branch_id,
         customer_id=customer_id,

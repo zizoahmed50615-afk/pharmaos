@@ -12,6 +12,21 @@
 # script around it. So every check here runs under `set -e`, in order, and the commit is the last thing
 # that can happen. There is no flag to skip a check.
 #
+# TWO MORE RULES, both learned the same night and both about a check looking at the wrong thing:
+#
+#   1. A GUARD WHOSE SUBJECT IS THE WRONG SIGN IS NOT A GUARD. A collection reversal was made to ask
+#      whether the drawer covered the ledger amount, which is negative - so the check asked whether a
+#      drawer covers MINUS sixty, every drawer does, and the cash left. It is the same defect as a gate
+#      whose population is the wrong files: not that it failed to look, but that it looked at something
+#      else and reported success. Read the value the check is about, not the value that is nearby.
+#
+#   2. A TEST THAT ASSERTS A DEFECT IS NOT A REGRESSION TEST. A proof copied from a read-only lane shows
+#      the product is broken, so it PASSES while the defect stands and would keep passing after a fix
+#      that changed the behaviour it asserted. Invert it before it lands: the lane's "the drawer goes to
+#      -60.00" becomes "the reversal is refused and the drawer stays at 0.00". pytest says so with
+#      XPASS(strict) when you forget, and that is the second time in one night the same inversion was
+#      needed.
+#
 # Usage:  bash tools/preflight/land.sh /tmp/commit-message.txt
 #         (set TEST_DATABASE_URL and PYTHON to include the database checks)
 set -euo pipefail

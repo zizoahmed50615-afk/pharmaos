@@ -188,3 +188,41 @@ async def test_a_reversal_pays_cash_out_of_a_drawer_that_never_held_it(
             idempotency_key=f"mv-{uuid.uuid4().hex[:10]}",
         )
     assert refused.value.code == ErrorCode.CASH_MOVEMENT_EXCEEDS_DRAWER
+
+
+async def test_a_cash_collection_with_no_drawer_open_is_refused(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """Cash with nowhere to be counted is refused where it happens, not discovered at close.
+
+    A collection taken with no drawer open had nowhere to land: the ledger row carried no session,
+    the post-close report looks only at credit notes, and the day report netted the money away. At
+    close the till was either short by exactly that amount or the cash was invisible, and a cashier
+    who is short writes a reason for it - a reason about a movement nobody recorded.
+
+    So the refusal is the fix: the same E-CSH-002 a cash movement answers with, at the same moment,
+    so there is no "booked against no session" state left to report on. The wallet path is untouched
+    - that money never went into a drawer.
+    """
+    # The credit sale needs a shift, so the debt is created with one open and the drawer is closed
+    # before the collection: that is the counter state the finding describes - a customer paying a
+    # debt at a till that is not open.
+    drawer = await cashier_service.open_session(
+        db_session, actor=actor, branch_id=branch.id, opening_float=Decimal("0.00")
+    )
+    cust = await _debt_of(db_session, actor, branch)
+    await _close(db_session, actor, drawer, "0.00")
+    await db_session.commit()
+    assert await cashier_service.get_open_session(
+        db_session, branch_id=branch.id, cashier_id=actor.id
+    ) is None
+
+    cust_id = cust.id
+    with pytest.raises(ApiError) as refused:
+        await _collect(db_session, actor, branch, cust)
+    assert refused.value.code == ErrorCode.SESSION_NOT_OPEN
+    await db_session.rollback()
+
+    # Nothing was booked: the debt is still the whole debt. Read by id - the rollback expires the
+    # instance and touching it here would issue IO the async session cannot await.
+    assert await receivables_service.balance(db_session, cust_id) == Decimal("60.00")

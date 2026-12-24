@@ -375,6 +375,9 @@ if (undeclared < baseline.undeclared) {
     `\n✖ STALE  ${undeclared} undeclared call site(s), baseline says ${baseline.undeclared}. Lower it to ${undeclared} in the ` +
       'same commit as the dialogs you declared: a baseline that only ever holds is a budget nobody is spending down.',
   );
+  for (const [file, n] of fellFiles) {
+    console.error(`    ${file}: ${n} call site(s), baseline ${baselineFiles[file] ?? 0}`);
+  }
   process.exit(3);
 }
 

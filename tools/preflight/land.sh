@@ -23,6 +23,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 PYTHON="${PYTHON:-python3}"
+
+# THE CLUSTER'S BINARIES ON PATH, because the tests expect them there. gate_environment resolves
+# initdb, pg_dump and the rest from PATH, so a gate that runs a touched test file in a different
+# environment than the person did turns a green file red - measured on 2026-12-24, when the first land
+# of the gate_environment change failed 5 of 6 for a PATH it had not set.
+if [ -d "${PG_HOME:-/tmp/pgsql}/bin" ]; then
+  export PATH="${PG_HOME:-/tmp/pgsql}/bin:$PATH"
+  export LD_LIBRARY_PATH="${PG_HOME:-/tmp/pgsql}/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
 CHANGED="$(git status --porcelain)"
 
 echo "== 1/5 ruff ratchet"

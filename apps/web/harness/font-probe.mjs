@@ -139,11 +139,34 @@ if (installed.length === 0) {
   failed = true;
 } else {
   const decider = installed[0];
-  if (measured[0] && !measured[0].installed) {
-    console.log(
-      `  note: ${measured[0].fam} is not installed here, so the verdict comes from ${decider.fam} - the ` +
-        'declared first face was never measured on this machine',
-    );
+  const first = measured[0];
+  if (first && !first.installed) {
+    // THREE STATES, NOT TWO (ruled 24 Dec). The declared first face is what the product intends, and on
+    // this machine it is not there, so the number above was measured on a face the product did not choose.
+    // Reporting that as a PASS is how the audit found this gate green with Noto Naskh deleted; reporting
+    // it as FAIL fails every run for a fact about the runner, and a gate that is always red is one nobody
+    // reads. NOT MEASURED is the only true answer here, and the register counts it in the unproven column.
+    //
+    // ON THE DEVICE IT IS A DEFECT, NOT AN ABSENCE. Windows is the machine the product ships to; a face
+    // the product declares and the device does not have is something a pharmacy would see, so there it
+    // fails instead of abstaining.
+    const where = `${process.platform} ${process.arch}, ${process.version}`;
+    if (process.platform === 'win32') {
+      console.error(
+        `FAIL the device does not have the face the product declares first: ${first.fam}. ` +
+          `Declared stack: ${JSON.stringify(STACK)}. The number above (${decider.wawVsG}) came from ` +
+          `${decider.fam}, which is not the face the product chose.`,
+      );
+      failed = true;
+    } else {
+      console.log(
+        `NOT MEASURED: the product declares ${first.fam} first and this machine (${where}) does not have ` +
+          `it, so the ${decider.wawVsG} above is ${decider.fam}, not the declared face. Only a machine ` +
+          'that has the face can measure it.',
+      );
+      if (file) console.log(`      file: ${file}`);
+      process.exit(78);
+    }
   }
   if (decider.wawVsG < FLOOR) {
     console.error(`FAIL waw-vs-g ${decider.wawVsG} below the floor ${FLOOR} in ${decider.fam}`);

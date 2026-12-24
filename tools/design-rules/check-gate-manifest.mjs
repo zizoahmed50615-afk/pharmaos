@@ -641,13 +641,26 @@ if (CI_ARRAY) {
   }
   const running = gated.filter((name) => !runNowhere.includes(name));
   const provenRunning = running.filter((name) => canFail.proven_red.includes(name));
-  const unprovenRunning = running.length - provenRunning.length;
+  // THE THIRD STATE COUNTS, AND IT COUNTS ON THE CEILING SIDE. A gate that runs, declines to judge and
+  // says NOT MEASURED is not proven and it is not green: counting it as either is how a register reports a
+  // gate as present while it is measuring a fallback, which is the defect check:font-legibility was fixed
+  // for. It is named separately so the reader can see how much of the ceiling is "did not judge" rather
+  // than "never shown able to fail".
+  const notMeasured = running.filter((name) => (canFail.not_measured ?? []).includes(name));
+  const unprovenRunning = running.length - provenRunning.length - notMeasured.length;
+  const both = provenRunning.filter((name) => notMeasured.includes(name));
   console.log(
-    `  of the ${running.length} that run on some machine, ${provenRunning.length} are proven able to fail and ` +
-      `${unprovenRunning} are not (proven floor ${canFail.proven_running_floor ?? 0}, unproven ceiling ${
+    `  of the ${running.length} that run on some machine: ${provenRunning.length} proven able to fail, ` +
+      `${notMeasured.length} report NOT MEASURED where they run, ${unprovenRunning} neither ` +
+      `(proven floor ${canFail.proven_running_floor ?? 0}, unproven ceiling ${
         canFail.unproven_running_ceiling ?? 0
       })`,
   );
+  if (both.length > 0) {
+    canFailProblems.push(
+      `\nA gate is listed as both proven and not-measured: ${both.join(', ')}. It cannot be both; the register would be counting it twice, once in the floor and once in the ceiling.`,
+    );
+  }
   if (provenRunning.length < (canFail.proven_running_floor ?? 0)) {
     canFailProblems.push(
       `\nFewer gates are proven able to fail than the register recorded: ${provenRunning.length} against ${canFail.proven_running_floor}. A proof does not expire; if a gate can no longer be made to fail, that is the finding.`,

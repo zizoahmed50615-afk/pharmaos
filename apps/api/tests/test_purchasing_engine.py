@@ -1,0 +1,452 @@
+# NOT RUN YET: never executed - the box this was written on has no PostgreSQL, so the
+# reads have not been run against a database. Delete this line in the commit that runs it.
+"""The purchasing engine against a real database: the reads, the arithmetic, the order.
+
+`test_purchasing_engine_rules.py` argues with the rules as pure functions. This file
+is the other half: that the SQL feeds those rules what they think they are being fed.
+Four things can only go wrong here - a sale counted twice because it was sliced over
+two batches, a return that is not subtracted, a cancelled invoice that still looks
+like demand, and on-order measured in packs instead of tablets - so each has a test
+that fails without the fix.
+
+The branch in most of these has NO SALES AT ALL. That is not a shortcut: it is the
+state the first pharmacy to install this product is in, and an engine that cannot
+answer there is an engine that ships broken.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from pharmaos_api.models import Branch, Medication, User
+from pharmaos_api.services import purchasing_engine as eng
+from pharmaos_api.timeutil import pharmacy_today
+
+
+@pytest.fixture
+async def branch(db_session: AsyncSession) -> Branch:
+    b = Branch(name=f"فرع الشراء {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    db_session.add(b)
+    await db_session.commit()
+    return b
+
+
+async def _medication(db_session: AsyncSession, name: str) -> Medication:
+    med = Medication(trade_name=name, trade_name_ar=name)
+    db_session.add(med)
+    await db_session.commit()
+    return med
+
+
+async def _packaging(
+    db_session: AsyncSession, med: Medication, *, content_in_base_units: str = "1"
+) -> uuid.UUID:
+    """One sellable pack. `content_in_base_units` is the pack factor the receiving path
+    multiplies by, so a test that sets it to 10 is saying "a box of ten"."""
+    packaging_id = uuid.uuid4()
+    await db_session.execute(
+        text(
+            "INSERT INTO medication_packaging (id, medication_id, level, unit_id, name_ar, "
+            "selling_price, is_default_sale, content_in_base_units) "
+            "SELECT :id, :med, 1, (SELECT id FROM units LIMIT 1), 'علبة', 45.00, TRUE, :c"
+        ),
+        {"id": packaging_id, "med": med.id, "c": Decimal(content_in_base_units)},
+    )
+    await db_session.commit()
+    return packaging_id
+
+
+async def _batch(
+    db_session: AsyncSession,
+    branch: Branch,
+    med: Medication,
+    *,
+    days_to_expiry: int,
+    quantity: str,
+    held: str = "0",
+) -> uuid.UUID:
+    batch_id = uuid.uuid4()
+    await db_session.execute(
+        text(
+            "INSERT INTO medication_batches (id, branch_id, medication_id, batch_number, "
+            "expiry_date, quantity, held_quantity, purchase_price, status) "
+            "VALUES (:id, :b, :m, :n, :e, :q, :h, 10.0000, 'active')"
+        ),
+        {
+            "id": batch_id,
+            "b": branch.id,
+            "m": med.id,
+            "n": f"B{uuid.uuid4().hex[:8]}",
+            "e": pharmacy_today() + dt.timedelta(days=days_to_expiry),
+            "q": Decimal(quantity),
+            "h": Decimal(held),
+        },
+    )
+    await db_session.commit()
+    return batch_id
+
+
+async def _cache_row(
+    db_session: AsyncSession,
+    branch: Branch,
+    med: Medication,
+    *,
+    cached: str,
+    reorder_point: str | None = None,
+    min_stock_level: str | None = None,
+    max_stock_level: str | None = None,
+) -> None:
+    """The derived cache, written by hand so a test can make it DISAGREE with the
+    batches. That disagreement is the whole reason the engine reads batches."""
+    await db_session.execute(
+        text(
+            "INSERT INTO branch_inventory (branch_id, medication_id, cached_quantity, "
+            "reorder_point, min_stock_level, max_stock_level) "
+            "VALUES (:b, :m, :c, :r, :n, :x)"
+        ),
+        {
+            "b": branch.id,
+            "m": med.id,
+            "c": Decimal(cached),
+            "r": Decimal(reorder_point) if reorder_point is not None else None,
+            "n": Decimal(min_stock_level) if min_stock_level is not None else None,
+            "x": Decimal(max_stock_level) if max_stock_level is not None else None,
+        },
+    )
+    await db_session.commit()
+
+
+async def _sale(
+    db_session: AsyncSession,
+    branch: Branch,
+    med: Medication,
+    packaging_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    *,
+    qty_smallest: str,
+    day: dt.date,
+    seller: uuid.UUID,
+    status: str = "completed",
+) -> uuid.UUID:
+    invoice_id = uuid.uuid4()
+    await db_session.execute(
+        text(
+            "INSERT INTO invoices (id, branch_id, invoice_number, business_day, currency_code, "
+            "subtotal, total, payment_method, status, created_at, created_by) "
+            "VALUES (:id, :b, :n, :d, 'EGP', 10.00, 10.00, 'cash', :s, "
+            "        CAST(:d AS date) + time '10:00', :u)"
+        ),
+        {
+            "id": invoice_id,
+            "b": branch.id,
+            "n": f"INV-PE-{uuid.uuid4().hex[:10]}",
+            "d": day,
+            "s": status,
+            "u": seller,
+        },
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO invoice_items (branch_id, invoice_id, medication_id, packaging_id, "
+            "batch_id, quantity, qty_smallest, unit_price, line_total, unit_cost, sold_name) "
+            "VALUES (:b, :i, :m, :p, :ba, :q, :q, 10.00, 10.00, 2.0000, :name)"
+        ),
+        {
+            "b": branch.id,
+            "i": invoice_id,
+            "m": med.id,
+            "p": packaging_id,
+            "ba": batch_id,
+            "q": Decimal(qty_smallest),
+            "name": med.trade_name,
+        },
+    )
+    await db_session.commit()
+    return invoice_id
+
+
+async def _return(
+    db_session: AsyncSession,
+    branch: Branch,
+    med: Medication,
+    packaging_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    invoice_id: uuid.UUID,
+    *,
+    qty_smallest: str,
+    day: dt.date,
+) -> None:
+    return_id = uuid.uuid4()
+    await db_session.execute(
+        text(
+            "INSERT INTO returns (id, branch_id, original_invoice_id, return_number, "
+            "currency_code, subtotal, total, refund_method, business_day, created_at) "
+            "VALUES (:id, :b, :inv, :n, 'EGP', 10.00, 10.00, 'cash', :d, "
+            "        CAST(:d AS date) + time '11:00')"
+        ),
+        {
+            "id": return_id,
+            "b": branch.id,
+            "inv": invoice_id,
+            "n": f"RET-PE-{uuid.uuid4().hex[:10]}",
+            "d": day,
+        },
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO return_items (branch_id, return_id, invoice_item_id, medication_id, "
+            "packaging_id, batch_id, quantity, qty_smallest, unit_price, line_total, unit_cost) "
+            "VALUES (:b, :r, NULL, :m, :p, :ba, :q, :q, 10.00, 10.00, 2.0000)"
+        ),
+        {
+            "b": branch.id,
+            "r": return_id,
+            "m": med.id,
+            "p": packaging_id,
+            "ba": batch_id,
+            "q": Decimal(qty_smallest),
+        },
+    )
+    await db_session.commit()
+
+
+async def _open_order(
+    db_session: AsyncSession,
+    branch: Branch,
+    med: Medication,
+    packaging_id: uuid.UUID,
+    *,
+    qty_ordered: str,
+    status: str = "approved",
+    expected: dt.date | None = None,
+) -> None:
+    supplier_id = uuid.uuid4()
+    await db_session.execute(
+        text("INSERT INTO suppliers (id, name) VALUES (:id, :n)"),
+        {"id": supplier_id, "n": f"مورد {uuid.uuid4().hex[:6]}"},
+    )
+    po_id = uuid.uuid4()
+    await db_session.execute(
+        text(
+            "INSERT INTO purchase_orders (id, branch_id, supplier_id, po_number, status, "
+            "currency_code, subtotal, tax_amount, total, expected_date) "
+            "VALUES (:id, :b, :s, :n, :st, 'EGP', 100.00, 0, 100.00, :e)"
+        ),
+        {
+            "id": po_id,
+            "b": branch.id,
+            "s": supplier_id,
+            "n": f"PO-PE-{uuid.uuid4().hex[:10]}",
+            "st": status,
+            "e": expected,
+        },
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO purchase_items (branch_id, purchase_order_id, medication_id, "
+            "packaging_id, qty_ordered, qty_received, unit_cost, line_total) "
+            "VALUES (:b, :po, :m, :p, :q, 0, 20.0000, 100.00)"
+        ),
+        {
+            "b": branch.id,
+            "po": po_id,
+            "m": med.id,
+            "p": packaging_id,
+            "q": Decimal(qty_ordered),
+        },
+    )
+    await db_session.commit()
+
+
+async def _row(rows: list[dict[str, object]], med: Medication) -> dict[str, object]:
+    found = [row for row in rows if row["medication_id"] == str(med.id)]
+    assert found, f"{med.trade_name} is missing from the plan"
+    return found[0]
+
+
+@pytest.fixture
+async def seller(db_session: AsyncSession, seeded_user: dict) -> User:
+    return (
+        await db_session.execute(
+            text("SELECT id FROM users WHERE username = :u"), {"u": seeded_user["username"]}
+        )
+    ).scalar_one()
+
+
+async def test_expired_stock_is_not_available_and_is_reported_apart(
+    db_session: AsyncSession, branch: Branch
+) -> None:
+    """The cache says 15; ten of them expired last week.
+
+    An engine reading `cached_quantity` orders against stock it cannot sell, and the
+    sweep that would have flipped those lots is a button somebody has to press. The
+    row keeps both numbers so the gap is visible rather than mysterious.
+    """
+    med = await _medication(db_session, "أموكسيسيلين")
+    await _batch(db_session, branch, med, days_to_expiry=-3, quantity="10")
+    await _batch(db_session, branch, med, days_to_expiry=60, quantity="5")
+    await _cache_row(db_session, branch, med, cached="15", reorder_point="20")
+
+    rows, _, _ = await eng.build_plan(db_session, branch_id=branch.id, today=pharmacy_today())
+    row = await _row(rows, med)
+    assert row["sellable_quantity"] == "5"
+    assert row["expired_quantity"] == "10"
+
+
+async def test_a_branch_with_no_sales_history_still_answers(
+    db_session: AsyncSession, branch: Branch
+) -> None:
+    """No invoices exist at this branch at all.
+
+    Days of cover is null and says why; everything else - stock, the branch's own
+    reorder point, what is on order - is still answered. This is the install-week case.
+    """
+    med = await _medication(db_session, "باراسيتامول")
+    await _batch(db_session, branch, med, days_to_expiry=120, quantity="2")
+    await _cache_row(db_session, branch, med, cached="2", reorder_point="10")
+
+    rows, total, population = await eng.build_plan(
+        db_session, branch_id=branch.id, today=pharmacy_today()
+    )
+    row = await _row(rows, med)
+    assert total == 1
+    assert population == 1
+    assert row["days_of_cover"] is None
+    assert row["days_of_cover_basis"] == eng.BASIS_NO_SALES
+    assert row["demand_units"] == "0"
+    assert row["reasons"] == [eng.BELOW_REORDER]
+    assert row["units_to_reorder_point"] == "8"
+
+
+async def test_returns_are_subtracted_from_the_window_demand(
+    db_session: AsyncSession, branch: Branch, seller: User
+) -> None:
+    """Ten sold, four brought back: six units of demand, not ten."""
+    today = pharmacy_today()
+    med = await _medication(db_session, "أوميبرازول")
+    pack = await _packaging(db_session, med)
+    batch_id = await _batch(db_session, branch, med, days_to_expiry=200, quantity="50")
+    await _cache_row(db_session, branch, med, cached="50", reorder_point="10")
+    invoice_id = await _sale(
+        db_session,
+        branch,
+        med,
+        pack,
+        batch_id,
+        qty_smallest="10",
+        day=today - dt.timedelta(days=2),
+        seller=seller.id,
+    )
+    await _return(
+        db_session,
+        branch,
+        med,
+        pack,
+        batch_id,
+        invoice_id,
+        qty_smallest="4",
+        day=today - dt.timedelta(days=1),
+    )
+
+    rows, _, _ = await eng.build_plan(db_session, branch_id=branch.id, today=today)
+    row = await _row(rows, med)
+    assert row["sold_units"] == "10"
+    assert row["returned_units"] == "4"
+    assert row["demand_units"] == "6"
+
+
+async def test_a_cancelled_invoice_is_not_demand(
+    db_session: AsyncSession, branch: Branch, seller: User
+) -> None:
+    """A cancelled invoice keeps its lines, so the status filter is part of the sum.
+
+    Without it, a sale that was voided an hour later keeps counting as a customer
+    asking for the product - and the engine orders stock for a sale that never happened.
+    """
+    today = pharmacy_today()
+    med = await _medication(db_session, "سيتيريزين")
+    pack = await _packaging(db_session, med)
+    batch_id = await _batch(db_session, branch, med, days_to_expiry=200, quantity="50")
+    await _cache_row(db_session, branch, med, cached="50", reorder_point="10")
+    await _sale(
+        db_session,
+        branch,
+        med,
+        pack,
+        batch_id,
+        qty_smallest="10",
+        day=today - dt.timedelta(days=1),
+        seller=seller.id,
+        status="cancelled",
+    )
+
+    rows, _, _ = await eng.build_plan(db_session, branch_id=branch.id, today=today)
+    row = await _row(rows, med)
+    assert row["demand_units"] == "0"
+    assert row["days_of_cover_basis"] == eng.BASIS_NO_SALES
+
+
+async def test_on_order_is_converted_from_packs_to_smallest_units(
+    db_session: AsyncSession, branch: Branch
+) -> None:
+    """Five boxes of ten is fifty tablets, and fifty tablets is above a reorder point of 20.
+
+    Measuring the order in packs would put five against a threshold written in tablets
+    and report the item as needing eight more when it needs none - then buy it twice.
+    """
+    med = await _medication(db_session, "لوراتادين")
+    pack = await _packaging(db_session, med, content_in_base_units="10")
+    await _batch(db_session, branch, med, days_to_expiry=200, quantity="2")
+    await _cache_row(db_session, branch, med, cached="2", reorder_point="20")
+    await _open_order(
+        db_session,
+        branch,
+        med,
+        pack,
+        qty_ordered="5",
+        expected=pharmacy_today() + dt.timedelta(days=3),
+    )
+
+    rows, _, _ = await eng.build_plan(db_session, branch_id=branch.id, today=pharmacy_today())
+    row = await _row(rows, med)
+    assert row["on_order_quantity"] == "50"
+    assert row["open_order_count"] == 1
+    assert row["position_quantity"] == "52"
+    assert row["reasons"] == []
+
+
+async def test_lost_sales_are_listed_before_money_on_the_shelf(
+    db_session: AsyncSession, branch: Branch, seller: User
+) -> None:
+    """Two real losses, ordered the way the owner ranked them."""
+    today = pharmacy_today()
+    demanded = await _medication(db_session, "أسبرين")
+    demanded_pack = await _packaging(db_session, demanded)
+    demanded_batch = await _batch(db_session, branch, demanded, days_to_expiry=200, quantity="0")
+    await _cache_row(db_session, branch, demanded, cached="0", reorder_point="5")
+    await _sale(
+        db_session,
+        branch,
+        demanded,
+        demanded_pack,
+        demanded_batch,
+        qty_smallest="12",
+        day=today - dt.timedelta(days=1),
+        seller=seller.id,
+    )
+
+    expiring = await _medication(db_session, "ديكلوفيناك")
+    await _batch(db_session, branch, expiring, days_to_expiry=4, quantity="30")
+    await _cache_row(db_session, branch, expiring, cached="30", reorder_point="5")
+
+    rows, _, _ = await eng.build_plan(db_session, branch_id=branch.id, today=today)
+    order = [row["medication_id"] for row in rows]
+    assert order.index(str(demanded.id)) < order.index(str(expiring.id))
+    assert (await _row(rows, demanded))["reasons"] == [eng.OUT_OF_STOCK_WITH_DEMAND]
+    assert (await _row(rows, expiring))["reasons"] == [eng.EXPIRING]

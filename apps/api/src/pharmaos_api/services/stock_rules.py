@@ -1,6 +1,7 @@
-"""The stock rules, defined once: low stock, out of stock, and the expiry windows.
+"""The stock rules, defined once: low stock, out of stock, sellable stock and the
+expiry windows.
 
-Every stock number this product shows comes from one of three questions, and
+Every stock number this product shows comes from one of four questions, and
 each of them is answered here and nowhere else.
 
 1. **Is this row below its reorder point?** The threshold is the reorder point
@@ -22,6 +23,15 @@ each of them is answered here and nowhere else.
    ``warning`` up to 90 days out, ``expired`` before today. The reporting
    screen splits the warning window at 60 days for display; that is a bucket
    over the same two constants, not a third rule.
+
+4. **Can this batch be sold at all?** Active, not deleted, not past its expiry
+   date, and something left after the units held for inspection. This is the
+   question the till asks before it dispenses and the question the purchasing
+   engine asks before it counts stock as stock: a lot that expired last week is
+   still on the shelf and is still inside ``branch_inventory.cached_quantity``
+   until somebody runs the expiry sweep, and the sweep is a BUTTON rather than
+   a cadence. An engine that buys against the raw cache buys stock it cannot
+   sell.
 
 Why this module exists. The answers used to be written out at each call site,
 and the copies had already drifted:
@@ -228,6 +238,33 @@ def expiry_bucket_sql(bucket: str, *, column: str = "expiry_date", today: str = 
     return f"{days_left} BETWEEN {low} AND {high}"
 
 
+#: The availability rule, for the default alias ``mb``: a batch row the till can
+#: dispense from.
+#:
+#: THE definition of "sellable" at the batch level. An expired lot is not sellable
+#: however much of it is on the shelf, and held units are inside ``quantity`` but
+#: are not for sale until a pharmacist releases them (20261217001000), which is
+#: why the comparison is on the difference and never on the raw quantity.
+#:
+#: The ORM reader ``inventory_service.sellable_stock_subquery`` says the same
+#: thing in column expressions, because a ``select()`` cannot embed SQL text; the
+#: raw-SQL readers (``inventory_service.stock_truth_for``, the purchasing engine)
+#: read THIS constant, so the rule has one written form per query builder and no
+#: third copy anywhere.
+SELLABLE_BATCH_SQL = (
+    "mb.status = 'active' AND NOT mb.is_deleted AND mb.expiry_date >= :today "
+    "AND mb.quantity > mb.held_quantity"
+)
+
+#: The expiring window as a PREDICATE, for the default alias ``mb`` - the same
+#: constants :func:`expiry_bucket` buckets by, so a filter and a displayed bucket
+#: cannot disagree.
+EXPIRING_SOON_SQL = (
+    "mb.status = 'active' AND mb.quantity > 0 AND NOT mb.is_deleted "
+    "AND mb.expiry_date >= :today AND mb.expiry_date <= :horizon"
+)
+
+
 def expiring_soon_sql(
     *,
     alias: str = "mb",
@@ -240,6 +277,8 @@ def expiring_soon_sql(
     ``today + EXPIRY_WARNING_DAYS`` — the same window ``expiry_alerts`` reports
     and the same window the dashboard badge counts.
     """
+    if alias == "mb" and today == ":today" and horizon == ":horizon":
+        return EXPIRING_SOON_SQL
     alias = _checked(alias)
     return (
         f"{alias}.status = 'active' AND {alias}.quantity > 0 AND NOT {alias}.is_deleted "
@@ -330,8 +369,10 @@ def _pharmacy_today() -> dt.date:
 
 
 __all__: list[str] = [
+    "EXPIRING_SOON_SQL",
     "IS_LOW_STOCK_SQL",
     "IS_OUT_OF_STOCK_SQL",
+    "SELLABLE_BATCH_SQL",
     "TRACKED_SQL",
     "EXPIRY_BUCKETS",
     "EXPIRY_CRITICAL_DAYS",

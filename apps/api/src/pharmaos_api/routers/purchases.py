@@ -27,8 +27,10 @@ from pharmaos_api.security.csrf import enforce_csrf
 from pharmaos_api.services import idempotency
 from pharmaos_api.services import purchase_return_service as prsvc
 from pharmaos_api.services import purchase_service as posvc
+from pharmaos_api.services import purchasing_engine as eng
 from pharmaos_api.services import supplier_service as svc
 from pharmaos_api.services.financial_redaction import can_see_financial, redact_fields
+from pharmaos_api.timeutil import pharmacy_today
 
 router = APIRouter(prefix="/api/v1", tags=["purchases"])
 
@@ -830,3 +832,131 @@ async def cancel_purchase_return(
     enforce_csrf(request)
     await prsvc.cancel(session, actor=actor, return_id=return_id, reason=body.reason)
     return await _return_response(session, return_id, actor=actor)
+
+
+# ------------------------ replenishment (the purchasing engine) ------------------------
+
+
+class ReplenishmentRowData(BaseModel):
+    """One product the buyer has to decide about, with every figure behind the verdict.
+
+    Quantities are SMALLEST UNITS (tablets), which is what batches hold, what a sale
+    line's `qty_smallest` means and what `purchase_items` becomes once its packaging
+    factor is applied - so two figures on this row can be compared without a
+    conversion nobody wrote down.
+
+    The row carries its own arithmetic on purpose. `days_of_cover` is
+    `sellable_quantity` over `demand_units` divided by the days those units came
+    from, so a reader can recompute it; `days_of_cover_basis` says why it is null
+    when it is null, and on a branch that has never sold anything it is null on
+    every row rather than a number built from nothing.
+
+    `expired_quantity` and `expiring_quantity` are the two reasons `sellable_quantity`
+    can be far below what the stock screen shows: an expired lot stays in the cache
+    until somebody presses the expiry sweep.
+    """
+
+    medication_id: str
+    trade_name: str
+    trade_name_ar: str | None
+    shelf_location: str | None
+    sellable_quantity: str
+    expired_quantity: str
+    expiring_quantity: str
+    next_expiry_date: str | None
+    days_to_expiry: int | None
+    on_order_quantity: str
+    awaiting_approval_quantity: str
+    open_order_count: int
+    next_expected_date: str | None
+    reorder_point: str | None
+    min_stock_level: str | None
+    max_stock_level: str | None
+    reorder_threshold: str | None
+    position_quantity: str
+    units_to_reorder_point: str | None
+    sold_units: str
+    returned_units: str
+    demand_units: str
+    demand_days: int
+    demand_window_days: int
+    days_of_cover: str | None
+    days_of_cover_basis: str
+    reasons: list[str]
+    severity: int
+
+
+class ReplenishmentPageMetaData(BaseModel):
+    """What the page is, and what it was computed from.
+
+    `population` is how many tracked products the read covered - the denominator
+    behind `total` - because a count without it reads as "this many products in the
+    pharmacy" rather than "this many of them need a decision". `as_of_day`,
+    `window_days` and `expiry_days` are the three inputs a reader needs to explain
+    any figure on the page.
+    """
+
+    page: int
+    total: int
+    per_page: int
+    population: int
+    as_of_day: str
+    window_days: int
+    expiry_days: int
+
+
+class ReplenishmentPlanOut(BaseModel):
+    success: Literal[True]
+    data: list[ReplenishmentRowData]
+    meta: ReplenishmentPageMetaData
+
+
+@router.get("/purchases/replenishment", response_model=ReplenishmentPlanOut)
+async def replenishment_plan(
+    branch_id: uuid.UUID = Query(),
+    window_days: int = Query(
+        default=eng.DEMAND_WINDOW_DAYS, ge=eng.MIN_DEMAND_WINDOW_DAYS, le=eng.MAX_DEMAND_WINDOW_DAYS
+    ),
+    expiry_days: int = Query(default=eng.EXPIRY_WARNING_DAYS, ge=1, le=365),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=eng.MAX_PAGE_SIZE),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    _: None = _view,
+) -> dict[str, object]:
+    """What to buy at this branch, and why - the exception list, worst loss first.
+
+    Availability of what customers ask for comes before margin here, so the order is:
+    out of stock with recorded demand, then below the branch's own reorder point,
+    then stock expiring inside the window, then overstock, then out of stock with no
+    recorded demand.
+
+    Works with NO sales history: `days_of_cover` is null with
+    `days_of_cover_basis = "no_sales_in_window"` and the rest of the row is still
+    answered from stock, batches, the branch's policy and open orders. No forecast, no
+    safety stock by formula - those need 60-90 days of real sales at this pharmacy and
+    would be a number dressed as knowledge until then.
+    """
+    # One day for the query and for the answer: reading the clock twice can put the
+    # figures on one side of midnight and the meta on the other.
+    day = pharmacy_today()
+    rows, total, population = await eng.build_plan(
+        session,
+        branch_id=branch_id,
+        window_days=window_days,
+        expiry_days=expiry_days,
+        today=day,
+        skip=skip,
+        limit=limit,
+    )
+    return success_envelope(
+        rows,
+        meta={
+            "page": skip // limit + 1,
+            "total": total,
+            "per_page": limit,
+            "population": population,
+            "as_of_day": day.isoformat(),
+            "window_days": window_days,
+            "expiry_days": expiry_days,
+        },
+    )

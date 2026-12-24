@@ -57,6 +57,7 @@ from pharmaos_api.services.stock_rules import (
     IS_LOW_STOCK_SQL,
     IS_OUT_OF_STOCK_SQL,
     LOW_STOCK_THRESHOLD_SQL,
+    SELLABLE_BATCH_SQL,
 )
 from pharmaos_api.timeutil import pharmacy_today
 
@@ -1838,17 +1839,16 @@ async def stock_truth_for(
     today = pharmacy_today()
     rows = (
         await session.execute(
-            text("""
-                SELECT medication_id,
-                       COALESCE(SUM(quantity - held_quantity), 0) AS on_hand,
-                       COALESCE(SUM(CASE
-                           WHEN expiry_date >= :today AND quantity > held_quantity
-                           THEN quantity - held_quantity ELSE 0 END), 0) AS sellable
-                FROM medication_batches
-                WHERE branch_id = :b AND NOT is_deleted AND status = 'active'
-                  AND medication_id IN :ids
-                GROUP BY medication_id
-                """).bindparams(bindparam("ids", expanding=True)),
+            text(f"""
+                SELECT mb.medication_id AS medication_id,
+                       COALESCE(SUM(mb.quantity - mb.held_quantity), 0) AS on_hand,
+                       COALESCE(SUM(CASE WHEN {SELLABLE_BATCH_SQL}
+                           THEN mb.quantity - mb.held_quantity ELSE 0 END), 0) AS sellable
+                FROM medication_batches mb
+                WHERE mb.branch_id = :b AND NOT mb.is_deleted AND mb.status = 'active'
+                  AND mb.medication_id IN :ids
+                GROUP BY mb.medication_id
+                """).bindparams(bindparam("ids", expanding=True)),  # noqa: S608 (constant)
             {"b": branch_id, "ids": unique_ids, "today": today},
         )
     ).all()

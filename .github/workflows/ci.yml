@@ -609,7 +609,13 @@ jobs:
       # check:populations is the other aggregate: it runs every row that declares a population sentence,
       # which is why it cannot be a row in the runner. It comes second because check:register is the one
       # whose interruption mode this job exists for.
+      # if: always(), BECAUSE TWO AGGREGATES ARE NOT A CHAIN. check:populations has never run in its
+      # life, in any job, because it sits behind check:register and that chain stops at the first red -
+      # measured 24 Dec 2026, four aggregate runs and four times skipped. An aggregate reachable only
+      # through a green aggregate is not a second aggregate. The job still fails if either failed:
+      # a failed step fails the job, and this step's own verdict is now always its own.
       - name: check:populations — every row that declares a population sentence
+        if: always()
         working-directory: apps/web
         run: |
           set -uo pipefail

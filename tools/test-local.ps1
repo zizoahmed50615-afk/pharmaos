@@ -491,6 +491,19 @@ asyncio.run(main())
     if (Test-Path -LiteralPath $pytestBase) { Remove-Item -Recurse -Force -LiteralPath $pytestBase -ErrorAction SilentlyContinue }
     New-Item -ItemType Directory -Force -Path $pytestBase | Out-Null
     Note "pytest basetemp: $pytestBase (clusters are created here, not under %TEMP%)"
+    # AND THE ACL, PRINTED BESIDE IT. If the move fixes the restore tests, the path was the problem;
+    # if it does not, the ACL is - and this is the output that says which entry is missing, from the
+    # same run. A diagnosis that costs another suite cycle is not a diagnosis.
+    if ($IsWindows) {
+        Note 'icacls on the basetemp this run uses:'
+        & icacls $pytestBase 2>&1 | ForEach-Object { Note "  $_" }
+        $oldRoot = Join-Path ([System.IO.Path]::GetFullPath($env:TEMP)) "pytest-of-$env:USERNAME"
+        if (Test-Path -LiteralPath $oldRoot) {
+            Note "icacls on $oldRoot (where initdb failed):"
+            & icacls $oldRoot 2>&1 | ForEach-Object { Note "  $_" }
+        }
+        else { Note "no $oldRoot on this runner - the previous failure had a different temp root" }
+    }
     $pytest = @($VenvPython, '-m', 'pytest', 'tests', '-q', '-ra', "--basetemp=$pytestBase")
     if ($Only) { $pytest += @('-k', $Only) }
     if ($PytestArgs) { $pytest += $PytestArgs.Split(' ') }

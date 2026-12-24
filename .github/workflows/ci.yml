@@ -51,13 +51,26 @@ on:
 permissions:
   contents: read
 
-# NO WORKFLOW-LEVEL CONCURRENCY. It used to sit here as `group: ci-${{ github.ref }}`
-# with `cancel-in-progress: true`, which meant every push cancelled the run already in
-# flight for that ref. Measured on 21 Dec: the JS job on 270592b1 reached step 11 of 13
-# and was cancelled 4 seconds after the next push created its run, and the two steps it
-# never ran were `pnpm test` and the icon-side check. Each job now carries its own group,
-# so the cheap jobs still get cancelled by a new push and the test job does not.
-
+# CONCURRENCY, SCOPED TO THE WORK BRANCH, AND THE HISTORY MATTERS.
+#
+# This block used to exist and was removed on 21 Dec: `group: ci-${{ github.ref }}` with
+# `cancel-in-progress: true` cancelled a run mid-flight when the next push arrived (the JS job on
+# 270592b1 reached step 11 of 13 and the two steps it never ran were `pnpm test` and the icon check),
+# and each job got its own group instead. That fix was right about the symptom and wrong about the
+# cause: the runs were being superseded because the queue pushed faster than a run finishes, and a
+# verdict about a tree that has already been replaced is not a verdict anybody should read.
+#
+# Measured again on 25 Dec 2026: SEVEN CI runs in flight at once, each measuring a different sha,
+# and the register's numbers changed every hour because each run's tree had moved under it. So the
+# group comes back, scoped so it cannot destroy a record:
+#   - the work branch cancels its own superseded runs, because a probe is only useful about the
+#     newest tree;
+#   - main and integration never cancel: a run there is a record of what shipped, not a probe.
+# A run cancelled this way is superseded, not red, and its verdict is discarded rather than quoted -
+# the register document says so, because a number from a cancelled run is a number about nothing.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/feat/enterprise-transformation' }}
 jobs:
   # ---------------------------------------------------------------------------
   # Four jobs, all on ubuntu-latest, none of them needing the Windows machine.

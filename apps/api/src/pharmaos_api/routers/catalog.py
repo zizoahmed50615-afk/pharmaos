@@ -312,6 +312,15 @@ class MedicationPageMetaData(BaseModel):
 
 
 class MedicationPackagingData(BaseModel):
+    """One pack level, with what its price IS and why it has the levels it has.
+
+    `_pkg` has produced these five fields since the derived-price work (20261223001400) and this
+    model declared none of them, so the medication detail screen could not say whether a price was
+    set by the authority for the pack or derived from it, how many smallest units a pack holds,
+    or why a product carries a single level. response_model_keys named all five; they are the
+    fields the pack-factor work reads, which is why their absence was a real gap, not tidiness.
+    """
+
     id: str
     level: int
     unit_id: str
@@ -321,6 +330,15 @@ class MedicationPackagingData(BaseModel):
     selling_price: str
     is_default_sale: bool
     price_source: str
+    #: `registered_pack` (a price the authority set) or `derived_allocation` (arithmetic over that
+    #: price, never a price of its own - EDA 480/2026 Art. 14 makes selling at one a violation).
+    price_kind: str
+    #: How many smallest units one of this level holds, and where that number came from.
+    content_in_base_units: str
+    content_source: str | None
+    #: Why a product has only one level - the figure that stops a dead unit column looking working.
+    single_level_reason: str | None
+    derived_from_packaging_id: str | None
 
 
 class MedicationBarcodeData(BaseModel):

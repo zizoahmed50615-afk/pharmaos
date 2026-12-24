@@ -340,6 +340,14 @@ class CatalogBatchReleasedData(CatalogBatchData):
     prices: int
     packs: int
     barcodes: int
+    #: The packaging shape the release could state. A workbook row names a pack size in only some
+    #: of its rows, and the ones it does not name keep ONE level: these four are the figures that
+    #: say so instead of letting a dead unit column look like a working one. The release has always
+    #: computed them; this model dropped them, so the screen that reports a release could not.
+    medicines_with_two_levels: int
+    medicines_with_one_level: int
+    single_level_by_reason: dict[str, int]
+    allocation_remainder_total: str
 
 
 class CatalogBatchRolledBackData(CatalogBatchData):

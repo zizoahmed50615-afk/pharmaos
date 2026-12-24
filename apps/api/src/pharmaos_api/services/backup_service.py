@@ -1347,6 +1347,33 @@ def _describe_initdb_target(staging_dir: Path) -> str:
         facts.append(f"parent_listing={sorted(p.name for p in parent.iterdir())[:10]}")
     except OSError as exc:
         facts.append(f"parent_listing_failed={exc!r}")
+    # CAN THIS FILESYSTEM MAKE THE DIRECTORY AT ALL? The last run answered everything else:
+    # initdb printed "creating directory <child>", the parent was a readable directory, the
+    # child did not exist - and initdb still failed, naming the parent. So either the mkdir
+    # is refused (a fact about the volume, the ACL or the name) or initdb's own EEXIST
+    # tolerance refused a directory that is plainly a directory. Two probes separate them,
+    # and neither changes what the product does: mkdir on the parent is expected to fail with
+    # EEXIST, and mkdir on the child is undone immediately if it works.
+    # The parent is never removed, whatever the probe says: it exists, so mkdir must fail with
+    # EEXIST, and a probe that could delete the directory it is measuring would be worse than
+    # no probe at all.
+    try:
+        parent.mkdir()
+    except OSError as exc:
+        facts.append(f"parent_mkdir_probe=errno{exc.errno}({exc.strerror})")
+    else:  # pragma: no cover - the parent exists, so this is unreachable in practice
+        facts.append("parent_mkdir_probe=CREATED-a-directory-that-should-have-existed")
+    if not staging_dir.exists():
+        try:
+            staging_dir.mkdir()
+        except OSError as exc:
+            facts.append(f"child_mkdir_probe=errno{exc.errno}({exc.strerror})")
+        else:
+            try:
+                staging_dir.rmdir()
+                facts.append("child_mkdir_probe=created-and-removed")
+            except OSError as exc:  # pragma: no cover - the probe itself
+                facts.append(f"child_mkdir_probe=created-but-not-removed({exc!r})")
     if _WINDOWS:  # pragma: no cover - Windows-only diagnostic
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         get_attrs = kernel32.GetFileAttributesW

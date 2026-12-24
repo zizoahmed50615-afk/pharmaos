@@ -105,3 +105,20 @@ rounding disagreement. That comparison was a rule kept by a tolerance; it is now
   half-up-to-the-piastre. The repository documents none, the code has always
   behaved this way, and the ETA adapter is still a simulator, so this needs
   confirming against the published ETA SDK before the first real submission.
+
+## How the rule is enforced, and how the enforcement is proven
+
+`apps/api/scripts/check-money-rounding.py` fails when a `quantize` on a money or quantity exponent
+names no rounding mode, and it fails when the exponent is not a literal at all, because then it
+cannot see what is being rounded.
+
+Proven by planting a sixth: an unpinned `quantize(PIASTRE)` was added to
+`services/packaging_levels.py` on 24 Dec 2026 and the check answered
+
+    FAIL: 1 money rounding(s) rely on the interpreter default
+      src/pharmaos_api/services/packaging_levels.py:375: value.quantize(PIASTRE)  [exponent is not a literal: this check cannot see what it rounds]
+
+exit 1. Removed, and the same command answered `OK: 278 files, every money quantize names its
+rounding mode`, exit 0. The five it found on the first run are pinned: the pack price rounds
+`ROUND_HALF_UP` like every other money value, and the allocation rounds `ROUND_FLOOR` so unit prices
+can never add up to more than the pack price.

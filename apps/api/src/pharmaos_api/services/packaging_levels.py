@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from decimal import ROUND_FLOOR, Decimal, InvalidOperation
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Final
 
 #: The smallest unit money is stored in (NUMERIC(12,2)). An allocation is a whole
@@ -173,13 +173,24 @@ def derive_unit_allocation(pack_price: Decimal, pack_content: Decimal) -> UnitAl
         unit_price = (price / content).quantize(PIASTRE, rounding=ROUND_FLOOR)
     except InvalidOperation as exc:  # pragma: no cover - Decimal refuses only bad input
         raise ValueError(f"Cannot divide {price} across {content} units.") from exc
-    allocated = (unit_price * content).quantize(PIASTRE)
+    # EVERY QUANTIZE HERE NAMES ITS MODE, because the default is half-even and half-even on a
+    # piastre is not what a receipt expects (docs/money-rounding.md, and apps/api/scripts/
+    # check-money-rounding.py enforces it). Two modes, deliberately:
+    #
+    #   the pack price is money the customer pays -> ROUND_HALF_UP, the repo's money convention;
+    #   the allocation is DOWN -> ROUND_FLOOR, so unit prices can never add up to more than the
+    #   pack price and the remainder below stays non-negative.
+    #
+    # The product and the difference are exact to the piastre already, so the mode on those two is
+    # a statement rather than a decision - which is exactly what the check asks for.
+    allocated = (unit_price * content).quantize(PIASTRE, rounding=ROUND_FLOOR)
+    pack_price = price.quantize(PIASTRE, rounding=ROUND_HALF_UP)
     return UnitAllocation(
-        pack_price=price.quantize(PIASTRE),
+        pack_price=pack_price,
         pack_content=content,
         unit_price=unit_price,
         allocated_total=allocated,
-        unallocated_remainder=(price.quantize(PIASTRE) - allocated).quantize(PIASTRE),
+        unallocated_remainder=(pack_price - allocated).quantize(PIASTRE, rounding=ROUND_HALF_UP),
     )
 
 
@@ -233,7 +244,7 @@ def plan_pack_levels(
     of things inside the pack, and then its price is a derived allocation.
     """
     names = unit_names or {}
-    price = Decimal(pack_price).quantize(PIASTRE)
+    price = Decimal(pack_price).quantize(PIASTRE, rounding=ROUND_HALF_UP)
     pack_name = names.get(PACK_UNIT, unit_name_ar(PACK_UNIT))
     pack_level = PlannedLevel(
         level=1,
@@ -357,3 +368,4 @@ def allocation_for_content(pack_price: Decimal, pack_content: Decimal) -> UnitAl
     if content <= 1:
         return None
     return derive_unit_allocation(pack_price, content)
+

@@ -3172,6 +3172,9 @@ export interface ReplenishmentMeta {
   as_of_day: string;
   window_days: number;
   expiry_days: number;
+  /** Which rule produced this page and which version of it, so a saved plan can name its source. */
+  rule_name: string;
+  rule_version: string;
 }
 
 export async function getReplenishmentPlan(

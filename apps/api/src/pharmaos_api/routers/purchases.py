@@ -1095,6 +1095,10 @@ class ReplenishmentPageMetaData(BaseModel):
     as_of_day: str
     window_days: int
     expiry_days: int
+    #: Which rule produced this page, and which version of it (2026-12-24). A plan a person saves
+    #: has to name both, or the record cannot be compared with a later run of a rule that changed.
+    rule_name: str
+    rule_version: str
 
 
 class ReplenishmentPlanOut(BaseModel):
@@ -1150,5 +1154,7 @@ async def replenishment_plan(
             "as_of_day": day.isoformat(),
             "window_days": window_days,
             "expiry_days": expiry_days,
+            "rule_name": eng.RULE_NAME,
+            "rule_version": eng.RULE_VERSION,
         },
     )

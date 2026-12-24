@@ -192,6 +192,16 @@ class ItemPlan:
         return self.severity is not None
 
 
+#: THE RULE'S OWN IDENTITY, recorded with every plan a person saves (2026-12-24). A saved plan
+#: that cannot name the rule and the version that produced it is a list of numbers with no
+#: provenance, and the decision trail exists precisely to compare what the rule said with what was
+#: bought. Bump
+#: RULE_VERSION whenever the arithmetic in this module changes: two copies of a rule are a defect on
+#: the day they disagree, and this is how a recorded plan says which copy it came from.
+RULE_NAME = "replenishment"
+RULE_VERSION = "1"
+
+
 def net_demand(sold_units: Decimal, returned_units: Decimal) -> Decimal:
     """Units asked for and kept: what was sold, less what came back.
 

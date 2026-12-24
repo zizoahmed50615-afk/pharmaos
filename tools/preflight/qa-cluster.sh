@@ -16,13 +16,19 @@
 #         tools/preflight/qa-cluster.sh env       # print the exports a pytest run needs
 #         tools/preflight/qa-cluster.sh stop
 #
-# Version pinned deliberately: 16.2 is what the portable build offers and what one lane proved; the
-# product targets 17. A failure that only happens on 16.2 is a QUESTION about a 17 behaviour, not an
+# Version pinned deliberately, and to the PRODUCT'S OWN major: the product targets PostgreSQL 17, so a
+# sandbox on 16.2 measures a database the pharmacy never gets and every verdict carries a question mark.
+# 16.2 was chosen on 2026-12-24 because "the portable build offers" it - that was a guess from two 404s
+# at 17.2 and 17.6. The Maven listing has every minor: 17.0.0 through 17.12.0, and 17.12.0 is what this
+# now fetches. KNOWN GAP, named rather than hidden: the portable build ships the SERVER binaries only,
+# so pg_dump and the other client tools still come from the host (14 here), and gate_environment says so
+# in its own words - the backup tests cannot run against a 17 server until a 17 client exists here.
+# A failure that only happens on 16.2 is a QUESTION about a 17 behaviour, not an
 # answer, and it gets reported as one rather than skipped.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PG_VERSION="${PG_VERSION:-16.2}"
+PG_VERSION="${PG_VERSION:-17.12.0}"
 PG_HOME="${PG_HOME:-/tmp/pgsql}"
 PG_DATA="${PG_DATA:-/tmp/pgdata}"
 PG_PORT="${PG_PORT:-55432}"

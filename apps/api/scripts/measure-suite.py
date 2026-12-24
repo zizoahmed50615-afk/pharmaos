@@ -25,6 +25,7 @@ State is per database: measurements and the state file live in
 /tmp/suite-manifest/<db>/ beside the chunk logs, so a measurement taken against
 one database is never read as a result for another.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -47,7 +48,13 @@ def files() -> list[str]:
     # invisible to every measurement and every pack - and it discarded the directory
     # of any it did see. The guard had already been repaired for this same bug; the
     # writer had not.
-    return sorted(str(p.relative_to(TESTS)) for p in TESTS.rglob("test_*.py"))
+    # AS_POSIX, NOT str(): on Windows str() of a relative path joins with a backslash, so the
+    # writer named "catalog\test_alarm.py" while the guard - which reads git's forward-slash
+    # paths - named "catalog/test_alarm.py". The two populations then disagreed about every file
+    # in a subdirectory and the test that holds them together failed on Windows only
+    # (24 Dec 2026: "in the writer, not the guard: [catalog\test_alarm.py, ...]"). The manifest
+    # is written with forward slashes, so this is also the form that matches what it writes.
+    return sorted(p.relative_to(TESTS).as_posix() for p in TESTS.rglob("test_*.py"))
 
 
 def run_pytest(
@@ -86,8 +93,10 @@ def run_pytest(
             )
             return proc.returncode, round(time.monotonic() - started, 1), False, str(log_path)
         except subprocess.TimeoutExpired:
-            log.write(f"\n[measure-suite] killed at the {cap}s cap; the output above is what it "
-                      f"printed before the kill\n".encode())
+            log.write(
+                f"\n[measure-suite] killed at the {cap}s cap; the output above is what it "
+                f"printed before the kill\n".encode()
+            )
             return 124, round(time.monotonic() - started, 1), True, str(log_path)
 
 
@@ -138,11 +147,16 @@ def measure(args: argparse.Namespace) -> int:
             ids = collect_ids(name, args.dsn)
             row["node_ids"] = ids
             row["tests"] = len(ids)
-            print(f"  {name}: over the {args.cap}s cap at {seconds}s, {len(ids)} test id(s) recorded", flush=True)
+            print(
+                f"  {name}: over the {args.cap}s cap at {seconds}s, {len(ids)} test id(s) recorded",
+                flush=True,
+            )
         else:
             row["tests"] = None
         rows.append(row)
-        out.write_text(json.dumps({"cap": args.cap, "dsn": args.dsn, "files": rows}, indent=1) + "\n")
+        out.write_text(
+            json.dumps({"cap": args.cap, "dsn": args.dsn, "files": rows}, indent=1) + "\n"
+        )
         print(f"  {name}: {seconds}s rc={rc}{' (over cap)' if over else ''}", flush=True)
     out.write_text(json.dumps({"cap": args.cap, "dsn": args.dsn, "files": rows}, indent=1) + "\n")
     print(f"measurements -> {out}")
@@ -178,7 +192,9 @@ def pack(args: argparse.Namespace) -> int:
     if current:
         chunks.append(current)
     if unknown:
-        print(f"refusing to write: {len(unknown)} file(s) have no measurement: {', '.join(unknown[:5])}")
+        print(
+            f"refusing to write: {len(unknown)} file(s) have no measurement: {', '.join(unknown[:5])}"
+        )
         return 2
     # METADATA LIVES UNDER "meta", BESIDE THE FILE LIST AND NOT IN IT. Written flat,
     # `packed_by: measured-time` and the measurements path were strings at the same
@@ -211,12 +227,17 @@ def main() -> int:
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--dsn", default=None)
     ap.add_argument("--resume", action="store_true", help="keep files already measured in --out")
-    ap.add_argument("--cap", type=int, default=240, help="a file slower than this is split into test ids")
+    ap.add_argument(
+        "--cap", type=int, default=240, help="a file slower than this is split into test ids"
+    )
     ap.add_argument("--budget", type=int, default=90, help="target measured seconds per chunk")
     ap.add_argument("--out", default="/tmp/suite-manifest/measurements.json")
-    ap.add_argument("--log-dir", default="/tmp/suite-manifest/logs",
-                    help="one log per measured file, kept so a chunk that printed nothing can be "
-                         "told apart from a chunk whose output was thrown away")
+    ap.add_argument(
+        "--log-dir",
+        default="/tmp/suite-manifest/logs",
+        help="one log per measured file, kept so a chunk that printed nothing can be "
+        "told apart from a chunk whose output was thrown away",
+    )
     ap.add_argument("--measurements", default="/tmp/suite-manifest/measurements.json")
     args = ap.parse_args()
     if args.measure:

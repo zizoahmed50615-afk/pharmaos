@@ -104,7 +104,7 @@ else
   bash tools/preflight/lane-handoff.sh
 fi
 
-echo "== 4/5 the suite files this batch touched"
+echo "== 4/6 the suite files this batch touched"
 TOUCHED_TESTS="$(echo "$CHANGED" | awk '{print $2}' | grep -E '^apps/api/tests/test_.*\.py$' || true)"
 if [ -n "$TOUCHED_TESTS" ] && [ -n "${TEST_DATABASE_URL:-}" ]; then
   ( cd apps/api && "$PYTHON" -m pytest $(echo "$TOUCHED_TESTS" | sed 's#^apps/api/##') -q )
@@ -112,7 +112,19 @@ else
   echo "   no touched suite file to run (or no database): NOT RUN, and the commit says so"
 fi
 
-echo "== 5/5 commit, push, confirm"
+# A NEW TEST FILE THAT NOBODY RUNS IS THE POPULATION DEFECT IN ITS PLAINEST FORM, and on 2026-12-24 it
+# happened six times in one night: six test files were written, every one passed in the lane, none was in
+# tests/suite-manifest.json, and the chunk runner CI actually uses could not see any of them. The gate that
+# says so already existed (apps/api/scripts/check-suite-population.py) and its only caller was the Queue
+# check workflow - which runs AFTER the push, which is why four pushes carried the same red.
+#
+# Not conditioned on the batch touching tests/: a gap in the manifest is a property of the tree, not of the
+# batch, and the check costs 50ms. A land that leaves the tree in a state the chunk runner cannot see is a
+# land that hid work, whether or not this batch is the one that created the file.
+echo "== 5/6 the suite manifest names every test file in the tree"
+( cd apps/api && "$PYTHON" scripts/check-suite-population.py )
+
+echo "== 6/6 commit, push, confirm"
 git add -A
 git commit -q -F "$MSG"
 SHA="$(git rev-parse HEAD)"

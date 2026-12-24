@@ -74,14 +74,26 @@ async def test_first_activation_is_active_and_persists(licensing_fresh, keystore
         assert row.customer_name == "صيدلية الاختبار"
         assert row.hwid == TEST_HWID
         assert row.kid == TEST_KID
-        head = (
+        events = (
             await session.execute(
-                text("SELECT event_type, ref FROM license_clock_events ORDER BY seq DESC LIMIT 1")
+                text("SELECT event_type, ref FROM license_clock_events ORDER BY seq")
             )
-        ).first()
-        assert head is not None
-        assert head.event_type == "activation"
-        assert head.ref == "LIC-2026-000001"
+        ).all()
+        assert events, "the activation wrote nothing to the chain"
+        pairs = [(event.event_type, event.ref) for event in events]
+        assert ("activation", "LIC-2026-000001") in pairs, (
+            "the activation is not in the chain for this licence: " f"{pairs}"
+        )
+        # THE AUTHORITY EVENT IS APPENDED AFTER IT, DELIBERATELY. An activation may LOWER the mark
+        # (it is the documented cure for a forward-poisoned clock), so since 20261224000200 the
+        # activation also records the authority for the mark it sets - the chain is append-only, so
+        # that is an addition and never a rewrite, and the activation row above it still stands.
+        # This assertion used to read "the head is the activation", which was true only while the
+        # activation was the last thing written; the behaviour change has a reason and the test
+        # carries it rather than being loosened to "an activation exists somewhere".
+        assert pairs[-1] == ("mark_authorised", "LIC-2026-000001"), (
+            "the last clock event is not the authority the activation records: " f"{pairs[-1]}"
+        )
 
 
 async def test_reactivating_same_file_is_idempotent(licensing_fresh, keystore_per_test) -> None:  # type: ignore[no-untyped-def]

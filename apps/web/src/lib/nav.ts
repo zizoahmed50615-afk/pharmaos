@@ -68,7 +68,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     // groups arrange them. Reuses the screen's own title key rather than inventing a second name for it.
     href: '/audit',
     labelKey: 'audit.title',
-    permission: 'audit.view',
+    // reports.audit, the code the route itself requires (routers/audit.py) and the page checks.
+    // It read `audit.view`, which is in no registry: a code no role can hold, so the rail dropped
+    // the destination for everyone including the owner and the screen was reachable only by URL.
+    // Found by check:permission-callsites on its first run.
+    permission: 'reports.audit',
     ready: true,
   },
   {

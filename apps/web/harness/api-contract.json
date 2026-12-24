@@ -4,7 +4,7 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 248,
+      "object": 249,
       "list": 41,
       "map-of-records": 1
     }
@@ -648,6 +648,21 @@
         "name",
         "phone",
         "subject_id"
+      ]
+    },
+    "/api/v1/customers/{customer_id}/analytics": {
+      "kind": "object",
+      "properties": [
+        "account",
+        "currency_code",
+        "customer_id",
+        "not_computable",
+        "relationship",
+        "returns",
+        "rhythm",
+        "spending",
+        "top_medicines_by_times",
+        "top_medicines_by_value"
       ]
     },
     "/api/v1/customers/{customer_id}/branches": {
@@ -1796,7 +1811,10 @@
         "customer_id",
         "customer_name",
         "eta_uuid",
+        "exchange",
+        "exchange_credit",
         "id",
+        "kind",
         "original_eta_uuid",
         "original_invoice_id",
         "original_invoice_number",
@@ -1818,8 +1836,11 @@
         "customer_id",
         "customer_name",
         "eta_uuid",
+        "exchange",
+        "exchange_credit",
         "id",
         "items",
+        "kind",
         "original_eta_uuid",
         "original_invoice_id",
         "original_invoice_number",

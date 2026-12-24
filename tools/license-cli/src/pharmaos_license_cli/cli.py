@@ -58,6 +58,60 @@ def _public_pem(private_key: Ed25519PrivateKey) -> str:
     )
 
 
+# THE CHECK THAT MUST NOT BECOME A NO-OP ON THE PLATFORM THE PRODUCT SHIPS TO.
+#
+# This read `st_mode & 0o077` and refused anything else. On Windows every ordinary file reports 666,
+# so init refused every key it was given - three tests red on the suite run of 24 Dec 2026
+# (51571783411, tools/license-cli: 3 failed, 16 passed, 16 skipped, all "assert code == 0" with
+# "is readable by group or others (mode 666)"). The tempting fix is to accept 666 on Windows, and it
+# is the wrong one: that turns a permission check into a check that does nothing on the only
+# platform this product ships to.
+#
+# So the mode is checked where modes exist, and the ACL is checked where they do not. On Windows the
+# question "who can read this file" has a real answer and icacls reports it; the file is refused
+# a principal broader than the current user, SYSTEM or the Administrators group is granted read.
+# When icacls cannot answer, that is a refusal too - an unverified key is not a private key.
+_WINDOWS_BROAD_PRINCIPALS = (
+    "Everyone",
+    "BUILTIN\\Users",
+    "NT AUTHORITY\\Authenticated Users",
+    "Authenticated Users",
+)
+
+
+def _require_private(path: Path) -> None:
+    """Refuse a private key file that anyone but its owner can read."""
+    if os.name != "nt":
+        mode = path.stat().st_mode & 0o777
+        if mode & 0o077:
+            raise keys_mod.KeyFileError(
+                f"{path} is readable by group or others (mode {mode:03o}); a private key must be 0600"
+            )
+        return
+    import subprocess
+
+    try:
+        listing = subprocess.run(  # noqa: S603 - fixed argv, icacls ships with Windows
+            ["icacls", str(path)], capture_output=True, text=True, timeout=30, check=False
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise keys_mod.KeyFileError(
+            f"cannot read the ACL of {path} ({exc}); refusing to treat an unverified key as private"
+        ) from exc
+    if listing.returncode != 0:
+        raise keys_mod.KeyFileError(
+            f"cannot read the ACL of {path} (icacls exit {listing.returncode}); "
+            "refusing to treat an unverified key as private"
+        )
+    for principal in _WINDOWS_BROAD_PRINCIPALS:
+        if principal in listing.stdout:
+            raise keys_mod.KeyFileError(
+                f"{path} is readable by {principal}; a private key must be readable by its owner only "
+                f"(checked with icacls, which is what NTFS has instead of a mode)"
+            )
+    print(f"private key permissions: {path} readable by its owner, SYSTEM and Administrators only")
+
+
 def _load_pem_private_key(path: Path) -> Ed25519PrivateKey:
     """Read an existing Ed25519 private key from a PEM file.
 
@@ -68,11 +122,7 @@ def _load_pem_private_key(path: Path) -> Ed25519PrivateKey:
     """
     if not path.is_file():
         raise keys_mod.KeyFileError(f"no such private key file: {path}")
-    mode = path.stat().st_mode & 0o777
-    if mode & 0o077:
-        raise keys_mod.KeyFileError(
-            f"{path} is readable by group or others (mode {mode:03o}); a private key must be 0600"
-        )
+    _require_private(path)
     data = path.read_bytes()
     try:
         key = serialization.load_pem_private_key(data, password=None)

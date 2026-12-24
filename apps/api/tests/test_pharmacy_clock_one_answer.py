@@ -38,6 +38,16 @@ def _no_iana_database(*_args: object, **_kwargs: object) -> None:
 @pytest.fixture
 def windows_device_without_tzdata(monkeypatch: pytest.MonkeyPatch) -> None:
     """A frozen Windows build: no IANA database, and the clock set to Cairo."""
+    if not hasattr(time, "tzset"):
+        # NAMED, NOT GUARDED INTO A PASS. This device cannot be simulated here: TZ is applied to
+        # the process clock by time.tzset(), which Windows does not have - measured on the runner
+        # 24 Dec 2026 as "AttributeError: module 'time' has no attribute 'tzset'" in both tests.
+        # Without it the environment variable changes nothing, so the test would run against the
+        # host's zone and its assertion would be about a device nobody configured.
+        pytest.skip(
+            "time.tzset does not exist on this platform, so TZ cannot be applied to the process "
+            "clock and the frozen-Windows device without an IANA database cannot be simulated"
+        )
     monkeypatch.setenv("TZ", "Africa/Cairo")
     time.tzset()
     monkeypatch.setattr(timeutil, "ZoneInfo", _no_iana_database)

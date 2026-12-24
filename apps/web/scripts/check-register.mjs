@@ -121,7 +121,9 @@ for (let i = start; i < steps.length; i += 1) {
   if (AGGREGATES.has(step)) {
     // Said out loud rather than silently dropped: a step that did not run and was not named is the
     // population defect this whole register exists to catch.
-    console.log(`  SKIP  ${step} - it is the register itself, not a gate: running it here runs this run again`);
+    console.log(
+      `  SKIP  ${step} - it is the register itself, not a gate: running it here runs this run again`,
+    );
     progress.excluded = [...(progress.excluded ?? []), step];
     writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
     continue;
@@ -134,7 +136,11 @@ for (let i = start; i < steps.length; i += 1) {
   // exited 1 at 3a954335 after a duration swinging between 23 seconds and 13 minutes, having printed nothing
   // but PASS lines, and the register's only verdict was "STOPPED ... exited 1". The output is printed here
   // immediately after the step, in order, so the log still carries everything the gate wrote.
-  const run = spawnSync('npm', ['run', '-s', step], { cwd: WEB, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
+  const run = spawnSync('npm', ['run', '-s', step], {
+    cwd: WEB,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
+  });
   if (run.error) {
     console.error(
       `\nNOT RUN  cannot run "npm run -s ${step}" (${String(run.error.message).split('\n')[0]}) - the register did not measure it`,
@@ -167,9 +173,14 @@ for (let i = start; i < steps.length; i += 1) {
         printed.find((line) => /(REFUSING|NOT RUN|not measured|could not)/i.test(line)) ??
         printed.at(-1) ??
         '(it printed nothing)';
-      progress.not_measured = [...(progress.not_measured ?? []), { step, code, reason: reason.slice(0, 300) }];
+      progress.not_measured = [
+        ...(progress.not_measured ?? []),
+        { step, code, reason: reason.slice(0, 300) },
+      ];
       writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
-      console.error(`\nNOT MEASURED  "${step}" exited ${code} after ${ms}ms - ${reason.slice(0, 300)}`);
+      console.error(
+        `\nNOT MEASURED  "${step}" exited ${code} after ${ms}ms - ${reason.slice(0, 300)}`,
+      );
       continue;
     }
     // A GATE THAT GOES RED WITHOUT SAYING WHAT IT FOUND IS WORSE THAN A MISSING GATE, because it looks like a
@@ -191,25 +202,49 @@ for (let i = start; i < steps.length; i += 1) {
         `\nFAIL  "${step}" ${how} after ${ms}ms WITHOUT A REASON - it printed no FAIL line. ` +
           `Last line it printed: ${last.trim().slice(0, 300)}`,
       );
-      console.error(`      ${notRun.length} step(s) did not run: ${notRun.join(', ') || '(none)'}`);
-      process.exit(code === 0 ? 1 : code);
+      console.error(
+        `      carrying on: the register runs to the end and reports every red at once, because a register that stops at the first one never measures the other ${notRun.length}`,
+      );
+      continue;
     }
-    console.log(
-      `\nSTOPPED  "${step}" exited ${code} after ${ms}ms - ${notRun.length} step(s) did not run: ${notRun.join(', ') || '(none)'}`,
+    console.error(
+      `\nFAILED  "${step}" exited ${code} after ${ms}ms - carrying on: the register runs to the end and reports every red at once, because a register that stops at the first one never measures the other ${notRun.length}`,
     );
-    process.exit(code);
+    continue;
   }
 }
 
 const green = progress.steps.filter((s) => s.code === 0).length;
 const excluded = (progress.excluded ?? []).length;
 const notMeasured = progress.not_measured ?? [];
+// Derived from what actually ran rather than kept in a second list: a parallel array drifts from the
+// record, and 2 and 78 are the not-measured codes that were already separated above.
+const failed = progress.steps.filter((s) => s.code !== 0 && s.code !== 2 && s.code !== 78);
+const declared = steps.length;
+// THE REGISTER'S OWN DENOMINATOR, ON EVERY RUN. "63 declared, 63 ran, 5 failed" is a sentence a
+// reader can check; "the register is complete" is one they cannot. Before this, a red step ended the
+// run with STOPPED and the number of steps that never ran, which is honest about the gap but leaves
+// the tree measured only as far as the first failure - on 24 Dec 2026 that was step 36 of 63, and
+// the other 27 had never been asked anything on any run.
+console.log(
+  `\nREGISTER  ${declared} declared, ${progress.steps.length} ran, ${green} green, ${failed.length} failed, ${notMeasured.length} not measured, ${excluded} excluded as aggregates`,
+);
+if (failed.length > 0) {
+  console.error(
+    `\nFAIL  ${failed.length} step(s) red on ${sha}: ` +
+      failed.map((s) => `${s.step} (exit ${s.code})`).join(', '),
+  );
+  console.error('      every step ran, so this is the whole list rather than the first one.');
+  process.exit(1);
+}
 if (notMeasured.length > 0) {
   console.error(
     `\nNOT MEASURED  ${notMeasured.length} step(s) could not run here, so this register is not a pass: ` +
       notMeasured.map((s) => `${s.step} (exit ${s.code})`).join(', '),
   );
-  console.error(`      every step that did run is above, with its own verdict. Progress: ${progressPath}`);
+  console.error(
+    `      every step that did run is above, with its own verdict. Progress: ${progressPath}`,
+  );
   process.exit(78);
 }
 console.log(

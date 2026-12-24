@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "taken_at": "2026-12-23",
-    "commit": "39295927",
+    "taken_at": "2026-12-24",
+    "commit": "86f65ef8",
     "command": "python -m ruff check src tests ../../tools/catalog-egypt (cwd apps/api)",
     "ruff": "ruff 0.15.21",
     "total": 397,
@@ -28,7 +28,6 @@
     "apps/api/src/pharmaos_api/routers/returns.py": 6,
     "apps/api/src/pharmaos_api/routers/shortages.py": 7,
     "apps/api/src/pharmaos_api/routers/system_health.py": 2,
-    "apps/api/src/pharmaos_api/routers/users.py": 1,
     "apps/api/src/pharmaos_api/security/keystore.py": 1,
     "apps/api/src/pharmaos_api/services/alerts_service.py": 1,
     "apps/api/src/pharmaos_api/services/catalog_import_jobs.py": 1,

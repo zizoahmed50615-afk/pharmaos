@@ -136,6 +136,34 @@ def main() -> int:
     expected: dict[str, int] = recorded.get("files", {})
     expected_total = int(recorded.get("_meta", {}).get("total", sum(expected.values())))
 
+    # A RATCHET THAT CANNOT ADD UP IS A RATCHET NOBODY CAN CHECK. The gate compared this run against
+    # _meta.total and against each file's count, but never against their sum - so a file whose total
+    # and per-file counts disagreed passed both comparisons and was found by a hand-written test
+    # instead (tests/test_lint_ratchet.py, 24 Dec 2026: total 397, per-file counts 398). Two checks
+    # that never meet are not a consistency check. The sum is now the gate's own business, and it
+    # names every file whose recorded count disagrees with this run's measurement, because the
+    # arithmetic being wrong is a symptom and the file is the cause.
+    recorded_sum = sum(expected.values())
+    if recorded_sum != expected_total:
+        print(
+            f"FAIL  the ratchet does not add up: _meta.total is {expected_total} and its "
+            f"{len(expected)} per-file count(s) sum to {recorded_sum}.",
+            file=sys.stderr,
+        )
+        for name in sorted(set(expected) | set(counts)):
+            if expected.get(name, 0) != counts.get(name, 0):
+                print(
+                    f"  {name}: recorded {expected.get(name, 0)}, measured "
+                    f"{counts.get(name, 0)}",
+                    file=sys.stderr,
+                )
+        print(
+            "      Re-take it with --write-ratchet on the shipping tree; a baseline that "
+            "disagrees with itself cannot say whether the tree got worse.",
+            file=sys.stderr,
+        )
+        return 1
+
     # The ratchet is a count, and a count is only comparable with the rules that produced
     # it. pyproject pins ruff==0.15.21; a run on another version is a different instrument,
     # so say so before the numbers are read as a verdict on the tree.

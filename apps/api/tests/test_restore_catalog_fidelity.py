@@ -179,12 +179,23 @@ def restored_pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[str, str]:
         asyncio.run(_create_database(_RESTORE_PORT, "pharmaos"))
 
         # The product's own provisioning step: a dump carries privileges, not roles.
-        rendered = subprocess.run(  # noqa: S603
+        # THE OUTPUT IS CHECKED BEFORE IT IS PARSED. This read `.stdout` straight into
+        # required_roles() and the suite reported "AttributeError: 'NoneType' object has no
+        # attribute 'splitlines'" from inside the parser - a failure that names the wrong file and
+        # says nothing about what pg_restore did. Measured 24 Dec 2026, run 51515753836: the cluster
+        # starts now, and this is the first step after it. Whatever the capture holds, the message
+        # now says it.
+        dumped = subprocess.run(  # noqa: S603
             [str(pg_bin.resolve("pg_restore")), "--file=-", str(dump)],
             check=True,
             capture_output=True,
             text=True,
-        ).stdout
+        )
+        rendered = dumped.stdout
+        assert rendered, (
+            "pg_restore --file=- returned no SQL on stdout, so the dump cannot be read for the "
+            f"roles it names. stdout={dumped.stdout!r} stderr={dumped.stderr[:500]!r}"
+        )
         roles = db_roles.required_roles(rendered)
         assert roles, "the dump names no roles: the provisioning step would be a no-op"
 

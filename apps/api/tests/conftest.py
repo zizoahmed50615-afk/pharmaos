@@ -1005,8 +1005,11 @@ _install_checkout_recorder()
 #
 # THE POPULATION IS THE MODULES THAT START A CLUSTER, named rather than guessed: a module that
 # hands a tmp_path to initdb or to the product's restore is listed here, and a new one must be
-# added. The list is every module in tests/ that calls restore_in_place, restore_to_cluster,
-# _init_staging or _init_cluster (grepped, 24 Dec 2026).
+# added. Grepped 24 Dec 2026 for restore_in_place, restore_to_cluster, _init_staging, _init_cluster
+# and a direct initdb call - and the grep MISSED test_restore_role_provisioning, which calls initdb
+# through its own _cluster() helper. It was the one restore row still failing on the run that
+# proved the grant works (51515753836), which is the whole lesson: a population assembled by
+# searching for the names I expected did not contain its subject.
 _CLUSTER_TEMP_MODULES = frozenset(
     {
         "test_backup_pgdata_guard",
@@ -1017,6 +1020,7 @@ _CLUSTER_TEMP_MODULES = frozenset(
         "test_restore_durable_state",
         "test_restore_maintenance_lock",
         "test_restore_review_wiring",
+        "test_restore_role_provisioning",
         "test_restore_rollback_reason",
     }
 )

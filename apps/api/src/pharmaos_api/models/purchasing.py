@@ -81,9 +81,18 @@ class PurchaseOrder(MandatoryColumnsMixin, Base):
 
 class PurchaseItem(MandatoryColumnsMixin, Base):
     """One purchase-order line. Quantities/cost are AT THE ORDERED PACKAGING
-    LEVEL (the packaging_id level the line was written in — box/strip/tablet);
+    LEVEL (the packaging_id level the line was written in, box/strip/tablet);
     receiving converts to the smallest unit for the batch ledger
-    (see purchase_service.receive)."""
+    (see purchase_service.receive).
+
+    WHAT WAS ACTUALLY SUPPLIED is recorded here too (20261225000100), because a
+    distributor's invoice is rarely `quantity x unit_cost`: it carries free units, a
+    discount and sometimes freight. `bonus_quantity`, `discount_amount` and
+    `freight_amount` are the running actuals over the line's receipts, the same way
+    `qty_received` is. services/purchase_cost_service.py turns them into the two
+    figures the product needs: the payable (what is owed, which must equal the
+    invoice) and the cost per sellable unit (what the stock cost, which is the batch
+    price written at receipt and the number margin and the below-cost guard read)."""
 
     __tablename__ = "purchase_items"
 
@@ -108,6 +117,23 @@ class PurchaseItem(MandatoryColumnsMixin, Base):
     # The line's place in the purchase order, from the order it was written. NULL on
     # rows written before the column existed.
     line_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Free units supplied with this line, at this line's packaging level, accumulated over
+    # its receipts. Sellable stock that is not money owed: receiving writes them into the
+    # batch quantity and leaves the payable alone.
+    bonus_quantity: Mapped[Decimal] = mapped_column(
+        Numeric(12, 3), nullable=False, server_default=text("0")
+    )
+    # Money taken off this line by the distributor, accumulated over its receipts. A percent
+    # quoted on the invoice is converted to this figure at receipt; the percent itself is not
+    # stored, because a line received twice at two percentages has no single true one.
+    discount_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, server_default=text("0")
+    )
+    # Money the distributor charged to deliver this line, accumulated over its receipts.
+    # Goods that cost money to reach the shelf did not cost only their unit price.
+    freight_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, server_default=text("0")
+    )
 
 
 class PurchaseReceiptKey(MandatoryColumnsMixin, Base):

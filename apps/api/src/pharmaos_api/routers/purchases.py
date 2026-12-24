@@ -53,6 +53,11 @@ _PO_COST_FIELDS = (
     # sense as the total: a caller who may not see cost may not see the debt
     # either, so the whole settlement block is blanked with the rest.
     "settlement",
+    # What was taken off the line and what it cost to deliver it (20261225000100):
+    # together with the unit cost they are the arithmetic behind the payable, so
+    # they are cost figures and not stock facts.
+    "discount_amount",
+    "freight_amount",
 )
 
 _MAX = Decimal("1000000")
@@ -136,7 +141,9 @@ class PurchaseItemData(BaseModel):
 
     The money fields are nullable on purpose: a caller without the financial permission
     receives the same row with cost, line total and settlement nulled (decision D53),
-    so null here means "not shown to you", never zero.
+    so null here means "not shown to you", never zero. `bonus_quantity` is a quantity and
+    is always shown, like `qty_received`: what it reveals about the terms is nothing
+    without the cost beside it, and the cost is the field that is hidden.
     """
 
     id: str
@@ -146,6 +153,9 @@ class PurchaseItemData(BaseModel):
     qty_received: str
     unit_cost: str | None
     line_total: str | None
+    bonus_quantity: str
+    discount_amount: str | None
+    freight_amount: str | None
     packaging_name_ar: str | None
     packaging_level: int | None
     medication_name_ar: str | None
@@ -387,6 +397,15 @@ class ReceiptLineIn(BaseModel):
     # The public price printed on the supplier's invoice for this line, when the
     # operator read one off it. Optional: evidence, never a guess.
     public_price: Decimal | None = Field(default=None, ge=0, le=_MAX, decimal_places=2)
+    # What the delivery actually contained beyond the units being paid for
+    # (20261225000100), all optional and all at this line's own packaging level. The bonus
+    # is free stock and does not touch the payable; the discount is money off and the
+    # freight money on. A line carries its discount as an amount OR a percent - the service
+    # refuses both at once rather than picking one.
+    bonus_quantity: Decimal = Field(default=Decimal("0"), ge=0, le=_MAX, decimal_places=3)
+    discount_amount: Decimal | None = Field(default=None, ge=0, le=_MAX, decimal_places=2)
+    discount_percent: Decimal | None = Field(default=None, ge=0, le=100, decimal_places=2)
+    freight_amount: Decimal = Field(default=Decimal("0"), ge=0, le=_MAX, decimal_places=2)
 
 
 class ReceiveIn(BaseModel):
@@ -571,6 +590,10 @@ async def receive_order(
                 gtin=line.gtin,
                 serials=line.serials,
                 public_price=line.public_price,
+                bonus_quantity=line.bonus_quantity,
+                discount_amount=line.discount_amount,
+                discount_percent=line.discount_percent,
+                freight_amount=line.freight_amount,
             )
             for line in body.receipts
         ],

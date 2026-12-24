@@ -30,6 +30,7 @@ from sqlalchemy import ColumnElement, bindparam, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api import money
 from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import (
@@ -48,6 +49,7 @@ from pharmaos_api.services import (
     idempotency,
     inventory_service,
     numbering,
+    purchase_cost_service,
     receipt_price_service,
 )
 
@@ -79,6 +81,20 @@ class ReceiptLineIn:
     # operator read one off it. Optional: it is evidence, and a guessed one is
     # worse than an empty one.
     public_price: Decimal | None = None
+    # WHAT THIS DELIVERY ACTUALLY CONTAINED, beyond the units being paid for
+    # (20261225000100). All optional and all at this line's own packaging level, so a
+    # receiving screen that knows nothing about them sends nothing and books exactly what
+    # it booked before.
+    #
+    # `bonus_quantity` is free stock: it goes into the batch quantity, never into the
+    # payable. `discount_amount` and `discount_percent` are the SAME money stated two
+    # ways, and a line may carry one of them, not both: the service refuses both at once
+    # rather than picking one and silently ignoring the other. `freight_amount` is what the
+    # distributor charged to deliver these goods.
+    bonus_quantity: Decimal = Decimal("0")
+    discount_amount: Decimal | None = None
+    discount_percent: Decimal | None = None
+    freight_amount: Decimal = Decimal("0")
 
 
 def _po_dict(po: PurchaseOrder) -> dict[str, object]:
@@ -117,6 +133,14 @@ def _item_dict(
         "qty_received": str(item.qty_received),
         "unit_cost": str(item.unit_cost),
         "line_total": str(item.line_total),
+        # What was actually supplied on this line, so a receiving screen can show the
+        # operator the terms already recorded instead of asking for them twice
+        # (20261225000100). The bonus is a quantity and is always shown; the two money
+        # figures are nulled for a caller without the financial permission, like the rest
+        # of the line's money.
+        "bonus_quantity": str(item.bonus_quantity),
+        "discount_amount": str(item.discount_amount),
+        "freight_amount": str(item.freight_amount),
         "packaging_name_ar": None,
         "packaging_level": None,
         "medication_name_ar": None,
@@ -565,6 +589,82 @@ def _canonical_decimal(value: Decimal) -> str:
     return format(Decimal(value).normalize(), "f")
 
 
+def _line_discount(line: ReceiptLineIn, *, gross: Decimal) -> Decimal:
+    """The money this receipt line's discount takes off, from whichever way it was stated.
+
+    A line carries its discount as an amount OR as a percent, never both: two statements of
+    one discount is a request whose author disagreed with themselves, and picking one would
+    silently drop the other. A percent is converted here and only the money is stored, which
+    is what the payable and the cost basis use (services/purchase_cost_service.py).
+
+    Every refusal is a 422 that names the line and the figures, and it is raised before the
+    first batch is written, so a receipt is refused whole rather than half booked.
+    """
+    if line.bonus_quantity < 0:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="Bonus units cannot be negative.",
+            details={"purchase_item_id": str(line.purchase_item_id)},
+        )
+    if line.freight_amount < 0:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="Freight cannot be negative.",
+            details={"purchase_item_id": str(line.purchase_item_id)},
+        )
+    if line.discount_amount is not None and line.discount_percent is not None:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                "A receipt line carries its discount as an amount or as a percent, not both: "
+                "send one of them and the server computes the money."
+            ),
+            details={"purchase_item_id": str(line.purchase_item_id)},
+        )
+    if line.discount_percent is not None:
+        if line.discount_percent < 0 or line.discount_percent > 100:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                422,
+                message="A discount percent must be between 0 and 100.",
+                details={
+                    "purchase_item_id": str(line.purchase_item_id),
+                    "discount_percent": str(line.discount_percent),
+                },
+            )
+        return purchase_cost_service.discount_from_percent(gross, line.discount_percent)
+
+    amount = money.to_piastre(line.discount_amount or Decimal("0"))
+    if amount < 0:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="A discount cannot be negative.",
+            details={"purchase_item_id": str(line.purchase_item_id)},
+        )
+    if amount > gross:
+        # Not a discount, a negative price: the payable would go down for stock that arrived,
+        # and the supplier would owe the pharmacy for the goods. chk_po_item_discount_cap holds
+        # the same rule in the database, for a write that does not come through here.
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                "A discount cannot be larger than the line it discounts: "
+                f"{amount} off {gross} of goods. Record the difference as a separate credit note."
+            ),
+            details={
+                "purchase_item_id": str(line.purchase_item_id),
+                "discount_amount": str(amount),
+                "line_gross": str(gross),
+            },
+        )
+    return amount
+
+
 def _receipt_payload(po_id: uuid.UUID, receipts: list[ReceiptLineIn]) -> str:
     """Canonical digest of everything the client controls in a goods-in request.
 
@@ -572,6 +672,14 @@ def _receipt_payload(po_id: uuid.UUID, receipts: list[ReceiptLineIn]) -> str:
     over the order and the lines the request named. Lines are sorted, so a request that
     reorders its own lines is still the same request; a changed quantity, batch, expiry,
     serial set or public price is not.
+
+    THE SUPPLY TERMS ARE PART OF THE PAYLOAD (20261225000100). A retry that keeps the key
+    and changes the bonus, the discount or the freight is a DIFFERENT receipt: if the
+    digest ignored them, the second request would be answered as a no-op with the order as
+    it stands, and the money it named would never be booked - the same silence the
+    quantity field was added to close. `discount_percent` is in the digest as well as the
+    amount it produces, because two different percentages can round to the same money on a
+    small line and the request the client sent is what the key is supposed to remember.
     """
     lines = sorted(
         (
@@ -585,6 +693,18 @@ def _receipt_payload(po_id: uuid.UUID, receipts: list[ReceiptLineIn]) -> str:
                 "public_price": (
                     None if line.public_price is None else _canonical_decimal(line.public_price)
                 ),
+                "bonus_quantity": _canonical_decimal(line.bonus_quantity),
+                "discount_amount": (
+                    None
+                    if line.discount_amount is None
+                    else _canonical_decimal(line.discount_amount)
+                ),
+                "discount_percent": (
+                    None
+                    if line.discount_percent is None
+                    else _canonical_decimal(line.discount_percent)
+                ),
+                "freight_amount": _canonical_decimal(line.freight_amount),
             }
             for line in receipts
         ),
@@ -611,6 +731,21 @@ async def receive(
     packaging level (e.g. boxes); the batch is written in the SMALLEST unit:
     quantity = qty x factor, purchase_price = unit_cost / factor (mirrors the
     sale flow's conversion through catalog_service.smallest_unit_factor).
+
+    WHAT THE DELIVERY ACTUALLY CONTAINED, and the two figures it produces
+    (20261225000100). A distributor's invoice is rarely quantity x unit_cost: it carries
+    free units, a discount, sometimes freight. Each receipt line may name them, and
+    services/purchase_cost_service.py turns them into:
+
+      payable      = unit_cost x quantity - discount + freight   (money owed)
+      cost per unit = payable / ((quantity + bonus) x factor)      (what the stock cost)
+
+    The payable is what the supplier_ledger_entries row carries and it must equal the
+    invoice, so bonus units add nothing to it. The cost per unit is the batch's
+    purchase_price, so margin, COGS, stock valuation and the below-cost guard read a true
+    cost, and the batch quantity is (quantity + bonus) x factor because a free box is
+    stock on the shelf. The terms accumulate on the line like qty_received does, because
+    one line can arrive in several deliveries at different terms.
 
     Two guards the first version lacked:
 
@@ -683,14 +818,23 @@ async def receive(
 
     # A request may name the same line twice; the cap is on the CUMULATIVE
     # received quantity, so aggregate the request first and check it once.
+    #
+    # THE SUPPLY TERMS ARE CHECKED HERE, before anything is written, for the same reason the
+    # cap is: a receipt whose third line carries an impossible discount must refuse the whole
+    # delivery, not book two lines and then stop. The discount money is computed once and
+    # carried into the write loop, so the figure that was checked is the figure that books.
     requested: dict[uuid.UUID, Decimal] = {}
-    for line in receipts:
+    discount_by_line: dict[int, Decimal] = {}
+    for index, line in enumerate(receipts):
         item = items.get(line.purchase_item_id)
         if item is None:
             raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Line is not on this PO.")
         if line.quantity <= 0:
             raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Quantity must be positive.")
         requested[item.id] = requested.get(item.id, Decimal("0")) + line.quantity
+        discount_by_line[index] = _line_discount(
+            line, gross=money.to_piastre(item.unit_cost * line.quantity)
+        )
 
     for item_id, qty in requested.items():
         item = items[item_id]
@@ -756,7 +900,7 @@ async def receive(
     # because the line costs are here, posted once after the loop so a delivery
     # is one payable rather than one per line.
     payable_total = Decimal("0")
-    for line in receipts:
+    for index, line in enumerate(receipts):
         item = items[line.purchase_item_id]
         pkg = (
             await session.execute(
@@ -775,6 +919,19 @@ async def receive(
                 message="Packaging level of this line is no longer available.",
             )
         factor = await catalog_service.smallest_unit_factor(session, item.medication_id, pkg.level)
+        # THE TWO FIGURES, from the one place that computes them
+        # (services/purchase_cost_service.py). `payable` is money owed and goes to the
+        # supplier ledger; `cost_per_smallest_unit` is what the stock cost and is the
+        # batch price, so margin, COGS, valuation and the below-cost guard read a true
+        # number instead of the list price.
+        cost = purchase_cost_service.assess_line(
+            unit_cost=item.unit_cost,
+            quantity=line.quantity,
+            pack_factor=factor,
+            bonus_quantity=line.bonus_quantity,
+            discount_amount=discount_by_line[index],
+            freight_amount=line.freight_amount,
+        )
         batch = await inventory_service.receive_batch(
             session,
             actor=actor,
@@ -782,10 +939,11 @@ async def receive(
             medication_id=item.medication_id,
             batch_number=line.batch_number,
             expiry_date=line.expiry_date,
-            quantity=(line.quantity * factor).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP),
-            purchase_price=(item.unit_cost / factor).quantize(
-                inventory_service.PURCHASE_PRICE_QUANT, rounding=ROUND_HALF_UP
+            # A bonus box is physically on the shelf, so it is in the batch quantity.
+            quantity=(cost.sellable_quantity * factor).quantize(
+                Decimal("0.001"), rounding=ROUND_HALF_UP
             ),
+            purchase_price=cost.cost_per_smallest_unit,
             supplier_id=po.supplier_id,
             reference_type="purchase_order",
             reference_id=po.id,
@@ -793,7 +951,8 @@ async def receive(
             serials=line.serials,
         )
         # The same record the direct receipt writes: cost, margin and the
-        # comparison with the approved price, frozen at this receipt.
+        # comparison with the approved price, frozen at this receipt. It reads
+        # batch.purchase_price, which is now the effective cost of a sellable unit.
         await receipt_price_service.assess_receipt(
             session,
             actor=actor,
@@ -804,8 +963,15 @@ async def receive(
             public_price_observed=line.public_price,
             purchase_order_id=po.id,
         )
+        # The line keeps the running actuals, the way qty_received does: one line can arrive
+        # in several deliveries at different terms, and the line's own cost arithmetic is
+        # over all of them. qty_received counts PAID units only, so the cap against
+        # qty_ordered still means what it says.
         item.qty_received = item.qty_received + line.quantity
-        payable_total += item.unit_cost * line.quantity
+        item.bonus_quantity = item.bonus_quantity + cost.bonus_quantity
+        item.discount_amount = item.discount_amount + cost.discount
+        item.freight_amount = item.freight_amount + cost.freight
+        payable_total += cost.payable
 
     if po.supplier_id is not None and payable_total > 0:
         # Stock arrived and so did a debt. Without this the product believes the

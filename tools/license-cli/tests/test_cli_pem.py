@@ -13,12 +13,12 @@ from __future__ import annotations
 import base64
 import json
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
 from pharmaos_license_cli.canonical import canonical_json_bytes
 from pharmaos_license_cli.cli import main
 from pharmaos_license_cli.keys import load_key_file
@@ -37,6 +37,33 @@ def _write_pem(path: Path, *, mode: int = 0o600) -> Ed25519PrivateKey:
     path.write_bytes(pem)
     os.chmod(path, mode)
     return key
+
+
+def _make_readable_by_others(path: Path) -> None:
+    """Make `path` readable by anyone, on the platform's own terms.
+
+    os.chmod(0o644) DOES NOT DO THIS ON WINDOWS: the mode carries only the read-only flag, and
+    NTFS permissions are an ACL, so the file stays owner-only. The check was therefore never
+    given a group-readable key on the runner - it was given an owner-only one and correctly
+    accepted it, and the test read as "the CLI accepted a world-readable private key", which is
+    the worst possible sentence to be wrong about (measured 24 Dec 2026: "assert 0 == 1").
+    S-1-1-0 is Everyone's well-known SID, because the name is localised on a non-English Windows
+    and a literal "Everyone" would match nothing in icacls' output.
+    """
+    if os.name != "nt":
+        os.chmod(path, 0o644)
+        return
+    done = subprocess.run(
+        ["icacls", str(path), "/grant", "*S-1-1-0:R"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert done.returncode == 0, (
+        f"cannot grant Everyone read on {path}, so this test cannot create its own premise: "
+        f"icacls exited {done.returncode}: {(done.stderr or done.stdout).strip()[:200]}"
+    )
 
 
 def _public_der(key: Ed25519PrivateKey) -> bytes:
@@ -94,7 +121,8 @@ def test_init_refuses_a_pem_others_can_read(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     pem = tmp_path / "vendor.pem"
-    _write_pem(pem, mode=0o644)
+    _write_pem(pem)
+    _make_readable_by_others(pem)
     key_file = tmp_path / "license-signing.key"
 
     assert (

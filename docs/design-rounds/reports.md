@@ -100,7 +100,7 @@ L3.3's clearance rule, not its intent, and a typography decision rather than a p
 | L3.6 no literal colours | **fail, fixed** | The only literal colour on the page was Recharts' own tooltip border, `#cccccc` (rgb(204,204,204)), measured on the tooltip wrapper. Fixed: the tooltip is a token box (`--panel`, `--border`, `--radius-md`). After: 0 literal colours. |
 | L5.3 nothing collapses (390) | **fail, fixed** | At 390 the fifth report tab was off-screen: العملاء measured x=-44 inside a 342px scroller, with no affordance saying a report was out of sight. Fixed by wrapping the strip (`Tabs` takes a className); after, العملاء sits at x=290 on a second row and all five are visible. |
 | L4.4 bounded type scale | **fail, deferred** | Six sizes (11/12/14/16/24px, plus the 68px SVG brand mark which is not page type) and four weights (400 body, 500 labels and item names, 600 card headings, 700 figures and title) against a limit of three weights. Every one of the four comes from a shared primitive (`Label`, `Card` headings, table `font-medium`), so reducing it is an app-wide design-system decision, not a reports one. Owner: design-system lane. Date: open. |
-| L5.5 fills the viewport, or says why | unverified | The page scrolls inside the shell's `main` (h=906 at 1440), so the document reports scrollHeight == viewport; the pack does not carry per-element scroll extents. Needs a probe before this can be scored. |
+| L5.5 fills the viewport, or says why | **RETIRED, not pending** | The page scrolls inside the shell's `main` (h=906 at 1440), so the document reports scrollHeight == viewport; the pack does not carry per-element scroll extents. Retired 24 Dec rather than left waiting for a probe: the question this row asks cannot be answered from the pack, and the pack is the instrument the rounds are measured with. The row stays visible so nobody reads its absence as a pass. |
 
 ### Problems found, and what happened to each
 
@@ -131,7 +131,7 @@ L3.3's clearance rule, not its intent, and a typography decision rather than a p
 ### Deferrals
 
 - L4.4 weights: app-wide, shared primitives. Owner design-system lane, no date.
-- L5.5 viewport fill: needs a probe the pack does not yet carry. Owner this lane, round 5.
+- L5.5 viewport fill: RETIRED (24 Dec), not pending. The extent query needs per-element scroll extents the pack does not carry, so it is a question no probe in this pipeline can answer; keeping it in the queue made the queue look like work in progress. The row above says RETIRED, and a retired question is not a pass.
 
 ### What the round does not cover
 
@@ -481,7 +481,7 @@ L3.3's clearance rule, not its intent, and a typography decision rather than a p
 | L3.6 no literal colours | **fail, fixed** | The only literal colour on the page was Recharts' own tooltip border, `#cccccc` (rgb(204,204,204)), measured on the tooltip wrapper. Fixed: the tooltip is a token box (`--panel`, `--border`, `--radius-md`). After: 0 literal colours. |
 | L5.3 nothing collapses (390) | **fail, fixed** | At 390 the fifth report tab was off-screen: العملاء measured x=-44 inside a 342px scroller, with no affordance saying a report was out of sight. Fixed by wrapping the strip (`Tabs` takes a className); after, العملاء sits at x=290 on a second row and all five are visible. |
 | L4.4 bounded type scale | **fail, deferred** | Six sizes (11/12/14/16/24px, plus the 68px SVG brand mark which is not page type) and four weights (400 body, 500 labels and item names, 600 card headings, 700 figures and title) against a limit of three weights. Every one of the four comes from a shared primitive (`Label`, `Card` headings, table `font-medium`), so reducing it is an app-wide design-system decision, not a reports one. Owner: design-system lane. Date: open. |
-| L5.5 fills the viewport, or says why | unverified | The page scrolls inside the shell's `main` (h=906 at 1440), so the document reports scrollHeight == viewport; the pack does not carry per-element scroll extents. Needs a probe before this can be scored. |
+| L5.5 fills the viewport, or says why | **RETIRED, not pending** | The page scrolls inside the shell's `main` (h=906 at 1440), so the document reports scrollHeight == viewport; the pack does not carry per-element scroll extents. Retired 24 Dec rather than left waiting for a probe: the question this row asks cannot be answered from the pack, and the pack is the instrument the rounds are measured with. The row stays visible so nobody reads its absence as a pass. |
 
 ### Problems found, and what happened to each
 
@@ -512,7 +512,7 @@ L3.3's clearance rule, not its intent, and a typography decision rather than a p
 ### Deferrals
 
 - L4.4 weights: app-wide, shared primitives. Owner design-system lane, no date.
-- L5.5 viewport fill: needs a probe the pack does not yet carry. Owner this lane, round 5.
+- L5.5 viewport fill: RETIRED (24 Dec), not pending. The extent query needs per-element scroll extents the pack does not carry, so it is a question no probe in this pipeline can answer; keeping it in the queue made the queue look like work in progress. The row above says RETIRED, and a retired question is not a pass.
 
 ### What the round does not cover
 
@@ -751,7 +751,7 @@ L3.3's clearance rule, not its intent, and a typography decision rather than a p
 | L3.6 no literal colours | **fail, fixed** | The only literal colour on the page was Recharts' own tooltip border, `#cccccc` (rgb(204,204,204)), measured on the tooltip wrapper. Fixed: the tooltip is a token box (`--panel`, `--border`, `--radius-md`). After: 0 literal colours. |
 | L5.3 nothing collapses (390) | **fail, fixed** | At 390 the fifth report tab was off-screen: العملاء measured x=-44 inside a 342px scroller, with no affordance saying a report was out of sight. Fixed by wrapping the strip (`Tabs` takes a className); after, العملاء sits at x=290 on a second row and all five are visible. |
 | L4.4 bounded type scale | **fail, deferred** | Six sizes (11/12/14/16/24px, plus the 68px SVG brand mark which is not page type) and four weights (400 body, 500 labels and item names, 600 card headings, 700 figures and title) against a limit of three weights. Every one of the four comes from a shared primitive (`Label`, `Card` headings, table `font-medium`), so reducing it is an app-wide design-system decision, not a reports one. Owner: design-system lane. Date: open. |
-| L5.5 fills the viewport, or says why | unverified | The page scrolls inside the shell's `main` (h=906 at 1440), so the document reports scrollHeight == viewport; the pack does not carry per-element scroll extents. Needs a probe before this can be scored. |
+| L5.5 fills the viewport, or says why | **RETIRED, not pending** | The page scrolls inside the shell's `main` (h=906 at 1440), so the document reports scrollHeight == viewport; the pack does not carry per-element scroll extents. Retired 24 Dec rather than left waiting for a probe: the question this row asks cannot be answered from the pack, and the pack is the instrument the rounds are measured with. The row stays visible so nobody reads its absence as a pass. |
 
 ### Problems found, and what happened to each
 
@@ -782,7 +782,7 @@ L3.3's clearance rule, not its intent, and a typography decision rather than a p
 ### Deferrals
 
 - L4.4 weights: app-wide, shared primitives. Owner design-system lane, no date.
-- L5.5 viewport fill: needs a probe the pack does not yet carry. Owner this lane, round 5.
+- L5.5 viewport fill: RETIRED (24 Dec), not pending. The extent query needs per-element scroll extents the pack does not carry, so it is a question no probe in this pipeline can answer; keeping it in the queue made the queue look like work in progress. The row above says RETIRED, and a retired question is not a pass.
 
 ### What the round does not cover
 

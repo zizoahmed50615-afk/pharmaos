@@ -120,21 +120,106 @@ def _broad_aces_in(sddl: str) -> list[str]:
     return sorted(found)
 
 
+def _sddl_from_descriptor(path: Path) -> str:
+    """The DACL as SDDL, straight from the security descriptor - no PowerShell, no icacls.
+
+    THE SECOND ROUTE, because the first two failed on the runner and both failed CLOSED. icacls
+    prints localised names, so on an Arabic Windows it matched nothing and accepted a key anyone
+    could read. Get-Acl | Translate and (Get-Acl).Sddl both exited 1 there ("Get-Acl exit 1", four
+    pem tests refused), most likely because PSModulePath is not what a stock Windows has after the
+    suite's environment setup - a shell-out that depends on a module is a dependency this check
+    does not need. advapi32 is the API both of those wrappers call.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    SE_FILE_OBJECT = 1
+    DACL_SECURITY_INFORMATION = 0x00000004
+    SDDL_REVISION_1 = 1
+
+    advapi32.GetNamedSecurityInfoW.argtypes = [
+        wintypes.LPWSTR,
+        ctypes.c_int,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.LPWSTR),
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW.restype = (
+        wintypes.BOOL
+    )
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+
+    descriptor = ctypes.c_void_p()
+    status = advapi32.GetNamedSecurityInfoW(
+        str(path),
+        SE_FILE_OBJECT,
+        DACL_SECURITY_INFORMATION,
+        None,
+        None,
+        None,
+        None,
+        ctypes.byref(descriptor),
+    )
+    if status != 0:
+        raise keys_mod.KeyFileError(
+            f"cannot read the ACL of {path} (GetNamedSecurityInfo {status}); "
+            "refusing to treat an unverified key as private"
+        )
+    try:
+        text = wintypes.LPWSTR()
+        if not advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            descriptor,
+            SDDL_REVISION_1,
+            DACL_SECURITY_INFORMATION,
+            ctypes.byref(text),
+            None,
+        ):
+            raise keys_mod.KeyFileError(
+                f"cannot render the ACL of {path} as SDDL; refusing to treat an unverified key "
+                "as private"
+            )
+        try:
+            return text.value or ""
+        finally:
+            kernel32.LocalFree(text)
+    finally:
+        kernel32.LocalFree(descriptor)
+
+
 def _windows_acl_sddl(path: Path) -> str:
-    """The file's security descriptor as SDDL.
+    """The file's DACL as SDDL, by the API first and PowerShell second.
 
     SDDL NAMES PRINCIPALS BY ALIAS, NOT BY LOCALISED NAME: Everyone is "WD" on every Windows.
-    Get-Acl reads the descriptor and .Sddl renders it. The earlier route - Translate each
-    IdentityReference to a SID - exited 1 on the runner (24 Dec 2026: "Get-Acl exit 1", four pem
-    tests refused) because one ACE that cannot be translated fails the whole pipeline; the alias
-    form has nothing to translate.
+    Two shell-outs failed here before this - icacls, because its names are localised, and
+    PowerShell, because it exited 1 on the runner - so the API is the primary route and the
+    shell-out is only a fallback, with its own stderr in the message so a third failure is
+    diagnosable instead of a code.
     """
+    try:
+        return _sddl_from_descriptor(path)
+    except (OSError, AttributeError):
+        pass
+
     import subprocess
 
     quoted = str(path).replace("'", "''")
     script = f"(Get-Acl -LiteralPath '{quoted}').Sddl"
     try:
-        done = subprocess.run(  # noqa: S603 - fixed argv, powershell ships with Windows
+        done = subprocess.run(  # fixed argv, powershell ships with Windows
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
             capture_output=True,
             text=True,
@@ -146,9 +231,11 @@ def _windows_acl_sddl(path: Path) -> str:
             f"cannot read the ACL of {path} ({exc}); refusing to treat an unverified key as private"
         ) from exc
     if done.returncode != 0 or not (done.stdout or "").strip():
+        detail = ((done.stderr or done.stdout) or "").strip().splitlines()
         raise keys_mod.KeyFileError(
-            f"cannot read the ACL of {path} (Get-Acl exit {done.returncode}); "
-            "refusing to treat an unverified key as private"
+            f"cannot read the ACL of {path} (Get-Acl exit {done.returncode}: "
+            f"{detail[0][:200] if detail else 'no output'}); refusing to treat an unverified key "
+            "as private"
         )
     return done.stdout.strip()
 

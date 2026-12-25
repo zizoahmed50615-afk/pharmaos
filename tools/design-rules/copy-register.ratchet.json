@@ -1,6 +1,6 @@
 {
   "note": "Colloquial strings recorded 2026-12-22, to be converted as their screens come under review. A key not in this file that is colloquial fails; a recorded key whose text changed fails, because the text is the fingerprint of what was accepted.",
-  "count": 67,
+  "count": 62,
   "strings": {
     "audit.actor_missing": "المستخدم مش مسجّل",
     "audit.branch_missing": "الفرع مش مسجّل",
@@ -46,10 +46,6 @@
     "inventory.price_check_above_note": "البيع أعلى من السعر المعتمد مخالفة، مش مجرد تحذير. راجع السعر قبل البيع.",
     "inventory.price_check_contradicts": "السعر اللي على الفاتورة يخالف السعر المعتمد المسجّل. الاتنين محفوظين، ومفيش حاجة اتغيرت.",
     "inventory.price_check_confirmed": "الفاتورة تؤكد السعر المعتمد، فبقى له شاهد تاني.",
-    "pos.ddi_checking_wait": "الدفع ينتظر نتيجة الفحص. لا حاجة لإعادة الضغط.",
-    "pos.server_busy_nowait": "النظام مشغول دلوقتي.",
-    "pos.server_busy_safe": "السلة زي ما هي. ولو البيع كان اتسجل، هيرجع بنفس الفاتورة مش فاتورة تانية.",
-    "pos.server_busy_retry_spent": "جرّب «إتمام البيع» تاني بعد شوية.",
     "returns.condition_sound_effect": "يرجع للمخزون ويتباع تاني",
     "returns.condition_damaged_effect": "مش يرجع للرف تاني. الفلوس ترجع برضه",
     "opening.intro": "الرصيد الافتتاحي هو اللي كان على العملاء أو علينا للموردين يوم ما الفرع بدأ. بيفضل مسوّدة لحد ما حد يعتمده، وبيتقفل أول ما الفرع يتعامل على الحساب.",
@@ -63,7 +59,6 @@
     "opening.state_reversed_detail": "القيد الأصلي والقيد العكسي الاتنين لسه في الحساب وصافي بعض صفر. ينفع تعمل مسوّدة جديدة بالرقم الصح.",
     "opening.self_approved": "اللي عمل المسوّدة هو اللي اعتمدها",
     "returns.disposition_held_for_inspection": "محتجز للمعاينة، مش للبيع",
-    "pos.rx_ref_hint": "الرقم المطبوع على الوصفة الورقية، من غير حاجة لفتح سجلات الوصفات.",
     "cashier.till_z_unattributed": "فيه {n} على الفرع مش مرتبطة بنقطة بيع، ومش بتتحسب هنا",
     "cashier.till_z_no_tills": "مفيش نقاط بيع مسجّلة على الفرع ده لسه",
     "cashier.day_chain_mismatch": "أرقام اليوم مش متطابقة: مجموع البنود {gross} والصافي {net}، والشاشة بتعرض {shownGross} و{shownNet}. فيه رقم واحد على الأقل مش من نفس الحسبة.",

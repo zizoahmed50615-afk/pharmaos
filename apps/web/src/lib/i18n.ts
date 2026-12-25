@@ -2607,7 +2607,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // control that cannot be pressed and does not say what it is waiting for.
     'pos.pay_waiting_check': 'بانتظار فحص التداخلات',
     'pos.pay_blocked_checking': 'جارٍ فحص تداخلات الأدوية قبل الدفع، انتظر لحظة.',
-    'pos.ddi_checking_wait': 'الدفع ينتظر نتيجة الفحص. لا حاجة لإعادة الضغط.',
+    'pos.ddi_checking_wait': 'الدفع ينتظر نتيجة الفحص. لا ضرورة لإعادة الضغط.',
     'pos.ddi_status': 'حالة فحص التداخلات',
     'pos.ddi_row_failed': 'لم يكتمل الفحص: لم يصل رد من خدمة التداخلات. أعد المحاولة',
     'pos.ddi_override_reason_unknown': 'لم يكتمل فحص التداخلات الدوائية.',
@@ -2846,14 +2846,14 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // cashier uses - «مشغول شوية», «زي ما هي», «تاني» - not the formal sentence a server log would
     // get, and not a transliterated English one.
     'pos.server_busy_wait': 'النظام مشغول شوية، وهيرد بعد {wait}.',
-    'pos.server_busy_nowait': 'النظام مشغول دلوقتي.',
+    'pos.server_busy_nowait': 'النظام مشغول الآن.',
     // THE SALE MAY ALREADY HAVE LANDED. A 503 is not proof the server did nothing: the request can
     // die after the invoice is committed. What is true either way is the retry key - the same sale
     // re-sent answers with the invoice it already made - so that is what the line promises.
     'pos.server_busy_safe':
-      'السلة زي ما هي. ولو البيع كان اتسجل، هيرجع بنفس الفاتورة مش فاتورة تانية.',
+      'السلة كما هي. وإن كان البيع قد سُجّل، يعود بنفس الفاتورة لا بفاتورة أخرى.',
     'pos.server_busy_retrying': 'بنحاول تلقائي مرة واحدة كمان.',
-    'pos.server_busy_retry_spent': 'جرّب «إتمام البيع» تاني بعد شوية.',
+    'pos.server_busy_retry_spent': 'أعد المحاولة بـ«إتمام البيع» بعد قليل.',
     'pos.sale_done': 'تم البيع',
     'pos.invoice_no': 'رقم الفاتورة',
     'pos.new_sale': 'بيع جديد (Enter)',
@@ -2876,8 +2876,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.customer_create_back': 'رجوع',
     'pos.customer_duplicate_ack': 'هذا شخص آخر، أكمل',
     'pos.customer_pick_hint': 'Enter يختار أول نتيجة، وEsc يغلق ويعيدك إلى حقل الباركود',
-    'pos.customer_total_hidden':
-      'فاتورتك كما هي. الإجمالي وزرار الدفع يرجعوا أول ما تقفل اللوحة.',
+    'pos.customer_total_hidden': 'فاتورتك كما هي. الإجمالي وزرار الدفع يرجعوا أول ما تقفل اللوحة.',
     'pos.clear_customer': 'إزالة',
     'pos.walk_in_hint': 'اترك فارغاً لعميل عابر. أو اربط عميلاً لتراكم نقاط الولاء',
     'pos.points_earned': 'نقاط مكتسبة',
@@ -3389,7 +3388,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.rx_fulfilled': 'لم يتبقَّ شيء',
     'pos.rx_ref_label': 'رقم الوصفة',
     'pos.rx_ref_placeholder': 'RX-00000000-0000',
-    'pos.rx_ref_hint': 'الرقم المطبوع على الوصفة الورقية، من غير حاجة لفتح سجلات الوصفات.',
+    'pos.rx_ref_hint': 'الرقم المطبوع على الوصفة الورقية، دون ضرورة لفتح سجلات الوصفات.',
     'pos.rx_lookup': 'ابحث بالرقم',
     'pos.rx_looking': 'جارٍ البحث…',
     'pos.rx_line_remaining': 'المتبقي من هذا الصنف',

@@ -17,6 +17,7 @@ sys.path.insert(0, str(API))
 from tests.cost_surfaces import walk_cost_surfaces  # noqa: E402
 
 from pharmaos_api.main import app  # noqa: E402
+from pharmaos_api.services.financial_redaction import FINANCIAL_PERMISSION  # noqa: E402
 
 OUT = API / "tests" / "cost_surface_ratchet.json"
 
@@ -68,28 +69,28 @@ STATUS = {
         "covered: tests/test_purchase_plan.py::test_the_plan_blanks_money_for_a_pharmacist_and_shows_it_to_a_manager reads GET /api/v1/purchases/plan over HTTP as a pharmacist and as a manager: routers/purchase_plan.py passes every line through redact_fields with _PLAN_COST_FIELDS, so the money is blanked by the one rule in services/financial_redaction.py"
     ),
     "GET /api/v1/reports/analytics/invoices/{invoice_id}": (
-        "test: tests/test_analytics_drill.py::test_the_invoice_detail_withholds_cost_from_a_caller_who_may_not_see_it (a role with reports.sales and no reports.financial gets null; a branch manager gets the number)"
+        f"test: tests/test_analytics_drill.py::test_the_invoice_detail_withholds_cost_from_a_caller_who_may_not_see_it (a role with reports.sales and no {FINANCIAL_PERMISSION} gets null; a branch manager gets the number)"
     ),
     "GET /api/v1/reports/inventory/oversell/lines": (
-        "tests/test_oversell_lines_route_redaction.py reads the body over HTTP as a pharmacist (reports.inventory, no reports.financial) and as a branch manager: the pharmacist's rows carry no unit_cost key at all, the manager's do"
+        f"tests/test_oversell_lines_route_redaction.py reads the body over HTTP as a pharmacist (reports.inventory, no {FINANCIAL_PERMISSION}) and as a branch manager: the pharmacist's rows carry no unit_cost key at all, the manager's do"
     ),
     "GET /api/v1/transfers": (
-        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
     ),
     "GET /api/v1/transfers/{transfer_id}": (
-        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
     ),
     "POST /api/v1/transfers": (
-        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
     ),
     "POST /api/v1/transfers/{transfer_id}/cancel": (
-        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
     ),
     "POST /api/v1/transfers/{transfer_id}/receive": (
-        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
     ),
     "POST /api/v1/transfers/{transfer_id}/send": (
-        "tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no reports.financial) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
     ),
 }
 

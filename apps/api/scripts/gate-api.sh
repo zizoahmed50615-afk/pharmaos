@@ -24,6 +24,14 @@
 # own port and its own database name from API_GATE_PORT - which the QA guard already honours - and the
 # lock becomes per-port instead of global. Until that exists, one gate at a time is the rule.
 #
+# THE CERTIFICATE LANDS IN ITS OWN COMMIT, AND THAT IS THE RULE, NOT A HABIT. A full green run writes
+# gate-api-last-green.txt naming the commit it ran on, so the commit that CARRIES that file has a diff
+# confined to the record - and tests/test_gate_last_green.py SKIPS on it rather than passing, because a
+# pass with no measurement behind it would be counted as green. The consequence, which is what makes it
+# a rule: the commit after the certificate must pass that test, so a certificate is only ever one commit
+# old. The opposite arrangement - requiring a certificate for a commit before the run that writes it -
+# is a rule no tree can satisfy on its first pass, and it is why the skip exists instead.
+#
 # THE CERTIFIED TREE IS THE TREE THE RECORD NAMES. gate-api-last-green.txt names one commit, and that
 # commit is what the certificate is about - not "the branch", not "roughly here". A commit that comes
 # after a certified tree is covered by that certificate only if its diff is confined to
@@ -576,7 +584,43 @@ for mod in zxingcpp numpy pdfplumber; do
 done
 
 COLLECT_OUT="$WORK/collect.out"
-"$PY" -m pytest tests -q --co >"$COLLECT_OUT" 2>"$WORK/collect.log"
+# THE CONTRACT IS `tests/path.py: count`, AND THE GATE ASKS THE COLLECTOR FOR IT INSTEAD OF READING
+# PYTEST'S RENDERING. Until 25 Dec 2026 this was `"$PY" -m pytest tests -q --co` and a sed for
+# `^tests/...: [0-9]*$`. That per-file listing existed in pytest 8; in 9.1.1 - the version
+# apps/api/pyproject.toml pins - `-q --co` prints a node tree (<Dir>, <Package>, <Module>, <Function>)
+# and no per-file count at all, so FILES came back empty and the gate declared "pytest could not
+# collect the suite (exit 0)" on a suite that collected 3,507 tests in 471 files. Measured twice on
+# 25 Dec 2026: in the design-gates log for gate-image run 51684218581, and reproduced on this tree.
+# A parser tied to a renderer is a gate that goes red when the renderer changes and reports it as a
+# collection failure. This asks session.items, so the contract is the gate's own and pytest's output
+# format cannot move it. pytest's own words still go to collect.log, which the FAIL branch prints.
+"$PY" - >"$COLLECT_OUT" 2>"$WORK/collect.log" <<'PYCOLLECT'
+import os
+import sys
+from contextlib import redirect_stdout
+
+import pytest
+
+lines = []
+
+
+class PerFile:
+    def pytest_collection_finish(self, session):
+        counts = {}
+        for item in session.items:
+            path = getattr(item, "path", None) or getattr(item, "fspath", None)
+            rel = os.path.relpath(str(path), str(session.config.rootdir))
+            counts[rel] = counts.get(rel, 0) + 1
+        for rel in sorted(counts):
+            lines.append(f"{rel}: {counts[rel]}")
+
+
+with redirect_stdout(sys.stderr):
+    rc = pytest.main(["tests", "--co", "-q"], plugins=[PerFile()])
+for line in lines:
+    print(line)
+sys.exit(rc)
+PYCOLLECT
 COLLECT_RC=$?
 FILES=$(sed -n 's/^\(tests\/.*\): [0-9]*$/\1/p' "$COLLECT_OUT")
 if [ "$COLLECT_RC" -ne 0 ] || [ -z "$FILES" ]; then

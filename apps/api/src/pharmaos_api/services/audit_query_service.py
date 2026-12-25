@@ -28,6 +28,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
+from pharmaos_api.timeutil import pharmacy_day_start
 
 #: A window wider than a year is not an audit question, it is an export, and the
 #: screen has no export. Bounded so a mistyped year cannot scan the whole ledger.
@@ -225,8 +226,17 @@ def _filters(
             422,
             message=f"Date range is too long (maximum {MAX_RANGE_DAYS} days).",
         )
+    # THE WINDOW IS THE PHARMACY'S DAY, NOT THE DATABASE'S. These were bound as bare dates, so
+    # Postgres cast each one to midnight in the SESSION's zone: a server running UTC searched a UTC
+    # day, and between 22:00 and 24:00 UTC the pharmacy is already in tomorrow, so the trail
+    # dropped the row it had written minutes earlier. The bounds are the pharmacy day's own midnight
+    # instants,
+    # which compare against a timestamptz the same way in every session zone.
     where = ["a.created_at >= :f", "a.created_at < :t_excl"]
-    params: dict[str, object] = {"f": date_from, "t_excl": date_to + dt.timedelta(days=1)}
+    params: dict[str, object] = {
+        "f": pharmacy_day_start(date_from),
+        "t_excl": pharmacy_day_start(date_to + dt.timedelta(days=1)),
+    }
     if branch_id is not None:
         if allowed is not None and branch_id not in allowed:
             raise ApiError(ErrorCode.PERMISSION_DENIED, 403)

@@ -32,6 +32,28 @@ def pharmacy_today(now: dt.datetime | None = None) -> dt.date:
         return moment.astimezone().date()
 
 
+def pharmacy_zone() -> dt.tzinfo:
+    """The pharmacy's zone, resolved once, with the same fallback `pharmacy_today` uses."""
+    try:
+        return ZoneInfo(get_settings().device_timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        logger.warning("device timezone unavailable; using the OS local zone")
+        return dt.datetime.now().astimezone().tzinfo or dt.UTC
+
+
+def pharmacy_day_start(day: dt.date) -> dt.datetime:
+    """The INSTANT the pharmacy's calendar day begins, as an aware timestamp.
+
+    A date is not a bound. Comparing a timestamp column with a bare `date` makes the database
+    decide where midnight was, and it decides in the SESSION's zone - so the same query means
+    a different window on a server running UTC than on one running the pharmacy's own zone.
+    Between 22:00 and 24:00 UTC those two disagree by a whole day, which is exactly the two
+    hours in which the audit trail dropped the row it had just written. Callers that filter a
+    timestamp column by a pharmacy day ask this for the boundary instead.
+    """
+    return dt.datetime.combine(day, dt.time.min, tzinfo=pharmacy_zone())
+
+
 def pharmacy_local(moment: dt.datetime) -> dt.datetime:
     """The same INSTANT, in the pharmacy's own zone, resolved from the tz database.
 

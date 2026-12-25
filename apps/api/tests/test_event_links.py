@@ -345,11 +345,16 @@ async def test_the_window_and_the_page_bound_the_read(db_session: AsyncSession) 
     assert second["next_offset"] is None
     assert {e["id"] for e in first["entries"]} & {e["id"] for e in second["entries"]} == set()
 
-    # A window that ends before these rows were written contains none of them. The bound is the
-    # pharmacy's own day, not the server clock.
-    yesterday = pharmacy_today() - dt.timedelta(days=1)
+    # A window that ends before these rows were written contains none of them.
+    #
+    # TWO DAYS BACK, NOT ONE, and the reason is the defect this test was silently resting on: the
+    # pharmacy's day and the UTC day disagree between 22:00 and 24:00 UTC, and in those two hours
+    # "yesterday" in Cairo still contains the present moment - so a row written now is inside
+    # yesterday's window and this assertion failed for the right reason at the wrong hour. Two days
+    # back is before any row written now at every hour, which is what the sentence above claims.
+    two_days_back = pharmacy_today() - dt.timedelta(days=2)
     empty = await timeline_service.for_entity(
-        db_session, "invoice", invoice_id, date_from=yesterday, date_to=yesterday
+        db_session, "invoice", invoice_id, date_from=two_days_back, date_to=two_days_back
     )
     assert empty["entries"] == []
     assert empty["total"] == 0

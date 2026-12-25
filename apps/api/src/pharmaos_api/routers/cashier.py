@@ -243,6 +243,28 @@ class DayReportData(BaseModel):
     total_sales: str
 
 
+class SupplierPaymentNameData(BaseModel):
+    """One distributor named inside a counter's supplier block."""
+
+    supplier_id: str
+    name: str
+    count: int
+    total: str
+
+
+class SupplierPaymentsData(BaseModel):
+    """The part of a counter's cash-out that settled distributor invoices, with the names.
+
+    The branch report answers `CountTotalData` for the same block because its contract is pinned to
+    the two figures; the counter's sheet is the one that prints WHO the money went to, which is the
+    owner's next question after a short drawer.
+    """
+
+    count: int
+    total: str
+    suppliers: list[SupplierPaymentNameData] = []
+
+
 class TillRefData(BaseModel):
     id: str
     code: str
@@ -290,6 +312,12 @@ class TillDayReportData(BaseModel):
     post_close_cash: str
     counted_cash: str
     unattributed_sessions: int
+    # WHERE THE CASH WENT, ON THE COUNTER'S OWN SHEET. `till_day_report` has computed this block
+    # since the supplier-payment fix, and this model - the one the route answers with - did not
+    # declare it, so FastAPI dropped it on the way out and the counter card's supplier line could
+    # never print. Measured on the served route with a registered counter and a closed shift that
+    # paid a distributor 400.00 in cash: cash_out_total 400.00, no supplier_payments key at all.
+    supplier_payments: SupplierPaymentsData | None = None
 
 
 class SessionSealData(BaseModel):

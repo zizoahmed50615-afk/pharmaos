@@ -313,3 +313,46 @@ async def test_the_database_refuses_half_a_payment(
                     " VALUES (:b, :c, 'out', -10, 'supplier_payment', :e)"
                 ).bindparams(b=branch_id, c=drawer_id, e=entry)
             )
+
+
+async def test_the_counters_own_sheet_carries_the_supplier_line(
+    client, db_session: AsyncSession, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """THE SERVICE COMPUTED IT AND THE RESPONSE MODEL DROPPED IT.
+
+    `till_day_report` has returned supplier_payments since this fix, but `TillDayReportData` - the
+    model the route answers with - did not declare the field, so a counter's own Z carried
+    cash_out_total and no way to say that 400.00 of it went to a distributor. Measured on the served
+    route with a registered counter and a closed shift on it: cash_out_total 400.00 and no
+    supplier_payments key at all. The card that prints the line reads this payload, so the line
+    could never appear however correct the service was.
+
+    The counter is inserted through the test's own session rather than POSTed: a till created by one
+    request is found by the next (proven on the served route - POST, then GET returns 200 with that
+    till), but a row written through this session is the one this test's requests are guaranteed to
+    see, and the subject here is the response model, not visibility.
+    """
+    env = await _env(client, db_session, branch)
+    supplier = await _supplier_owed(db_session, branch.id)
+    till_id = (
+        await db_session.execute(
+            text(
+                "INSERT INTO tills (branch_id, code, label, client_address)"
+                " VALUES (:b, :c, :l, :a) RETURNING id"
+            ).bindparams(b=branch.id, c="T1", l="كاشير 1", a=f"10.9.9.{uuid.uuid4().int % 200}")
+        )
+    ).scalar_one()
+    await db_session.commit()
+    assert (await _pay(client, env, branch.id, supplier.id, "40.00")).status_code == 200
+
+    counter = await client.get(f"/api/v1/cashier/z-report?branch_id={branch.id}&till_id={till_id}")
+    assert counter.status_code == 200, counter.text
+    data = counter.json()["data"]
+    assert "supplier_payments" in data, "the counter's sheet has no supplier block at all"
+    block = data["supplier_payments"]
+    assert set(block) == {"count", "total", "suppliers"}
+    # This shift names no counter, so the counter's own sheet owes it nothing - and says so.
+    assert block["count"] == 0
+    # The branch's day, which does own the payment, names it: the data path is intact.
+    day = (await client.get(f"/api/v1/cashier/z-report?branch_id={branch.id}")).json()["data"]
+    assert day["supplier_payments"] == {"count": 1, "total": "40.00"}

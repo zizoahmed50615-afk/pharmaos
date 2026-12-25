@@ -4,8 +4,8 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 253,
-      "list": 42,
+      "object": 254,
+      "list": 43,
       "map-of-records": 1
     }
   },
@@ -1070,6 +1070,7 @@
     "/api/v1/me/preferences": {
       "kind": "object",
       "properties": [
+        "accent",
         "font_size",
         "locale",
         "stored",
@@ -1202,6 +1203,28 @@
       "kind": "list",
       "properties": [
         "code"
+      ]
+    },
+    "/api/v1/pos/customers": {
+      "kind": "list",
+      "properties": [
+        "balance",
+        "credit_limit",
+        "id",
+        "loyalty_points",
+        "name",
+        "phone"
+      ]
+    },
+    "/api/v1/pos/customers/{customer_id}": {
+      "kind": "object",
+      "properties": [
+        "balance",
+        "credit_limit",
+        "id",
+        "loyalty_points",
+        "name",
+        "phone"
       ]
     },
     "/api/v1/pos/ddi-override-reasons": {

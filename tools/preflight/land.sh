@@ -77,7 +77,7 @@ fi
 
 CHANGED="$(git status --porcelain)"
 
-echo "== 1/8 ruff ratchet"
+echo "== 1/9 ruff ratchet"
 ( cd apps/api && "$PYTHON" ../../tools/lint-rules/check_ruff.py --ratchet ../../tools/lint-rules/ruff.ratchet.json )
 
 if echo "$CHANGED" | grep -qE "^.. (apps/web/|tools/|packages/|eslint\.config\.mjs)"; then
@@ -87,13 +87,13 @@ if echo "$CHANGED" | grep -qE "^.. (apps/web/|tools/|packages/|eslint\.config\.m
   # `Run pnpm lint` failed on the language most of this repository is written in. The instrument that
   # enforces the rule existed (eslint.config.mjs, and check:all runs `lint`); this chain had a hole the shape
   # of a language. The population is the repository's own lint script's, so there is one list and not two.
-  echo "== 2/8 web: eslint, tsc, i18n, copy register"
+  echo "== 2/9 web: eslint, tsc, i18n, copy register"
   npx --no-install eslint apps/web packages/ui/src packages/db packages/shared tools
   ( cd apps/web && npx --no-install tsc --noEmit )
   ( cd apps/web && node scripts/check-i18n.mjs )
   ( cd apps/web && node ../../tools/design-rules/check-copy-register.mjs )
 else
-  echo "== 2/8 web gates skipped: nothing under apps/web, tools or packages changed"
+  echo "== 2/9 web gates skipped: nothing under apps/web, tools or packages changed"
 fi
 
 # EVERY LANGUAGE WITH A LINTER GETS A STEP, AND A LANGUAGE WITH NO LINTER SAYS SO RATHER THAN PASSING.
@@ -104,7 +104,7 @@ fi
 # a syntax error without running it. 34 tracked scripts, about a second, and it can fail the land.
 # PowerShell (42 .ps1 files) has no analyzer here either; prettier formats it and nothing parses it, and
 # that gap is written down here rather than left to be discovered by a broken installer.
-echo "== 3/8 shell: every .sh parses, including the ones this batch adds"
+echo "== 3/9 shell: every .sh parses, including the ones this batch adds"
 # --others --exclude-standard, because a script this batch ADDS is untracked until the staging two steps
 # down, and `git ls-files` alone would read the tree as it was before the batch. That is the exact defect
 # the suite-manifest step below was moved for on 2026-12-25: a gate positioned before the thing it measures
@@ -124,7 +124,7 @@ echo "   $SHELL_COUNT script(s) parse"
 # on the next push. Its population is the owned list (tools/design-rules/prettier-owned.json), which is a
 # ratchet: only owned files must be formatted, and a NEW file is unowned until someone adds it - that is a
 # separate population gap, named here rather than fixed here.
-echo "== 4/8 format: every owned file is formatted"
+echo "== 4/9 format: every owned file is formatted"
 node tools/design-rules/check-format.mjs
 
 # AND THE PYTHON, WITH THE SAME COMMAND THE QUEUE CHECK RUNS. check-format.mjs reads YAML, Markdown,
@@ -144,10 +144,10 @@ if [ -n "${TEST_DATABASE_URL:-}" ]; then
     PHARMAOS_QA_PORT="$(printf '%s' "$TEST_DATABASE_URL" | sed -n 's#.*:\([0-9][0-9]*\)/.*#\1#p')"
     export PHARMAOS_QA_PORT
   fi
-  echo "== 5/8 lane handoff (database, port $PHARMAOS_QA_PORT)"
+  echo "== 5/9 lane handoff (database, port $PHARMAOS_QA_PORT)"
   bash tools/preflight/lane-handoff.sh
 else
-  echo "== 5/8 lane handoff (no TEST_DATABASE_URL: the touched tests will report NOT RUN)"
+  echo "== 5/9 lane handoff (no TEST_DATABASE_URL: the touched tests will report NOT RUN)"
   bash tools/preflight/lane-handoff.sh
 fi
 
@@ -173,7 +173,7 @@ fi
 # reason beside each line, so adding an invariant is adding a line rather than editing this chain.
 bash tools/preflight/run-invariant-guards.sh || exit 1
 
-echo "== 6/8 the suite files this batch touched"
+echo "== 6/9 the suite files this batch touched"
 # A DELETED TEST FILE HAS NO TESTS TO RUN. The list came from `git status`, so removing a test file put
 # its path in it and pytest answered "file or directory not found ... collected 0 items" - a red with no
 # subject, on the batch that was trying to delete a file. Filtered to what is still on disk.
@@ -200,11 +200,26 @@ fi
 # before the batch. The land went through. A gate positioned before the thing it measures is the same
 # defect as a counter that reads one array: it looked, it reported success, and it was looking at the
 # wrong moment. Staging first is what makes the check's population the batch.
-echo "== 7/8 stage, then check the suite manifest names every test file in the tree"
+echo "== 7/9 stage, then check the suite manifest names every test file in the tree"
 git add -A
 ( cd apps/api && "$PYTHON" scripts/check-suite-population.py )
 
-echo "== 8/8 commit, push, confirm"
+# THE CHEAP GATE SET BEFORE THE PUSH, because a push is a measurement of the whole tree and not a way to
+# find the next red. On 25-26 Dec four pushes in twenty minutes each carried one fix for one gate, and each
+# cancelled the runs the one before it had started; every one of those reds was found by a command that runs
+# in under a minute. The set lives in tools/preflight/pre-push.sh so it is one command here and the same
+# command anywhere else. SKIP_CHEAP_GATES=1 is for a batch whose only content is a message amend.
+if [ "${SKIP_CHEAP_GATES:-0}" = "1" ]; then
+  echo "== 8/9 the cheap gate set: SKIPPED by SKIP_CHEAP_GATES=1"
+else
+  echo "== 8/9 the cheap gate set (tsc, i18n, copy, permissions, three-states, manifest, contract, black)"
+  PHARMAOS_PYTHON="$PYTHON" bash "$ROOT/tools/preflight/pre-push.sh" || {
+    echo "FAIL  a cheap gate is red; fix them in ONE commit rather than pushing to find the next one"
+    exit 1
+  }
+fi
+
+echo "== 9/9 commit, push, confirm"
 git commit -q -F "$MSG"
 SHA="$(git rev-parse HEAD)"
 GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \

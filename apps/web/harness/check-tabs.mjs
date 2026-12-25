@@ -191,6 +191,7 @@ const checkOverflow = async (width) => {
 };
 
 let rows = 0;
+let unmeasured = 0;
 let failures = 0;
 for (const width of WIDTHS) {
   const height = width < 500 ? 844 : 1000;
@@ -204,9 +205,17 @@ for (const width of WIDTHS) {
   await sleep(1800);
   const first = JSON.parse(await evaluate(MEASURE));
   if (!first.ok) {
-    rows += 1;
-    failures += 1;
-    console.log(`${width}px: NOT MEASURED - ${first.why}`);
+    // A WIDTH WITH NO STRIP IS NOT A BEHAVIOUR FAILURE, AND IT IS NOT A PASS EITHER. The strip is
+    // `hidden ... md:flex` (tab-bar.tsx:737), so below 768 there is nothing to measure on any page -
+    // measured on 26 Dec: `--widths 390 --page home` printed "NOT MEASURED - no tablist on the page"
+    // and then the sentence "FAIL: the active tab left the tablist during a focus move", which is a
+    // failure the row never saw. A gate that reports a behaviour it did not observe is how the wrong
+    // thing gets fixed. Unmeasured rows are counted apart and the run exits 78, the product's
+    // not-measured code, so nobody can read this as green.
+    unmeasured += 1;
+    console.log(
+      `${width}px: NOT MEASURED - ${first.why} (the strip is hidden below the md breakpoint)`,
+    );
     continue;
   }
   if (plant) {
@@ -334,7 +343,16 @@ for (const width of WIDTHS) {
 }
 
 chrome.kill();
-console.log(`\ntab strip: ${rows} measurement(s), ${failures} failure(s)`);
+console.log(
+  `\ntab strip: ${rows} measurement(s), ${failures} failure(s), ${unmeasured} not measured`,
+);
+if (unmeasured > 0 && failures === 0) {
+  console.log(
+    'NOT MEASURED: at least one width has no tab strip to measure, so this run is not a pass - it is a ' +
+      'measurement of the widths that do have one',
+  );
+  process.exit(78);
+}
 if (failures > 0) {
   console.log('FAIL: the active tab left the tablist during a focus move');
   process.exit(1);

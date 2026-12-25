@@ -98,6 +98,16 @@ const EXPR = `(() => {
     for (let outer = inner.parentElement; outer; outer = outer.parentElement) {
       if (!interactive(outer)) continue;
       if (allowed(outer, inner)) break;
+      // A <details> IS INTERACTIVE ONLY THROUGH ITS <summary>. The summary is the control; the panel
+      // below it is content, and a select, a link or a button inside the panel is not nested in a
+      // control - it is nested in a disclosure. Counting the container as the control reported four
+      // catalog controls as defects, which is the gate failing correct markup, and a gate that fails
+      // correct markup is one whose reds get read as noise.
+      //
+      // THE TWO CASES THAT MUST STILL TRIP, and both do: a <details> INSIDE an interactive element is
+      // still a finding (the walk meets the anchor, not the details, as the outer), and a button
+      // inside a <summary> is still a finding (the summary is the outer and nothing allows it).
+      if (outer.tagName.toLowerCase() === 'details') continue;
       nested.push({
         outer: outer.tagName.toLowerCase(),
         inner: inner.tagName.toLowerCase(),
@@ -194,6 +204,7 @@ if (argv.includes('--plant')) {
     <a href="#x" id="link">رابط<details><summary>تفاصيل</summary>نص</details></a>
     <details><summary>مشروع</summary>نص</details>
     <label>الكمية<input value="1"></label>
+    <details><summary id="sum">مشروع<button id="insum">داخلي</button></summary>نص</details>
     <script>
       const host = document.getElementById('host');
       const outer = document.createElement('button');
@@ -208,14 +219,19 @@ if (argv.includes('--plant')) {
   const found = data.nested ?? [];
   const caughtButton = found.some((n) => n.outer === 'button' && n.inner === 'button');
   const caughtDetails = found.some((n) => n.outer === 'a' && n.inner === 'details');
+  // A BUTTON INSIDE A SUMMARY IS STILL A CONTROL INSIDE A CONTROL. The model change makes a <details>
+  // a disclosure rather than a control, and the obvious way to over-apply that is to stop reporting
+  // what sits inside the summary - which is the toggle itself, and is exactly where a button does not
+  // belong. This case is here so the change cannot be read as "details is free".
+  const caughtInSummary = found.some((n) => n.outer === 'summary' && n.inner === 'button');
   // EXACTLY TWO FINDINGS: the planted button in a button and the details in an anchor. The legitimate
   // details>summary and label>input beside them must produce none, or the gate would fail correct markup.
-  const legit = found.length === 2;
+  const legit = found.length === 3;
   console.log(
-    `nested interactive: plant ${caughtButton && caughtDetails && legit ? 'caught' : 'NOT CAUGHT'} - button in button ${caughtButton ? 'caught' : 'MISSED'}, details in a ${caughtDetails ? 'caught' : 'MISSED'}, legitimate details>summary and label>input ${legit ? 'not reported' : 'REPORTED (false positive)'}`,
+    `nested interactive: plant ${caughtButton && caughtDetails && caughtInSummary && legit ? 'caught' : 'NOT CAUGHT'} - button in button ${caughtButton ? 'caught' : 'MISSED'}, details in a ${caughtDetails ? 'caught' : 'MISSED'}, button in a summary ${caughtInSummary ? 'caught' : 'MISSED'}, legitimate details>summary and label>input ${legit ? 'not reported' : 'REPORTED (false positive)'}`,
   );
   chrome.kill('SIGKILL');
-  process.exit(caughtButton && caughtDetails && legit ? 0 : 2);
+  process.exit(caughtButton && caughtDetails && caughtInSummary && legit ? 0 : 2);
 }
 
 let rows = 0;

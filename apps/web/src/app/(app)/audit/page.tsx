@@ -801,7 +801,13 @@ export default function AuditLogPage() {
               <p data-audit-scroll-hint="" className="px-4 pt-3 text-2xs text-ink-muted sm:hidden">
                 {t('audit.scroll_hint', { count: formatCount(7) })}
               </p>
-              <div className="overflow-x-auto">
+              {/* DECLARED, BECAUSE THE SIDEWAYS SCROLL IS THE DESIGN AND NOT A LEAK. At 390 the sheet is
+                1222px of columns in a 340px box: the hint above says it scrolls, the time column is
+                pinned so the pair the screen exists for (when, and how much) stays on screen together,
+                and a trailing spacer lets a row scroll clear of the pin. `data-hscroll` is the gate's
+                declared-not-inferred rule: a scroller that hides content must say it means to, and this
+                one does. At 1440 the same wrapper fits, so nothing is being excused at that width. */}
+              <div className="overflow-x-auto" data-hscroll="intended">
                 <table className="w-full border-collapse text-sm" data-audit-grid="">
                   <thead>
                     <tr className="border-b border-border bg-surface-2 text-xs text-ink-muted">

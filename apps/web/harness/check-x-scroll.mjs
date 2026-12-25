@@ -190,10 +190,33 @@ const EXPR = `(() => {
     const overflows = el.scrollWidth > el.clientWidth + 1;
     // WHICH CHILDREN ARE UNREACHABLE, BY RECT. Not by scrollLeft: the arithmetic differs per direction and
     // per browser, and the question is not "how far has it scrolled" but "what can a person not see".
+    // CHARGED ONCE, TO THE SCROLLER THAT OWNS THE OVERFLOW. A scroller nested inside a plain parent used to
+    // be counted twice: once as its own row, and once as "1 cell whose own text is wider than its own box"
+    // (and as children with text outside the box) on the parent. The second charge could not be cleared by
+    // any declaration - the cell rule is read before the declaration rule - so a screen that scrolls
+    // sideways on purpose inside a parent that does not scroll could never go green. That is the audit
+    // sheet at 390: main is 390 of 390 and the sheet inside it is 340 of 1222. A descendant inside another
+    // measured scroller is charged to that scroller, on its own row, where it must be declared or fail.
+    const isMeasuredScroller = (node) => {
+      const st = getComputedStyle(node);
+      return st.overflowX === 'auto' || st.overflowX === 'scroll';
+    };
+    // A node that IS a scroller, or that sits inside one before reaching this element, owns its own
+    // overflow: it is measured on its own row. This element is not charged for it.
+    const ownedByInnerScroller = (node) => {
+      if (isMeasuredScroller(node)) return true;
+      let p = node.parentElement;
+      while (p && p !== el) {
+        if (isMeasuredScroller(p)) return true;
+        p = p.parentElement;
+      }
+      return false;
+    };
     const hidden = [];
     const kids = el.querySelectorAll('*');
     for (let k = 0; k < kids.length; k += 1) {
       const kid = kids[k];
+      if (ownedByInnerScroller(kid)) continue;
       const text = ownText(kid);
       if (!text) continue;
       const r = kid.getBoundingClientRect();
@@ -227,6 +250,7 @@ const EXPR = `(() => {
     const cells = el.querySelectorAll('td, th, span, div, a, button, p, li');
     for (let c = 0; c < cells.length; c += 1) {
       const cell = cells[c];
+      if (ownedByInnerScroller(cell)) continue;
       // A SCREEN-READER LABEL IS CLIPPED ON PURPOSE: a 1px box holding text nobody sees. clippedText already
       // excludes them by the same rule, and the first run of this arm charged four sr-only labels in the nav.
       if (cell.clientWidth <= 1 || cell.getBoundingClientRect().width <= 1) continue;
@@ -428,6 +452,32 @@ if (argv.includes('--self-test')) {
     `data:text/html;charset=utf-8,${encodeURIComponent(nowrapFixture)}`,
     390,
   );
+  // PLANT E: THE SHAPE THE AUDIT SHEET HAS. A declared scroller inside a plain parent, and the same
+  // fixture with the declaration removed. The first must read (parent fits, inner intended); the second
+  // must read (parent fits, inner hides) - the failure MOVES to the element that owns it, it does not
+  // disappear. That pair is what makes the charge-once rule an instrument rather than a silencer.
+  const nestedFixture = `<!doctype html><html dir="rtl" lang="ar"><body style="margin:0">
+    <main id="outer" style="width:390px;overflow-x:auto">
+      <div id="inner" style="width:340px;overflow-x:auto">
+        <table style="width:900px"><thead><tr><th>الوقت</th><th>المرجع</th><th>المستخدم</th><th>المبلغ</th><th>التفاصيل</th></tr></thead>
+        <tbody><tr><td>19:20</td><td>فاتورة INV-1</td><td>مصطفى</td><td>25.00</td><td>اعرض</td></tr></tbody></table>
+      </div>
+    </main>
+  </body></html>`;
+  const nestedDeclaredFixture = nestedFixture.replace(
+    'id="inner" style="width:340px;overflow-x:auto"',
+    'id="inner" data-hscroll="intended" style="width:340px;overflow-x:auto"',
+  );
+  const nestedDeclared = await measure(
+    `data:text/html;charset=utf-8,${encodeURIComponent(nestedDeclaredFixture)}`,
+    390,
+  );
+  const nestedPlain = await measure(
+    `data:text/html;charset=utf-8,${encodeURIComponent(nestedFixture)}`,
+    390,
+  );
+  const nestedDeclaredVerdict = nestedDeclared.scrollers.map(classify);
+  const nestedPlainVerdict = nestedPlain.scrollers.map(classify);
   const declared = await measure(
     `data:text/html;charset=utf-8,${encodeURIComponent(declaredFixture)}`,
     390,
@@ -441,20 +491,42 @@ if (argv.includes('--self-test')) {
   const tableOk = tableVerdict.length === 1 && tableVerdict[0].verdict === 'hides';
   const nowrapOk = nowrapVerdict.length === 1 && nowrapVerdict[0].verdict === 'hides';
   const declaredOk = declaredVerdict.length === 1 && declaredVerdict[0].verdict === 'intended';
+  // Outer first, inner second: the fixture nests them in that order and the sweep walks the DOM.
+  const nestedDeclaredOk =
+    nestedDeclaredVerdict.length === 2 &&
+    nestedDeclaredVerdict[0].verdict === 'fits' &&
+    nestedDeclaredVerdict[1].verdict === 'intended';
+  const nestedPlainOk =
+    nestedPlainVerdict.length === 2 &&
+    nestedPlainVerdict[0].verdict === 'fits' &&
+    nestedPlainVerdict[1].verdict === 'hides';
   console.log(
     `self-test: cart row -> ${rowVerdict.map((v) => v.verdict).join(',') || 'none'}` +
       ` (names the logical start: ${rowNamesStart}); undeclared table -> ${tableVerdict.map((v) => v.verdict).join(',') || 'none'}` +
       `; declared table -> ${declaredVerdict.map((v) => v.verdict).join(',') || 'none'}` +
-      `; nowrap cell in a clean scroller -> ${nowrapVerdict.map((v) => v.verdict).join(',') || 'none'}`,
+      `; nowrap cell in a clean scroller -> ${nowrapVerdict.map((v) => v.verdict).join(',') || 'none'}` +
+      `; declared scroller inside a plain parent -> ${nestedDeclaredVerdict.map((v) => v.verdict).join(',') || 'none'}` +
+      `; the same with no declaration -> ${nestedPlainVerdict.map((v) => v.verdict).join(',') || 'none'}`,
   );
   chrome.kill('SIGKILL');
-  if (!rowOk || !rowNamesStart || !tableOk || !declaredOk || !nowrapOk) {
+  if (
+    !rowOk ||
+    !rowNamesStart ||
+    !tableOk ||
+    !declaredOk ||
+    !nowrapOk ||
+    !nestedDeclaredOk ||
+    !nestedPlainOk
+  ) {
     console.error(
-      'SELF-TEST FAILED  four arms: a cart row that hides its first cell is "hides" and names it as the logical ' +
+      'SELF-TEST FAILED  six arms: a cart row that hides its first cell is "hides" and names it as the logical ' +
         'start; a wide table with no declaration is ALSO "hides" (an inferred exemption is an exclusion); the ' +
-        'same table carrying data-hscroll="intended" is "intended"; and a nowrap cell whose text is wider than ' +
-        'its column, in a scroller whose children all sit inside it, is "hides" - the last one is the shape the ' +
-        'real defect had, and a plant that only injects a child outside the box does not prove the gate catches it.',
+        'same table carrying data-hscroll="intended" is "intended"; a nowrap cell whose text is wider than ' +
+        'its column, in a scroller whose children all sit inside it, is "hides" - that one is the shape the ' +
+        'real defect had, and a plant that only injects a child outside the box does not prove the gate catches it; ' +
+        'a declared scroller inside a plain parent reads (fits, intended) because the overflow is charged to the ' +
+        'scroller that owns it; and the same fixture with no declaration reads (fits, hides), so the charge ' +
+        'moving to its owner is proved rather than assumed.',
     );
     process.exit(2);
   }

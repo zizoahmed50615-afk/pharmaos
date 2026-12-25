@@ -126,11 +126,35 @@ const CONTROLS = `(() => {
     // A CONTROL WITH NO TEXT OF ITS OWN IS STILL A CONTROL, but the defect this gate is for is a control a
     // person is meant to read and press; an empty input's box is its border and that is painted or not.
     const text = ((el.textContent || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '')).replace(/\\s+/g, ' ').trim();
+    // PAINT SUPPRESSED BY AN ANCESTOR IS NOT AN UNPAINTED CONTROL. A closed <details> hides its content
+    // with content-visibility, so the control keeps its rect and has no pixels - and the verdict read "the
+    // label was not drawn" about a button nobody can see. Measured on the licence screen at 1440, 25 Dec
+    // 2026: the «نسخ» button inside the collapsed "للدفع الفني" disclosure. Same rule as the frame edge: the
+    // instrument does not fail what it cannot see, and it names what it skipped.
+    let hiddenByClosedDetails = false;
+    for (let a = el; a && a !== document.body; a = a.parentElement) {
+      if (a.tagName === 'DETAILS' && !a.open) {
+        const sum = a.querySelector(':scope > summary');
+        hiddenByClosedDetails = !(sum && sum.contains(el));
+        break;
+      }
+    }
+    if (hiddenByClosedDetails) {
+      out.push({ path: pathOf(el), tag: el.tagName.toLowerCase(), text: text.slice(0, 50), hasText: text.length > 0, x: 0, y: 0, w: Math.round(r.width), h: Math.round(r.height), fullyInside: true, hiddenByClosedDetails: true });
+      continue;
+    }
     out.push({
       path: pathOf(el),
       tag: el.tagName.toLowerCase(),
       text: text.slice(0, 50),
       hasText: text.length > 0,
+      // FULLY INSIDE THE VIEWPORT, OR ONLY PART OF IT. The frame is 844 tall and the page is taller, so a
+      // control at the bottom edge is caught half-painted by a capture that ends at the edge: the pixels
+      // inside its own rect that exist are the band above its label, which is one colour, and the verdict
+      // was "the label was not drawn" about a button that is drawn. Measured on the audit sheet at 1440,
+      // 25 Dec 2026: the row-12 details button, 44x44 at the frame's bottom edge. A control the frame
+      // cuts is NOT MEASURED, and it is named as such rather than counted either way.
+      fullyInside: r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth,
       x: Math.max(0, Math.round(r.left)),
       y: Math.max(0, Math.round(r.top)),
       w: Math.round(r.width),
@@ -405,18 +429,37 @@ for (const page of PAGES) {
       continue;
     }
     const controls = data.controls ?? [];
-    const results = controls.map((c) => ({ c, v: paintVerdict(data.img, c) }));
+    const whole = controls.filter(
+      (c) => c.fullyInside !== false && c.hiddenByClosedDetails !== true,
+    );
+    const cut = controls.filter((c) => c.fullyInside === false);
+    const collapsed = controls.filter((c) => c.hiddenByClosedDetails === true);
+    const results = whole.map((c) => ({ c, v: paintVerdict(data.img, c) }));
     const bad = results.filter((r) => r.v.verdict === 'unpainted');
     const ok = results.filter((r) => r.v.verdict === 'painted');
     unpainted += bad.length;
     painted += ok.length;
-    sampled += controls.length;
-    rows.push({ page, width, controls: controls.length, unpainted: bad.length });
+    sampled += whole.length;
+    rows.push({ page, width, controls: whole.length, unpainted: bad.length });
     console.log(
-      `  ${page} @${width}: ${controls.length} control(s) in the viewport - ${ok.length} painted, ${bad.length} with a box and no pixels`,
+      `  ${page} @${width}: ${whole.length} control(s) wholly inside the ${844}px frame - ${ok.length} painted, ${bad.length} with a box and no pixels`,
     );
     for (const r of bad) {
       console.log(`      ${r.c.path} ${r.c.w}x${r.c.h} «${r.c.text}» - ${r.v.why}`);
+    }
+    // A CONTROL THE FRAME CUTS IS NAMED, NOT COUNTED. Silence here would be the old defect in a new place:
+    // a row that measured less than it says it measured.
+    if (collapsed.length) {
+      console.log(
+        `  ${collapsed.length} control(s) NOT MEASURED: a closed <details> above them hides their content, so there are no pixels to judge`,
+      );
+      for (const c of collapsed) console.log(`      ${c.path} ${c.w}x${c.h} «${c.text}»`);
+    }
+    if (cut.length) {
+      console.log(
+        `  ${cut.length} control(s) NOT MEASURED: the ${844}px frame cuts their box, and a capture that ends at the edge cannot answer whether the label was drawn`,
+      );
+      for (const c of cut) console.log(`      ${c.path} ${c.w}x${c.h} «${c.text}»`);
     }
   }
 }

@@ -555,6 +555,207 @@ html {
   --tracking-code: 0.3em;
 }
 
+/* ======================= THE TEN ACCENT SETS =======================
+ * He decided on 25 Dec: ten named colour sets, no wheel and no free picker - "اعمل قائمة من 10 مجموعات
+ * الوان بدل ما المستخدم يختار الوان تخلي تجربة المستخدم سيئة". Each set is a complete token set, not a
+ * hue: the fill, the fill a primary button darkens to on hover, the ink that reads on the fill, the tint
+ * a badge sits on and the ink that reads on the tint. A user picks a set by name; nothing they can do
+ * produces a pair nobody measured.
+ *
+ * THE VALUES ARE MEASURED, NOT CHOSEN BY EYE, and the measurement is re-run by a test that reads THIS
+ * FILE rather than the generator that wrote it (`src/lib/accent-sets.test.ts`). Every set must carry
+ * 4.5:1 for text on all three fills and on the tint, and 3:1 for the fill against the page it sits on,
+ * in both themes. A set that fails is not a set a person can choose.
+ *
+ * THE DARK BLOCK COMES SECOND AND CARRIES TWO ATTRIBUTES. `[data-theme='dark'][data-accent='x']` beats
+ * `[data-theme='dark']`, so an accent cannot be outranked by the theme it is sitting in; the light
+ * blocks are one attribute each and are placed before the dark ones for the same reason.
+ *
+ * In the dark the ramp runs the other way on purpose: the fill is LIGHTER than its light counterpart and
+ * carries near-black ink, and 600 and the hover fill are lighter than 500 rather than darker. A dark
+ * theme that kept the light theme's ramp produced a 3.53:1 ink on violet.
+ */
+
+[data-accent='blue'] {
+  --primary-50: #eef3fc;
+  --primary-500: #2c62ba;
+  --primary-600: #25539d;
+  --primary-700: #17386d;
+  --primary-fill-hover: #204888;
+  --on-primary: #ffffff;
+}
+
+[data-accent='teal'] {
+  --primary-50: #eefcfb;
+  --primary-500: #1f847c;
+  --primary-600: #186761;
+  --primary-700: #176d66;
+  --primary-fill-hover: #13534d;
+  --on-primary: #ffffff;
+}
+
+[data-accent='emerald'] {
+  --primary-50: #eefcf7;
+  --primary-500: #1f845f;
+  --primary-600: #18674a;
+  --primary-700: #176d4e;
+  --primary-fill-hover: #13533b;
+  --on-primary: #ffffff;
+}
+
+[data-accent='olive'] {
+  --primary-50: #f6fcee;
+  --primary-500: #57801e;
+  --primary-600: #446317;
+  --primary-700: #496d17;
+  --primary-fill-hover: #354e12;
+  --on-primary: #ffffff;
+}
+
+[data-accent='amber'] {
+  --primary-50: #fcf7ee;
+  --primary-500: #996e24;
+  --primary-600: #7c591d;
+  --primary-700: #6d4e17;
+  --primary-fill-hover: #674a18;
+  --on-primary: #ffffff;
+}
+
+[data-accent='orange'] {
+  --primary-50: #fcf3ee;
+  --primary-500: #b65e2b;
+  --primary-600: #994f24;
+  --primary-700: #6d3717;
+  --primary-fill-hover: #84441f;
+  --on-primary: #ffffff;
+}
+
+[data-accent='rose'] {
+  --primary-50: #fceef0;
+  --primary-500: #ba2c43;
+  --primary-600: #9d2539;
+  --primary-700: #6d1726;
+  --primary-fill-hover: #882031;
+  --on-primary: #ffffff;
+}
+
+[data-accent='violet'] {
+  --primary-50: #f5eefc;
+  --primary-500: #732cba;
+  --primary-600: #61259d;
+  --primary-700: #42176d;
+  --primary-fill-hover: #542088;
+  --on-primary: #ffffff;
+}
+
+[data-accent='indigo'] {
+  --primary-50: #eeeefc;
+  --primary-500: #2c2cba;
+  --primary-600: #25259d;
+  --primary-700: #17176d;
+  --primary-fill-hover: #202088;
+  --on-primary: #ffffff;
+}
+
+[data-accent='slate'] {
+  --primary-50: #eef4fc;
+  --primary-500: #2c67ba;
+  --primary-600: #25579d;
+  --primary-700: #173b6d;
+  --primary-fill-hover: #204b88;
+  --on-primary: #ffffff;
+}
+
+[data-theme='dark'][data-accent='blue'] {
+  --primary-50: #142034;
+  --primary-500: #5a8ee2;
+  --primary-600: #709de6;
+  --primary-700: #bad2f7;
+  --primary-fill-hover: #81a9e9;
+  --on-primary: #080c16;
+}
+
+[data-theme='dark'][data-accent='teal'] {
+  --primary-50: #143431;
+  --primary-500: #5ae2d7;
+  --primary-600: #70e6dc;
+  --primary-700: #baf7f2;
+  --primary-fill-hover: #81e9e0;
+  --on-primary: #080c16;
+}
+
+[data-theme='dark'][data-accent='emerald'] {
+  --primary-50: #143428;
+  --primary-500: #5ae2b0;
+  --primary-600: #70e6bb;
+  --primary-700: #baf7e1;
+  --primary-fill-hover: #81e9c3;
+  --on-primary: #080c16;
+}
+
+[data-theme='dark'][data-accent='olive'] {
+  --primary-50: #263414;
+  --primary-500: #a9e25a;
+  --primary-600: #b5e670;
+  --primary-700: #def7ba;
+  --primary-fill-hover: #bee981;
+  --on-primary: #080c16;
+}
+
+[data-theme='dark'][data-accent='amber'] {
+  --primary-50: #342814;
+  --primary-500: #e2b05a;
+  --primary-600: #e6bb70;
+  --primary-700: #f7e1ba;
+  --primary-fill-hover: #e9c381;
+  --on-primary: #080c16;
+}
+
+[data-theme='dark'][data-accent='orange'] {
+  --primary-50: #341f14;
+  --primary-500: #e28c5a;
+  --primary-600: #e69b70;
+  --primary-700: #f7d1ba;
+  --primary-fill-hover: #e9a781;
+  --on-primary: #080c16;
+}
+
+[data-theme='dark'][data-accent='rose'] {
+  --primary-50: #341419;
+  --primary-500: #e25a71;
+  --primary-600: #e67084;
+  --primary-700: #f7bac4;
+  --primary-fill-hover: #e98193;
+  --on-primary: #080c16;
+}
+
+[data-theme='dark'][data-accent='violet'] {
+  --primary-50: #241434;
+  --primary-500: #9e5ae2;
+  --primary-600: #ab70e6;
+  --primary-700: #d9baf7;
+  --primary-fill-hover: #b581e9;
+  --on-primary: #080c16;
+}
+
+[data-theme='dark'][data-accent='indigo'] {
+  --primary-50: #141434;
+  --primary-500: #6c6ce5;
+  --primary-600: #8181e9;
+  --primary-700: #babaf7;
+  --primary-fill-hover: #9393ec;
+  --on-primary: #080c16;
+}
+
+[data-theme='dark'][data-accent='slate'] {
+  --primary-50: #142134;
+  --primary-500: #5a93e2;
+  --primary-600: #70a1e6;
+  --primary-700: #bad4f7;
+  --primary-fill-hover: #81ace9;
+  --on-primary: #080c16;
+}
+
 /* A receipt is a legal document: black on white, always, whatever the screen
    is set to. The plan's edge case, and the reason this is a media query and not
    a component decision. */

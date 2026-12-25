@@ -35,6 +35,28 @@ EVENT_TYPES = (
 )
 ORIGINS = ("boot", "activation", "periodic", "reconciliation")
 
+#: THE CHAIN'S SCHEMA VERSION, AND WHAT EACH VERSION IS ALLOWED TO CONTAIN.
+#:
+#: The closed `event_type` Literal above is the real defect: every future event type hits it, in the
+#: field, on restored backups and on downgraded installers, and the failure it produces is a
+#: validation error that reads as a broken chain. A chain is a historical record, so the schema it
+#: was written under is a property of the RECORD, not of the build reading it.
+#:
+#: The contract: a row carries `schema_version`; a build that meets a version it does not know
+#: REFUSES TO INTERPRET the chain - a named read-only state, never a validation error, never
+#: tamper, and never a LOWER trusted mark (that last one is the downgrade bypass: a reader that
+#: treated an unknown row as valid-but-ignored would compute a shorter window from a newer chain).
+#:
+#: The version is NOT part of the v1 canonical form, because adding a field there would change the
+#: hash of every row already written and turn every existing chain into a hash mismatch. A later
+#: version's canonical form carries its own version field, and v1 rows are the only ones without
+#: one. Consequence, stated so nobody reads it as a hole: the column is not covered by the HMAC, so
+#: a tampered column can force a refusal (a denial, which deleting rows already achieves) but can
+#: never make this build trust a row it does not understand - an unknown event type still fails to
+#: parse, and that is a broken chain, not a lower mark.
+SCHEMA_VERSION = 1
+KNOWN_EVENT_TYPES: dict[int, frozenset[str]] = {1: frozenset(EVENT_TYPES)}
+
 
 class LicenseClockEventV1(BaseModel):
     """Strict closed event schema (P4 §1). seq / prev_hash / entry_hash are

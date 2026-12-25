@@ -18,6 +18,7 @@ crafting a chain that VERIFIES requires the keystore key.
 """
 
 import hmac
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -26,8 +27,15 @@ from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from pharmaos_api.licensing.event import LicenseClockEventV1, chain_entry_hash
+from pharmaos_api.licensing.event import (
+    KNOWN_EVENT_TYPES,
+    SCHEMA_VERSION,
+    LicenseClockEventV1,
+    chain_entry_hash,
+)
 from pharmaos_api.licensing.payload import license_id_parts
+
+logger = logging.getLogger(__name__)
 
 ADVISORY_LOCK_ID = 740029001
 GENESIS_SEQ = 1
@@ -35,7 +43,7 @@ GENESIS_SEQ = 1
 HeadRow = tuple[int, str, datetime | None]
 
 _HEAD_QUERY = text(
-    "SELECT seq, entry_hash, high_water_utc FROM license_clock_events " "ORDER BY seq DESC LIMIT 1"
+    "SELECT seq, entry_hash, high_water_utc FROM license_clock_events ORDER BY seq DESC LIMIT 1"
 )
 
 
@@ -53,6 +61,7 @@ async def append_clock_event(
     *,
     clock_key: bytes,
     event: LicenseClockEventV1,
+    schema_version: int = SCHEMA_VERSION,
 ) -> tuple[int, str]:
     """Append one event under the double lock; returns (seq, entry_hash) — the
     new head, so callers can anchor external-store records without re-reading."""
@@ -80,13 +89,14 @@ async def append_clock_event(
         await session.execute(
             text(
                 "INSERT INTO license_clock_events "
-                "(seq, event_type, origin, observed_at, high_water_utc, ref, "
+                "(seq, schema_version, event_type, origin, observed_at, high_water_utc, ref, "
                 " anomaly_count, prev_hash, entry_hash) "
-                "VALUES (:seq, :event_type, :origin, :observed_at, :high_water_utc, "
-                ":ref, :anomaly_count, :prev_hash, :entry_hash)"
+                "VALUES (:seq, :schema_version, :event_type, :origin, :observed_at, "
+                ":high_water_utc, :ref, :anomaly_count, :prev_hash, :entry_hash)"
             ),
             {
                 "seq": seq,
+                "schema_version": schema_version,
                 "event_type": event.event_type,
                 "origin": event.origin,
                 "observed_at": event.observed_at,
@@ -126,6 +136,13 @@ class ChainVerification:
     # anchor_missing, genesis_has_prev_hash, missing_prev_hash, linkage_broken,
     # unreadable_event, hash_mismatch. None when ok.
     failure: str | None = None
+    #: THE CHAIN WAS WRITTEN BY A NEWER SCHEMA THAN THIS BUILD KNOWS. This is NOT a failure: the
+    #: rows may be perfectly intact and simply describe event types this build has never heard of.
+    #: It is not an accusation either - nobody forged anything - so it must never become a hard
+    #: incident. The boot enters a named read-only state: reading, exporting and backup keep
+    #: working, and the device stops selling because this build cannot honestly say what its own
+    #: history means.
+    unknown_schema_version: int | None = None
 
 
 async def verify_chain(
@@ -157,8 +174,9 @@ async def verify_chain(
         rows = (
             await session.execute(
                 text(
-                    "SELECT seq, event_type, origin, observed_at, high_water_utc, ref, "
-                    "anomaly_count, prev_hash, entry_hash FROM license_clock_events "
+                    "SELECT seq, schema_version, event_type, origin, observed_at, "
+                    "high_water_utc, ref, anomaly_count, prev_hash, entry_hash "
+                    "FROM license_clock_events "
                     "WHERE (CAST(:anchor AS BIGINT) IS NULL AND seq >= :genesis) "
                     "OR (CAST(:anchor AS BIGINT) IS NOT NULL AND seq > CAST(:anchor AS BIGINT)) "
                     "ORDER BY seq ASC"
@@ -215,6 +233,32 @@ async def verify_chain(
     rows_verified = 0
     for row in rows:
         seq = int(row.seq)
+        # AN UNKNOWN VERSION IS REFUSED BEFORE THE ROW IS INTERPRETED, so a newer chain can never
+        # be read with this build's older rules and produce a shorter trusted window.
+        version = int(getattr(row, "schema_version", 1) or 1)
+        if version not in KNOWN_EVENT_TYPES:
+            logger.warning(
+                "licensing: chain row %s was written under schema version %s; this build knows %s "
+                "and will not interpret it",
+                seq,
+                version,
+                sorted(KNOWN_EVENT_TYPES),
+            )
+            return ChainVerification(
+                ok=False,
+                rows_verified=rows_verified,
+                first_bad_seq=None,
+                head_seq=head[0] if head is not None else None,
+                head_hash=head[1] if head is not None else None,
+                head_high_water_utc=head[2] if head is not None else None,
+                last_activation_rank=None,
+                db_high_water_utc=_aware(db_high_water),
+                last_activation_seq=None,
+                last_activation_observed_at=None,
+                post_activation_high_water_utc=None,
+                failure=None,
+                unknown_schema_version=version,
+            )
         if seq == GENESIS_SEQ:
             if row.prev_hash is not None:
                 return _fail(seq, "genesis_has_prev_hash")

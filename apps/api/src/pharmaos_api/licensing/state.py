@@ -407,7 +407,19 @@ async def _evaluate(
             clock_key=resolved_key,
             verified_from_seq=anchor_seq,
         )
-        if not verification.ok:
+        # A CHAIN WRITTEN BY A NEWER SCHEMA IS NOT AN ACCUSATION. This build cannot say what its
+        # own history means, so the device stops selling and keeps reading, exporting and backing
+        # up. It is not tamper: nobody forged anything, and answering tamper here would put a
+        # paying pharmacy's device into a state only support can clear because the vendor shipped
+        # a newer build first.
+        chain_schema_unknown = verification.unknown_schema_version
+        if chain_schema_unknown is not None:
+            logger.error(
+                "licensing: this chain was written under schema version %s and this build knows "
+                "older ones; the device is read-only until it is updated",
+                chain_schema_unknown,
+            )
+        elif not verification.ok:
             # THE REF IS THE CAUSE'S IDENTITY, NOT ITS DESCRIPTION. _record_hard_incidents
             # de-duplicates on (event_type, ref), so a ref carrying head= and verified=
             # is a different ref on every boot: the standing flag wrote one event per
@@ -665,6 +677,9 @@ async def _evaluate(
             # turn a real tamper into a state that a licence file cures.
             clock_ahead=clock_ahead_observed_at is not None and not tamper_flag,
         )
+        if chain_schema_unknown is not None:
+            # Read-only, not a lock: reading, exporting and backup keep working.
+            status = STATUS_READ_ONLY
         if binding_window is not None and binding_window.expired:
             # Read-only, not a lock: reading, exporting and backup keep working, so
             # the pharmacy's own records are never hostage, and a new file for this
@@ -841,6 +856,27 @@ async def _evaluate(
                 if persist_row is not None:
                     persist_row.external_sync_state = sync_state
                     persist_row.high_water_utc = high_water
+    # ONE EXPRESSION PER REASON, built as a value rather than as a nested conditional. The
+    # nested form is how the clock_ahead branch once ended up gated on the device-binding
+    # window: a parenthesis in the wrong place reads as a measurement and is not one.
+    if chain_schema_unknown is not None:
+        diagnostic = f"chain_schema:{chain_schema_unknown}"
+    elif binding_window is not None and binding_window.expired:
+        diagnostic = DIAGNOSTIC_DEVICE_MISMATCH
+    elif clock_ahead_observed_at is not None:
+        diagnostic = (
+            f"clock_ahead:clock:{clock_ahead_behind}"
+            if clock_ahead_behind is not None
+            else "clock_ahead"
+        )
+    elif hard_incidents:
+        diagnostic = "tamper:" + "; ".join(f"{kind}:{ref}" for kind, ref in hard_incidents)
+    elif any(kind == "restore_detected" for kind, _ in incidents):
+        diagnostic = "restore:" + "; ".join(
+            ref for kind, ref in incidents if kind == "restore_detected"
+        )
+    else:
+        diagnostic = None
     runtime = build_runtime_state(
         status=status,
         payload=stored_payload,
@@ -857,26 +893,7 @@ async def _evaluate(
         # failing check and the two values it compared, on the status surface, not only in the
         # process log: `diagnostic: null` beside `status: tamper` tells an owner and a support
         # engineer nothing, and a verdict nobody can interrogate cannot be appealed.
-        diagnostic=(
-            (
-                f"clock_ahead:clock:{clock_ahead_behind}"
-                if clock_ahead_behind is not None
-                else "clock_ahead"
-            )
-            if clock_ahead_observed_at is not None
-            else DIAGNOSTIC_DEVICE_MISMATCH
-            if binding_window is not None and binding_window.expired
-            else (
-                "tamper:" + "; ".join(f"{kind}:{ref}" for kind, ref in hard_incidents)
-                if hard_incidents
-                else (
-                    "restore:"
-                    + "; ".join(ref for kind, ref in incidents if kind == "restore_detected")
-                    if any(kind == "restore_detected" for kind, _ in incidents)
-                    else None
-                )
-            )
-        ),
+        diagnostic=diagnostic,
     )
     set_state(runtime)
     return EvaluationOutcome(

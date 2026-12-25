@@ -1,15 +1,18 @@
 # The API gate, in the image that can actually run it.
 #
-# ⚠️ THIS WORKFLOW NEEDS A RUNNER WITH A CONTAINER RUNTIME, AND THE ACCOUNT DOES NOT
-# HAVE ONE TODAY. Nothing under .github/workflows/ or tools/ invokes docker, the only
-# runner is self-hosted Windows, and ci.yml's own header records that the hosted
-# ubuntu runners were removed because they executed zero steps. So this file will queue
-# and never start until one of these is true:
-#   * the self-hosted runner turns out to have Docker Desktop (`docker version` settles it), or
-#   * a hosted runner exists again.
-# It is committed anyway, and says so, because a workflow that queues and explains itself
-# is honest and a missing one is silence. For the fact that matters today without a
-# container - has this commit had a full green gate run - see
+# IT RUNS WHEN SOMETHING IS PUSHED, NOT WHEN SOMEONE REMEMBERS. This was dispatched-only
+# plus pull_request, and nobody dispatched it between 23 and 25 Dec: two real defects
+# (a response model dropping three keys its handler produced, and a second redaction-shaped
+# function) sat in the tree for two days while every other gate stayed green. That is a
+# wiring problem, not a discipline problem, and discipline will fail again.
+#
+# The header used to say the account had no runner with a container runtime and that this
+# file would queue for ever. That is no longer true - a dispatched run on 25 Dec built the
+# image, proved the image can do what the gate tests, and ran the gate inside it for 34
+# minutes before reporting. The paragraph is corrected rather than deleted so the next
+# reader knows the claim was checked.
+#
+# For the fact that matters most days - has THIS commit had a full gate run - see
 # apps/api/tests/test_gate_last_green.py, which compares the gate's own record with HEAD
 # and runs in the suite that does execute.
 #
@@ -24,6 +27,17 @@ name: API gate (container)
 
 on:
   workflow_dispatch:
+  # A PUSH TO THE WORK BRANCH IS THE TRIGGER THAT ACTUALLY HAPPENS.
+  push:
+    branches:
+      - feat/enterprise-transformation
+      - main
+      - integration
+    paths:
+      - 'supabase/migrations/**'
+      - 'apps/api/**'
+      - 'Dockerfile.gate'
+      - '.github/workflows/gate-image.yml'
   pull_request:
     paths:
       - 'supabase/migrations/**'
@@ -35,8 +49,13 @@ permissions:
   contents: read
 
 concurrency:
+  # ONE AT A TIME, AND A PUSH QUEUES RATHER THAN CANCELS. A 34-minute gate that the next push
+  # cancels is a gate that never produces a verdict: on 25 Dec the CI and queue-check runs for
+  # 441ccc76 were both cancelled by the following push, and the API gate for 2d559f56 was the
+  # only completed verdict in the window. Cancelling is right for a lint; it is wrong for the
+  # one gate whose whole value is a completed verdict on a tree.
   group: gate-image-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   gate-in-image:

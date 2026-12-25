@@ -127,6 +127,15 @@ echo "   $SHELL_COUNT script(s) parse"
 echo "== 4/8 format: every owned file is formatted"
 node tools/design-rules/check-format.mjs
 
+# AND THE PYTHON, WITH THE SAME COMMAND THE QUEUE CHECK RUNS. check-format.mjs reads YAML, Markdown,
+# CSS and JSON; it has never read a .py file, and this chain had no black step at all. So a batch
+# could be formatted with ruff, pass every step here, and fail "Lint and the database-free tests" on
+# the queue check for a wrapping difference - which is exactly what happened on 30f375e5. The tool
+# that ships is black (queue-check.yml runs `python -m black --check src tests`), so it is the tool
+# this chain runs, and tests/test_the_formatter_is_one_formatter.py fails if the two ever diverge.
+echo "== 4b/8 format: the API is black-clean, the same command the queue check runs"
+( cd apps/api && "${PYTHON:-python3}" -m black --check src tests )
+
 if [ -n "${TEST_DATABASE_URL:-}" ]; then
   # The handoff gate refuses a URL whose port is not PHARMAOS_QA_PORT, and a person setting one and
   # forgetting the other is a check that fails for a reason that has nothing to do with the batch.

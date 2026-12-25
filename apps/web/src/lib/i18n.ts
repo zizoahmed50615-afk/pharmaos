@@ -2873,6 +2873,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.customer_create_back': 'رجوع',
     'pos.customer_duplicate_ack': 'هذا شخص آخر — أكمل',
     'pos.customer_pick_hint': 'Enter يختار أول نتيجة، وEsc يغلق ويعيدك إلى حقل الباركود',
+    'pos.customer_total_hidden':
+      'فاتورتك كما هي. الإجمالي وزرار الدفع يرجعوا أول ما تقفل اللوحة.',
     'pos.clear_customer': 'إزالة',
     'pos.walk_in_hint': 'اترك فارغاً لعميل عابر. أو اربط عميلاً لتراكم نقاط الولاء',
     'pos.points_earned': 'نقاط مكتسبة',
@@ -7683,6 +7685,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'pos.customer_duplicate_ack': 'A different person — continue',
     'pos.customer_pick_hint':
       'Enter picks the first match; Esc closes and returns you to the barcode field',
+    'pos.customer_total_hidden':
+      'Your sale is untouched. The total and the pay button come back when you close this.',
     'pos.clear_customer': 'Remove',
     'pos.walk_in_hint': 'Leave empty for a walk-in — or attach a customer to earn loyalty points',
     'pos.points_earned': 'Points earned',

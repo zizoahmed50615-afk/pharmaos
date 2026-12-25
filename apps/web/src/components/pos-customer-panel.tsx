@@ -402,6 +402,25 @@ export function PosCustomerPanel({
             </div>
           )}
         </div>
+        {/* THE TOTAL IS NOT GONE, IT IS BEHIND THE PANEL. The bar leaves the screen while this
+            drawer owns it - the product's own overlay rule, because a money figure drawn under an
+            overlay is either bisected by a dialog edge or covered by a scrim - and a cashier who
+            opened the panel to pick a person must not read that as the sale disappearing. One
+            line says where it went, and the way out is the same button that opened it. */}
+        <div className="flex items-center justify-between gap-2 border-t border-border p-2 ps-4">
+          <p className="text-xs text-ink-muted" data-pos-customer-total-note="">
+            {t('pos.customer_total_hidden')}
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-11"
+            onClick={close}
+            data-pos-customer-close=""
+          >
+            {t('common.close')}
+          </Button>
+        </div>
       </Drawer>
     </>
   );

@@ -69,6 +69,50 @@ records for `pos/customer`.
    focuses the barcode field (`[data-pos-scan]`); the drawer joins `modalOwnsScreen`, so F4/F8/
    Delete cannot act on the sale behind it.
 
+## The commands that prove this branch
+
+Run from the repository root, in an environment with `node_modules` installed
+(`pnpm install --frozen-lockfile`). In order, and each one is the thing it says it is:
+
+1. **Types**
+   ```
+   pnpm --filter @pharmaos/web run typecheck
+   ```
+   The new files are `apps/web/src/components/pos-customer-panel.tsx`,
+   `apps/web/src/app/(app)/pos/customer-rules.ts` and the two test files beside them; the page
+   wiring is in `apps/web/src/app/(app)/pos/page.tsx`.
+
+2. **The rules and the mounted panel**
+   ```
+   pnpm --filter @pharmaos/web exec vitest run \
+     src/app/'(app)'/pos/customer-rules.test.ts \
+     src/components/pos-customer-panel.test.tsx
+   ```
+   The rules file also runs with no `node_modules` at all, which is how it was proved here:
+   ```
+   node --experimental-strip-types apps/web/scripts/prove-pos-customer-rules.mjs
+   ```
+
+3. **The row this lane exists for** — needs a built bundle and Chrome, so it runs where the
+   harness runs:
+   ```
+   pnpm --filter @pharmaos/web run build
+   pnpm --filter @pharmaos/web run check:contrast-rendered -- --pages pos --widths 1440,390
+   pnpm --filter @pharmaos/web run check:target-size
+   ```
+   The row is `pos/customer` in both. It should measure the customer state now rather than the
+   cart: the harness driver (`open=customer`) opens the drawer and types into
+   `[data-pos-customer-search]`, and the state attaches the fixture customer, whose name S6
+   already asserts is on the page.
+
+4. **The API side** — needs PostgreSQL (`TEST_DATABASE_URL`), which this sandbox does not have:
+   ```
+   pnpm --filter @pharmaos/api exec pytest tests/test_receivables_w2.py tests/test_customers.py -q
+   ```
+   Those two are the ones the change can break: the credit tender now needs `sales.credit`
+   (granted to every selling role, so the default fixtures keep passing), and the customers list
+   now builds its search arms through `customer_search_arms()`.
+
 ## Still open
 
 - `pnpm install` in this sandbox adds ~16 packages per two minutes (≈460 for the web filter), so

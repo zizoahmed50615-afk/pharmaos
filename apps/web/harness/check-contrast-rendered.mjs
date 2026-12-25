@@ -260,6 +260,11 @@ async function measure(page, W, H, state) {
 // reason. A declared pair prints every run; an undeclared one refuses the gate.
 const IDENTICAL_PAIRS = new Map([]);
 let failures = 0;
+// WHICH ROWS, IN A LINE THE REGISTER CAN READ. The gate printed every reason it had and then exited 1
+// with no line beginning FAIL, so the register recorded "exited 1 ... WITHOUT A REASON - it printed no
+// FAIL line" and five failing rows had no verdict attached to them anywhere. Every place that charges a
+// row now records the row, and the verdict line at the end names them.
+const failedRows = new Set();
 let totalMeasured = 0;
 // PAGES WHOSE SUBJECT IS NOT ON THE SCREEN. The receipt page's sheet is `.receipt-print`, which is
 // `display: none` outside `@media print` (globals.css:582) - so a screen render of that page measures an empty
@@ -286,6 +291,7 @@ for (const page of PAGES) {
       if (data.error) {
         console.log(`${where}: ${data.error}`);
         failures += 1;
+        failedRows.add(where);
         continue;
       }
       totalMeasured += data.measured;
@@ -300,6 +306,7 @@ for (const page of PAGES) {
           );
         } else {
           failures += 1;
+          failedRows.add(where);
           console.log(
             `  ${twin} and ${state.name} render identical text (${signature}) - same measured nodes AND the same text, so this state did not happen, unless it is declared in IDENTICAL_PAIRS`,
           );
@@ -328,6 +335,7 @@ for (const page of PAGES) {
           '  a state that measures fewer nodes than it holds is a state whose content left it; re-choose the floor in the same commit if that was intended',
         );
         failures += 1;
+        failedRows.add(where);
       }
       totalUnverified += data.unverified || 0;
       if ((data.unverified || 0) > 0) {
@@ -337,6 +345,7 @@ for (const page of PAGES) {
       }
       if ((data.dimmed || 0) > 0) {
         failures += 1;
+        failedRows.add(where);
         console.log(
           `${where}: ${data.dimmed} text node(s) under a non-1 opacity - COMPUTED COLOUR IS NOT RENDERED COLOUR, so no ratio was taken and this row refuses`,
         );
@@ -345,10 +354,17 @@ for (const page of PAGES) {
         }
       }
       if (data.findings.length) failures += 1;
+      failedRows.add(where);
     }
   }
 }
 console.log(
   `\n${rows} page-state-width rows, ${totalMeasured} text nodes measured, ${totalUnverified} unverified, ${failures} failing rows`,
 );
+// THE VERDICT LINE. Everything above it is evidence; this is the sentence the register reads, and
+// without it a red run is recorded as "exited 1 ... WITHOUT A REASON" no matter how much it printed.
+if (failures > 0) {
+  console.log(`FAIL  ${failures} page-state-width row(s) refused:`);
+  for (const row of failedRows) console.log(`  ${row}`);
+}
 process.exit(failures > 0 ? 1 : 0);

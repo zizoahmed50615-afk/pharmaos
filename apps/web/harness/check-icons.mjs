@@ -187,6 +187,10 @@ let totalUndeclared = 0;
 const EXCLUSIONS = new Map([]);
 const unmeasured = ledger(EXCLUSIONS, 'page-state-width');
 let emptyRows = 0;
+// THE ROWS THEMSELVES, NOT ONLY HOW MANY. A count of rows that measured nothing tells a reader the
+// gate is red and refuses to say which screen; the names are the work.
+const emptyRowNames = [];
+const chromeOnlyRowNames = [];
 let excludedRows = 0;
 let chromeOnlyRows = 0;
 
@@ -228,11 +232,13 @@ for (const page of PAGES) {
         console.log('  excluded by declaration: no icon-and-label pair renders here');
       } else if (data.pairs === 0) {
         emptyRows += 1;
+        emptyRowNames.push(`${page}/${state.name} @${W}`);
         console.log(
           '  NOT MEASURED at this width: no icon-and-label pair renders here, so this row says nothing about icon sides',
         );
       } else if (body === 0) {
         chromeOnlyRows += 1;
+        chromeOnlyRowNames.push(`${page}/${state.name} @${W}`);
         console.log(
           '  chrome only: every pair here is in the header or nav, so the page body was not measured',
         );
@@ -265,8 +271,17 @@ console.log(
 );
 unmeasured.print();
 if (emptyRows > 0 || chromeOnlyRows > 0) {
+  // A ROW THAT MEASURES NOTHING IS NOT A PASS AND NOT SILENCE. It must either measure something or be
+  // declared with the reason it cannot - and until it is, the gate says which row and why it is red, in
+  // a FAIL line the register can read. It used to print a count and exit 1, so the register recorded
+  // "exited 1 ... WITHOUT A REASON - it printed no FAIL line" and nobody could start.
   console.log(
-    `rows with nothing measured: ${emptyRows} page/width rows where no pair rendered, ${chromeOnlyRows} where every pair was chrome`,
+    `FAIL  ${emptyRows + chromeOnlyRows} page/width row(s) measured nothing: ${emptyRows} where no pair rendered, ${chromeOnlyRows} where every pair was chrome`,
+  );
+  for (const row of emptyRowNames) console.log(`  no pair rendered: ${row}`);
+  for (const row of chromeOnlyRowNames) console.log(`  every pair was chrome: ${row}`);
+  console.log(
+    "  declare each row in the gate's exclusion list with its reason, or make it measure something: an undeclared empty row is a screen nobody has looked at",
   );
 }
 process.exit(failures > 0 || emptyRows > 0 || chromeOnlyRows > 0 ? 1 : 0);

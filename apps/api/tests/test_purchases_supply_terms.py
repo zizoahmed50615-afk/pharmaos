@@ -383,6 +383,58 @@ async def test_a_discount_and_a_freight_charge_move_the_payable_and_the_unit_cos
     assert terms["freight_amount"] == Decimal("15.00")
 
 
+async def test_all_three_terms_on_one_delivery_still_reconcile_to_the_payable(
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
+    db_session: AsyncSession,
+):
+    """Bonus, discount and freight together, which is where a term gets applied twice or dropped.
+
+    The two halves are each proven above: ten-plus-two keeps the payable and lowers the unit
+    cost, and a discount with freight moves both. The combination is not the sum of the halves -
+    it is where a discount is taken off the payable but not off the unit cost, or freight is added
+    to the unit cost but not to the payable, and either one produces a shelf value that disagrees
+    with the money owed
+    while every individual number still looks plausible. So the assertion is the one a reader cannot
+    make by looking: the value written to the shelf equals the payable, to within a piastre per
+    sellable unit.
+
+    10 boxes at 30.00 = 300.00 gross, - 25.00 discount, + 15.00 freight = 290.00 owed. Twelve boxes
+    arrive (two free), which is 360 tablets, so each tablet costs 290.00 / 360 = 0.8056.
+    """
+    client, csrf = admin
+    po_id, item_id, medication_id, _ = await _approved_po(client, csrf, db_session, branch.id)
+
+    received = await _receive(
+        client,
+        csrf,
+        po_id,
+        item_id,
+        quantity=ORDERED_BOXES,
+        bonus_quantity="2",
+        discount_amount="25.00",
+        freight_amount="15.00",
+    )
+    assert received.status_code == 200, received.text
+
+    payable = await _payable(db_session, po_id)
+    assert payable == Decimal("290.00")
+
+    batch = await _batch(db_session, medication_id, branch.id)
+    assert batch["quantity"] == (ORDERED_BOXES + 2) * BOX_FACTOR  # twelve boxes, 360 tablets
+    assert batch["purchase_price"] == Decimal("0.8056")
+
+    # THE RECONCILIATION, and the one number in this test that a reader cannot check by eye.
+    written_value = batch["quantity"] * batch["purchase_price"]
+    assert abs(written_value - payable) < Decimal("0.01") * batch["quantity"]
+
+    terms = await _terms(db_session, item_id)
+    assert terms["qty_received"] == ORDERED_BOXES  # paid units only; the bonus is not a debt
+    assert terms["bonus_quantity"] == Decimal("2.000")
+    assert terms["discount_amount"] == Decimal("25.00")
+    assert terms["freight_amount"] == Decimal("15.00")
+
+
 async def test_a_percent_discount_is_the_same_money_as_the_amount_it_stands_for(
     admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
     branch,  # noqa: F811 - the parameter IS the fixture request

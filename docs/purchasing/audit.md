@@ -43,3 +43,14 @@ behind a named, visible "not enough history" answer rather than a simulation pre
 
 Each of those is a read, not an inference, and this document should be corrected rather than
 extended by guesswork.
+
+## Known limit, recorded rather than carried: the price lives on the order line
+
+`unit_cost` is a column of `purchase_items`, and the goods-in request carries no price of its own
+(`ReceiptLineIn`, apps/api/src/pharmaos_api/routers/purchases.py:504), so two deliveries of one order line
+at two prices both cost at the line's price. `purchase_receipt_lines` already has a `unit_cost` column of
+its own (20261226000100), so what is missing is a field on the request and the rule for which price wins
+when the delivery's price and the line's disagree - the receipt's, with the line's kept as the approved
+price it was ordered at. It becomes real the day a pharmacy buys the same item from two distributors at
+different prices inside one order, or a distributor changes its price mid-order; for one pharmacy and one
+distributor the line's price is the approved price and the arithmetic inside a delivery is exact.
